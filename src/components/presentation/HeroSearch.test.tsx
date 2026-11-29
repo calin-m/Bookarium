@@ -53,7 +53,8 @@ describe('HeroSearch component', () => {
 
     // Input focus ring, placeholder copy, generous button clearance, and action button styling
     const input = screen.getByTestId('search-input');
-    expect(input).toHaveAttribute('placeholder', 'Search 70,000+ books by title, author, or #ID...');
+    expect(input).toHaveAttribute('placeholder', 'Search 78,000+ books by title, author, or #ID...');
+    expect(screen.getByText(/THE PUBLIC DOMAIN ATHENAEUM • 78,000\+ VOLUMES/i)).toBeInTheDocument();
     expect(input).toHaveClass(
       'pr-28',
       'sm:pr-32',

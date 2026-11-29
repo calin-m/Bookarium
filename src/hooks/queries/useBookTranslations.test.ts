@@ -502,7 +502,7 @@ describe('useBookTranslations and helpers', () => {
       );
       globalThis.fetch = fetchSpy;
 
-      const { result, rerender } = renderHook(
+      const { result, rerender, unmount } = renderHook(
         () => useBookTranslations('Pride and Prejudice', 'Jane Austen', 1342, ['en']),
         { wrapper }
       );
@@ -511,17 +511,19 @@ describe('useBookTranslations and helpers', () => {
       expect(queryClient.getQueryCache().find({ queryKey: ['db-book-translations', 1342, 'US'] })).toBeDefined();
 
       await act(async () => {
-        useJurisdictionStore.setState({ country: 'de', overrideCountry: 'de' });
+        useJurisdictionStore.setState({ country: 'US', overrideCountry: 'de' });
         rerender();
         await Promise.resolve();
       });
 
-      await waitFor(() =>
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(result.current.translations).toHaveLength(2);
         expect(
           queryClient.getQueryCache().find({ queryKey: ['db-book-translations', 1342, 'DE'] })
-        ).toBeDefined()
-      );
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+        ).toBeDefined();
+      });
+      unmount();
       useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
     });
   });

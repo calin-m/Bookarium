@@ -961,7 +961,7 @@ function HomeContent() {
               scrollToCatalogSection();
             }
           }}
-          searchPlaceholder="Search 70,000+ books by title, author, or #ID..."
+          searchPlaceholder="Search 78,000+ books by title, author, or #ID..."
           searchTypewriter={CATALOG_SEARCH_TYPEWRITER}
           searchAriaLabel="Search catalog"
           clearAriaLabel="Clear catalog search"

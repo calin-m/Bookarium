@@ -1,9 +1,11 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sun, 29 Nov 2026 13:07:37 GMT  
+**Last Generated**: Sun, 29 Nov 2026 19:51:27 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 282 passed  
-**Total Verified Tests**: 2931 passed  
+**Total Verified Tests**: 2933 passed  
+
+> _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
 ---
 
@@ -14,11 +16,10 @@
 | **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, undocumented `NEXT_PUBLIC_*` vars, or transitive client->server leaks |
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
-| **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 network interception verified |
-| **Pass 3** | Vitest Test Suite | ✅ Passed | **282/282 test suites passed** (2931 total tests) |
-| **Pass 3.5** | Coverage Threshold | ✅ Passed | Tiered coverage thresholds met (Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85%) |
+| **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **282/282 test suites passed** (2933 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -26,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.34%** (18526/19031) — *Target: $\ge$ 95%*
-- **Statements**: **95.95%** (19901/20739) — *Target: $\ge$ 95%*
-- **Functions**: **95%** (3819/4020) — *Target: $\ge$ 92%*
-- **Branches**: **88.17%** (18652/21154) — *Target: $\ge$ 85%*
+- **Lines**: **97.33%** (18534/19041) — *Target: $\ge$ 95%*
+- **Statements**: **95.95%** (19909/20749) — *Target: $\ge$ 95%*
+- **Functions**: **94.97%** (3821/4023) — *Target: $\ge$ 92%*
+- **Branches**: **88.18%** (18666/21168) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2931 Tests)
+## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2933 Tests)
 
 ### 🚀 App Routes & Pages (34 Suites · 293 Tests)
 
@@ -1839,7 +1840,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores (10 Suites · 256 Tests)
+### ⚡ Zustand State Stores (10 Suites · 257 Tests)
 
 <details>
 <summary><b><code>src/stores/useAccoladesStore.test.ts</code></b> (11 tests)</summary>
@@ -1904,7 +1905,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (57 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (58 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -1963,6 +1964,7 @@
 - ✔ `upgrades in-flight non-wipe cleanup to full device wipe across concurrent SIGNED_OUT + wipe recovery and handles getUser errors`
 - ✔ `coalesces verifyActiveSessionValidity, catches definitive thrown invalidation, and skips reconcile on ?recovery`
 - ✔ `handles signed-out guards, rpc exceptions, verifyPasswordRecoverySession fallback, and fetchProfile/syncWithCloud outbox flushing`
+- ✔ `syncAuthCookieHint appends Secure only on https origins`
 
 </details>
 
@@ -2151,13 +2153,13 @@
 - ✔ `sets dark theme and syncs dark DOM class`
 - ✔ `sets light theme and clears dark/sepia DOM classes`
 - ✔ `cycles theme through light -> sepia -> dark -> light`
-- ✔ `applyThemeToDocument handles document manipulation safely`
+- ✔ `applyThemeToDocument handles document manipulation safely and appends Secure on https`
 - ✔ `preserves client-persisted dark or sepia theme when initializeTheme is called with fallback light`
 - ✔ `synchronizes getInitialState().theme with active theme during initializeTheme, setTheme, and cycleTheme for SSR`
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (65 Suites · 796 Tests)
+### 📚 Gutenberg Parsers & Metadata (65 Suites · 797 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2865,7 +2867,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/safe-storage.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/safe-storage.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `delegates getItem, setItem, and removeItem to window.localStorage`
 - ✔ `gracefully handles exceptions in window.localStorage.getItem`
@@ -2874,6 +2876,7 @@
 - ✔ `returns null on getItem without throwing or referencing window`
 - ✔ `acts as a safe no-op on setItem without throwing`
 - ✔ `acts as a safe no-op on removeItem without throwing`
+- ✔ `returns ; Secure only on active https origins`
 
 </details>
 
@@ -3159,7 +3162,7 @@
 - ✔ `verifies live repository cross-boundary signals, API/RPC callers, and scripts graph cleanly`
 - ✔ `extracts module-level and symbol-level @scope/@invariant/@rationale/@adr tags across TS and CommonJS without misattribution`
 - ✔ `verifies all Tier-1, Tier-2, Tier-3, and Tier-4 protected modules in the live repository maintain valid @scope/@invariant contracts`
-- ✔ `verifies zero orphaned lookup keys exist across all 17 live generator registries`
+- ✔ `verifies zero orphaned lookup keys exist across all 18 live generator registries`
 - ✔ `detects orphaned lookup keys across all generator registries when modules, deps, workflows, SQL entities, signals, workers, or env vars are removed`
 - ✔ `produces deterministic codepoint-sorted consumer lists and LF-normalized text asset sizes regardless of CRLF`
 - ✔ `loads hub and deterministic codepoint-sorted docs/architecture/*.md slices while ignoring non-Markdown entries`

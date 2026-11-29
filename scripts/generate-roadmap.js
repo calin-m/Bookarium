@@ -85,7 +85,7 @@ const ROADMAP_MILESTONES = [
       {
         title: 'In-Book Full-Text Search Drawer',
         description: 'Client-side phrase and dialogue search drawer (`ReaderSearchDrawer.tsx`) scanning active book text in memory with live snippet previews, match count, and direct jump to chapter and page.',
-        check: () => fileExists('src/components/reader/ReaderSearchDrawer.tsx') || fileExists('src/hooks/useBookSearch.ts'),
+        check: () => fileExists('src/components/reader/ReaderSearchDrawer.tsx'),
       },
       {
         title: 'Native Web Speech Text-to-Speech (Read-Aloud)',
@@ -95,7 +95,7 @@ const ROADMAP_MILESTONES = [
       {
         title: 'Progressive Web App (PWA) Manifest & Standalone App',
         description: 'Native `src/app/manifest.ts` metadata, theme colors, and icons enabling 1-click "Add to Home Screen" installation on iOS, Android, and Desktop.',
-        check: () => fileExists('src/app/manifest.ts') || fileExists('public/manifest.json'),
+        check: () => fileExists('src/app/manifest.ts'),
       },
     ],
   },
@@ -118,7 +118,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'IndexedDB Offline Book Storage',
-        description: 'Zero-dependency local caching of downloaded and saved book texts using native IndexedDB (`bookarium-offline-db`, object store `books`), cross-instance event broadcast (`OFFLINE_BOOKS_UPDATED_EVENT`), Adaptive Offline Catalog (`CatalogOfflineView.tsx` & downloaded catalog fallback), Red Offline Account Indicator (`useNetworkStatus.ts`), offline-first outbox reconciliation across all personal stores, restriction-parity dimming/badges on undownloaded offline volumes, Bookshelf `Downloaded (N)` smart shelf pill (`DOWNLOADED_SHELF_ID`) with active-shelf-aware clearing (`Clear Downloaded Shelf`), unified `Downloaded` collection search filter, and removal confirmation modals (`RemoveOfflineBookModal.tsx`), enabling unabridged reading on airplanes or offline.',
+        description: 'Zero-dependency local caching of downloaded and saved book texts using native IndexedDB (`BookariumOfflineDB` v2, object stores `offline_books` and `cover_cache`), cross-instance event broadcast (`OFFLINE_BOOKS_UPDATED_EVENT`), Adaptive Offline Catalog (`CatalogOfflineView.tsx` & downloaded catalog fallback), Red Offline Account Indicator (`useNetworkStatus.ts`), offline-first outbox reconciliation across all personal stores, restriction-parity dimming/badges on undownloaded offline volumes, Bookshelf `Downloaded (N)` smart shelf pill (`DOWNLOADED_SHELF_ID`) with active-shelf-aware clearing (`Clear Downloaded Shelf`), unified `Downloaded` collection search filter, and removal confirmation modals (`RemoveOfflineBookModal.tsx`), enabling unabridged reading on airplanes or offline.',
         check: () => fileContains('src/hooks/queries/useBookContent.ts', 'idb') || fileExists('src/lib/offline-storage.ts'),
       },
     ],
@@ -176,7 +176,7 @@ const ROADMAP_MILESTONES = [
     title: 'Milestone 5: Autonomous Gutenberg Catalog, Multilingual FRBR & Copyright Engine',
     version: 'v2.5.0 - v2.5.4 (Completed)',
     badge: 'https://img.shields.io/badge/Milestone-v2.5.4-teal?style=flat-square',
-    description: 'Dedicated PostgreSQL book catalog hosting 78,000+ titles in Supabase with GIN full-text search, relational Wikidata FRBR translation clustering, multi-jurisdictional copyright gatekeeping, automated weekly synchronization, and multi-tier content streaming.',
+    description: 'Dedicated PostgreSQL book catalog hosting 78,000+ titles in Supabase with GIN full-text search, relational Wikidata FRBR translation clustering, multi-jurisdictional copyright gatekeeping, and automated weekly synchronization.',
     features: [
       {
         title: 'Dedicated PostgreSQL Catalog (`public.books`) with GIN Search',
@@ -185,7 +185,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'Streaming Catalog Ingestion Engine (`scripts/sync-gutenberg-catalog.js`)',
-        description: 'Zero-dependency RFC 4180 streaming CSV gunzip pipeline streaming Project Gutenberg\'s official `pg_catalog.csv.gz` directly into Supabase with adaptive timeout division and idempotent batch upserts.',
+        description: 'Zero-dependency `rsync`-only (`::gutenberg-epub/feeds/`, `ftp.ibiblio.org` <-> `aleph.gutenberg.org`) pipeline ingesting Project Gutenberg\'s official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` directly into Supabase via `.sha256`-verified RAM diffing and idempotent batch upserts.',
         check: () => fileExists('scripts/sync-gutenberg-catalog.js') && fileContains('scripts/sync-gutenberg-catalog.js', 'pg_catalog.csv.gz'),
       },
       {
@@ -286,7 +286,7 @@ const ROADMAP_MILESTONES = [
     title: 'Milestone 8: Offline-First PWA Resilience, Accessibility & Cloud Outbox Architecture',
     version: 'v2.8.0 (Completed)',
     badge: 'https://img.shields.io/badge/Milestone-v2.8.0-emerald?style=flat-square',
-    description: 'End-to-end offline App Shell resilience, Adaptive Offline Catalog fallback, private Cloudflare R2 content/cover streaming, 6-store snapshot-guarded cloud outboxes, and WCAG 2.2 AA accessibility hardening.',
+    description: 'End-to-end offline App Shell resilience, Adaptive Offline Catalog fallback, private Cloudflare R2 content/cover streaming, 7-store snapshot-guarded cloud outboxes, and WCAG 2.2 AA accessibility hardening.',
     features: [
       {
         title: 'Offline-First Service Worker App Shell (`v7`) & Offline Account Hub (`public/sw.js` & `ServiceWorkerRegister.tsx`)',
@@ -362,7 +362,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)',
-        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 11-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, 4-wave non-breaking component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `210` suites (`95/95/92/85` V8 coverage floor).',
+        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 11-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, 4-wave non-breaking component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `282` suites (`95/95/92/85` V8 coverage floor).',
         check: () =>
           fileExists('scripts/eslint-rules/bookarium-security.js') &&
           fileExists('src/hooks/useAccountSecurityActions.ts') &&
@@ -408,7 +408,7 @@ const ROADMAP_MILESTONES = [
       {
         title: '[v2.9.6] Shareable Reading Cards, Signed Share Tokens & Stateless OpenGraph Card Unfurling',
         targetMinVersion: '2.9.0',
-        description: 'Client-side HTML5 2D `<canvas>` reading card generator (`src/lib/reading-card-export.ts`) and zero-scroll multi-resolution Social Share Modal (`src/components/reader/ReaderShareModal.tsx`) exporting `1200×630` bookplate cards across `Light`, `Sepia`, and `Dark` palettes (auto-synced to the active reader theme on open) with `Copy Card Image` (`ClipboardItem` `image/png`), `Download PNG`, `Device Share`, 8 social Web Intent links, tamper-proof FNV-1a signed `?s=<token>` share URLs, and stateless on-the-fly OpenGraph card unfurling (`GET /api/books/content?id=<id>&type=card&s=<token>` via `next/og` `ImageResponse`).',
+        description: 'Client-side HTML5 2D `<canvas>` reading card generator (`src/lib/reading-card-export.ts`) and zero-scroll multi-resolution Social Share Modal (`src/components/reader/ReaderShareModal.tsx`) exporting `1200×630` bookplate cards across `Light`, `Sepia`, and `Dark` palettes (auto-synced to the active reader theme on open) with `Copy Card Image` (`ClipboardItem` `image/png`), `Download PNG`, `Device Share`, 8 social Web Intent links, tamper-proof FNV-1a signed `?s=<token>` share URLs, and stateless on-the-fly OpenGraph card unfurling (upgraded in `v2.9.87` to `/og/books/<id>.png?s=<token>` via `src/app/og/books/[file]/route.ts`, keeping `GET /api/books/content?id=<id>&type=card&s=<token>` as an alias).',
         check: () =>
           fileExists('src/components/reader/ReaderShareModal.tsx') &&
           fileExists('src/lib/reading-card-export.ts'),
@@ -554,13 +554,13 @@ ${renderProgressBar(totalCompleted, totalFeatures)}
 
 | Proposed Vector | Status | Architectural Rationale |
 |---|---|---|
-| **Ephemeral Raw API JSON Cache** | 🚫 **Excluded (Architectural Decision ADR-038)** | Storing raw third-party JSON blobs in Postgres was rejected in favor of an authoritative, structured \`public.books\` PostgreSQL catalog with GIN indexing, precomputed author lifespans, and streaming bulk ingestion, backed by Vercel Edge caching (\`s-maxage=86400, stale-while-revalidate=604800\`). |
+| **Ephemeral Raw API JSON Cache** | 🚫 **Excluded (Architectural Decision ADR-038)** | Storing raw third-party JSON blobs in Postgres was rejected in favor of an authoritative, structured \`public.books\` PostgreSQL catalog with GIN indexing, precomputed author lifespans, and streaming bulk ingestion, backed by tiered Vercel Edge caching (\`43200s\` quote pool, \`86400s\` catalog/text/cards, \`604800s\` quote IDs/translations, \`2592000s\` covers). |
 | **Proprietary Third-Party TTS** | 🚫 **Excluded (End-User Keyless Policy)** | Paid cloud TTS APIs (ElevenLabs, Google Cloud TTS) violate **Rule 4 (Zero Paid API Keys for End Users)**. We strictly use native browser \`window.speechSynthesis\` for zero-cost, privacy-first read-aloud functionality. |
 | **Client-Side JSON/CSV Backup & File Import** | 🚫 **Retired (Architectural Decision ADR-072)** | Retired client-side file backup and JSON import (\`src/lib/library-backup.ts\`, originally \`ADR-023\`) to eliminate untrusted client-side payload ingestion, Last-Write-Wins (\`updatedAt\`) timestamp poisoning, semantic metadata spoofing on public scholar profiles, and offline restore ambiguity in favor of zero-trust Supabase PostgreSQL RLS synchronization and IndexedDB offline caching. |
 | **Batch Shelf Offline Downloader (\`downloadAll\`)** | 🚫 **Retired (Architectural Decision ADR-069)** | Retired batch "Download Shelf Offline" actions across \`BookshelfRack.tsx\` and \`useOfflineBooks.ts\` to strictly honor individual-only human offline downloads and archive usage etiquette. |
 | **Redundant Secondary Indexes (\`idx_books_subjects\` & \`idx_book_translations_work_id\`)** | 🚫 **Retired (Architectural Decision ADR-073)** | Consolidated \`subjects\` / \`bookshelves\` into the single composite \`idx_books_search_vector\` GIN index and consolidated \`idx_book_translations_work_id\` into the composite primary key \`book_translations_pkey(work_id, book_id)\` (\`0005_unused_index\`), while retaining \`idx_books_download_count\` + \`idx_books_with_quotes_popular\` (\`WHERE quotes <> '[]'::jsonb\`) and Primary-Key-Scoped \`books_pkey\` lookups (\`ADR-080\`). |
 | **External Gutendex REST API (\`gutendex-provider.ts\` & \`GUTENDEX_API_URL\`)** | 🚫 **Retired (Architectural Decision ADR-080)** | Decommissioned all runtime, UI, CSP, and CLI dependencies on external \`gutendex.com\` endpoints in favor of Supabase PostgreSQL (\`public.books\`), 2-tier local metadata resolution (\`metadata-cache.ts\`), and bundled zero-network \`curated-fallback.ts\` (\`FEATURED_HERO_BOOKS\`), eliminating third-party outages and licensing/rate-limit drift while subsequently migrating internal DTO symbols cleanly to \`CatalogBook\` / \`CatalogResponse\` (\`ADR-088\`). |
-| **Runtime Project Gutenberg Mirror Proxying (\`url-validator.ts\` & \`?url=\`)** | 🚫 **Retired (Architectural Decision ADR-084)** | Removed all runtime Project Gutenberg / PG mirror plain-text fallbacks, SSRF URL proxy routes, and \`ingest-catalog.js --with-content\` HTTP text scraping so live reader traffic routes strictly through private Cloudflare R2 (\`src/lib/r2-client.ts\`) and browser IndexedDB, confining PG usage exclusively to \`rsync\` and official mirror CLI syncs. |
+| **Runtime Project Gutenberg Mirror Proxying (\`url-validator.ts\` & \`?url=\`) & HTTP/HTTPS Bulk Mirror Scrapers** | 🚫 **Retired (Architectural Decisions ADR-083 & ADR-084)** | Removed all runtime Project Gutenberg / PG mirror plain-text fallbacks, browser cover hotlinking (\`resolveGutenbergCoverCandidates\`), SSRF URL proxy routes, \`ingest-catalog.js --with-content\` HTTP text scraping, \`sync-r2-assets.js\` \`--source=https\` / \`--mirror=\` scraping, \`sync-featured-quotes.js\` \`--source=mirrors\` / \`--mirrors=\` scraping, HTTPS catalog feed downloads (\`aleph.pglaf.org\`, \`gutenberg.pglaf.org\`, \`--feed-source\`), and timed-out \`rsync.ibiblio.org\` — confining live traffic strictly to private Cloudflare R2 & IndexedDB and CLI PG transfers strictly to port-873 \`rsync\` (\`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\`). |
 | **Redundant Schema Columns, Surrogate UUID PKs, Duplicated Identity/Snapshot Data & Unaligned Indexes (\`books.{formats,content,media_type}\`, \`book_translations.{confidence_score,source,created_at}\`, \`profiles.{preferred_theme,font_size}\`, Fellowship \`*_username\`/\`*_display_name\` + cascade trigger, User-Table Book Snapshots, 4 Surrogate \`id UUID\` PKs, \`JSONB\` Habit Dates, 4 Duplicate Indexes)** | 🚫 **Retired (Architectural Decision ADR-087)** | Across \`v2.9.92\`–\`v2.9.94\`, dropped redundant \`public.books.formats\`, \`content\`, and constant \`media_type\` columns (\`11 -> 9\` catalog projection, zero cold-read DB text probes), trimmed \`book_translations\` to 4 core columns, consolidated \`profiles\` onto unified \`preferences\` JSONB with offline outbox sanitization, retired \`8\` duplicated identity columns + \`trg_profile_identity_sync\` on \`reader_circles\`/\`symposium_sessions\` via batched \`public.profiles\` hydration, dropped \`9\` duplicated \`book_title\`/\`book_authors\`/\`cover_url\` snapshot columns across user tables via batched \`books_pkey\` hydration, replaced \`4\` surrogate \`id UUID\` columns with natural composite PKs (\`bookshelf_items\`, \`reading_progress\`, \`user_book_curation\`, \`user_reading_habits\`), migrated \`user_reading_habits.active_dates\` from \`JSONB\` to native \`DATE[]\`, and tuned explicit indexes (\`20 -> 16 -> 19\` with partial era indexes, \`idx_user_annotations_book_user\`, undirected pair uniqueness, and \`pg_catalog.strip(...)\` on \`search_vector\`). |
 
 ---

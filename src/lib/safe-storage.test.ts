@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { safeLocalStorage } from './safe-storage';
+import { safeLocalStorage, resolveClientCookieSecureAttribute } from './safe-storage';
 
 describe('safeLocalStorage adapter', () => {
   const originalWindow = globalThis.window;
@@ -79,6 +79,20 @@ describe('safeLocalStorage adapter', () => {
       expect(() => {
         safeLocalStorage.removeItem('any-key');
       }).not.toThrow();
+    });
+
+    it('returns ; Secure only on active https origins', () => {
+      const locationSpy = vi.spyOn(window, 'location', 'get');
+      locationSpy.mockReturnValue({ ...window.location, protocol: 'http:' } as Location);
+      expect(resolveClientCookieSecureAttribute()).toBe('');
+
+      locationSpy.mockReturnValue({ ...window.location, protocol: 'https:' } as Location);
+      expect(resolveClientCookieSecureAttribute()).toBe('; Secure');
+
+      locationSpy.mockRestore();
+      // @ts-expect-error simulating SSR
+      delete globalThis.window;
+      expect(resolveClientCookieSecureAttribute()).toBe('');
     });
   });
 });

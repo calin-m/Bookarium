@@ -32,7 +32,7 @@ export const Footer: React.FC = () => {
               </span>
             </a>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
-              A free online library of 70,000+ classic public domain books from Project Gutenberg—read in your browser or save copies for offline reading, with no accounts or paywalls.
+              A free online library of 78,000+ classic public domain books from Project Gutenberg—read in your browser or save copies for offline reading, with no accounts or paywalls.
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -109,7 +109,7 @@ export const Footer: React.FC = () => {
               100% Legal & Open
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed font-sans">
-              All books listed in Bookarium are in the public domain worldwide. Zero DRM, no subscriptions, zero ad tracking.
+              All works available on Bookarium are vetted against applicable regional public domain statutes. Zero DRM, no subscriptions, zero ad tracking.
             </p>
             <div className="pt-1 flex flex-col gap-1">
               <Link

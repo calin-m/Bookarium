@@ -948,7 +948,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(syncUtils?.symbolContracts.some((s) => s.name === 'syncAllStoresWithCloud')).toBe(true);
   }, 45_000);
 
-  it('verifies zero orphaned lookup keys exist across all 17 live generator registries', () => {
+  it('verifies zero orphaned lookup keys exist across all 18 live generator registries', () => {
     const repoRoot = path.resolve(__dirname, '..', '..');
     const repoSrc = path.join(repoRoot, 'src');
 
@@ -1524,7 +1524,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(astParser.REQUIRED_GOVERNANCE_DOCS).toEqual(
       expect.arrayContaining(['README.md', 'SECURITY.md', 'docs/ARCHITECTURE.md', 'docs/GITHUB_ACTIONS.md'])
     );
-    expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(17);
+    expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(18);
 
     expect(sqlEntities.userScopedTables.length).toBe(11);
     expect(sqlEntities.userScopedTables).toEqual(

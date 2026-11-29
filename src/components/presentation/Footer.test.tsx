@@ -18,7 +18,7 @@ describe('Footer component', () => {
       screen.getByText(/Not affiliated with or endorsed by Project Gutenberg \(PGLAF\)/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/A free online library of 70,000\+ classic public domain books from Project Gutenberg/i)
+      screen.getByText(/A free online library of 78,000\+ classic public domain books from Project Gutenberg/i)
     ).toBeInTheDocument();
 
     const wikidataLink = screen.getByRole('link', { name: /Wikidata Knowledge Graph/i });
@@ -40,6 +40,9 @@ describe('Footer component', () => {
     expect(githubLinks.length).toBeGreaterThanOrEqual(1);
     expect(githubLinks[0]).toHaveAttribute('href', 'https://github.com/calin-m/Bookarium');
 
+    expect(
+      screen.getByText(/All works available on Bookarium are vetted against applicable regional public domain statutes\./i)
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Zero DRM, no subscriptions, zero ad tracking\./i)
     ).toBeInTheDocument();

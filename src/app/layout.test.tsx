@@ -47,7 +47,7 @@ describe('RootLayout', () => {
     const titleObj = metadata.title as { default: string; template: string };
     expect(titleObj.default).toBe('Bookarium');
     expect(titleObj.template).toBe('%s | Bookarium');
-    expect(metadata.description).toBeDefined();
+    expect(metadata.description).toContain('78,000+');
     expect(metadata.metadataBase).toBeDefined();
     expect(metadata.alternates?.canonical).toBe('/');
     const og = metadata.openGraph as Record<string, unknown> | undefined;

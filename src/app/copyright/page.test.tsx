@@ -55,7 +55,8 @@ describe('CopyrightPage', () => {
     render(<CopyrightPage />);
 
     expect(screen.getByText(/2\. Multi-Jurisdiction Copyright Matrix/i)).toBeInTheDocument();
-    expect(screen.getByText(/United States & Territories \(Pre-1930 \/ 95 Years\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/United States & Territories \(1930 & Earlier \/ 95 Years\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/<= 1930/i)).toBeInTheDocument();
     expect(screen.getByText(/European Union, UK & International Default \(Life \+ 70\)/i)).toBeInTheDocument();
     expect(screen.getByText(/all other unmapped international jurisdictions/i)).toBeInTheDocument();
     expect(screen.getByText(/Extended Life: Colombia & Spain \(Life \+ 80\)/i)).toBeInTheDocument();

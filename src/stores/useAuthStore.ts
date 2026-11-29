@@ -15,7 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Profile, Json } from '@/types/database.types';
 import { ROUTES } from '@/config/routes';
 import { STORAGE_KEYS } from '@/config/site-config';
-import { safeLocalStorage } from '@/lib/safe-storage';
+import { resolveClientCookieSecureAttribute, safeLocalStorage } from '@/lib/safe-storage';
 import { buildAuthRedirectUrl, sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
 import {
   isRecoverySessionAmrVerified,
@@ -63,7 +63,7 @@ export function syncAuthCookieHint(isAuthenticated: boolean): void {
   if (typeof document === 'undefined') return;
   try {
     const value = isAuthenticated ? 'authenticated' : 'guest';
-    document.cookie = `${STORAGE_KEYS.AUTH_HINT}=${value}; path=/; max-age=2592000; SameSite=Lax`;
+    document.cookie = `${STORAGE_KEYS.AUTH_HINT}=${value}; path=/; max-age=2592000; SameSite=Lax${resolveClientCookieSecureAttribute()}`;
   } catch {
     // Non-blocking
   }
@@ -88,7 +88,7 @@ function hasClientIpSyncCookie(): boolean {
 function clearClientIpSyncCookie(): void {
   if (typeof document === 'undefined') return;
   try {
-    document.cookie = `${STORAGE_KEYS.CLIENT_IP_SYNC}=; path=/; max-age=0; SameSite=Lax`;
+    document.cookie = `${STORAGE_KEYS.CLIENT_IP_SYNC}=; path=/; max-age=0; SameSite=Lax${resolveClientCookieSecureAttribute()}`;
   } catch {
     // Non-blocking
   }

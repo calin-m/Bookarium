@@ -10,7 +10,7 @@ import {
 import type { TypewriterPlaceholderConfig } from '@/config/views.config';
 
 const TEST_CONFIG: TypewriterPlaceholderConfig = {
-  prefix: 'Search 70,000+ books by ',
+  prefix: 'Search 78,000+ books by ',
   compactPrefix: 'Search by ',
   terms: ['title', 'author', '#ID'],
 };
@@ -77,7 +77,7 @@ describe('TypewriterPlaceholder & TypewriterInput', () => {
 
     const textEl = screen.getByTestId('typewriter-placeholder-text');
     expect(textEl).toHaveClass('block', 'truncate', 'whitespace-pre');
-    expect(textEl.textContent).toContain('Search 70,000+ books by title');
+    expect(textEl.textContent).toContain('Search 78,000+ books by title');
     expect(textEl.textContent).toContain('Search by ');
     expect(onActiveChange).toHaveBeenLastCalledWith(true);
 

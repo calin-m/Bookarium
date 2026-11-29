@@ -58,6 +58,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/bookarium-auth-hint/i)).toBeInTheDocument();
     expect(screen.getByText(/Functional Copyright Jurisdiction Verification:/i)).toBeInTheDocument();
     expect(screen.getByText(/bookarium-geo-country/i)).toBeInTheDocument();
+    expect(screen.getByText(/bookarium-dev-country-override/i)).toBeInTheDocument();
     expect(screen.getByText(/Max-Age=7 days/i)).toBeInTheDocument();
     expect(screen.getByText(/bookarium-theme-preference/i)).toBeInTheDocument();
     expect(screen.getByText(/Zero Advertising or Tracking Cookies:/i)).toBeInTheDocument();
@@ -118,6 +119,8 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/GDPR Articles 15–20/i)).toBeInTheDocument();
     expect(screen.getByText(/Email-Verified 3-Tier Zero-Retention Erasure Protocol/i)).toBeInTheDocument();
     expect(screen.getByText(/1\. Database Purge/i)).toBeInTheDocument();
+    expect(screen.queryByText(/avatar files/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/non-identifying guest defaults/i)).toBeInTheDocument();
     expect(screen.getByText(/mutual Reader Circle & Symposium links without altering fellow scholars/i)).toBeInTheDocument();
     expect(screen.getByText(/2\. Hardware Teardown/i)).toBeInTheDocument();
     expect(screen.getByText(/3\. Zero Soft Deletes/i)).toBeInTheDocument();

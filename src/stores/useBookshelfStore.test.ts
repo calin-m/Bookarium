@@ -68,9 +68,29 @@ describe('useBookshelfStore', () => {
 
     removeSpy.mockClear();
 
-    // Clearing bookshelf removes all remaining saved books' offline copies
+    // Clearing bookshelf removes unreferenced saved books' offline copies
     useBookshelfStore.getState().clearSavedBooks();
     expect(removeSpy).toHaveBeenCalledWith(book2.id);
+
+    removeSpy.mockClear();
+
+    // Clearing saved books preserves offline_books when still referenced by favorites, reading progress, or custom cloud shelves
+    const { useReaderStore } = await import('./useReaderStore');
+    useReaderStore.setState({ readingProgress: { [book2.id]: 42 } });
+    useBookshelfStore.setState({
+      savedBooks: [book1, book2, { ...book2, id: 999 }],
+      favoriteBookIds: [book1.id],
+      cloudBookshelves: [
+        { id: 'shelf-default', user_id: 'u1', name: 'General', is_default: true, is_public: false, created_at: '', updated_at: '' },
+        { id: 'shelf-custom', user_id: 'u1', name: 'Essays', is_default: false, is_public: false, created_at: '', updated_at: '' },
+      ],
+      cloudBookshelfItems: [
+        { bookshelf_id: 'shelf-custom', user_id: 'u1', book_id: 999, created_at: '' },
+      ],
+    });
+    useBookshelfStore.getState().clearSavedBooks();
+    expect(removeSpy).not.toHaveBeenCalled();
+    useReaderStore.setState({ readingProgress: {} });
 
     removeSpy.mockRestore();
   });

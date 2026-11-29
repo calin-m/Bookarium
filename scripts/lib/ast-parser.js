@@ -8,7 +8,7 @@
  * @module scripts/lib/ast-parser
  * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance & architecture corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`), `.env.example` consumer discovery (`src/`, `next.config.ts`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
  * @invariant Separate runtime edges from `_(type)_` edges cleanly (`analyzeDependencyGraph`) with OS-independent codepoint sorting (`compareCodepoint`) across dependency graphs, cross-boundary catalogs, and pending contract queues, detect import cycles (`hasCycles` strictly matches `cycles.length > 0`), normalize LF byte counts for text assets (`getDeterministicTextOrBinaryBytes`), classify all Next.js App Router HTTP `route.ts` handlers alongside `src/proxy.ts` under `'Edge Proxy & API Routes'`, resolve `process.env`, defaulted parameter (`env = process.env`/`loadEnv`), and local `loadEnv()` variable bindings cleanly across `scripts/` (`collectScriptFiles`), extract declared constants/thresholds/triggers read-only from configs/sources/workflows (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), and surface Babel syntax parse failures (`getAstParseErrors`) rather than silently swallowing broken modules.
- * @invariant Audit all `14` `generate-architecture-matrix.js` lookup registries plus `varMetaMap`, `workerRoleMap`, and `roleMap` (`findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
+ * @invariant Audit all `15` `generate-architecture-matrix.js` lookup registries plus `varMetaMap`, `workerRoleMap`, and `roleMap` (`findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
  * @rationale Providing one shared AST engine across `docs:sync` generators and `Pass 5` guarantees that architecture diagrams, contract docs, schema parity, and CI verification never diverge on different parsers or regexes.
  * @adr ADR-078, ADR-079, ADR-081, ADR-084
  */
@@ -1615,7 +1615,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     SUPABASE_SERVICE_ROLE_KEY: {
       scope: 'CLI & CI Secret Only (`Client-Forbidden` via Pass 0.5 & AST Rule)',
       fallback: 'CLI ingestion scripts fall back to `NEXT_PUBLIC_SUPABASE_ANON_KEY` or emit offline SQL seed artifacts (`supabase/seed_*.sql`).',
-      purpose: 'Privileged service-role credential used exclusively by offline Node.js CLI pipelines (`catalog:sync`, `translations:sync`, `quotes:sync`, `catalog:ingest`) for bulk upserts.',
+      purpose: 'Privileged service-role credential used exclusively by offline Node.js CLI pipelines (`catalog:sync`, `r2:sync`, `translations:sync`, `quotes:sync`) for bulk catalog/translation/quote upserts and state reads.',
     },
     DEV_COUNTRY: {
       scope: 'Edge Proxy & Server Route Development Override',
@@ -1623,13 +1623,13 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
       purpose: 'ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`).',
     },
     GUTENBERG_CONTACT_EMAIL: {
-      scope: 'CLI Wikidata Translation Pipeline (Optional)',
+      scope: 'CLI Catalog, Translation & Config Pipelines (Optional)',
       fallback: 'Omitted: Automated `User-Agent` headers cleanly identify via the public repository URL without exposing private emails.',
-      purpose: 'Optional contact email address appended to outgoing HTTP `User-Agent` headers on Wikidata SPARQL (`Bookarium-Gatekeeper/1.0`) queries.',
+      purpose: 'Optional maintainer contact email appended to outgoing `User-Agent` headers for Wikidata SPARQL (`Bookarium-Gatekeeper/1.0`), `ingest-catalog.js`, and shared `SITE_CONFIG` builders (`buildDescriptiveUserAgent`).',
     },
     BOOKARIUM_REPO_URL: {
-      scope: 'Server-Side Fetcher, CLI Pipelines & Config (Optional)',
-      fallback: 'Auto-detected from `GITHUB_REPOSITORY` (CI/cron), `VERCEL_GIT_REPO_*` (Vercel), or `NEXT_PUBLIC_SITE_URL`.',
+      scope: 'CLI Pipelines & Config Attribution (Optional)',
+      fallback: 'Overridden by `NEXT_PUBLIC_GITHUB_REPO`; otherwise auto-detected from `GITHUB_REPOSITORY` (CI/cron), `VERCEL_GIT_REPO_*` (Vercel), or `NEXT_PUBLIC_SITE_URL`.',
       purpose: 'Explicit repository URL override used for open-source attribution and `User-Agent` contact headers.',
     },
     VERCEL_API_TOKEN: {
@@ -3383,6 +3383,7 @@ const MATRIX_GENERATOR_LOOKUP_MAP_NAMES = Object.freeze([
   'hookRoles',
   'utilityDescriptions',
   'purposeMap',
+  'overridePurposeMap',
   'storeMap',
   'writeAuthMap',
   'descMap',
@@ -3496,6 +3497,13 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
           keysByVar.get('purposeMap'),
           depsSet,
           'Package is no longer listed in package.json dependencies, devDependencies, or overrides.'
+        );
+        checkAgainstSet(
+          'overridePurposeMap',
+          matrixRel,
+          keysByVar.get('overridePurposeMap'),
+          new Set(Object.keys(pkg.overrides || {})),
+          'Override key is no longer listed in package.json overrides.'
         );
       }
 

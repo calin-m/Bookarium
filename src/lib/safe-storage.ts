@@ -1,7 +1,7 @@
 /**
  * @module
- * @scope SSR-safe, quota-resilient Zustand `StateStorage` wrapper (`safeLocalStorage`) around `window.localStorage`.
- * @invariant Short-circuit to `null`/no-op whenever `typeof window === 'undefined'` and catch all `QuotaExceededError` / `SecurityError` browser exceptions cleanly without rethrowing.
+ * @scope SSR-safe, quota-resilient Zustand `StateStorage` wrapper (`safeLocalStorage`) around `window.localStorage`, plus client cookie HTTPS attribute helper (`resolveClientCookieSecureAttribute`).
+ * @invariant Short-circuit to `null`/no-op whenever `typeof window === 'undefined'` and catch all `QuotaExceededError` / `SecurityError` browser exceptions cleanly without rethrowing; emit `; Secure` only on active `https:` browser origins so local HTTP development keeps functional cookies working.
  * @rationale Node 22+ emits warnings or `TypeError`s on bare `localStorage` access during SSR, while private browsing modes can throw synchronously on `getItem`/`setItem`.
  * @adr ADR-003, ADR-069
  */
@@ -54,3 +54,13 @@ export const safeLocalStorage: StateStorage = {
     }
   },
 };
+
+/**
+ * Appends `; Secure` to functional `document.cookie` writes on HTTPS origins without breaking `http://localhost` development.
+ */
+export function resolveClientCookieSecureAttribute(): string {
+  if (typeof window !== 'undefined' && window.location?.protocol === 'https:') {
+    return '; Secure';
+  }
+  return '';
+}

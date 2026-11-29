@@ -38,8 +38,8 @@ Before opening a PR, familiarize yourself with Bookarium's state and rendering p
 ## Local Development Setup
 
 ### 1. Prerequisites
-- **Node.js**: `22.x` or higher (Node 22 LTS or Node 24 LTS recommended)
-- **npm**: `10.x` or higher
+- **Node.js**: `>= 22.22.2` (Node 22 LTS or Node 24 LTS recommended, matching `package.json` `engines.node`)
+- **npm**: `>= 10.0.0`
 - **Git**: Installed and configured
 
 ### 2. Fork & Clone
@@ -162,7 +162,7 @@ Target all pull requests to the **`master`** branch.
 
 ## Pull Request Guidelines
 
-1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), route (`route.ts`), utility (`src/lib/**`), config (`src/config/**`), or worker (`src/workers/**`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
+1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), route (`route.ts`), proxy (`src/proxy.ts`), mock harness (`src/mocks/**`), utility (`src/lib/**`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
 2. Adhere to the **Anti-Tautology Protocol**: assert genuine DOM interactions and user flows; never write synthetic tests solely to inflate coverage.
 3. Keep test coverage at or above the tiered thresholds (**Lines $\ge 95\%$**, **Statements $\ge 95\%$**, **Functions $\ge 92\%$**, **Branches $\ge 85\%$**).
 4. Run `npm run verify` locally before opening your PR (all pull requests automatically execute `npm run verify:build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md#35-bookarium-ci-githubworkflowsciyml)).

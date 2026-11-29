@@ -252,13 +252,19 @@ function indexTestSuites() {
 const { domainMap, totalTestCount, totalSuitesCount } = indexTestSuites();
 
 const isQualityClean = eslintErrors === 0 && eslintWarnings === 0 && knipIssues.length === 0;
+const isCoverageThresholdMet =
+  coverage.lines.pct >= coverageThresholds.lines &&
+  coverage.statements.pct >= coverageThresholds.statements &&
+  coverage.functions.pct >= coverageThresholds.functions &&
+  coverage.branches.pct >= coverageThresholds.branches;
 
 const isIdenticalMetrics =
   existingResults &&
-  existingResults.status === (isQualityClean ? 'PASSED' : 'FAILED') &&
+  existingResults.status === (isQualityClean && isCoverageThresholdMet ? 'PASSED' : 'FAILED') &&
   existingResults.testSummary?.totalSuites === totalSuitesCount &&
   existingResults.testSummary?.totalTests === totalTestCount &&
   existingResults.gateways?.pass075_sast_owasp?.status === 'PASSED' &&
+  existingResults.gateways?.pass3_coverage?.status === (isCoverageThresholdMet ? 'PASSED' : 'FAILED') &&
   existingResults.gateways?.pass3_coverage?.metrics?.lines === coverage.lines.pct &&
   existingResults.gateways?.pass3_coverage?.metrics?.statements === coverage.statements.pct &&
   existingResults.gateways?.pass3_coverage?.metrics?.functions === coverage.functions.pct &&
@@ -451,9 +457,11 @@ const nowFormatted = new Date().toUTCString();
 let mdContent = `# Quality Audit & Test Suite Catalog Report
 
 **Last Generated**: ${nowFormatted}  
-**Overall Status**: ${isQualityClean ? '🟢 PASSED' : '🔴 FAILED'}  
+**Overall Status**: ${isQualityClean && isCoverageThresholdMet ? '🟢 PASSED' : '🔴 FAILED'}  
 **Total Test Suites**: ${totalSuitesCount} passed  
 **Total Verified Tests**: ${totalTestCount} passed  
+
+> _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via \`--pass6-verified\` inside \`verify:build\`); sibling gateway rows reflect the full 7-Gateway \`verify:build\` specification._
 
 ---
 
@@ -464,9 +472,8 @@ let mdContent = `# Quality Audit & Test Suite Catalog Report
 | **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, undocumented \`NEXT_PUBLIC_*\` vars, or transitive client->server leaks |
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\` & \`scripts/\` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`tsc --noEmit\`) 0 errors |
-| **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 network interception verified |
-| **Pass 3** | Vitest Test Suite | ✅ Passed | **${totalSuitesCount}/${totalSuitesCount} test suites passed** (${totalTestCount} total tests) |
-| **Pass 3.5** | Coverage Threshold | ✅ Passed | Tiered coverage thresholds met (Lines $\\ge$ ${coverageThresholds.lines}%, Statements $\\ge$ ${coverageThresholds.statements}%, Functions $\\ge$ ${coverageThresholds.functions}%, Branches $\\ge$ ${coverageThresholds.branches}%) |
+| **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across \`src/hooks/queries\` & \`src/app/api\` |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ${isCoverageThresholdMet ? '✅ Passed' : '❌ Failed'} | **${totalSuitesCount}/${totalSuitesCount} test suites passed** (${totalTestCount} tests); V8 floors: Lines $\\ge$ ${coverageThresholds.lines}%, Statements $\\ge$ ${coverageThresholds.statements}%, Functions $\\ge$ ${coverageThresholds.functions}%, Branches $\\ge$ ${coverageThresholds.branches}% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent \`docs/ARCHITECTURE.md\`, \`docs/architecture/*.md\`, \`SECURITY.md\` (\`<!-- BEGIN:security-architecture -->\`), \`docs/GUTENBERG_PARSER.md\`, \`docs/SYSTEM_CONTRACTS.md\`, \`CHANGELOG.md\`, \`ROADMAP.md\`, & \`docs/QUALITY_AUDIT_REPORT.md\` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | ${adrCount} sequential ADRs, ${REQUIRED_GOVERNANCE_DOCS.length} governance docs, circular \`SECURITY.md\` & dynamic legal/erasure parity (\`auditLegalDocumentationParity\`), 0 broken Mermaid diagrams, ${PROTECTED_CONTRACTED_MODULES.length} Tier-1..Tier-4 \`@scope\`/\`@invariant\` contracts + bidirectional \`SYSTEM_CONTRACTS.md\` parity, 0 stale doc/workflow paths or orphan lookup keys (${GENERATOR_LOOKUP_MAP_COUNT} maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (${securityRuleCount}-Rule AST Security) & Knip | ${isQualityClean ? '✅ Passed' : '❌ Failed'} | ${eslintErrors} lint errors, ${eslintWarnings} lint warnings, ${knipIssues.length} unused exports / dead files |
@@ -541,7 +548,7 @@ if (isIdenticalMetrics && normalizedNewMd === normalizedExistingMd) {
 // 5. Generate JSON Telemetry
 const auditResults = {
   timestamp: nowIso,
-  status: isQualityClean ? 'PASSED' : 'FAILED',
+  status: isQualityClean && isCoverageThresholdMet ? 'PASSED' : 'FAILED',
   testSummary: {
     totalSuites: totalSuitesCount,
     totalTests: totalTestCount,
@@ -552,7 +559,7 @@ const auditResults = {
     pass1_typecheck: { status: 'PASSED', errors: 0 },
     pass2_server_mocks: { status: 'PASSED', mswVersion: 'v3' },
     pass3_coverage: {
-      status: 'PASSED',
+      status: isCoverageThresholdMet ? 'PASSED' : 'FAILED',
       totalSuites: totalSuitesCount,
       totalTests: totalTestCount,
       metrics: {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   useThemeStore,
   applyThemeToDocument,
@@ -57,16 +57,28 @@ describe('useThemeStore', () => {
     expect(useThemeStore.getState().theme).toBe('light');
   });
 
-  it('applyThemeToDocument handles document manipulation safely', () => {
+  it('applyThemeToDocument handles document manipulation safely and appends Secure on https', () => {
+    const cookieSetter = vi.spyOn(document, 'cookie', 'set');
+    const locationSpy = vi.spyOn(window, 'location', 'get');
+    locationSpy.mockReturnValue({ ...window.location, protocol: 'https:' } as Location);
+
     applyThemeToDocument('sepia');
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
+    expect(cookieSetter).toHaveBeenLastCalledWith(
+      expect.stringContaining('; SameSite=Lax; Secure')
+    );
 
+    locationSpy.mockReturnValue({ ...window.location, protocol: 'http:' } as Location);
     applyThemeToDocument('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(cookieSetter.mock.calls.at(-1)?.[0]).not.toContain('; Secure');
 
     applyThemeToDocument('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.classList.contains('sepia')).toBe(false);
+
+    locationSpy.mockRestore();
+    cookieSetter.mockRestore();
   });
 
   it('preserves client-persisted dark or sepia theme when initializeTheme is called with fallback light', () => {

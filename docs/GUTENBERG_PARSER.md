@@ -21,7 +21,7 @@ flowchart TD
     Dedup --> BodySub["Standalone Body Subtitle Matcher"]
     BodySub --> Flow["Paragraph Reflower (reflow.ts)"]
     Flow --> Pag["Sentence-Snapped Paginator (pagination.ts)"]
-    Pag --> Cache["500-Entry LRU Cache (Map)"]
+    Pag --> Cache["500-Entry FIFO Cache (Map)"]
     Flow --> Passages["Dynamic Quote Harvester (passages.ts)"]
     Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]
     ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]
@@ -41,18 +41,18 @@ All limits, thresholds, and window sizes are centralized in `src/lib/gutenberg/t
 | `TOC_MAX_HEADING_LENGTH` | `180` | Maximum character length of a heading candidate before discarding as prose |
 | `TOC_ANALYTICAL_MAX_LENGTH` | `2000` | Safety threshold for analytical TOC entries containing multi-line plot synopses |
 | `TOC_SEARCH_WINDOW_BYTES` | `45000` | Byte offset window from start of text to search for front-matter Table of Contents |
-| `TOC_CLUSTER_BODY_THRESHOLD` | `25000` | Minimum distance from text start to avoid confusing body chapters with TOC listings |
+| `TOC_CLUSTER_BODY_THRESHOLD` | `25000` | Maximum candidate body length (`item.bodyLength < 350`) below which adjacent heading matches form a front-matter TOC cluster |
 | `ESTIMATED_WORDS_PER_MINUTE` | `200` | Average reading speed used to calculate chapter read times |
 | `HEADER_SCAN_BYTES` | `5000` | Initial byte window scanned for Project Gutenberg title, author, and language metadata |
-| `PASSAGE_SCAN_BYTES` | `120000` | Maximum text slice analyzed for dynamic quote extraction to protect the event loop |
+| `PASSAGE_SCAN_BYTES` | `120000` | Baseline character scan window (`120,000`; expands dynamically to `921,600` when `maxPassages > 5`) for quote extraction |
 | `TOC_SLICE_BYTES` | `4000` | Window size used to extract TOC sections from front-matter |
 | `ANTHOLOGY_MIN_DISTANCE_CHARS` | `1000` | Minimum character distance between anthology story headings to prevent over-segmentation |
 | `MIN_PARAGRAPH_LENGTH` | `35` | Minimum character threshold for a paragraph to be eligible for dynamic quote extraction |
 | `MAX_PARAGRAPH_LENGTH` | `800` | Maximum character threshold for quote extraction candidates |
-| `MIN_PASSAGE_LETTERS` | `25` | Pipeline threshold |
-| `MIN_ALPHABETIC_DENSITY` | `0.5` | Pipeline threshold |
+| `MIN_PASSAGE_LETTERS` | `25` | Minimum alphabetic letter count required for candidate prose paragraphs and passages |
+| `MIN_ALPHABETIC_DENSITY` | `0.5` | Minimum ratio (`0.5`) of alphabetic characters required to reject front-matter tables and numeric noise |
 | `MIN_QUOTE_LENGTH` | `15` | Minimum character length of an inner dialogue quote string |
-| `MIN_QUOTE_LETTERS` | `15` | Pipeline threshold |
+| `MIN_QUOTE_LETTERS` | `15` | Minimum alphabetic letter count (`15`) required inside extracted inner dialogue quotes |
 | `DEFAULT_QUOTE_MAX_LEN` | `220` | Maximum excerpt length before adding ellipses truncation |
 
 ---
@@ -71,17 +71,17 @@ Slices raw plain-text into ordered, clean `ChapterSection` entities. Normalizes 
 absorbed into `chapter.displayTitle`) from the top of a rendered page or scroll section
 when the Reader Surface already renders the `<h2>{chapter.displayTitle}</h2>` banner above it.
 Keeps `chapter.content` unchanged during pagination and search indexing so page boundaries never shift. |
-| `parseGutenbergChapters` | `(rawText, options)` | Public subsystem export |
+| `parseGutenbergChapters` | `(rawText, options)` | Public subsystem function |
 
 ### `pagination.ts` — Virtual Sentence-Snapped Pagination & Reading Metrics
 
-Calculates virtual page spreads snapped cleanly to paragraph and sentence boundaries (including UTF-8 curly quotes, guillemets, and parentheticals). Backed by a 500-entry LRU memory cache and dynamic font-size scaling. Derives 200 WPM reading estimates.
+Calculates virtual page spreads snapped cleanly to paragraph and sentence boundaries (including UTF-8 curly quotes, guillemets, and parentheticals). Backed by a 500-entry FIFO memory cache and dynamic font-size scaling. Derives 200 WPM reading estimates.
 
 **Exported Functions & Symbols:**
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `clearPaginationCache` | `constant` | Public subsystem export |
+| `clearPaginationCache` | `()` | Public subsystem function |
 | `paginateChapterContent` | `(content, charsPerPage)` | Splits chapter content into clean virtual pages snapped to sentence, paragraph, and word boundaries.
 Guarantees words are NEVER split across page turns. |
 | `getCharsPerPage` | `(fontSize (optional))` | Calculate the estimated characters per page for a given font size. |
@@ -97,7 +97,7 @@ Scans the initial 5,000 bytes of Gutenberg plain-text headers to extract Title, 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `LANGUAGE_NAME_TO_CODE_MAP` | `constant` | Exported constant / dictionary |
-| `normalizeLanguageToCode` | `(rawLang)` | Public subsystem export |
+| `normalizeLanguageToCode` | `(rawLang)` | Public subsystem function |
 | `extractGutenbergHeaderMetadata` | `(rawText)` | Extract Title, Author, and Language directly from the Project Gutenberg preamble header. |
 
 ### `reflow.ts` — Heuristic Paragraph Reflow, Typographic Polish & Opt-In Italic Splitting
@@ -122,7 +122,7 @@ scene breaks, and indented or short-line verse/epigraphs. |
 
 ### `passages.ts` — Dynamic Literary Passage Extraction & Line-Budget Layout
 
-Scans up to 120,000 characters of narrative chapters to dynamically harvest memorable dialogue quotes, opening paragraphs, and literary excerpts for the 3D Book Preview Modal, with sentence/word-boundary truncation (`safeCleanQuote`), typographic normalization (`formatCleanQuote`), and deterministic line-budget packing (`resolveSpreadQuoteLayout`).
+Scans up to 120,000 characters by default (expanding dynamically up to 921,600 characters when `maxPassages > 5`, e.g., `sync-featured-quotes.js` / `useBookPassageShuffle`) of narrative chapters to dynamically harvest memorable dialogue quotes, opening paragraphs, and literary excerpts for the 3D Book Preview Modal, with sentence/word-boundary truncation (`safeCleanQuote`), typographic normalization (`formatCleanQuote`), and deterministic line-budget packing (`resolveSpreadQuoteLayout`).
 
 **Exported Functions & Symbols:**
 
@@ -167,7 +167,7 @@ Generates self-contained offline HTML5 editions (`buildBookHtmlDocument`) featur
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `normalizeHtmlExportTheme` | `(theme)` | Public subsystem export |
+| `normalizeHtmlExportTheme` | `(theme)` | Public subsystem function |
 | `buildBookHtmlDocument` | `(rawText, metadata, coverAsset, options)` | Generates a standalone UTF-8 HTML document with Bookarium `<head>` metadata,
 linked Table of Contents, optional embedded Base64 cover artwork, formatted chapters,
 intact Project Gutenberg license, and closing Bookarium attribution page. |
@@ -212,7 +212,7 @@ Subtitles are harvested across two primary vectors:
 
 ### 3. Phantom Chapter Deduplication
 When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies a strict two-stage deduplication guard:
-- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`bodyLength < 150` chars) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).
+- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).
 - **Safety**: Legitimate short chapters (e.g. epigrams, author notes) are never dropped because they lack later duplicates.
 
 ### 4. Sentence-Snapped Virtual Pagination (`paginateChapterContent`)
@@ -223,16 +223,16 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 
 ### 5. Paragraph Reflow & Typographic Polish (`reflowGutenbergParagraphs` & `formatGutenbergTypography`)
 - Joins single hard newlines (70–75 chars) with a single space for responsive fluid reading across any device viewport.
-- Preserves poetry, alternating-indent verse (`2+` spaces on continuation lines with `maxTrimmedLen <= 62` so 70-column dramatic prose speeches still unwrap), short stanzas (`3+` lines, `avg < 50`), and blockquotes (`4+` spaces on all lines).
+- Preserves poetry, alternating-indent verse (`2+` spaces on continuation lines with `maxTrimmedLen <= 62` & `avgTrimmedLen <= 52` so 70-column dramatic prose speeches still unwrap), unindented short-line verse (`isShortVerse`: `lines.length >= 3 && maxTrimmedLen < 45`), and blockquotes (`4+` spaces on all lines).
 - Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, and strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`.
 
 ### 6. Fallback Literary Division Segmentation & Display Heading Deduplication (`stripDuplicateLeadingChapterHeading`)
-- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..TWENTY`, `BOOK THE FIRST`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `VOLUME`), guarded against isolated mid-book embedded letters.
+- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.
 - **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.
 
-### 7. Single-Section Colophon & License Preservation (`segmentBookChapters`)
-- When an unabridged volume contains no recognizable structural chapter headings (`splitIndices.length === 0`) and falls back to a single `Complete Volume` section at `index: 0` (leaving body offsets unshifted for saved bookmarks/highlights), the parser inspects both `postBody` extracted after `*** END OF THE PROJECT GUTENBERG EBOOK ... ***` and any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`).
-- Whenever either `postBody` or start-marker-bounded `preBody` text is present, a dedicated `Colophon & License` section (`id: "colophon-license"`) is appended at `index: 1` containing `[postBody.trim(), startMatch ? preBody.trim() : ''].filter(Boolean)` to guarantee 100% Project Gutenberg trademark and license compliance on single-section monographs, essays, and plays.
+### 7. Single-Section Colophon & License Preservation (`parseGutenbergChapters`)
+- When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (leaving body offsets unshifted for saved bookmarks/highlights), the parser inspects both `postBody` extracted after `*** END OF THE PROJECT GUTENBERG EBOOK ... ***` and any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`).
+- Whenever either `postBody` or start-marker-bounded `preBody` text is present, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended containing `[postBody.trim(), startMatch ? preBody.trim() : ''].filter(Boolean)` to guarantee 100% Project Gutenberg trademark and license compliance on single-section monographs, essays, and plays.
 
 ---
 

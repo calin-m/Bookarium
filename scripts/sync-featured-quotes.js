@@ -2174,9 +2174,13 @@ Maintains the Two-Tier Bounded Quote Pool (500 Popular + 64 Recent) in public.bo
 Options:
   --source=MODE         Text retrieval mode: r2 (Cloudflare R2 only, 0s delay; auto maps to r2)
   --limit=N             Max candidate volumes to process (default: 50)
+  --popular-pool=N      Popular tier target cap (default: 500)
+  --recent-pool=N       Rolling recent tier target cap (default: 64)
+  --max-prune=N         Max out-of-window volumes to prune per run (default: 2000)
   --target-count=N      Target quotes per book between 10 and 16 (default: 14)
   --ids=1342,84         Comma-separated Gutenberg IDs for targeted backfill
   --diff-file=PATH      Optional quote-diff.json handoff emitted by sync-gutenberg-catalog.js
+  --schedule-gate       Enforce randomized inter-run wait interval when scheduled directly
   --force               Overwrite quotes even on already-populated books
   --dry-run             Simulate extraction without writing to Supabase
   --help, -h            Show this help message

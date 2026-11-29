@@ -140,9 +140,9 @@ sequenceDiagram
     Reader->>Proxy: GET / (or /bookshelf, /read/[id])
     Proxy->>Proxy: Resolve country (x-vercel-ip-country -> ?country -> cookie)
     Proxy->>Supabase: Refresh SSR Auth Session Cookie (updateSession • skipped when no sb-* cookie, on /api/books*, or public rsc=1)
-    Proxy-->>Reader: HTML Shell + Set-Cookie (bookarium-geo-country) + 7 OWASP Headers
+    Proxy-->>Reader: HTML Shell + Set-Cookie (bookarium-geo-country) • next.config.ts 7 OWASP Headers
     Reader->>Providers: Mount RootLayout & Providers
-    Providers->>Local: Hydrate 10 Zustand Stores & Atomic IndexedDB IDs + Metas (0ms)
+    Providers->>Local: Hydrate 9 Persistent + useJurisdictionStore Zustand & IndexedDB (0ms)
     Providers->>Supabase: checkInitialUser() Flush PENDING_STORE_CLEANUP -> getSession() & onAuthStateChange
     alt Active Authenticated JWT Session (verifyActiveCloudSession) & Navigator Online
         Providers->>Sync: syncAllStoresWithCloud() (15s Cooldown + coalesceInFlightByUser)

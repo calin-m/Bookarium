@@ -388,7 +388,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
             {/* Category Kicker */}
             <div className="text-[11px] font-mono tracking-widest uppercase text-muted-foreground font-semibold flex items-center gap-2.5">
               <span className="w-8 h-[1.5px] bg-primary" />
-              <span>THE PUBLIC DOMAIN ATHENAEUM • 70,000+ VOLUMES</span>
+              <span>THE PUBLIC DOMAIN ATHENAEUM • 78,000+ VOLUMES</span>
             </div>
 
             {/* Classical Serif Headline */}
@@ -417,7 +417,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => handleInputChange(e.target.value)}
-                  placeholder="Search 70,000+ books by title, author, or #ID..."
+                  placeholder="Search 78,000+ books by title, author, or #ID..."
                   typewriter={CATALOG_SEARCH_TYPEWRITER}
                   overlayClassName="pl-11 pr-28 sm:pr-32 text-xs sm:text-sm font-sans text-muted-foreground"
                   inactivePlaceholderClassName="placeholder:text-muted-foreground"

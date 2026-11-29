@@ -259,16 +259,38 @@ export const useBookshelfStore = create<BookshelfState>()(
       },
 
       clearSavedBooks: () => {
-        const { savedBooks, deletedBookIds } = get();
-        const removedIds = savedBooks.map((b) => b.id);
+        const {
+          savedBooks,
+          deletedBookIds,
+          cloudBookshelves,
+          cloudBookshelfItems,
+          favoriteBookIds,
+        } = get();
+        const defaultShelfId =
+          cloudBookshelves.find((shelf) => shelf.is_default)?.id ?? null;
+        const retainedCustomShelfIds = new Set(
+          cloudBookshelfItems
+            .filter((item) => item.bookshelf_id !== defaultShelfId)
+            .map((item) => item.book_id)
+        );
+        const readingProgress = useReaderStore.getState().readingProgress;
+
         const now = new Date().toISOString();
         const nextDeleted = { ...deletedBookIds };
+        const offlineRemovalIds: number[] = [];
         for (const b of savedBooks) {
           nextDeleted[b.id] = now;
+          if (
+            !retainedCustomShelfIds.has(b.id) &&
+            !favoriteBookIds.includes(b.id) &&
+            !(readingProgress[b.id] > 0)
+          ) {
+            offlineRemovalIds.push(b.id);
+          }
         }
         set({ savedBooks: [], deletedBookIds: nextDeleted });
-        if (removedIds.length > 0) {
-          Promise.all(removedIds.map((id) => Promise.resolve(removeOfflineBook?.(id))))
+        if (offlineRemovalIds.length > 0) {
+          Promise.all(offlineRemovalIds.map((id) => Promise.resolve(removeOfflineBook?.(id))))
             .then(() => notifyOfflineUpdated())
             .catch(() => {});
         }

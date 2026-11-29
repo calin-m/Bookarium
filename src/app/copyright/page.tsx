@@ -96,10 +96,10 @@ export default function CopyrightPage() {
               <div className="p-4 rounded-xl bg-muted/40 border border-border space-y-1.5">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-xs font-mono font-bold text-foreground">United States &amp; Territories (Pre-1930 / 95 Years)</span>
+                  <span className="text-xs font-mono font-bold text-foreground">United States &amp; Territories (1930 &amp; Earlier / 95 Years)</span>
                 </div>
                 <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                  Project Gutenberg operates under United States copyright law, shared across US territories (<code className="font-mono">PR, VI, GU, AS, MP</code>). Pre-1978 published works enter the US public domain 95 years after original publication; titles published before January 1, 1930 are in the US public domain.
+                  Project Gutenberg operates under United States copyright law, shared across US territories (<code className="font-mono">PR, VI, GU, AS, MP</code>). Pre-1978 published works enter the US public domain 95 years after original publication; titles published on or before 1930 (<code className="font-mono">&lt;= 1930</code>) are in the US public domain.
                 </p>
               </div>
 

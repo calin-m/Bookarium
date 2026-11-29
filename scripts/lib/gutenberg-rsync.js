@@ -71,7 +71,7 @@ function resolveTransferEngine(requestedSource = 'auto', platform = process.plat
     if (hasNativeRsync) return 'rsync';
     if (platform === 'win32') return 'wsl-rsync';
     throw new Error(
-      'Native rsync binary not found on PATH. Install rsync before running r2:sync (bulk HTTPS mirror scraping is retired).'
+      'Native rsync binary not found on PATH. Install rsync before running Bookarium PG rsync pipelines (bulk HTTPS mirror scraping is retired).'
     );
   }
 
@@ -92,7 +92,7 @@ function resolveTransferEngine(requestedSource = 'auto', platform = process.plat
     if (hasWslRsync) return 'wsl-rsync';
   }
   throw new Error(
-    'rsync (or Windows WSL rsync) is required for Bookarium R2 asset sync; bulk HTTPS mirror scraping is disabled per Project Gutenberg Robot Access Policy.'
+    'rsync (or Windows WSL rsync) is required for Bookarium PG rsync transfers; bulk HTTPS mirror scraping is disabled per Project Gutenberg Robot Access Policy.'
   );
 }
 

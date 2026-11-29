@@ -824,7 +824,7 @@ jobs:
         `PostgreSQL RLS enforced across all 14 database tables.`,
         `Active ESLint rules: ${liveRules.join(', ')}.`,
         `Stateless SAST validators: ${liveExports.join(', ')}.`,
-        'Feed safety: scripts/sync-gutenberg-catalog.js verifies Content-Length and companion .sha256 sidecars.',
+        'Feed safety: scripts/sync-gutenberg-catalog.js verifies expectedBytes and companion .sha256 sidecars.',
         '<!-- END:security-architecture -->',
       ].join('\n');
 
@@ -834,7 +834,7 @@ jobs:
           eslintRuleNames: liveRules,
           sastValidatorExports: liveExports,
           expectedDbTableCount: 14,
-          syncCatalogText: 'const h = crypto.createHash("sha256"); headers["content-length"];',
+          syncCatalogText: 'const h = crypto.createHash("sha256"); const size = expectedBytes;',
         })
       ).toEqual([]);
     });
@@ -850,7 +850,7 @@ jobs:
         eslintRuleNames: ['no-unsafe-fetch', 'no-undocumented-10th-rule'],
         sastValidatorExports: ['validateEnvAndPrivilegeBoundariesAst', 'validateNewExperimentalGuard'],
         expectedDbTableCount: 14,
-        syncCatalogText: 'crypto.createHash("sha256"); headers["content-length"];',
+        syncCatalogText: 'crypto.createHash("sha256"); --list-only expectedBytes;',
       });
 
       expect(violations.some((v) => v.includes('no-undocumented-10th-rule'))).toBe(true);
@@ -858,7 +858,7 @@ jobs:
       expect(violations.some((v) => v.includes('expected RLS table count matching 14'))).toBe(true);
       expect(violations.some((v) => v.includes('sync-gutenberg-catalog.js'))).toBe(true);
       expect(violations.some((v) => v.includes('.sha256'))).toBe(true);
-      expect(violations.some((v) => v.includes('Content-Length'))).toBe(true);
+      expect(violations.some((v) => v.includes('expectedBytes'))).toBe(true);
 
       const strippedMarkers: string[] = sastValidators.auditSecurityDocumentationParity({
         securityMarkdown: '# Security Policy\nNo markers here.',

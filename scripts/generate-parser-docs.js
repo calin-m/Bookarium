@@ -88,14 +88,24 @@ function extractModuleExports(filename) {
               .join(' ');
           }
 
-          exportsList.push({ name, params, doc });
+          exportsList.push({ name, params, doc, isFunction: true });
         } else if (p.node.declaration.type === 'VariableDeclaration') {
           for (const decl of p.node.declaration.declarations) {
             if (decl.id && decl.id.name) {
+              const isFnExpr =
+                decl.init &&
+                (decl.init.type === 'ArrowFunctionExpression' ||
+                  decl.init.type === 'FunctionExpression');
+              const params = isFnExpr
+                ? (decl.init.params || []).map((param) =>
+                    param.type === 'Identifier' ? param.name : 'param'
+                  )
+                : [];
               exportsList.push({
                 name: decl.id.name,
-                params: [],
-                doc: 'Exported constant / dictionary',
+                params,
+                isFunction: Boolean(isFnExpr),
+                doc: isFnExpr ? '' : 'Exported constant / dictionary',
               });
             }
           }
@@ -132,7 +142,7 @@ function generateMarkdown() {
       file: 'pagination.ts',
       title: 'Virtual Sentence-Snapped Pagination & Reading Metrics',
       description:
-        `Calculates virtual page spreads snapped cleanly to paragraph and sentence boundaries (including UTF-8 curly quotes, guillemets, and parentheticals). Backed by a ${paginationLruMax}-entry LRU memory cache and dynamic font-size scaling. Derives ${wordsPerMin} WPM reading estimates.`,
+        `Calculates virtual page spreads snapped cleanly to paragraph and sentence boundaries (including UTF-8 curly quotes, guillemets, and parentheticals). Backed by a ${paginationLruMax}-entry FIFO memory cache and dynamic font-size scaling. Derives ${wordsPerMin} WPM reading estimates.`,
       exports: extractModuleExports('pagination.ts'),
     },
     {
@@ -153,7 +163,7 @@ function generateMarkdown() {
       file: 'passages.ts',
       title: 'Dynamic Literary Passage Extraction & Line-Budget Layout',
       description:
-        `Scans up to ${passageScanBytes} characters of narrative chapters to dynamically harvest memorable dialogue quotes, opening paragraphs, and literary excerpts for the 3D Book Preview Modal, with sentence/word-boundary truncation (\`safeCleanQuote\`), typographic normalization (\`formatCleanQuote\`), and deterministic line-budget packing (\`resolveSpreadQuoteLayout\`).`,
+        `Scans up to ${passageScanBytes} characters by default (expanding dynamically up to ${(900 * 1024).toLocaleString('en-US')} characters when \`maxPassages > 5\`, e.g., \`sync-featured-quotes.js\` / \`useBookPassageShuffle\`) of narrative chapters to dynamically harvest memorable dialogue quotes, opening paragraphs, and literary excerpts for the 3D Book Preview Modal, with sentence/word-boundary truncation (\`safeCleanQuote\`), typographic normalization (\`formatCleanQuote\`), and deterministic line-budget packing (\`resolveSpreadQuoteLayout\`).`,
       exports: extractModuleExports('passages.ts'),
     },
     {
@@ -210,7 +220,7 @@ function generateMarkdown() {
     '    Dedup --> BodySub["Standalone Body Subtitle Matcher"]',
     '    BodySub --> Flow["Paragraph Reflower (reflow.ts)"]',
     '    Flow --> Pag["Sentence-Snapped Paginator (pagination.ts)"]',
-    `    Pag --> Cache["${paginationLruMax}-Entry LRU Cache (Map)"]`,
+    `    Pag --> Cache["${paginationLruMax}-Entry FIFO Cache (Map)"]`,
     '    Flow --> Passages["Dynamic Quote Harvester (passages.ts)"]',
     '    Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]',
     '    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]',
@@ -246,7 +256,7 @@ function generateMarkdown() {
         purpose = 'Byte offset window from start of text to search for front-matter Table of Contents';
         break;
       case 'TOC_CLUSTER_BODY_THRESHOLD':
-        purpose = 'Minimum distance from text start to avoid confusing body chapters with TOC listings';
+        purpose = 'Maximum candidate body length (`item.bodyLength < 350`) below which adjacent heading matches form a front-matter TOC cluster';
         break;
       case 'ESTIMATED_WORDS_PER_MINUTE':
         purpose = 'Average reading speed used to calculate chapter read times';
@@ -255,7 +265,7 @@ function generateMarkdown() {
         purpose = 'Initial byte window scanned for Project Gutenberg title, author, and language metadata';
         break;
       case 'PASSAGE_SCAN_BYTES':
-        purpose = 'Maximum text slice analyzed for dynamic quote extraction to protect the event loop';
+        purpose = 'Baseline character scan window (`120,000`; expands dynamically to `921,600` when `maxPassages > 5`) for quote extraction';
         break;
       case 'TOC_SLICE_BYTES':
         purpose = 'Window size used to extract TOC sections from front-matter';
@@ -269,8 +279,17 @@ function generateMarkdown() {
       case 'MAX_PARAGRAPH_LENGTH':
         purpose = 'Maximum character threshold for quote extraction candidates';
         break;
+      case 'MIN_PASSAGE_LETTERS':
+        purpose = 'Minimum alphabetic letter count required for candidate prose paragraphs and passages';
+        break;
+      case 'MIN_ALPHABETIC_DENSITY':
+        purpose = 'Minimum ratio (`0.5`) of alphabetic characters required to reject front-matter tables and numeric noise';
+        break;
       case 'MIN_QUOTE_LENGTH':
         purpose = 'Minimum character length of an inner dialogue quote string';
+        break;
+      case 'MIN_QUOTE_LETTERS':
+        purpose = 'Minimum alphabetic letter count (`15`) required inside extracted inner dialogue quotes';
         break;
       case 'DEFAULT_QUOTE_MAX_LEN':
         purpose = 'Maximum excerpt length before adding ellipses truncation';
@@ -300,8 +319,8 @@ function generateMarkdown() {
       lines.push('| Symbol | Signature | Contract / Rationale |');
       lines.push('|---|---|---|');
       for (const exp of mod.exports) {
-        const sig = exp.params.length > 0 ? `(${exp.params.join(', ')})` : 'constant';
-        const doc = exp.doc || 'Public subsystem export';
+        const sig = exp.isFunction ? `(${exp.params.join(', ')})` : 'constant';
+        const doc = exp.doc || (exp.isFunction ? 'Public subsystem function' : 'Public subsystem export');
         lines.push(`| \`${exp.name}\` | \`${sig}\` | ${doc} |`);
       }
       lines.push('');
@@ -328,7 +347,7 @@ function generateMarkdown() {
     '',
     '### 3. Phantom Chapter Deduplication',
     'When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies a strict two-stage deduplication guard:',
-    '- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`bodyLength < 150` chars) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).',
+    '- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).',
     '- **Safety**: Legitimate short chapters (e.g. epigrams, author notes) are never dropped because they lack later duplicates.',
     '',
     '### 4. Sentence-Snapped Virtual Pagination (`paginateChapterContent`)',
@@ -339,16 +358,16 @@ function generateMarkdown() {
     '',
     '### 5. Paragraph Reflow & Typographic Polish (`reflowGutenbergParagraphs` & `formatGutenbergTypography`)',
     '- Joins single hard newlines (70–75 chars) with a single space for responsive fluid reading across any device viewport.',
-    '- Preserves poetry, alternating-indent verse (`2+` spaces on continuation lines with `maxTrimmedLen <= 62` so 70-column dramatic prose speeches still unwrap), short stanzas (`3+` lines, `avg < 50`), and blockquotes (`4+` spaces on all lines).',
+    '- Preserves poetry, alternating-indent verse (`2+` spaces on continuation lines with `maxTrimmedLen <= 62` & `avgTrimmedLen <= 52` so 70-column dramatic prose speeches still unwrap), unindented short-line verse (`isShortVerse`: `lines.length >= 3 && maxTrimmedLen < 45`), and blockquotes (`4+` spaces on all lines).',
     '- Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, and strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`.',
     '',
     '### 6. Fallback Literary Division Segmentation & Display Heading Deduplication (`stripDuplicateLeadingChapterHeading`)',
-    '- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..TWENTY`, `BOOK THE FIRST`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `VOLUME`), guarded against isolated mid-book embedded letters.',
+    '- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.',
     '- **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.',
     '',
-    '### 7. Single-Section Colophon & License Preservation (`segmentBookChapters`)',
-    '- When an unabridged volume contains no recognizable structural chapter headings (`splitIndices.length === 0`) and falls back to a single `Complete Volume` section at `index: 0` (leaving body offsets unshifted for saved bookmarks/highlights), the parser inspects both `postBody` extracted after `*** END OF THE PROJECT GUTENBERG EBOOK ... ***` and any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`).',
-    '- Whenever either `postBody` or start-marker-bounded `preBody` text is present, a dedicated `Colophon & License` section (`id: "colophon-license"`) is appended at `index: 1` containing `[postBody.trim(), startMatch ? preBody.trim() : \'\'].filter(Boolean)` to guarantee 100% Project Gutenberg trademark and license compliance on single-section monographs, essays, and plays.',
+    '### 7. Single-Section Colophon & License Preservation (`parseGutenbergChapters`)',
+    '- When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (leaving body offsets unshifted for saved bookmarks/highlights), the parser inspects both `postBody` extracted after `*** END OF THE PROJECT GUTENBERG EBOOK ... ***` and any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`).',
+    '- Whenever either `postBody` or start-marker-bounded `preBody` text is present, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended containing `[postBody.trim(), startMatch ? preBody.trim() : \'\'].filter(Boolean)` to guarantee 100% Project Gutenberg trademark and license compliance on single-section monographs, essays, and plays.',
     '',
     '---',
     '',

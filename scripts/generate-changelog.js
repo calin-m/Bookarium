@@ -9,6 +9,30 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.105',
+    date: '2026-11-29',
+    title: 'Repository-Wide Documentation Accuracy, Runtime Shelf/Cookie/Translation Fixes & AST Generator Parity',
+    sections: {
+      Fixed: [
+        '**Runtime Shelf-Cleanup, Translation Jurisdiction, Cookie Security, CSP & SAST Parity (`src/stores/useBookshelfStore.ts`, `src/hooks/queries/useBookTranslations.ts`, `src/lib/safe-storage.ts`, `next.config.ts`, `scripts/lib/sast-validators.js`, `scripts/sync-featured-quotes.js`)**: Protected custom-shelf, favorite, and in-progress offline books during `clearSavedBooks()`, aligned `useBookTranslations` with `overrideCountry`, added `resolveClientCookieSecureAttribute()` (`; Secure` on `https:`), removed unused `fonts.googleapis.com`/`fonts.gstatic.com` CSP hosts, fixed `auditSecurityDocumentationParity` (`expectedBytes`/`--list-only`), and documented quote-sync CLI flags (`ADR-036`, `ADR-073`).',
+      ],
+      Changed: [
+        '**AST Generator Registry, Parser Docs, Quality Report & Architecture Diagram Sync (`scripts/lib/ast-parser.js`, `scripts/generate-parser-docs.js`, `scripts/generate-quality-report.js`, `scripts/generate-roadmap.js`, `scripts/generate-architecture-matrix.js`)**: Promoted `overridePurposeMap` into audited lookup maps (`17 -> 18`), consolidated `Pass 3.5` into `Pass 3` (`9` active passes) with explicit coverage threshold flags, fixed parser FIFO/function-export/`921,600`-byte/`isShortVerse` specs, and aligned timeouts (`anon: 3s`/`authenticated: 8s`), `HTTP 451` `24h` caching, and `16` architecture diagrams (`ADR-073`, `ADR-081`).',
+        '**ADR Ledger Prune, Infrastructure/Pipeline Guides & Legal/Hero Copy Alignment (`docs/DECISIONS.md`, `docs/GITHUB_ACTIONS.md`, `docs/INFRASTRUCTURE.md`, `docs/PIPELINE_GUIDE.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md`, `README.md`, `src/app/{privacy,copyright}/page.tsx`, `AccountDeleteModal.tsx`, `Footer.tsx`)**: Pruned superseded statements and expanded the Decommissioned Decisions Ledger, updated live timeout/routing/workflow matrices, synced `78,000+` hero/footer/SEO counts, and aligned dev override cookie, non-existent avatar removal, and `<= 1930` US copyright copy (`ADR-036`, `ADR-073`, `ADR-081`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.104',
+    date: '2026-11-29',
+    title: 'Catalog Sync Workflow Documentation, Edge Purge Contract & Shared rsync Error Parity',
+    sections: {
+      Fixed: [
+        '**Workflow Input/Flag Parity, `purge-vercel-cache` `@scope` & Shared `rsync` Errors (`scripts/generate-architecture-matrix.js`, `scripts/purge-vercel-cache.js`, `scripts/lib/gutenberg-rsync.js`, `scripts/lib/gutenberg-rsync.test.ts`, `docs/GITHUB_ACTIONS.md`, `docs/PIPELINE_GUIDE.md`, `docs/DECISIONS.md`)**: Replaced the phantom `catalog_mode` token in `workflowResponsibilityMap[\'catalog-sync.yml\']` with exact `workflow_dispatch` inputs (`limit`, `update_existing`, `dry_run`, Step-1 `rsync_host`, `skip_r2`, `r2_limit`), aligned Step 2 R2 flags (`--rsync-host=auto`) and `GUTENBERG_CONTACT_EMAIL` scope across `GITHUB_ACTIONS.md`/`PIPELINE_GUIDE.md`, expanded `purge-vercel-cache.js` `@scope`/`@rationale` across all 5 Edge tags (`catalog`, `quotes`, `translations`, `covers`, `book-content`), evolved `ADR-085` Item 1, and generalized missing-`rsync` errors for both pipelines (`ADR-080`, `ADR-083`, `ADR-085`).',
+      ],
+    },
+  },
+  {
     version: '2.9.103',
     date: '2026-11-29',
     title: 'rsync-Only Gutenberg Catalog Feeds, ftp.ibiblio.org-First Priority, Freshness Probing & Live Progress Visualizer',

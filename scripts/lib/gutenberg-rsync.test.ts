@@ -84,8 +84,11 @@ describe('scripts/lib/gutenberg-rsync', () => {
     expect(resolveTransferEngine('auto', 'linux', linuxNativeSpawnSync)).toBe('rsync');
 
     const missingSpawnSync = vi.fn(() => ({ status: 1 }));
+    expect(() => resolveTransferEngine('rsync', 'linux', missingSpawnSync)).toThrow(
+      /Native rsync binary not found on PATH.*Bookarium PG rsync pipelines/
+    );
     expect(() => resolveTransferEngine('auto', 'linux', missingSpawnSync)).toThrow(
-      /rsync \(or Windows WSL rsync\) is required/
+      /rsync \(or Windows WSL rsync\) is required for Bookarium PG rsync transfers/
     );
   });
 

@@ -45,7 +45,7 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                 We sent a secure deletion confirmation link to <strong className="text-foreground">{userEmail}</strong>.
               </p>
               <p className="text-[11px] text-muted-foreground font-sans leading-relaxed pt-1">
-                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of your account login, avatar files, bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, habits, accolades, public profile, Reader Circle &amp; Symposium links, and offline downloads on this device.
+                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of your account login, bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, habits, accolades, public profile, Reader Circle &amp; Symposium links, and offline downloads on this device.
               </p>
             </div>
             <div className="pt-2">
@@ -73,7 +73,7 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                   For your security, deleting your account requires email confirmation. Clicking below will send a one-time verification link to <strong className="text-foreground">{userEmail}</strong>. Open that link in <strong className="text-foreground">this same browser</strong> to continue — your account will <strong className="text-foreground">remain active</strong> until you confirm on the next screen.
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Confirming deletion permanently erases your account credentials, avatar files, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads on this device.
+                  Confirming deletion permanently erases your account credentials, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads on this device.
                 </p>
               </div>
             </div>

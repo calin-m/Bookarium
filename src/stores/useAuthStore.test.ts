@@ -2185,5 +2185,24 @@ describe('useAuthStore', () => {
       expect(updateMock).not.toHaveBeenCalled();
       expect(useAuthStore.getState().pendingProfileUpdates).toBeNull();
     });
+
+    it('syncAuthCookieHint appends Secure only on https origins', async () => {
+      const { syncAuthCookieHint } = await import('./useAuthStore');
+      const cookieSetter = vi.spyOn(document, 'cookie', 'set');
+      const locationSpy = vi.spyOn(window, 'location', 'get');
+
+      locationSpy.mockReturnValue({ ...window.location, protocol: 'https:' } as Location);
+      syncAuthCookieHint(true);
+      expect(cookieSetter).toHaveBeenLastCalledWith(
+        expect.stringContaining('; SameSite=Lax; Secure')
+      );
+
+      locationSpy.mockReturnValue({ ...window.location, protocol: 'http:' } as Location);
+      syncAuthCookieHint(false);
+      expect(cookieSetter.mock.calls.at(-1)?.[0]).not.toContain('; Secure');
+
+      locationSpy.mockRestore();
+      cookieSetter.mockRestore();
+    });
   });
 });

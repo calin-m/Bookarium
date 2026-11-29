@@ -17,15 +17,15 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-282%20Suites%20%7C%202931%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-282%20Suites%20%7C%202933%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.34%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.33%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 ---
 
-An open-source, offline-first web application and reader for discovering, reading, and downloading over **78,000 free public domain books** (Project Gutenberg / CC0) — with **no account, subscription, or API key required**. Powered by **Next.js 16 App Router**, **React 19**, and **Tailwind CSS v4**, it pairs a **5-tier Edge CDN & LRU cache** over **Supabase** (**PostgreSQL GIN search, Auth, RLS, & 7-store cloud sync**) and private **Cloudflare R2** zero-egress storage with **TanStack React Query v5**, **10-store Zustand + IndexedDB + PWA** offline persistence, **Web Worker AST pagination**, and **multi-jurisdictional copyright (`HTTP 451`) compliance** — deployed on the **Vercel Edge Platform**, developed with **[Google AI / Antigravity](https://antigravity.google)**, and verified by a deterministic **7-Gateway Quality Engine**.
+An open-source, offline-first web application and reader for discovering, reading, and downloading over **78,000 free public domain books** (Project Gutenberg / CC0) — with **no account, subscription, or API key required**. Powered by **Next.js 16 App Router**, **React 19**, and **Tailwind CSS v4**, it pairs a **5-tier Edge CDN & LRU cache** over **Supabase** (**PostgreSQL GIN search, Auth, RLS, & 7-store cloud sync**) and private **Cloudflare R2** zero-egress storage with **TanStack React Query v5**, **10-store Zustand (`9` persistent + session `useJurisdictionStore`) + IndexedDB + PWA** offline persistence, **Web Worker AST pagination**, and **multi-jurisdictional copyright (`HTTP 451`) compliance** — deployed on the **Vercel Edge Platform**, developed with **[Google AI / Antigravity](https://antigravity.google)**, and verified by a deterministic **7-Gateway Quality Engine**.
 
 ## 📖 What You Can Do on Bookarium
 
@@ -73,14 +73,14 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2931 tests across 282 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2933 tests across 282 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
 | 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`118` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
-| ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, mirror-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
+| ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
 | 🔒 **Security Policy & Responsible Disclosure** | Supported versions, vulnerability reporting protocols, and architectural safeguards. | [`SECURITY.md`](SECURITY.md) |
 | 🤝 **Contributor Guidelines** | Onboarding guide, local development quickstart, testing protocols, and conventional commits. | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 🕊️ **Code of Conduct** | Contributor Covenant v2.1 standards for an inclusive, welcoming community. | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
@@ -102,8 +102,8 @@ The repository enforces a closed-loop quality verification engine before any rel
 | Pass 0.5  | Secret & Boundary   | Secrets, env parity & AST graph isolation |
 | Pass 0.75 | 7-Pillar SAST/OWASP | CVEs, GPL/AGPL, CLI & 9-rule AST/SAST   |
 | Pass 1    | TypeScript Engine   | Strict typecheck with 0 compile errors    |
-| Pass 2    | Vitest Server Mocks | Validates MSW v3 handlers and query hooks |
-| Pass 3    | Vitest Client UI    | Unit & integration tests (95/95/92/85 cov)|
+| Pass 2    | Vitest MSW & Query  | Validates MSW v3 handlers and query hooks |
+| Pass 3    | Vitest Full Suite   | All 282 suites & coverage (95/95/92/85)   |
 | Pass 4    | Living Docs Sync    | Auto-updates ARCHITECTURE, SECURITY & CHG |
 | Pass 5    | ADR & Parity Gate   | ADRs, SECURITY, SQL<->TS & 1:1 test parity|
 | Pass 6    | Quality & Dead Code | ESLint (--max-warnings 0) and Knip audit  |
@@ -116,10 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.103)
+## 🛠️ Latest Improvements (v2.9.105)
 
-- **`rsync`-Only Catalog Acquisition, `--list-only` Freshness Probing & `ftp.ibiblio.org`-First Failover (`scripts/sync-gutenberg-catalog.js`, `scripts/lib/gutenberg-rsync.js`, `scripts/sync-r2-assets.js`, `.github/workflows/catalog-sync.yml`, `.github/workflows/r2-sync.yml`)**: Retired all HTTPS catalog downloading, HTTP `Range` resume, `aleph.pglaf.org`/`gutenberg.pglaf.org` URLs, timed-out `rsync.ibiblio.org`, and `--feed-source` in favor of unified `--rsync-host=auto|aleph|ibiblio` prioritizing fast, current `ftp.ibiblio.org` -> `aleph.gutenberg.org` across both `catalog:sync` and `r2:sync`; added ~1s `probeRsyncFeedMetadata` (`--list-only --no-motd`) freshness ranking (`rankFeedHostsByFreshness`) + exact byte-count truncation verification, `parseRsyncProgressLine` `--progress` streaming into `cli-progress.js`, and elapsed-time `< 64 KB/s` throttle failover past `45s` (`ADR-080`, `ADR-083`, `ADR-084`).
-- **Zero-PG-HTTP Security Policy, `/copyright` Disclosure Parity, Generators & Living Governance Docs (`scripts/eslint-rules/bookarium-security.js`, `scripts/lib/sast-validators.js`, `src/app/copyright/page.tsx`, `scripts/lib/ast-parser.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Removed `isAllowedRdfFeedUrl`/`isAllowedCsvFeedUrl`/`resolveFeedMirrors` from ESLint HTTP allowlists while tightening `enforce-gutenberg-and-copyright-policy` to ban all PG/PGLAF HTTP `fetch()` calls across both `src/` and `scripts/`, aligned `/copyright` + `auditLegalDocumentationParity` (`ftp.ibiblio.org`, `aleph.gutenberg.org`, `gutenberg-epub/feeds`, `Bookarium-Gatekeeper/1.0`, rejecting PGLAF HTTPS claims), evolved co-located test suites (`141/141` pending checks passing), and synced architecture diagrams, ADRs, and governance runbooks (`ADR-083`, `ADR-084`).
+- **AST Generator Registry, Parser Docs, Quality Report & Architecture Diagram Sync (`scripts/lib/ast-parser.js`, `scripts/generate-parser-docs.js`, `scripts/generate-quality-report.js`, `scripts/generate-roadmap.js`, `scripts/generate-architecture-matrix.js`)**: Promoted `overridePurposeMap` into audited lookup maps (`17 -> 18`), consolidated `Pass 3.5` into `Pass 3` (`9` active passes) with explicit coverage threshold flags, fixed parser FIFO/function-export/`921,600`-byte/`isShortVerse` specs, and aligned timeouts (`anon: 3s`/`authenticated: 8s`), `HTTP 451` `24h` caching, and `16` architecture diagrams (`ADR-073`, `ADR-081`).
+- **ADR Ledger Prune, Infrastructure/Pipeline Guides & Legal/Hero Copy Alignment (`docs/DECISIONS.md`, `docs/GITHUB_ACTIONS.md`, `docs/INFRASTRUCTURE.md`, `docs/PIPELINE_GUIDE.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md`, `README.md`, `src/app/{privacy,copyright}/page.tsx`, `AccountDeleteModal.tsx`, `Footer.tsx`)**: Pruned superseded statements and expanded the Decommissioned Decisions Ledger, updated live timeout/routing/workflow matrices, synced `78,000+` hero/footer/SEO counts, and aligned dev override cookie, non-existent avatar removal, and `<= 1930` US copyright copy (`ADR-036`, `ADR-073`, `ADR-081`).
+- **Runtime Shelf-Cleanup, Translation Jurisdiction, Cookie Security, CSP & SAST Parity (`src/stores/useBookshelfStore.ts`, `src/hooks/queries/useBookTranslations.ts`, `src/lib/safe-storage.ts`, `next.config.ts`, `scripts/lib/sast-validators.js`, `scripts/sync-featured-quotes.js`)**: Protected custom-shelf, favorite, and in-progress offline books during `clearSavedBooks()`, aligned `useBookTranslations` with `overrideCountry`, added `resolveClientCookieSecureAttribute()` (`; Secure` on `https:`), removed unused `fonts.googleapis.com`/`fonts.gstatic.com` CSP hosts, fixed `auditSecurityDocumentationParity` (`expectedBytes`/`--list-only`), and documented quote-sync CLI flags (`ADR-036`, `ADR-073`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -173,7 +174,7 @@ Bookarium is structured around six core engineering pillars:
 * **Native IndexedDB Offline Storage, Same-Origin R2 Cover LRU & Adaptive Offline Catalog**: Persists unabridged book texts (`offline_books`) and local binary cover `Blob`s (`BookariumOfflineDB` v2: downloaded `offline_books` + bounded `300`-entry / `30d` `cover_cache` LRU, resolved via `useOfflineCoverImage.ts` ahead of same-origin `/api/books/content?type=cover` R2 reads with zero external cover hotlinking) for `0ms` offline reading. Includes App Shell `v7` Service Worker caching (`public/sw.js`), an **Adaptive Offline Catalog** (`useOfflineCatalogFallback.ts`), the **`Downloaded (N)` Smart Shelf**, and unified `Downloaded` filtering across all personal collections.
 * **Bookmarks & Continue Reading Ledger (`/bookmarks`)**: 2-column archival reading ledger with silk ribbon markers, live progress percentages, multi-attribute sorting, status filtering, completed book progress latching (`Read Again` flow), and 7-layer author lifespan self-healing (`isPlaceholderAuthor` guardrails).
 * **In-Reader Highlighting, Interactive Crop-Boundary Resizing, Dual-State Marginalia & Commonplace Notebook (`/notebook`)**: 7 archival highlighters (Yellow, Amber, Mint, Rose, Sky, Lavender, Indigo) with page-boundary partial span matching, a **Dual-State Read/Edit Marginalia Popover** (`TextHighlightPopover.tsx`) with Save-gated Start/End crop-handle resizing (`ReaderHighlightAdjustOverlay.tsx`, horizontal word-snapping, vertical row-snapping, `+ Sentence` / `+ Paragraph` quick-snap, and Supabase outbox sync), composite union cards for overlapping personal + Fellow Scholar highlights (`pairOverlappingAnnotations`), and 1-click academic citation export.
-* **7-Store Authoritative Cloud Sync & Multi-Tier Vercel Edge CDN Offloading**: Bi-directional Supabase outbox reconciliation across shelves, progress, annotations, habits, accolades, fellowships, and unified `profiles.preferences` JSONB (`usePreferencesStore` / `useThemeStore`) with passive `15s` mount/`TOKEN_REFRESHED` auth cooldown and unthrottled focus/reconnect wake-up, paired with `{ count: 'estimated' }` / `{ count: 'planned' }` planner scans, 9-column selective projection, per-key `inFlight` L4 coalescing, aligned `60m` reader text caching, single-transaction IndexedDB cover reuse, `(select auth.uid())` RLS `InitPlan` policies (`48` policies across `14` tables), and Multi-Tier Edge CDN caching (`12h` / `24h` / `7d` / `30d`) that cuts quote discovery egress by **>99% (`~44 KB/day`)**.
+* **7-Store Authoritative Cloud Sync & Multi-Tier Vercel Edge CDN Offloading**: Bi-directional Supabase outbox reconciliation across 7 synced stores (`useAuthStore` + `useBookshelfStore`, `useReaderStore`, `useAnnotationStore`, `useHabitsStore`, `useAccoladesStore`, and `useFellowshipStore`), plus unified `public.profiles.preferences` JSONB persistence across `usePreferencesStore`, `useThemeStore`, `useReaderStore` layout/narration settings, and `useAnnotationStore.spoilerShieldEnabled`, with passive `15s` mount/`TOKEN_REFRESHED` auth cooldown and unthrottled focus/reconnect wake-up, paired with `{ count: 'estimated' }` / `{ count: 'planned' }` planner scans, 9-column selective projection, per-key `inFlight` L4 coalescing, aligned `60m` reader text caching, single-transaction IndexedDB cover reuse, `(select auth.uid())` RLS `InitPlan` policies (`48` policies across `14` tables), and Multi-Tier Edge CDN caching (`12h` / `24h` / `7d` / `30d`) that cuts quote discovery egress by **>99% (`~44 KB/day`)**.
 * **Hardened Authentication, Active Device Sessions & 3-Tier Zero-Retention Erasure (`/account`, `/privacy`)**: Supports Email/Password, Magic Link, and Google OAuth 2.0 PKCE with Cloudflare Turnstile (including `/account` recovery & resend gating) + Honeypot bot protection, fail-closed JWT `amr` password recovery (`auth-recovery.ts`), owner-scoped **Active Device Sessions** inspection & single-device/peer revocation (`public.get_active_sessions()`, `public.revoke_user_session(UUID)`, `verifyActiveSessionValidity`), Connected Accounts linking, dual Reading/Listening streak & annual challenge telemetry (`useHabitsStore`), Dynamic OpenGraph Reading Quote Cards, and a **Two-Step Email-Verified 3-Tier Zero-Retention Data Erasure Protocol** (`public.delete_current_user()` + device storage wipe).
 
 ### 5. 🤝 Reader Circles, Literary Symposiums & Scholarly Honors
@@ -183,7 +184,7 @@ Bookarium is structured around six core engineering pillars:
 
 ### 6. ⚖️ 100% Airtight Jurisdictional Copyright Governance & Legal Compliance
 * **Autonomous Multi-Jurisdiction Engine (`src/lib/copyright-engine.ts` & `useBookCopyright.ts`)**: Enforces global Project Gutenberg `<dcterms:rights>` exclusion (`copyright === false`, synchronized from `rdf-files.tar.bz2`) alongside statutory public domain cutoffs by visitor country (year 2026): **United States** (`published <= 1930` and `copyright === false`), **Life + 70** (EU, UK, CA, AU, NZ, JP: `death <= 1955`), **Life + 80** (CO, ES pre-1987: `death <= 1945`), and **Life + 100** (MX, CI: `death <= 1925`), including Joint Authorship (Berne Art. 7bis), Translator Protection (Berne Art. 2(3)), and fail-closed longevity heuristics.
-* **Edge Geo-IP Seeding, HTTP 451 Gatekeeper, Fetch Metadata Anti-Deeplink & Hyperlink Neutralization**: `src/proxy.ts` resolves `x-vercel-ip-country` / `cf-ipcountry` (or `?country=XX` in dev) for zero-flash SSR seeding and enforces Fetch Metadata anti-deeplink / cross-site isolation (`guardContentAssetRequest`: `403 no-store` on direct browser navigations and `cross-site` subresource hotlinks against `/api/books/content`, preserving `?type=card` OpenGraph images, SEO crawlers, same-origin readers/offline saves, and shared `s-maxage` CDN keys); `/api/books/content` enforces **`HTTP 451: Unavailable For Legal Reasons`** globally whenever `copyright === true` (including US) as well as for territorially restricted works; `DownloadDrawer`, `BookCard`, and `ReaderErrorView` neutralize restricted download links (`CopyrightNoticeBanner.tsx`); territorial routes partition Edge caches via `Vary: x-vercel-ip-country, Accept-Encoding`; and `/copyright` provides a confidential notice & takedown intake channel.
+* **Edge Geo-IP Seeding, HTTP 451 Gatekeeper, Fetch Metadata Anti-Deeplink & Hyperlink Neutralization**: `src/proxy.ts` resolves `x-vercel-ip-country` / `cf-ipcountry` (or `?country=XX` in dev) for zero-flash SSR seeding and enforces Fetch Metadata anti-deeplink / cross-site isolation (`guardContentAssetRequest`: `403 no-store` on direct browser navigations and `cross-site` subresource hotlinks against `/api/books/content` and `/covers/[file]`, preserving `?type=card` / `/og/books/[file]` OpenGraph images, SEO crawlers, same-origin readers/offline saves, and shared `s-maxage` CDN keys); `/api/books/content` and `/og/books/[file]` enforce **`HTTP 451: Unavailable For Legal Reasons`** globally whenever `copyright === true` (including US) as well as for territorially restricted works; `DownloadDrawer`, `BookCard`, and `ReaderErrorView` neutralize restricted download links (`CopyrightNoticeBanner.tsx`); Edge routes emit targeted `Vary` headers per route mode (`/api/books` uses `Vary: x-vercel-ip-country, cf-ipcountry, x-bookarium-country, Accept-Encoding` on regional queries vs. `Vary: Accept-Encoding` on `?pool=quotes` and ID/quote lookups; `/api/books/translations` uses `Vary: x-vercel-ip-country`; `/api/books/content` uses `Vary: x-vercel-ip-country, Accept-Encoding` on plain text, `type=card`, and `HTTP 451` blocks vs. `Vary: Accept-Encoding` on `type=cover`; `/covers/[file]` and `/api/profiles/card` use `Vary: Accept-Encoding`; and `/og/books/[file]` uses `Vary: x-vercel-ip-country, Accept-Encoding`); and `/copyright` provides a confidential notice & takedown intake channel.
 
 ---
 
@@ -245,7 +246,7 @@ flowchart TD
         subgraph ReaderDrawers ["Portaled Mutual-Exclusion Dialogs (z-10000)"]
             TocDrawer["ReaderTocDrawer\n(Rich Subtitles & Page Numbers)"]
             SearchDrawer["ReaderSearchDrawer\n(In-Volume Live Text Search)"]
-            ControlsDrawer["ReaderControls\n(Typography, Speech & Themes)"]
+            ControlsDrawer["ReaderControls\n(Typography, Reading Mode & Themes)"]
             LangDrawer["ReaderLanguageDrawer\n(International Editions Handoff)"]
             AnnotDrawer["ReaderAnnotationsDrawer\n(In-Volume Highlights, Pinned Bookmark, Notes & Deep Links)"]
             DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt, Web HTML & EPUB 3)"]
@@ -576,10 +577,17 @@ R2_SECRET_ACCESS_KEY=your-r2-secret-access-key
 
 # CLI Ingestion Only (NEVER expose to Vercel client runtime or browser bundles)
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+GUTENBERG_CONTACT_EMAIL=
 
-# Optional Bot Protection & Search Verification
+# Optional Repository Links, Legal Form, Bot Protection & Search Verification
+NEXT_PUBLIC_GITHUB_REPO=
+BOOKARIUM_REPO_URL=
+NEXT_PUBLIC_LEGAL_CONTACT_FORM=
 NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=
+
+# Optional Local Dev Jurisdiction Override
+DEV_COUNTRY=
 ```
 
 *(Optional: To enable **Continue with Google** OAuth 2.0 login and **Connected Accounts** linking, enable the **Google** provider under **Supabase Dashboard $\to$ Authentication $\to$ Providers**, enable **Manual Linking** under **Authentication $\to$ User Signups**, and add your site URL + `/auth/callback` under **Authentication $\to$ URL Configuration**. See [`DEVELOPMENT.md`](DEVELOPMENT.md#-google-oauth--account-linking-setup-supabase-dashboard--google-cloud-console) for the step-by-step guide.)*
@@ -587,7 +595,7 @@ NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `14` database tables, `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `19` explicit indexes, and `9` stored functions/triggers (`10` row triggers):
+3. The script is **100% idempotent** and safely provisions all `14` database tables, `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `19` explicit indexes, and `8` stored RPC/trigger functions + `1` `rls_auto_enable` schema event-trigger guard (`9` SQL functions total, `10` table row triggers + `1` event trigger):
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|
@@ -767,4 +775,4 @@ Bookarium enforces an automated 7-Pillar SAST & OWASP defense-in-depth model acr
 
 ## ⚖️ License & Public Domain Notice
 
-Licensed under the **MIT License**. Literature metadata and source texts originate from **Project Gutenberg** public domain releases (archived and served via Bookarium's PostgreSQL catalog and private Cloudflare R2 storage) and are in the **Public Domain** (Zero Copyright / CC0) in accordance with international public domain statutes. For detailed term calculations, Berne Convention rules, and our confidential notice & takedown portal, see our [**Copyright & Licensing**](/copyright) policy.
+Licensed under the **MIT License**. Literature metadata and source texts originate from **Project Gutenberg** public domain releases (archived and served via Bookarium's PostgreSQL catalog and private Cloudflare R2 storage) and are in the **Public Domain** (Zero Copyright / CC0) in accordance with international public domain statutes. For detailed term calculations, Berne Convention rules, and our confidential notice & takedown portal, see our [**Copyright & Licensing**](src/app/copyright/page.tsx) policy.

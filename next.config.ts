@@ -74,8 +74,8 @@ const nextConfig: NextConfig = {
     const cspHeader = `
       default-src 'self';
       script-src 'self' ${isDev ? "'unsafe-eval' " : ''}'unsafe-inline' https://challenges.cloudflare.com;
-      style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-      font-src 'self' https://fonts.gstatic.com data:;
+      style-src 'self' 'unsafe-inline';
+      font-src 'self' data:;
       img-src 'self' data: blob:;
       connect-src ${connectSrc};
       frame-src 'self' https://challenges.cloudflare.com;

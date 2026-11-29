@@ -142,7 +142,7 @@ export function useBookTranslations(
     return titleKeywords || '';
   }, [authorSurname, author, titleKeywords]);
 
-  const rawCountry = useJurisdictionStore((s) => s.country);
+  const rawCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   const effectiveCountry = useMemo(() => normalizeCountryCode(rawCountry), [rawCountry]);
 
   // Tier 1: Query relational database translation links
