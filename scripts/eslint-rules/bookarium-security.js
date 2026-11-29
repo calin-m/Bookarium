@@ -2747,7 +2747,7 @@ const rules = {
               });
             } else if (
               !isTestFile &&
-              /^https?:\/\/(?:aleph\.gutenberg\.org|gutenberg\.pglaf\.org|gutenberg\.readingroo\.ms)\b/i.test(rawUrl)
+              /^https?:\/\/(?:aleph\.gutenberg\.org|aleph\.pglaf\.org|gutenberg\.pglaf\.org|gutenberg\.readingroo\.ms)\b/i.test(rawUrl)
             ) {
               context.report({
                 node: urlArg,

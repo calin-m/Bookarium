@@ -9,6 +9,19 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.102',
+    date: '2026-11-29',
+    title: 'Resilient Gutenberg Catalog Feeds (aleph.pglaf.org SAN, Single-Stream Range Resume & Shared Multi-Host rsync Fallback)',
+    sections: {
+      Fixed: [
+        '**Catalog Sync #24 Feed TLS SAN, Single-Stream `Range` Resume & Sustained-Throttle `rsync` Failover (`scripts/sync-gutenberg-catalog.js`, `.github/workflows/catalog-sync.yml`, `scripts/lib/gutenberg-rsync.js`)**: Replaced TLS-invalid `https://aleph.gutenberg.org` failover (`DNS:aleph.pglaf.org` cert mismatch) with `aleph.pglaf.org` -> `gutenberg.pglaf.org`, raised stream idle timeouts to `90_000ms` with `5_000ms` polite single-stream HTTP `Range`/`If-Range` spool resume (retaining zero partial Supabase writes on failed CSV fetches), added sustained `< 64 KB/s` throttle failover past `45s` warmup (`auto`), and extracted `scripts/lib/gutenberg-rsync.js` so `catalog:sync` falls back sequentially across `aleph.gutenberg.org::gutenberg-epub/feeds/` -> `rsync.ibiblio.org::gutenberg-epub/feeds/` (and supports `--feed-source=rsync`) (`ADR-080`, `ADR-083`, `ADR-084`).',
+      ],
+      Changed: [
+        '**SAST Mirror Guard, `/copyright` Disclosure, Shared `rsync` Contract Promotion & Co-Located Suites (`scripts/sync-r2-assets.js`, `scripts/eslint-rules/bookarium-security.js`, `src/app/copyright/page.tsx`, `scripts/lib/ast-parser.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Re-exported shared `rsync` helpers in `sync-r2-assets.js` (`isRsyncTransportError` also matching `code 35` daemon `timeout waiting`), promoted `scripts/lib/gutenberg-rsync.js` into `TIER_4_CONTRACTED_MODULES` (`117 -> 118`) alongside `gutenberg-rsync.test.ts` (`281 -> 282` suites), added `aleph.pglaf.org` to `enforce-gutenberg-and-copyright-policy`, aligned `/copyright` & governance docs, and extended hermetic tests (`ADR-083`, `ADR-084`).',
+      ],
+    },
+  },
+  {
     version: '2.9.101',
     date: '2026-11-29',
     title: 'Client-Side Standalone Web HTML (.html) & EPUB 3 (.epub) Exporters via fflate, Cover Embedding & Closing Bookarium Colophon',

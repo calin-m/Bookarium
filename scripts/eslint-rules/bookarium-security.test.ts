@@ -716,11 +716,12 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
         'enforce-gutenberg-and-copyright-policy',
         `export async function badRuntimeMirrorFetch() {
           await fetch('https://aleph.gutenberg.org/cache/epub/1342/pg1342.txt');
+          await fetch('https://aleph.pglaf.org/cache/epub/1342/pg1342.txt');
           await fetch('https://gutenberg.pglaf.org/cache/epub/1342/pg1342.txt');
         }`,
         'src/app/api/books/content/route.ts'
       );
-      expect(runtimeMirrorViolations).toHaveLength(2);
+      expect(runtimeMirrorViolations).toHaveLength(3);
       expect(runtimeMirrorViolations[0].message).toContain(
         'runtime fetch() to Project Gutenberg mirrors in src/ is forbidden'
       );

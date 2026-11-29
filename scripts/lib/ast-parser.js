@@ -1382,7 +1382,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       layer: 'CLI Data Ingestion Pipelines & AST Security Rules',
       scope: '`scripts/**/*.test.ts`',
       match: (f) => f.startsWith('scripts/'),
-      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` streaming decompression (PGLAF/Aleph failover, `--feed-source` pinning, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency R2 SigV4 helpers (`r2-sigv4.test.ts`), TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification.',
+      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` streaming decompression (`aleph.pglaf.org`/`gutenberg.pglaf.org` HTTPS + `Range` resume & multi-host `rsync` failover, `--feed-source` pinning, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency R2 SigV4 (`r2-sigv4.test.ts`) & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification.',
     },
   ];
 
@@ -2673,6 +2673,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/eslint-rules/bookarium-security.js',
   'scripts/lib/ast-parser.js',
   'scripts/lib/cli-progress.js',
+  'scripts/lib/gutenberg-rsync.js',
   'scripts/lib/sast-validators.js',
 ];
 
@@ -4764,9 +4765,13 @@ function extractRuntimeSpecConstants(rootDirPath) {
       'DEFAULT_QUOTE_RECENT_POOL_SIZE',
     ]
   );
+  const gutenbergRsyncDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'scripts', 'lib', 'gutenberg-rsync.js'),
+    ['RSYNC_HOSTS']
+  );
   const syncR2Decl = collectDeclaredAstValues(
     path.join(rootDirPath, 'scripts', 'sync-r2-assets.js'),
-    ['DEFAULT_MISSING_RECHECK_DAYS', 'MIN_ACTIVE_CATALOG_FOR_PRUNE', 'DEFAULT_MAX_PRUNE_PER_RUN', 'RSYNC_HOSTS']
+    ['DEFAULT_MISSING_RECHECK_DAYS', 'MIN_ACTIVE_CATALOG_FOR_PRUNE', 'DEFAULT_MAX_PRUNE_PER_RUN']
   );
   const scanR2Decl = collectDeclaredAstValues(
     path.join(rootDirPath, 'scripts', 'scan-r2-content.js'),
@@ -4787,7 +4792,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   );
 
   const parserCfg = parserTypesDecl.objects.get('GUTENBERG_PARSER_CONFIG') || {};
-  const rsyncHostsObj = syncR2Decl.objects.get('RSYNC_HOSTS') || {};
+  const rsyncHostsObj = gutenbergRsyncDecl.objects.get('RSYNC_HOSTS') || {};
   const factoryPrefObj = preferencesSyncDecl.objects.get('FACTORY_PREFERENCES') || {};
   const preferencesKeyCount =
     preferencesSyncDecl.objectKeyCounts.get('FACTORY_PREFERENCES') ||

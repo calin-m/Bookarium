@@ -92,7 +92,8 @@ describe('CopyrightPage', () => {
     expect(screen.getByText(/Official Bulk Data Feeds & Background `rsync` Architecture:/i)).toBeInTheDocument();
     expect(screen.getByText(/pg_catalog\.csv\.gz/i)).toBeInTheDocument();
     expect(screen.getByText(/rdf-files\.tar\.bz2/i)).toBeInTheDocument();
-    expect(screen.getByText(/rsync\.ibiblio\.org/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/rsync\.ibiblio\.org/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/aleph\.pglaf\.org/i)).toBeInTheDocument();
     expect(screen.getByText(/gutenberg\.pglaf\.org/i)).toBeInTheDocument();
     expect(screen.getByText(/<dcterms:rights>/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium-Catalog-Sync\/1\.0/i)).toBeInTheDocument();

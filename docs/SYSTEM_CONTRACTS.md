@@ -26,9 +26,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `297` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `117` (**39.4%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `41` Tier-4 = `117` Protected)
-- **Extracted Module Invariants**: `183`
+- **Total Scanned Executable Modules**: `298` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `118` (**39.6%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `42` Tier-4 = `118` Protected)
+- **Extracted Module Invariants**: `184`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `180` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
@@ -42,7 +42,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 | **App Router Pages & Layouts** | `26` | `7` | `19` | 26.9% |
 | **UI & Feature Components** | `121` | `9` | `112` | 7.4% |
 | **Config & Type Contracts** | `18` | `11` | `7` | 61.1% |
-| **CLI Pipelines & Governance** | `22` | `14` | `8` | 63.6% |
+| **CLI Pipelines & Governance** | `23` | `15` | `8` | 65.2% |
 
 ---
 
@@ -1372,7 +1372,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: _Covered via runtime/verification harness_
 
 
-### Layer: CLI Pipelines & Governance (14 Contracted)
+### Layer: CLI Pipelines & Governance (15 Contracted)
 
 #### [`scripts/approval-gate.js`](../scripts/approval-gate.js) *(Tier-4 Protected)*
 
@@ -1450,6 +1450,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
 - **Test Contract**: [`scripts/lib/cli-progress.test.ts`](../scripts/lib/cli-progress.test.ts) (4 tests)
 
+#### [`scripts/lib/gutenberg-rsync.js`](../scripts/lib/gutenberg-rsync.js) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Shared zero-dependency Project Gutenberg `rsync` host ordering, transfer-engine discovery, transport-error detection, and single-archive feed downloads across `sync-r2-assets.js` and `sync-gutenberg-catalog.js`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Strictly permit only official Project Gutenberg `rsync` hosts (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`), reject legacy `--source=https` mirror requests in `resolveTransferEngine`, invoke `rsync` / `wsl` strictly with `{ shell: false }`, and require exit `0` + relative `.` destination on `runRsyncFileDownload` feed transfers.
+- **Design Rationale (`@rationale`)**:
+  - Centralizes Project Gutenberg Robot Access & Mirroring Policy `rsync` failover logic without third-party dependencies, avoiding Windows drive-letter path bugs under WSL and giving catalog feed ingestion a resilient port-873 fallback when HTTPS stalls or is throttled.
+- **Governing Decisions (`@adr`)**: [ADR-083](DECISIONS.md), [ADR-084](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`scripts/sync-gutenberg-catalog.js`](../scripts/sync-gutenberg-catalog.js), [`scripts/sync-r2-assets.js`](../scripts/sync-r2-assets.js))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`scripts/lib/gutenberg-rsync.test.ts`](../scripts/lib/gutenberg-rsync.test.ts) (3 tests)
+
 #### [`scripts/lib/r2-sigv4.js`](../scripts/lib/r2-sigv4.js) *(Tier-1 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared zero-dependency AWS Signature V4 transport, SSRF allowlist, strict config verification, paginated XML listing, and bounded `.txt.gz` reader for private Cloudflare R2 storage across CLI pipelines (`sync-r2-assets.js`, `scan-r2-content.js`, `sync-featured-quotes.js`).
@@ -1516,15 +1528,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`) into `public.books`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Prioritize PGLAF/Aleph feed mirrors exclusively (never `www.gutenberg.org`, pinned or ordered via `--feed-source`), reject HTML outage responses, fail closed on truncated `Content-Length` streams or non-zero `tar` exit codes while computing feed wire `SHA-256` digests, extract both `<pgterms:downloads>` and `<dcterms:rights>` (`copyright: true` for copyrighted PG entries), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
+  - Prioritize `aleph.pglaf.org` -> `gutenberg.pglaf.org` official HTTPS feed mirrors with `FEED_STREAM_TIMEOUT_MS` (`90s`) idle tolerance, polite single-stream HTTP `Range`/`If-Range` spool resume, sustained `< 64 KB/s` throttle failover past `FEED_THROTTLE_WARMUP_MS`, and multi-host `rsync` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org` via `scripts/lib/gutenberg-rsync.js`) fallback (never `www.gutenberg.org`; pinned or ordered via `--feed-source`), reject HTML outage responses, fail closed on truncated `Content-Length` streams or non-zero `tar`/`rsync` exit codes while computing feed wire `SHA-256` digests, extract both `<pgterms:downloads>` and `<dcterms:rights>` (`copyright: true` for copyrighted PG entries), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
   - Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`) and emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync.
   - Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
 - **Design Rationale (`@rationale`)**:
-  - Prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters (even when both RDF mirrors fail during `--update-existing` or new releases), detects truncated/corrupted mirror streams or tampered snapshot caches fail-closed, keeps heavy archive sync strictly on official mirrors rather than `www.gutenberg.org`, eliminates retired template `formats`, `content`, and constant `media_type` writes from PostgREST upserts and cache snapshots, and avoids exhausting Supabase read egress during partial upstream outages.
-- **Governing Decisions (`@adr`)**: [ADR-040](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-085](DECISIONS.md), [ADR-087](DECISIONS.md)
+  - Replaces TLS-invalid `https://aleph.gutenberg.org` failover with canonical `aleph.pglaf.org` plus official single-stream `Range` resume and port-873 `rsync` fallback so PGLAF HTTPS congestion (`~12 KB/s`) never stalls weekly runs or commits partial CSV writes, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps heavy archive sync strictly on official mirrors/rsync rather than `www.gutenberg.org`, and eliminates retired column writes from PostgREST upserts and cache snapshots.
+- **Governing Decisions (`@adr`)**: [ADR-040](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-083](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-085](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: DB Tables: `public.books` · Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-progress.js`
-- **Test Contract**: [`scripts/sync-gutenberg-catalog.test.ts`](../scripts/sync-gutenberg-catalog.test.ts) (41 tests)
+- **Cross-Boundary Coupling**: DB Tables: `public.books` · Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-progress.js`, `scripts/lib/gutenberg-rsync.js`
+- **Test Contract**: [`scripts/sync-gutenberg-catalog.test.ts`](../scripts/sync-gutenberg-catalog.test.ts) (44 tests)
 
 #### [`scripts/sync-r2-assets.js`](../scripts/sync-r2-assets.js) *(Tier-1 Protected)*
 
@@ -1535,7 +1547,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
   - Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`aleph.gutenberg.org` zero-lag primary to `rsync.ibiblio.org` mirror, or `--rsync-host=ibiblio` for bulk backfills) complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
 - **Governing Decisions (`@adr`)**: [ADR-083](DECISIONS.md), [ADR-085](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/sync-featured-quotes.js`](../scripts/sync-featured-quotes.js))
-- **Cross-Boundary Coupling**: DB Tables: `public.books` · Env Vars: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-progress.js`, `scripts/lib/r2-sigv4.js`
+- **Cross-Boundary Coupling**: DB Tables: `public.books` · Env Vars: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-progress.js`, `scripts/lib/gutenberg-rsync.js`, `scripts/lib/r2-sigv4.js`
 - **Test Contract**: [`scripts/sync-r2-assets.test.ts`](../scripts/sync-r2-assets.test.ts) (14 tests)
 
 #### [`scripts/verify-build.js`](../scripts/verify-build.js) *(Tier-4 Protected)*

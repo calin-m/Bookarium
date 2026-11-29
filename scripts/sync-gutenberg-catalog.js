@@ -8,11 +8,11 @@
  *
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`) into `public.books`.
- * @invariant Prioritize PGLAF/Aleph feed mirrors exclusively (never `www.gutenberg.org`, pinned or ordered via `--feed-source`), reject HTML outage responses, fail closed on truncated `Content-Length` streams or non-zero `tar` exit codes while computing feed wire `SHA-256` digests, extract both `<pgterms:downloads>` and `<dcterms:rights>` (`copyright: true` for copyrighted PG entries), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
+ * @invariant Prioritize `aleph.pglaf.org` -> `gutenberg.pglaf.org` official HTTPS feed mirrors with `FEED_STREAM_TIMEOUT_MS` (`90s`) idle tolerance, polite single-stream HTTP `Range`/`If-Range` spool resume, sustained `< 64 KB/s` throttle failover past `FEED_THROTTLE_WARMUP_MS`, and multi-host `rsync` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org` via `scripts/lib/gutenberg-rsync.js`) fallback (never `www.gutenberg.org`; pinned or ordered via `--feed-source`), reject HTML outage responses, fail closed on truncated `Content-Length` streams or non-zero `tar`/`rsync` exit codes while computing feed wire `SHA-256` digests, extract both `<pgterms:downloads>` and `<dcterms:rights>` (`copyright: true` for copyrighted PG entries), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
  * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`) and emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync.
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
- * @rationale Prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters (even when both RDF mirrors fail during `--update-existing` or new releases), detects truncated/corrupted mirror streams or tampered snapshot caches fail-closed, keeps heavy archive sync strictly on official mirrors rather than `www.gutenberg.org`, eliminates retired template `formats`, `content`, and constant `media_type` writes from PostgREST upserts and cache snapshots, and avoids exhausting Supabase read egress during partial upstream outages.
- * @adr ADR-040, ADR-073, ADR-080, ADR-084, ADR-085, ADR-087
+ * @rationale Replaces TLS-invalid `https://aleph.gutenberg.org` failover with canonical `aleph.pglaf.org` plus official single-stream `Range` resume and port-873 `rsync` fallback so PGLAF HTTPS congestion (`~12 KB/s`) never stalls weekly runs or commits partial CSV writes, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps heavy archive sync strictly on official mirrors/rsync rather than `www.gutenberg.org`, and eliminates retired column writes from PostgREST upserts and cache snapshots.
+ * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087
  *
  * Usage:
  *   node scripts/sync-gutenberg-catalog.js --dry-run
@@ -23,12 +23,18 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const https = require('https');
 const zlib = require('zlib');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
 const { createCliProgressReporter } = require('./lib/cli-progress');
+const {
+  resolveRsyncHostOrder,
+  resolveTransferEngine,
+  runRsyncFileDownload,
+} = require('./lib/gutenberg-rsync');
 
 // 1. Environment Loading (Native, zero-dependency)
 function loadEnv() {
@@ -302,28 +308,39 @@ function normalizeCsvRow(row, rdfSignalsOrCountsMap = null, cachedBook = null) {
 }
 
 // 5b. Streaming RDF Archive Consumer for Full-Catalog Download Counts & Rights (rdf-files.tar.bz2)
+const FEED_STREAM_TIMEOUT_MS = 90_000;
+const MAX_HTTPS_ATTEMPTS_PER_MIRROR = 2;
+const FEED_RETRY_DELAY_MS = 5_000;
+const FEED_THROTTLE_WARMUP_MS = 45_000;
+const MIN_FEED_BYTES_PER_SEC = 64 * 1024;
+const MIN_BYTES_FOR_THROTTLE_ABORT = 10 * 1024 * 1024;
+
 const GUTENBERG_RDF_FEED_MIRRORS = [
+  'https://aleph.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
   'https://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
-  'https://aleph.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2',
 ];
 
 const GUTENBERG_CSV_FEED_MIRRORS = [
+  'https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz',
   'https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz',
-  'https://aleph.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz',
 ];
 
 const FEED_SOURCE_OPTIONS = new Set([
   'auto',
+  'aleph.pglaf.org',
   'gutenberg.pglaf.org',
-  'aleph.gutenberg.org',
+  'rsync',
 ]);
 
 function resolveFeedMirrors(defaultMirrors = GUTENBERG_CSV_FEED_MIRRORS, feedSource = 'auto') {
   const normalized = String(feedSource || 'auto').trim().toLowerCase() || 'auto';
   if (!FEED_SOURCE_OPTIONS.has(normalized)) {
     throw new Error(
-      `Unsupported --feed-source "${feedSource}". Expected auto, gutenberg.pglaf.org, or aleph.gutenberg.org.`
+      `Unsupported --feed-source "${feedSource}". Expected auto, aleph.pglaf.org, gutenberg.pglaf.org, or rsync.`
     );
+  }
+  if (normalized === 'rsync') {
+    return [];
   }
   if (normalized === 'auto') {
     return [...defaultMirrors];
@@ -341,9 +358,19 @@ function resolveFeedMirrors(defaultMirrors = GUTENBERG_CSV_FEED_MIRRORS, feedSou
   return matched;
 }
 
+function resolveFeedPlan(defaultMirrors = GUTENBERG_CSV_FEED_MIRRORS, feedSource = 'auto') {
+  const normalized = String(feedSource || 'auto').trim().toLowerCase() || 'auto';
+  const httpsMirrors = resolveFeedMirrors(defaultMirrors, normalized);
+  return {
+    feedSource: normalized,
+    httpsMirrors,
+    enableRsyncFallback: normalized === 'auto' || normalized === 'rsync',
+  };
+}
+
 const ALLOWED_RDF_FEED_HOSTS = new Set([
+  'aleph.pglaf.org',
   'gutenberg.pglaf.org',
-  'aleph.gutenberg.org',
 ]);
 
 function isHtmlContentType(contentType) {
@@ -469,6 +496,800 @@ async function parseRdfDownloadCountsStream(readableStream, onProgress = null) {
   return downloadCounts;
 }
 
+function sleepMs(ms) {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function parseContentRangeHeader(rawHeader) {
+  const match = String(rawHeader || '')
+    .trim()
+    .match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+  if (!match) return null;
+  const start = parseInt(match[1], 10);
+  const end = parseInt(match[2], 10);
+  const total = match[3] === '*' ? 0 : parseInt(match[3], 10);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) {
+    return null;
+  }
+  return { start, end, total: Number.isFinite(total) ? total : 0 };
+}
+
+function isFileLeadingBytesHtml(filePath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(512);
+    const bytesRead = fs.readSync(fd, buf, 0, 512, 0);
+    if (bytesRead <= 0) return false;
+    const prefix = buf.subarray(0, bytesRead).toString('utf8').trimStart().toLowerCase();
+    return prefix.startsWith('<!doctype') || prefix.startsWith('<html');
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close cleanup failure
+      }
+    }
+  }
+}
+
+function computeFileSha256Hex(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.once('end', () => resolve(hash.digest('hex')));
+    stream.once('error', reject);
+  });
+}
+
+function parseCsvStreamRecords(gunzipStream, onRecord, options = {}) {
+  return new Promise((resolve, reject) => {
+    let inQuotes = false;
+    let currentField = '';
+    let currentRow = [];
+    let isHeader = true;
+    const parsedRows = [];
+    let settled = false;
+
+    const safeReject = (err) => {
+      if (settled) return;
+      settled = true;
+      if (typeof options.onAbortCleanup === 'function') {
+        options.onAbortCleanup();
+      }
+      reject(err);
+    };
+
+    gunzipStream.on('data', (chunk) => {
+      const str = chunk.toString('utf8');
+      for (let i = 0; i < str.length; i++) {
+        const char = str[i];
+        if (char === '"') {
+          if (inQuotes && str[i + 1] === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          currentRow.push(currentField);
+          currentField = '';
+        } else if ((char === '\n' || char === '\r') && !inQuotes) {
+          if (char === '\r' && str[i + 1] === '\n') {
+            i++;
+          }
+          if (currentRow.length > 0 || currentField.length > 0) {
+            currentRow.push(currentField);
+            currentField = '';
+            if (isHeader) {
+              isHeader = false;
+            } else {
+              parsedRows.push(currentRow);
+            }
+            currentRow = [];
+          }
+        } else {
+          currentField += char;
+        }
+      }
+    });
+
+    gunzipStream.on('end', async () => {
+      const truncationErr =
+        typeof options.getTruncationError === 'function' ? options.getTruncationError() : null;
+      if (truncationErr) {
+        safeReject(truncationErr);
+        return;
+      }
+      if (currentRow.length > 0 || currentField.length > 0) {
+        currentRow.push(currentField);
+        if (!isHeader) {
+          parsedRows.push(currentRow);
+        }
+      }
+      try {
+        for (let i = 0; i < parsedRows.length; i++) {
+          if (typeof options.shouldStop === 'function' && options.shouldStop()) {
+            break;
+          }
+          const row = parsedRows[i];
+          parsedRows[i] = null;
+          await onRecord(row);
+        }
+        if (!settled) {
+          settled = true;
+          resolve(
+            typeof options.buildMetadata === 'function' ? options.buildMetadata() : { downloadedBytes: 0 }
+          );
+        }
+      } catch (err) {
+        safeReject(err);
+      }
+    });
+
+    gunzipStream.once('error', safeReject);
+  });
+}
+
+function parseRdfArchiveFile(rdfFilePath, options = {}) {
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(rdfFilePath) || fs.statSync(rdfFilePath).size === 0) {
+      reject(new Error('RDF archive file is empty or missing'));
+      return;
+    }
+    if (isFileLeadingBytesHtml(rdfFilePath)) {
+      reject(new Error('RDF archive file contains HTML outage markup instead of bzip2 data'));
+      return;
+    }
+
+    const totalBytes = fs.statSync(rdfFilePath).size;
+    const tarProc = (options.spawnFn || spawn)('tar', ['-xOjf', rdfFilePath], {
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let tarStderr = '';
+    tarProc.stderr.on('data', (d) => {
+      if (tarStderr.length < 1024) {
+        tarStderr += d.toString('utf8');
+      }
+    });
+
+    const tarExitPromise = new Promise((resolveClose, rejectClose) => {
+      tarProc.once('close', (code) => resolveClose(code));
+      tarProc.once('error', rejectClose);
+    });
+
+    Promise.all([
+      parseRdfCatalogSignalsStream(tarProc.stdout, (count) => {
+        if (typeof options.onProgress === 'function') {
+          options.onProgress(count, totalBytes, totalBytes);
+        }
+      }),
+      tarExitPromise,
+    ])
+      .then(([signals, code]) => {
+        if (code !== 0) {
+          reject(new Error(`tar exited with code ${code}: ${tarStderr.trim() || 'unknown error'}`));
+          return;
+        }
+        if (typeof options.onProgress === 'function') {
+          options.onProgress(signals.downloadCounts.size, totalBytes, totalBytes);
+        }
+        resolve({ ...signals, downloadedBytes: totalBytes });
+      })
+      .catch((err) => {
+        try {
+          tarProc.kill();
+        } catch {
+          // Ignore tar kill failure
+        }
+        reject(err);
+      });
+  });
+}
+
+async function parseCsvArchiveFile(csvFilePath, onRecord, options = {}) {
+  if (!fs.existsSync(csvFilePath) || fs.statSync(csvFilePath).size === 0) {
+    throw new Error('CSV catalog archive file is empty or missing');
+  }
+  if (isFileLeadingBytesHtml(csvFilePath)) {
+    throw new Error('CSV catalog archive file contains HTML outage markup instead of gzip data');
+  }
+  const downloadedBytes = fs.statSync(csvFilePath).size;
+  const fileStream = fs.createReadStream(csvFilePath);
+  const gunzip = zlib.createGunzip();
+  fileStream.once('error', (err) => gunzip.destroy(err));
+  fileStream.pipe(gunzip);
+
+  return parseCsvStreamRecords(gunzip, onRecord, {
+    shouldStop: options.shouldStop,
+    onAbortCleanup: () => {
+      gunzip.destroy();
+      fileStream.destroy();
+    },
+    buildMetadata: () => ({ downloadedBytes }),
+  });
+}
+
+function fetchHttpsOnceToFile({
+  feedUrl,
+  destPartPath,
+  startOffset = 0,
+  ifRangeToken = null,
+  validateUrlFn = isAllowedRdfFeedUrl,
+  acceptHeader = 'application/octet-stream, */*',
+  timeoutMs = FEED_STREAM_TIMEOUT_MS,
+  allowThrottleAbort = false,
+  throttleWarmupMs = FEED_THROTTLE_WARMUP_MS,
+  minBytesPerSec = MIN_FEED_BYTES_PER_SEC,
+  httpsGet = https.get,
+  onProgress = null,
+  redirectHop = 0,
+}) {
+  return new Promise((resolve, reject) => {
+    if (!isAllowedRdfFeedUrl(feedUrl) || (typeof validateUrlFn === 'function' && !validateUrlFn(feedUrl))) {
+      reject(new Error(`Disallowed catalog feed mirror URL: ${feedUrl}`));
+      return;
+    }
+    if (redirectHop > 3) {
+      reject(new Error(`Exceeded maximum redirect hops for catalog feed: ${feedUrl}`));
+      return;
+    }
+
+    const activeStartOffset = startOffset > 0 && ifRangeToken ? startOffset : 0;
+    const headers = {
+      'User-Agent': resolveCatalogUserAgent(),
+      Accept: acceptHeader,
+    };
+    if (activeStartOffset > 0 && ifRangeToken) {
+      headers.Range = `bytes=${activeStartOffset}-`;
+      headers['If-Range'] = ifRangeToken;
+    }
+
+    let settled = false;
+    let activeRes = null;
+    let activeWriteStream = null;
+    const safeReject = (err) => {
+      if (settled) return;
+      settled = true;
+      if (activeRes) {
+        try {
+          activeRes.destroy();
+        } catch {
+          // Ignore response stream destroy error
+        }
+      }
+      if (activeWriteStream && !activeWriteStream.destroyed && !activeWriteStream.writableEnded) {
+        let finalized = false;
+        const finalizeReject = () => {
+          if (finalized) return;
+          finalized = true;
+          reject(err);
+        };
+        activeWriteStream.once('close', finalizeReject);
+        activeWriteStream.once('error', finalizeReject);
+        try {
+          activeWriteStream.end();
+        } catch {
+          finalizeReject();
+        }
+        return;
+      }
+      reject(err);
+    };
+
+    const req = httpsGet(
+      feedUrl,
+      {
+        headers,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        activeRes = res;
+        if (
+          res.statusCode &&
+          [301, 302, 303, 307, 308].includes(res.statusCode) &&
+          res.headers?.location
+        ) {
+          res.resume();
+          try {
+            const nextUrl = new URL(res.headers.location, feedUrl).toString();
+            const currentHost = new URL(feedUrl).hostname.toLowerCase();
+            const nextHost = new URL(nextUrl).hostname.toLowerCase();
+            const sameHost = currentHost === nextHost;
+            settled = true;
+            fetchHttpsOnceToFile({
+              feedUrl: nextUrl,
+              destPartPath,
+              startOffset: sameHost ? activeStartOffset : 0,
+              ifRangeToken: sameHost ? ifRangeToken : null,
+              validateUrlFn,
+              acceptHeader,
+              timeoutMs,
+              allowThrottleAbort,
+              throttleWarmupMs,
+              minBytesPerSec,
+              httpsGet,
+              onProgress,
+              redirectHop: redirectHop + 1,
+            })
+              .then(resolve)
+              .catch(reject);
+          } catch (err) {
+            safeReject(err);
+          }
+          return;
+        }
+
+        if (res.statusCode === 416) {
+          res.resume();
+          const rangeErr = new Error(`Mirror rejected partial byte range (HTTP 416) for ${feedUrl}`);
+          rangeErr.isRangeResetNeeded = true;
+          safeReject(rangeErr);
+          return;
+        }
+
+        if (!res.statusCode || (res.statusCode !== 200 && res.statusCode !== 206)) {
+          res.resume();
+          safeReject(new Error(`Feed mirror returned HTTP ${res.statusCode}: ${res.statusMessage}`));
+          return;
+        }
+
+        const contentType = res.headers?.['content-type'];
+        if (isHtmlContentType(contentType)) {
+          res.resume();
+          safeReject(new Error(`Feed mirror returned HTML outage response (${contentType})`));
+          return;
+        }
+
+        const rawContentLen = parseInt(res.headers?.['content-length'] || '0', 10) || 0;
+        let baseOffset = 0;
+        let expectedTotalBytes = rawContentLen;
+        let writeFlags = 'w';
+
+        if (res.statusCode === 206) {
+          const rangeMeta = parseContentRangeHeader(res.headers?.['content-range']);
+          if (!rangeMeta || rangeMeta.start !== activeStartOffset) {
+            res.resume();
+            const badRangeErr = new Error(
+              `Unexpected HTTP 206 Content-Range "${res.headers?.['content-range'] || 'missing'}" (expected offset ${activeStartOffset})`
+            );
+            badRangeErr.isRangeResetNeeded = true;
+            safeReject(badRangeErr);
+            return;
+          }
+          baseOffset = activeStartOffset;
+          expectedTotalBytes = rangeMeta.total || (rawContentLen > 0 ? baseOffset + rawContentLen : 0);
+          writeFlags = 'a';
+        }
+
+        const etag = typeof res.headers?.etag === 'string' ? res.headers.etag.trim() : null;
+        const lastModified =
+          typeof res.headers?.['last-modified'] === 'string'
+            ? res.headers['last-modified'].trim()
+            : null;
+        const acceptRanges = String(res.headers?.['accept-ranges'] || '')
+          .trim()
+          .toLowerCase()
+          .includes('bytes');
+
+        const writeStream = fs.createWriteStream(destPartPath, { flags: writeFlags });
+        activeWriteStream = writeStream;
+        const attemptStartMs = Date.now();
+        let attemptBytes = 0;
+        let resEnded = false;
+
+        const finishPromise = new Promise((resolveWrite, rejectWrite) => {
+          writeStream.once('finish', resolveWrite);
+          writeStream.once('error', rejectWrite);
+        });
+
+        writeStream.on('error', (err) => safeReject(err));
+
+        res.on('data', (chunk) => {
+          if (settled) return;
+          attemptBytes += chunk.length;
+          const totalDownloaded = baseOffset + attemptBytes;
+          const elapsedMs = Date.now() - attemptStartMs;
+          const elapsedSec = Math.max(0.1, elapsedMs / 1000);
+          const speedBps = attemptBytes / elapsedSec;
+
+          if (typeof onProgress === 'function') {
+            onProgress({
+              downloadedBytes: totalDownloaded,
+              totalBytes: expectedTotalBytes,
+              speedMBps: speedBps / (1024 * 1024),
+              elapsedSec,
+              mirrorHost: new URL(feedUrl).hostname,
+              resumed: writeFlags === 'a',
+            });
+          }
+
+          if (
+            allowThrottleAbort &&
+            elapsedMs >= throttleWarmupMs &&
+            (expectedTotalBytes === 0 || expectedTotalBytes >= MIN_BYTES_FOR_THROTTLE_ABORT) &&
+            speedBps < minBytesPerSec
+          ) {
+            const kbps = (speedBps / 1024).toFixed(1);
+            const throttleErr = new Error(
+              `HTTPS feed mirror ${new URL(feedUrl).hostname} throttled at ${kbps} KB/s (< ${(minBytesPerSec / 1024).toFixed(0)} KB/s floor); promoting fallback transport`
+            );
+            throttleErr.isThrottled = true;
+            if (typeof req.destroy === 'function') {
+              req.destroy(throttleErr);
+            }
+            safeReject(throttleErr);
+            return;
+          }
+
+          if (!writeStream.write(chunk)) {
+            res.pause();
+            writeStream.once('drain', () => {
+              if (!settled) res.resume();
+            });
+          }
+        });
+
+        res.once('end', async () => {
+          if (settled) return;
+          resEnded = true;
+          writeStream.end();
+          try {
+            await finishPromise;
+            const totalDownloaded = baseOffset + attemptBytes;
+            if (expectedTotalBytes > 0 && totalDownloaded !== expectedTotalBytes) {
+              safeReject(
+                new Error(
+                  `Truncated catalog feed stream: received ${totalDownloaded} of ${expectedTotalBytes} Content-Length bytes`
+                )
+              );
+              return;
+            }
+            if (totalDownloaded <= 0) {
+              safeReject(new Error(`Empty response body from catalog feed mirror: ${feedUrl}`));
+              return;
+            }
+            settled = true;
+            resolve({
+              downloadedBytes: totalDownloaded,
+              expectedTotalBytes,
+              etag: etag || ifRangeToken,
+              lastModified,
+              acceptRanges,
+              resumed: writeFlags === 'a',
+              finalHost: new URL(feedUrl).hostname,
+            });
+          } catch (err) {
+            safeReject(err);
+          }
+        });
+
+        res.once('error', (err) => {
+          if (!resEnded) {
+            safeReject(err);
+          }
+        });
+      }
+    );
+
+    if (typeof req.on === 'function') {
+      req.on('timeout', () => {
+        const timeoutErr = new Error(`Timeout connecting to catalog feed mirror: ${feedUrl}`);
+        if (typeof req.destroy === 'function') {
+          req.destroy(timeoutErr);
+        }
+        safeReject(timeoutErr);
+      });
+      req.on('error', (err) => safeReject(err));
+    }
+  });
+}
+
+async function fetchVerifiedHttpsFeedToFile({
+  mirrorUrl,
+  destPath,
+  validateUrlFn = isAllowedRdfFeedUrl,
+  acceptHeader = 'application/octet-stream, */*',
+  timeoutMs = FEED_STREAM_TIMEOUT_MS,
+  maxAttempts = MAX_HTTPS_ATTEMPTS_PER_MIRROR,
+  retryDelayMs = FEED_RETRY_DELAY_MS,
+  allowThrottleAbort = false,
+  throttleWarmupMs = FEED_THROTTLE_WARMUP_MS,
+  minBytesPerSec = MIN_FEED_BYTES_PER_SEC,
+  sleepFn = sleepMs,
+  httpsGet = https.get,
+  onProgress = null,
+  logger = null,
+}) {
+  const partPath = `${destPath}.https.part`;
+  const host = new URL(mirrorUrl).hostname;
+  let resumeState = {
+    startOffset: 0,
+    ifRangeToken: null,
+  };
+  let lastError = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let probeHeaders = null;
+    try {
+      const result = await fetchHttpsOnceToFile({
+        feedUrl: mirrorUrl,
+        destPartPath: partPath,
+        startOffset: resumeState.startOffset,
+        ifRangeToken: resumeState.ifRangeToken,
+        validateUrlFn,
+        acceptHeader,
+        timeoutMs,
+        allowThrottleAbort,
+        throttleWarmupMs,
+        minBytesPerSec,
+        httpsGet: (...args) => {
+          const origCb = args[2];
+          if (typeof origCb === 'function') {
+            args[2] = (res) => {
+              probeHeaders = res?.headers || null;
+              return origCb(res);
+            };
+          }
+          return httpsGet(...args);
+        },
+        onProgress,
+      });
+
+      if (isFileLeadingBytesHtml(partPath)) {
+        throw new Error(`Feed mirror ${host} returned HTML outage markup`);
+      }
+
+      if (fs.existsSync(destPath)) {
+        fs.rmSync(destPath, { force: true });
+      }
+      fs.renameSync(partPath, destPath);
+      const archiveSha256 = await computeFileSha256Hex(destPath);
+      return {
+        archivePath: destPath,
+        archiveSha256,
+        downloadedBytes: result.downloadedBytes,
+        transport: 'https',
+        host: result.finalHost || host,
+        resumed: Boolean(result.resumed),
+      };
+    } catch (err) {
+      lastError = err;
+      if (err?.isThrottled) {
+        fs.rmSync(partPath, { force: true });
+        throw err;
+      }
+
+      const partBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+      const canAcceptRanges =
+        probeHeaders &&
+        String(probeHeaders['accept-ranges'] || '')
+          .toLowerCase()
+          .includes('bytes');
+      const token =
+        probeHeaders && typeof probeHeaders.etag === 'string' && probeHeaders.etag.trim()
+          ? probeHeaders.etag.trim()
+          : probeHeaders && typeof probeHeaders['last-modified'] === 'string'
+            ? probeHeaders['last-modified'].trim()
+            : resumeState.ifRangeToken;
+
+      if (!err?.isRangeResetNeeded && partBytes > 0 && (canAcceptRanges || resumeState.startOffset > 0) && token) {
+        resumeState = { startOffset: partBytes, ifRangeToken: token };
+      } else {
+        fs.rmSync(partPath, { force: true });
+        resumeState = { startOffset: 0, ifRangeToken: null };
+      }
+
+      if (attempt < maxAttempts - 1) {
+        if (logger && typeof logger.warn === 'function') {
+          const resumeNote =
+            resumeState.startOffset > 0
+              ? ` (will resume via Range at ${(resumeState.startOffset / (1024 * 1024)).toFixed(1)} MB)`
+              : '';
+          logger.warn(
+            `  ⚠ Warning: ${host} attempt ${attempt + 1}/${maxAttempts} failed (${err.message || err})${resumeNote}; retrying politely...`
+          );
+        }
+        await sleepFn(retryDelayMs * (attempt + 1));
+      }
+    }
+  }
+
+  fs.rmSync(partPath, { force: true });
+  throw lastError || new Error(`Failed to fetch HTTPS feed from ${mirrorUrl}`);
+}
+
+async function fetchFeedViaRsyncFallback({
+  fileName,
+  destDir,
+  hostOrder = resolveRsyncHostOrder('auto'),
+  transferEngine = null,
+  spawnFn = spawn,
+  spawnSyncFn = spawnSync,
+  sleepFn = sleepMs,
+  retryDelayMs = FEED_RETRY_DELAY_MS,
+  contimeoutSeconds,
+  timeoutSeconds,
+  logger = null,
+}) {
+  const destPath = path.join(destDir, fileName);
+  const httpPartPath = `${destPath}.https.part`;
+  if (fs.existsSync(httpPartPath)) {
+    fs.rmSync(httpPartPath, { force: true });
+  }
+
+  const engine = transferEngine || resolveTransferEngine('auto', process.platform, spawnSyncFn);
+  const hosts = Array.isArray(hostOrder) && hostOrder.length > 0 ? hostOrder : resolveRsyncHostOrder('auto');
+  let lastError = null;
+
+  for (let idx = 0; idx < hosts.length; idx++) {
+    const host = hosts[idx];
+    if (idx > 0 && fs.existsSync(destPath)) {
+      fs.rmSync(destPath, { force: true });
+    }
+    try {
+      if (logger && typeof logger.log === 'function') {
+        logger.log(
+          `\n🔄 Fetching ${fileName} via ${engine} [Host ${idx + 1}/${hosts.length}: ${host}] (${host}::gutenberg-epub/feeds/${fileName})...`
+        );
+      }
+      await runRsyncFileDownload({
+        fileName,
+        destDir,
+        host,
+        useWsl: engine === 'wsl-rsync',
+        contimeoutSeconds,
+        timeoutSeconds,
+        spawnFn,
+      });
+
+      const downloadedBytes = fs.existsSync(destPath) ? fs.statSync(destPath).size : 0;
+      if (downloadedBytes <= 0) {
+        throw new Error(`rsync completed with empty file for ${fileName}`);
+      }
+      if (isFileLeadingBytesHtml(destPath)) {
+        throw new Error(`rsync returned HTML outage payload for ${fileName}`);
+      }
+      const archiveSha256 = await computeFileSha256Hex(destPath);
+      return {
+        archivePath: destPath,
+        archiveSha256,
+        downloadedBytes,
+        transport: 'rsync',
+        host,
+      };
+    } catch (err) {
+      lastError = err;
+      if (fs.existsSync(destPath)) {
+        fs.rmSync(destPath, { force: true });
+      }
+      if (idx < hosts.length - 1) {
+        if (logger && typeof logger.warn === 'function') {
+          logger.warn(
+            `  ⚠ Warning: rsync host [${idx + 1}/${hosts.length}: ${host}] failed (${err.message || err}); trying next rsync host...`
+          );
+        }
+        await sleepFn(retryDelayMs * (idx + 1));
+      }
+    }
+  }
+
+  throw lastError || new Error(`All rsync hosts failed while fetching ${fileName}`);
+}
+
+async function acquireFeedArchiveToTempDir({
+  fileName,
+  httpsMirrors = [],
+  enableRsyncFallback = true,
+  validateUrlFn = isAllowedRdfFeedUrl,
+  acceptHeader = 'application/octet-stream, */*',
+  label = 'catalog feed',
+  timeoutMs = FEED_STREAM_TIMEOUT_MS,
+  maxAttemptsPerMirror = MAX_HTTPS_ATTEMPTS_PER_MIRROR,
+  retryDelayMs = FEED_RETRY_DELAY_MS,
+  throttleWarmupMs = FEED_THROTTLE_WARMUP_MS,
+  minBytesPerSec = MIN_FEED_BYTES_PER_SEC,
+  sleepFn = sleepMs,
+  httpsGet = https.get,
+  rsyncHostOrder = resolveRsyncHostOrder('auto'),
+  transferEngine = null,
+  spawnFn = spawn,
+  spawnSyncFn = spawnSync,
+  onProgress = null,
+  logger = null,
+}) {
+  const validMirrors = Array.isArray(httpsMirrors) ? httpsMirrors.filter(validateUrlFn) : [];
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-feed-'));
+  const destPath = path.join(tempDir, fileName);
+  const cleanup = () => {
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup failure
+    }
+  };
+
+  let lastError = null;
+
+  try {
+    for (let idx = 0; idx < validMirrors.length; idx++) {
+      const mirrorUrl = validMirrors[idx];
+      const host = new URL(mirrorUrl).hostname;
+      if (logger && typeof logger.log === 'function') {
+        logger.log(
+          `\n🌐 Downloading ${label} [Mirror ${idx + 1}/${validMirrors.length}: ${host}] (${mirrorUrl})...`
+        );
+      }
+      try {
+        const meta = await fetchVerifiedHttpsFeedToFile({
+          mirrorUrl,
+          destPath,
+          validateUrlFn,
+          acceptHeader,
+          timeoutMs,
+          maxAttempts: maxAttemptsPerMirror,
+          retryDelayMs,
+          allowThrottleAbort: Boolean(enableRsyncFallback),
+          throttleWarmupMs,
+          minBytesPerSec,
+          sleepFn,
+          httpsGet,
+          onProgress,
+          logger,
+        });
+        return {
+          ...meta,
+          transportSource: `https://${meta.host}`,
+          tempDir,
+          cleanup,
+        };
+      } catch (err) {
+        lastError = err;
+        const hasMoreHttps = idx < validMirrors.length - 1;
+        if (hasMoreHttps || enableRsyncFallback) {
+          if (logger && typeof logger.warn === 'function') {
+            logger.warn(
+              `  ⚠ Warning: ${label} mirror [${idx + 1}/${validMirrors.length}: ${host}] failed (${err.message || err}); failing over...`
+            );
+          }
+          await sleepFn(retryDelayMs);
+        }
+      }
+    }
+
+    if (enableRsyncFallback) {
+      const meta = await fetchFeedViaRsyncFallback({
+        fileName,
+        destDir: tempDir,
+        hostOrder: rsyncHostOrder,
+        transferEngine,
+        spawnFn,
+        spawnSyncFn,
+        sleepFn,
+        retryDelayMs,
+        logger,
+      });
+      return {
+        ...meta,
+        transportSource: `rsync://${meta.host}`,
+        tempDir,
+        cleanup,
+      };
+    }
+
+    throw lastError || new Error(`Failed to acquire ${label}`);
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
 function streamRdfMirrorOnce(feedUrl, options = {}, redirectHop = 0) {
   return new Promise((resolve, reject) => {
     if (!isAllowedRdfFeedUrl(feedUrl)) {
@@ -478,6 +1299,10 @@ function streamRdfMirrorOnce(feedUrl, options = {}, redirectHop = 0) {
       return reject(new Error(`Exceeded maximum redirect hops for RDF feed: ${feedUrl}`));
     }
 
+    const timeoutMs =
+      typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+        ? options.timeoutMs
+        : FEED_STREAM_TIMEOUT_MS;
     const httpsGet = typeof options.httpsGet === 'function' ? options.httpsGet : https.get;
     const req = httpsGet(
       feedUrl,
@@ -486,7 +1311,7 @@ function streamRdfMirrorOnce(feedUrl, options = {}, redirectHop = 0) {
           'User-Agent': resolveCatalogUserAgent(),
           Accept: 'application/x-bzip2, application/octet-stream, */*',
         },
-        timeout: 30000,
+        timeout: timeoutMs,
       },
       (res) => {
         if (
@@ -553,6 +1378,7 @@ function streamRdfMirrorOnce(feedUrl, options = {}, redirectHop = 0) {
         });
 
         const tarProc = spawn('tar', ['-xOjf', '-'], {
+          shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
         });
 
@@ -610,91 +1436,187 @@ function streamRdfMirrorOnce(feedUrl, options = {}, redirectHop = 0) {
       }
     );
 
-    req.on('timeout', () => {
-      req.destroy(new Error(`Timeout connecting to RDF feed mirror: ${feedUrl}`));
-    });
-    req.on('error', reject);
+    if (typeof req.on === 'function') {
+      req.on('timeout', () => {
+        const timeoutErr = new Error(`Timeout connecting to RDF feed mirror: ${feedUrl}`);
+        if (typeof req.destroy === 'function') {
+          req.destroy(timeoutErr);
+        } else {
+          reject(timeoutErr);
+        }
+      });
+      req.on('error', reject);
+    }
   });
 }
 
 async function streamGutenbergRdfCatalogSignals(options = {}) {
-  const rawMirrors = Array.isArray(options.mirrors) && options.mirrors.length > 0
-    ? options.mirrors
-    : GUTENBERG_RDF_FEED_MIRRORS;
-  const validMirrors = rawMirrors.filter(isAllowedRdfFeedUrl);
   const logger = options.logger || console;
-  const streamMirrorFn = options.streamMirrorFn || streamRdfMirrorOnce;
+  const feedPlan =
+    options.feedPlan ||
+    resolveFeedPlan(
+      Array.isArray(options.mirrors) && options.mirrors.length > 0
+        ? options.mirrors
+        : GUTENBERG_RDF_FEED_MIRRORS,
+      options.feedSource || 'auto'
+    );
 
-  for (let idx = 0; idx < validMirrors.length; idx++) {
-    const mirrorUrl = validMirrors[idx];
-    const host = new URL(mirrorUrl).hostname;
-    const rdfProgress = createCliProgressReporter({
-      enabled: true,
-      logger,
-      ...(options.progressOptions || {}),
-    });
-    try {
-      const startMs = Date.now();
-      logger.log(
-        `\n📦 Streaming full-catalog RDF signals [Mirror ${idx + 1}/${validMirrors.length}: ${host}] (${mirrorUrl})...`
-      );
-      const result = await streamMirrorFn(mirrorUrl, {
-        onProgress: (count, downloadedBytes = 0, totalBytes = 0) => {
-          const elapsedSec = Math.max(0.1, (Date.now() - startMs) / 1000);
-          const dlMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
-          const speedMb = (downloadedBytes / (1024 * 1024) / elapsedSec).toFixed(1);
-          const sizePart =
-            totalBytes > 0
-              ? `${dlMb}/${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${((downloadedBytes / totalBytes) * 100).toFixed(1)}%) @ ${speedMb} MB/s`
-              : downloadedBytes > 0
-                ? `${dlMb} MB @ ${speedMb} MB/s`
-                : 'connecting...';
-          rdfProgress.update(
-            downloadedBytes || count,
-            `RDF: ${sizePart} | ${(count || 0).toLocaleString()} books (${elapsedSec.toFixed(1)}s)`
-          );
-        },
+  // Direct stream mode for injected unit tests (streamMirrorFn mocks)
+  if (typeof options.streamMirrorFn === 'function' || options.directStream === true) {
+    const validMirrors = feedPlan.httpsMirrors.filter(isAllowedRdfFeedUrl);
+    const streamMirrorFn = options.streamMirrorFn || streamRdfMirrorOnce;
+
+    for (let idx = 0; idx < validMirrors.length; idx++) {
+      const mirrorUrl = validMirrors[idx];
+      const host = new URL(mirrorUrl).hostname;
+      const rdfProgress = createCliProgressReporter({
+        enabled: true,
+        logger,
+        ...(options.progressOptions || {}),
       });
-      rdfProgress.finish();
-      if (result instanceof Map && result.size > 0) {
-        const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
+      try {
+        const startMs = Date.now();
         logger.log(
-          `  ✔ Extracted 30-day download_count for ${result.size.toLocaleString()} books from ${host} (${elapsed}s).`
+          `\n📦 Streaming full-catalog RDF signals [Mirror ${idx + 1}/${validMirrors.length}: ${host}] (${mirrorUrl})...`
         );
-        return { downloadCounts: result, copyrightedIds: null, hasRightsData: false };
-      }
-      if (result && result.downloadCounts instanceof Map && result.downloadCounts.size > 0) {
-        const copyrightedIds = result.copyrightedIds instanceof Set ? result.copyrightedIds : null;
-        const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
-        const rightsSummary =
-          copyrightedIds !== null
-            ? ` and ${copyrightedIds.size.toLocaleString()} copyrighted rights notice(s)`
+        const result = await streamMirrorFn(mirrorUrl, {
+          httpsGet: options.httpsGet,
+          timeoutMs: options.timeoutMs,
+          onProgress: (count, downloadedBytes = 0, totalBytes = 0) => {
+            const elapsedSec = Math.max(0.1, (Date.now() - startMs) / 1000);
+            const dlMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+            const speedMb = (downloadedBytes / (1024 * 1024) / elapsedSec).toFixed(1);
+            const sizePart =
+              totalBytes > 0
+                ? `${dlMb}/${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${((downloadedBytes / totalBytes) * 100).toFixed(1)}%) @ ${speedMb} MB/s`
+                : downloadedBytes > 0
+                  ? `${dlMb} MB @ ${speedMb} MB/s`
+                  : 'connecting...';
+            rdfProgress.update(
+              downloadedBytes || count,
+              `RDF: ${sizePart} | ${(count || 0).toLocaleString()} books (${elapsedSec.toFixed(1)}s)`
+            );
+          },
+        });
+        rdfProgress.finish();
+        if (result instanceof Map && result.size > 0) {
+          const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
+          logger.log(
+            `  ✔ Extracted 30-day download_count for ${result.size.toLocaleString()} books from ${host} (${elapsed}s).`
+          );
+          return {
+            downloadCounts: result,
+            copyrightedIds: null,
+            hasRightsData: false,
+            transportSource: `https://${host}`,
+          };
+        }
+        if (result && result.downloadCounts instanceof Map && result.downloadCounts.size > 0) {
+          const copyrightedIds = result.copyrightedIds instanceof Set ? result.copyrightedIds : null;
+          const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
+          const rightsSummary =
+            copyrightedIds !== null
+              ? ` and ${copyrightedIds.size.toLocaleString()} copyrighted rights notice(s)`
+              : '';
+          const shaNote = result.archiveSha256
+            ? ` | sha256:${result.archiveSha256.slice(0, 12)}`
             : '';
-        const shaNote = result.archiveSha256
-          ? ` | sha256:${result.archiveSha256.slice(0, 12)}`
-          : '';
-        logger.log(
-          `  ✔ Extracted 30-day download_count for ${result.downloadCounts.size.toLocaleString()} books${rightsSummary} from ${host} (${elapsed}s${shaNote}).`
+          logger.log(
+            `  ✔ Extracted 30-day download_count for ${result.downloadCounts.size.toLocaleString()} books${rightsSummary} from ${host} (${elapsed}s${shaNote}).`
+          );
+          return {
+            downloadCounts: result.downloadCounts,
+            copyrightedIds,
+            hasRightsData: copyrightedIds instanceof Set,
+            archiveSha256: result.archiveSha256 || null,
+            transportSource: `https://${host}`,
+          };
+        }
+      } catch (err) {
+        rdfProgress.finish();
+        logger.warn(
+          `  ⚠ Warning: RDF feed mirror [${idx + 1}/${validMirrors.length}: ${host}] failed (${err.message || err}); trying next mirror...`
         );
-        return {
-          downloadCounts: result.downloadCounts,
-          copyrightedIds,
-          hasRightsData: copyrightedIds instanceof Set,
-          archiveSha256: result.archiveSha256 || null,
-        };
       }
-    } catch (err) {
-      rdfProgress.finish();
-      logger.warn(
-        `  ⚠ Warning: RDF feed mirror [${idx + 1}/${validMirrors.length}: ${host}] failed (${err.message || err}); trying next mirror...`
-      );
     }
+
+    logger.warn(
+      '  ⚠ Warning: All RDF feed mirrors failed; preserving existing counts and cached copyright flags.'
+    );
+    return { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
   }
 
-  logger.warn(
-    '  ⚠ Warning: All RDF feed mirrors failed; preserving existing counts and cached copyright flags.'
-  );
-  return { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
+  // Spool + Range-resume + rsync-fallback mode
+  const rdfProgress = createCliProgressReporter({
+    enabled: true,
+    logger,
+    ...(options.progressOptions || {}),
+  });
+  let acquired = null;
+  try {
+    const startMs = Date.now();
+    const acquireFn = options.acquireArchiveFn || acquireFeedArchiveToTempDir;
+    acquired = await acquireFn({
+      fileName: 'rdf-files.tar.bz2',
+      httpsMirrors: feedPlan.httpsMirrors,
+      enableRsyncFallback: feedPlan.enableRsyncFallback,
+      validateUrlFn: isAllowedRdfFeedUrl,
+      acceptHeader: 'application/x-bzip2, application/octet-stream, */*',
+      label: 'full-catalog RDF archive',
+      timeoutMs: options.timeoutMs || FEED_STREAM_TIMEOUT_MS,
+      maxAttemptsPerMirror: options.maxAttemptsPerMirror || MAX_HTTPS_ATTEMPTS_PER_MIRROR,
+      retryDelayMs: options.retryDelayMs ?? FEED_RETRY_DELAY_MS,
+      throttleWarmupMs: options.throttleWarmupMs ?? FEED_THROTTLE_WARMUP_MS,
+      minBytesPerSec: options.minBytesPerSec ?? MIN_FEED_BYTES_PER_SEC,
+      sleepFn: options.sleepFn || sleepMs,
+      httpsGet: options.httpsGet,
+      rsyncHostOrder: options.rsyncHostOrder,
+      transferEngine: options.transferEngine,
+      spawnFn: options.spawnFn,
+      spawnSyncFn: options.spawnSyncFn,
+      logger,
+      onProgress: ({ downloadedBytes, totalBytes, speedMBps, elapsedSec, mirrorHost }) => {
+        const dlMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+        const sizePart =
+          totalBytes > 0
+            ? `${dlMb}/${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${((downloadedBytes / totalBytes) * 100).toFixed(1)}%) @ ${speedMBps.toFixed(1)} MB/s`
+            : `${dlMb} MB @ ${speedMBps.toFixed(1)} MB/s`;
+        rdfProgress.update(downloadedBytes, `RDF [${mirrorHost}]: ${sizePart} (${elapsedSec.toFixed(1)}s)`);
+      },
+    });
+    rdfProgress.finish();
+
+    const parsed = await (options.parseRdfArchiveFn || parseRdfArchiveFile)(acquired.archivePath, {
+      spawnFn: options.spawnFn,
+    });
+    const copyrightedIds = parsed.copyrightedIds instanceof Set ? parsed.copyrightedIds : null;
+    const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
+    const rightsSummary =
+      copyrightedIds !== null
+        ? ` and ${copyrightedIds.size.toLocaleString()} copyrighted rights notice(s)`
+        : '';
+    const shaNote = acquired.archiveSha256 ? ` | sha256:${acquired.archiveSha256.slice(0, 12)}` : '';
+    logger.log(
+      `  ✔ Extracted 30-day download_count for ${parsed.downloadCounts.size.toLocaleString()} books${rightsSummary} via ${acquired.transportSource} (${elapsed}s${shaNote}).`
+    );
+    return {
+      downloadCounts: parsed.downloadCounts,
+      copyrightedIds,
+      hasRightsData: copyrightedIds instanceof Set,
+      archiveSha256: acquired.archiveSha256 || null,
+      transportSource: acquired.transportSource || null,
+    };
+  } catch (err) {
+    rdfProgress.finish();
+    logger.warn(
+      `  ⚠ Warning: All RDF feed sources failed (${err.message || err}); preserving existing counts and cached copyright flags.`
+    );
+    return { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
+  } finally {
+    if (acquired && typeof acquired.cleanup === 'function') {
+      acquired.cleanup();
+    }
+  }
 }
 
 async function streamGutenbergRdfDownloadCounts(options = {}) {
@@ -713,6 +1635,10 @@ function streamCatalogMirrorOnce(onRecord, catalogUrl, options = {}, redirectHop
     }
 
     const startMs = Date.now();
+    const timeoutMs =
+      typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+        ? options.timeoutMs
+        : FEED_STREAM_TIMEOUT_MS;
     const httpsGet = typeof options.httpsGet === 'function' ? options.httpsGet : https.get;
     const req = httpsGet(
       catalogUrl,
@@ -721,7 +1647,7 @@ function streamCatalogMirrorOnce(onRecord, catalogUrl, options = {}, redirectHop
           'User-Agent': resolveCatalogUserAgent(),
           Accept: 'application/gzip, */*',
         },
-        timeout: 30000,
+        timeout: timeoutMs,
       },
       (res) => {
         if (
@@ -787,94 +1713,36 @@ function streamCatalogMirrorOnce(onRecord, catalogUrl, options = {}, redirectHop
 
         const gunzip = zlib.createGunzip();
         res.pipe(gunzip);
+        res.on('error', (err) => gunzip.destroy(err));
 
-        let inQuotes = false;
-        let currentField = '';
-        let currentRow = [];
-        let isHeader = true;
-        const parsedRows = [];
-        let settled = false;
-
-        const safeReject = (err) => {
-          if (settled) return;
-          settled = true;
-          gunzip.destroy();
-          res.destroy();
-          reject(err);
-        };
-
-        gunzip.on('data', (chunk) => {
-          const str = chunk.toString('utf8');
-          for (let i = 0; i < str.length; i++) {
-            const char = str[i];
-            if (char === '"') {
-              if (inQuotes && str[i + 1] === '"') {
-                currentField += '"';
-                i++;
-              } else {
-                inQuotes = !inQuotes;
-              }
-            } else if (char === ',' && !inQuotes) {
-              currentRow.push(currentField);
-              currentField = '';
-            } else if ((char === '\n' || char === '\r') && !inQuotes) {
-              if (char === '\r' && str[i + 1] === '\n') {
-                i++;
-              }
-              if (currentRow.length > 0 || currentField.length > 0) {
-                currentRow.push(currentField);
-                currentField = '';
-                if (isHeader) {
-                  isHeader = false;
-                } else {
-                  parsedRows.push(currentRow);
-                }
-                currentRow = [];
-              }
-            } else {
-              currentField += char;
-            }
-          }
-        });
-
-        gunzip.on('end', async () => {
-          if (streamTruncationError) {
-            safeReject(streamTruncationError);
-            return;
-          }
-          if (currentRow.length > 0 || currentField.length > 0) {
-            currentRow.push(currentField);
-            if (!isHeader) {
-              parsedRows.push(currentRow);
-            }
-          }
-          try {
-            for (let i = 0; i < parsedRows.length; i++) {
-              const row = parsedRows[i];
-              parsedRows[i] = null;
-              await onRecord(row);
-            }
-            if (!settled) {
-              settled = true;
-              resolve({
-                archiveSha256: streamSha256 || wireHash.digest('hex'),
-                downloadedBytes,
-              });
-            }
-          } catch (err) {
-            safeReject(err);
-          }
-        });
-
-        gunzip.on('error', safeReject);
-        res.on('error', safeReject);
+        parseCsvStreamRecords(gunzip, onRecord, {
+          shouldStop: options.shouldStop,
+          getTruncationError: () => streamTruncationError,
+          onAbortCleanup: () => {
+            gunzip.destroy();
+            res.destroy();
+          },
+          buildMetadata: () => ({
+            archiveSha256: streamSha256 || wireHash.digest('hex'),
+            downloadedBytes,
+          }),
+        })
+          .then(resolve)
+          .catch(reject);
       }
     );
 
-    req.on('timeout', () => {
-      req.destroy(new Error(`Timeout connecting to CSV feed mirror: ${catalogUrl}`));
-    });
-    req.on('error', reject);
+    if (typeof req.on === 'function') {
+      req.on('timeout', () => {
+        const timeoutErr = new Error(`Timeout connecting to CSV feed mirror: ${catalogUrl}`);
+        if (typeof req.destroy === 'function') {
+          req.destroy(timeoutErr);
+        } else {
+          reject(timeoutErr);
+        }
+      });
+      req.on('error', reject);
+    }
   });
 }
 
@@ -890,46 +1758,97 @@ async function streamGutenbergCatalog(
     Array.isArray(options.mirrors) && options.mirrors.length > 0
       ? options.mirrors
       : GUTENBERG_CSV_FEED_MIRRORS;
-  const validMirrors = rawMirrors.filter(isAllowedCsvFeedUrl);
   const logger = options.logger || null;
-  const streamMirrorFn = options.streamMirrorFn || streamCatalogMirrorOnce;
+  const feedPlan =
+    options.feedPlan ||
+    resolveFeedPlan(rawMirrors, options.feedSource || 'auto');
 
-  let recordsEmitted = 0;
-  let lastError = null;
+  // Direct stream mode for injected unit tests (streamMirrorFn mocks)
+  if (typeof options.streamMirrorFn === 'function' || options.directStream === true) {
+    const validMirrors = feedPlan.httpsMirrors.filter(isAllowedCsvFeedUrl);
+    const streamMirrorFn = options.streamMirrorFn || streamCatalogMirrorOnce;
 
-  for (let idx = 0; idx < validMirrors.length; idx++) {
-    const mirrorUrl = validMirrors[idx];
-    const host = new URL(mirrorUrl).hostname;
-    try {
-      if (logger && typeof logger.log === 'function') {
-        logger.log(
-          `\n🌐 Streaming Project Gutenberg catalog [Mirror ${idx + 1}/${validMirrors.length}: ${host}] (${mirrorUrl})...`
+    let recordsEmitted = 0;
+    let lastError = null;
+
+    for (let idx = 0; idx < validMirrors.length; idx++) {
+      const mirrorUrl = validMirrors[idx];
+      const host = new URL(mirrorUrl).hostname;
+      try {
+        if (logger && typeof logger.log === 'function') {
+          logger.log(
+            `\n🌐 Streaming Project Gutenberg catalog [Mirror ${idx + 1}/${validMirrors.length}: ${host}] (${mirrorUrl})...`
+          );
+        }
+        const streamMeta = await streamMirrorFn(
+          (row) => {
+            recordsEmitted++;
+            return onRecord(row);
+          },
+          mirrorUrl,
+          options
         );
-      }
-      const streamMeta = await streamMirrorFn(
-        (row) => {
-          recordsEmitted++;
-          return onRecord(row);
-        },
-        mirrorUrl,
-        options
-      );
-      return streamMeta || null;
-    } catch (err) {
-      lastError = err;
-      if (recordsEmitted > 0 || idx === validMirrors.length - 1) {
-        throw err;
-      }
-      if (logger && typeof logger.warn === 'function') {
-        logger.warn(
-          `  ⚠ Warning: CSV catalog mirror [${idx + 1}/${validMirrors.length}: ${host}] failed (${err.message || err}); trying next mirror...`
-        );
+        return streamMeta
+          ? { ...streamMeta, transportSource: streamMeta.transportSource || `https://${host}` }
+          : null;
+      } catch (err) {
+        lastError = err;
+        if (recordsEmitted > 0 || idx === validMirrors.length - 1) {
+          throw err;
+        }
+        if (logger && typeof logger.warn === 'function') {
+          logger.warn(
+            `  ⚠ Warning: CSV catalog mirror [${idx + 1}/${validMirrors.length}: ${host}] failed (${err.message || err}); trying next mirror...`
+          );
+        }
       }
     }
+
+    if (lastError) {
+      throw lastError;
+    }
+    return null;
   }
 
-  if (lastError) {
-    throw lastError;
+  // Spool + Range-resume + rsync-fallback mode (verifies full CSV archive before parsing)
+  let acquired = null;
+  try {
+    const acquireFn = options.acquireArchiveFn || acquireFeedArchiveToTempDir;
+    acquired = await acquireFn({
+      fileName: 'pg_catalog.csv.gz',
+      httpsMirrors: feedPlan.httpsMirrors,
+      enableRsyncFallback: feedPlan.enableRsyncFallback,
+      validateUrlFn: isAllowedCsvFeedUrl,
+      acceptHeader: 'application/gzip, */*',
+      label: 'CSV catalog feed',
+      timeoutMs: options.timeoutMs || FEED_STREAM_TIMEOUT_MS,
+      maxAttemptsPerMirror: options.maxAttemptsPerMirror || MAX_HTTPS_ATTEMPTS_PER_MIRROR,
+      retryDelayMs: options.retryDelayMs ?? FEED_RETRY_DELAY_MS,
+      throttleWarmupMs: options.throttleWarmupMs ?? FEED_THROTTLE_WARMUP_MS,
+      minBytesPerSec: options.minBytesPerSec ?? MIN_FEED_BYTES_PER_SEC,
+      sleepFn: options.sleepFn || sleepMs,
+      httpsGet: options.httpsGet,
+      rsyncHostOrder: options.rsyncHostOrder,
+      transferEngine: options.transferEngine,
+      spawnFn: options.spawnFn,
+      spawnSyncFn: options.spawnSyncFn,
+      onProgress: options.onDownloadProgress,
+      logger,
+    });
+
+    await (options.parseCsvArchiveFn || parseCsvArchiveFile)(acquired.archivePath, onRecord, {
+      shouldStop: options.shouldStop,
+    });
+
+    return {
+      archiveSha256: acquired.archiveSha256 || null,
+      downloadedBytes: acquired.downloadedBytes || 0,
+      transportSource: acquired.transportSource || null,
+    };
+  } finally {
+    if (acquired && typeof acquired.cleanup === 'function') {
+      acquired.cleanup();
+    }
   }
 }
 
@@ -1826,7 +2745,7 @@ Options:
   --batch-size=N        Number of books per Supabase upsert (default: 200)
   --cache-file=PATH     Load/save compressed catalog snapshot cache (.json.gz) for in-RAM diffing
   --diff-output=PATH    Write Two-Tier quote pool diff JSON (quote-diff.json) for sync-featured-quotes.js
-  --feed-source=HOST    Feed source: auto (pglaf -> aleph), gutenberg.pglaf.org, or aleph.gutenberg.org
+  --feed-source=HOST    Feed source: auto (aleph.pglaf.org -> gutenberg.pglaf.org -> rsync), aleph.pglaf.org, gutenberg.pglaf.org, or rsync
   --update-existing     Force full overwrite of all existing records (default: smart exact-diff update preserving quotes)
   --no-prune            Skip withdrawn-book reconciliation at the end of a full sync
   --force-prune         Override the 500-book per-run safety cap during withdrawn-book pruning
@@ -1836,11 +2755,11 @@ Options:
     process.exit(0);
   }
 
-  let rdfMirrors;
-  let csvMirrors;
+  let rdfFeedPlan;
+  let csvFeedPlan;
   try {
-    rdfMirrors = resolveFeedMirrors(GUTENBERG_RDF_FEED_MIRRORS, feedSource);
-    csvMirrors = resolveFeedMirrors(GUTENBERG_CSV_FEED_MIRRORS, feedSource);
+    rdfFeedPlan = resolveFeedPlan(GUTENBERG_RDF_FEED_MIRRORS, feedSource);
+    csvFeedPlan = resolveFeedPlan(GUTENBERG_CSV_FEED_MIRRORS, feedSource);
   } catch (err) {
     console.error(`✖ Error: ${err.message}`);
     process.exit(1);
@@ -1891,7 +2810,7 @@ Options:
   let rdfSignals = { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
   if (!noRdf && !limit) {
     rdfSignals = await streamGutenbergRdfCatalogSignals({
-      mirrors: rdfMirrors,
+      feedPlan: rdfFeedPlan,
       logger: console,
     });
   }
@@ -2015,8 +2934,9 @@ Options:
         }
       },
       {
-        mirrors: csvMirrors,
+        feedPlan: csvFeedPlan,
         logger: console,
+        shouldStop: () => isAborted,
         onDownloadProgress: ({ downloadedBytes, totalBytes, speedMBps, elapsedSec }) => {
           if (hasPrintedCsvSummary) return;
           const dlMb = (downloadedBytes / (1024 * 1024)).toFixed(1);
@@ -2050,8 +2970,14 @@ Options:
         `  ⚠ Deferred new:   ${totalDeferredNew.toLocaleString()} brand-new book(s) skipped while RDF <dcterms:rights> feeds were unavailable.`
       );
     }
+    if (csvArchiveMeta && csvArchiveMeta.transportSource) {
+      console.log(`  • CSV Transport:  ${csvArchiveMeta.transportSource}`);
+    }
     if (csvArchiveMeta && csvArchiveMeta.archiveSha256) {
       console.log(`  • CSV SHA-256:    ${csvArchiveMeta.archiveSha256}`);
+    }
+    if (rdfSignals && rdfSignals.transportSource) {
+      console.log(`  • RDF Transport:  ${rdfSignals.transportSource}`);
     }
     if (rdfSignals && rdfSignals.archiveSha256) {
       console.log(`  • RDF SHA-256:    ${rdfSignals.archiveSha256}`);
@@ -2095,6 +3021,8 @@ Options:
       totalUnchanged,
       rdfSha256: rdfSignals && rdfSignals.archiveSha256 ? rdfSignals.archiveSha256 : null,
       csvSha256: csvArchiveMeta && csvArchiveMeta.archiveSha256 ? csvArchiveMeta.archiveSha256 : null,
+      rdfTransport: rdfSignals && rdfSignals.transportSource ? rdfSignals.transportSource : null,
+      csvTransport: csvArchiveMeta && csvArchiveMeta.transportSource ? csvArchiveMeta.transportSource : null,
       restoredCacheSha256: cachedSnapshot.sha256 || null,
       savedCacheSha256: savedSnapshotMeta && savedSnapshotMeta.sha256 ? savedSnapshotMeta.sha256 : null,
     });
@@ -2133,6 +3061,12 @@ function appendCatalogStepSummary(summaryData, options = {}) {
     `| Restored Cache SHA-256 | \`${summaryData.restoredCacheSha256 || 'cold start'}\` |`,
     `| Published Cache SHA-256 | \`${summaryData.savedCacheSha256 || 'unchanged / skipped'}\` |`,
   ];
+  if (summaryData.csvTransport) {
+    rows.push(`| CSV Feed Transport | \`${summaryData.csvTransport}\` |`);
+  }
+  if (summaryData.rdfTransport) {
+    rows.push(`| RDF Feed Transport | \`${summaryData.rdfTransport}\` |`);
+  }
   const block = `\n### 📚 Gutenberg Catalog Sync Integrity Summary\n\n${rows.join('\n')}\n`;
   fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
   return true;
@@ -2144,6 +3078,11 @@ module.exports = {
   resolveRepositoryOrSiteUrl,
   resolveCatalogUserAgent,
   CATALOG_DIFF_SELECT_COLUMNS,
+  FEED_STREAM_TIMEOUT_MS,
+  MAX_HTTPS_ATTEMPTS_PER_MIRROR,
+  FEED_RETRY_DELAY_MS,
+  FEED_THROTTLE_WARMUP_MS,
+  MIN_FEED_BYTES_PER_SEC,
   GUTENBERG_RDF_FEED_MIRRORS,
   GUTENBERG_CSV_FEED_MIRRORS,
   FEED_SOURCE_OPTIONS,
@@ -2155,12 +3094,22 @@ module.exports = {
   computeLifespanBounds,
   normalizeCsvRow,
   resolveFeedMirrors,
+  resolveFeedPlan,
+  parseContentRangeHeader,
+  isFileLeadingBytesHtml,
+  computeFileSha256Hex,
   isHtmlContentType,
   isAllowedRdfFeedUrl,
   isAllowedCsvFeedUrl,
   isRdfCopyrightedNotice,
   parseRdfCatalogSignalsStream,
   parseRdfDownloadCountsStream,
+  parseRdfArchiveFile,
+  parseCsvArchiveFile,
+  fetchHttpsOnceToFile,
+  fetchVerifiedHttpsFeedToFile,
+  fetchFeedViaRsyncFallback,
+  acquireFeedArchiveToTempDir,
   streamRdfMirrorOnce,
   streamGutenbergRdfCatalogSignals,
   streamGutenbergRdfDownloadCounts,

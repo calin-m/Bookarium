@@ -21,14 +21,15 @@ on:
         type: boolean
         default: false
       feed_source:
-        description: 'Feed source mirror for rdf-files.tar.bz2 & pg_catalog.csv.gz (auto = pglaf -> aleph mirror fallback)'
+        description: 'Feed source mirror for rdf-files.tar.bz2 & pg_catalog.csv.gz (auto = aleph.pglaf.org -> gutenberg.pglaf.org -> rsync fallback)'
         required: false
         type: choice
         default: 'auto'
         options:
           - auto
+          - aleph.pglaf.org
           - gutenberg.pglaf.org
-          - aleph.gutenberg.org
+          - rsync
       skip_r2:
         description: 'Skip Cloudflare R2 delta asset sync step'
         required: false
@@ -92,7 +93,7 @@ jobs:
           fi
           if [ -n "${INPUT_FEED_SOURCE:-}" ] && [ "$INPUT_FEED_SOURCE" != "auto" ]; then
             case "$INPUT_FEED_SOURCE" in
-              gutenberg.pglaf.org|aleph.gutenberg.org)
+              aleph.pglaf.org|gutenberg.pglaf.org|rsync)
                 CMD_ARGS="$CMD_ARGS --feed-source=$INPUT_FEED_SOURCE"
                 ;;
               *)

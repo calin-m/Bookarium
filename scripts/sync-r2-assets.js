@@ -39,6 +39,15 @@ const {
   formatDuration,
   createCliProgressReporter,
 } = require('./lib/cli-progress');
+const {
+  RSYNC_HOSTS,
+  RSYNC_HOST_OPTIONS,
+  extractRsyncHost,
+  resolveRsyncHostOrder,
+  buildRsyncSourcesForOrder,
+  resolveTransferEngine,
+  isRsyncTransportError,
+} = require('./lib/gutenberg-rsync');
 
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 const MAX_R2_STATE_BYTES = 8 * 1024 * 1024;
@@ -52,37 +61,10 @@ const FULL_LEDGER_THRESHOLD = 100;
 const BULK_LEDGER_PREVIEW_ROWS = 50;
 const RSYNC_PARTIAL_VANISHED_CODES = new Set([0, 23, 24]);
 
-const RSYNC_HOSTS = Object.freeze({
-  aleph: 'aleph.gutenberg.org',
-  ibiblio: 'rsync.ibiblio.org',
-});
-const RSYNC_HOST_OPTIONS = new Set(['auto', 'aleph', 'ibiblio']);
 const RSYNC_EPUB_SOURCE = `${RSYNC_HOSTS.aleph}::gutenberg-epub`;
 const RSYNC_MAIN_SOURCE = `${RSYNC_HOSTS.aleph}::gutenberg`;
 const RSYNC_IBIBLIO_EPUB_SOURCE = `${RSYNC_HOSTS.ibiblio}::gutenberg-epub`;
 const RSYNC_IBIBLIO_MAIN_SOURCE = `${RSYNC_HOSTS.ibiblio}::gutenberg`;
-
-function extractRsyncHost(remoteSource = '') {
-  const str = String(remoteSource || '');
-  const idx = str.indexOf('::');
-  return idx > 0 ? str.slice(0, idx) : str || null;
-}
-
-function resolveRsyncHostOrder(rsyncHost = 'auto') {
-  const normalized = String(rsyncHost || 'auto').trim().toLowerCase();
-  if (!RSYNC_HOST_OPTIONS.has(normalized)) {
-    throw new Error(`Unsupported --rsync-host "${rsyncHost}". Expected auto, aleph, or ibiblio.`);
-  }
-  if (normalized === 'ibiblio') {
-    return [RSYNC_HOSTS.ibiblio, RSYNC_HOSTS.aleph];
-  }
-  return [RSYNC_HOSTS.aleph, RSYNC_HOSTS.ibiblio];
-}
-
-function buildRsyncSourcesForOrder(hostOrder, moduleName = 'gutenberg-epub') {
-  const hosts = Array.isArray(hostOrder) && hostOrder.length > 0 ? hostOrder : resolveRsyncHostOrder('auto');
-  return hosts.map((host) => `${host}::${moduleName}`);
-}
 
 function buildGutenbergPathDir(id) {
   const digits = String(id).trim();
@@ -679,62 +661,6 @@ function buildR2DeltaPlan({
     pruneBreakerTriggered,
     deleteTargets,
   };
-}
-
-function resolveTransferEngine(requestedSource = 'auto', platform = process.platform, spawnSyncFn = spawnSync) {
-  if (requestedSource === 'https') {
-    throw new Error(
-      'Bulk HTTPS asset sync has been retired per Project Gutenberg Robot Access Policy. Use native rsync or Windows WSL rsync (--source=auto|rsync|wsl-rsync).'
-    );
-  }
-  if (requestedSource === 'wsl-rsync') return 'wsl-rsync';
-
-  const hasNativeRsync = (() => {
-    try {
-      const check = spawnSyncFn('rsync', ['--version'], {
-        encoding: 'utf8',
-        shell: false,
-        stdio: 'ignore',
-      });
-      return check && check.status === 0;
-    } catch {
-      return false;
-    }
-  })();
-
-  if (requestedSource === 'rsync') {
-    if (hasNativeRsync) return 'rsync';
-    if (platform === 'win32') return 'wsl-rsync';
-    throw new Error(
-      'Native rsync binary not found on PATH. Install rsync before running r2:sync (bulk HTTPS mirror scraping is retired).'
-    );
-  }
-
-  if (hasNativeRsync) return 'rsync';
-  if (platform === 'win32') {
-    const hasWslRsync = (() => {
-      try {
-        const check = spawnSyncFn('wsl', ['rsync', '--version'], {
-          encoding: 'utf8',
-          shell: false,
-          stdio: 'ignore',
-        });
-        return check && check.status === 0;
-      } catch {
-        return false;
-      }
-    })();
-    if (hasWslRsync) return 'wsl-rsync';
-  }
-  throw new Error(
-    'rsync (or Windows WSL rsync) is required for Bookarium R2 asset sync; bulk HTTPS mirror scraping is disabled per Project Gutenberg Robot Access Policy.'
-  );
-}
-
-function isRsyncTransportError(stderr = '') {
-  return /(?:timed out|connection refused|connection reset|connection unexpectedly closed|broken pipe|max connections|error in rsync protocol data stream|unexpected end of file|socket error|io timeout|name or service not known)/i.test(
-    String(stderr || '')
-  );
 }
 
 function runRsyncCommand({

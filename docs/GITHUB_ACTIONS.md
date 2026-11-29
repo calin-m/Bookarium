@@ -81,7 +81,7 @@ Consolidates all scheduled database synchronization into a single deterministic 
 | `limit` | `string` | No | `""` *(blank)* | Optional max books to ingest (e.g. `100` for smoke tests). Leave blank to process all ~78,000+ books and refresh the `catalog-cache` release asset. |
 | `update_existing` | `boolean` | No | `false` | Pass `--update-existing` to force full row overwrites on `sync-gutenberg-catalog.js` and `ingest-translations.js` (default diffs field-by-field and preserves existing `quotes`). |
 | `dry_run` | `boolean` | No | `false` | Simulate all 4 ingestion stages without mutating Supabase, Cloudflare R2, uploading `catalog-cache`, or purging Vercel Edge cache. |
-| `feed_source` | `choice` | No | `'auto'` | Download mirror for `rdf-files.tar.bz2` & `pg_catalog.csv.gz`: `'auto'` (`gutenberg.pglaf.org` -> `aleph.gutenberg.org`), or pin to `'gutenberg.pglaf.org'` or `'aleph.gutenberg.org'` (`--feed-source=...`). |
+| `feed_source` | `choice` | No | `'auto'` | Download mirror/transport for `rdf-files.tar.bz2` & `pg_catalog.csv.gz`: `'auto'` (`aleph.pglaf.org` -> `gutenberg.pglaf.org` HTTPS + `Range` resume -> `rsync` failover across `aleph.gutenberg.org` ↔ `rsync.ibiblio.org`), or pin to `'aleph.pglaf.org'`, `'gutenberg.pglaf.org'`, or `'rsync'` (`--feed-source=...`). |
 | `skip_r2` | `boolean` | No | `false` | Bypass the Cloudflare R2 delta asset sync step during catalog-only dispatches. |
 | `r2_limit` | `string` | No | `""` *(blank)* | Optional max missing books to upload to R2 (defaults to `limit` when set, otherwise bounded by `--max-minutes=25`). |
 
@@ -98,7 +98,7 @@ Consolidates all scheduled database synchronization into a single deterministic 
 - **Local CLI Equivalents**:
   ```bash
   # Dry-run catalog diff + inspect options (pin a specific feed mirror if needed)
-  npm run catalog:sync -- --dry-run --limit=100 --feed-source=gutenberg.pglaf.org
+  npm run catalog:sync -- --dry-run --limit=100 --feed-source=aleph.pglaf.org
   node scripts/sync-gutenberg-catalog.js --help
 
   # Live full chain matching Sunday CI
@@ -240,7 +240,7 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.101'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.102'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
