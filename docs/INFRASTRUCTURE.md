@@ -32,7 +32,7 @@ The diagram below traces how external public-domain sources, GitHub Actions back
 ```mermaid
 flowchart TD
     subgraph UpstreamFeeds ["1. External Public Domain Sources (Background CLI Only)"]
-        PGMirrors["🌐 Official PG rsync & Weekly Feed Hosts\n(aleph.pglaf.org • gutenberg.pglaf.org • aleph.gutenberg.org • rsync.ibiblio.org)"]
+        PGMirrors["🌐 Official PG rsync Mirrors\n(ftp.ibiblio.org • aleph.gutenberg.org ::gutenberg-epub)"]
         Wikidata["🌍 Wikidata SPARQL (CC0 1.0)\n(query.wikidata.org • P2034 / P407 FRBR Clusters)"]
     end
 
@@ -153,7 +153,7 @@ All `11` automation pipelines (`.github/workflows/*.yml`, documented in full in 
 | Service | Quota / Limit Summary | Repo Usage & Constraints |
 | :--- | :--- | :--- |
 | **Cloudflare Turnstile (Free Tier)** | `20` widgets / account, `10` hostnames / widget, **unlimited challenge verifications**, `7-day` analytics lookback *(Enterprise required past `20` widgets)* | Optional bot shield enabled only when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is configured (`AuthModal`, `EmailSentView`, `/account` recovery). |
-| **Official Project Gutenberg `rsync` & Weekly Feeds** | Respect upstream mirror bandwidth (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org` `rsync` for bulk assets & weekly feed fallback; `aleph.pglaf.org` / `gutenberg.pglaf.org` for weekly HTTPS CSV/RDF feeds) | Strictly confined to background CLI scripts (`sync-gutenberg-catalog.js` with `User-Agent` attribution & `sync-r2-assets.js` strictly via `rsync`/`wsl-rsync` sharing `scripts/lib/gutenberg-rsync.js`; `sync-featured-quotes.js` reads private R2 only with zero PG requests); **strictly banned** from `src/**` runtime (`www.gutenberg.org` and bulk PG HTTP scraping banned everywhere). |
+| **Official Project Gutenberg `rsync` & Weekly Feeds** | Respect upstream mirror bandwidth (`ftp.ibiblio.org` primary $\leftrightarrow$ `aleph.gutenberg.org` failover via port-873 `rsync` for both weekly CSV/RDF catalog feeds `::gutenberg-epub/feeds/` and bulk R2 asset deltas, zero PG HTTP traffic) | Strictly confined to background CLI scripts (`sync-gutenberg-catalog.js` & `sync-r2-assets.js` strictly via `rsync`/`wsl-rsync` sharing `scripts/lib/gutenberg-rsync.js`; `sync-featured-quotes.js` reads private R2 only with zero PG requests); **strictly banned** from `src/**` runtime (all PG/PGLAF HTTP requests banned everywhere). |
 | **Wikidata SPARQL Endpoint (`CC0 1.0`)** | Public query endpoint (`query.wikidata.org`) rate/timeout etiquette | Queried weekly/manually only in CLI `npm run translations:sync` (`scripts/ingest-translations.js`) with offline snapshot fallback. |
 
 ---

@@ -392,7 +392,7 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       expect(violations[9].message).toContain('dynamic new RegExp() constructor');
     });
 
-    it('clears taint when values pass through sanitizers or isAllowedR2EndpointUrl() / isAllowedRdfFeedUrl() guards', () => {
+    it('clears taint when values pass through isAllowedR2EndpointUrl() and other registered sanitizers', () => {
       const clean = runRuleOnCode(
         'no-tainted-request-sink',
         `import { NextResponse } from 'next/server';
@@ -420,15 +420,15 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       const cleanCli = runRuleOnCode(
         'no-tainted-request-sink',
         `const targetUrl = process.argv[2] || '';
-        function isAllowedRdfFeedUrl(u: string) {
+        function isAllowedR2EndpointUrl(u: string) {
           const p = new URL(u);
-          return p.protocol === 'https:' && p.hostname === 'gutenberg.pglaf.org';
+          return p.protocol === 'https:' && p.hostname.endsWith('.r2.cloudflarestorage.com');
         }
         async function run() {
-          if (!isAllowedRdfFeedUrl(targetUrl)) return;
+          if (!isAllowedR2EndpointUrl(targetUrl)) return;
           await fetch(targetUrl);
         }`,
-        'scripts/sync-gutenberg-catalog.js'
+        'scripts/sync-r2-assets.js'
       );
       expect(cleanCli).toHaveLength(0);
     });
@@ -704,12 +704,13 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
         `export async function badCliMirrorFetch() {
           await fetch('https://aleph.gutenberg.org/cache/epub/1342/pg1342.txt');
           await fetch('https://gutenberg.readingroo.ms/cache/epub/1342/pg1342.txt');
+          await fetch('https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz');
         }`,
-        'scripts/sync-r2-assets.js'
+        'scripts/sync-gutenberg-catalog.js'
       );
-      expect(cliMirrorViolations).toHaveLength(2);
+      expect(cliMirrorViolations).toHaveLength(3);
       expect(cliMirrorViolations[0].message).toContain(
-        'bulk HTTP fetch() to Project Gutenberg mirrors in scripts/ is forbidden'
+        'HTTP fetch() to Project Gutenberg / PGLAF mirrors in scripts/ is forbidden'
       );
 
       const runtimeMirrorViolations = runRuleOnCode(
@@ -727,18 +728,17 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       );
     });
 
-    it('permits R2 and catalog feed URL allowlist guards registered in FETCH_SANITIZER_FUNCTIONS across CLI scripts', () => {
+    it('permits registered R2 URL allowlist guard isAllowedR2EndpointUrl across CLI scripts', () => {
       const cleanR2Cli = runRuleOnCode(
         'no-tainted-request-sink',
         `function isAllowedR2EndpointUrl(u: string) { return u.startsWith('https://'); }
-        function isAllowedRdfFeedUrl(u: string) { return u.startsWith('https://'); }
         export async function runCli(argv: string[]) {
           const url = String(argv[0] || '');
-          if (isAllowedR2EndpointUrl(url) || isAllowedRdfFeedUrl(url)) {
+          if (isAllowedR2EndpointUrl(url)) {
             await fetch(url);
           }
         }`,
-        'scripts/sync-gutenberg-catalog.js'
+        'scripts/sync-r2-assets.js'
       );
       expect(cleanR2Cli).toHaveLength(0);
     });

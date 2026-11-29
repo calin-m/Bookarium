@@ -81,24 +81,24 @@ Consolidates all scheduled database synchronization into a single deterministic 
 | `limit` | `string` | No | `""` *(blank)* | Optional max books to ingest (e.g. `100` for smoke tests). Leave blank to process all ~78,000+ books and refresh the `catalog-cache` release asset. |
 | `update_existing` | `boolean` | No | `false` | Pass `--update-existing` to force full row overwrites on `sync-gutenberg-catalog.js` and `ingest-translations.js` (default diffs field-by-field and preserves existing `quotes`). |
 | `dry_run` | `boolean` | No | `false` | Simulate all 4 ingestion stages without mutating Supabase, Cloudflare R2, uploading `catalog-cache`, or purging Vercel Edge cache. |
-| `feed_source` | `choice` | No | `'auto'` | Download mirror/transport for `rdf-files.tar.bz2` & `pg_catalog.csv.gz`: `'auto'` (`aleph.pglaf.org` -> `gutenberg.pglaf.org` HTTPS + `Range` resume -> `rsync` failover across `aleph.gutenberg.org` ↔ `rsync.ibiblio.org`), or pin to `'aleph.pglaf.org'`, `'gutenberg.pglaf.org'`, or `'rsync'` (`--feed-source=...`). |
+| `rsync_host` | `choice` | No | `'auto'` | `rsync` mirror priority for both catalog feeds (`::gutenberg-epub/feeds/`) and Step 2 R2 delta transfers: `'auto'` (`--list-only` newest-`mtime` freshness probe with `ftp.ibiblio.org` primary $\rightarrow$ `aleph.gutenberg.org` failover), `'ibiblio'` (`ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org`), or `'aleph'` (`aleph.gutenberg.org` $\rightarrow$ `ftp.ibiblio.org`) via `--rsync-host=...`. |
 | `skip_r2` | `boolean` | No | `false` | Bypass the Cloudflare R2 delta asset sync step during catalog-only dispatches. |
 | `r2_limit` | `string` | No | `""` *(blank)* | Optional max missing books to upload to R2 (defaults to `limit` when set, otherwise bounded by `--max-minutes=25`). |
 
 - **CI Execution Sequence**:
   1. Checkout repo (`actions/checkout@v4`), setup Node `22` with npm cache (`actions/setup-node@v4`), and run `npm ci`.
   2. Download `gutenberg-catalog-cache.json.gz` and companion `gutenberg-catalog-cache.json.gz.sha256` (if published) from release `catalog-cache` (`gh release download catalog-cache` with `GH_TOKEN`).
-  3. Run `node scripts/sync-gutenberg-catalog.js --cache-file=gutenberg-catalog-cache.json.gz --diff-output=quote-diff.json` (+ `--dry-run`, `--update-existing`, `--feed-source=HOST`, `--limit=N` per inputs), verifying snapshot `.sha256`, `Content-Length` completeness, non-zero `tar` fail-closed integrity, and RDF outage `copyright: true` preservation / new-volume deferral (`reconcileBatchWithoutRdfRights`).
+  3. Run `node scripts/sync-gutenberg-catalog.js --cache-file=gutenberg-catalog-cache.json.gz --diff-output=quote-diff.json` (+ `--dry-run`, `--update-existing`, `--rsync-host=HOST`, `--limit=N` per inputs) over strict port-873 `rsync` (`::gutenberg-epub/feeds/`), verifying snapshot `.sha256`, `--list-only` freshness & exact `expectedBytes` completeness, `< 64 KB/s` throttle failover past `45s`, HTML leading-byte rejection, non-zero `tar`/`rsync` fail-closed integrity, and RDF outage `copyright: true` preservation / new-volume deferral (`reconcileBatchWithoutRdfRights`).
   4. When `dry_run != 'true'`, `limit == ''`, `catalog_sync.outcome == 'success'`, and `gutenberg-catalog-cache.json.gz` exists: upload updated snapshot and `gutenberg-catalog-cache.json.gz.sha256` sidecar to `catalog-cache` release (`--clobber`, creating the release if absent) and advance `refs/tags/catalog-cache` in place. Executing this step *immediately after* `catalog_sync` ensures transient R2 failures never leave the release snapshot stale after Supabase upserts.
-  5. **Run Cloudflare R2 Delta Asset Sync** (unless `skip_r2=true` or all 4 `R2_*` secrets are unset; `continue-on-error: true`): runs `node scripts/sync-r2-assets.js --source=rsync --rsync-host=auto --max-minutes=25 --purge-tags-file=r2-purge-tags.txt` (`aleph.gutenberg.org` primary $\rightarrow$ automatic retry failover to `rsync.ibiblio.org`, + `--cache-file=gutenberg-catalog-cache.json.gz`, `--dry-run`, `--limit=N`), uploading missing public-domain `.txt.gz`/`.jpg` files via bounded retries & parallel `PutObject` workers, safeguarding `_meta/r2-sync-state.json.gz` via read-fail preservation + remote union merge + `try ... finally` checkpoints, and writing conditional `covers`/`book-content` purge tags on deletes/`--force` overwrites.
+  5. **Run Cloudflare R2 Delta Asset Sync** (unless `skip_r2=true` or all 4 `R2_*` secrets are unset; `continue-on-error: true`): runs `node scripts/sync-r2-assets.js --source=rsync --rsync-host="$INPUT_RSYNC_HOST" --max-minutes=25 --purge-tags-file=r2-purge-tags.txt` (`ftp.ibiblio.org` primary $\rightarrow$ automatic retry failover to `aleph.gutenberg.org` under `auto`/`ibiblio`, + `--cache-file=gutenberg-catalog-cache.json.gz`, `--dry-run`, `--limit=N`), uploading missing public-domain `.txt.gz`/`.jpg` files via bounded retries & parallel `PutObject` workers, safeguarding `_meta/r2-sync-state.json.gz` via read-fail preservation + remote union merge + `try ... finally` checkpoints, and writing conditional `covers`/`book-content` purge tags on deletes/`--force` overwrites.
   6. Run `node scripts/ingest-translations.js` (`continue-on-error: true`, + `--dry-run`, `--update-existing`, and `--limit=N` or `--all` when `limit` is blank) with `45,000ms` Wikidata socket timeout, strict FK pre-checks, and bisected batch upsert retries.
   7. If all 4 `R2_*` secrets exist, run `node scripts/sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json` (`continue-on-error: true`) reading `books/<id>.txt.gz` strictly from private Cloudflare R2 at `0s` external mirror delay (+ `--dry-run`, `--limit=N`); when all 4 `R2_*` secrets are unset, skip gracefully (`exit 0`).
   8. When `dry_run != 'true'` and `catalog_sync` / `trans_sync` / `quotes_sync` succeeded (`if: always()`): append any non-empty `r2-purge-tags.txt` tags to `catalog,quotes,translations` and run `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"`.
   9. Run `Verify Downstream Step Outcomes` to exit `1` if `r2_sync`, `trans_sync`, or `quotes_sync` failed after retries so transient faults never pass silently even after Edge cache purging completes.
 - **Local CLI Equivalents**:
   ```bash
-  # Dry-run catalog diff + inspect options (pin a specific feed mirror if needed)
-  npm run catalog:sync -- --dry-run --limit=100 --feed-source=aleph.pglaf.org
+  # Dry-run catalog diff + inspect options (pin a specific rsync host if needed)
+  npm run catalog:sync -- --dry-run --limit=100 --rsync-host=ibiblio
   node scripts/sync-gutenberg-catalog.js --help
 
   # Live full chain matching Sunday CI
@@ -240,7 +240,7 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.102'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.103'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
@@ -301,7 +301,7 @@ Lightweight zero-checkout automation keeping the `catalog-cache` Release's auto-
 
 ### 3.10 `R2 Asset Delta & Backfill Sync` ([`.github/workflows/r2-sync.yml`](../.github/workflows/r2-sync.yml))
 
-On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping private Cloudflare R2 storage (`books/<id>.txt.gz`, `covers/<id>.jpg`, `_meta/r2-sync-state.json.gz`) synchronized with active public-domain catalog books strictly via fast targeted `rsync` / `wsl-rsync` `--files-from` (`aleph.gutenberg.org` $\leftrightarrow$ `rsync.ibiblio.org` multi-host failover with selectable primary host) without re-downloading `rdf-files.tar.bz2`, updating Supabase catalog tables, or re-running quotes/translations.
+On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping private Cloudflare R2 storage (`books/<id>.txt.gz`, `covers/<id>.jpg`, `_meta/r2-sync-state.json.gz`) synchronized with active public-domain catalog books strictly via fast targeted `rsync` / `wsl-rsync` `--files-from` (`ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` multi-host failover with selectable primary host) without re-downloading `rdf-files.tar.bz2`, updating Supabase catalog tables, or re-running quotes/translations.
 
 - **Triggers**: `workflow_dispatch` only *(weekly automated delta runs execute as Step 2 inside `.github/workflows/catalog-sync.yml`)*
 - **Concurrency & Permissions**: `concurrency: r2-asset-sync` (`cancel-in-progress: false`), `permissions: contents: read`, `timeout-minutes: 90`
@@ -312,8 +312,8 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
 | `limit` | `string` | No | `''` *(blank)* | Max queued volumes to process (leave blank to run up to `max_minutes`, prioritizing 27 hero classics then `download_count DESC`). |
 | `ids` | `string` | No | `''` | Comma-separated Gutenberg IDs for targeted repairs (blank scans active catalog vs live R2 inventory). |
 | `catalog_source` | `choice` | No | `'auto'` | Catalog input source (`auto` snapshot-first with Supabase fallback, `snapshot` release asset only, or `supabase` live `public.books` PK scan). |
-| `source` | `choice` | No | `'rsync'` | Transfer engine: `'rsync'` (`aleph.gutenberg.org` / `rsync.ibiblio.org` `::gutenberg-epub` / `::gutenberg`), `'wsl-rsync'`, or `'auto'`. |
-| `rsync_host` | `choice` | No | `'auto'` | Primary `rsync` host order: `'auto'` / `'aleph'` (`aleph.gutenberg.org` $\rightarrow$ `rsync.ibiblio.org` failover) or `'ibiblio'` (`rsync.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org` failover for large backfills). |
+| `source` | `choice` | No | `'rsync'` | Transfer engine: `'rsync'` (`ftp.ibiblio.org` / `aleph.gutenberg.org` `::gutenberg-epub` / `::gutenberg`), `'wsl-rsync'`, or `'auto'`. |
+| `rsync_host` | `choice` | No | `'auto'` | Primary `rsync` host order: `'auto'` / `'ibiblio'` (`ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org` failover) or `'aleph'` (`aleph.gutenberg.org` $\rightarrow$ `ftp.ibiblio.org` failover). |
 | `sync_books` | `boolean` | No | `true` | Sync missing/targeted book plain texts as gzipped `.txt.gz` objects. |
 | `sync_covers` | `boolean` | No | `true` | Sync missing/targeted JPEG cover artwork (`pg<id>.cover.medium.jpg` $\to$ `covers/<id>.jpg`). *(At least one of `sync_books` or `sync_covers` must be `true`.)* |
 | `force` | `boolean` | No | `false` | Overwrite existing R2 objects in targeted scope (`--force`). |
@@ -325,16 +325,16 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
 - **CI Execution Sequence**:
   1. Checkout repo, setup Node `22` with npm cache, `npm ci`.
   2. When `catalog_source` is not `'supabase'`, attempt to restore `gutenberg-catalog-cache.json.gz` + `.sha256` from release `catalog-cache` via `gh release download` with `--repo "$GITHUB_REPOSITORY"` (falling back cleanly to paginated `books_pkey` Supabase queries in `'auto'` mode if absent).
-  3. Exit `0` gracefully only when **all 4** `R2_*` GitHub Secrets are unset; otherwise execute `node scripts/sync-r2-assets.js` (`--catalog-source`, `--rsync-host`, `--purge-tags-file=r2-purge-tags.txt`, bounded parallel R2 PUT concurrency `8`, multi-host `aleph.gutenberg.org` $\leftrightarrow$ `rsync.ibiblio.org` retry failover & transport-error shielding, mid-batch budget checks, and `try ... finally` state checkpoints) and publish the **Bucket Coverage**, **Execution Telemetry**, and bounded **Changed Volumes** tables to `$GITHUB_STEP_SUMMARY`.
+  3. Exit `0` gracefully only when **all 4** `R2_*` GitHub Secrets are unset; otherwise execute `node scripts/sync-r2-assets.js` (`--catalog-source`, `--rsync-host`, `--purge-tags-file=r2-purge-tags.txt`, bounded parallel R2 PUT concurrency `8`, multi-host `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` retry failover & transport-error shielding, mid-batch budget checks, and `try ... finally` state checkpoints) and publish the **Bucket Coverage**, **Execution Telemetry**, and bounded **Changed Volumes** tables to `$GITHUB_STEP_SUMMARY`.
   4. When `dry_run != 'true'` and `r2-purge-tags.txt` is non-empty (`deleted > 0` or `--force` overwrites), invoke `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"` for affected `covers`/`book-content` tags.
 - **Local CLI Equivalents**:
   ```bash
   # Dry-run R2 coverage audit
   npm run r2:sync -- --dry-run --limit=100
 
-  # Repair specific classics from live Supabase or run local Windows WSL rsync sync (or ibiblio primary backfill)
+  # Repair specific classics from live Supabase or run local Windows WSL rsync sync (or aleph primary override)
   npm run r2:sync -- --catalog-source=supabase --ids=1342,84 --force --source=rsync
-  npm run r2:sync -- --cache-file=gutenberg-catalog-cache.json.gz --source=wsl-rsync --rsync-host=ibiblio --max-minutes=25
+  npm run r2:sync -- --cache-file=gutenberg-catalog-cache.json.gz --source=wsl-rsync --rsync-host=aleph --max-minutes=25
   ```
 
 ---

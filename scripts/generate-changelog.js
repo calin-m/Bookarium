@@ -9,6 +9,17 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.103',
+    date: '2026-11-29',
+    title: 'rsync-Only Gutenberg Catalog Feeds, ftp.ibiblio.org-First Priority, Freshness Probing & Live Progress Visualizer',
+    sections: {
+      Changed: [
+        '**`rsync`-Only Catalog Acquisition, `--list-only` Freshness Probing & `ftp.ibiblio.org`-First Failover (`scripts/sync-gutenberg-catalog.js`, `scripts/lib/gutenberg-rsync.js`, `scripts/sync-r2-assets.js`, `.github/workflows/catalog-sync.yml`, `.github/workflows/r2-sync.yml`)**: Retired all HTTPS catalog downloading, HTTP `Range` resume, `aleph.pglaf.org`/`gutenberg.pglaf.org` URLs, timed-out `rsync.ibiblio.org`, and `--feed-source` in favor of unified `--rsync-host=auto|aleph|ibiblio` prioritizing fast, current `ftp.ibiblio.org` -> `aleph.gutenberg.org` across both `catalog:sync` and `r2:sync`; added ~1s `probeRsyncFeedMetadata` (`--list-only --no-motd`) freshness ranking (`rankFeedHostsByFreshness`) + exact byte-count truncation verification, `parseRsyncProgressLine` `--progress` streaming into `cli-progress.js`, and elapsed-time `< 64 KB/s` throttle failover past `45s` (`ADR-080`, `ADR-083`, `ADR-084`).',
+        '**Zero-PG-HTTP Security Policy, `/copyright` Disclosure Parity, Generators & Living Governance Docs (`scripts/eslint-rules/bookarium-security.js`, `scripts/lib/sast-validators.js`, `src/app/copyright/page.tsx`, `scripts/lib/ast-parser.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Removed `isAllowedRdfFeedUrl`/`isAllowedCsvFeedUrl`/`resolveFeedMirrors` from ESLint HTTP allowlists while tightening `enforce-gutenberg-and-copyright-policy` to ban all PG/PGLAF HTTP `fetch()` calls across both `src/` and `scripts/`, aligned `/copyright` + `auditLegalDocumentationParity` (`ftp.ibiblio.org`, `aleph.gutenberg.org`, `gutenberg-epub/feeds`, `Bookarium-Gatekeeper/1.0`, rejecting PGLAF HTTPS claims), evolved co-located test suites (`141/141` pending checks passing), and synced architecture diagrams, ADRs, and governance runbooks (`ADR-083`, `ADR-084`).',
+      ],
+    },
+  },
+  {
     version: '2.9.102',
     date: '2026-11-29',
     title: 'Resilient Gutenberg Catalog Feeds (aleph.pglaf.org SAN, Single-Stream Range Resume & Shared Multi-Host rsync Fallback)',

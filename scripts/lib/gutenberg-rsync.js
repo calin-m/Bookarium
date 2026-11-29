@@ -2,22 +2,24 @@
  * Shared Project Gutenberg multi-host `rsync` / WSL-`rsync` engine helpers.
  *
  * @module scripts/lib/gutenberg-rsync
- * @scope Shared zero-dependency Project Gutenberg `rsync` host ordering, transfer-engine discovery, transport-error detection, and single-archive feed downloads across `sync-r2-assets.js` and `sync-gutenberg-catalog.js`.
- * @invariant Strictly permit only official Project Gutenberg `rsync` hosts (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`), reject legacy `--source=https` mirror requests in `resolveTransferEngine`, invoke `rsync` / `wsl` strictly with `{ shell: false }`, and require exit `0` + relative `.` destination on `runRsyncFileDownload` feed transfers.
- * @rationale Centralizes Project Gutenberg Robot Access & Mirroring Policy `rsync` failover logic without third-party dependencies, avoiding Windows drive-letter path bugs under WSL and giving catalog feed ingestion a resilient port-873 fallback when HTTPS stalls or is throttled.
- * @adr ADR-083, ADR-084
+ * @scope Shared zero-dependency Project Gutenberg `rsync` host ordering (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), `--list-only` feed freshness probing, `--progress` telemetry parsing, transport-error detection, and throttled single-archive feed downloads across `sync-r2-assets.js` and `sync-gutenberg-catalog.js`.
+ * @invariant Strictly permit only official Project Gutenberg `rsync` hosts (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), prioritize fast/current `ftp.ibiblio.org` -> `aleph.gutenberg.org` under `--rsync-host=auto` (ranking strictly newer server `mtime` first on catalog feeds via `--list-only`), reject legacy `--source=https` requests, invoke `rsync` / `wsl` strictly with `{ shell: false }`, and enforce `{ '--no-motd', '--progress' }` + sustained `< 64 KB/s` throttle abort + exit `0` verification on single-file feed transfers.
+ * @rationale Centralizes Project Gutenberg Robot Access & Mirroring Policy `rsync` failover logic without third-party dependencies, retires HTTPS feed scraping and timed-out `rsync.ibiblio.org` in favor of live official `ftp.ibiblio.org` primary -> `aleph.gutenberg.org` failover, inspects server freshness prior to download via `--list-only`, and mirrors live speed/ETA progress into `scripts/lib/cli-progress.js`.
+ * @adr ADR-080, ADR-083, ADR-084
  */
 
 const { spawn, spawnSync } = require('child_process');
 
 const RSYNC_HOSTS = Object.freeze({
   aleph: 'aleph.gutenberg.org',
-  ibiblio: 'rsync.ibiblio.org',
+  ibiblio: 'ftp.ibiblio.org',
 });
 
 const RSYNC_HOST_OPTIONS = new Set(['auto', 'aleph', 'ibiblio']);
 const DEFAULT_RSYNC_CONTIMEOUT_SECONDS = 20;
 const DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS = 90;
+const DEFAULT_FEED_THROTTLE_WARMUP_MS = 45_000;
+const DEFAULT_MIN_FEED_BYTES_PER_SEC = 64 * 1024;
 const ALLOWED_RSYNC_FEED_FILES = new Set(['rdf-files.tar.bz2', 'pg_catalog.csv.gz']);
 const ALLOWED_RSYNC_HOST_SET = new Set(Object.values(RSYNC_HOSTS));
 
@@ -32,10 +34,10 @@ function resolveRsyncHostOrder(rsyncHost = 'auto') {
   if (!RSYNC_HOST_OPTIONS.has(normalized)) {
     throw new Error(`Unsupported --rsync-host "${rsyncHost}". Expected auto, aleph, or ibiblio.`);
   }
-  if (normalized === 'ibiblio') {
-    return [RSYNC_HOSTS.ibiblio, RSYNC_HOSTS.aleph];
+  if (normalized === 'aleph') {
+    return [RSYNC_HOSTS.aleph, RSYNC_HOSTS.ibiblio];
   }
-  return [RSYNC_HOSTS.aleph, RSYNC_HOSTS.ibiblio];
+  return [RSYNC_HOSTS.ibiblio, RSYNC_HOSTS.aleph];
 }
 
 function buildRsyncSourcesForOrder(hostOrder, moduleName = 'gutenberg-epub') {
@@ -119,10 +121,83 @@ function resolveFeedRsyncRemoteSpec(host, fileName, moduleName = 'gutenberg-epub
   return `${cleanHost}::${moduleName}/feeds/${cleanFile}`;
 }
 
-function runRsyncFileDownload({
+function parseRsyncListEntry(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed || !trimmed.startsWith('-')) return null;
+  const tokens = trimmed.split(/\s+/);
+  if (tokens.length < 5) return null;
+  const [, rawSize, rawDate, rawTime, ...nameParts] = tokens;
+  const cleanSizeDigits = rawSize.replaceAll(',', '');
+  if (!/^[\d,]+$/.test(rawSize) || !/^\d+$/.test(cleanSizeDigits)) return null;
+  if (!/^\d{4}\/\d{2}\/\d{2}$/.test(rawDate) || !/^\d{2}:\d{2}:\d{2}$/.test(rawTime)) {
+    return null;
+  }
+  const sizeBytes = Number.parseInt(cleanSizeDigits, 10);
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) return null;
+
+  const [year, month, day] = rawDate.split('/').map((n) => Number.parseInt(n, 10));
+  const [hour, minute, second] = rawTime.split(':').map((n) => Number.parseInt(n, 10));
+  const mtimeMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  if (!Number.isFinite(mtimeMs)) return null;
+
+  return {
+    fileName: nameParts.join(' '),
+    sizeBytes,
+    mtimeMs,
+    mtimeLabel: `${rawDate} ${rawTime}`,
+  };
+}
+
+function parseRsyncSpeedToBytesPerSec(rateToken) {
+  const clean = String(rateToken || '').trim();
+  if (!clean.toLowerCase().endsWith('b/s')) return 0;
+  const unitChar = clean.slice(-4, -3).toLowerCase();
+  let multiplier = 1;
+  let numEndIdx = clean.length - 3;
+  if (unitChar === 'k' || unitChar === 'm' || unitChar === 'g' || unitChar === 't') {
+    numEndIdx = clean.length - 4;
+    if (unitChar === 'k') multiplier = 1024;
+    else if (unitChar === 'm') multiplier = 1024 * 1024;
+    else if (unitChar === 'g') multiplier = 1024 * 1024 * 1024;
+    else if (unitChar === 't') multiplier = 1024 * 1024 * 1024 * 1024;
+  }
+  const value = Number.parseFloat(clean.slice(0, numEndIdx));
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value * multiplier;
+}
+
+function parseRsyncProgressLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+  const tokens = trimmed.split(/\s+/);
+  if (tokens.length < 4) return null;
+  const [rawBytes, rawPct, rawSpeed, rawEta, ...rest] = tokens;
+  const cleanBytesDigits = rawBytes.replaceAll(',', '');
+  if (!/^[\d,]+$/.test(rawBytes) || !/^\d+$/.test(cleanBytesDigits) || !/^\d{1,3}%$/.test(rawPct)) {
+    return null;
+  }
+  if (!rawSpeed.toLowerCase().endsWith('b/s') || !/^\d+:\d{2}:\d{2}$/.test(rawEta)) {
+    return null;
+  }
+  const transferredBytes = Number.parseInt(cleanBytesDigits, 10);
+  const percent = Number.parseInt(rawPct.slice(0, -1), 10);
+  if (!Number.isSafeInteger(transferredBytes) || !Number.isInteger(percent)) return null;
+  const speedBytesPerSec = parseRsyncSpeedToBytesPerSec(rawSpeed);
+  const trailing = rest.join(' ');
+  const isComplete = trailing.includes('to-chk=0/');
+  return {
+    transferredBytes,
+    percent: Math.min(100, Math.max(0, percent)),
+    speedBytesPerSec,
+    speedLabel: rawSpeed,
+    eta: rawEta,
+    isComplete,
+  };
+}
+
+function probeRsyncFeedMetadata({
   fileName,
-  destDir,
-  host = RSYNC_HOSTS.aleph,
+  host = RSYNC_HOSTS.ibiblio,
   useWsl = false,
   contimeoutSeconds = DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
   timeoutSeconds = DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
@@ -147,8 +222,137 @@ function runRsyncFileDownload({
         : DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS;
 
     const rsyncArgs = [
+      `--contimeout=${cleanContimeout}`,
+      `--timeout=${cleanTimeout}`,
+      '--list-only',
+      '--no-motd',
+      remoteSpec,
+    ];
+    const cmd = useWsl ? 'wsl' : 'rsync';
+    const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
+
+    let stdout = '';
+    let stderr = '';
+    const child = spawnFn(cmd, args, {
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (child.stdout) {
+      child.stdout.on('data', (chunk) => {
+        if (stdout.length < 8192) stdout += chunk.toString('utf8');
+      });
+    }
+    if (child.stderr) {
+      child.stderr.on('data', (chunk) => {
+        if (stderr.length < 4096) stderr += chunk.toString('utf8');
+      });
+    }
+    child.on('error', (err) => {
+      resolve({
+        ok: false,
+        host,
+        remoteSpec,
+        fileName,
+        sizeBytes: null,
+        mtimeMs: 0,
+        mtimeLabel: null,
+        errorMessage: err.message,
+      });
+    });
+    child.on('close', (code) => {
+      let matchedEntry = null;
+      for (const line of stdout.split(/[\r\n]+/)) {
+        const entry = parseRsyncListEntry(line);
+        if (entry && entry.fileName === fileName) {
+          matchedEntry = entry;
+          break;
+        }
+      }
+      if (code === 0 && matchedEntry && !isRsyncTransportError(stderr)) {
+        resolve({
+          ok: true,
+          host,
+          remoteSpec,
+          fileName,
+          sizeBytes: matchedEntry.sizeBytes,
+          mtimeMs: matchedEntry.mtimeMs,
+          mtimeLabel: matchedEntry.mtimeLabel,
+          errorMessage: null,
+        });
+      } else {
+        resolve({
+          ok: false,
+          host,
+          remoteSpec,
+          fileName,
+          sizeBytes: null,
+          mtimeMs: 0,
+          mtimeLabel: null,
+          errorMessage: stderr.trim() || `${cmd} --list-only exited with code ${code}`,
+        });
+      }
+    });
+  });
+}
+
+function rankFeedHostsByFreshness(hostOrder, probeResults = []) {
+  const hosts =
+    Array.isArray(hostOrder) && hostOrder.length > 0 ? hostOrder : resolveRsyncHostOrder('auto');
+  const probes = Array.isArray(probeResults) ? probeResults : [];
+  const probeByHost = new Map(probes.filter(Boolean).map((p) => [p.host, p]));
+  const baseIndex = new Map(hosts.map((h, i) => [h, i]));
+
+  return [...hosts].sort((a, b) => {
+    const pa = probeByHost.get(a);
+    const pb = probeByHost.get(b);
+    const aOk = Boolean(pa && pa.ok);
+    const bOk = Boolean(pb && pb.ok);
+    if (aOk !== bOk) return aOk ? -1 : 1;
+    const aTime = aOk && typeof pa.mtimeMs === 'number' ? pa.mtimeMs : 0;
+    const bTime = bOk && typeof pb.mtimeMs === 'number' ? pb.mtimeMs : 0;
+    if (aTime !== bTime) return bTime - aTime;
+    return (baseIndex.get(a) ?? 0) - (baseIndex.get(b) ?? 0);
+  });
+}
+
+function runRsyncFileDownload({
+  fileName,
+  destDir,
+  host = RSYNC_HOSTS.ibiblio,
+  useWsl = false,
+  contimeoutSeconds = DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
+  timeoutSeconds = DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
+  expectedBytes = 0,
+  allowThrottleAbort = false,
+  throttleWarmupMs = DEFAULT_FEED_THROTTLE_WARMUP_MS,
+  minBytesPerSec = DEFAULT_MIN_FEED_BYTES_PER_SEC,
+  onProgress = null,
+  nowFn = Date.now,
+  spawnFn = spawn,
+}) {
+  return new Promise((resolve, reject) => {
+    let remoteSpec;
+    try {
+      remoteSpec = resolveFeedRsyncRemoteSpec(host, fileName);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    const cleanContimeout =
+      Number.isInteger(contimeoutSeconds) && contimeoutSeconds > 0
+        ? contimeoutSeconds
+        : DEFAULT_RSYNC_CONTIMEOUT_SECONDS;
+    const cleanTimeout =
+      Number.isInteger(timeoutSeconds) && timeoutSeconds > 0
+        ? timeoutSeconds
+        : DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS;
+
+    const rsyncArgs = [
       '-tz',
       '--partial',
+      '--no-motd',
+      '--progress',
       `--contimeout=${cleanContimeout}`,
       `--timeout=${cleanTimeout}`,
       remoteSpec,
@@ -158,22 +362,103 @@ function runRsyncFileDownload({
     const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
 
     let stderr = '';
+    let stdoutTail = '';
+    const startedAtMs = nowFn();
+    let settled = false;
+    let throttleError = null;
+    let lastTransferredBytes = 0;
+
     const child = spawnFn(cmd, args, {
       cwd: destDir,
       shell: false,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+
+    const rejectOnce = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const resolveOnce = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+
+    const handleProgressChunk = (chunkText) => {
+      const combined = stdoutTail + chunkText;
+      const parts = combined.split(/[\r\n]+/);
+      stdoutTail = combined.endsWith('\r') || combined.endsWith('\n') ? '' : parts.pop() || '';
+      for (const part of parts) {
+        const parsed = parseRsyncProgressLine(part);
+        if (!parsed) continue;
+        lastTransferredBytes = Math.max(lastTransferredBytes, parsed.transferredBytes);
+        const elapsedMs = Math.max(0, nowFn() - startedAtMs);
+        const elapsedSec = Math.max(0.1, elapsedMs / 1000);
+        const avgSpeedBps = lastTransferredBytes / elapsedSec;
+        const speedBytesPerSec =
+          parsed.speedBytesPerSec > 0 ? parsed.speedBytesPerSec : avgSpeedBps;
+
+        if (typeof onProgress === 'function') {
+          onProgress({
+            transferredBytes: parsed.transferredBytes,
+            totalBytes:
+              Number.isSafeInteger(expectedBytes) && expectedBytes > 0 ? expectedBytes : 0,
+            percent: parsed.percent,
+            speedBytesPerSec,
+            speedMBps: speedBytesPerSec / (1024 * 1024),
+            eta: parsed.eta,
+            elapsedSec,
+            host,
+            isComplete: parsed.isComplete,
+          });
+        }
+
+        if (
+          allowThrottleAbort &&
+          !parsed.isComplete &&
+          elapsedMs >= throttleWarmupMs &&
+          speedBytesPerSec < minBytesPerSec &&
+          avgSpeedBps < minBytesPerSec
+        ) {
+          const effectiveBps = Math.max(speedBytesPerSec, avgSpeedBps);
+          const kbps = (effectiveBps / 1024).toFixed(1);
+          const minKbps = Math.round(minBytesPerSec / 1024);
+          throttleError = new Error(
+            `rsync mirror ${host} throttled at ${kbps} KB/s (< ${minKbps} KB/s floor); switching mirror`
+          );
+          if (typeof child.kill === 'function') {
+            child.kill('SIGTERM');
+          }
+          rejectOnce(throttleError);
+          break;
+        }
+      }
+    };
+
+    if (child.stdout) {
+      child.stdout.on('data', (chunk) => {
+        if (settled) return;
+        handleProgressChunk(chunk.toString('utf8'));
+      });
+    }
     if (child.stderr) {
       child.stderr.on('data', (chunk) => {
         if (stderr.length < 4096) stderr += chunk.toString('utf8');
       });
     }
-    child.on('error', reject);
+    child.on('error', (err) => rejectOnce(throttleError || err));
     child.on('close', (code) => {
-      if (code === 0 && !isRsyncTransportError(stderr)) {
-        resolve({ exitCode: code, stderr, remoteSpec, host });
+      if (!settled && stdoutTail.trim()) {
+        handleProgressChunk('\n');
+      }
+      if (throttleError) {
+        rejectOnce(throttleError);
+      } else if (code === 0 && !isRsyncTransportError(stderr)) {
+        resolveOnce({ exitCode: code, stderr, remoteSpec, host, lastTransferredBytes });
       } else {
-        reject(new Error(`${cmd} exited with code ${code}: ${stderr.trim() || 'transfer error'}`));
+        rejectOnce(new Error(`${cmd} exited with code ${code}: ${stderr.trim() || 'transfer error'}`));
       }
     });
   });
@@ -184,6 +469,8 @@ module.exports = {
   RSYNC_HOST_OPTIONS,
   DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
   DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
+  DEFAULT_FEED_THROTTLE_WARMUP_MS,
+  DEFAULT_MIN_FEED_BYTES_PER_SEC,
   ALLOWED_RSYNC_FEED_FILES,
   extractRsyncHost,
   resolveRsyncHostOrder,
@@ -192,5 +479,10 @@ module.exports = {
   isRsyncTransportError,
   isAllowedRsyncFeedFile,
   resolveFeedRsyncRemoteSpec,
+  parseRsyncListEntry,
+  parseRsyncSpeedToBytesPerSec,
+  parseRsyncProgressLine,
+  probeRsyncFeedMetadata,
+  rankFeedHostsByFreshness,
   runRsyncFileDownload,
 };

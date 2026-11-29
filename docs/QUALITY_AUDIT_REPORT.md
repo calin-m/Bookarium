@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sun, 29 Nov 2026 11:29:24 GMT  
+**Last Generated**: Sun, 29 Nov 2026 13:07:37 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 282 passed  
-**Total Verified Tests**: 2935 passed  
+**Total Verified Tests**: 2931 passed  
 
 ---
 
@@ -15,7 +15,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 network interception verified |
-| **Pass 3** | Vitest Test Suite | ✅ Passed | **282/282 test suites passed** (2935 total tests) |
+| **Pass 3** | Vitest Test Suite | ✅ Passed | **282/282 test suites passed** (2931 total tests) |
 | **Pass 3.5** | Coverage Threshold | ✅ Passed | Tiered coverage thresholds met (Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85%) |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
@@ -29,11 +29,11 @@
 - **Lines**: **97.34%** (18526/19031) — *Target: $\ge$ 95%*
 - **Statements**: **95.95%** (19901/20739) — *Target: $\ge$ 95%*
 - **Functions**: **95%** (3819/4020) — *Target: $\ge$ 92%*
-- **Branches**: **88.16%** (18651/21154) — *Target: $\ge$ 85%*
+- **Branches**: **88.17%** (18652/21154) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2935 Tests)
+## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2931 Tests)
 
 ### 🚀 App Routes & Pages (34 Suites · 293 Tests)
 
@@ -2157,7 +2157,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (65 Suites · 800 Tests)
+### 📚 Gutenberg Parsers & Metadata (65 Suites · 796 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3088,7 +3088,7 @@
 - ✔ `flags imperative setAttribute("srcdoc"|"href"|"src") XSS sinks and window.open(..., "_blank") missing noopener`
 - ✔ `flags CWE-116 chained double-unescaping and double-escaping while allowing single-pass map replacements`
 - ✔ `tracks taint from searchParams, headers, cookies, and request.json() to fetch, redirect, DB writes, shell, fs, external URLs, PostgREST .or(), and new RegExp()`
-- ✔ `clears taint when values pass through sanitizers or isAllowedR2EndpointUrl() / isAllowedRdfFeedUrl() guards`
+- ✔ `clears taint when values pass through isAllowedR2EndpointUrl() and other registered sanitizers`
 - ✔ `tracks module-level process.argv CLI taint into shell and HTTP sinks while exempting sanitized CLI URLs and config file paths`
 - ✔ `enforces sink-scoped sanitization and catches cross-sink sanitizer misuse`
 - ✔ `tracks client useSearchParams() and document.referrer taint into router.push()/replace() while allowing static path prefixes, ROUTES builders, and sanitized paths`
@@ -3098,7 +3098,7 @@
 - ✔ `flags describe.only, it.only, expect(true).toBe(true), and zero-assertion test blocks in test files`
 - ✔ `flags copyright=true query strings, URLSearchParams.set("copyright", "true"), direct fetch() to www.gutenberg.org, runtime PG mirror fetch() in src/, bare-hostname .includes("aleph.gutenberg.org"), and incomplete regex escaping .replace(/\./g, "\\.")`
 - ✔ `permits copyright=false, single-column download_count ordering, and PK-bounded quote queries while blocking mirror fetch() in both src/ and scripts/`
-- ✔ `permits R2 and catalog feed URL allowlist guards registered in FETCH_SANITIZER_FUNCTIONS across CLI scripts`
+- ✔ `permits registered R2 URL allowlist guard isAllowedR2EndpointUrl across CLI scripts`
 - ✔ `flags 78k-row index violations (Rule 10): chaining .order("id") onto .order("download_count") or combining .neq("quotes") with .order("download_count") without .in("id")`
 - ✔ `flags external gutendex.com runtime URLs in production code while permitting DTO types and test fixtures (ADR-080)`
 - ✔ `verifies zero AST, parse, or taint violations across src/, scripts/, public/sw.js, and next.config.ts`
@@ -3186,11 +3186,12 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/gutenberg-rsync.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>scripts/lib/gutenberg-rsync.test.ts</code></b> (4 tests)</summary>
 
-- ✔ `enforces allowed rsync hosts, ordering, sources, and error detection`
+- ✔ `enforces allowed rsync hosts, ftp.ibiblio.org-first auto ordering, sources, and error detection`
 - ✔ `resolves native rsync vs Windows WSL rsync and rejects deprecated HTTPS asset mode`
 - ✔ `validates allowed feed files and runs shell-free single-file rsync downloads`
+- ✔ `probes --list-only freshness metadata, ranks newer mtime first, parses --progress speed tokens, and aborts sustained <64 KB/s transfers`
 
 </details>
 
@@ -3280,7 +3281,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (44 tests)</summary>
+<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (39 tests)</summary>
 
 - ✔ `parses empty or missing strings safely`
 - ✔ `parses single author with standard birth and death years`
@@ -3311,20 +3312,15 @@
 - ✔ `triggers the maxPrunePerRun safety circuit breaker when candidate removals exceed cap`
 - ✔ `retries keyset scan and delete chunks in place when encountering transient connection pool timeouts`
 - ✔ `extracts bookId, download_count, and <dcterms:rights> copyrighted IDs from multi-chunk RDF XML streams`
-- ✔ `enforces aleph.pglaf.org-first mirror priority, resolves --feed-source pinning & rsync, rejects HTML outage responses, and fails over cleanly`
+- ✔ `enforces ftp.ibiblio.org-first rsync ordering, parses RDF archives with progress updates, and preserves cached state if all rsync mirrors fail`
 - ✔ `attaches download_count and RDF copyright flags in normalizeCsvRow, preserves cached flags on outage, and detects copyright diffs`
-- ✔ `supports aleph.pglaf.org-first mirror failover for pg_catalog.csv.gz and sticky dynamic write chunk sizing in upsertBatch`
+- ✔ `streams pg_catalog.csv.gz via rsync with host failover and sticky dynamic write chunk sizing in upsertBatch`
 - ✔ `saves and loads compressed .json.gz snapshot caches and enforces the minCatalogSize safety floor`
 - ✔ `diffs incoming batches and reconciles withdrawn books 100% in RAM without querying Supabase when cachedBooksById is provided`
 - ✔ `computes Two-Tier quote pool promotedIds, demotedIds, and candidatePoolIds and writes quote-diff.json`
-- ✔ `resolves canonical site origins across NEXT_PUBLIC_SITE_URL and normalized Vercel production vars`
-- ✔ `builds Bookarium-Catalog-Sync User-Agent strings from explicit or resolved repository/site URLs`
-- ✔ `computes wire SHA-256 digests on valid CSV streams and rejects Content-Length truncated streams`
-- ✔ `rejects corrupted RDF archive streams fail-closed when tar exits non-zero or Content-Length mismatches`
-- ✔ `appends Markdown digest summary rows to GITHUB_STEP_SUMMARY when configured`
-- ✔ `supports single-stream Range/If-Range 206 resume and resets partial files cleanly when ETag mismatches with HTTP 200`
-- ✔ `falls back sequentially to multi-host rsync when HTTPS mirrors fail or throttle severely`
-- ✔ `detects sustained sub-threshold HTTPS throttling when fallback transport is enabled and rejects HTML rsync files`
+- ✔ `promotes strictly newer rsync mirrors via --list-only probes under auto, verifies exact size & SHA-256, and streams --progress telemetry`
+- ✔ `rejects truncated rsync transfers & HTML outage files, aborts throttled hosts <64 KB/s past 45s, and fails over across mirrors`
+- ✔ `appends Markdown rsync transport & SHA-256 summary rows to GITHUB_STEP_SUMMARY when configured`
 - ✔ `preserves cached and live-DB copyright=true flags and defers brand-new unverified volumes during RDF outages`
 
 </details>

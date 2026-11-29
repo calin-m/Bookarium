@@ -8,36 +8,25 @@ import zlib from 'zlib';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const syncGutenbergCatalog = require('./sync-gutenberg-catalog');
 const {
-  resolveSiteOriginFallback,
-  resolveRepositoryOrSiteUrl,
-  resolveCatalogUserAgent,
   CATALOG_DIFF_SELECT_COLUMNS,
-  FEED_STREAM_TIMEOUT_MS,
-  MAX_HTTPS_ATTEMPTS_PER_MIRROR,
   FEED_RETRY_DELAY_MS,
+  FEED_THROTTLE_WARMUP_MS,
   MIN_FEED_BYTES_PER_SEC,
-  GUTENBERG_RDF_FEED_MIRRORS,
-  GUTENBERG_CSV_FEED_MIRRORS,
+  RSYNC_HOST_OPTIONS,
   parseContributors,
   computeLifespanBounds,
   normalizeCsvRow,
-  resolveFeedMirrors,
-  resolveFeedPlan,
-  parseContentRangeHeader,
+  resolveCatalogRsyncHosts,
   isFileLeadingBytesHtml,
-  isHtmlContentType,
-  isAllowedRdfFeedUrl,
-  isAllowedCsvFeedUrl,
+  computeFileSha256Hex,
   isRdfCopyrightedNotice,
   parseRdfCatalogSignalsStream,
   parseRdfDownloadCountsStream,
   parseCsvArchiveFile,
-  fetchHttpsOnceToFile,
-  fetchVerifiedHttpsFeedToFile,
-  streamRdfMirrorOnce,
+  fetchFeedViaRsync,
+  acquireFeedViaRsyncToTempDir,
   streamGutenbergRdfCatalogSignals,
   streamGutenbergRdfDownloadCounts,
-  streamCatalogMirrorOnce,
   streamGutenbergCatalog,
   areStringArraysEqual,
   areContributorArraysEqual,
@@ -814,99 +803,66 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(countsMap.get(90123)).toBe(120);
     });
 
-    it('enforces aleph.pglaf.org-first mirror priority, resolves --feed-source pinning & rsync, rejects HTML outage responses, and fails over cleanly', async () => {
-      expect(FEED_STREAM_TIMEOUT_MS).toBe(90_000);
-      expect(MAX_HTTPS_ATTEMPTS_PER_MIRROR).toBe(2);
+    it('enforces ftp.ibiblio.org-first rsync ordering, parses RDF archives with progress updates, and preserves cached state if all rsync mirrors fail', async () => {
       expect(FEED_RETRY_DELAY_MS).toBe(5_000);
+      expect(FEED_THROTTLE_WARMUP_MS).toBe(45_000);
       expect(MIN_FEED_BYTES_PER_SEC).toBe(64 * 1024);
+      expect(Array.from(RSYNC_HOST_OPTIONS)).toEqual(['auto', 'aleph', 'ibiblio']);
 
-      expect(GUTENBERG_RDF_FEED_MIRRORS).toEqual([
-        'https://aleph.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
-        'https://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
+      expect(resolveCatalogRsyncHosts('auto')).toEqual([
+        'ftp.ibiblio.org',
+        'aleph.gutenberg.org',
       ]);
-      expect(resolveFeedMirrors(GUTENBERG_RDF_FEED_MIRRORS, 'auto')).toEqual(GUTENBERG_RDF_FEED_MIRRORS);
-      expect(resolveFeedMirrors(GUTENBERG_CSV_FEED_MIRRORS, 'aleph.pglaf.org')).toEqual([
-        'https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz',
+      expect(resolveCatalogRsyncHosts('ibiblio')).toEqual([
+        'ftp.ibiblio.org',
+        'aleph.gutenberg.org',
       ]);
-      expect(resolveFeedMirrors(GUTENBERG_RDF_FEED_MIRRORS, 'gutenberg.pglaf.org')).toEqual([
-        'https://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
+      expect(resolveCatalogRsyncHosts('aleph')).toEqual([
+        'aleph.gutenberg.org',
+        'ftp.ibiblio.org',
       ]);
-      expect(resolveFeedMirrors(GUTENBERG_RDF_FEED_MIRRORS, 'rsync')).toEqual([]);
-      expect(resolveFeedPlan(GUTENBERG_CSV_FEED_MIRRORS, 'rsync')).toEqual({
-        feedSource: 'rsync',
-        httpsMirrors: [],
-        enableRsyncFallback: true,
-      });
-      expect(resolveFeedPlan(GUTENBERG_CSV_FEED_MIRRORS, 'aleph.pglaf.org')).toEqual({
-        feedSource: 'aleph.pglaf.org',
-        httpsMirrors: ['https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz'],
-        enableRsyncFallback: false,
-      });
-      expect(() => resolveFeedMirrors(GUTENBERG_CSV_FEED_MIRRORS, 'aleph.gutenberg.org')).toThrow(
-        /Unsupported --feed-source/
-      );
-      expect(() => resolveFeedMirrors(GUTENBERG_CSV_FEED_MIRRORS, 'www.gutenberg.org')).toThrow(
-        /Unsupported --feed-source/
-      );
-      expect(() => resolveFeedMirrors(GUTENBERG_CSV_FEED_MIRRORS, 'evil.example.com')).toThrow(
-        /Unsupported --feed-source/
-      );
-
-      expect(isHtmlContentType('text/html; charset=utf-8')).toBe(true);
-      expect(isHtmlContentType('application/xhtml+xml')).toBe(true);
-      expect(isHtmlContentType('application/x-gzip')).toBe(false);
-
-      expect(isAllowedRdfFeedUrl('https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2')).toBe(
-        false
-      );
-      expect(isAllowedRdfFeedUrl('https://aleph.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2')).toBe(
-        false
-      );
-      expect(isAllowedRdfFeedUrl('https://aleph.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2')).toBe(
-        true
-      );
-      expect(isAllowedRdfFeedUrl('https://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2')).toBe(
-        true
-      );
-      expect(
-        isAllowedRdfFeedUrl('https://gutenberg.readingroo.ms/cache/epub/feeds/rdf-files.tar.bz2')
-      ).toBe(false);
-      expect(isAllowedRdfFeedUrl('http://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2')).toBe(
-        false
-      );
-      expect(isAllowedRdfFeedUrl('https://evil.example.com/rdf-files.tar.bz2')).toBe(false);
-
-      const makeHtmlResponseHttpsGet = () => (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-        const res = Readable.from(['<!DOCTYPE html><html>Maintenance</html>']) as Readable & {
-          statusCode?: number;
-          statusMessage?: string;
-          headers?: Record<string, string>;
-        };
-        res.statusCode = 200;
-        res.statusMessage = 'OK';
-        res.headers = { 'content-type': 'text/html; charset=utf-8' };
-        queueMicrotask(() => cb(res));
-        const reqStub = Readable.from([]) as Readable & { setTimeout?: () => void };
-        return reqStub;
-      };
-
-      await expect(
-        streamRdfMirrorOnce(GUTENBERG_RDF_FEED_MIRRORS[0], {
-          httpsGet: makeHtmlResponseHttpsGet(),
-        })
-      ).rejects.toThrow(/HTML outage response/);
-
-      await expect(
-        streamCatalogMirrorOnce(vi.fn(), GUTENBERG_CSV_FEED_MIRRORS[0], {
-          httpsGet: makeHtmlResponseHttpsGet(),
-        })
-      ).rejects.toThrow(/HTML outage response/);
+      expect(() => resolveCatalogRsyncHosts('pglaf')).toThrow(/Unsupported --rsync-host/);
 
       const silentLogger = { log: vi.fn(), warn: vi.fn() };
-      const streamMirrorFn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error('Mirror 1 connection reset'))
-        .mockResolvedValueOnce({
+      const rdfTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-rdf-test-'));
+      try {
+        const fakeArchive = path.join(rdfTmp, 'rdf-files.tar.bz2');
+        fs.writeFileSync(fakeArchive, 'stub-tar-bz2-data', 'utf8');
+        const expectedSha = computeSha256Hex(fs.readFileSync(fakeArchive));
+
+        const acquireArchiveFn = vi.fn(
+          async ({
+            onProgress,
+          }: {
+            onProgress?: (p: {
+              transferredBytes: number;
+              totalBytes: number;
+              percent: number;
+              speedMBps: number;
+              elapsedSec: number;
+              eta: string;
+              host: string;
+            }) => void;
+          }) => {
+            onProgress?.({
+              transferredBytes: 63 * 1024 * 1024,
+              totalBytes: 121 * 1024 * 1024,
+              percent: 52,
+              speedMBps: 1.15,
+              elapsedSec: 54.0,
+              eta: '0:00:50',
+              host: 'ftp.ibiblio.org',
+            });
+            return {
+              archivePath: fakeArchive,
+              archiveSha256: expectedSha,
+              downloadedBytes: fs.statSync(fakeArchive).size,
+              transportSource: 'rsync://ftp.ibiblio.org',
+              cleanup: vi.fn(),
+            };
+          }
+        );
+        const parseRdfArchiveFn = vi.fn().mockResolvedValueOnce({
           downloadCounts: new Map([
             [1342, 55420],
             [90123, 120],
@@ -914,27 +870,43 @@ describe('sync-gutenberg-catalog parser', () => {
           copyrightedIds: new Set([90123]),
         });
 
-      const rdfSignals = await streamGutenbergRdfCatalogSignals({
-        mirrors: [
-          'https://evil.example.com/ignored.tar.bz2',
-          'https://aleph.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
-          'https://gutenberg.pglaf.org/cache/epub/feeds/rdf-files.tar.bz2',
-        ],
-        streamMirrorFn,
-        logger: silentLogger,
-      });
+        const rdfSignals = await streamGutenbergRdfCatalogSignals({
+          rsyncHost: 'auto',
+          acquireArchiveFn,
+          parseRdfArchiveFn,
+          logger: silentLogger,
+          progressOptions: { isTTY: true, stream: { write: vi.fn(), isTTY: true } },
+        });
 
-      expect(streamMirrorFn).toHaveBeenCalledTimes(2);
-      expect(rdfSignals.hasRightsData).toBe(true);
-      expect(rdfSignals.downloadCounts.get(1342)).toBe(55420);
-      expect(rdfSignals.copyrightedIds?.has(90123)).toBe(true);
+        expect(acquireArchiveFn).toHaveBeenCalledTimes(1);
+        expect(rdfSignals.hasRightsData).toBe(true);
+        expect(rdfSignals.transportSource).toBe('rsync://ftp.ibiblio.org');
+        expect(rdfSignals.archiveSha256).toBe(expectedSha);
+        expect(rdfSignals.downloadCounts.get(1342)).toBe(55420);
+        expect(rdfSignals.copyrightedIds?.has(90123)).toBe(true);
 
-      const legacyCountsMap = await streamGutenbergRdfDownloadCounts({
-        mirrors: [GUTENBERG_RDF_FEED_MIRRORS[0]],
-        streamMirrorFn: vi.fn().mockResolvedValueOnce(new Map([[1342, 55420]])),
-        logger: silentLogger,
-      });
-      expect(legacyCountsMap.get(1342)).toBe(55420);
+        const countOnlyMap = await streamGutenbergRdfDownloadCounts({
+          acquireArchiveFn,
+          parseRdfArchiveFn: vi.fn().mockResolvedValueOnce({
+            downloadCounts: new Map([[1342, 55420]]),
+            copyrightedIds: null,
+          }),
+          logger: silentLogger,
+        });
+        expect(countOnlyMap.get(1342)).toBe(55420);
+
+        const outageFallback = await streamGutenbergRdfCatalogSignals({
+          acquireArchiveFn: vi.fn().mockRejectedValueOnce(new Error('All rsync hosts timed out')),
+          logger: silentLogger,
+        });
+        expect(outageFallback).toEqual({
+          downloadCounts: new Map(),
+          copyrightedIds: null,
+          hasRightsData: false,
+        });
+      } finally {
+        fs.rmSync(rdfTmp, { recursive: true, force: true });
+      }
     });
 
     it('attaches download_count and RDF copyright flags in normalizeCsvRow, preserves cached flags on outage, and detects copyright diffs', () => {
@@ -1017,47 +989,41 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(hasCatalogMetadataChanged(existingRow, withoutMap)).toBe(false);
     });
 
-    it('supports aleph.pglaf.org-first mirror failover for pg_catalog.csv.gz and sticky dynamic write chunk sizing in upsertBatch', async () => {
-      expect(GUTENBERG_CSV_FEED_MIRRORS).toEqual([
-        'https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz',
-        'https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz',
-      ]);
-      expect(isAllowedCsvFeedUrl('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz')).toBe(
-        false
-      );
-      expect(isAllowedCsvFeedUrl('https://aleph.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz')).toBe(
-        false
-      );
-      expect(isAllowedCsvFeedUrl('https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz')).toBe(
-        true
-      );
-      expect(isAllowedCsvFeedUrl('https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz')).toBe(
-        true
-      );
-      expect(isAllowedCsvFeedUrl('https://evil.example.com/pg_catalog.csv.gz')).toBe(false);
+    it('streams pg_catalog.csv.gz via rsync with host failover and sticky dynamic write chunk sizing in upsertBatch', async () => {
+      const csvText =
+        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n1342,Text,1998-06-01,Pride and Prejudice,en,"Austen, Jane",England -- Fiction,PR,Best Books Ever\n';
+      const gzPayload = zlib.gzipSync(Buffer.from(csvText, 'utf8'));
+      const csvTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-csv-test-'));
+      try {
+        const csvFile = path.join(csvTmp, 'pg_catalog.csv.gz');
+        fs.writeFileSync(csvFile, gzPayload);
+        const expectedSha = computeSha256Hex(gzPayload);
 
-      const silentLogger = { log: vi.fn(), warn: vi.fn() };
-      const emittedRows: string[][] = [];
-      const streamMirrorFn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error('CSV mirror 1 timeout'))
-        .mockImplementationOnce(async (onRecord: (row: string[]) => Promise<void> | void) => {
-          await onRecord(['1342', 'Text', '1998-06-01', 'Pride and Prejudice', 'en', 'Austen, Jane', '', 'PR', '']);
-        });
-
-      await streamGutenbergCatalog(
-        async (row: string[]) => {
-          await new Promise((r) => setTimeout(r, 5));
-          emittedRows.push(row);
-        },
-        {
-          mirrors: GUTENBERG_CSV_FEED_MIRRORS,
-          streamMirrorFn,
-          logger: silentLogger,
-        }
-      );
-      expect(streamMirrorFn).toHaveBeenCalledTimes(2);
-      expect(emittedRows).toHaveLength(1);
+        const silentLogger = { log: vi.fn(), warn: vi.fn() };
+        const emittedRows: string[][] = [];
+        const meta = await streamGutenbergCatalog(
+          async (row: string[]) => {
+            await new Promise((r) => setTimeout(r, 5));
+            emittedRows.push(row);
+          },
+          {
+            rsyncHost: 'auto',
+            acquireArchiveFn: vi.fn().mockResolvedValueOnce({
+              archivePath: csvFile,
+              archiveSha256: expectedSha,
+              downloadedBytes: gzPayload.length,
+              transportSource: 'rsync://ftp.ibiblio.org',
+              cleanup: vi.fn(),
+            }),
+            logger: silentLogger,
+          }
+        );
+        expect(emittedRows).toHaveLength(1);
+        expect(meta.transportSource).toBe('rsync://ftp.ibiblio.org');
+        expect(meta.archiveSha256).toBe(expectedSha);
+      } finally {
+        fs.rmSync(csvTmp, { recursive: true, force: true });
+      }
 
       // Verify sticky dynamicWriteChunkSize steps down when a statement timeout occurs
       resetDynamicWriteChunkSize(100);
@@ -1312,65 +1278,10 @@ describe('sync-gutenberg-catalog parser', () => {
     });
   });
 
-  describe('resolveSiteOriginFallback & resolveCatalogUserAgent', () => {
-    it('resolves canonical site origins across NEXT_PUBLIC_SITE_URL and normalized Vercel production vars', () => {
-      expect(resolveSiteOriginFallback({})).toBe('https://bookarium.vercel.app');
-      expect(
-        resolveSiteOriginFallback({
-          VERCEL_PROJECT_PRODUCTION_URL: 'bookarium.ro/',
-        })
-      ).toBe('https://bookarium.ro');
-      expect(
-        resolveSiteOriginFallback({
-          NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: 'cdn.bookarium.ro',
-          VERCEL_PROJECT_PRODUCTION_URL: 'ignored.example.com',
-        })
-      ).toBe('https://cdn.bookarium.ro');
-      expect(
-        resolveSiteOriginFallback({
-          NEXT_PUBLIC_SITE_URL: 'https://primary.bookarium.ro///',
-          NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: 'cdn.bookarium.ro',
-        })
-      ).toBe('https://primary.bookarium.ro');
-      expect(
-        resolveSiteOriginFallback({
-          NEXT_PUBLIC_SITE_URL: 'javascript:alert(1)',
-          VERCEL_PROJECT_PRODUCTION_URL: 'http://localhost:3000/',
-        })
-      ).toBe('http://localhost:3000');
-    });
-
-    it('builds Bookarium-Catalog-Sync User-Agent strings from explicit or resolved repository/site URLs', () => {
-      expect(
-        resolveRepositoryOrSiteUrl({
-          VERCEL_GIT_REPO_OWNER: 'reader-org',
-          VERCEL_GIT_REPO_SLUG: 'bookarium-mirror',
-        })
-      ).toBe('https://github.com/reader-org/bookarium-mirror');
-
-      expect(
-        resolveCatalogUserAgent({
-          BOOKARIUM_REPO_URL: 'https://bookarium.ro',
-          GUTENBERG_CONTACT_EMAIL: 'catalog@bookarium.ro',
-        })
-      ).toBe('Bookarium-Catalog-Sync/1.0 (+https://bookarium.ro; catalog@bookarium.ro)');
-
-      expect(
-        resolveCatalogUserAgent({
-          NEXT_PUBLIC_GITHUB_REPO: 'https://github.com/example-org/bookarium',
-        })
-      ).toBe('Bookarium-Catalog-Sync/1.0 (+https://github.com/example-org/bookarium)');
-
-      expect(resolveCatalogUserAgent({})).toMatch(
-        /^Bookarium-Catalog-Sync\/1\.0 \(\+https?:\/\/.+\)$/
-      );
-    });
-  });
-
-  describe('Archive Wire SHA-256 Computation, Content-Length Truncation & Step Summary', () => {
-    it('computes wire SHA-256 digests on valid CSV streams and rejects Content-Length truncated streams', async () => {
+  describe('rsync-Only Feed Freshness Probing, Throttle Failover, Wire SHA-256 & Step Summary', () => {
+    it('promotes strictly newer rsync mirrors via --list-only probes under auto, verifies exact size & SHA-256, and streams --progress telemetry', async () => {
       const csvText =
-        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n1342,Text,1998-06-01,Pride and Prejudice,en,"Austen, Jane",,,\n';
+        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n84,Text,1993-10-01,Frankenstein,en,"Shelley, Mary",,,\n';
       const gzPayload = zlib.gzipSync(Buffer.from(csvText, 'utf8'));
       const expectedSha = computeSha256Hex(gzPayload);
 
@@ -1380,64 +1291,210 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(isSha256TimingSafeEqual(expectedSha, expectedSha)).toBe(true);
       expect(isSha256TimingSafeEqual(expectedSha, '0'.repeat(64))).toBe(false);
 
-      const makeMockCsvHttpsGet = (reportedContentLength: number) =>
-        (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-          const res = Readable.from([gzPayload]) as Readable & {
-            statusCode?: number;
-            statusMessage?: string;
-            headers?: Record<string, string>;
-          };
-          res.statusCode = 200;
-          res.statusMessage = 'OK';
-          res.headers = {
-            'content-type': 'application/x-gzip',
-            'content-length': String(reportedContentLength),
-          };
-          queueMicrotask(() => cb(res));
-          return Readable.from([]) as Readable & { setTimeout?: () => void };
-        };
+      const spawnCalls: Array<{ args: string[]; host: string }> = [];
+      const progressEvents: Array<{ transferredBytes: number; totalBytes: number; percent: number }> = [];
+      const logger = { log: vi.fn(), warn: vi.fn() };
 
-      const rows: string[][] = [];
-      const streamResult = await streamCatalogMirrorOnce(
-        (r: string[]) => rows.push(r),
-        GUTENBERG_CSV_FEED_MIRRORS[0],
-        { httpsGet: makeMockCsvHttpsGet(gzPayload.length) }
+      const mockSpawn = vi.fn((_cmd: string, args: string[], opts: { cwd?: string }) => {
+        const remoteSpec = args.find((a) => a.includes('::gutenberg-epub/feeds/')) || '';
+        const host = remoteSpec.split('::')[0];
+        const isListOnly = args.includes('--list-only');
+        spawnCalls.push({ args, host });
+
+        const child = new EventEmitter() as EventEmitter & {
+          stdout: PassThrough;
+          stderr: PassThrough;
+          kill: ReturnType<typeof vi.fn>;
+        };
+        child.stdout = new PassThrough();
+        child.stderr = new PassThrough();
+        child.kill = vi.fn();
+
+        queueMicrotask(() => {
+          if (isListOnly) {
+            // Simulate aleph holding a strictly newer feed timestamp than ftp.ibiblio.org
+            const line =
+              host === 'aleph.gutenberg.org'
+                ? `-rw-rw-r-- ${gzPayload.length} 2026/11/16 02:00:00 pg_catalog.csv.gz\n`
+                : `-rw-rw-r-- ${gzPayload.length} 2026/11/09 00:43:51 pg_catalog.csv.gz\n`;
+            child.stdout.emit('data', Buffer.from(line, 'utf8'));
+            child.stdout.end();
+            child.stderr.end();
+            child.emit('close', 0);
+            return;
+          }
+          if (opts?.cwd) {
+            fs.writeFileSync(path.join(opts.cwd, 'pg_catalog.csv.gz'), gzPayload);
+          }
+          child.stdout.emit(
+            'data',
+            Buffer.from(
+              `\r        ${gzPayload.length} 100%    1.16MB/s    0:00:01 (xfr#1, to-chk=0/1)\n`,
+              'utf8'
+            )
+          );
+          child.stdout.end();
+          child.stderr.end();
+          child.emit('close', 0);
+        });
+        return child;
+      });
+
+      const emitted: string[][] = [];
+      const meta = await streamGutenbergCatalog(
+        (row: string[]) => {
+          emitted.push(row);
+        },
+        {
+          rsyncHost: 'auto',
+          transferEngine: 'rsync',
+          sleepFn: vi.fn().mockResolvedValue(undefined),
+          retryDelayMs: 0,
+          spawnFn: mockSpawn,
+          onDownloadProgress: (p: { transferredBytes: number; totalBytes: number; percent: number }) =>
+            progressEvents.push(p),
+          logger,
+        }
       );
-      expect(rows).toHaveLength(1);
-      expect(streamResult.archiveSha256).toBe(expectedSha);
-      expect(streamResult.downloadedBytes).toBe(gzPayload.length);
 
-      await expect(
-        streamCatalogMirrorOnce(vi.fn(), GUTENBERG_CSV_FEED_MIRRORS[0], {
-          httpsGet: makeMockCsvHttpsGet(gzPayload.length + 1024),
-        })
-      ).rejects.toThrow(/Truncated CSV archive stream/);
+      // Freshness probe promoted aleph first because its server mtime was strictly newer
+      const downloadCalls = spawnCalls.filter((c) => !c.args.includes('--list-only'));
+      expect(downloadCalls).toHaveLength(1);
+      expect(downloadCalls[0].host).toBe('aleph.gutenberg.org');
+      expect(meta.transportSource).toBe('rsync://aleph.gutenberg.org');
+      expect(meta.archiveSha256).toBe(expectedSha);
+      expect(progressEvents[0]).toMatchObject({
+        transferredBytes: gzPayload.length,
+        totalBytes: gzPayload.length,
+        percent: 100,
+      });
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0][0]).toBe('84');
     });
 
-    it('rejects corrupted RDF archive streams fail-closed when tar exits non-zero or Content-Length mismatches', async () => {
-      const invalidBz2 = Buffer.from('not-a-valid-tar-bz2-archive', 'utf8');
-      const truncatedHttpsGet = (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-        const res = Readable.from([invalidBz2]) as Readable & {
-          statusCode?: number;
-          statusMessage?: string;
-          headers?: Record<string, string>;
-        };
-        res.statusCode = 200;
-        res.statusMessage = 'OK';
-        res.headers = {
-          'content-type': 'application/x-bzip2',
-          'content-length': String(invalidBz2.length + 512),
-        };
-        queueMicrotask(() => cb(res));
-        return Readable.from([]) as Readable & { setTimeout?: () => void };
-      };
+    it('rejects truncated rsync transfers & HTML outage files, aborts throttled hosts <64 KB/s past 45s, and fails over across mirrors', async () => {
+      const csvText =
+        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n1342,Text,1998-06-01,Pride and Prejudice,en,"Austen, Jane",,,\n';
+      const gzPayload = zlib.gzipSync(Buffer.from(csvText, 'utf8'));
+      const expectedSha = computeSha256Hex(gzPayload);
 
-      await expect(
-        streamRdfMirrorOnce(GUTENBERG_RDF_FEED_MIRRORS[0], { httpsGet: truncatedHttpsGet })
-      ).rejects.toThrow(/(?:Truncated RDF archive stream|tar exited with code)/);
+      let nowClock = 0;
+      const downloadAttempts: string[] = [];
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-rsync-failover-'));
+      try {
+        // Case 1: Primary returns truncated size vs --list-only expectation -> failover succeeds on secondary
+        const truncatedProbeFn = vi.fn(async ({ host }: { host: string }) => ({
+          ok: true,
+          host,
+          fileName: 'pg_catalog.csv.gz',
+          sizeBytes: gzPayload.length,
+          mtimeMs: Date.UTC(2026, 10, 9, 0, 43, 51),
+          mtimeLabel: '2026/11/09 00:43:51',
+        }));
+        const truncatedDownloadFn = vi.fn(async ({ destDir, host }: { destDir: string; host: string }) => {
+          downloadAttempts.push(host);
+          if (host === 'ftp.ibiblio.org') {
+            fs.writeFileSync(path.join(destDir, 'pg_catalog.csv.gz'), gzPayload.subarray(0, 10));
+          } else {
+            fs.writeFileSync(path.join(destDir, 'pg_catalog.csv.gz'), gzPayload);
+          }
+          return { exitCode: 0, host };
+        });
+
+        const logger = { log: vi.fn(), warn: vi.fn() };
+        const failoverMeta = await fetchFeedViaRsync({
+          fileName: 'pg_catalog.csv.gz',
+          destDir: tmpRoot,
+          rsyncHost: 'auto',
+          transferEngine: 'rsync',
+          retryDelayMs: 0,
+          sleepFn: vi.fn().mockResolvedValue(undefined),
+          probeFn: truncatedProbeFn,
+          downloadFn: truncatedDownloadFn,
+          logger,
+        });
+        expect(downloadAttempts).toEqual(['ftp.ibiblio.org', 'aleph.gutenberg.org']);
+        expect(failoverMeta.host).toBe('aleph.gutenberg.org');
+        expect(failoverMeta.archiveSha256).toBe(expectedSha);
+
+        // Case 2: Throttled primary mirror via real runRsyncFileDownload fails over cleanly
+        const throttleDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-rsync-throttle-'));
+        try {
+          const mockSpawnThrottle = vi.fn((_cmd: string, args: string[], opts: { cwd?: string }) => {
+            const remoteSpec = args.find((a) => a.includes('::gutenberg-epub/feeds/')) || '';
+            const host = remoteSpec.split('::')[0];
+            const child = new EventEmitter() as EventEmitter & {
+              stdout: PassThrough;
+              stderr: PassThrough;
+              kill: ReturnType<typeof vi.fn>;
+            };
+            child.stdout = new PassThrough();
+            child.stderr = new PassThrough();
+            child.kill = vi.fn(() => {
+              child.emit('close', null);
+            });
+            queueMicrotask(() => {
+              if (host === 'ftp.ibiblio.org') {
+                nowClock = 46_000;
+                child.stdout.emit('data', Buffer.from('         49,140   0%    9.46kB/s    0:09:46  \r'));
+              } else if (opts?.cwd) {
+                fs.writeFileSync(path.join(opts.cwd, 'pg_catalog.csv.gz'), gzPayload);
+                child.stdout.emit(
+                  'data',
+                  Buffer.from(`        ${gzPayload.length} 100%    1.16MB/s    0:00:01 (xfr#1, to-chk=0/1)\n`)
+                );
+                child.stdout.end();
+                child.stderr.end();
+                child.emit('close', 0);
+              }
+            });
+            return child;
+          });
+
+          const recovered = await acquireFeedViaRsyncToTempDir({
+            fileName: 'pg_catalog.csv.gz',
+            rsyncHost: 'auto',
+            transferEngine: 'rsync',
+            retryDelayMs: 0,
+            throttleWarmupMs: 45_000,
+            minBytesPerSec: 64 * 1024,
+            sleepFn: vi.fn().mockResolvedValue(undefined),
+            probeFn: vi.fn(async ({ host }: { host: string }) => ({
+              ok: true,
+              host,
+              fileName: 'pg_catalog.csv.gz',
+              sizeBytes: gzPayload.length,
+              mtimeMs: 1000,
+              mtimeLabel: '2026/11/09 00:43:51',
+            })),
+            nowFn: () => nowClock,
+            spawnFn: mockSpawnThrottle,
+            logger,
+          });
+          try {
+            expect(recovered.transportSource).toBe('rsync://aleph.gutenberg.org');
+            expect(recovered.archiveSha256).toBe(expectedSha);
+          } finally {
+            recovered.cleanup();
+          }
+        } finally {
+          fs.rmSync(throttleDir, { recursive: true, force: true });
+        }
+
+        // Case 3: Rejects HTML payload masquerading as rsync archive
+        const htmlFile = path.join(tmpRoot, 'outage.gz');
+        fs.writeFileSync(htmlFile, '<!DOCTYPE html><html>Maintenance</html>', 'utf8');
+        expect(isFileLeadingBytesHtml(htmlFile)).toBe(true);
+        await expect(parseCsvArchiveFile(htmlFile, vi.fn())).rejects.toThrow(/HTML outage markup/);
+
+        const computed = await computeFileSha256Hex(path.join(tmpRoot, 'pg_catalog.csv.gz'));
+        expect(computed).toBe(expectedSha);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
     });
 
-    it('appends Markdown digest summary rows to GITHUB_STEP_SUMMARY when configured', () => {
+    it('appends Markdown rsync transport & SHA-256 summary rows to GITHUB_STEP_SUMMARY when configured', () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-cat-summary-'));
       const summaryFile = path.join(tmpDir, 'summary.md');
       try {
@@ -1454,7 +1511,7 @@ describe('sync-gutenberg-catalog parser', () => {
               rdfSha256: 'b'.repeat(64),
               restoredCacheSha256: 'c'.repeat(64),
               savedCacheSha256: 'd'.repeat(64),
-              csvTransport: 'https://aleph.pglaf.org',
+              csvTransport: 'rsync://ftp.ibiblio.org',
               rdfTransport: 'rsync://aleph.gutenberg.org',
             },
             { stepSummaryPath: summaryFile }
@@ -1464,257 +1521,8 @@ describe('sync-gutenberg-catalog parser', () => {
         expect(written).toContain('Gutenberg Catalog Sync Integrity Summary');
         expect(written).toContain('a'.repeat(64));
         expect(written).toContain('d'.repeat(64));
-        expect(written).toContain('https://aleph.pglaf.org');
+        expect(written).toContain('rsync://ftp.ibiblio.org');
         expect(written).toContain('rsync://aleph.gutenberg.org');
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('supports single-stream Range/If-Range 206 resume and resets partial files cleanly when ETag mismatches with HTTP 200', async () => {
-      expect(parseContentRangeHeader('bytes 10-19/20')).toEqual({ start: 10, end: 19, total: 20 });
-      expect(parseContentRangeHeader('invalid')).toBeNull();
-
-      const csvText =
-        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n1342,Text,1998-06-01,Pride and Prejudice,en,"Austen, Jane",,,\n';
-      const gzPayload = zlib.gzipSync(Buffer.from(csvText, 'utf8'));
-      const splitOffset = Math.floor(gzPayload.length / 2);
-      const firstHalf = gzPayload.subarray(0, splitOffset);
-      const secondHalf = gzPayload.subarray(splitOffset);
-      const expectedSha = computeSha256Hex(gzPayload);
-
-      const seenHeaders: Array<Record<string, string>> = [];
-      let callCount = 0;
-      const resumeHttpsGet = (_url: string, opts: { headers?: Record<string, string> }, cb: (res: Readable) => void) => {
-        callCount++;
-        seenHeaders.push(opts.headers || {});
-        if (callCount === 1) {
-          const partialRes = new Readable({ read() {} }) as Readable & {
-            statusCode?: number;
-            statusMessage?: string;
-            headers?: Record<string, string>;
-          };
-          partialRes.statusCode = 200;
-          partialRes.statusMessage = 'OK';
-          partialRes.headers = {
-            'content-type': 'application/x-gzip',
-            'content-length': String(gzPayload.length),
-            'accept-ranges': 'bytes',
-            etag: '"pg-etag-v1"',
-          };
-          queueMicrotask(() => {
-            cb(partialRes);
-            partialRes.push(firstHalf);
-            setTimeout(() => {
-              partialRes.destroy(new Error('TCP reset mid-stream'));
-            }, 15);
-          });
-          return Readable.from([]) as Readable;
-        }
-        const rangeRes = Readable.from([secondHalf]) as Readable & {
-          statusCode?: number;
-          statusMessage?: string;
-          headers?: Record<string, string>;
-        };
-        rangeRes.statusCode = 206;
-        rangeRes.statusMessage = 'Partial Content';
-        rangeRes.headers = {
-          'content-type': 'application/x-gzip',
-          'content-length': String(secondHalf.length),
-          'content-range': `bytes ${splitOffset}-${gzPayload.length - 1}/${gzPayload.length}`,
-          etag: '"pg-etag-v1"',
-        };
-        queueMicrotask(() => cb(rangeRes));
-        return Readable.from([]) as Readable;
-      };
-
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-cat-resume-'));
-      try {
-        const destFile = path.join(tmpDir, 'pg_catalog.csv.gz');
-        const silentLogger = { log: vi.fn(), warn: vi.fn() };
-        const resumed = await fetchVerifiedHttpsFeedToFile({
-          mirrorUrl: GUTENBERG_CSV_FEED_MIRRORS[0],
-          destPath: destFile,
-          validateUrlFn: isAllowedCsvFeedUrl,
-          sleepFn: vi.fn().mockResolvedValue(undefined),
-          httpsGet: resumeHttpsGet,
-          retryDelayMs: 0,
-          logger: silentLogger,
-        });
-
-        expect(seenHeaders[1].Range).toBe(`bytes=${splitOffset}-`);
-        expect(seenHeaders[1]['If-Range']).toBe('"pg-etag-v1"');
-        expect(resumed.resumed).toBe(true);
-        expect(resumed.archiveSha256).toBe(expectedSha);
-
-        const parsedRows: string[][] = [];
-        await parseCsvArchiveFile(destFile, (row: string[]) => {
-          parsedRows.push(row);
-        });
-        expect(parsedRows).toHaveLength(1);
-        expect(parsedRows[0][0]).toBe('1342');
-
-        // Verify HTTP 200 full replacement when ETag mismatches If-Range
-        let resetCalls = 0;
-        const resetHttpsGet = (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-          resetCalls++;
-          if (resetCalls === 1) {
-            const firstRes = new Readable({ read() {} }) as Readable & {
-              statusCode?: number;
-              statusMessage?: string;
-              headers?: Record<string, string>;
-            };
-            firstRes.statusCode = 200;
-            firstRes.statusMessage = 'OK';
-            firstRes.headers = {
-              'content-type': 'application/x-gzip',
-              'content-length': String(gzPayload.length),
-              'accept-ranges': 'bytes',
-              etag: '"stale-etag"',
-            };
-            queueMicrotask(() => {
-              cb(firstRes);
-              firstRes.push(firstHalf);
-              setTimeout(() => firstRes.destroy(new Error('ETag rotated disconnect')), 15);
-            });
-            return Readable.from([]) as Readable;
-          }
-          const freshFullRes = Readable.from([gzPayload]) as Readable & {
-            statusCode?: number;
-            statusMessage?: string;
-            headers?: Record<string, string>;
-          };
-          freshFullRes.statusCode = 200;
-          freshFullRes.statusMessage = 'OK';
-          freshFullRes.headers = {
-            'content-type': 'application/x-gzip',
-            'content-length': String(gzPayload.length),
-            etag: '"fresh-etag"',
-          };
-          queueMicrotask(() => cb(freshFullRes));
-          return Readable.from([]) as Readable;
-        };
-
-        const resetDest = path.join(tmpDir, 'pg_catalog_reset.csv.gz');
-        const fullReset = await fetchVerifiedHttpsFeedToFile({
-          mirrorUrl: GUTENBERG_CSV_FEED_MIRRORS[0],
-          destPath: resetDest,
-          validateUrlFn: isAllowedCsvFeedUrl,
-          sleepFn: vi.fn().mockResolvedValue(undefined),
-          httpsGet: resetHttpsGet,
-          retryDelayMs: 0,
-          logger: silentLogger,
-        });
-        expect(fullReset.resumed).toBe(false);
-        expect(fullReset.archiveSha256).toBe(expectedSha);
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('falls back sequentially to multi-host rsync when HTTPS mirrors fail or throttle severely', async () => {
-      const csvText =
-        'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n84,Text,1993-10-01,Frankenstein,en,"Shelley, Mary",,,\n';
-      const gzPayload = zlib.gzipSync(Buffer.from(csvText, 'utf8'));
-      const expectedSha = computeSha256Hex(gzPayload);
-
-      const failingHttpsGet = (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-        const res = Readable.from(['<html>Maintenance</html>']) as Readable & {
-          statusCode?: number;
-          statusMessage?: string;
-          headers?: Record<string, string>;
-        };
-        res.statusCode = 503;
-        res.statusMessage = 'Service Unavailable';
-        res.headers = { 'content-type': 'text/html' };
-        queueMicrotask(() => cb(res));
-        return Readable.from([]) as Readable;
-      };
-
-      const spawnHosts: string[] = [];
-      const mockRsyncSpawn = vi.fn((_cmd: string, args: string[], opts: { cwd: string }) => {
-        const remoteSpec = args.find((a) => a.includes('::gutenberg-epub/feeds/')) || '';
-        const host = remoteSpec.split('::')[0];
-        spawnHosts.push(host);
-        const child = new EventEmitter() as EventEmitter & { stderr: PassThrough };
-        child.stderr = new PassThrough();
-        queueMicrotask(() => {
-          if (host === 'aleph.gutenberg.org') {
-            child.stderr.emit('data', Buffer.from('connection reset by peer'));
-            child.stderr.end();
-            child.emit('close', 12);
-            return;
-          }
-          fs.writeFileSync(path.join(opts.cwd, 'pg_catalog.csv.gz'), gzPayload);
-          child.stderr.end();
-          child.emit('close', 0);
-        });
-        return child;
-      });
-
-      const silentLogger = { log: vi.fn(), warn: vi.fn() };
-      const emitted: string[][] = [];
-      const meta = await streamGutenbergCatalog(
-        (row: string[]) => {
-          emitted.push(row);
-        },
-        {
-          feedPlan: resolveFeedPlan(GUTENBERG_CSV_FEED_MIRRORS, 'auto'),
-          httpsGet: failingHttpsGet,
-          sleepFn: vi.fn().mockResolvedValue(undefined),
-          retryDelayMs: 0,
-          transferEngine: 'rsync',
-          spawnFn: mockRsyncSpawn,
-          logger: silentLogger,
-        }
-      );
-
-      expect(spawnHosts).toEqual(['aleph.gutenberg.org', 'rsync.ibiblio.org']);
-      expect(meta.transportSource).toBe('rsync://rsync.ibiblio.org');
-      expect(meta.archiveSha256).toBe(expectedSha);
-      expect(emitted).toHaveLength(1);
-      expect(emitted[0][0]).toBe('84');
-    });
-
-    it('detects sustained sub-threshold HTTPS throttling when fallback transport is enabled and rejects HTML rsync files', async () => {
-      const slowHttpsGet = (_url: string, _opts: unknown, cb: (res: Readable) => void) => {
-        const slowRes = new Readable({ read() {} }) as Readable & {
-          statusCode?: number;
-          statusMessage?: string;
-          headers?: Record<string, string>;
-        };
-        slowRes.statusCode = 200;
-        slowRes.statusMessage = 'OK';
-        slowRes.headers = {
-          'content-type': 'application/x-bzip2',
-          'content-length': String(20 * 1024 * 1024),
-        };
-        queueMicrotask(async () => {
-          cb(slowRes);
-          slowRes.push(Buffer.from('first-chunk'));
-          await new Promise((r) => setTimeout(r, 40));
-          slowRes.push(Buffer.from('second-slow-chunk'));
-        });
-        return Readable.from([]) as Readable & { destroy?: (err: Error) => void };
-      };
-
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-cat-throttle-'));
-      try {
-        await expect(
-          fetchHttpsOnceToFile({
-            feedUrl: GUTENBERG_RDF_FEED_MIRRORS[0],
-            destPartPath: path.join(tmpDir, 'rdf.tar.bz2.part'),
-            allowThrottleAbort: true,
-            throttleWarmupMs: 20,
-            minBytesPerSec: 1024 * 1024,
-            httpsGet: slowHttpsGet,
-          })
-        ).rejects.toThrow(/throttled/i);
-
-        const htmlFile = path.join(tmpDir, 'outage.gz');
-        fs.writeFileSync(htmlFile, '<!DOCTYPE html><html>Maintenance</html>', 'utf8');
-        expect(isFileLeadingBytesHtml(htmlFile)).toBe(true);
-        await expect(parseCsvArchiveFile(htmlFile, vi.fn())).rejects.toThrow(/HTML outage markup/);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }

@@ -334,17 +334,17 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
           expect(opts.shell).toBe(false);
           const proc = new EventEmitter();
           const sourceArg = args[args.length - 2];
-          if (sourceArg === syncR2Assets.RSYNC_EPUB_SOURCE) {
+          if (sourceArg === syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE) {
             // 1342 has both text and cover; 84 cover is missing (recorded in missingCovers) and falls back to main rsync for text
             fs.mkdirSync(path.join(opts.cwd, '1342'), { recursive: true });
             fs.writeFileSync(path.join(opts.cwd, '1342', 'pg1342.txt'), 'It is a truth universally acknowledged...', 'utf8');
             fs.writeFileSync(path.join(opts.cwd, '1342', 'pg1342.cover.medium.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
-          } else if (sourceArg === syncR2Assets.RSYNC_MAIN_SOURCE) {
+          } else if (sourceArg === syncR2Assets.RSYNC_IBIBLIO_MAIN_SOURCE) {
             fs.mkdirSync(path.join(opts.cwd, '8'), { recursive: true });
             fs.mkdirSync(path.join(opts.cwd, '8', '84'), { recursive: true });
             fs.writeFileSync(path.join(opts.cwd, '8', '84', '84-0.txt'), 'Letter 1\nTo Mrs. Saville, England.', 'utf8');
           }
-          queueMicrotask(() => proc.emit('close', sourceArg === syncR2Assets.RSYNC_EPUB_SOURCE ? 23 : 0));
+          queueMicrotask(() => proc.emit('close', sourceArg === syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE ? 23 : 0));
           return proc;
         });
 
@@ -691,7 +691,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         const forceSpawnMock = vi.fn((_cmd: string, args: string[], opts: { cwd: string }) => {
           const proc = new EventEmitter();
           const sourceArg = args[args.length - 2];
-          if (sourceArg === syncR2Assets.RSYNC_EPUB_SOURCE) {
+          if (sourceArg === syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE) {
             fs.mkdirSync(path.join(opts.cwd, '1342'), { recursive: true });
             fs.writeFileSync(path.join(opts.cwd, '1342', 'pg1342.txt'), 'Updated full text content', 'utf8');
           }
@@ -769,15 +769,15 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       expect(() => syncR2Assets.parseCliArgs(['--rsync-host=ftp'])).toThrow(/Unsupported --rsync-host/);
 
       expect(syncR2Assets.resolveRsyncHostOrder('auto')).toEqual([
+        'ftp.ibiblio.org',
         'aleph.gutenberg.org',
-        'rsync.ibiblio.org',
       ]);
       expect(syncR2Assets.resolveRsyncHostOrder('aleph')).toEqual([
         'aleph.gutenberg.org',
-        'rsync.ibiblio.org',
+        'ftp.ibiblio.org',
       ]);
       expect(syncR2Assets.resolveRsyncHostOrder('ibiblio')).toEqual([
-        'rsync.ibiblio.org',
+        'ftp.ibiblio.org',
         'aleph.gutenberg.org',
       ]);
       expect(() => syncR2Assets.resolveRsyncHostOrder('invalid')).toThrow(/Unsupported --rsync-host/);
@@ -798,7 +798,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         retrySources.push(remoteSource);
         queueMicrotask(() => {
           if (remoteSource === syncR2Assets.RSYNC_IBIBLIO_MAIN_SOURCE) {
-            proc.stderr.emit('data', Buffer.from('rsync: failed to connect to rsync.ibiblio.org\n'));
+            proc.stderr.emit('data', Buffer.from('rsync: failed to connect to ftp.ibiblio.org\n'));
             proc.emit('close', 10);
           } else {
             proc.emit('close', 0);
@@ -869,7 +869,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         const remoteSource = args[args.length - 2];
         syncSpawnSources.push(remoteSource);
         queueMicrotask(() => {
-          if (remoteSource === syncR2Assets.RSYNC_EPUB_SOURCE) {
+          if (remoteSource === syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE) {
             proc.stderr.emit('data', Buffer.from('rsync: read error: Connection reset by peer\n'));
             proc.emit('close', 23);
             return;
@@ -905,20 +905,20 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       );
 
       expect(syncSpawnSources).toEqual([
-        syncR2Assets.RSYNC_EPUB_SOURCE,
         syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE,
+        syncR2Assets.RSYNC_EPUB_SOURCE,
       ]);
       expect(runSummary.textsUploaded).toBe(1);
       expect(runSummary.coversUploaded).toBe(1);
       expect(runSummary.failedCount).toBe(0);
       expect(runSummary.rsyncHost).toBe('auto');
-      expect(runSummary.rsyncHostOrder).toEqual(['aleph.gutenberg.org', 'rsync.ibiblio.org']);
-      expect(runSummary.rsyncHostsUsed).toEqual(['rsync.ibiblio.org']);
+      expect(runSummary.rsyncHostOrder).toEqual(['ftp.ibiblio.org', 'aleph.gutenberg.org']);
+      expect(runSummary.rsyncHostsUsed).toEqual(['aleph.gutenberg.org']);
       expect(uploadedKeys.some((k) => k.endsWith('/books/1342.txt.gz'))).toBe(true);
       expect(uploadedKeys.some((k) => k.endsWith('/covers/1342.jpg'))).toBe(true);
-      expect(syncLogger.log.mock.calls.flat().join('\n')).toContain('switching to rsync.ibiblio.org');
+      expect(syncLogger.log.mock.calls.flat().join('\n')).toContain('switching to aleph.gutenberg.org');
       expect(runSummary.report).toContain('rsync Host Order / Used');
-      expect(runSummary.report).toContain('aleph.gutenberg.org -> rsync.ibiblio.org');
+      expect(runSummary.report).toContain('ftp.ibiblio.org -> aleph.gutenberg.org');
     });
   });
 });

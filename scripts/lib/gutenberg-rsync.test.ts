@@ -15,14 +15,29 @@ const {
   isRsyncTransportError,
   isAllowedRsyncFeedFile,
   resolveFeedRsyncRemoteSpec,
+  parseRsyncListEntry,
+  parseRsyncSpeedToBytesPerSec,
+  parseRsyncProgressLine,
+  probeRsyncFeedMetadata,
+  rankFeedHostsByFreshness,
   runRsyncFileDownload,
 } = require('./gutenberg-rsync');
 
-function createMockChildProcess(exitCode = 0, stderrText = '') {
-  const child = new EventEmitter() as EventEmitter & { stderr: PassThrough };
+function createMockChildProcess(exitCode = 0, stderrText = '', stdoutChunks: string[] = []) {
+  const child = new EventEmitter() as EventEmitter & {
+    stdout: PassThrough;
+    stderr: PassThrough;
+    kill: ReturnType<typeof vi.fn>;
+  };
+  child.stdout = new PassThrough();
   child.stderr = new PassThrough();
+  child.kill = vi.fn();
   queueMicrotask(() => {
+    for (const chunk of stdoutChunks) {
+      child.stdout.emit('data', Buffer.from(chunk, 'utf8'));
+    }
     if (stderrText) child.stderr.emit('data', Buffer.from(stderrText, 'utf8'));
+    child.stdout.end();
     child.stderr.end();
     child.emit('close', exitCode);
   });
@@ -30,21 +45,22 @@ function createMockChildProcess(exitCode = 0, stderrText = '') {
 }
 
 describe('scripts/lib/gutenberg-rsync', () => {
-  it('enforces allowed rsync hosts, ordering, sources, and error detection', () => {
+  it('enforces allowed rsync hosts, ftp.ibiblio.org-first auto ordering, sources, and error detection', () => {
     expect(RSYNC_HOSTS).toEqual({
       aleph: 'aleph.gutenberg.org',
-      ibiblio: 'rsync.ibiblio.org',
+      ibiblio: 'ftp.ibiblio.org',
     });
     expect(Array.from(RSYNC_HOST_OPTIONS)).toEqual(['auto', 'aleph', 'ibiblio']);
-    expect(extractRsyncHost('aleph.gutenberg.org::gutenberg-epub/feeds/pg_catalog.csv.gz')).toBe(
-      'aleph.gutenberg.org'
+    expect(extractRsyncHost('ftp.ibiblio.org::gutenberg-epub/feeds/pg_catalog.csv.gz')).toBe(
+      'ftp.ibiblio.org'
     );
-    expect(resolveRsyncHostOrder('auto')).toEqual(['aleph.gutenberg.org', 'rsync.ibiblio.org']);
-    expect(resolveRsyncHostOrder('ibiblio')).toEqual(['rsync.ibiblio.org', 'aleph.gutenberg.org']);
+    expect(resolveRsyncHostOrder('auto')).toEqual(['ftp.ibiblio.org', 'aleph.gutenberg.org']);
+    expect(resolveRsyncHostOrder('aleph')).toEqual(['aleph.gutenberg.org', 'ftp.ibiblio.org']);
+    expect(resolveRsyncHostOrder('ibiblio')).toEqual(['ftp.ibiblio.org', 'aleph.gutenberg.org']);
     expect(() => resolveRsyncHostOrder('evil.example.com')).toThrow(/Unsupported --rsync-host/);
 
-    expect(buildRsyncSourcesForOrder(['aleph.gutenberg.org'], 'gutenberg-epub')).toEqual([
-      'aleph.gutenberg.org::gutenberg-epub',
+    expect(buildRsyncSourcesForOrder(['ftp.ibiblio.org'], 'gutenberg-epub')).toEqual([
+      'ftp.ibiblio.org::gutenberg-epub',
     ]);
     expect(isRsyncTransportError('rsync error: timeout waiting for daemon connection (code 35)')).toBe(
       true
@@ -92,36 +108,67 @@ describe('scripts/lib/gutenberg-rsync', () => {
     const calls: Array<{ cmd: string; args: string[]; opts: Record<string, unknown> }> = [];
     const okSpawn = vi.fn((cmd: string, args: string[], opts: Record<string, unknown>) => {
       calls.push({ cmd, args, opts });
-      return createMockChildProcess(0, '');
+      return createMockChildProcess(0, '', [
+        'pg_catalog.csv.gz\n\r      2,031,616  36%  612.72kB/s    0:00:05\r      5,602,458 100%    1.16MB/s    0:00:04 (xfr#1, to-chk=0/1)\n',
+      ]);
     });
 
+    const progressUpdates: Array<{
+      transferredBytes: number;
+      totalBytes: number;
+      percent: number;
+      speedMBps: number;
+      eta: string;
+    }> = [];
     const res = await runRsyncFileDownload({
       fileName: 'pg_catalog.csv.gz',
       destDir: '/tmp/bookarium-feed',
-      host: 'aleph.gutenberg.org',
+      host: 'ftp.ibiblio.org',
       useWsl: true,
       contimeoutSeconds: 15,
       timeoutSeconds: 60,
+      expectedBytes: 5602458,
+      onProgress: (p: {
+        transferredBytes: number;
+        totalBytes: number;
+        percent: number;
+        speedMBps: number;
+        eta: string;
+      }) => progressUpdates.push(p),
       spawnFn: okSpawn,
     });
     expect(res.exitCode).toBe(0);
-    expect(res.host).toBe('aleph.gutenberg.org');
+    expect(res.host).toBe('ftp.ibiblio.org');
     expect(calls[0]).toEqual({
       cmd: 'wsl',
       args: [
         'rsync',
         '-tz',
         '--partial',
+        '--no-motd',
+        '--progress',
         '--contimeout=15',
         '--timeout=60',
-        'aleph.gutenberg.org::gutenberg-epub/feeds/pg_catalog.csv.gz',
+        'ftp.ibiblio.org::gutenberg-epub/feeds/pg_catalog.csv.gz',
         '.',
       ],
       opts: {
         cwd: '/tmp/bookarium-feed',
         shell: false,
-        stdio: ['ignore', 'ignore', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
+    });
+    expect(progressUpdates).toHaveLength(2);
+    expect(progressUpdates[0]).toMatchObject({
+      transferredBytes: 2031616,
+      totalBytes: 5602458,
+      percent: 36,
+      eta: '0:00:05',
+    });
+    expect(progressUpdates[1]).toMatchObject({
+      transferredBytes: 5602458,
+      percent: 100,
+      eta: '0:00:04',
     });
 
     const failSpawn = vi.fn(() => createMockChildProcess(35, 'timeout waiting for daemon connection'));
@@ -129,10 +176,103 @@ describe('scripts/lib/gutenberg-rsync', () => {
       runRsyncFileDownload({
         fileName: 'rdf-files.tar.bz2',
         destDir: '/tmp/bookarium-feed',
-        host: 'rsync.ibiblio.org',
+        host: 'aleph.gutenberg.org',
         useWsl: false,
         spawnFn: failSpawn,
       })
     ).rejects.toThrow(/rsync exited with code 35/);
+  });
+
+  it('probes --list-only freshness metadata, ranks newer mtime first, parses --progress speed tokens, and aborts sustained <64 KB/s transfers', async () => {
+    expect(
+      parseRsyncListEntry('-rw-rw-r--    126,928,584 2026/11/15 17:40:13 rdf-files.tar.bz2')
+    ).toEqual({
+      fileName: 'rdf-files.tar.bz2',
+      sizeBytes: 126928584,
+      mtimeMs: Date.UTC(2026, 10, 15, 17, 40, 13),
+      mtimeLabel: '2026/11/15 17:40:13',
+    });
+    expect(parseRsyncListEntry('drwxrwsr-x             17 2026/11/15 17:45:29 .')).toBeNull();
+    expect(parseRsyncSpeedToBytesPerSec('178.60kB/s')).toBeCloseTo(178.6 * 1024, 2);
+    expect(parseRsyncSpeedToBytesPerSec('1.16MB/s')).toBeCloseTo(1.16 * 1024 * 1024, 2);
+    expect(
+      parseRsyncProgressLine('        5,602,458 100%    1.16MB/s    0:00:04 (xfr#1, to-chk=0/1)')
+    ).toMatchObject({
+      transferredBytes: 5602458,
+      percent: 100,
+      eta: '0:00:04',
+      isComplete: true,
+    });
+
+    const listCalls: string[][] = [];
+    const probeOk = await probeRsyncFeedMetadata({
+      fileName: 'pg_catalog.csv.gz',
+      host: 'ftp.ibiblio.org',
+      useWsl: false,
+      spawnFn: vi.fn((_cmd: string, args: string[]) => {
+        listCalls.push(args);
+        return createMockChildProcess(0, '', [
+          'Welcome banner\n-rw-rw-r--      5,602,458 2026/11/09 00:43:51 pg_catalog.csv.gz\n',
+        ]);
+      }),
+    });
+    expect(listCalls[0]).toEqual([
+      '--contimeout=20',
+      '--timeout=90',
+      '--list-only',
+      '--no-motd',
+      'ftp.ibiblio.org::gutenberg-epub/feeds/pg_catalog.csv.gz',
+    ]);
+    expect(probeOk).toMatchObject({
+      ok: true,
+      host: 'ftp.ibiblio.org',
+      sizeBytes: 5602458,
+      mtimeLabel: '2026/11/09 00:43:51',
+    });
+
+    expect(
+      rankFeedHostsByFreshness(['ftp.ibiblio.org', 'aleph.gutenberg.org'], [
+        { host: 'ftp.ibiblio.org', ok: true, mtimeMs: 1000 },
+        { host: 'aleph.gutenberg.org', ok: true, mtimeMs: 2000 },
+      ])
+    ).toEqual(['aleph.gutenberg.org', 'ftp.ibiblio.org']);
+    expect(
+      rankFeedHostsByFreshness(['ftp.ibiblio.org', 'aleph.gutenberg.org'], [
+        { host: 'ftp.ibiblio.org', ok: true, mtimeMs: 2000 },
+        { host: 'aleph.gutenberg.org', ok: true, mtimeMs: 2000 },
+      ])
+    ).toEqual(['ftp.ibiblio.org', 'aleph.gutenberg.org']);
+
+    let nowClock = 0;
+    const throttleSpawn = vi.fn(() => {
+      const child = new EventEmitter() as EventEmitter & {
+        stdout: PassThrough;
+        stderr: PassThrough;
+        kill: ReturnType<typeof vi.fn>;
+      };
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = vi.fn(() => {
+        child.emit('close', null);
+      });
+      queueMicrotask(() => {
+        nowClock = 46_000;
+        child.stdout.emit('data', Buffer.from('         49,140   0%    9.46kB/s    0:09:46  \r'));
+      });
+      return child;
+    });
+
+    await expect(
+      runRsyncFileDownload({
+        fileName: 'pg_catalog.csv.gz',
+        destDir: '/tmp/bookarium-feed',
+        host: 'aleph.gutenberg.org',
+        allowThrottleAbort: true,
+        throttleWarmupMs: 45_000,
+        minBytesPerSec: 64 * 1024,
+        nowFn: () => nowClock,
+        spawnFn: throttleSpawn,
+      })
+    ).rejects.toThrow(/throttled at .* KB\/s/);
   });
 });

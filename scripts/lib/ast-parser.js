@@ -1382,7 +1382,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       layer: 'CLI Data Ingestion Pipelines & AST Security Rules',
       scope: '`scripts/**/*.test.ts`',
       match: (f) => f.startsWith('scripts/'),
-      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` streaming decompression (`aleph.pglaf.org`/`gutenberg.pglaf.org` HTTPS + `Range` resume & multi-host `rsync` failover, `--feed-source` pinning, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency R2 SigV4 (`r2-sigv4.test.ts`) & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification.',
+      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` `rsync`-only acquisition (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`, `--list-only --no-motd` server `mtime` freshness check + `--rsync-host` pinning, `--progress` telemetry, `< 64 KB/s` throttle abort, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`ftp.ibiblio.org` ↔ `aleph.gutenberg.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency R2 SigV4 (`r2-sigv4.test.ts`) & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification.',
     },
   ];
 
@@ -1623,9 +1623,9 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
       purpose: 'ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`).',
     },
     GUTENBERG_CONTACT_EMAIL: {
-      scope: 'Server-Side Fetcher & CLI Pipelines (Optional)',
+      scope: 'CLI Wikidata Translation Pipeline (Optional)',
       fallback: 'Omitted: Automated `User-Agent` headers cleanly identify via the public repository URL without exposing private emails.',
-      purpose: 'Optional contact email address appended to `User-Agent` headers across weekly Gutenberg feed requests and Wikidata SPARQL queries.',
+      purpose: 'Optional contact email address appended to outgoing HTTP `User-Agent` headers on Wikidata SPARQL (`Bookarium-Gatekeeper/1.0`) queries.',
     },
     BOOKARIUM_REPO_URL: {
       scope: 'Server-Side Fetcher, CLI Pipelines & Config (Optional)',
@@ -1649,7 +1649,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     R2_ACCOUNT_ID: {
       scope: 'Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`)',
-      fallback: 'Required in production for online covers and plain-text books. When any `R2_*` variable is omitted locally or in tests, `/api/books/content?type=cover` returns `404` (`dark typographic cover` fallback), uncached plain text fails closed with `HTTP 503` (zero runtime PG fallback), CI R2 sync/scan skips cleanly (`exit 0`), and `quotes:sync` uses PGLAF mirror fallback. *Operator note: Full 78k+ R2 storage exceeds Cloudflare R2 10 GB free-tier allowance.*',
+      fallback: 'Required in production for online covers and plain-text books. When any `R2_*` variable is omitted locally or in tests, `/api/books/content?type=cover` returns `404` (`dark typographic cover` fallback), uncached plain text fails closed with `HTTP 503` (zero runtime PG fallback), CI R2 sync/scan skips cleanly (`exit 0`), and `quotes:sync` fails fast on missing credentials (strict R2-only). *Operator note: Full 78k+ R2 storage exceeds Cloudflare R2 10 GB free-tier allowance.*',
       purpose: 'Cloudflare account identifier building the private R2 S3 endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, and `scripts/scan-r2-content.js`.',
     },
     R2_BUCKET_NAME: {
@@ -4883,8 +4883,8 @@ function extractRuntimeSpecConstants(rootDirPath) {
       r2MissingRecheckDays: syncR2Decl.scalars.get('DEFAULT_MISSING_RECHECK_DAYS') ?? 90,
       r2MinActiveForPrune: syncR2Decl.scalars.get('MIN_ACTIVE_CATALOG_FOR_PRUNE') ?? 50000,
       r2MaxPrunePerRun: syncR2Decl.scalars.get('DEFAULT_MAX_PRUNE_PER_RUN') ?? 500,
-      r2RsyncPrimaryHost: rsyncHostsObj.aleph || 'aleph.gutenberg.org',
-      r2RsyncSecondaryHost: rsyncHostsObj.ibiblio || 'rsync.ibiblio.org',
+      r2RsyncPrimaryHost: rsyncHostsObj.ibiblio || 'ftp.ibiblio.org',
+      r2RsyncSecondaryHost: rsyncHostsObj.aleph || 'aleph.gutenberg.org',
       scanDefaultConcurrency: scanR2Decl.scalars.get('DEFAULT_SCAN_CONCURRENCY') ?? 32,
       scanDefaultTerms: scanR2Decl.arrays.get('DEFAULT_SCAN_TERMS') || ['asiafilm'],
       wikidataSparqlTimeoutMs: ingestTransDecl.scalars.get('WIKIDATA_SPARQL_TIMEOUT_MS') ?? 45000,

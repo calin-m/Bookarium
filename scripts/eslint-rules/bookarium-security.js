@@ -42,8 +42,6 @@ const UNIVERSAL_SANITIZER_FUNCTIONS = new Set([
 ]);
 
 const URL_ALLOWLIST_GUARD_FUNCTIONS = new Set([
-  'isAllowedRdfFeedUrl',
-  'isAllowedCsvFeedUrl',
   'isAllowedR2EndpointUrl',
 ]);
 
@@ -52,7 +50,6 @@ const FETCH_SANITIZER_FUNCTIONS = new Set([
   'sanitizeBookFormatUrl',
   'sanitizeLocalDevUrl',
   ...URL_ALLOWLIST_GUARD_FUNCTIONS,
-  'resolveFeedMirrors',
 ]);
 
 const REDIRECT_SANITIZER_FUNCTIONS = new Set([
@@ -662,8 +659,7 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
 
 /**
  * Extracts identifier names and their allowed sinks guarded by allowlisted URL guards
- * (`isAllowedR2EndpointUrl`, `isAllowedRdfFeedUrl`, `isAllowedCsvFeedUrl`, etc.)
- * or numeric guards (`isInteger`, `isFinite`) inside an `IfStatement` test.
+ * (`isAllowedR2EndpointUrl`) or numeric guards (`isInteger`, `isFinite`) inside an `IfStatement` test.
  */
 function extractUrlValidatorGuardedVars(testNode) {
   const positiveGuarded = [];
@@ -789,7 +785,7 @@ const rules = {
           if (directTaint) {
             context.report({
               node: urlArg,
-              message: `Unsafe fetch() call with direct untrusted input from ${directTaint}. Validate URL via isAllowedR2EndpointUrl(), isAllowedRdfFeedUrl(), or isAllowedCsvFeedUrl() first.`,
+              message: `Unsafe fetch() call with direct untrusted input from ${directTaint}. Validate URL via isAllowedR2EndpointUrl() first.`,
             });
           }
         },
@@ -1865,7 +1861,7 @@ const rules = {
             if (taint) {
               context.report({
                 node: arg0,
-                message: `Tainted data from ${taint} reaches ${isNodeHttpCall ? `${objectName}.${methodName}` : 'fetch'}() sink without sanitization (SSRF risk). Validate with isAllowedR2EndpointUrl(), isAllowedRdfFeedUrl(), or numeric/origin sanitization first.`,
+                message: `Tainted data from ${taint} reaches ${isNodeHttpCall ? `${objectName}.${methodName}` : 'fetch'}() sink without sanitization (SSRF risk). Validate with isAllowedR2EndpointUrl() or numeric/origin sanitization first.`,
               });
             }
             return;
@@ -2743,7 +2739,7 @@ const rules = {
               context.report({
                 node: urlArg,
                 message:
-                  'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime, rsync for binary assets, or official weekly catalog feeds (https.get on /cache/epub/feeds/) in sync-gutenberg-catalog.js.',
+                  'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
               });
             } else if (
               !isTestFile &&
@@ -2753,7 +2749,7 @@ const rules = {
                 node: urlArg,
                 message: isRuntimeSrcFile
                   ? 'Project Gutenberg policy violation (ADR-084): runtime fetch() to Project Gutenberg mirrors in src/ is forbidden. Serve books and covers strictly from Cloudflare R2 via /api/books/content.'
-                  : 'Project Gutenberg policy violation (Rule 2/4): bulk HTTP fetch() to Project Gutenberg mirrors in scripts/ is forbidden. Use rsync (sync-r2-assets.js), Cloudflare R2 (sync-featured-quotes.js), or weekly Node https.get catalog feeds (sync-gutenberg-catalog.js).',
+                  : 'Project Gutenberg policy violation (Rule 2/4): HTTP fetch() to Project Gutenberg / PGLAF mirrors in scripts/ is forbidden. Use rsync (gutenberg-rsync.js across ftp.ibiblio.org <-> aleph.gutenberg.org) or Cloudflare R2 (sync-featured-quotes.js).',
               });
             }
           }

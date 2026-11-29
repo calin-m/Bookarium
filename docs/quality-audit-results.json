@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-11-29T11:29:24.149Z",
+  "timestamp": "2026-11-29T13:07:37.828Z",
   "status": "PASSED",
   "testSummary": {
     "totalSuites": 282,
-    "totalTests": 2935
+    "totalTests": 2931
   },
   "gateways": {
     "pass05_secrets": {
@@ -25,12 +25,12 @@
     "pass3_coverage": {
       "status": "PASSED",
       "totalSuites": 282,
-      "totalTests": 2935,
+      "totalTests": 2931,
       "metrics": {
         "lines": 97.34,
         "statements": 95.95,
         "functions": 95,
-        "branches": 88.16
+        "branches": 88.17
       }
     },
     "pass4_docs_sync": {
