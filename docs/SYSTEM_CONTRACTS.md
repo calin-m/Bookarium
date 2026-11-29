@@ -26,16 +26,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `294` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `114` (**38.8%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `38` Tier-4 = `114` Protected)
-- **Extracted Module Invariants**: `180`
+- **Total Scanned Executable Modules**: `297` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `117` (**39.4%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `41` Tier-4 = `117` Protected)
+- **Extracted Module Invariants**: `183`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `180` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
 | **Edge Proxy & API Routes** | `8` | `8` | `0` | 100.0% |
-| **Domain Engines & Adapters** | `51` | `40` | `11` | 78.4% |
+| **Domain Engines & Adapters** | `54` | `43` | `11` | 79.6% |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% |
 | **React Hooks & Queries** | `36` | `13` | `23` | 36.1% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
@@ -154,7 +154,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/proxy.test.ts`](../src/proxy.test.ts) (13 tests)
 
 
-### Layer: Domain Engines & Adapters (40 Contracted)
+### Layer: Domain Engines & Adapters (43 Contracted)
 
 #### [`src/lib/adapters/book.adapter.ts`](../src/lib/adapters/book.adapter.ts) *(Tier-3 Protected)*
 
@@ -322,6 +322,42 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
 - **Test Contract**: [`src/lib/gutenberg-parser.test.ts`](../src/lib/gutenberg-parser.test.ts) (2 tests)
 
+#### [`src/lib/gutenberg/export-epub.ts`](../src/lib/gutenberg/export-epub.ts) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Client-side EPUB 3 (+ EPUB 2 `toc.ncx` compatibility) archive generator (`buildBookEpubArchive`) packaging structured XHTML chapters, Bookarium Dublin Core metadata (`OEBPS/content.opf`), EPUB 3 `nav.xhtml`, optional binary cover artwork, intact Project Gutenberg license sections, and the closing Bookarium edition page via `fflate`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Store `mimetype` (`application/epub+zip`) strictly as the first ZIP entry uncompressed (`level: 0`), escape all XML/XHTML strings via single-pass `escapeXmlText`, keep global stylesheet theme colors neutral so hardware e-readers preserve Light/Sepia/Night modes, preserve verbatim Project Gutenberg license matter before `OEBPS/bookarium-colophon.xhtml`, and keep `fflate` dynamically imported by UI triggers to avoid initial route bundle bloat.
+- **Design Rationale (`@rationale`)**:
+  - Building standards-compliant `.epub` containers directly in-browser from existing plain-text + cover streams unlocks Apple Books, Kobo, and Kindle (Send to Kindle) offline reading with zero server storage multiplication and zero external Gutenberg hotlinking.
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-082](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/lib/gutenberg/export-epub.test.ts`](../src/lib/gutenberg/export-epub.test.ts) (2 tests)
+
+#### [`src/lib/gutenberg/export-html.ts`](../src/lib/gutenberg/export-html.ts) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Standalone UTF-8 HTML5 book exporter (`buildBookHtmlDocument`) wrapping prepared Gutenberg chapters, Bookarium `<head>` metadata, website-seeded Day/Sepia/Dark theming with a zero-JS pure-CSS switcher pill, linked TOC, optional inline Base64 cover artwork, and the conversion-only Bookarium closing edition page.
+- **Behavioral Invariants (`@invariant`)**:
+  - Escape every dynamic string via `escapeXmlText`, restrict inline `data:` image URIs strictly to allowlisted `image/jpeg` and `image/png` MIME types encoded in chunked Base64 without stack overflow, seed initial theme styling strictly from the caller's normalized `HtmlExportTheme` (`light` | `sepia` | `dark`) with zero `@media (prefers-color-scheme: dark)` OS overrides and zero inline `<script>` tags, preserve all Project Gutenberg license matter verbatim ahead of the Bookarium closing section, and execute zero network calls.
+- **Design Rationale (`@rationale`)**:
+  - Producing a self-contained single-file `.html` archive directly from plain-text + cached cover bytes enables offline browser reading across any OS in Bookarium's Day/Sepia/Dark palettes without external stylesheets, third-party trackers, inline scripts, or companion asset files.
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-082](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/lib/gutenberg/export-html.test.ts`](../src/lib/gutenberg/export-html.test.ts) (4 tests)
+
+#### [`src/lib/gutenberg/export-shared.ts`](../src/lib/gutenberg/export-shared.ts) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderBookariumColophonXhtml`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), and preserve verbatim `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer).
+- **Design Rationale (`@rationale`)**:
+  - Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-082](DECISIONS.md)
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), [`src/lib/gutenberg/export-epub.ts`](../src/lib/gutenberg/export-epub.ts), [`src/lib/gutenberg/export-html.ts`](../src/lib/gutenberg/export-html.ts))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/lib/gutenberg/export-shared.test.ts`](../src/lib/gutenberg/export-shared.test.ts) (9 tests)
+
 #### [`src/lib/gutenberg/pagination.ts`](../src/lib/gutenberg/pagination.ts) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Virtual page-spread slicer (`paginateChapterContent`, `calculateVolumePageSpread`) and reading-time estimator (`calculateReadingTime`).
@@ -350,16 +386,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/gutenberg/reflow.ts`](../src/lib/gutenberg/reflow.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Plain-text Gutenberg typography normalizer (`formatGutenbergTypography`) and hard-wrap paragraph reflow engine (`reflowGutenbergParagraphs`).
+- **Intended Scope (`@scope`)**: Plain-text Gutenberg typography normalizer (`formatGutenbergTypography`), italic token splitter (`splitGutenbergItalicSegments`), and hard-wrap paragraph reflow engine (`reflowGutenbergParagraphs`).
 - **Behavioral Invariants (`@invariant`)**:
   - Preserve divider rules, `4+`-space indented verse/blockquotes, and alternating-indent short poetry (`maxTrimmedLen <= 62`, `avgTrimmedLen <= 52`), while unwrapping hard 70-column prose lines into fluid browser paragraphs.
-  - Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, and strip `_italic_` underscores while keeping redacted `____` blanks and `snake_case` intact.
+  - Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, and strip `_italic_` underscores (unless `preserveItalicMarkers` is enabled for XHTML/EPUB export conversion) while keeping redacted `____` blanks and `snake_case` intact.
 - **Design Rationale (`@rationale`)**:
   - Project Gutenberg texts mix hard-wrapped prose, poetry, and tabular illustrations; geometry-aware reflow adapts prose cleanly to responsive columns without mangling verse stanzas or typographic artifacts.
 - **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-074](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/segmentation.ts`](../src/lib/gutenberg/segmentation.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/lib/gutenberg/export-shared.ts`](../src/lib/gutenberg/export-shared.ts), [`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/segmentation.ts`](../src/lib/gutenberg/segmentation.ts))
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/lib/gutenberg/reflow.test.ts`](../src/lib/gutenberg/reflow.test.ts) (5 tests)
+- **Test Contract**: [`src/lib/gutenberg/reflow.test.ts`](../src/lib/gutenberg/reflow.test.ts) (6 tests)
 
 #### [`src/lib/gutenberg/segmentation.ts`](../src/lib/gutenberg/segmentation.ts) *(Tier-4 Protected)*
 
@@ -370,9 +406,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping prevents redundant stacked chapter banners without invalidating saved page coordinates or annotations.
 - **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-028](DECISIONS.md), [ADR-069](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/passages.ts`](../src/lib/gutenberg/passages.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/lib/gutenberg/export-shared.ts`](../src/lib/gutenberg/export-shared.ts), [`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/passages.ts`](../src/lib/gutenberg/passages.ts))
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/lib/gutenberg/segmentation.test.ts`](../src/lib/gutenberg/segmentation.test.ts) (18 tests)
+- **Test Contract**: [`src/lib/gutenberg/segmentation.test.ts`](../src/lib/gutenberg/segmentation.test.ts) (19 tests)
 
 #### [`src/lib/offline-storage.ts`](../src/lib/offline-storage.ts) *(Tier-1 Protected)*
 
@@ -510,7 +546,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Prevents Open Redirect (`CWE-601`) and stops Vercel Deployment Protection URLs from leaking into OAuth confirmation emails or public OpenGraph share links.
 - **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-035](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 5 runtime, 0 type-only ([`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/components/profile/ProfileShareModal.tsx`](../src/components/profile/ProfileShareModal.tsx), [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx), [`src/components/ui/CursorTooltip.tsx`](../src/components/ui/CursorTooltip.tsx), …)
+- **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/components/profile/ProfileShareModal.tsx`](../src/components/profile/ProfileShareModal.tsx), [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx), [`src/components/ui/CursorTooltip.tsx`](../src/components/ui/CursorTooltip.tsx), …)
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
 - **Test Contract**: [`src/lib/redirect-sanitizer.test.ts`](../src/lib/redirect-sanitizer.test.ts) (14 tests)
 
@@ -664,7 +700,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Eliminating runtime Gutenberg cover URLs at the normalization boundary prevents browser mirror hotlinking and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 45 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx), …)
+- **AST Blast Radius**: 46 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content`
 - **Test Contract**: [`src/lib/utils.test.ts`](../src/lib/utils.test.ts) (29 tests)
 
@@ -799,7 +835,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Synchronizing the theme cookie lets `src/app/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
 - **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-079](DECISIONS.md)
-- **AST Blast Radius**: 8 runtime, 7 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx), [`src/components/profile/ProfileShareModal.tsx`](../src/components/profile/ProfileShareModal.tsx), [`src/app/layout.tsx`](../src/app/layout.tsx) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 9 runtime, 7 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx), [`src/app/layout.tsx`](../src/app/layout.tsx) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-theme-preference`
 - **Test Contract**: [`src/stores/useThemeStore.test.ts`](../src/stores/useThemeStore.test.ts) (8 tests)
 
@@ -1283,7 +1319,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing canonical URLs, User-Agent construction, and storage keys prevents split-brain SSR/CSR origin drift, unencrypted scheme leaks, and broken localStorage key references across stores and layouts.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 37 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/app/copyright/layout.tsx`](../src/app/copyright/layout.tsx), …)
+- **AST Blast Radius**: 38 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/app/copyright/layout.tsx`](../src/app/copyright/layout.tsx), …)
 - **Cross-Boundary Coupling**: Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_LEGAL_CONTACT_FORM`, `NEXT_PUBLIC_SITE_URL`
 - **Test Contract**: [`src/config/site-config.test.ts`](../src/config/site-config.test.ts) (6 tests)
 
@@ -1319,7 +1355,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-071](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 0 runtime, 45 type-only ([`src/app/page.tsx`](../src/app/page.tsx) *(type)*, [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts) *(type)*, …)
+- **AST Blast Radius**: 0 runtime, 46 type-only ([`src/app/page.tsx`](../src/app/page.tsx) *(type)*, [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -1524,9 +1560,9 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
+| `15` | [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) | Domain Engines & Adapters | `5` / `1` | Pure / internal |
 | `14` | [`src/config/accolades-config.ts`](../src/config/accolades-config.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
 | `14` | [`src/config/api-endpoints.ts`](../src/config/api-endpoints.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
-| `14` | [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) | Domain Engines & Adapters | `5` / `0` | Pure / internal |
 | `12` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `12` | [`src/components/reader/ReaderDrawerShell.tsx`](../src/components/reader/ReaderDrawerShell.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `12` | [`src/components/ui/SegmentedControl.tsx`](../src/components/ui/SegmentedControl.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |

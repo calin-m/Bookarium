@@ -189,7 +189,7 @@ export default function CopyrightPage() {
 
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-2 font-sans pl-1">
               <li>
-                <strong className="text-foreground font-medium">Zero Live Visitor Traffic to Project Gutenberg:</strong> Runtime reading sessions, cover artwork, and plain-text exports never trigger client, SSR, or API mirror requests against <code className="font-mono text-primary font-semibold">www.gutenberg.org</code> or external mirrors. All public-domain assets are self-hosted and streamed from Bookarium&apos;s private Cloudflare R2 storage and regional Edge CDN.
+                <strong className="text-foreground font-medium">Zero Live Visitor Traffic to Project Gutenberg:</strong> Runtime reading sessions, cover artwork, plain-text exports, and client-generated HTML/EPUB editions never trigger client, SSR, or API mirror requests against <code className="font-mono text-primary font-semibold">www.gutenberg.org</code> or external mirrors. All public-domain assets are self-hosted and streamed from Bookarium&apos;s private Cloudflare R2 storage and regional Edge CDN.
               </li>
               <li>
                 <strong className="text-foreground font-medium">Decoupled Architecture:</strong> All user catalog browsing, keyword searches, and subject facets are served via our dedicated Supabase PostgreSQL catalog and regional Edge cache, completely shielding external origin servers from discovery traffic.

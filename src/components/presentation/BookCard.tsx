@@ -666,7 +666,7 @@ export const BookCard: React.FC<BookCardProps> = ({
                   ? evaluation.reason || `Download unavailable in ${country}`
                   : isUnavailableOffline
                   ? 'Connect to the internet to download this volume'
-                  : 'Download options (TXT, Offline)'
+                  : 'Download options (TXT, HTML, EPUB, Offline)'
               }
             >
               <Download className="w-3.5 h-3.5" />

@@ -144,9 +144,9 @@ function generateMarkdown() {
     },
     {
       file: 'reflow.ts',
-      title: 'Heuristic Paragraph Reflow & Typographic Polish',
+      title: 'Heuristic Paragraph Reflow, Typographic Polish & Opt-In Italic Splitting',
       description:
-        'Unwraps hard 70-character single newlines into fluid paragraphs for responsive reading while preserving poetry, alternating-indent verse, short stanzas, scene breaks, and blockquotes, and normalizing 2-hyphen prose dashes (`--` -> `—`) and Gutenberg `_italic_` wrappers.',
+        'Unwraps hard 70-character single newlines into fluid paragraphs for responsive reading while preserving poetry, alternating-indent verse, short stanzas, scene breaks, and blockquotes, normalizing 2-hyphen prose dashes (`--` -> `—`), and splitting genuine Gutenberg `_italic_` wrappers (`splitGutenbergItalicSegments`) with opt-in `preserveItalicMarkers` support for XHTML/EPUB exporters.',
       exports: extractModuleExports('reflow.ts'),
     },
     {
@@ -155,6 +155,27 @@ function generateMarkdown() {
       description:
         `Scans up to ${passageScanBytes} characters of narrative chapters to dynamically harvest memorable dialogue quotes, opening paragraphs, and literary excerpts for the 3D Book Preview Modal, with sentence/word-boundary truncation (\`safeCleanQuote\`), typographic normalization (\`formatCleanQuote\`), and deterministic line-budget packing (\`resolveSpreadQuoteLayout\`).`,
       exports: extractModuleExports('passages.ts'),
+    },
+    {
+      file: 'export-shared.ts',
+      title: 'Shared Export XHTML Formatter, Metadata Normalizer & Bookarium Edition Colophon',
+      description:
+        'Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe), preserving verbatim Section `1.E.1` headers and closing Project Gutenberg License notices ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.',
+      exports: extractModuleExports('export-shared.ts'),
+    },
+    {
+      file: 'export-html.ts',
+      title: 'Standalone UTF-8 HTML5 Archive Exporter',
+      description:
+        'Generates self-contained offline HTML5 editions (`buildBookHtmlDocument`) featuring Bookarium `<head>` Dublin Core / OpenGraph metadata, website-seeded Day/Sepia/Dark CSS variable inheritance with an accessible zero-JS pure-CSS theme switcher pill (`@media print` safe, no OS `prefers-color-scheme` override), linked Table of Contents, chunked Base64 inline JPEG/PNG cover embedding, intact Project Gutenberg license matter, and the `#bookarium-edition` closing attribution section.',
+      exports: extractModuleExports('export-html.ts'),
+    },
+    {
+      file: 'export-epub.ts',
+      title: 'Client-Side EPUB 3 (+ EPUB 2 NCX) Package Generator (`fflate`)',
+      description:
+        'Packages standards-compliant `.epub` ZIP archives (`buildBookEpubArchive`) using `fflate` with an uncompressed entry-0 `mimetype` (`application/epub+zip`), `META-INF/container.xml`, theme-neutral `OEBPS/styles.css`, Dublin Core `OEBPS/content.opf`, `OEBPS/nav.xhtml` + `OEBPS/toc.ncx`, optional `OEBPS/cover.{jpg,png}`, per-chapter XHTML files, and closing `OEBPS/bookarium-colophon.xhtml`.',
+      exports: extractModuleExports('export-epub.ts'),
     },
     {
       file: 'types.ts',
@@ -191,6 +212,9 @@ function generateMarkdown() {
     '    Flow --> Pag["Sentence-Snapped Paginator (pagination.ts)"]',
     `    Pag --> Cache["${paginationLruMax}-Entry LRU Cache (Map)"]`,
     '    Flow --> Passages["Dynamic Quote Harvester (passages.ts)"]',
+    '    Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]',
+    '    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]',
+    '    ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]',
     '```',
     '',
     '---',

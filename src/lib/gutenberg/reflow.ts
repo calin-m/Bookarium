@@ -1,31 +1,83 @@
 /**
  * @module
- * @scope Plain-text Gutenberg typography normalizer (`formatGutenbergTypography`) and hard-wrap paragraph reflow engine (`reflowGutenbergParagraphs`).
+ * @scope Plain-text Gutenberg typography normalizer (`formatGutenbergTypography`), italic token splitter (`splitGutenbergItalicSegments`), and hard-wrap paragraph reflow engine (`reflowGutenbergParagraphs`).
  * @invariant Preserve divider rules, `4+`-space indented verse/blockquotes, and alternating-indent short poetry (`maxTrimmedLen <= 62`, `avgTrimmedLen <= 52`), while unwrapping hard 70-column prose lines into fluid browser paragraphs.
- * @invariant Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, and strip `_italic_` underscores while keeping redacted `____` blanks and `snake_case` intact.
+ * @invariant Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, and strip `_italic_` underscores (unless `preserveItalicMarkers` is enabled for XHTML/EPUB export conversion) while keeping redacted `____` blanks and `snake_case` intact.
  * @rationale Project Gutenberg texts mix hard-wrapped prose, poetry, and tabular illustrations; geometry-aware reflow adapts prose cleanly to responsive columns without mangling verse stanzas or typographic artifacts.
  * @adr ADR-017, ADR-074
  */
+
+export interface ReflowGutenbergOptions {
+  preserveItalicMarkers?: boolean;
+}
+
+export interface GutenbergTextSegment {
+  text: string;
+  italic: boolean;
+}
+
+const GUTENBERG_ITALIC_REGEX_SOURCE =
+  /(^|[\s(["'“‘—-])_([A-Za-z0-9"'“‘](?:[^_\n]*?[A-Za-z0-9.!?,;:"'”’])?)_(?=$|[\s.,!?;:)\]"'”’—-])/;
+
+/**
+ * Splits a single paragraph or line into plain vs. genuine Project Gutenberg `_italic_`
+ * spans while leaving Victorian redacted blanks (`____`), URLs, and `snake_case` untouched.
+ */
+export function splitGutenbergItalicSegments(
+  text: string | undefined | null
+): GutenbergTextSegment[] {
+  if (!text) return [];
+  const pattern = new RegExp(GUTENBERG_ITALIC_REGEX_SOURCE.source, 'g');
+  const segments: GutenbergTextSegment[] = [];
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(text)) !== null) {
+    const prefix = match[1] || '';
+    const inner = match[2] || '';
+    const italicStart = match.index + prefix.length;
+    const italicEnd = match.index + match[0].length;
+
+    if (italicStart > cursor) {
+      segments.push({ text: text.slice(cursor, italicStart), italic: false });
+    }
+    if (inner) {
+      segments.push({ text: inner, italic: true });
+    }
+    cursor = italicEnd;
+  }
+
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor), italic: false });
+  }
+
+  return segments;
+}
 
 /**
  * Normalizes Project Gutenberg plain-text typographic artifacts within a single line or paragraph:
  * 1. Preserves horizontal dividers, scene breaks, and asterisms (`* * *`, `-----`).
  * 2. Converts strictly 2-hyphen prose tokens (`--`) into typographic em-dashes (`—`) while
  *    leaving `+--+` / `|--|` ASCII table borders, `---` rules, and `-->` arrows untouched.
- * 3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases while
- *    leaving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and
- *    `snake_case` identifiers untouched.
+ * 3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases (unless
+ *    `preserveItalicMarkers` is true) while leaving Victorian redacted blanks and `snake_case` untouched.
  */
-export function formatGutenbergTypography(text: string | undefined | null): string {
+export function formatGutenbergTypography(
+  text: string | undefined | null,
+  options?: ReflowGutenbergOptions
+): string {
   if (!text) return '';
   if (/^[\s*\-_~=]{3,}$/.test(text)) {
     return text;
   }
 
-  // 1. Strip Gutenberg _italic_ wrappers where opening/closing underscores tightly hug alphanumeric/quote chars
-  const italicPattern =
-    /(^|[\s(["'“‘—-])_([A-Za-z0-9"'“‘](?:[^_\n]*?[A-Za-z0-9.!?,;:"'”’])?)_(?=$|[\s.,!?;:)\]"'”’—-])/g;
-  let formatted = text.replace(italicPattern, '$1$2').replace(italicPattern, '$1$2');
+  let formatted = text;
+
+  // 1. Strip Gutenberg _italic_ wrappers unless caller preserves markers for HTML/EPUB emphasis tags
+  if (!options?.preserveItalicMarkers) {
+    const italicPattern = new RegExp(GUTENBERG_ITALIC_REGEX_SOURCE.source, 'g');
+    formatted = formatted.replace(italicPattern, '$1$2').replace(italicPattern, '$1$2');
+  }
 
   // 2. Convert 2-hyphen prose dashes to typographic em-dashes without touching ASCII tables (+--+, |--|) or --- rules
   formatted = formatted.replace(
@@ -43,7 +95,10 @@ export function formatGutenbergTypography(text: string | undefined | null): stri
  * into fluid prose blocks while preserving double-spaced paragraph breaks, dialogue,
  * scene breaks, and indented or short-line verse/epigraphs.
  */
-export function reflowGutenbergParagraphs(rawText: string | undefined | null): string {
+export function reflowGutenbergParagraphs(
+  rawText: string | undefined | null,
+  options?: ReflowGutenbergOptions
+): string {
   if (!rawText) return '';
   const normalized = rawText.replace(/\r\n/g, '\n');
   const paragraphs = normalized.split(/\n{2,}/);
@@ -54,7 +109,7 @@ export function reflowGutenbergParagraphs(rawText: string | undefined | null): s
     const lines = para.split('\n').filter((l) => l.trim().length > 0);
     if (lines.length === 0) return '';
     if (lines.length === 1) {
-      return formatGutenbergTypography(lines[0].trim());
+      return formatGutenbergTypography(lines[0].trim(), options);
     }
 
     const trimmedLengths = lines.map((l) => l.trim().length);
@@ -81,7 +136,7 @@ export function reflowGutenbergParagraphs(rawText: string | undefined | null): s
       return para
         .replace(/^\n+|\n+$/g, '')
         .split('\n')
-        .map((line) => formatGutenbergTypography(line))
+        .map((line) => formatGutenbergTypography(line, options))
         .join('\n');
     }
 
@@ -90,7 +145,8 @@ export function reflowGutenbergParagraphs(rawText: string | undefined | null): s
       lines
         .map((l) => l.trim())
         .filter(Boolean)
-        .join(' ')
+        .join(' '),
+      options
     );
   });
 

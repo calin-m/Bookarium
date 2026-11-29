@@ -82,6 +82,7 @@ describe('CopyrightPage', () => {
     expect(termsOfUseLink).toHaveAttribute('href', 'https://www.gutenberg.org/policy/terms_of_use.html');
 
     expect(screen.getByText(/Zero Live Visitor Traffic to Project Gutenberg:/i)).toBeInTheDocument();
+    expect(screen.getByText(/client-generated HTML\/EPUB editions/i)).toBeInTheDocument();
     expect(screen.getByText(/Decoupled Architecture:/i)).toBeInTheDocument();
     expect(screen.getByText(/Self-Hosted Edge Caching & Browser IndexedDB:/i)).toBeInTheDocument();
     expect(screen.getByText(/2592000/)).toBeInTheDocument();

@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-278%20Suites%20%7C%202910%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-281%20Suites%20%7C%202929%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.38%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.34%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ An open-source, offline-first web application and reader for discovering, readin
 ## 📖 What You Can Do on Bookarium
 
 * **📚 Browse & Filter 78,000+ Free Classic Books (`/`)**:
-  * Search by title, author, or keyword, or combine multiple filters at once across **32 Project Gutenberg book categories** (Fiction, Sci-Fi & Fantasy, Mystery, Gothic, Romance, Philosophy, History, Children's Literature, Poetry, Drama, Science, Mythology, and more), **20 languages**, **historical time periods** (from Antiquity to the Early 20th Century), and **asset formats** (filtering R2 plain text `.txt` or covers, with pre-query short-circuiting ahead of planned in-house EPUB, Kindle, and HTML exporters).
+  * Search by title, author, or keyword, or combine multiple filters at once across **32 Project Gutenberg book categories** (Fiction, Sci-Fi & Fantasy, Mystery, Gothic, Romance, Philosophy, History, Children's Literature, Poetry, Drama, Science, Mythology, and more), **20 languages**, **historical time periods** (from Antiquity to the Early 20th Century), and **asset formats** (filtering R2 plain text `.txt` or covers, alongside client-generated Web HTML and EPUB 3 exports and planned Kindle support).
   * Preview sample chapters and notable quotes inside an interactive **3D open book** before starting a volume, and switch your view between a visual **Cover Grid** and a **3D Bookshelf** where books stand side-by-side by their spines.
 * **🤝 Co-Read Books with Friends, Share Notes & Track Reading Habits (`/account`, `/u/[username]`)**:
   * Everything works privately on your device without signing up, or you can optionally create a free account to **sync your shelves, bookmarks, highlights, and notes across all your devices**.
@@ -39,9 +39,9 @@ An open-source, offline-first web application and reader for discovering, readin
 * **✍️ Highlight Text & Write Margin Notes (`/notebook`)**:
   * Select any sentence or paragraph while reading to **highlight it in 7 colors** and attach your own **written notes**.
   * Review all of your saved highlights and notes in one central **Notebook**—organized either by book or in chronological order—and filter them by highlight color, keyword search, or whether they include a personal note.
-* **✈️ Read Offline Without Internet or Export Plain-Text Editions**:
+* **✈️ Read Offline Without Internet or Export Clean Book Editions**:
   * **One-Click Browser Offline Reading**: Save individual books directly to your browser (`Save Offline`) so you can browse your saved library and read full books **completely offline** (on flights, commutes, or as an installed mobile/desktop app).
-  * **Self-Hosted Cloudflare R2 Assets & Direct `.txt` Downloads**: Bookarium self-hosts book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`) on private **Cloudflare R2** storage served through same-origin `/api/books/content` routes (`404` dark typographic fallback on missing covers, with zero Gutenberg hotlinking). Download any cleared book as **Clean Plain Text (UTF-8 `.txt`)** in the **Download Hub** (*in-house EPUB, Kindle, and HTML generators coming soon*).
+  * **Self-Hosted Cloudflare R2 Assets & Client `.txt` / `.html` / `.epub` Exports**: Bookarium self-hosts book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`) on private **Cloudflare R2** storage served through same-origin `/api/books/content` routes (`404` dark typographic fallback on missing covers, with zero Gutenberg hotlinking). Download any cleared book from **Download Hub** as **Clean Plain Text (`.txt`)**, **Web HTML (`.html`)** inheriting your active Bookarium Day/Sepia/Dark theme with an offline zero-JS theme pill, linked TOC & inline cover, or theme-neutral **EPUB 3 (`.epub`)** for Apple Books, Kobo, Calibre & Send-to-Kindle — all packaged in-browser with full Bookarium metadata and Project Gutenberg licenses preserved cleanly (*in-house Kindle `.mobi` coming soon*).
 * **🏛️ Organize Your Shelves, Ratings & Reading Progress (`/bookshelf`, `/favorites`, `/bookmarks`)**:
   * Save books to a general shelf or create your own **custom-named shelves**, mark **Favorites**, rate books from **1 to 5 stars**, and track your reading status (**Want to Read**, **Reading**, or **Finished** — plus automatic **On Hold** tracking in Bookmarks).
   * View all the books you have in progress in a dedicated **Bookmarks** list showing your current chapter, page, bookmarked line, and completion percentage so you can jump right back in.
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2910 tests across 278 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2929 tests across 281 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`114` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`117` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, mirror-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -116,10 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.100)
+## 🛠️ Latest Improvements (v2.9.101)
 
-- **Tier-4 Contract Promotion (`111 -> 114`), Roadmap & Diagram 2 Sync (`src/config/views.config.ts`, `src/lib/smart-search.ts`, `src/components/ui/Input.tsx`, `scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `scripts/generate-roadmap.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Promoted all pending high-coupling (`score >= 15`) modules (`views.config.ts` `21`, `smart-search.ts` `20`, `Input.tsx` `18`) into `TIER_4_CONTRACTED_MODULES` (`35 -> 38`; `111 -> 114` protected) with zero-runtime `@scope`/`@invariant` JSDoc headers, updated `ast-parser.test.ts` count assertions, aligned Milestone 3 `generate-roadmap.js` card-pill wording (`#<id>` vs. modal/ledger status) and Diagram 2 search labels, and synced downstream living documentation under Box-Capacity Auto-Bump (`ADR-008`, `ADR-080`, `ADR-081`).
-- **Deterministic `act()` Flush for Turnstile Callback Auth Tests (`src/components/auth/EmailSentView.test.tsx`, `src/components/auth/AuthModal.test.tsx`, `src/components/auth/TurnstileWidget.test.tsx`)**: Replaced all five bare `await waitFor(() => { capturedOptions... })` callback triggers with synchronous `act()` blocks (plus cleared-notice assertions before clicking `Resend Email`), preventing uncommitted React 19 state closures from racing under parallel multi-worker Vitest runs (`ADR-080`).
+- **Shared XHTML Serializer, Standalone HTML5 Exporter & Lazy-Loaded EPUB 3 Container Generator (`src/lib/gutenberg/export-shared.ts`, `export-html.ts`, `export-epub.ts`, `reflow.ts`, `segmentation.ts`, `package.json`)**: Added `preserveItalicMarkers` + `splitGutenbergItalicSegments` opt-in support and a unified `CWE-116`-safe single-pass `XML_ESCAPE_MAP` serializer converting Gutenberg chapters, verse blockquotes, ASCII `<pre>` blocks, and `<hr class="scene-break" />` rules ahead of a conversion-only **About This Bookarium Edition** page with canonical `/read/<id>` link and explicit PGLAF non-affiliation disclaimer; added zero-dep `.html` (`buildBookHtmlDocument` inheriting Bookarium Day/Sepia/Dark website themes with a zero-JS pure-CSS theme pill & chunked Base64 JPEG/PNG covers) and lazy `fflate` EPUB 3 (`OEBPS/styles.css` kept theme-neutral for e-readers, `+ toc.ncx`, & Dublin Core `content.opf`) exports (`ADR-017`, `ADR-082`).
+- **Download Hub Multi-Format Wiring & Co-Located Export Suites (`src/components/presentation/DownloadDrawer.tsx`, `DownloadDrawer.test.tsx`, `export-{shared,html,epub}.test.ts`, `BookCard.tsx`, `BookshelfSpine.tsx`, `src/app/copyright/page.tsx`)**: Generalized `DownloadDrawer` to unlock active `.html` (passing `useThemeStore` active Day/Sepia/Dark theme) and `.epub` exports alongside `.txt` (keeping `.mobi` `"Coming Soon"`), resolving cached IndexedDB `getOfflineBookCover` + bounded `3s` R2 cover artwork cleanly with zero-network offline parity and updating tooltips, `/copyright` disclosure, and ZIP round-trip unit/component tests (`ADR-082`).
+- **Tier-4 Contract Sweep (`114 -> 117`) & Parser/Architecture Sync (`scripts/lib/ast-parser.js`, `ast-parser.test.ts`, `scripts/generate-parser-docs.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`, `README.md`)**: Promoted `export-shared.ts`, `export-html.ts`, and `export-epub.ts` into `TIER_4_CONTRACTED_MODULES` (`38 -> 41`; `114 -> 117` protected), registered `fflate` in `purposeMap` and all three export modules in `utilityDescriptions` + parser pipeline diagrams, updated `DownloadDrawer` Diagram 2 labels, and compiled living docs (`ADR-081`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -248,7 +249,7 @@ flowchart TD
             ControlsDrawer["ReaderControls\n(Typography, Speech & Themes)"]
             LangDrawer["ReaderLanguageDrawer\n(International Editions Handoff)"]
             AnnotDrawer["ReaderAnnotationsDrawer\n(In-Volume Highlights, Pinned Bookmark, Notes & Deep Links)"]
-            DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt Export & Coming-Soon Formats)"]
+            DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt, Web HTML & EPUB 3)"]
         end
         
         subgraph StateStores ["Zustand Persistent State & Offline Engine"]

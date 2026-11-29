@@ -1,7 +1,7 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-11-28`  
+> **Last Synchronized**: `2026-11-29`  
 > **Target Subsystem**: `src/lib/gutenberg/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
@@ -23,6 +23,9 @@ flowchart TD
     Flow --> Pag["Sentence-Snapped Paginator (pagination.ts)"]
     Pag --> Cache["500-Entry LRU Cache (Map)"]
     Flow --> Passages["Dynamic Quote Harvester (passages.ts)"]
+    Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]
+    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]
+    ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]
 ```
 
 ---
@@ -68,8 +71,7 @@ Slices raw plain-text into ordered, clean `ChapterSection` entities. Normalizes 
 absorbed into `chapter.displayTitle`) from the top of a rendered page or scroll section
 when the Reader Surface already renders the `<h2>{chapter.displayTitle}</h2>` banner above it.
 Keeps `chapter.content` unchanged during pagination and search indexing so page boundaries never shift. |
-| `parseGutenbergChapters` | `(rawText)` | Parse raw Gutenberg plain-text into clean structured chapter sections.
-Suppresses front-matter Table of Contents (TOC) lists, prefaces, extracts, and closing license matter. |
+| `parseGutenbergChapters` | `(rawText, options)` | Public subsystem export |
 
 ### `pagination.ts` — Virtual Sentence-Snapped Pagination & Reading Metrics
 
@@ -98,22 +100,23 @@ Scans the initial 5,000 bytes of Gutenberg plain-text headers to extract Title, 
 | `normalizeLanguageToCode` | `(rawLang)` | Public subsystem export |
 | `extractGutenbergHeaderMetadata` | `(rawText)` | Extract Title, Author, and Language directly from the Project Gutenberg preamble header. |
 
-### `reflow.ts` — Heuristic Paragraph Reflow & Typographic Polish
+### `reflow.ts` — Heuristic Paragraph Reflow, Typographic Polish & Opt-In Italic Splitting
 
-Unwraps hard 70-character single newlines into fluid paragraphs for responsive reading while preserving poetry, alternating-indent verse, short stanzas, scene breaks, and blockquotes, and normalizing 2-hyphen prose dashes (`--` -> `—`) and Gutenberg `_italic_` wrappers.
+Unwraps hard 70-character single newlines into fluid paragraphs for responsive reading while preserving poetry, alternating-indent verse, short stanzas, scene breaks, and blockquotes, normalizing 2-hyphen prose dashes (`--` -> `—`), and splitting genuine Gutenberg `_italic_` wrappers (`splitGutenbergItalicSegments`) with opt-in `preserveItalicMarkers` support for XHTML/EPUB exporters.
 
 **Exported Functions & Symbols:**
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `formatGutenbergTypography` | `(text)` | Normalizes Project Gutenberg plain-text typographic artifacts within a single line or paragraph:
+| `splitGutenbergItalicSegments` | `(text)` | Splits a single paragraph or line into plain vs. genuine Project Gutenberg `_italic_`
+spans while leaving Victorian redacted blanks (`____`), URLs, and `snake_case` untouched. |
+| `formatGutenbergTypography` | `(text, options)` | Normalizes Project Gutenberg plain-text typographic artifacts within a single line or paragraph:
 1. Preserves horizontal dividers, scene breaks, and asterisms (`* * *`, `-----`).
 2. Converts strictly 2-hyphen prose tokens (`--`) into typographic em-dashes (`—`) while
    leaving `+--+` / `|--|` ASCII table borders, `---` rules, and `-->` arrows untouched.
-3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases while
-   leaving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and
-   `snake_case` identifiers untouched. |
-| `reflowGutenbergParagraphs` | `(rawText)` | Reflows Project Gutenberg plain-text paragraphs by joining single-newline hard wraps
+3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases (unless
+   `preserveItalicMarkers` is true) while leaving Victorian redacted blanks and `snake_case` untouched. |
+| `reflowGutenbergParagraphs` | `(rawText, options)` | Reflows Project Gutenberg plain-text paragraphs by joining single-newline hard wraps
 into fluid prose blocks while preserving double-spaced paragraph breaks, dialogue,
 scene breaks, and indented or short-line verse/epigraphs. |
 
@@ -133,6 +136,52 @@ of an open 3D book spread based on character lengths and available vertical line
 Guarantees that every rendered quote fits within its page container without premature clipping,
 promotes shorter tertiary candidates when a secondary candidate exceeds remaining space, and
 prevents cross-page duplicate quotes. |
+
+### `export-shared.ts` — Shared Export XHTML Formatter, Metadata Normalizer & Bookarium Edition Colophon
+
+Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe), preserving verbatim Section `1.E.1` headers and closing Project Gutenberg License notices ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `SHARED_EXPORT_BODY_CSS` | `constant` | Exported constant / dictionary |
+| `escapeXmlText` | `(input)` | Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`)
+so user or archive strings cannot introduce markup injection or double-escaping. |
+| `buildExportFilename` | `(bookId, title, extension)` | Builds a deterministic, filesystem-safe export filename (`<slug>-pg<bookId>.<ext>`). |
+| `normalizeExportLanguage` | `(languages)` | Normalizes a BCP-47 / ISO language code safely for XML `lang` attributes and OPF `dc:language`. |
+| `formatGutenbergInlineXhtml` | `(text)` | Converts a single reflowed line or paragraph with preserved `_italic_` wrappers
+into strictly XML-escaped XHTML containing `<em>` emphasis spans. |
+| `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas,
+ASCII tables, and scene-break rules) into valid XHTML markup. |
+| `prepareBookExportDocument` | `(rawText, metadata, options)` | Builds the canonical prepared export representation shared across `.html` and `.epub` generators,
+preserving all Project Gutenberg headers (`1.E.1`) and closing `Colophon & License` text. |
+| `renderBookariumColophonXhtml` | `(prepared, formatLabel)` | Renders the conversion-only closing Bookarium edition & source attribution section
+placed strictly after the verbatim Project Gutenberg License section. |
+
+### `export-html.ts` — Standalone UTF-8 HTML5 Archive Exporter
+
+Generates self-contained offline HTML5 editions (`buildBookHtmlDocument`) featuring Bookarium `<head>` Dublin Core / OpenGraph metadata, website-seeded Day/Sepia/Dark CSS variable inheritance with an accessible zero-JS pure-CSS theme switcher pill (`@media print` safe, no OS `prefers-color-scheme` override), linked Table of Contents, chunked Base64 inline JPEG/PNG cover embedding, intact Project Gutenberg license matter, and the `#bookarium-edition` closing attribution section.
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `normalizeHtmlExportTheme` | `(theme)` | Public subsystem export |
+| `buildBookHtmlDocument` | `(rawText, metadata, coverAsset, options)` | Generates a standalone UTF-8 HTML document with Bookarium `<head>` metadata,
+linked Table of Contents, optional embedded Base64 cover artwork, formatted chapters,
+intact Project Gutenberg license, and closing Bookarium attribution page. |
+
+### `export-epub.ts` — Client-Side EPUB 3 (+ EPUB 2 NCX) Package Generator (`fflate`)
+
+Packages standards-compliant `.epub` ZIP archives (`buildBookEpubArchive`) using `fflate` with an uncompressed entry-0 `mimetype` (`application/epub+zip`), `META-INF/container.xml`, theme-neutral `OEBPS/styles.css`, Dublin Core `OEBPS/content.opf`, `OEBPS/nav.xhtml` + `OEBPS/toc.ncx`, optional `OEBPS/cover.{jpg,png}`, per-chapter XHTML files, and closing `OEBPS/bookarium-colophon.xhtml`.
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `buildBookEpubArchive` | `(rawText, metadata, coverAsset, options)` | Packages raw Gutenberg text, Bookarium metadata, optional cover bytes, and closing
+Bookarium edition colophon into a valid EPUB 3 (+ EPUB 2 `toc.ncx`) ZIP archive. |
 
 ### `types.ts` — Type Contracts & Centralized Parser Configuration
 

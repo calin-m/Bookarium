@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { formatGutenbergTypography, reflowGutenbergParagraphs } from './reflow';
+import {
+  formatGutenbergTypography,
+  reflowGutenbergParagraphs,
+  splitGutenbergItalicSegments,
+} from './reflow';
 
 describe('reflowGutenbergParagraphs & formatGutenbergTypography', () => {
   it('reflows single-newline Gutenberg hard wraps while preserving double newlines', () => {
@@ -83,6 +87,25 @@ Through caverns measureless to man`;
     expect(formatGutenbergTypography('-----')).toBe('-----');
     expect(formatGutenbergTypography('+--+--+')).toBe('+--+--+');
     expect(formatGutenbergTypography('')).toBe('');
+  });
+
+  it('preserves _italic_ markers when opted in and splits italic segments cleanly', () => {
+    const sample = 'Never mind how long _precisely_--with _great_ care and snake_case.';
+    expect(formatGutenbergTypography(sample, { preserveItalicMarkers: true })).toBe(
+      'Never mind how long _precisely_—with _great_ care and snake_case.'
+    );
+    expect(
+      reflowGutenbergParagraphs('Wrapped line one\nwith _italic_ phrase.', {
+        preserveItalicMarkers: true,
+      })
+    ).toBe('Wrapped line one with _italic_ phrase.');
+
+    expect(splitGutenbergItalicSegments('Say _hello_ now_please.')).toEqual([
+      { text: 'Say ', italic: false },
+      { text: 'hello', italic: true },
+      { text: ' now_please.', italic: false },
+    ]);
+    expect(splitGutenbergItalicSegments('')).toEqual([]);
   });
 });
 

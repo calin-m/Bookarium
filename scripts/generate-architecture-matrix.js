@@ -299,6 +299,7 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 264) {
     '@vercel/analytics': 'Privacy-preserving, cookie-less audience telemetry on Vercel Edge.',
     '@vercel/speed-insights': 'Real User Monitoring (RUM) for Core Web Vitals (LCP, FID, CLS, INP).',
     clsx: 'Utility for constructing conditional classNames efficiently.',
+    fflate: 'Zero-dependency ZIP deflate packager compressing client-side EPUB 3 e-book archives in-browser.',
     'framer-motion': 'AnimatePresence enter/exit springs across modals, popovers, and ribbons, Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup/MotionReveal cascades.',
     'lucide-react': 'Accessible SVG icon primitives across reading workbench and UI dialogs.',
     next: 'Next.js 16 App Router full-stack framework with React Server Components and Turbopack.',
@@ -1049,7 +1050,7 @@ function generateMarkdown() {
     '            ControlsDrawer["ReaderControls\\n(Typography, Speech & Themes)"]',
     '            LangDrawer["ReaderLanguageDrawer\\n(International Editions Handoff)"]',
     '            AnnotDrawer["ReaderAnnotationsDrawer\\n(In-Volume Highlights, Pinned Bookmark, Notes & Deep Links)"]',
-    '            DownDrawer["DownloadDrawer\\n(Download Hub: Offline Cache, R2 .txt Export & Coming-Soon Formats)"]',
+    '            DownDrawer["DownloadDrawer\\n(Download Hub: Offline Cache, R2 .txt, Web HTML & EPUB 3)"]',
     '        end',
     '        ',
     '        subgraph StateStores ["Zustand Persistent State & Offline Engine"]',
@@ -1956,7 +1957,7 @@ function generateMarkdown() {
     'gutenberg-parser':
       'Root domain facade barrel re-exporting all Gutenberg segmentation, pagination, reflow, and passage extraction subsystems.',
     index:
-      'Gutenberg subsystem barrel aggregating types, reflow, pagination, metadata, segmentation, and passage algorithms.',
+      'Gutenberg subsystem barrel aggregating types, reflow, pagination, metadata, segmentation, and passage algorithms while keeping HTML/EPUB export modules lazy-loaded and isolated from Web Workers.',
     metadata:
       'Gutenberg plain-text header/footer metadata extraction, author/title/language detection, and ISO code normalization.',
     pagination:
@@ -1964,7 +1965,13 @@ function generateMarkdown() {
     passages:
       'Dynamic book passage and quote extraction engine identifying compelling prose segments with dialogue and character markers.',
     reflow:
-      'Typography text-reflow heuristics (`reflowGutenbergParagraphs`, `formatGutenbergTypography`) repairing Project Gutenberg hard line wraps while preserving alternating-indent verse, short stanzas, and scene breaks, and normalizing `--` -> `—` and `_italic_` wrappers.',
+      'Typography text-reflow heuristics (`reflowGutenbergParagraphs`, `formatGutenbergTypography`, `splitGutenbergItalicSegments`) repairing Project Gutenberg hard line wraps while preserving alternating-indent verse, short stanzas, and scene breaks, normalizing `--` -> `—`, and optionally preserving `_italic_` wrappers for XHTML/EPUB exports.',
+    'export-shared':
+      'Shared client-side book export pipeline (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderBookariumColophonXhtml`) converting Gutenberg sections with preserved `_italic_` emphasis, verse blockquotes, ASCII `<pre>` blocks, single-pass `CWE-116`-safe XML escaping, verbatim Section `1.E.1` headers/license notices, and the closing Bookarium attribution colophon.',
+    'export-html':
+      'Standalone UTF-8 HTML5 book exporter (`buildBookHtmlDocument`) producing self-contained single-file archives with Bookarium `<head>` metadata, website-seeded Day/Sepia/Dark CSS variable inheritance + accessible zero-JS pure-CSS theme switcher pill (`@media print` safe), linked TOC, chunked Base64 inline JPEG/PNG covers, intact Project Gutenberg license sections, and `#bookarium-edition`.',
+    'export-epub':
+      'Lazy-loaded client-side EPUB 3 (+ EPUB 2 `toc.ncx` compatibility) packager (`buildBookEpubArchive`) using `fflate` to assemble uncompressed entry-0 `mimetype`, `META-INF/container.xml`, theme-neutral `OEBPS/styles.css`, Dublin Core `OEBPS/content.opf`, `OEBPS/nav.xhtml`, optional `OEBPS/cover.{jpg,png}`, chapter XHTML files, and closing `OEBPS/bookarium-colophon.xhtml`.',
     segmentation:
       'Robust chapter and section boundary detection (`parseGutenbergChapters`, `stripDuplicateLeadingChapterHeading`) with Roman numeral, Strategy 1B spelled-word / Stave / Letter divisions, TOC deduplication, and zero-offset-shift display heading deduplication.',
     types:

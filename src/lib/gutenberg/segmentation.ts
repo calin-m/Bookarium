@@ -94,9 +94,19 @@ export function stripDuplicateLeadingChapterHeading(
  * Parse raw Gutenberg plain-text into clean structured chapter sections.
  * Suppresses front-matter Table of Contents (TOC) lists, prefaces, extracts, and closing license matter.
  */
-export function parseGutenbergChapters(rawText: string | undefined | null): ChapterSection[] {
+export interface ParseGutenbergChaptersOptions {
+  preserveItalicMarkers?: boolean;
+}
+
+export function parseGutenbergChapters(
+  rawText: string | undefined | null,
+  options?: ParseGutenbergChaptersOptions
+): ChapterSection[] {
   if (!rawText) return [];
   const text = rawText.replace(/\r\n/g, '\n');
+  const reflowOptions = options?.preserveItalicMarkers
+    ? { preserveItalicMarkers: true }
+    : undefined;
 
   // 1. Separate Gutenberg Start and End markers if present
   const startMarkerRegex = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
@@ -496,7 +506,7 @@ export function parseGutenbergChapters(rawText: string | undefined | null): Chap
         id: 0,
         title: 'Complete Volume',
         displayTitle: 'Complete Volume',
-        content: reflowGutenbergParagraphs(mainBody.trim() || text.trim()),
+        content: reflowGutenbergParagraphs(mainBody.trim() || text.trim(), reflowOptions),
         startPageNumber: 1,
         pageCount: 1,
       });
@@ -506,7 +516,7 @@ export function parseGutenbergChapters(rawText: string | undefined | null): Chap
           id: 1,
           title: 'Project Gutenberg License & Colophon',
           displayTitle: 'Colophon & License',
-          content: reflowGutenbergParagraphs(licenseParts.join('\n\n')),
+          content: reflowGutenbergParagraphs(licenseParts.join('\n\n'), reflowOptions),
           startPageNumber: 1,
           pageCount: 1,
         });
@@ -523,7 +533,7 @@ export function parseGutenbergChapters(rawText: string | undefined | null): Chap
       id: 0,
       title: 'Title & Preamble',
       displayTitle: 'Title & Preamble',
-      content: reflowGutenbergParagraphs(preambleContent),
+      content: reflowGutenbergParagraphs(preambleContent, reflowOptions),
       startPageNumber: 1,
       pageCount: 1,
     });
@@ -598,7 +608,7 @@ export function parseGutenbergChapters(rawText: string | undefined | null): Chap
       id: i + 1,
       title: current.title,
       displayTitle,
-      content: reflowGutenbergParagraphs(rawContent),
+      content: reflowGutenbergParagraphs(rawContent, reflowOptions),
       startPageNumber: 1,
       pageCount: 1,
     });
@@ -610,7 +620,7 @@ export function parseGutenbergChapters(rawText: string | undefined | null): Chap
       id: sections.length,
       title: 'Project Gutenberg License & Colophon',
       displayTitle: 'Colophon & License',
-      content: reflowGutenbergParagraphs(postBody.trim()),
+      content: reflowGutenbergParagraphs(postBody.trim(), reflowOptions),
       startPageNumber: 1,
       pageCount: 1,
     });

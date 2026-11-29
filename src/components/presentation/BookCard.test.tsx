@@ -730,7 +730,7 @@ describe('BookCard component', () => {
     expect(activeReadLink).toHaveAttribute('title', `Read ${book.title} in Focus Reader`);
     const activeGetBtn = screen.getByRole('button', { name: `Download options for ${book.title}` });
     expect(activeGetBtn).not.toBeDisabled();
-    expect(activeGetBtn).toHaveAttribute('title', 'Download options (TXT, Offline)');
+    expect(activeGetBtn).toHaveAttribute('title', 'Download options (TXT, HTML, EPUB, Offline)');
     expect(screen.queryByTestId(`book-card-unavailable-offline-${book.id}`)).not.toBeInTheDocument();
     expect(screen.getByTestId(`book-card-copy-id-${book.id}`)).toHaveTextContent(`#${book.id}`);
 

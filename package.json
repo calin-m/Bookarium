@@ -1,6 +1,6 @@
 {
   "name": "bookarium",
-  "version": "2.9.100",
+  "version": "2.9.101",
   "private": true,
   "description": "High-performance frontend for discovering, reading, and downloading 100% legal, public domain books.",
   "license": "MIT",
@@ -49,6 +49,7 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.0",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.3",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.80.0",
     "next": "^16.4.6",

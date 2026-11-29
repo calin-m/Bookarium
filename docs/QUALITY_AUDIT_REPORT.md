@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sun, 29 Nov 2026 00:21:09 GMT  
+**Last Generated**: Sun, 29 Nov 2026 10:41:08 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 278 passed  
-**Total Verified Tests**: 2910 passed  
+**Total Test Suites**: 281 passed  
+**Total Verified Tests**: 2929 passed  
 
 ---
 
@@ -15,10 +15,10 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 network interception verified |
-| **Pass 3** | Vitest Test Suite | ✅ Passed | **278/278 test suites passed** (2910 total tests) |
+| **Pass 3** | Vitest Test Suite | ✅ Passed | **281/281 test suites passed** (2929 total tests) |
 | **Pass 3.5** | Coverage Threshold | ✅ Passed | Tiered coverage thresholds met (Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85%) |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 114 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 117 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -26,14 +26,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.38%** (18296/18787) — *Target: $\ge$ 95%*
-- **Statements**: **96.01%** (19660/20477) — *Target: $\ge$ 95%*
-- **Functions**: **95.02%** (3782/3980) — *Target: $\ge$ 92%*
-- **Branches**: **88.25%** (18467/20924) — *Target: $\ge$ 85%*
+- **Lines**: **97.34%** (18525/19031) — *Target: $\ge$ 95%*
+- **Statements**: **95.95%** (19900/20739) — *Target: $\ge$ 95%*
+- **Functions**: **94.97%** (3818/4020) — *Target: $\ge$ 92%*
+- **Branches**: **88.17%** (18652/21154) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (278 Suites / 2910 Tests)
+## 🧪 Comprehensive Test Suite Catalog (281 Suites / 2929 Tests)
 
 ### 🚀 App Routes & Pages (34 Suites · 293 Tests)
 
@@ -534,7 +534,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (41 Suites · 593 Tests)
+### 🎨 Catalog & Presentation (41 Suites · 595 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -994,7 +994,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (12 tests)</summary>
+<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (14 tests)</summary>
 
 - ✔ `should render active plain-text export and disabled Coming Soon formats with zero external Gutenberg hotlinks`
 - ✔ `should return null when book is null`
@@ -1008,6 +1008,8 @@
 - ✔ `keeps Remove and cached Plain Text export active when offline and book is already downloaded`
 - ✔ `copies book share link when clicking unified Title + Author block in DownloadDrawer`
 - ✔ `serves cached plain text from QueryClient and surfaces HTTP 404/empty/unsupported export errors`
+- ✔ `exports standalone Web HTML (.html) with fetched PNG cover artwork and Bookarium closing colophon`
+- ✔ `exports valid EPUB 3 archive online when cover returns 404 and uses IndexedDB cached cover when offline`
 
 </details>
 
@@ -2155,7 +2157,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (61 Suites · 777 Tests)
+### 📚 Gutenberg Parsers & Metadata (64 Suites · 794 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2498,6 +2500,39 @@
 </details>
 
 <details>
+<summary><b><code>src/lib/gutenberg/export-epub.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `packages a valid EPUB 3 archive with uncompressed first-entry mimetype, Dublin Core OPF, nav, toc.ncx, and closing Bookarium colophon`
+- ✔ `supports PNG cover artwork and omits cover entries cleanly when absent`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/gutenberg/export-html.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `generates a complete standalone HTML5 edition with Bookarium metadata, linked TOC, dark CSS, and closing attribution`
+- ✔ `embeds valid JPEG and multi-chunk PNG cover assets cleanly as Base64 data URIs`
+- ✔ `omits invalid, empty, or unsupported cover MIME types cleanly without failing`
+- ✔ `seeds initial CSS radio theme from Bookarium website theme (light/sepia/dark) with zero-JS switcher`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/gutenberg/export-shared.test.ts</code></b> (9 tests)</summary>
+
+- ✔ `builds sanitized deterministic filenames across .txt, .html, and .epub`
+- ✔ `falls back to bookarium-pg<id> for empty/non-Latin titles and clamps invalid IDs`
+- ✔ `escapes XML special characters in a single pass without double-escaping`
+- ✔ `normalizes valid BCP-47 tags and falls back to en on empty or malformed values`
+- ✔ `converts Gutenberg italic wrappers into escaped <em> spans while preserving snake_case`
+- ✔ `renders paragraphs, scene breaks, verse stanzas, and ASCII tables into well-formed XHTML`
+- ✔ `returns empty string when body has only whitespace`
+- ✔ `prepares chapters with italics preserved, deduplicated subjects, translators, and PG license detection`
+- ✔ `falls back cleanly to Anonymous and authorNames when structured authors are empty`
+
+</details>
+
+<details>
 <summary><b><code>src/lib/gutenberg/metadata.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `extracts Title and Author directly from Gutenberg header preamble`
@@ -2536,18 +2571,19 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/gutenberg/reflow.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/lib/gutenberg/reflow.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `reflows single-newline Gutenberg hard wraps while preserving double newlines`
 - ✔ `reflows standard Gutenberg paragraphs that have 4-space first-line indentation`
 - ✔ `preserves indented verse and poetry lines during reflow`
 - ✔ `preserves alternating-indent poetry and unindented short-line stanzas while unwrapping 70-column hanging-indent dramatic prose speeches`
 - ✔ `converts 2-hyphen prose dashes to em-dashes and strips _italic_ wrappers while preserving Victorian redacted blanks, snake_case, and ASCII tables`
+- ✔ `preserves _italic_ markers when opted in and splits italic segments cleanly`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/gutenberg/segmentation.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/lib/gutenberg/segmentation.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `returns empty array on null or undefined input`
 - ✔ `falls back cleanly to Complete Volume for unformatted single-block text`
@@ -2567,6 +2603,7 @@
 - ✔ `protects real chapters from suppression when referenced elsewhere in body narrative or footnotes`
 - ✔ `segments books with spelled-out chapter numbers or Stave/Letter divisions via Strategy 1B while ignoring isolated mid-book letters`
 - ✔ `strips duplicate leading chapter headings and absorbed subtitles for display while preserving non-duplicate opening lines`
+- ✔ `strips underscore italic markers by default while preserving them when preserveItalicMarkers is enabled`
 
 </details>
 

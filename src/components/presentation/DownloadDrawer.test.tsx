@@ -1,15 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
+import { unzipSync, strFromU8 } from 'fflate';
 import { DownloadDrawer } from './DownloadDrawer';
 import { mockBooks } from '@/mocks/handlers';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
+import { useThemeStore } from '@/stores/useThemeStore';
 import type { CatalogBook } from '@/types/book.types';
 
 vi.mock('@/lib/offline-storage', () => ({
   getOfflineBookIds: vi.fn().mockResolvedValue([]),
   getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
   getOfflineBook: vi.fn().mockResolvedValue(null),
+  getOfflineBookCover: vi.fn().mockResolvedValue(null),
   saveOfflineBook: vi.fn().mockResolvedValue(undefined),
   removeOfflineBook: vi.fn().mockResolvedValue(undefined),
   getStorageQuota: vi.fn().mockResolvedValue(null),
@@ -23,11 +26,13 @@ describe('DownloadDrawer component', () => {
     const storage = await import('@/lib/offline-storage');
     vi.mocked(storage.getOfflineBookIds).mockResolvedValue([]);
     vi.mocked(storage.getOfflineBook).mockResolvedValue(null);
+    vi.mocked(storage.getOfflineBookCover).mockResolvedValue(null);
     useJurisdictionStore.setState({
       country: 'US',
       rule: 'US_PUBLIC_DOMAIN',
       overrideCountry: null,
     });
+    useThemeStore.setState({ theme: 'light' });
   });
 
   it('should render active plain-text export and disabled Coming Soon formats with zero external Gutenberg hotlinks', () => {
@@ -62,13 +67,20 @@ describe('DownloadDrawer component', () => {
     ).not.toBeDisabled();
 
     const epubRow = screen.getByTestId('download-format-row-.epub');
-    const mobiRow = screen.getByTestId('download-format-row-.mobi');
     const htmlRow = screen.getByTestId('download-format-row-.html');
-    [epubRow, mobiRow, htmlRow].forEach((row) => {
-      const btn = within(row).getByRole('button', { name: /coming soon/i });
-      expect(btn).toBeDisabled();
-      expect(within(row).queryByText('Default')).not.toBeInTheDocument();
-    });
+    expect(
+      within(epubRow).getByRole('button', { name: `Download ${mockBooks[0].title} as EPUB (.epub)` })
+    ).not.toBeDisabled();
+    expect(within(epubRow).queryByText('Default')).not.toBeInTheDocument();
+    expect(
+      within(htmlRow).getByRole('button', { name: `Download ${mockBooks[0].title} as Web HTML (.html)` })
+    ).not.toBeDisabled();
+    expect(within(htmlRow).queryByText('Default')).not.toBeInTheDocument();
+
+    const mobiRow = screen.getByTestId('download-format-row-.mobi');
+    const mobiBtn = within(mobiRow).getByRole('button', { name: /coming soon/i });
+    expect(mobiBtn).toBeDisabled();
+    expect(within(mobiRow).queryByText('Default')).not.toBeInTheDocument();
   });
 
   it('should return null when book is null', () => {
@@ -127,9 +139,11 @@ describe('DownloadDrawer component', () => {
       />
     );
 
-    const downloadButtons = screen.getAllByRole('button', { name: /as plain text \(\.txt\)/i });
-    expect(downloadButtons).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /coming soon/i })).toHaveLength(3);
+    const downloadButtons = screen.getAllByRole('button', {
+      name: /as (?:plain text \(\.txt\)|Web HTML \(\.html\)|EPUB \(\.epub\))/i,
+    });
+    expect(downloadButtons).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /coming soon/i })).toHaveLength(1);
     expect(screen.queryByText('Unavailable')).not.toBeInTheDocument();
   });
 
@@ -184,7 +198,7 @@ describe('DownloadDrawer component', () => {
       expect(appendedDownloadName).toBe('pride-and-prejudice-pg1342.txt');
       expect(clickSpy).toHaveBeenCalledTimes(1);
       expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:https://bookarium.app/mock-txt');
-      expect(screen.getByTestId('download-txt-success')).toHaveTextContent(
+      expect(screen.getByTestId('download-export-success')).toHaveTextContent(
         'Plain text (.txt) download started.'
       );
     } finally {
@@ -218,9 +232,9 @@ describe('DownloadDrawer component', () => {
       fireEvent.click(txtDownloadBtn);
     });
 
-    const errBanner = screen.getByTestId('download-txt-error');
+    const errBanner = screen.getByTestId('download-export-error');
     expect(errBanner).toHaveTextContent('Plain text unavailable in R2.');
-    expect(screen.queryByTestId('download-txt-success')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('download-export-success')).not.toBeInTheDocument();
     fetchSpy.mockRestore();
   });
 
@@ -321,21 +335,21 @@ describe('DownloadDrawer component', () => {
     const banner = screen.getByTestId('download-drawer-offline-mode-banner');
     expect(banner).toBeInTheDocument();
     expect(banner).toHaveTextContent(/Offline Mode Active/i);
-    expect(banner).toHaveTextContent(/You can only remove already-downloaded books/i);
+    expect(banner).toHaveTextContent(/You can only export or remove already-downloaded books while offline/i);
 
     const saveOfflineBtn = screen.getByRole('button', { name: `Save ${mockBooks[0].title} for offline reading` });
     expect(saveOfflineBtn).toBeDisabled();
 
-    // Uncached plain text shows disabled Offline button while unbuilt formats remain Coming Soon
+    // Uncached export formats (.txt, .epub, .html) show disabled Offline buttons while .mobi stays Coming Soon
     expect(screen.queryByRole('link', { name: /Download/i })).not.toBeInTheDocument();
     const offlineFormatButtons = screen.getAllByRole('button', { name: 'Offline' });
-    expect(offlineFormatButtons.length).toBe(1);
-    expect(offlineFormatButtons[0]).toBeDisabled();
-    const comingSoonButtons = screen.getAllByRole('button', { name: /coming soon/i });
-    expect(comingSoonButtons).toHaveLength(3);
-    comingSoonButtons.forEach((btn) => {
+    expect(offlineFormatButtons).toHaveLength(3);
+    offlineFormatButtons.forEach((btn) => {
       expect(btn).toBeDisabled();
     });
+    const comingSoonButtons = screen.getAllByRole('button', { name: /coming soon/i });
+    expect(comingSoonButtons).toHaveLength(1);
+    expect(comingSoonButtons[0]).toBeDisabled();
 
     networkSpy.mockRestore();
   });
@@ -518,6 +532,239 @@ describe('DownloadDrawer component', () => {
         value: originalCreateObjectURL,
       });
       HTMLAnchorElement.prototype.click = originalAnchorClick;
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('exports standalone Web HTML (.html) with fetched PNG cover artwork and Bookarium closing colophon', async () => {
+    const sampleBookText = [
+      '*** START OF THE PROJECT GUTENBERG EBOOK PRIDE ***',
+      '',
+      'CHAPTER I.',
+      '',
+      'It is a _truth_ universally acknowledged across town. '.repeat(14),
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK PRIDE ***',
+      'Project Gutenberg License text.',
+    ].join('\n');
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('type=cover')) {
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      return new Response(sampleBookText, { status: 200 });
+    });
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    const originalAppendChild = document.body.appendChild.bind(document.body);
+
+    const blobCapture: { current: Blob | null } = { current: null };
+    let appendedFilename = '';
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      blobCapture.current = blob instanceof Blob ? blob : null;
+      return 'blob:https://bookarium.app/mock-html';
+    });
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation((node) => {
+      if (node instanceof HTMLAnchorElement) {
+        appendedFilename = node.download;
+      }
+      return originalAppendChild(node);
+    });
+
+    try {
+      render(<DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={() => {}} />);
+
+      const htmlBtn = screen.getByRole('button', {
+        name: `Download ${mockBooks[0].title} as Web HTML (.html)`,
+      });
+
+      await act(async () => {
+        fireEvent.click(htmlBtn);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'Web HTML (.html) edition download started.'
+        );
+      });
+
+      expect(appendedFilename).toBe('pride-and-prejudice-pg1342.html');
+      const htmlBlob = blobCapture.current;
+      expect(htmlBlob).not.toBeNull();
+      expect(htmlBlob?.type).toBe('text/html;charset=utf-8');
+      const htmlText = await new Response(htmlBlob!).text();
+      expect(htmlText).toContain('<meta name="generator" content="Bookarium" />');
+      expect(htmlText).toContain('data:image/png;base64,');
+      expect(htmlText).toContain('<em>truth</em>');
+      expect(htmlText).toContain('About This Bookarium Edition');
+      expect(htmlText).toContain('id="bookarium-theme-light" value="light" checked="checked"');
+      expect(htmlText).not.toContain('prefers-color-scheme: dark');
+
+      // Switching Bookarium to Cozy Coffee Sepia exports .html seeded directly into Sepia
+      await act(async () => {
+        useThemeStore.setState({ theme: 'sepia' });
+      });
+      blobCapture.current = null;
+
+      await act(async () => {
+        fireEvent.click(htmlBtn);
+      });
+
+      const sepiaBlob = blobCapture.current;
+      expect(sepiaBlob).not.toBeNull();
+      const sepiaText = await new Response(sepiaBlob!).text();
+      expect(sepiaText).toContain('id="bookarium-theme-sepia" value="sepia" checked="checked"');
+      expect(sepiaText).not.toContain('id="bookarium-theme-light" value="light" checked="checked"');
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
+      appendSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('exports valid EPUB 3 archive online when cover returns 404 and uses IndexedDB cached cover when offline', async () => {
+    const sampleBookText = [
+      '*** START OF THE PROJECT GUTENBERG EBOOK PRIDE ***',
+      '',
+      'CHAPTER I.',
+      '',
+      'Mr. Bennet was among the _earliest_ visitors in the parish. '.repeat(14),
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK PRIDE ***',
+      'Project Gutenberg License text.',
+    ].join('\n');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('type=cover')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response(sampleBookText, { status: 200 });
+    });
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    const originalAppendChild = document.body.appendChild.bind(document.body);
+
+    const blobCapture: { current: Blob | null } = { current: null };
+    let appendedFilename = '';
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      blobCapture.current = blob instanceof Blob ? blob : null;
+      return 'blob:https://bookarium.app/mock-epub';
+    });
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation((node) => {
+      if (node instanceof HTMLAnchorElement) {
+        appendedFilename = node.download;
+      }
+      return originalAppendChild(node);
+    });
+
+    try {
+      const { unmount } = render(
+        <DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={() => {}} />
+      );
+
+      const epubBtn = screen.getByRole('button', {
+        name: `Download ${mockBooks[0].title} as EPUB (.epub)`,
+      });
+
+      await act(async () => {
+        fireEvent.click(epubBtn);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'EPUB (.epub) e-book download started.'
+        );
+      });
+
+      expect(appendedFilename).toBe('pride-and-prejudice-pg1342.epub');
+      const onlineBlob = blobCapture.current;
+      expect(onlineBlob).not.toBeNull();
+      const onlineBytes = new Uint8Array(await new Response(onlineBlob!).arrayBuffer());
+      const onlineEntries = unzipSync(onlineBytes);
+      expect(strFromU8(onlineEntries['mimetype'])).toBe('application/epub+zip');
+      expect(onlineEntries['OEBPS/cover.jpg']).toBeUndefined();
+      expect(strFromU8(onlineEntries['OEBPS/bookarium-colophon.xhtml'])).toContain(
+        'About This Bookarium Edition'
+      );
+
+      // Now simulate offline cached volume + IndexedDB cover blob without network calls
+      unmount();
+      blobCapture.current = null;
+      fetchSpy.mockClear();
+
+      const storage = await import('@/lib/offline-storage');
+      const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
+      vi.mocked(storage.getOfflineBookIds).mockResolvedValue([mockBooks[0].id]);
+      vi.mocked(storage.getOfflineBook).mockResolvedValue(sampleBookText);
+      vi.mocked(storage.getOfflineBookCover).mockResolvedValue(
+        new Blob([jpegBytes], { type: 'image/jpeg' })
+      );
+
+      const networkModule = await import('@/hooks/useNetworkStatus');
+      const networkSpy = vi.spyOn(networkModule, 'useNetworkStatus').mockReturnValue({
+        isOnline: false,
+        isOffline: true,
+      });
+
+      render(<DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={() => {}} />);
+
+      const offlineEpubBtn = await screen.findByRole('button', {
+        name: `Download ${mockBooks[0].title} as EPUB (.epub)`,
+      });
+      await act(async () => {
+        fireEvent.click(offlineEpubBtn);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'EPUB (.epub) e-book download started.'
+        );
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const offlineBlob = blobCapture.current;
+      expect(offlineBlob).not.toBeNull();
+      const offlineBytes = new Uint8Array(await new Response(offlineBlob!).arrayBuffer());
+      const offlineEntries = unzipSync(offlineBytes);
+      expect(offlineEntries['OEBPS/cover.jpg']).toEqual(jpegBytes);
+      networkSpy.mockRestore();
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
+      appendSpy.mockRestore();
       fetchSpy.mockRestore();
     }
   });

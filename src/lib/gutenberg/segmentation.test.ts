@@ -646,6 +646,21 @@ ${'The novella continues for many pages after the two short letters. '.repeat(60
       })
     ).toBe('Complete Volume\n\nBody text.');
   });
+
+  it('strips underscore italic markers by default while preserving them when preserveItalicMarkers is enabled', () => {
+    const sample = [
+      'CHAPTER I.',
+      '',
+      'This is an _italicized_ phrase for reader and export parity. '.repeat(12),
+    ].join('\n');
+
+    const defaultChapters = parseGutenbergChapters(sample);
+    const preservedChapters = parseGutenbergChapters(sample, { preserveItalicMarkers: true });
+
+    expect(defaultChapters[0].content).toContain('italicized');
+    expect(defaultChapters[0].content).not.toContain('_italicized_');
+    expect(preservedChapters[0].content).toContain('_italicized_');
+  });
 });
 
 

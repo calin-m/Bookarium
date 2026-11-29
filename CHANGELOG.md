@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.101] - 2026-11-29
+### *Client-Side Standalone Web HTML (.html) & EPUB 3 (.epub) Exporters via fflate, Cover Embedding & Closing Bookarium Colophon*
+
+### Added
+- **Shared XHTML Serializer, Standalone HTML5 Exporter & Lazy-Loaded EPUB 3 Container Generator (`src/lib/gutenberg/export-shared.ts`, `export-html.ts`, `export-epub.ts`, `reflow.ts`, `segmentation.ts`, `package.json`)**: Added `preserveItalicMarkers` + `splitGutenbergItalicSegments` opt-in support and a unified `CWE-116`-safe single-pass `XML_ESCAPE_MAP` serializer converting Gutenberg chapters, verse blockquotes, ASCII `<pre>` blocks, and `<hr class="scene-break" />` rules ahead of a conversion-only **About This Bookarium Edition** page with canonical `/read/<id>` link and explicit PGLAF non-affiliation disclaimer; added zero-dep `.html` (`buildBookHtmlDocument` inheriting Bookarium Day/Sepia/Dark website themes with a zero-JS pure-CSS theme pill & chunked Base64 JPEG/PNG covers) and lazy `fflate` EPUB 3 (`OEBPS/styles.css` kept theme-neutral for e-readers, `+ toc.ncx`, & Dublin Core `content.opf`) exports (`ADR-017`, `ADR-082`).
+- **Download Hub Multi-Format Wiring & Co-Located Export Suites (`src/components/presentation/DownloadDrawer.tsx`, `DownloadDrawer.test.tsx`, `export-{shared,html,epub}.test.ts`, `BookCard.tsx`, `BookshelfSpine.tsx`, `src/app/copyright/page.tsx`)**: Generalized `DownloadDrawer` to unlock active `.html` (passing `useThemeStore` active Day/Sepia/Dark theme) and `.epub` exports alongside `.txt` (keeping `.mobi` `"Coming Soon"`), resolving cached IndexedDB `getOfflineBookCover` + bounded `3s` R2 cover artwork cleanly with zero-network offline parity and updating tooltips, `/copyright` disclosure, and ZIP round-trip unit/component tests (`ADR-082`).
+
+### Changed
+- **Tier-4 Contract Sweep (`114 -> 117`) & Parser/Architecture Sync (`scripts/lib/ast-parser.js`, `ast-parser.test.ts`, `scripts/generate-parser-docs.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`, `README.md`)**: Promoted `export-shared.ts`, `export-html.ts`, and `export-epub.ts` into `TIER_4_CONTRACTED_MODULES` (`38 -> 41`; `114 -> 117` protected), registered `fflate` in `purposeMap` and all three export modules in `utilityDescriptions` + parser pipeline diagrams, updated `DownloadDrawer` Diagram 2 labels, and compiled living docs (`ADR-081`).
+
+
 ## [2.9.100] - 2026-11-29
 ### *Tier-4 Behavioral Contract Sweep (`111 -> 114`), Roadmap & Diagram 2 Parity, and Deterministic Turnstile Tests*
 
