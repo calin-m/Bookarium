@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 28 Nov 2026 17:07:43 GMT  
+**Last Generated**: Sun, 29 Nov 2026 00:21:09 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 276 passed  
-**Total Verified Tests**: 2890 passed  
+**Total Test Suites**: 278 passed  
+**Total Verified Tests**: 2910 passed  
 
 ---
 
@@ -15,10 +15,10 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 network interception verified |
-| **Pass 3** | Vitest Test Suite | ✅ Passed | **276/276 test suites passed** (2890 total tests) |
+| **Pass 3** | Vitest Test Suite | ✅ Passed | **278/278 test suites passed** (2910 total tests) |
 | **Pass 3.5** | Coverage Threshold | ✅ Passed | Tiered coverage thresholds met (Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85%) |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 111 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 114 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (17 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -26,14 +26,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.34%** (18175/18670) — *Target: $\ge$ 95%*
-- **Statements**: **95.96%** (19533/20354) — *Target: $\ge$ 95%*
-- **Functions**: **94.87%** (3773/3977) — *Target: $\ge$ 92%*
-- **Branches**: **88.2%** (18288/20733) — *Target: $\ge$ 85%*
+- **Lines**: **97.38%** (18296/18787) — *Target: $\ge$ 95%*
+- **Statements**: **96.01%** (19660/20477) — *Target: $\ge$ 95%*
+- **Functions**: **95.02%** (3782/3980) — *Target: $\ge$ 92%*
+- **Branches**: **88.25%** (18467/20924) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (276 Suites / 2890 Tests)
+## 🧪 Comprehensive Test Suite Catalog (278 Suites / 2910 Tests)
 
 ### 🚀 App Routes & Pages (34 Suites · 293 Tests)
 
@@ -534,7 +534,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (40 Suites · 588 Tests)
+### 🎨 Catalog & Presentation (41 Suites · 593 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -566,7 +566,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookCard.test.tsx</code></b> (30 tests)</summary>
+<summary><b><code>src/components/presentation/BookCard.test.tsx</code></b> (31 tests)</summary>
 
 - ✔ `should render book title, author, and formats with invariant title budget`
 - ✔ `should render multiple separate subject tag pills in the card body`
@@ -594,10 +594,11 @@
 - ✔ `opens unconstrained popover when clicking +N tag and invokes onTopicClick`
 - ✔ `enforces min-w-0 on card root and inner metadata flex column to prevent mobile grid blowout`
 - ✔ `preserves neutral editorial card border, shadow-booksaw elevation, and clean topic badges without orange hover borders`
-- ✔ `covers rating & reading status badges, direct primary tag clicks, restricted cover clicks, and all favorite/bookshelf tooltip states`
+- ✔ `renders interactive #ID pill instead of reading status badges, handles direct tag clicks, restricted cover clicks, and favorite/bookshelf tooltips`
 - ✔ `renders interactive Downloaded badge on cover when isOffline is true and handles click`
 - ✔ `dims cover, shows Not Downloaded status, and disables Read and Get buttons when network is offline and book is not cached, while keeping them active when cached`
 - ✔ `copies book share link when clicking unified Title + Author block without triggering card navigation`
+- ✔ `copies #ID pill on click across catalog and favorites without opening preview, and reverts feedback after 1800ms`
 
 </details>
 
@@ -984,10 +985,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/CopyrightNoticeBanner.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/presentation/CopyrightNoticeBanner.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders standard download withholding banner`
 - ✔ `renders compact mobile notice banner with custom testId`
+- ✔ `renders dense spine hover-card banner with custom description class`
 
 </details>
 
@@ -1314,6 +1316,15 @@
 - ✔ `handles mobile single-column scroll focus zone, boundaries, tap activation, and dismissal`
 - ✔ `invokes passive annotation sync with 15s cooldown on authenticated online mount`
 - ✔ `drives mobile bottom dock toggles, filter drawer view/direction switching, and reset all`
+
+</details>
+
+<details>
+<summary><b><code>src/components/presentation/OfflineUnavailableNotice.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `renders compact banner with default title and copy`
+- ✔ `renders dense hover-card banner variant cleanly`
+- ✔ `renders badge variant with cn()-merged className, title, ariaLabel, and custom label`
 
 </details>
 
@@ -2144,7 +2155,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (61 Suites · 773 Tests)
+### 📚 Gutenberg Parsers & Metadata (61 Suites · 777 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2337,11 +2348,12 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (11 tests)</summary>
+<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (12 tests)</summary>
 
 - ✔ `defaults to safe base values when no query parameters are provided`
 - ✔ `normalizes whitespace in search query and trims input`
 - ✔ `drops single-character search queries to protect upstream API`
+- ✔ `promotes pure #ID search queries (including 1-digit #ID) to bounded ids while keeping unprefixed numbers as search`
 - ✔ `parses valid numeric page and limit while defaulting invalid values`
 - ✔ `truncates long search/topic queries, bounds language & id arrays, and validates mime_type and era ranges`
 - ✔ `parses author year bounds, sort directions, and mime_type`
@@ -2901,7 +2913,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/smart-search.test.ts</code></b> (21 tests)</summary>
+<summary><b><code>src/lib/smart-search.test.ts</code></b> (24 tests)</summary>
 
 - ✔ `should return empty string for null, undefined, or empty inputs`
 - ✔ `should lowercase text`
@@ -2921,7 +2933,10 @@
 - ✔ `should filter by subject / genre`
 - ✔ `should filter by bookshelf tag`
 - ✔ `should filter with diacritics / accent variations`
+- ✔ `should filter cleanly by exact #ID (including 1-digit and multi-ID queries) without matching partial IDs or unprefixed numbers`
 - ✔ `should return empty array when query does not match any volume`
+- ✔ `parses single and comma/space-separated positive #ID tokens up to 8 digits cleanly`
+- ✔ `rejects empty, zero, oversized, unprefixed, or mixed text queries and caps batches at MAX_ID_SEARCH_BATCH`
 - ✔ `should concatenate title, authors, subjects, bookshelves, and languages into searchable string`
 - ✔ `handles translators and missing/undefined book properties gracefully`
 
@@ -3285,7 +3300,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (36 Suites · 360 Tests)
+### 🔄 Hooks & React Query (36 Suites · 362 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (19 tests)</summary>
@@ -3369,7 +3384,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useContinueReadingLedger.test.ts</code></b> (33 tests)</summary>
+<summary><b><code>src/hooks/reader/useContinueReadingLedger.test.ts</code></b> (34 tests)</summary>
 
 - ✔ `returns empty list when no books have reading activity or saved state`
 - ✔ `aggregates reading activity and normalizes metadata into canonical Book`
@@ -3404,6 +3419,7 @@
 - ✔ `covers bookmarkRow inclusion at 0% progress, position authorDetails healing on anonymous book, and Public Domain Author fallbacks`
 - ✔ `queues positions with placeholder bookTitle into missingIds so authentic titles hydrate`
 - ✔ `prevents placeholder Volume #<id> savedBooks titles from overriding authentic favorite/position titles`
+- ✔ `filters ledger volumes by exact #ID query without substring collisions`
 
 </details>
 
@@ -3605,7 +3621,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useCatalogFilters.test.ts</code></b> (34 tests)</summary>
+<summary><b><code>src/hooks/useCatalogFilters.test.ts</code></b> (35 tests)</summary>
 
 - ✔ `initializes with default catalog filters and page 1`
 - ✔ `updates search and resets page to 1`
@@ -3641,6 +3657,7 @@
 - ✔ `preserves /read/[id] in window.history and does not overwrite it to /`
 - ✔ `synchronizes filters on browser popstate events and ignores reader paths`
 - ✔ `handles format change, removing language/era/format chips, and no-op pageSize change`
+- ✔ `translates pure #ID search terms into queryParams.ids while preserving URL search state and active chips`
 
 </details>
 
@@ -3863,7 +3880,7 @@
 
 </details>
 
-### 🧩 UI Primitives & Motion (68 Suites · 324 Tests)
+### 🧩 UI Primitives & Motion (69 Suites · 333 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/AccoladeCelebrationModal.test.tsx</code></b> (7 tests)</summary>
@@ -4273,7 +4290,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/CursorTooltip.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/ui/CursorTooltip.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders null when not visible`
 - ✔ `renders null when mousePos is null`
@@ -4284,6 +4301,7 @@
 - ✔ `copies book link on clicking a data-copy-book-id block, morphs tooltip in-place to "Copied link to book!", and reverts after 1800ms`
 - ✔ `supports keyboard Enter/Space activation on handleCopyBookLinkClick and direct document click fallback`
 - ✔ `tracks mousemove, switches targets cleanly, clears on empty titles or scroll/mousedown, and ignores hover:none devices`
+- ✔ `renders CopyBookLinkBlock as div or inline span with click/Enter/Space clipboard copy and tooltip sync`
 
 </details>
 
@@ -4299,10 +4317,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/Input.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/ui/Input.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `should render input and handle text changes`
 - ✔ `should render clear button when onClear is provided and value is not empty`
+- ✔ `supports opt-in typewriterPlaceholder alongside empty and filled states`
+- ✔ `isolates typewriter overlay classes from background/border bleed and supports compact search props`
+- ✔ `strips opaque background classes from implicit typewriter overlays when overlayClassName is omitted`
 
 </details>
 
@@ -4418,6 +4439,17 @@
 <summary><b><code>src/components/ui/Textarea.test.tsx</code></b> (1 tests)</summary>
 
 - ✔ `forwards ref, applies variant styles without forcing resize-none on reader variant, and handles change events`
+
+</details>
+
+<details>
+<summary><b><code>src/components/ui/TypewriterPlaceholder.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `advances state machine cleanly across paused, deleting, paused_empty, and typing phases`
+- ✔ `cycles through title -> author -> #ID via timer steps and resets cleanly when value clears`
+- ✔ `renders plain passthrough <input> without wrapper DOM when typewriter is omitted`
+- ✔ `TypewriterInput toggles placeholder transparency cleanly when animating and stops when user types`
+- ✔ `stays inactive under prefers-reduced-motion`
 
 </details>
 

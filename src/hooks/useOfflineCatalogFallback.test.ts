@@ -65,6 +65,22 @@ describe('useOfflineCatalogFallback', () => {
     expect(offlineFiltered.current.filteredOfflineCatalogBooks).toHaveLength(1);
     expect(offlineFiltered.current.paginatedOfflineCatalogBooks[0].id).toBe(2701);
     expect(offlineFiltered.current.hasNextOfflinePage).toBe(false);
+
+    // Exact #ID lookup finds only matching offline volume
+    const { result: idFiltered } = renderHook(() =>
+      useOfflineCatalogFallback({
+        isOffline: true,
+        resolvedOfflineBooks: sampleBooks,
+        search: '#1342',
+        topic: '',
+        language: '',
+        sort: 'popular',
+        page: 1,
+        pageSize: 8,
+      })
+    );
+    expect(idFiltered.current.filteredOfflineCatalogBooks).toHaveLength(1);
+    expect(idFiltered.current.filteredOfflineCatalogBooks[0].id).toBe(1342);
   });
 });
 

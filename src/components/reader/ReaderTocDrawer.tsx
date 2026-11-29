@@ -6,7 +6,9 @@ import type { ChapterSection } from '@/lib/gutenberg-parser';
 import { calculateReadingTime } from '@/lib/gutenberg-parser';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
+import { READER_TOC_TYPEWRITER } from '@/config/views.config';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
+import { Input } from '@/components/ui/Input';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
 
 export interface ReaderTocDrawerProps {
@@ -81,27 +83,25 @@ export const ReaderTocDrawer: React.FC<ReaderTocDrawerProps> = ({
     >
 
             {/* Search Chapters Bar (Standardized Padding & Alignment) */}
-            <div className="relative flex items-center mb-3">
-              <Search className={`w-3.5 h-3.5 absolute left-3 pointer-events-none ${activeTheme.textMuted}`} />
-              <input
-                type="text"
-                placeholder="Search chapters or sections..."
-                aria-label="Search chapters or sections"
-                value={tocSearch}
-                onChange={(e) => setTocSearch(e.target.value)}
-                className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} focus:outline-hidden focus:ring-1 focus:ring-primary-600 shadow-xs transition-all leading-normal placeholder:text-muted-foreground`}
-              />
-              {tocSearch && (
-                <button
-                  type="button"
-                  onClick={() => setTocSearch('')}
-                  className={`absolute right-2.5 p-1 rounded-full ${activeTheme.textMuted} hover:text-foreground cursor-pointer transition-colors`}
-                  aria-label="Clear search"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+            <Input
+              variant="search"
+              type="text"
+              containerClassName="mb-3"
+              icon={<Search className={`w-3.5 h-3.5 ${activeTheme.textMuted}`} />}
+              iconWrapperClassName="left-3"
+              placeholder="Search chapters or sections..."
+              typewriterPlaceholder={READER_TOC_TYPEWRITER}
+              overlayClassName="pl-9 pr-8 text-xs font-mono text-muted-foreground"
+              inactivePlaceholderClassName="placeholder:text-muted-foreground"
+              aria-label="Search chapters or sections"
+              value={tocSearch}
+              onChange={(e) => setTocSearch(e.target.value)}
+              onClear={() => setTocSearch('')}
+              clearAriaLabel="Clear search"
+              clearButtonClassName={`right-2.5 p-1 rounded-full ${activeTheme.textMuted} hover:text-foreground cursor-pointer transition-colors`}
+              clearIcon={<X className="w-3 h-3" />}
+              className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} focus:outline-hidden focus:ring-1 focus:ring-primary-600 shadow-xs transition-all leading-normal`}
+            />
 
             {/* Chapter List */}
             <div className={`max-h-[calc(100dvh-16rem)] overflow-y-auto space-y-1.5 pr-1 font-mono text-xs ${activeTheme.scrollbarClass}`}>

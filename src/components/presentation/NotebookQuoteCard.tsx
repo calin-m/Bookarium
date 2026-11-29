@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import {
   QuickColorSwatchPopover,
@@ -149,16 +149,13 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
         {/* Metadata Topline */}
         <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
           <div className="flex items-center gap-1.5 min-w-0 truncate">
-            <span
-              data-testid={`notebook-card-copy-meta-${ann.id}`}
-              data-copy-book-id={ann.bookId}
-              data-tooltip={`${bookTitle} — by ${bookAuthor}`}
-              onClick={(e) => handleCopyBookLinkClick(e, ann.bookId)}
-              onKeyDown={(e) => handleCopyBookLinkClick(e, ann.bookId)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Copy link to ${bookTitle} by ${bookAuthor}`}
-              className="group/copy inline-flex items-center gap-1.5 min-w-0 truncate cursor-pointer rounded px-1 -mx-1 py-0.5 hover:bg-muted/60 transition-colors"
+            <CopyBookLinkBlock
+              as="span"
+              bookId={ann.bookId}
+              testId={`notebook-card-copy-meta-${ann.id}`}
+              tooltipText={`${bookTitle} — by ${bookAuthor}`}
+              ariaLabel={`Copy link to ${bookTitle} by ${bookAuthor}`}
+              className="inline-flex items-center gap-1.5 min-w-0 truncate rounded px-1 -mx-1 py-0.5 hover:bg-muted/60"
             >
               <span className="font-semibold text-foreground group-hover/copy:text-primary transition-colors truncate">
                 {bookTitle}
@@ -167,7 +164,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 by {bookAuthor}
               </span>
               <CopyBookLinkIndicator bookId={ann.bookId} />
-            </span>
+            </CopyBookLinkBlock>
             {isRestricted && (
               <span
                 className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 shrink-0"

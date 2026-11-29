@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { Search, X } from 'lucide-react';
+import { Input } from '@/components/ui/Input';
+import { type TypewriterPlaceholderConfig } from '@/components/ui/TypewriterPlaceholder';
 import { CollectionSortDropdown, type SortOption } from './CollectionSortDropdown';
 import { CollectionTopPagination } from './CollectionTopPagination';
 
@@ -12,6 +14,7 @@ export interface CollectionToolbarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   searchPlaceholder?: string;
+  searchTypewriter?: TypewriterPlaceholderConfig;
   searchAriaLabel?: string;
   clearAriaLabel?: string;
   searchTestId?: string;
@@ -58,6 +61,7 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
   searchQuery,
   onSearchChange,
   searchPlaceholder = 'Search by title, author, or keywords...',
+  searchTypewriter,
   searchAriaLabel = 'Search collection',
   clearAriaLabel,
   searchTestId,
@@ -113,56 +117,48 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
       } items-stretch justify-between gap-2 sm:gap-3 p-2.5 sm:p-3 bg-card border border-border rounded-xl shadow-booksaw ${className}`}
     >
       {/* Search Input (Row 1 on Mobile when wrapped, Left-side on Desktop/Single-Row) */}
-      <div
-        data-testid="collection-toolbar-search-container"
-        className={`relative flex-1 min-w-0 ${
+      <Input
+        variant="search"
+        type="text"
+        data-testid={searchTestId || 'collection-search-input'}
+        containerTestId="collection-toolbar-search-container"
+        containerClassName={`flex-1 min-w-0 ${
           !singleRowOnMobile && isSingleControl ? 'sm:min-w-[260px]' : ''
         } ${!singleRowOnMobile ? 'md:min-w-[280px]' : ''}`}
-      >
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center text-muted-foreground">
-          <Search className="w-4 h-4" aria-hidden="true" />
-        </div>
-
-        <input
-          type="text"
-          data-testid={searchTestId || 'collection-search-input'}
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              onSearchChange('');
-            }
-          }}
-          placeholder={searchPlaceholder}
-          aria-label={searchAriaLabel}
-          className={`w-full h-9 pl-9 ${
-            isFiltering && hasCountBadge ? 'pr-20 sm:pr-24' : 'pr-8'
-          } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 placeholder:truncate transition-all shadow-2xs`}
-        />
-
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-          {isFiltering && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label={effectiveClearAriaLabel}
-              className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-              title="Clear search (Esc)"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {isFiltering && hasCountBadge && (
+        icon={<Search className="w-4 h-4" aria-hidden="true" />}
+        iconWrapperClassName="left-3 top-1/2 -translate-y-1/2 justify-center"
+        value={searchQuery}
+        onChange={(e) => onSearchChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            onSearchChange('');
+          }
+        }}
+        onClear={() => onSearchChange('')}
+        showClear={isFiltering}
+        clearAriaLabel={effectiveClearAriaLabel}
+        clearTitle="Clear search (Esc)"
+        clearButtonClassName="right-2.5 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+        clearIcon={<X className="w-3.5 h-3.5" />}
+        rightAdornment={
+          isFiltering && hasCountBadge ? (
             <span
               className="text-[10px] sm:text-[11px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border select-none animate-in fade-in duration-150"
               aria-live="polite"
             >
               {filteredCount} / {totalCount}
             </span>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+        placeholder={searchPlaceholder}
+        typewriterPlaceholder={searchTypewriter}
+        overlayClassName="pl-9 pr-8 text-xs font-sans text-muted-foreground/70"
+        inactivePlaceholderClassName="placeholder:text-muted-foreground/70"
+        aria-label={searchAriaLabel}
+        className={`w-full h-9 pl-9 ${
+          isFiltering && hasCountBadge ? 'pr-20 sm:pr-24' : 'pr-8'
+        } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all shadow-2xs`}
+      />
 
       {/* Utility Controls Row (Row 2 on Mobile/Tablet when wrapped, Right-side on Desktop/Single-Row) */}
       <div

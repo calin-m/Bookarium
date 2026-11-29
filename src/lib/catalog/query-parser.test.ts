@@ -41,6 +41,35 @@ describe('parseCatalogQuery', () => {
     expect(options.search).toBeUndefined();
   });
 
+  it('promotes pure #ID search queries (including 1-digit #ID) to bounded ids while keeping unprefixed numbers as search', () => {
+    const singleIdReq = new NextRequest('http://localhost:3000/api/books?search=%231342');
+    const singleOptions = parseCatalogQuery(singleIdReq);
+    expect(singleOptions.ids).toBe('1342');
+    expect(singleOptions.search).toBeUndefined();
+
+    const oneDigitReq = new NextRequest('http://localhost:3000/api/books?search=%237');
+    const oneDigitOptions = parseCatalogQuery(oneDigitReq);
+    expect(oneDigitOptions.ids).toBe('7');
+    expect(oneDigitOptions.search).toBeUndefined();
+
+    const multiIdReq = new NextRequest('http://localhost:3000/api/books?search=%231342,%20%2384%20%231342');
+    const multiOptions = parseCatalogQuery(multiIdReq);
+    expect(multiOptions.ids).toBe('1342,84');
+    expect(multiOptions.search).toBeUndefined();
+
+    // Explicit ids parameter takes precedence if both ids and search are provided
+    const explicitIdsReq = new NextRequest('http://localhost:3000/api/books?ids=84&search=%231342');
+    const explicitOptions = parseCatalogQuery(explicitIdsReq);
+    expect(explicitOptions.ids).toBe('84');
+    expect(explicitOptions.search).toBe('#1342');
+
+    // Unprefixed year/number stays standard text search
+    const yearReq = new NextRequest('http://localhost:3000/api/books?search=1984');
+    const yearOptions = parseCatalogQuery(yearReq);
+    expect(yearOptions.ids).toBeUndefined();
+    expect(yearOptions.search).toBe('1984');
+  });
+
   it('parses valid numeric page and limit while defaulting invalid values', () => {
     const validReq = new NextRequest('http://localhost:3000/api/books?page=4&limit=16');
     const validOptions = parseCatalogQuery(validReq);

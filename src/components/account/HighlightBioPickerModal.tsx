@@ -20,12 +20,13 @@ import {
   SCHOLAR_BIO_BOOK_TITLE_MAX_LENGTH,
   SCHOLAR_BIO_BOOK_AUTHOR_MAX_LENGTH,
 } from '@/config/site-config';
+import { HIGHLIGHT_BIO_SEARCH_TYPEWRITER } from '@/config/views.config';
 import {
   cleanBookTitle,
   isPlaceholderTitle,
   isPlaceholderAuthor,
 } from '@/lib/book-metadata';
-import { matchesSmartSearch } from '@/lib/smart-search';
+import { matchesSmartSearch, resolvePureBookIdSet } from '@/lib/smart-search';
 import { formatAuthorNames } from '@/lib/utils';
 import type { CatalogBook } from '@/types/book.types';
 
@@ -206,13 +207,16 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
 
   const filteredEntries = useMemo(() => {
     if (!searchQuery.trim()) return entries;
+    const idSet = resolvePureBookIdSet(searchQuery);
     return entries.filter((entry) =>
-      matchesSmartSearch(
-        entry,
-        searchQuery,
-        (item) =>
-          `${item.annotation.selectedText} ${item.title} ${item.author || ''} ${item.annotation.note || ''}`
-      )
+      idSet
+        ? idSet.has(entry.annotation.bookId)
+        : matchesSmartSearch(
+            entry,
+            searchQuery,
+            (item) =>
+              `${item.annotation.selectedText} ${item.title} ${item.author || ''} ${item.annotation.note || ''}`
+          )
     );
   }, [entries, searchQuery]);
 
@@ -239,9 +243,10 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onClear={() => setSearchQuery('')}
-            placeholder="Search highlights by quote, book title, author, or note..."
+            placeholder="Search highlights by quote, title, author, note, or #ID..."
             aria-label="Search saved highlights"
             icon={<Search className="w-4 h-4" />}
+            typewriterPlaceholder={HIGHLIGHT_BIO_SEARCH_TYPEWRITER}
             className="text-sm"
           />
 

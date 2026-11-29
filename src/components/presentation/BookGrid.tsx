@@ -12,6 +12,57 @@ import { LayoutGrid, Library, RotateCcw, AlertTriangle, BookOpen, Heart, Chevron
 
 export type BookViewMode = 'grid' | 'shelf';
 
+interface CatalogPaginationBarProps {
+  page: number;
+  hasNextPage: boolean;
+  isDisabled?: boolean;
+  onPageChange?: (page: number) => void;
+}
+
+const CatalogPaginationBar: React.FC<CatalogPaginationBarProps> = ({
+  page,
+  hasNextPage,
+  isDisabled = false,
+  onPageChange,
+}) => (
+  <div
+    data-testid="catalog-pagination-bar"
+    className="flex items-center justify-center gap-3 pt-5 sm:pt-6 border-t border-border"
+  >
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={isDisabled || page <= 1}
+      onClick={!isDisabled && onPageChange ? () => onPageChange(page - 1) : undefined}
+      className={
+        isDisabled ? 'gap-1.5 text-xs font-medium opacity-50 cursor-not-allowed' : 'gap-1.5 text-xs font-medium'
+      }
+      aria-label="Previous page"
+    >
+      <ChevronLeft className="w-4 h-4" />
+      Previous
+    </Button>
+
+    <span className="text-xs font-mono px-3 text-muted-foreground">
+      Page {page}
+    </span>
+
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={isDisabled || !hasNextPage}
+      onClick={!isDisabled && onPageChange ? () => onPageChange(page + 1) : undefined}
+      className={
+        isDisabled ? 'gap-1.5 text-xs font-medium opacity-50 cursor-not-allowed' : 'gap-1.5 text-xs font-medium'
+      }
+      aria-label="Next page"
+    >
+      Next
+      <ChevronRight className="w-4 h-4" />
+    </Button>
+  </div>
+);
+
 export interface BookGridProps {
   books?: CatalogBook[];
   isLoading?: boolean;
@@ -120,33 +171,11 @@ export const BookGrid: React.FC<BookGridProps> = ({
           ))}
         </div>
         {onPageChange && (
-          <div data-testid="catalog-pagination-bar" className="flex items-center justify-center gap-3 pt-5 sm:pt-6 border-t border-border">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={true}
-              className="gap-1.5 text-xs font-medium opacity-50 cursor-not-allowed"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Previous
-            </Button>
-
-            <span className="text-xs font-mono px-3 text-muted-foreground">
-              Page {page}
-            </span>
-
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={true}
-              className="gap-1.5 text-xs font-medium opacity-50 cursor-not-allowed"
-              aria-label="Next page"
-            >
-              Next
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
+          <CatalogPaginationBar
+            page={page}
+            hasNextPage={hasNextPage}
+            isDisabled={true}
+          />
         )}
       </div>
     );
@@ -176,35 +205,11 @@ export const BookGrid: React.FC<BookGridProps> = ({
   }
 
   const paginationBar = onPageChange ? (
-    <div data-testid="catalog-pagination-bar" className="flex items-center justify-center gap-3 pt-5 sm:pt-6 border-t border-border">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={page <= 1}
-        onClick={() => onPageChange(page - 1)}
-        className="gap-1.5 text-xs font-medium"
-        aria-label="Previous page"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        Previous
-      </Button>
-
-      <span className="text-xs font-mono px-3 text-muted-foreground">
-        Page {page}
-      </span>
-
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!hasNextPage}
-        onClick={() => onPageChange(page + 1)}
-        className="gap-1.5 text-xs font-medium"
-        aria-label="Next page"
-      >
-        Next
-        <ChevronRight className="w-4 h-4" />
-      </Button>
-    </div>
+    <CatalogPaginationBar
+      page={page}
+      hasNextPage={hasNextPage}
+      onPageChange={onPageChange}
+    />
   ) : null;
 
   if (activeViewMode !== 'shelf' && books.length === 0) {

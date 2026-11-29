@@ -2,7 +2,7 @@
 
 /**
  * @module src/components/ui/CursorTooltip
- * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
+ * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
  * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
  * @rationale Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
  * @adr ADR-079, ADR-080
@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { Copy, Check } from 'lucide-react';
 import { DEFAULT_TOOLTIP_DELAY_MS } from '@/hooks/useCursorTooltip';
 import { buildBookShareUrl } from '@/lib/redirect-sanitizer';
+import { cn } from '@/lib/utils';
 
 export const BOOK_LINK_COPIED_EVENT = 'bookarium:book-link-copied';
 export const COPY_FEEDBACK_DURATION_MS = 1800;
@@ -111,6 +112,47 @@ export const CopyBookLinkIndicator: React.FC<{
         <Copy className="w-3 h-3 shrink-0" />
       )}
     </span>
+  );
+};
+
+export interface CopyBookLinkBlockProps {
+  bookId: number | string;
+  tooltipText: string;
+  ariaLabel?: string;
+  as?: 'div' | 'span';
+  testId?: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Reusable `[data-copy-book-id]` click- and keyboard-accessible wrapper for copying
+ * canonical `/read/:id` book share links without duplicating clipboard/tooltip attributes.
+ */
+export const CopyBookLinkBlock: React.FC<CopyBookLinkBlockProps> = ({
+  bookId,
+  tooltipText,
+  ariaLabel,
+  as = 'div',
+  testId,
+  className = '',
+  children,
+}) => {
+  const Component = as;
+  return (
+    <Component
+      data-testid={testId}
+      data-copy-book-id={bookId}
+      data-tooltip={tooltipText}
+      onClick={(e: React.MouseEvent) => handleCopyBookLinkClick(e, bookId)}
+      onKeyDown={(e: React.KeyboardEvent) => handleCopyBookLinkClick(e, bookId)}
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel || `Copy link to ${tooltipText}`}
+      className={cn('group/copy cursor-pointer transition-colors', className)}
+    >
+      {children}
+    </Component>
   );
 };
 

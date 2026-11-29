@@ -26,22 +26,22 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `292` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `111` (**38%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `35` Tier-4 = `111` Protected)
-- **Extracted Module Invariants**: `177`
+- **Total Scanned Executable Modules**: `294` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `114` (**38.8%** coverage; `20` Tier-1 + `22` Tier-2 + `34` Tier-3 + `38` Tier-4 = `114` Protected)
+- **Extracted Module Invariants**: `180`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `181` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `180` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
 | **Edge Proxy & API Routes** | `8` | `8` | `0` | 100.0% |
-| **Domain Engines & Adapters** | `51` | `39` | `12` | 76.5% |
+| **Domain Engines & Adapters** | `51` | `40` | `11` | 78.4% |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% |
 | **React Hooks & Queries** | `36` | `13` | `23` | 36.1% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
 | **App Router Pages & Layouts** | `26` | `7` | `19` | 26.9% |
-| **UI & Feature Components** | `119` | `8` | `111` | 6.7% |
-| **Config & Type Contracts** | `18` | `10` | `8` | 55.6% |
+| **UI & Feature Components** | `121` | `9` | `112` | 7.4% |
+| **Config & Type Contracts** | `18` | `11` | `7` | 61.1% |
 | **CLI Pipelines & Governance** | `22` | `14` | `8` | 63.6% |
 
 ---
@@ -154,7 +154,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/proxy.test.ts`](../src/proxy.test.ts) (13 tests)
 
 
-### Layer: Domain Engines & Adapters (39 Contracted)
+### Layer: Domain Engines & Adapters (40 Contracted)
 
 #### [`src/lib/adapters/book.adapter.ts`](../src/lib/adapters/book.adapter.ts) *(Tier-3 Protected)*
 
@@ -249,13 +249,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Authoritative input parser and sanitizer (`parseCatalogQuery`) normalizing `/api/books` search parameters and resolving active client copyright jurisdiction.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
+  - Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
 - **Design Rationale (`@rationale`)**:
-  - Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads.
-- **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-037](DECISIONS.md), [ADR-080](DECISIONS.md)
+  - Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads, while `#ID` promotion routes exact volume lookups to `books_pkey`.
+- **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-037](DECISIONS.md), [ADR-080](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/api/books/route.ts`](../src/app/api/books/route.ts))
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/lib/catalog/query-parser.test.ts`](../src/lib/catalog/query-parser.test.ts) (11 tests)
+- **Test Contract**: [`src/lib/catalog/query-parser.test.ts`](../src/lib/catalog/query-parser.test.ts) (12 tests)
 
 #### [`src/lib/catalog/supabase-provider.ts`](../src/lib/catalog/supabase-provider.ts) *(Tier-1 Protected)*
 
@@ -586,6 +586,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
 - **Test Contract**: [`src/lib/share-card-primitives.test.ts`](../src/lib/share-card-primitives.test.ts) (5 tests)
 
+#### [`src/lib/smart-search.ts`](../src/lib/smart-search.ts) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Order-independent multi-token fuzzy search (`normalizeSearchText`, `extractSearchTokens`, `matchesSmartSearch`, `filterBooksSmart`) paired with exact `#ID` volume query parsing (`parseBookIdSearchQuery`, `resolvePureBookIdSet`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Treat only `#`-prefixed positive integer tokens capped at `MAX_ID_SEARCH_BATCH` as pure `#ID` queries in `parseBookIdSearchQuery` so unprefixed years (e.g. `"1984"`), mixed keyword queries, and invalid tokens fall back to normalized multi-token text matching without partial-ID substring collisions.
+- **Design Rationale (`@rationale`)**:
+  - Sharing one client/URL `#ID` parser and NFD-normalized AND-matcher across Catalog API query promotion, Offline Catalog fallback, Bookshelf, Favorites, Bookmarks, Notebook, and Profile bio highlight pickers prevents divergent search semantics or numeric-title regressions.
+- **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/hooks/reader/useContinueReadingLedger.ts`](../src/hooks/reader/useContinueReadingLedger.ts), [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts), [`src/hooks/useOfflineCatalogFallback.ts`](../src/hooks/useOfflineCatalogFallback.ts), …)
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/lib/smart-search.test.ts`](../src/lib/smart-search.test.ts) (24 tests)
+
 #### [`src/lib/supabase/client.ts`](../src/lib/supabase/client.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Browser Supabase SSR client factory plus shared URL and User-Agent sanitization helpers consumed across browser, server, and Edge middleware Supabase clients.
@@ -652,7 +664,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Eliminating runtime Gutenberg cover URLs at the normalization boundary prevents browser mirror hotlinking and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 41 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx), …)
+- **AST Blast Radius**: 45 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content`
 - **Test Contract**: [`src/lib/utils.test.ts`](../src/lib/utils.test.ts) (29 tests)
 
@@ -838,13 +850,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Headless Continue Reading ledger hook merging multi-store book metadata (`favorites -> saved -> recent -> offline -> currentBook -> API`), reading coordinates, and offline/status filtering for `/bookmarks`.
 - **Behavioral Invariants (`@invariant`)**:
   - Merge metadata non-regressively inside `setOrMergeBook` using `isPlaceholderTitle`, `hasAuthenticAuthors`, and `hasLifespan` checks so offline or partial records never replace verified titles or author lifespans with fallback placeholders.
-  - Hydrate remaining incomplete IDs only once mounted (`hasMounted`) via session-tracked `attemptedMissingIds` deduplication and expose accurate tab counts (`all`, `in_progress`, `completed`, `on_hold`, `downloaded`).
+  - Hydrate remaining incomplete IDs only once mounted (`hasMounted`) via session-tracked `attemptedMissingIds` deduplication, support exact `#ID` volume matching alongside metadata filtering, and expose accurate tab counts (`all`, `in_progress`, `completed`, `on_hold`, `downloaded`).
 - **Design Rationale (`@rationale`)**:
   - Reading ledgers combine data stored before and after metadata healing; prioritizing verified author lifespans preserves offline reading accuracy and non-US copyright clearance.
-- **Governing Decisions (`@adr`)**: [ADR-013](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-071](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-013](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-071](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx))
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/hooks/reader/useContinueReadingLedger.test.ts`](../src/hooks/reader/useContinueReadingLedger.test.ts) (33 tests)
+- **Test Contract**: [`src/hooks/reader/useContinueReadingLedger.test.ts`](../src/hooks/reader/useContinueReadingLedger.test.ts) (34 tests)
 
 #### [`src/hooks/reader/useReaderSession.ts`](../src/hooks/reader/useReaderSession.ts) *(Tier-4 Protected)*
 
@@ -1077,7 +1089,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/app/u/[username]/profile-layout-utils.test.ts`](../src/app/u/[username]/profile-layout-utils.test.ts) (10 tests)
 
 
-### Layer: UI & Feature Components (8 Contracted)
+### Layer: UI & Feature Components (9 Contracted)
 
 #### [`src/components/auth/TurnstileWidget.tsx`](../src/components/auth/TurnstileWidget.tsx) *(Tier-2 Protected)*
 
@@ -1141,7 +1153,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/ui/CursorTooltip.tsx`](../src/components/ui/CursorTooltip.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
+- **Intended Scope (`@scope`)**: Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
 - **Behavioral Invariants (`@invariant`)**:
   - Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
 - **Design Rationale (`@rationale`)**:
@@ -1149,7 +1161,19 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md)
 - **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookmarkCard.tsx`](../src/components/presentation/BookmarkCard.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:book-link-copied`; listens `CustomEvent:bookarium:book-link-copied`
-- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../src/components/ui/CursorTooltip.test.tsx) (9 tests)
+- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../src/components/ui/CursorTooltip.test.tsx) (10 tests)
+
+#### [`src/components/ui/Input.tsx`](../src/components/ui/Input.tsx) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Accessible form and search input primitive (`Input`, `InputProps`) supporting optional leading `icon`, `onClear` / `showClear` actions, `rightAdornment`, `containerTestId`, and opt-in `TypewriterInput` animated placeholders (`typewriterPlaceholder`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Preserve backwards-compatible modal defaults under `variant="default"`, isolate `variant="search"` inputs from modal height/background/ring overrides via `extractSafeOverlayTypography` so opaque backgrounds and borders never bleed into `TypewriterPlaceholder` overlays, forward native refs directly to `<input>`, and keep `src/components/ui/**` free of store, app, or presentation imports.
+- **Design Rationale (`@rationale`)**:
+  - Centralizing ref-forwarded clearable inputs and sanitized typewriter overlays across auth, profile, shelf-management, collection toolbars, and themed reader drawers eliminates duplicate wrapper state and Sepia/Dark contrast bugs without breaking existing callers.
+- **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/account/symposium/ReaderCircleSubTab.tsx`](../src/components/account/symposium/ReaderCircleSubTab.tsx), …)
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/components/ui/Input.test.tsx`](../src/components/ui/Input.test.tsx) (5 tests)
 
 #### [`src/components/ui/Modal.tsx`](../src/components/ui/Modal.tsx) *(Tier-4 Protected)*
 
@@ -1176,7 +1200,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/components/ui/Select.test.tsx`](../src/components/ui/Select.test.tsx) (2 tests)
 
 
-### Layer: Config & Type Contracts (10 Contracted)
+### Layer: Config & Type Contracts (11 Contracted)
 
 #### [`next.config.ts`](../next.config.ts) *(Tier-1 Protected)*
 
@@ -1262,6 +1286,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 37 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/app/copyright/layout.tsx`](../src/app/copyright/layout.tsx), …)
 - **Cross-Boundary Coupling**: Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_LEGAL_CONTACT_FORM`, `NEXT_PUBLIC_SITE_URL`
 - **Test Contract**: [`src/config/site-config.test.ts`](../src/config/site-config.test.ts) (6 tests)
+
+#### [`src/config/views.config.ts`](../src/config/views.config.ts) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Primary view navigation config (`NAV_ITEMS`, `NAVBAR_VIEW_CONFIG`), collection view strategies (`VIEW_CONTENT_CONFIG`), and search bar typewriter presets (`TypewriterPlaceholderConfig`, `CATALOG_SEARCH_TYPEWRITER`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`, `READER_SEARCH_TYPEWRITER`, `READER_TOC_TYPEWRITER`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep `NAV_ITEMS` view keys and `VIEW_CONTENT_CONFIG` strategies declarative without hardcoded dynamic counts, include `#ID` as a cycling keyword across every global and personal collection typewriter preset (`CATALOG_SEARCH_TYPEWRITER`, `bookshelf`, `favorites`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`), and supply compact mobile prefixes where desktop prefixes exceed small-screen widths.
+- **Design Rationale (`@rationale`)**:
+  - Centralizing navigation metadata, view copy strategies, and typewriter placeholder specs eliminates divergent placeholder copy and hardcoded conditional ternaries across pages, toolbars, and mobile drawers.
+- **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **AST Blast Radius**: 9 runtime, 3 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/HeroSearch.tsx`](../src/components/presentation/HeroSearch.tsx), [`src/app/account/page.tsx`](../src/app/account/page.tsx) *(type)*, [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) *(type)*, …)
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/config/views.config.test.ts`](../src/config/views.config.test.ts) (6 tests)
 
 #### [`src/types/accolades.types.ts`](../src/types/accolades.types.ts) *(Tier-4 Protected)*
 
@@ -1480,11 +1516,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (181 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (180 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
-### High-Coupling Priority Candidates (30 Modules, Score >= 8)
+### High-Coupling Priority Candidates (28 Modules, Score >= 8)
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
@@ -1493,15 +1529,14 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `14` | [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) | Domain Engines & Adapters | `5` / `0` | Pure / internal |
 | `12` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `12` | [`src/components/reader/ReaderDrawerShell.tsx`](../src/components/reader/ReaderDrawerShell.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
-| `12` | [`src/components/ui/Input.tsx`](../src/components/ui/Input.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `12` | [`src/components/ui/SegmentedControl.tsx`](../src/components/ui/SegmentedControl.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
-| `12` | [`src/lib/smart-search.ts`](../src/lib/smart-search.ts) | Domain Engines & Adapters | `4` / `0` | Pure / internal |
 | `11` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `5` / `1` | Pure / internal |
 | `11` | [`src/hooks/useDialogFocusTrap.ts`](../src/hooks/useDialogFocusTrap.ts) | React Hooks & Queries | `4` / `0` | Pure / internal |
 | `11` | [`src/hooks/usePerformanceTier.ts`](../src/hooks/usePerformanceTier.ts) | React Hooks & Queries | `4` / `0` | Pure / internal |
 | `10` | [`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx) | App Router Pages & Layouts | `0` / `0` | API Calls: `/covers/[file]`, `/og/books/[file]` |
 | `10` | [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx) | UI & Feature Components | `3` / `0` | API Calls: `/api/books/content` |
+| `10` | [`src/components/presentation/OfflineUnavailableNotice.tsx`](../src/components/presentation/OfflineUnavailableNotice.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/RemoveOfflineBookModal.tsx`](../src/components/ui/RemoveOfflineBookModal.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/StarRating.tsx`](../src/components/ui/StarRating.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/lib/accolades-engine.ts`](../src/lib/accolades-engine.ts) | Domain Engines & Adapters | `3` / `0` | Pure / internal |
@@ -1517,14 +1552,15 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/ui/Alert.tsx`](../src/components/ui/Alert.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/RemoveCollectionBookModal.tsx`](../src/components/ui/RemoveCollectionBookModal.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/Textarea.tsx`](../src/components/ui/Textarea.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
-| `8` | [`src/config/views.config.ts`](../src/config/views.config.ts) | Config & Type Contracts | `3` / `2` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (151 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (152 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
 | `7` | [`scripts/generate-roadmap.js`](../scripts/generate-roadmap.js) | CLI Pipelines & Governance | `2` / `0` | Leaf / pure |
+| `7` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `1` | Leaf / pure |
 | `7` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `2` | Leaf / pure |
+| `7` | [`src/hooks/useCopyFeedback.ts`](../src/hooks/useCopyFeedback.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/useMobileViewSwipe.ts`](../src/hooks/useMobileViewSwipe.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/useMobileViewportCardFocus.ts`](../src/hooks/useMobileViewportCardFocus.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/useScrollDirection.ts`](../src/hooks/useScrollDirection.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
@@ -1538,6 +1574,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `6` | [`src/components/presentation/CollectionFloatingSearch.tsx`](../src/components/presentation/CollectionFloatingSearch.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CollectionToolbar.tsx`](../src/components/presentation/CollectionToolbar.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/ContentAdvisoryBanner.tsx`](../src/components/presentation/ContentAdvisoryBanner.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
+| `6` | [`src/components/presentation/CopyrightNoticeBanner.tsx`](../src/components/presentation/CopyrightNoticeBanner.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx) | UI & Feature Components | `1` / `0` | Env Vars: `NODE_ENV` |
 | `6` | [`src/components/reader/DeleteAnnotationModal.tsx`](../src/components/reader/DeleteAnnotationModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/symposium/SymposiumInviteModal.tsx`](../src/components/symposium/SymposiumInviteModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
@@ -1566,7 +1603,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `5` | [`src/hooks/reader/useReaderGestures.ts`](../src/hooks/reader/useReaderGestures.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderHabitTelemetry.ts`](../src/hooks/reader/useReaderHabitTelemetry.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useBookshelfCapacity.ts`](../src/hooks/useBookshelfCapacity.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
-| `5` | [`src/hooks/useCopyFeedback.ts`](../src/hooks/useCopyFeedback.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useNotebookMetadataResolver.ts`](../src/hooks/useNotebookMetadataResolver.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useOfflineCatalogFallback.ts`](../src/hooks/useOfflineCatalogFallback.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/usePersonalCollectionsController.ts`](../src/hooks/usePersonalCollectionsController.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
@@ -1575,7 +1611,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `4` | [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
-| `4` | [`src/components/presentation/CopyrightNoticeBanner.tsx`](../src/components/presentation/CopyrightNoticeBanner.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/OpenBookLeftPageSpread.tsx`](../src/components/presentation/OpenBookLeftPageSpread.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/bookshelf/BookshelfMobileModal.tsx`](../src/components/presentation/bookshelf/BookshelfMobileModal.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/profile/PrivateProfileNotice.tsx`](../src/components/profile/PrivateProfileNotice.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |

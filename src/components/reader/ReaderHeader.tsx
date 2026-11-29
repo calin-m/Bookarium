@@ -37,7 +37,7 @@ import { GutenbergInfoModal } from './GutenbergInfoModal';
 import { ReaderShareModal } from './ReaderShareModal';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import {
   ReaderSubHeaderRibbon,
@@ -258,18 +258,14 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
               <ArrowLeft className="w-4 h-4" />
             </button>
 
-            <div
-              data-testid={`reader-header-copy-meta-${bookId}`}
-              data-copy-book-id={bookId}
-              data-tooltip={
+            <CopyBookLinkBlock
+              bookId={bookId}
+              testId={`reader-header-copy-meta-${bookId}`}
+              tooltipText={
                 displayAuthor ? `${displayTitle} — by ${displayAuthor}` : displayTitle
               }
-              onClick={(e) => handleCopyBookLinkClick(e, bookId)}
-              onKeyDown={(e) => handleCopyBookLinkClick(e, bookId)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Copy link to ${displayTitle}${displayAuthor ? ` by ${displayAuthor}` : ''}`}
-              className="group/copy relative min-w-0 flex-1 flex flex-col justify-center overflow-hidden select-text pr-2 cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/40 transition-colors"
+              ariaLabel={`Copy link to ${displayTitle}${displayAuthor ? ` by ${displayAuthor}` : ''}`}
+              className="relative min-w-0 flex-1 flex flex-col justify-center overflow-hidden select-text pr-2 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/40"
             >
               <h1 className="text-sm font-serif font-bold truncate text-foreground group-hover/copy:text-primary transition-colors leading-tight select-text">
                 {displayTitle}
@@ -282,7 +278,7 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
                 )}
                 <CopyBookLinkIndicator bookId={bookId} />
               </div>
-            </div>
+            </CopyBookLinkBlock>
           </div>
 
           {/* Right: Desktop Direct Tool Row (Hidden on mobile & tablet screens < 1024px) */}

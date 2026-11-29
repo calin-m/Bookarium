@@ -5,6 +5,7 @@ import type {
   HighlightColor,
 } from '@/stores/useAnnotationStore';
 import { isFellowAnnotation } from '@/lib/reader-annotator';
+import { resolvePureBookIdSet } from '@/lib/smart-search';
 
 export type NotebookDisplayItem = (Annotation | FellowAnnotation) & {
   pairedFellowAnnotation?: FellowAnnotation;
@@ -189,6 +190,7 @@ export function filterNotebookAnnotations(
   resolveBookDetails: (ann: Annotation | FellowAnnotation) => NotebookBookDetails
 ): NotebookDisplayItem[] {
   const trimmedQuery = searchQuery.trim().toLowerCase();
+  const idSet = trimmedQuery ? resolvePureBookIdSet(searchQuery) : null;
 
   return sourceFilteredAnnotations.filter((ann) => {
     if (selectedColor !== 'all') {
@@ -197,6 +199,10 @@ export function filterNotebookAnnotations(
       if (!matchesPrimary && !matchesPaired) {
         return false;
       }
+    }
+
+    if (idSet) {
+      return idSet.has(ann.bookId);
     }
 
     if (trimmedQuery) {

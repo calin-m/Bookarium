@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-276%20Suites%20%7C%202890%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-278%20Suites%20%7C%202910%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.34%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.38%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2890 tests across 276 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2910 tests across 278 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`111` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`114` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, mirror-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -116,10 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.98)
+## 🛠️ Latest Improvements (v2.9.100)
 
-- **Zero Bulk PG HTTP Scraping Across `r2:sync`, `quotes:sync`, Workflows & AST Security Rules (`scripts/sync-r2-assets.js`, `scripts/sync-featured-quotes.js`, `scripts/sync-gutenberg-catalog.js`, `.github/workflows/r2-sync.yml`, `.github/workflows/catalog-sync.yml`, `.github/workflows/quotes-sync.yml`, `scripts/eslint-rules/bookarium-security.js`, `scripts/lib/sast-validators.js`, `src/config/api-endpoints.ts`)**: Retired all bulk HTTPS mirror fallback modes (`--source=https`, `--source=mirrors`, `--mirror=`, `--delay-range=`, `gutenberg.readingroo.ms` feed/asset scraping, and unused `GUTENBERG_*_BASE_URL` constants); enforced native/WSL `rsync` (`aleph.gutenberg.org` ↔ `rsync.ibiblio.org`) for R2 asset syncs, Cloudflare R2-only reads (`books/<id>.txt.gz`) for quote extraction, strict `gutenberg.pglaf.org` / `aleph.gutenberg.org` weekly CSV/RDF feeds, AST bans on PG/mirror `fetch()` across both `src/` and `scripts/`, and SAST `/copyright` disclosure parity checks (`ADR-083`, `ADR-084`, `ADR-073`).
-- **Complete Volume Header License Colophon Preservation & Copyright Manifest Alignment (`src/lib/gutenberg/segmentation.ts`, `src/app/copyright/page.tsx`, `src/lib/gutenberg/segmentation.test.ts`, `src/app/copyright/page.test.tsx`)**: Preserved Gutenberg header license/trademark notices (`preBody` including Section `1.E.1`) inside `sections[1]` (`Colophon & License`) whenever `Complete Volume` fallback segmentation activates without shifting `sections[0]` offsets for existing bookmarks or highlights, and updated `/copyright` Section 3 to reflect strict `rsync` bulk asset transfers, weekly `pglaf`/`aleph` catalog feeds, and private R2-only quote extraction (`ADR-084`, `ADR-073`).
+- **Tier-4 Contract Promotion (`111 -> 114`), Roadmap & Diagram 2 Sync (`src/config/views.config.ts`, `src/lib/smart-search.ts`, `src/components/ui/Input.tsx`, `scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `scripts/generate-roadmap.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Promoted all pending high-coupling (`score >= 15`) modules (`views.config.ts` `21`, `smart-search.ts` `20`, `Input.tsx` `18`) into `TIER_4_CONTRACTED_MODULES` (`35 -> 38`; `111 -> 114` protected) with zero-runtime `@scope`/`@invariant` JSDoc headers, updated `ast-parser.test.ts` count assertions, aligned Milestone 3 `generate-roadmap.js` card-pill wording (`#<id>` vs. modal/ledger status) and Diagram 2 search labels, and synced downstream living documentation under Box-Capacity Auto-Bump (`ADR-008`, `ADR-080`, `ADR-081`).
+- **Deterministic `act()` Flush for Turnstile Callback Auth Tests (`src/components/auth/EmailSentView.test.tsx`, `src/components/auth/AuthModal.test.tsx`, `src/components/auth/TurnstileWidget.test.tsx`)**: Replaced all five bare `await waitFor(() => { capturedOptions... })` callback triggers with synchronous `act()` blocks (plus cleared-notice assertions before clicking `Resend Email`), preventing uncommitted React 19 state closures from racing under parallel multi-worker Vitest runs (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -203,15 +203,15 @@ flowchart TD
         SWReg["ServiceWorkerRegister.tsx & public/sw.js\n(App Shell v7, Static Asset Warmup & Offline Fallback)"]
         AuthModalNode["AuthModal.tsx, EmailSentView.tsx & TurnstileWidget.tsx\n(Sign-In, Sign-Up, Turnstile CAPTCHA, Honeypot, OAuth, Magic Link & Reset)"]
         Nav["Navbar.tsx\n(Brand Reset, View Switcher, Single-Phase Gliding Active Underline Cradle, Theme Cycler)"]
-        Hero["HeroSearch.tsx\n(Precision Viewport Fold Docking, 3D Rotating Spotlight & Search)"]
+        Hero["HeroSearch.tsx\n(Precision Viewport Fold Docking, 3D Rotating Spotlight, TypewriterPlaceholder & #ID Search)"]
         Hero3D["HeroFeaturedBook3D.tsx\n(3D Open-Cover Hinge, Leaf-Flip Engine & Fluid Kinematics)"]
         Toolbar["StickyCatalogToolbar.tsx\n(Desktop/Tablet Sticky Sub-Header, Flush Bottom Docking & Universal Ambient Capsule Dock)"]
         FilterDrawer["AdvancedFilterDrawer.tsx\n(Universal Bottom Sliding Panel, Staged Filter Execution, Multi-Select Touch Chips)"]
         EditorialQuote["EditorialQuoteSection.tsx\n(Classic of the Day, Collision & isPoolSettled Guard)"]
         LiteraryQuotes["LiteraryQuotes.tsx\n(Words That Shaped Humanity, Safe Shuffling & isPoolSettled Guard)"]
-        CopyrightBanner["CopyrightNoticeBanner.tsx\n(Declarative Territorial Restriction & Public Domain Notice)"]
+        CopyrightBanner["CopyrightNoticeBanner.tsx & OfflineUnavailableNotice.tsx\n(Declarative Territorial Restriction, Public Domain & Offline-Unavailable Notices)"]
         ContentAdvisory["ContentAdvisoryBanner.tsx\n(Non-blocking Mature/Historical Context Advisory)"]
-        CollectionToolbarNode["CollectionToolbar.tsx\n(Responsive Workbench: Single-Row Mobile Layout, Search, Desktop Favorites Preset, Sort & View Mode Toggles)"]
+        CollectionToolbarNode["CollectionToolbar.tsx\n(Responsive Workbench: Single-Row Mobile Layout, Typewriter Search Input, Desktop Favorites Preset, Sort & View Mode Toggles)"]
         CollectionBottomDockNode["CollectionBottomDock.tsx • CollectionFloatingSearch.tsx • CollectionFilterDrawer.tsx\n(Universal Ambient Dock, Animated Light Aura, Floating Search & Bottom Sliding Drawer with Shelf, Monochrome Filter & Sort Controls)"]
         CollectionEmptyStateNode["CollectionEmptyState.tsx\n(Unified Collection Empty State Card: p-12 Editorial Card, Section Icon Badge, Explore Catalog & Iconless Sign-in Actions)"]
         PaginationNode["Pagination.tsx\n(Accessible Numeric Page Navigation)"]
@@ -676,7 +676,6 @@ npm run r2:sync -- --dry-run --limit=100                 # Inspect R2 inventory 
 npm run r2:sync -- --ids=1342,84 --source=rsync --force  # Upload/refresh specific classics via rsync
 npm run r2:sync -- --cache-file=gutenberg-catalog-cache.json.gz --source=rsync --max-minutes=25
 npm run r2:sync -- --source=wsl-rsync --max-minutes=25    # Direct Supabase PK scan + WSL rsync on Windows
-```
 npm run r2:scan -- --dry-run                             # Count stored R2 books (0 Class B reads)
 npm run r2:scan                                          # Scan stored books/*.txt.gz for 'asiafilm'
 ```
@@ -716,6 +715,7 @@ Bookarium is architected for zero-config deployment on **[Vercel](https://vercel
      * `NEXT_PUBLIC_LEGAL_CONTACT_FORM` = optional DMCA/takedown form URL (falls back to GitHub Issues)
      * `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` = optional Google Search Console meta verification token
 4. Click **Deploy** — Vercel will automatically build the Next.js 16 production bundle, configure edge caching, and provision serverless API proxies.
+
 ---
 
 ## 🔒 Enterprise Security & Defense-in-Depth

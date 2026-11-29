@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { NAV_ITEMS, NAVBAR_VIEW_CONFIG, VIEW_CONTENT_CONFIG } from './views.config';
+import {
+  NAV_ITEMS,
+  NAVBAR_VIEW_CONFIG,
+  VIEW_CONTENT_CONFIG,
+  CATALOG_SEARCH_TYPEWRITER,
+  BOOKMARKS_SEARCH_TYPEWRITER,
+  NOTEBOOK_SEARCH_TYPEWRITER,
+  HIGHLIGHT_BIO_SEARCH_TYPEWRITER,
+} from './views.config';
 
 describe('views.config', () => {
   describe('NAV_ITEMS', () => {
@@ -99,13 +107,22 @@ describe('views.config', () => {
       expect(shelf.getSubtitle({ count: 5 })).toBe('You have 5 titles preserved on your personal shelf');
       expect(shelf.emptyDescription).toContain('bookshelf icon');
       expect(shelf.collectionName).toBe('bookshelf');
+      expect(shelf.searchPlaceholder).toContain('#ID');
+      expect(shelf.searchTypewriter?.terms).toContain('#ID');
       expect(shelf.clearType).toBe('shelf');
 
       const fav = VIEW_CONTENT_CONFIG.favorites;
       expect(fav.getTitle()).toBe('Favorite Works');
       expect(fav.getSubtitle({ count: 3 })).toBe('You have 3 titles in your favorites');
       expect(fav.collectionName).toBe('favorites');
+      expect(fav.searchPlaceholder).toContain('#ID');
+      expect(fav.searchTypewriter?.terms).toContain('#ID');
       expect(fav.clearType).toBe('favorites');
+
+      expect(CATALOG_SEARCH_TYPEWRITER.terms).toContain('#ID');
+      expect(BOOKMARKS_SEARCH_TYPEWRITER.terms).toContain('#ID');
+      expect(NOTEBOOK_SEARCH_TYPEWRITER.terms).toContain('#ID');
+      expect(HIGHLIGHT_BIO_SEARCH_TYPEWRITER.terms).toContain('#ID');
     });
   });
 });

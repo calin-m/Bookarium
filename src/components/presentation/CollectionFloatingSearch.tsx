@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, ArrowRight } from 'lucide-react';
+import { TypewriterInput, type TypewriterPlaceholderConfig } from '@/components/ui/TypewriterPlaceholder';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
 import { smartScrollToContent } from '@/lib/scroll-utils';
 
@@ -12,6 +13,7 @@ export interface CollectionFloatingSearchProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   searchPlaceholder?: string;
+  searchTypewriter?: TypewriterPlaceholderConfig;
   searchAriaLabel?: string;
   clearAriaLabel?: string;
   /**
@@ -38,6 +40,7 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
   searchQuery,
   onSearchChange,
   searchPlaceholder = 'Search collection...',
+  searchTypewriter,
   searchAriaLabel = 'Search collection',
   clearAriaLabel = 'Clear search query',
   submitOnEnter = false,
@@ -185,7 +188,7 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
               className="flex items-center gap-2 px-3.5 py-2.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.28),0_4px_14px_-2px_rgba(0,0,0,0.16)] dark:shadow-[0_0_32px_rgba(217,119,6,0.18),0_12px_44px_rgba(0,0,0,0.7),0_0_0_1px_rgba(217,119,6,0.25)] rounded-2xl text-foreground ring-1 ring-black/5 dark:ring-white/10"
             >
               <Search className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
-              <input
+              <TypewriterInput
                 ref={inputRef}
                 type="search"
                 enterKeyHint="search"
@@ -197,9 +200,13 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
                   }
                 }}
                 placeholder={searchPlaceholder}
+                typewriter={searchTypewriter}
+                containerClassName="flex-1 min-w-0"
+                overlayClassName="inset-0 text-sm text-muted-foreground"
+                inactivePlaceholderClassName="placeholder:text-muted-foreground"
                 aria-label={searchAriaLabel}
                 data-testid="collection-floating-search-input"
-                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden [&::-webkit-search-cancel-button]:hidden"
+                className="w-full min-w-0 bg-transparent text-sm text-foreground focus:outline-hidden [&::-webkit-search-cancel-button]:hidden"
                 autoFocus
               />
               {activeValue ? (

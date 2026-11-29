@@ -194,10 +194,19 @@ describe('HighlightBioPickerModal & pure helpers', () => {
 
     // Multi-token NFD order-independent search (even matching private note without leaking it)
     const searchInput = screen.getByRole('textbox', { name: /search saved highlights/i });
+    expect(searchInput).toHaveAttribute(
+      'placeholder',
+      'Search highlights by quote, title, author, note, or #ID...'
+    );
     fireEvent.change(searchInput, { target: { value: 'satire irony austen' } });
 
     expect(screen.getByText(/showing 1 of 3 highlights/i)).toBeInTheDocument();
     expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
+
+    // Exact #ID lookup matches only highlights from that bookId
+    fireEvent.change(searchInput, { target: { value: '#1399' } });
+    expect(screen.getByText(/showing 1 of 3 highlights/i)).toBeInTheDocument();
+    expect(screen.getByText('Anna Karenina')).toBeInTheDocument();
 
     // Zero match state + Clear Search button
     fireEvent.change(searchInput, { target: { value: 'nonexistentxyzphrase' } });

@@ -51,10 +51,12 @@ describe('HeroSearch component', () => {
     expect(screen.getAllByText(/Vol\./i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: /Shuffle Passage/i })).not.toBeInTheDocument();
 
-    // Input focus ring, placeholder copy, and action button styling
+    // Input focus ring, placeholder copy, generous button clearance, and action button styling
     const input = screen.getByTestId('search-input');
-    expect(input).toHaveAttribute('placeholder', 'Search 70,000+ books by title or author...');
+    expect(input).toHaveAttribute('placeholder', 'Search 70,000+ books by title, author, or #ID...');
     expect(input).toHaveClass(
+      'pr-28',
+      'sm:pr-32',
       'rounded-xl',
       'hover:border-primary/40',
       'focus:outline-none',
@@ -156,6 +158,15 @@ describe('HeroSearch component', () => {
     fireEvent.click(searchBtn);
     expect(handleSearch).toHaveBeenCalledWith('Charles Dickens');
     expect(handleSearchChange).toHaveBeenCalledWith('Charles Dickens');
+
+    // 5. Supports single-digit #ID (2 chars) and standard #ID submissions without 1-char errors
+    handleSearch.mockClear();
+    handleSearchChange.mockClear();
+    fireEvent.change(input, { target: { value: '#7' } });
+    fireEvent.click(searchBtn);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(handleSearchChange).toHaveBeenCalledWith('#7');
+    expect(handleSearch).toHaveBeenCalledWith('#7');
   });
 
   it('should handle topic chip and language selection', () => {

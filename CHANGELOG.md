@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.100] - 2026-11-29
+### *Tier-4 Behavioral Contract Sweep (`111 -> 114`), Roadmap & Diagram 2 Parity, and Deterministic Turnstile Tests*
+
+### Changed
+- **Tier-4 Contract Promotion (`111 -> 114`), Roadmap & Diagram 2 Sync (`src/config/views.config.ts`, `src/lib/smart-search.ts`, `src/components/ui/Input.tsx`, `scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `scripts/generate-roadmap.js`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Promoted all pending high-coupling (`score >= 15`) modules (`views.config.ts` `21`, `smart-search.ts` `20`, `Input.tsx` `18`) into `TIER_4_CONTRACTED_MODULES` (`35 -> 38`; `111 -> 114` protected) with zero-runtime `@scope`/`@invariant` JSDoc headers, updated `ast-parser.test.ts` count assertions, aligned Milestone 3 `generate-roadmap.js` card-pill wording (`#<id>` vs. modal/ledger status) and Diagram 2 search labels, and synced downstream living documentation under Box-Capacity Auto-Bump (`ADR-008`, `ADR-080`, `ADR-081`).
+
+### Fixed
+- **Deterministic `act()` Flush for Turnstile Callback Auth Tests (`src/components/auth/EmailSentView.test.tsx`, `src/components/auth/AuthModal.test.tsx`, `src/components/auth/TurnstileWidget.test.tsx`)**: Replaced all five bare `await waitFor(() => { capturedOptions... })` callback triggers with synchronous `act()` blocks (plus cleared-notice assertions before clicking `Resend Email`), preventing uncommitted React 19 state closures from racing under parallel multi-worker Vitest runs (`ADR-080`).
+
+
+## [2.9.99] - 2026-11-28
+### *Exact `#ID` Search Across Discovery & Collections, Typewriter Search Placeholders, Click-to-Copy Card `#ID` Pills & Reader-Friendly Footer*
+
+### Added
+- **Unified `#ID` Book Lookup Across Catalog, Offline Library & Personal Collections (`src/lib/smart-search.ts`, `src/lib/catalog/query-parser.ts`, `src/hooks/useCatalogFilters.ts`, `src/hooks/useOfflineCatalogFallback.ts`, `src/hooks/reader/useContinueReadingLedger.ts`, `src/lib/notebook-sorting.ts`, `src/components/account/HighlightBioPickerModal.tsx`)**: Added pure `#ID` parsing (`parseBookIdSearchQuery`, `resolvePureBookIdSet` capped at `MAX_ID_SEARCH_BATCH = 100`) supporting single, 1-digit (`#7`), and comma/space-separated `#ID` queries without disturbing unprefixed numeric searches (`1984`) or partial-ID collisions (`#134` vs `#1342`); Catalog requests route to Primary Key `?ids=` (`books_pkey`) in `useCatalogFilters` and `parseCatalogQuery`, while Offline Catalog, Bookshelf, Favorites, Bookmarks, Notebook, and Highlight Bio Picker match exact IDs locally (`ADR-008`).
+- **Reusable `TypewriterInput` / `TypewriterPlaceholder` Primitive & Non-Overlapping Clearance (`src/components/ui/TypewriterPlaceholder.tsx`, `src/config/views.config.ts`, `Input.tsx`, `HeroSearch.tsx`, `CollectionToolbar.tsx`, `CollectionFloatingSearch.tsx`, `BookmarksView.tsx`, `NotebookView.tsx`, `ReaderSearchDrawer.tsx`, `ReaderTocDrawer.tsx`)**: Replaced static multi-field placeholders across all search bars with one reusable cycling typewriter component (type → pause → backspace → next keyword through `#ID`) using responsive `< 640px` `compactPrefix` presets, `relative isolate` + `z-10` stacking isolation, bare `<input>` passthrough on non-search `<Input>` fields, `useReducedMotion()` static fallbacks, and widened `HeroSearch` right clearance (`pr-28 sm:pr-32` / `pr-36 sm:pr-40`) preventing button overlap (`ADR-008`, `ADR-080`).
+
+### Changed
+- **Click-to-Copy `BookCard` `#<id>` Pills, Reader-Friendly `Footer` Copy & `README.md` Fence Repair (`src/components/presentation/BookCard.tsx`, `src/components/presentation/Footer.tsx`, `README.md`)**: Replaced default `CC0 / Free` and reading-status labels on `BookCard` with a compact `#<id>` clipboard copy button powered by `useCopyFeedback` (`COPY_FEEDBACK_DURATION_MS`, preserving `Protected`/`Not Downloaded` priority overrides and isolating interactive rating/reads modal clicks), softened `Footer` description copy for everyday readers, and removed an unclosed stray triple-backtick fence in `README.md` (`ADR-008`).
+- **Non-Breaking Component Unification: `CopyBookLinkBlock`, `OfflineUnavailableNotice`, Compact Search `<Input>` & `BookGrid` Pagination (`src/components/ui/CursorTooltip.tsx`, `src/components/presentation/OfflineUnavailableNotice.tsx`, `src/components/presentation/CopyrightNoticeBanner.tsx`, `src/components/ui/Input.tsx`, `CollectionToolbar.tsx`, `ReaderSearchDrawer.tsx`, `ReaderTocDrawer.tsx`, `BookGrid.tsx`)**: Consolidated `[data-copy-book-id]` click/keyboard wrappers across 10 book metadata surfaces via `CopyBookLinkBlock`, introduced `OfflineUnavailableNotice` (`compact`/`dense`/`badge`) paired with `CopyrightNoticeBanner` `dense` hover cards, isolated `Input` typewriter overlay styling (`variant="search"`, `extractSafeOverlayTypography`, `containerTestId`, `showClear`, `rightAdornment`) across reader drawers and collection toolbars, and deduplicated `CatalogPaginationBar` in `BookGrid` (`ADR-079`, `ADR-080`).
+
+
 ## [2.9.98] - 2026-11-28
 ### *Zero-HTTPS Project Gutenberg Compliance Hardening, Strict rsync & R2-Only Quotes, and Complete Volume License Colophon Parity*
 
@@ -1760,7 +1782,7 @@ The following key architectural decisions are recorded in [`docs/DECISIONS.md`](
 - **ADR-005: Supabase Authentication & Cloud Bookshelf Synchronization with Progressive Enhancement**
 - **ADR-006: Tactile Hardwood Bookshelves & 3D Convex Book Spine Physics**
 - **ADR-007: Single-Source Type-Safe Route Registry & Configuration Singletons**
-- **ADR-008: Order-Independent Multi-Token Client Smart Search Engine**
+- **ADR-008: Order-Independent Multi-Token Search, Exact `#ID` Lookup & Reusable Typewriter Search Input**
 - **ADR-009: Stepped Directional Scroll with User-Configurable Sticky Preferences**
 - **ADR-010: Universal Multi-Language Translations & Reader Handoff Engine**
 - **ADR-011: Zero-CLS Header Hydration & Dynamic Active Icon Fill Architecture**

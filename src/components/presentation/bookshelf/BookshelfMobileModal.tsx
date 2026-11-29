@@ -12,13 +12,14 @@ import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { CopyrightNoticeBanner } from '@/components/presentation/CopyrightNoticeBanner';
+import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { StarRating } from '@/components/ui/StarRating';
 import { ReadingStatusSelector } from '@/components/bookshelf/ReadingStatusSelector';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
 import { useHasMounted } from '@/hooks/useHasMounted';
@@ -213,16 +214,12 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                       </span>
                     )}
                   </div>
-                  <div
-                    data-testid={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
-                    data-copy-book-id={selectedMobileBook.id}
-                    data-tooltip={`${selectedMobileBook.title} — by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                    onClick={(e) => handleCopyBookLinkClick(e, selectedMobileBook.id)}
-                    onKeyDown={(e) => handleCopyBookLinkClick(e, selectedMobileBook.id)}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Copy link to ${selectedMobileBook.title} by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                    className="group/copy cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60 transition-colors"
+                  <CopyBookLinkBlock
+                    bookId={selectedMobileBook.id}
+                    testId={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
+                    tooltipText={`${selectedMobileBook.title} — by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
+                    ariaLabel={`Copy link to ${selectedMobileBook.title} by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
+                    className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60"
                   >
                     <h3 className="font-serif font-bold text-base text-foreground group-hover/copy:text-primary transition-colors line-clamp-4 leading-snug">
                       {selectedMobileBook.title}
@@ -233,7 +230,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                       </span>
                       <CopyBookLinkIndicator bookId={selectedMobileBook.id} />
                     </p>
-                  </div>
+                  </CopyBookLinkBlock>
                 </div>
                 <button
                   type="button"
@@ -256,18 +253,10 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                   testId="mobile-restricted-notice"
                 />
               ) : isUnavailableOffline ? (
-                <div
-                  data-testid="mobile-offline-unavailable-notice"
-                  className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs space-y-1"
-                >
-                  <div className="font-mono font-bold uppercase tracking-wider text-[10px] flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
-                    <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                    <span>Unavailable Offline</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground font-sans leading-relaxed">
-                    This volume has not been saved to your device. Reconnect to the internet to read or download it.
-                  </p>
-                </div>
+                <OfflineUnavailableNotice
+                  variant="compact"
+                  testId="mobile-offline-unavailable-notice"
+                />
               ) : null}
 
               {/* Quick Actions Row */}

@@ -53,6 +53,7 @@ describe('CollectionFloatingSearch', () => {
         searchQuery="Dante"
         onSearchChange={handleSearchChange}
         searchPlaceholder="Filter quotes..."
+        searchTypewriter={{ prefix: 'Search by ', terms: ['quote', '#ID'] }}
       />
     );
 
@@ -203,6 +204,10 @@ describe('CollectionFloatingSearch', () => {
     fireEvent.submit(input.closest('form')!);
     expect(handleSearchChange).not.toHaveBeenCalled();
     expect(handleSubmit).not.toHaveBeenCalled();
+
+    // Typing a 1-digit #ID (#7 = 2 chars) unlocks submit in submitOnEnter mode
+    fireEvent.change(input, { target: { value: '#7' } });
+    expect(screen.getByTestId('collection-floating-search-submit-btn')).toBeInTheDocument();
 
     // 2. Typing >= 2 chars -> reveals submit button, but does not search until submitted
     fireEvent.change(input, { target: { value: 'tolstoy' } });

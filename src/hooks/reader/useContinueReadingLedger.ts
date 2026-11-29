@@ -4,9 +4,9 @@
  * @module
  * @scope Headless Continue Reading ledger hook merging multi-store book metadata (`favorites -> saved -> recent -> offline -> currentBook -> API`), reading coordinates, and offline/status filtering for `/bookmarks`.
  * @invariant Merge metadata non-regressively inside `setOrMergeBook` using `isPlaceholderTitle`, `hasAuthenticAuthors`, and `hasLifespan` checks so offline or partial records never replace verified titles or author lifespans with fallback placeholders.
- * @invariant Hydrate remaining incomplete IDs only once mounted (`hasMounted`) via session-tracked `attemptedMissingIds` deduplication and expose accurate tab counts (`all`, `in_progress`, `completed`, `on_hold`, `downloaded`).
+ * @invariant Hydrate remaining incomplete IDs only once mounted (`hasMounted`) via session-tracked `attemptedMissingIds` deduplication, support exact `#ID` volume matching alongside metadata filtering, and expose accurate tab counts (`all`, `in_progress`, `completed`, `on_hold`, `downloaded`).
  * @rationale Reading ledgers combine data stored before and after metadata healing; prioritizing verified author lifespans preserves offline reading accuracy and non-US copyright clearance.
- * @adr ADR-013, ADR-070, ADR-071
+ * @adr ADR-008, ADR-013, ADR-070, ADR-071
  */
 
 import { useState, useMemo, useCallback, useEffect } from 'react';
@@ -25,6 +25,7 @@ import {
 } from '@/lib/book-metadata';
 import { hasAuthenticPositionTitle } from '@/lib/reader-cloud-sync';
 import { parseLifespansFromName } from '@/lib/copyright-engine';
+import { resolvePureBookIdSet } from '@/lib/smart-search';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import type {
@@ -509,16 +510,21 @@ export function useContinueReadingLedger(): UseContinueReadingLedgerReturn {
     }
     const cleanQuery = searchQuery.trim().toLowerCase();
     if (cleanQuery) {
-      result = result.filter((vol) => {
-        const titleMatch = vol.book.title?.toLowerCase().includes(cleanQuery);
-        const authorMatch = vol.book.authors?.some((author) =>
-          author.toLowerCase().includes(cleanQuery)
-        );
-        const subjectMatch = vol.book.subjects?.some((subject) =>
-          subject.toLowerCase().includes(cleanQuery)
-        );
-        return Boolean(titleMatch || authorMatch || subjectMatch);
-      });
+      const idSet = resolvePureBookIdSet(searchQuery);
+      if (idSet) {
+        result = result.filter((vol) => idSet.has(vol.book.id));
+      } else {
+        result = result.filter((vol) => {
+          const titleMatch = vol.book.title?.toLowerCase().includes(cleanQuery);
+          const authorMatch = vol.book.authors?.some((author) =>
+            author.toLowerCase().includes(cleanQuery)
+          );
+          const subjectMatch = vol.book.subjects?.some((subject) =>
+            subject.toLowerCase().includes(cleanQuery)
+          );
+          return Boolean(titleMatch || authorMatch || subjectMatch);
+        });
+      }
     }
 
     if (sortBy === 'downloaded') {

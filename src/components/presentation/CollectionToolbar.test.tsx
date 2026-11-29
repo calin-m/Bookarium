@@ -17,6 +17,7 @@ describe('CollectionToolbar', () => {
         searchQuery=""
         onSearchChange={vi.fn()}
         searchPlaceholder="Search collection..."
+        searchTypewriter={{ prefix: 'Search by ', terms: ['title', '#ID'] }}
         searchAriaLabel="Search bookshelf"
       />
     );
@@ -24,6 +25,7 @@ describe('CollectionToolbar', () => {
     const input = screen.getByRole('textbox', { name: 'Search bookshelf' });
     expect(input).toBeInTheDocument();
     expect(input).toHaveAttribute('placeholder', 'Search collection...');
+    expect(screen.getByTestId('collection-toolbar-search-container')).toHaveClass('isolate');
   });
 
   it('calls onSearchChange when user types in search input', () => {

@@ -6,7 +6,7 @@ import { useCursorTooltip } from '@/hooks/useCursorTooltip';
 import {
   CursorTooltip,
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { BookOpen, Download, Library, Heart, Sparkles, HardDriveDownload, Star, AlertTriangle, Loader2, Trash2, WifiOff } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
@@ -15,6 +15,8 @@ import { useReaderStore } from '@/stores/useReaderStore';
 import { useBookRating, useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { CopyrightNoticeBanner } from '@/components/presentation/CopyrightNoticeBanner';
+import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { StarRating } from '@/components/ui/StarRating';
 import { Select } from '@/components/ui/Select';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
@@ -284,16 +286,12 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
           </div>
         </div>
 
-        <div
-          data-testid={`spine-copy-meta-${book.id}`}
-          data-copy-book-id={book.id}
-          data-tooltip={`${book.title} — by ${fullAuthorName}`}
-          onClick={(e) => handleCopyBookLinkClick(e, book.id)}
-          onKeyDown={(e) => handleCopyBookLinkClick(e, book.id)}
-          role="button"
-          tabIndex={0}
-          aria-label={`Copy link to ${book.title} by ${fullAuthorName}`}
-          className="group/copy cursor-pointer rounded-md -mx-1 px-1 py-0.5 mb-1.5 hover:bg-muted/60 transition-colors"
+        <CopyBookLinkBlock
+          bookId={book.id}
+          testId={`spine-copy-meta-${book.id}`}
+          tooltipText={`${book.title} — by ${fullAuthorName}`}
+          ariaLabel={`Copy link to ${book.title} by ${fullAuthorName}`}
+          className="rounded-md -mx-1 px-1 py-0.5 mb-1.5 hover:bg-muted/60"
         >
           <h4 className="font-serif font-bold text-foreground group-hover/copy:text-primary transition-colors text-xs line-clamp-2 leading-tight mb-0.5">
             {book.title}
@@ -302,7 +300,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
             <span className="truncate">{fullAuthorName}</span>
             <CopyBookLinkIndicator bookId={book.id} />
           </p>
-        </div>
+        </CopyBookLinkBlock>
 
         <div className="mb-2" onClick={(e) => e.stopPropagation()}>
           <StarRating
@@ -314,31 +312,20 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
         </div>
 
         {isRestricted ? (
-          <div
-            className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-[10px] mb-2 space-y-0.5"
-            data-testid={`spine-restricted-banner-${book.id}`}
-          >
-            <div className="font-semibold flex items-center gap-1 text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-              <span>Restricted in {country}</span>
-            </div>
-            <p className="line-clamp-2 text-muted-foreground font-sans">
-              {evaluation.reason || ruleDescription}
-            </p>
-          </div>
+          <CopyrightNoticeBanner
+            variant="dense"
+            country={country}
+            reason={evaluation.reason || ruleDescription}
+            descriptionClassName="line-clamp-2"
+            testId={`spine-restricted-banner-${book.id}`}
+            className="mb-2"
+          />
         ) : isUnavailableOffline ? (
-          <div
-            className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-[10px] mb-2 space-y-0.5"
-            data-testid={`spine-offline-unavailable-banner-${book.id}`}
-          >
-            <div className="font-semibold flex items-center gap-1 text-amber-800 dark:text-amber-300">
-              <WifiOff className="w-2.5 h-2.5 shrink-0" />
-              <span>Unavailable Offline</span>
-            </div>
-            <p className="line-clamp-2 text-muted-foreground font-sans">
-              Connect to the internet to read or download this volume.
-            </p>
-          </div>
+          <OfflineUnavailableNotice
+            variant="dense"
+            testId={`spine-offline-unavailable-banner-${book.id}`}
+            className="mb-2"
+          />
         ) : null}
 
         {/* Quick Action Buttons */}

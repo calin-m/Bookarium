@@ -22,8 +22,9 @@ import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/Button';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
+import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { PrivateProfileNotice } from '@/components/profile/PrivateProfileNotice';
 import { PinnedAccoladesShelf, type PinnedBookplateItem } from '@/components/profile/PinnedAccoladesShelf';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -509,29 +510,23 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                               isUnavailableOffline ? 'opacity-75 border-dashed' : ''
                             }`}
                           >
-                            <div
-                              data-testid={`public-shelf-copy-meta-${item.book_id}`}
-                              data-copy-book-id={item.book_id}
-                              data-tooltip={`${item.book_title} — by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                              onClick={(e) => handleCopyBookLinkClick(e, item.book_id)}
-                              onKeyDown={(e) => handleCopyBookLinkClick(e, item.book_id)}
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`Copy link to ${item.book_title} by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                              className="group/copy space-y-1 min-w-0 cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50 transition-colors"
+                            <CopyBookLinkBlock
+                              bookId={item.book_id}
+                              testId={`public-shelf-copy-meta-${item.book_id}`}
+                              tooltipText={`${item.book_title} — by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
+                              ariaLabel={`Copy link to ${item.book_title} by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
+                              className="space-y-1 min-w-0 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
                             >
                               <div className="flex items-start justify-between gap-1.5">
                                 <h4 className="font-serif font-bold text-sm text-foreground group-hover:text-primary group-hover/copy:text-primary transition-colors line-clamp-2">
                                   {item.book_title}
                                 </h4>
                                 {isUnavailableOffline && (
-                                  <span
-                                    data-testid={`public-shelf-offline-badge-${item.book_id}`}
-                                    className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold shrink-0"
-                                  >
-                                    <WifiOff className="w-2.5 h-2.5" />
-                                    <span>Not Downloaded</span>
-                                  </span>
+                                  <OfflineUnavailableNotice
+                                    variant="badge"
+                                    testId={`public-shelf-offline-badge-${item.book_id}`}
+                                    className="px-1.5 rounded font-bold shrink-0 normal-case text-amber-600"
+                                  />
                                 )}
                               </div>
                               <p className="text-xs font-sans text-muted-foreground flex items-center min-w-0">
@@ -540,7 +535,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                                 </span>
                                 <CopyBookLinkIndicator bookId={item.book_id} />
                               </p>
-                            </div>
+                            </CopyBookLinkBlock>
 
                             {isUnavailableOffline ? (
                               <Button

@@ -100,6 +100,22 @@ describe('notebook-sorting', () => {
     );
     expect(queried.map((i) => i.id)).toEqual(['2']);
 
+    const byBookId = filterNotebookAnnotations(
+      items,
+      'all',
+      '#1342',
+      resolveDetails
+    );
+    expect(byBookId.map((i) => i.id)).toEqual(['1']);
+
+    const byMissingBookId = filterNotebookAnnotations(
+      items,
+      'all',
+      '#134',
+      resolveDetails
+    );
+    expect(byMissingBookId).toHaveLength(0);
+
     const chronoAsc = sortNotebookAnnotationsChronologically(
       items,
       'date_asc',

@@ -137,7 +137,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '1–5 Star Personal Ratings & Reading Statuses',
-        description: 'Assign 1–5 star ratings and reading statuses ("Want to Read", "Currently Reading", "Finished") to volumes across book cards and shelf management modals, with compact single-star mobile ratings (`compactOnMobile`) and anti-overlap status badges on 2-column mobile grids.',
+        description: 'Assign 1–5 star ratings and reading statuses ("Want to Read", "Currently Reading", "Finished") via preview/shelf modals and Bookmark ledger cards, with compact single-star mobile ratings (`compactOnMobile`) paired alongside non-overlapping `#<id>` / `Protected` / `Not Downloaded` indicators on 2-column mobile grids.',
         check: () => fileContains('src/stores/useBookshelfStore.ts', 'rating') || fileContains('src/types/database.types.ts', 'reading_status'),
       },
       {

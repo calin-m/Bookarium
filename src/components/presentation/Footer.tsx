@@ -32,7 +32,7 @@ export const Footer: React.FC = () => {
               </span>
             </a>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
-              A high-performance, keyless digital library streaming 70,000+ public domain volumes from Project Gutenberg with zero-copyright verification. Dedicated to free, universal access to timeless world literature.
+              A free online library of 70,000+ classic public domain books from Project Gutenberg—read in your browser or save copies for offline reading, with no accounts or paywalls.
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />

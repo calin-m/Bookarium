@@ -5,7 +5,7 @@ import { Sparkles, Quote, AlertTriangle, WifiOff } from 'lucide-react';
 import { ContentAdvisoryBanner } from '@/components/presentation/ContentAdvisoryBanner';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { resolveSpreadQuoteLayout } from '@/lib/gutenberg/passages';
 
@@ -146,23 +146,19 @@ export const OpenBookLeftPageSpread: React.FC<
           </div>
 
           {enableCopyMeta ? (
-            <div
-              data-testid={copyMetaTestId}
-              data-copy-book-id={bookId}
-              data-tooltip={`${title} — by ${copyTooltipAuthor || authorDisplay}`}
-              onClick={(e) => handleCopyBookLinkClick(e, bookId)}
-              onKeyDown={(e) => handleCopyBookLinkClick(e, bookId)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Copy link to ${title} by ${copyTooltipAuthor || authorDisplay}`}
-              className="group/copy cursor-pointer rounded-md px-1 py-0.5 mb-1.5 hover:bg-muted/40 transition-colors"
+            <CopyBookLinkBlock
+              bookId={bookId}
+              testId={copyMetaTestId}
+              tooltipText={`${title} — by ${copyTooltipAuthor || authorDisplay}`}
+              ariaLabel={`Copy link to ${title} by ${copyTooltipAuthor || authorDisplay}`}
+              className="rounded-md px-1 py-0.5 mb-1.5 hover:bg-muted/40"
             >
               <h3 className={titleClassName}>{title}</h3>
               <p className="text-xs font-mono italic text-muted-foreground flex items-center min-w-0">
                 <span className="truncate">{authorDisplay}</span>
                 <CopyBookLinkIndicator bookId={bookId} />
               </p>
-            </div>
+            </CopyBookLinkBlock>
           ) : (
             <div>
               <h3 className={titleClassName}>{title}</h3>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import { EmailSentView } from './EmailSentView';
 import type { TurnstileRenderOptions } from './TurnstileWidget';
@@ -101,12 +101,13 @@ describe('EmailSentView Component', () => {
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = '0x4AAAAAAATestKey';
 
     let capturedOptions: TurnstileRenderOptions = { sitekey: '' };
+    const renderMock = vi.fn((_el: HTMLElement, opts: TurnstileRenderOptions) => {
+      capturedOptions = opts;
+      return 'sent-view-widget';
+    });
     const resetMock = vi.fn();
     window.turnstile = {
-      render: vi.fn((_el: HTMLElement, opts: TurnstileRenderOptions) => {
-        capturedOptions = opts;
-        return 'sent-view-widget';
-      }),
+      render: renderMock,
       reset: resetMock,
       remove: vi.fn(),
     };
@@ -124,6 +125,7 @@ describe('EmailSentView Component', () => {
       );
 
       expect(screen.getByTestId('email-sent-turnstile-widget')).toBeInTheDocument();
+      expect(renderMock).toHaveBeenCalledTimes(1);
 
       // Clicking before Turnstile solves blocks resend with inline hint
       fireEvent.click(screen.getByRole('button', { name: 'Resend Email' }));
@@ -133,7 +135,7 @@ describe('EmailSentView Component', () => {
       expect(onResend).not.toHaveBeenCalled();
 
       // Error callback surfaces load error cleanly
-      await waitFor(() => {
+      act(() => {
         capturedOptions['error-callback']?.();
       });
       expect(
@@ -141,9 +143,15 @@ describe('EmailSentView Component', () => {
       ).toBeInTheDocument();
 
       // Solving Turnstile clears hint/error and forwards token on click
-      await waitFor(() => {
+      act(() => {
         capturedOptions.callback?.('sent-view-token-789');
       });
+      expect(
+        screen.queryByText(/Security verification failed to load or verify/i)
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Please complete the security verification check above before resending/i)
+      ).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Resend Email' }));
 
       await waitFor(() => {

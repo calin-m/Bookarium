@@ -37,5 +37,23 @@ describe('CopyrightNoticeBanner', () => {
     expect(screen.getByText(/Deceased in 1976/i)).toBeInTheDocument();
     expect(screen.getByText(/Scheduled to enter the public domain on January 1, 2047/i)).toBeInTheDocument();
   });
+
+  it('renders dense spine hover-card banner with custom description class', () => {
+    render(
+      <CopyrightNoticeBanner
+        variant="dense"
+        country="FR"
+        reason="Protected in FR."
+        descriptionClassName="line-clamp-2"
+        testId="spine-restricted-banner-863"
+      />
+    );
+
+    const banner = screen.getByTestId('spine-restricted-banner-863');
+    expect(banner).toHaveClass('p-2', 'rounded-lg', 'text-[10px]');
+    expect(screen.getByText('Restricted in FR')).toBeInTheDocument();
+    const desc = screen.getByText('Protected in FR.');
+    expect(desc).toHaveClass('line-clamp-2');
+  });
 });
 

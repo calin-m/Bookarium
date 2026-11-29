@@ -1064,7 +1064,7 @@ describe('BookmarksView', () => {
 
     // Open mobile floating search via dock and close with Escape
     fireEvent.click(screen.getByTestId('collection-dock-search-btn'));
-    const floatingInputs = screen.getAllByPlaceholderText('Search bookmarks by title or author...');
+    const floatingInputs = screen.getAllByPlaceholderText('Search bookmarks by title, author, or #ID...');
     fireEvent.change(floatingInputs[floatingInputs.length - 1], { target: { value: 'Frankenstein' } });
     expect(screen.queryByText('Pride and Prejudice')).not.toBeInTheDocument();
     expect(screen.getByText('Frankenstein')).toBeInTheDocument();

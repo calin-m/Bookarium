@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import { AuthModal } from './AuthModal';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -759,7 +759,7 @@ describe('AuthModal Component', () => {
       expect(mockSignUpWithPassword).not.toHaveBeenCalled();
 
       // Trigger expired & error callbacks, then valid token callback
-      await waitFor(() => {
+      act(() => {
         capturedOptions['expired-callback']?.();
         capturedOptions['error-callback']?.();
         capturedOptions.callback?.('turnstile-verified-token-123');
@@ -880,7 +880,7 @@ describe('AuthModal Component', () => {
       expect(mockResendVerificationEmail).not.toHaveBeenCalled();
 
       // Resolving Turnstile clears notice and sends token on click
-      await waitFor(() => {
+      act(() => {
         capturedOptions.callback?.('resend-verified-token-321');
       });
       fireEvent.click(screen.getByRole('button', { name: 'Resend Link' }));

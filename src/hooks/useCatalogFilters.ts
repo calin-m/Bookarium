@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useSyncExternalStore } from 
 import { useSearchParams, usePathname } from 'next/navigation';
 import { LITERARY_ERAS, CATALOG_LANGUAGES, GENRE_FACETS, FORMAT_FILTERS } from '@/config/catalog-filters';
 import { useHasMounted } from '@/hooks/useHasMounted';
+import { parseBookIdSearchQuery } from '@/lib/smart-search';
 
 function subscribeMobile(callback: () => void) {
   if (typeof window === 'undefined' || !window.matchMedia) return () => {};
@@ -30,6 +31,7 @@ export type CatalogViewMode = 'grid' | 'shelf';
 export type CatalogSortOption = 'popular' | 'descending' | 'ascending' | '';
 
 export interface CatalogQueryParams {
+  ids?: string;
   search?: string;
   topic?: string;
   languages?: string;
@@ -265,9 +267,11 @@ export function useCatalogFilters() {
   const queryParams = useMemo<CatalogQueryParams>(() => {
     const subPagesPerBatch = Math.max(1, Math.floor(32 / pageSize));
     const apiPage = Math.floor((page - 1) / subPagesPerBatch) + 1;
+    const parsedIds = parseBookIdSearchQuery(search);
 
     return {
-      search: search || undefined,
+      ids: parsedIds.isPureIdQuery ? parsedIds.ids.join(',') : undefined,
+      search: parsedIds.isPureIdQuery ? undefined : search || undefined,
       topic: topic || undefined,
       languages: language || undefined,
       authorYearStart,

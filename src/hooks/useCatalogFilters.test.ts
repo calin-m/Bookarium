@@ -867,6 +867,37 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     });
     expect(result.current.page).toBe(3);
   });
+
+  it('translates pure #ID search terms into queryParams.ids while preserving URL search state and active chips', () => {
+    const { result } = renderHook(() => useCatalogFilters());
+
+    act(() => {
+      result.current.handleSearchChange('#1342');
+    });
+
+    expect(result.current.search).toBe('#1342');
+    expect(result.current.queryParams.ids).toBe('1342');
+    expect(result.current.queryParams.search).toBeUndefined();
+    expect(result.current.activeFilterChips).toContainEqual({
+      id: 'search',
+      label: 'Search: "#1342"',
+      type: 'search',
+    });
+
+    // Supports single-digit #ID and multi-ID queries
+    act(() => {
+      result.current.handleSearchChange('#7, #84');
+    });
+    expect(result.current.queryParams.ids).toBe('7,84');
+    expect(result.current.queryParams.search).toBeUndefined();
+
+    // Leaves unprefixed numeric searches (e.g. "1984") as text search
+    act(() => {
+      result.current.handleSearchChange('1984');
+    });
+    expect(result.current.queryParams.ids).toBeUndefined();
+    expect(result.current.queryParams.search).toBe('1984');
+  });
 });
 
 

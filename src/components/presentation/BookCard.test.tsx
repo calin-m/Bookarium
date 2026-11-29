@@ -572,7 +572,7 @@ describe('BookCard component', () => {
     expect(popoverTag).not.toHaveClass('hover:border-primary');
   });
 
-  it('covers rating & reading status badges, direct primary tag clicks, restricted cover clicks, and all favorite/bookshelf tooltip states', () => {
+  it('renders interactive #ID pill instead of reading status badges, handles direct tag clicks, restricted cover clicks, and favorite/bookshelf tooltips', () => {
     const book = mockBooks[0];
     const onPreviewClick = vi.fn();
     const onDownloadClick = vi.fn();
@@ -596,9 +596,13 @@ describe('BookCard component', () => {
       />
     );
 
-    expect(screen.getByText('📖 Reading')).toBeInTheDocument();
+    const copyIdBtn = screen.getByTestId(`book-card-copy-id-${book.id}`);
+    expect(copyIdBtn).toHaveTextContent(`#${book.id}`);
+    expect(copyIdBtn).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(screen.queryByText('📖 Reading')).not.toBeInTheDocument();
+    expect(screen.queryByText('CC0 / Free')).not.toBeInTheDocument();
 
-    // Test 'finished' and 'want_to_read' status badges
+    // Verify reading status updates never swap #ID back to legacy status pills
     act(() => {
       useBookshelfStore.setState({ bookStatuses: { [book.id]: 'finished' } });
     });
@@ -611,7 +615,8 @@ describe('BookCard component', () => {
         onTopicClick={onTopicClick}
       />
     );
-    expect(screen.getByText('✓ Finished')).toBeInTheDocument();
+    expect(screen.queryByText('✓ Finished')).not.toBeInTheDocument();
+    expect(screen.getByTestId(`book-card-copy-id-${book.id}`)).toHaveTextContent(`#${book.id}`);
 
     act(() => {
       useBookshelfStore.setState({ bookStatuses: { [book.id]: 'want_to_read' } });
@@ -625,8 +630,8 @@ describe('BookCard component', () => {
         onTopicClick={onTopicClick}
       />
     );
-    expect(screen.getByText('🔖 Want to Read')).toBeInTheDocument();
-    expect(screen.getByText('🔖 Want to Read')).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(screen.queryByText('🔖 Want to Read')).not.toBeInTheDocument();
+    expect(screen.getByTestId(`book-card-copy-id-${book.id}`)).toHaveTextContent(`#${book.id}`);
     expect(screen.getByText('5/5')).toBeInTheDocument();
 
     // Click primary tag badge directly
@@ -715,6 +720,7 @@ describe('BookCard component', () => {
     expect(offlineGetBtn).toBeDisabled();
 
     expect(screen.getByTestId(`book-card-unavailable-offline-${book.id}`)).toHaveTextContent('Not Downloaded');
+    expect(screen.queryByTestId(`book-card-copy-id-${book.id}`)).not.toBeInTheDocument();
     const coverImg = screen.getByAltText(`Cover of ${book.title}`);
     expect(coverImg).toHaveClass('opacity-65', 'grayscale-[35%]');
 
@@ -726,6 +732,7 @@ describe('BookCard component', () => {
     expect(activeGetBtn).not.toBeDisabled();
     expect(activeGetBtn).toHaveAttribute('title', 'Download options (TXT, Offline)');
     expect(screen.queryByTestId(`book-card-unavailable-offline-${book.id}`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`book-card-copy-id-${book.id}`)).toHaveTextContent(`#${book.id}`);
 
     networkSpy.mockRestore();
   });
@@ -753,6 +760,46 @@ describe('BookCard component', () => {
       'Copied!'
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('copies #ID pill on click across catalog and favorites without opening preview, and reverts feedback after 1800ms', () => {
+    vi.useFakeTimers();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const book = mockBooks[0];
+    const handlePreview = vi.fn();
+
+    render(<BookCard book={book} activeView="favorites" onPreviewClick={handlePreview} />);
+
+    const copyIdBtn = screen.getByTestId(`book-card-copy-id-${book.id}`);
+    expect(copyIdBtn).toHaveAttribute('aria-label', `Copy book ID #${book.id}`);
+    expect(copyIdBtn).toHaveAttribute('title', `Copy #${book.id} to search by ID`);
+    expect(copyIdBtn).toHaveTextContent(`#${book.id}`);
+
+    fireEvent.click(copyIdBtn);
+    expect(writeTextMock).toHaveBeenCalledWith(`#${book.id}`);
+    expect(copyIdBtn).toHaveTextContent('Copied');
+    expect(copyIdBtn).toHaveAttribute('aria-label', `Copied #${book.id}`);
+    expect(handlePreview).not.toHaveBeenCalled();
+
+    // Clicking the left interactive reads/rating trigger on Favorites opens preview without copying ID
+    const readsTrigger = screen.getByTitle('Click to rate or change reading status');
+    fireEvent.click(readsTrigger);
+    expect(handlePreview).toHaveBeenCalledWith(book, expect.any(Object));
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+
+    // Reverting after 1800ms restores #ID display
+    act(() => {
+      vi.advanceTimersByTime(1800);
+    });
+    expect(copyIdBtn).toHaveTextContent(`#${book.id}`);
+    expect(copyIdBtn).toHaveAttribute('aria-label', `Copy book ID #${book.id}`);
+
+    vi.useRealTimers();
   });
 });
 

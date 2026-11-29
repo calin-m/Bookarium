@@ -25,6 +25,7 @@ import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ROUTES } from '@/config/routes';
+import { BOOKMARKS_SEARCH_TYPEWRITER } from '@/config/views.config';
 import type { LedgerFilter, ActiveReadingVolume, LedgerItemStatus, CatalogBook, Book } from '@/types/book.types';
 
 export interface BookmarksViewProps {
@@ -272,7 +273,8 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
         <CollectionToolbar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          searchPlaceholder="Search your reading bookmarks by title, author, or subject..."
+          searchPlaceholder="Search your reading bookmarks by title, author, subject, or #ID..."
+          searchTypewriter={BOOKMARKS_SEARCH_TYPEWRITER}
           searchAriaLabel="Search bookmarks"
           clearAriaLabel="Clear bookmarks search"
           totalCount={counts[activeFilter] ?? counts.all}
@@ -576,7 +578,8 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         contentAnchorId="bookmarks-grid-content"
-        searchPlaceholder="Search bookmarks by title or author..."
+        searchPlaceholder="Search bookmarks by title, author, or #ID..."
+        searchTypewriter={BOOKMARKS_SEARCH_TYPEWRITER}
         searchAriaLabel="Search bookmarks"
         clearAriaLabel="Clear bookmarks search"
       />

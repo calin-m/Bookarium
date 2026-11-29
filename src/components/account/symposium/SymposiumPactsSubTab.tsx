@@ -12,6 +12,7 @@ import {
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
 import type { SymposiumSessionRow } from '@/types/database.types';
 import { Button } from '@/components/ui/Button';
+import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { ROUTES } from '@/config/routes';
 
 export interface SymposiumPactsSubTabProps {
@@ -110,13 +111,11 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                           : 'Active Symposium'}
                       </span>
                       {isUnavailableOffline && (
-                        <span
-                          data-testid={`symposium-offline-badge-${session.book_id}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/30"
-                        >
-                          <WifiOff className="w-2.5 h-2.5" />
-                          <span>Not Downloaded</span>
-                        </span>
+                        <OfflineUnavailableNotice
+                          variant="badge"
+                          testId={`symposium-offline-badge-${session.book_id}`}
+                          className="bg-amber-500/15 text-amber-600 font-bold"
+                        />
                       )}
                     </div>
                     <h4

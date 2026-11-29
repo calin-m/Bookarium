@@ -33,6 +33,10 @@ import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import {
+  NOTEBOOK_SEARCH_TYPEWRITER,
+  NOTEBOOK_MOBILE_SEARCH_TYPEWRITER,
+} from '@/config/views.config';
+import {
   pairOverlappingAnnotations,
   filterAndPairAnnotationsBySource,
 } from '@/lib/reader-annotator';
@@ -368,7 +372,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           <CollectionToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            searchPlaceholder="Search quotes, reflections, books, or authors..."
+            searchPlaceholder="Search quotes, reflections, books, authors, or #ID..."
+            searchTypewriter={NOTEBOOK_SEARCH_TYPEWRITER}
             searchAriaLabel="Search quotes"
             searchTestId="notebook-search-input"
             sortValue={currentNotebookBaseSort}
@@ -593,7 +598,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         contentAnchorId="notebook-content-anchor"
-        searchPlaceholder="Search notes & quotes..."
+        searchPlaceholder="Search notes, quotes, or #ID..."
+        searchTypewriter={NOTEBOOK_MOBILE_SEARCH_TYPEWRITER}
         searchAriaLabel="Search notebook"
         clearAriaLabel="Clear notebook search"
       />

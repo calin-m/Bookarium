@@ -1159,5 +1159,47 @@ describe('useContinueReadingLedger', () => {
       'Authentic Position Title'
     );
   });
+
+  it('filters ledger volumes by exact #ID query without substring collisions', () => {
+    act(() => {
+      useBookshelfStore.setState({
+        savedBooks: [
+          {
+            ...mockBook,
+            id: 134,
+            title: 'Book One Hundred Thirty-Four',
+            authors: [{ name: 'Author, One', birth_year: 1800, death_year: 1860 }],
+          },
+          {
+            ...mockBook,
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          },
+        ],
+      });
+      useReaderStore.setState({
+        readingProgress: { 134: 20, 1342: 55 },
+        readingPositions: {
+          134: { chapterIndex: 0, chapterPage: 1, globalPage: 1, lastReadAt: '2026-11-28T09:00:00Z' },
+          1342: { chapterIndex: 0, chapterPage: 2, globalPage: 2, lastReadAt: '2026-11-28T10:00:00Z' },
+        },
+      });
+    });
+
+    const { result } = renderLedgerHook();
+
+    act(() => {
+      result.current.setSearchQuery('#134');
+    });
+
+    expect(result.current.filteredVolumes.map((v) => v.book.id)).toEqual([134]);
+
+    act(() => {
+      result.current.setSearchQuery('#1342');
+    });
+
+    expect(result.current.filteredVolumes.map((v) => v.book.id)).toEqual([1342]);
+  });
 });
 

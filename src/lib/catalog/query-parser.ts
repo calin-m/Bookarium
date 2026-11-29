@@ -1,14 +1,15 @@
 /**
  * @module src/lib/catalog/query-parser
  * @scope Authoritative input parser and sanitizer (`parseCatalogQuery`) normalizing `/api/books` search parameters and resolving active client copyright jurisdiction.
- * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
- * @rationale Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads.
- * @adr ADR-022, ADR-036, ADR-037, ADR-080
+ * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
+ * @rationale Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads, while `#ID` promotion routes exact volume lookups to `books_pkey`.
+ * @adr ADR-008, ADR-022, ADR-036, ADR-037, ADR-080
  */
 
 import { NextRequest } from 'next/server';
 import type { CatalogQueryOptions } from '@/types/catalog.types';
 import { resolveClientCountry } from '@/lib/country-resolver';
+import { parseBookIdSearchQuery } from '@/lib/smart-search';
 
 /**
  * Default and maximum volume count for the homepage Quote Pool (`?pool=quotes`), sized to cover
@@ -68,6 +69,7 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
       : undefined;
 
   // Book IDs: preserve strictly deduplicated positive 1-8 digit IDs up to MAX_IDS_BATCH
+  // Also promote pure `#ID` search queries (e.g. `#1342`, `#7`, `#1342, #84`) when `ids` is absent
   const rawIds = (searchParams.get('ids') || '').trim();
   const normalizedIdTokens = rawIds
     ? Array.from(
@@ -79,8 +81,16 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
         )
       ).slice(0, MAX_IDS_BATCH)
     : [];
-  const ids = normalizedIdTokens.length > 0 ? normalizedIdTokens.join(',') : undefined;
-  const idCount = normalizedIdTokens.length;
+  const promotedIdSearch =
+    normalizedIdTokens.length === 0 ? parseBookIdSearchQuery(search) : null;
+  const effectiveIdTokens =
+    normalizedIdTokens.length > 0
+      ? normalizedIdTokens
+      : promotedIdSearch?.isPureIdQuery
+      ? promotedIdSearch.ids.map((id) => String(id))
+      : [];
+  const ids = effectiveIdTokens.length > 0 ? effectiveIdTokens.join(',') : undefined;
+  const idCount = effectiveIdTokens.length;
 
   const rawPool = (searchParams.get('pool') || '').trim().toLowerCase();
   const pool = rawPool === 'quotes' ? ('quotes' as const) : undefined;
@@ -133,7 +143,11 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
   const country = resolveClientCountry(request, searchParams);
 
   return {
-    search: search.length >= 2 ? search : undefined,
+    search: promotedIdSearch?.isPureIdQuery
+      ? undefined
+      : search.length >= 2
+      ? search
+      : undefined,
     topic: topic || undefined,
     languages: languages && languages.length > 0 ? languages : undefined,
     page,

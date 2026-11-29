@@ -7,7 +7,9 @@ import { searchInBook, type BookSearchMatch } from '@/lib/in-book-search';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { READER_GESTURE_CONFIG } from '@/config/reader-config';
+import { READER_SEARCH_TYPEWRITER } from '@/config/views.config';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
+import { Input } from '@/components/ui/Input';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
 
 export interface ReaderSearchDrawerProps {
@@ -76,34 +78,32 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
     >
 
             {/* Search Input Bar (Standardized Padding & Vertical Centering) */}
-            <div className="relative flex items-center mb-3">
-              <Search className={`w-3.5 h-3.5 absolute left-3 pointer-events-none ${activeTheme.textMuted}`} />
-              <input
-                ref={inputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search phrase, character, or quote..."
-                className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${
-                  theme === 'sepia' ? activeTheme.pill : 'bg-background/50'
-                } focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all leading-normal placeholder:text-muted-foreground`}
-                data-testid="in-book-search-input"
-                aria-label="Search book text"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    if (inputRef.current) inputRef.current.value = '';
-                  }}
-                  className={`absolute right-2.5 p-1 rounded-full ${activeTheme.textMuted} hover:text-foreground cursor-pointer transition-colors`}
-                  aria-label="Clear search query"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+            <Input
+              ref={inputRef}
+              variant="search"
+              type="text"
+              containerClassName="mb-3"
+              icon={<Search className={`w-3.5 h-3.5 ${activeTheme.textMuted}`} />}
+              iconWrapperClassName="left-3"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => {
+                setSearchQuery('');
+                if (inputRef.current) inputRef.current.value = '';
+              }}
+              clearAriaLabel="Clear search query"
+              clearButtonClassName={`right-2.5 p-1 rounded-full ${activeTheme.textMuted} hover:text-foreground cursor-pointer transition-colors`}
+              clearIcon={<X className="w-3 h-3" />}
+              placeholder="Search phrase, character, or quote..."
+              typewriterPlaceholder={READER_SEARCH_TYPEWRITER}
+              overlayClassName="pl-9 pr-8 text-xs font-mono text-muted-foreground"
+              inactivePlaceholderClassName="placeholder:text-muted-foreground"
+              className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${
+                theme === 'sepia' ? activeTheme.pill : 'bg-background/50'
+              } focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all leading-normal`}
+              data-testid="in-book-search-input"
+              aria-label="Search book text"
+            />
 
             {/* Results Metadata Summary */}
             {searchQuery.trim().length >= 2 && (

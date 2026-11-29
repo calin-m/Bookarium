@@ -9,9 +9,23 @@ import { useCursorTooltip } from '@/hooks/useCursorTooltip';
 import {
   CursorTooltip,
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
+  COPY_FEEDBACK_DURATION_MS,
 } from '@/components/ui/CursorTooltip';
-import { BookOpen, Download, Library, Heart, Sparkles, Trash2, AlertTriangle, X, CheckCircle2, WifiOff } from 'lucide-react';
+import {
+  BookOpen,
+  Download,
+  Library,
+  Heart,
+  Sparkles,
+  Trash2,
+  AlertTriangle,
+  X,
+  CheckCircle2,
+  WifiOff,
+  Copy,
+  Check,
+} from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import { extractBookFormats, formatAuthorNames, formatDownloadCount } from '@/lib/utils';
 import { resolveBookTags } from '@/lib/book-tags';
@@ -20,7 +34,6 @@ import {
   useIsBookSaved,
   useIsBookFavorite,
   useBookRating,
-  useReadingStatus,
 } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { Badge } from '@/components/ui/Badge';
@@ -29,6 +42,7 @@ import { Card } from '@/components/ui/Card';
 import { StarRating } from '@/components/ui/StarRating';
 import { ROUTES } from '@/config/routes';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -83,7 +97,8 @@ export const BookCard: React.FC<BookCardProps> = ({
   const toggleSave = useBookshelfStore((s) => s.toggleSaveBook);
   const toggleFavorite = useBookshelfStore((s) => s.toggleFavoriteBook);
   const rating = useBookRating(book.id);
-  const status = useReadingStatus(book.id);
+  const { copiedKey, copyWithFeedback } = useCopyFeedback<'book-id'>(COPY_FEEDBACK_DURATION_MS);
+  const isIdCopied = copiedKey === 'book-id';
 
   const { country, evaluation, isRestricted } = useBookCopyright(book);
 
@@ -353,16 +368,12 @@ export const BookCard: React.FC<BookCardProps> = ({
       {/* Book Metadata Content */}
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
         {/* Top Header: Title & Author */}
-        <div
-          data-testid={`book-card-copy-meta-${book.id}`}
-          data-copy-book-id={book.id}
-          data-tooltip={`${book.title} — by ${authorNames}`}
-          onClick={(e) => handleCopyBookLinkClick(e, book.id)}
-          onKeyDown={(e) => handleCopyBookLinkClick(e, book.id)}
-          role="button"
-          tabIndex={0}
-          aria-label={`Copy link to ${book.title} by ${authorNames}`}
-          className="group/copy cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50 transition-colors"
+        <CopyBookLinkBlock
+          bookId={book.id}
+          testId={`book-card-copy-meta-${book.id}`}
+          tooltipText={`${book.title} — by ${authorNames}`}
+          ariaLabel={`Copy link to ${book.title} by ${authorNames}`}
+          className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
         >
           <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary group-hover/copy:text-primary transition-colors text-balance">
             {book.title}
@@ -371,7 +382,7 @@ export const BookCard: React.FC<BookCardProps> = ({
             <span className="truncate">{authorNames}</span>
             <CopyBookLinkIndicator bookId={book.id} />
           </p>
-        </div>
+        </CopyBookLinkBlock>
 
         {/* Bottom Section: Tag Pills anchored directly above Divider Line & Footer */}
         <div className="space-y-1.5 sm:space-y-2">
@@ -509,18 +520,37 @@ export const BookCard: React.FC<BookCardProps> = ({
           {(() => {
             const isInteractiveRating = (activeView === 'favorites' || activeView === 'bookshelf') && !isRestricted;
             return (
-              <div
-                onClick={isInteractiveRating ? handleCoverClick : undefined}
-                className={`flex items-center justify-between gap-1.5 min-w-0 text-[10px] sm:text-xs text-muted-foreground ${
-                  isInteractiveRating ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''
-                }`}
-                title={isInteractiveRating ? 'Click to rate or change reading status' : undefined}
-              >
-                {rating ? (
-                  <StarRating value={rating} readOnly size="sm" showLabel compactOnMobile />
-                ) : (
-                  <span className="font-mono text-[10px] sm:text-[11px] truncate">{formatDownloadCount(book.download_count)} reads</span>
-                )}
+              <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] sm:text-xs text-muted-foreground">
+                <div
+                  onClick={isInteractiveRating ? handleCoverClick : undefined}
+                  onKeyDown={
+                    isInteractiveRating
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleCoverClick(e);
+                          }
+                        }
+                      : undefined
+                  }
+                  role={isInteractiveRating ? 'button' : undefined}
+                  tabIndex={isInteractiveRating ? 0 : undefined}
+                  aria-label={
+                    isInteractiveRating
+                      ? `Click to rate or change reading status for ${book.title}`
+                      : undefined
+                  }
+                  className={`min-w-0 flex items-center ${
+                    isInteractiveRating ? 'cursor-pointer hover:opacity-80 transition-opacity rounded-sm' : ''
+                  }`}
+                  title={isInteractiveRating ? 'Click to rate or change reading status' : undefined}
+                >
+                  {rating ? (
+                    <StarRating value={rating} readOnly size="sm" showLabel compactOnMobile />
+                  ) : (
+                    <span className="font-mono text-[10px] sm:text-[11px] truncate">{formatDownloadCount(book.download_count)} reads</span>
+                  )}
+                </div>
                 {isRestricted ? (
                   <span
                     className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 uppercase shrink-0 whitespace-nowrap"
@@ -536,14 +566,41 @@ export const BookCard: React.FC<BookCardProps> = ({
                   >
                     Not Downloaded
                   </span>
-                ) : status ? (
-                  <span className="text-[9px] sm:text-[10px] font-mono font-bold uppercase text-primary shrink-0 whitespace-nowrap">
-                    {status === 'currently_reading' ? '📖 Reading' : status === 'finished' ? '✓ Finished' : '🔖 Want to Read'}
-                  </span>
                 ) : (
-                  <span className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-success uppercase shrink-0 whitespace-nowrap">
-                    CC0 / Free
-                  </span>
+                  <button
+                    type="button"
+                    data-testid={`book-card-copy-id-${book.id}`}
+                    onClick={(e) => {
+                      copyWithFeedback('book-id', `#${book.id}`, e);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.stopPropagation();
+                      }
+                    }}
+                    className={`group/id inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-mono font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
+                      isIdCopied
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-primary'
+                    }`}
+                    aria-label={isIdCopied ? `Copied #${book.id}` : `Copy book ID #${book.id}`}
+                    title={isIdCopied ? `Copied #${book.id}` : `Copy #${book.id} to search by ID`}
+                  >
+                    {isIdCopied ? (
+                      <>
+                        <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>#{book.id}</span>
+                        <Copy
+                          className="w-2.5 h-2.5 shrink-0 opacity-60 group-hover/id:opacity-100 transition-opacity"
+                          aria-hidden="true"
+                        />
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
             );

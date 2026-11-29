@@ -67,7 +67,7 @@ import {
 import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
-import { NAVBAR_VIEW_CONFIG, VIEW_CONTENT_CONFIG } from '@/config/views.config';
+import { NAVBAR_VIEW_CONFIG, VIEW_CONTENT_CONFIG, CATALOG_SEARCH_TYPEWRITER } from '@/config/views.config';
 
 const NAVBAR_TRANSITION_ORDER: readonly CatalogView[] = [
   'catalog',
@@ -772,6 +772,7 @@ function HomeContent() {
                   searchQuery={collectionSearchQuery}
                   onSearchChange={setCollectionSearchQuery}
                   searchPlaceholder={viewConfig.searchPlaceholder!}
+                  searchTypewriter={viewConfig.searchTypewriter}
                   searchAriaLabel={`Search ${viewConfig.collectionName}`}
                   clearAriaLabel={`Clear ${viewConfig.collectionName} search`}
                   totalCount={collectionCount}
@@ -960,7 +961,8 @@ function HomeContent() {
               scrollToCatalogSection();
             }
           }}
-          searchPlaceholder="Search 70,000+ books by title or author..."
+          searchPlaceholder="Search 70,000+ books by title, author, or #ID..."
+          searchTypewriter={CATALOG_SEARCH_TYPEWRITER}
           searchAriaLabel="Search catalog"
           clearAriaLabel="Clear catalog search"
         />
@@ -975,6 +977,7 @@ function HomeContent() {
           onSearchChange={setCollectionSearchQuery}
           contentAnchorId="catalog-section"
           searchPlaceholder={viewConfig.searchPlaceholder || 'Search collection...'}
+          searchTypewriter={viewConfig.searchTypewriter}
           searchAriaLabel={`Search ${viewConfig.collectionName}`}
           clearAriaLabel={`Clear ${viewConfig.collectionName} search`}
         />

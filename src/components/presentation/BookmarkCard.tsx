@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
+import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
 import { ROUTES } from '@/config/routes';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -228,15 +229,13 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                     <span>Protected ({country})</span>
                   </span>
                 ) : isUnavailableOffline ? (
-                  <span
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-400 border border-amber-500/30 whitespace-nowrap"
+                  <OfflineUnavailableNotice
+                    variant="badge"
+                    testId={`bookmark-card-unavailable-offline-badge-${book.id}`}
                     title="Not downloaded for offline reading"
-                    aria-label="Not downloaded for offline reading"
-                    data-testid={`bookmark-card-unavailable-offline-badge-${book.id}`}
-                  >
-                    <WifiOff className="w-2.5 h-2.5 shrink-0" />
-                    <span>Not Downloaded</span>
-                  </span>
+                    ariaLabel="Not downloaded for offline reading"
+                    className="px-2.5 tracking-wider sepia:text-amber-400"
+                  />
                 ) : null}
               </div>
 
@@ -291,16 +290,12 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
               </div>
             </div>
 
-            <div
-              data-testid={`bookmark-card-copy-meta-${book.id}`}
-              data-copy-book-id={book.id}
-              data-tooltip={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-              onClick={(e) => handleCopyBookLinkClick(e, book.id)}
-              onKeyDown={(e) => handleCopyBookLinkClick(e, book.id)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-              className="group/copy cursor-pointer rounded-md -mx-1 px-1 py-0.5 pr-4 hover:bg-muted/50 transition-colors"
+            <CopyBookLinkBlock
+              bookId={book.id}
+              testId={`bookmark-card-copy-meta-${book.id}`}
+              tooltipText={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
+              ariaLabel={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
+              className="rounded-md -mx-1 px-1 py-0.5 pr-4 hover:bg-muted/50"
             >
               <h3 className="font-serif font-bold text-base text-foreground leading-snug line-clamp-2 min-h-[2.75rem] transition-colors">
                 {isRestricted || isUnavailableOffline ? (
@@ -324,7 +319,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                 <span className="truncate">{formatAuthorNames(book.authors) || 'Anonymous'}</span>
                 <CopyBookLinkIndicator bookId={book.id} />
               </p>
-            </div>
+            </CopyBookLinkBlock>
           </div>
         </div>
 

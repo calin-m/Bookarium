@@ -18,7 +18,7 @@ describe('Footer component', () => {
       screen.getByText(/Not affiliated with or endorsed by Project Gutenberg \(PGLAF\)/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/streaming 70,000\+ public domain volumes from Project Gutenberg/i)
+      screen.getByText(/A free online library of 70,000\+ classic public domain books from Project Gutenberg/i)
     ).toBeInTheDocument();
 
     const wikidataLink = screen.getByRole('link', { name: /Wikidata Knowledge Graph/i });

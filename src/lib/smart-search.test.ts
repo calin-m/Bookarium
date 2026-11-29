@@ -5,6 +5,8 @@ import {
   matchesSmartSearch,
   getBookSearchHaystack,
   filterBooksSmart,
+  parseBookIdSearchQuery,
+  MAX_ID_SEARCH_BATCH,
 } from './smart-search';
 import type { CatalogBook } from '@/mocks/handlers';
 
@@ -186,9 +188,60 @@ describe('filterBooksSmart', () => {
     expect(resultUnaccented[0].id).toBe(2000);
   });
 
+  it('should filter cleanly by exact #ID (including 1-digit and multi-ID queries) without matching partial IDs or unprefixed numbers', () => {
+    const booksWithPartialId = [
+      ...mockBooks,
+      {
+        ...mockBooks[0],
+        id: 134,
+        title: 'Volume One Hundred Thirty-Four',
+      },
+      {
+        ...mockBooks[0],
+        id: 7,
+        title: 'Book Seven',
+      },
+      {
+        ...mockBooks[0],
+        id: 19840,
+        title: 'London in 1984',
+      },
+    ];
+
+    expect(filterBooksSmart(booksWithPartialId, '#1342').map((b) => b.id)).toEqual([1342]);
+    expect(filterBooksSmart(booksWithPartialId, '#134').map((b) => b.id)).toEqual([134]);
+    expect(filterBooksSmart(booksWithPartialId, '#7').map((b) => b.id)).toEqual([7]);
+    expect(filterBooksSmart(booksWithPartialId, '#84, #7 #84').map((b) => b.id)).toEqual([84, 7]);
+    expect(filterBooksSmart(booksWithPartialId, '1984').map((b) => b.id)).toEqual([19840]);
+  });
+
   it('should return empty array when query does not match any volume', () => {
     const result = filterBooksSmart(mockBooks, 'NonExistentBookXYZ');
     expect(result).toHaveLength(0);
+  });
+});
+
+describe('parseBookIdSearchQuery', () => {
+  it('parses single and comma/space-separated positive #ID tokens up to 8 digits cleanly', () => {
+    expect(parseBookIdSearchQuery('#1342')).toEqual({ isPureIdQuery: true, ids: [1342] });
+    expect(parseBookIdSearchQuery(' #7 ')).toEqual({ isPureIdQuery: true, ids: [7] });
+    expect(parseBookIdSearchQuery('#1342, #84  #1342')).toEqual({
+      isPureIdQuery: true,
+      ids: [1342, 84],
+    });
+  });
+
+  it('rejects empty, zero, oversized, unprefixed, or mixed text queries and caps batches at MAX_ID_SEARCH_BATCH', () => {
+    expect(parseBookIdSearchQuery('')).toEqual({ isPureIdQuery: false, ids: [] });
+    expect(parseBookIdSearchQuery('#0')).toEqual({ isPureIdQuery: false, ids: [] });
+    expect(parseBookIdSearchQuery('#123456789')).toEqual({ isPureIdQuery: false, ids: [] });
+    expect(parseBookIdSearchQuery('1984')).toEqual({ isPureIdQuery: false, ids: [] });
+    expect(parseBookIdSearchQuery('#1342 austen')).toEqual({ isPureIdQuery: false, ids: [] });
+
+    const oversized = Array.from({ length: MAX_ID_SEARCH_BATCH + 10 }, (_, idx) => `#${idx + 1}`).join(' ');
+    const parsed = parseBookIdSearchQuery(oversized);
+    expect(parsed.isPureIdQuery).toBe(true);
+    expect(parsed.ids).toHaveLength(MAX_ID_SEARCH_BATCH);
   });
 });
 

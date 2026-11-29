@@ -5,6 +5,7 @@ import {
   CursorTooltip,
   GlobalTitleTooltip,
   CopyBookLinkIndicator,
+  CopyBookLinkBlock,
   copyBookLinkToClipboard,
   handleCopyBookLinkClick,
   COPY_FEEDBACK_DURATION_MS,
@@ -358,6 +359,47 @@ describe('GlobalTitleTooltip', () => {
 
     fireEvent.mouseOver(btnEmpty, { clientX: 60, clientY: 60 });
     expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+  });
+
+  it('renders CopyBookLinkBlock as div or inline span with click/Enter/Space clipboard copy and tooltip sync', () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const parentClick = vi.fn();
+
+    render(
+      <div onClick={parentClick}>
+        <GlobalTitleTooltip />
+        <CopyBookLinkBlock
+          as="span"
+          bookId={42}
+          testId="inline-copy-block"
+          tooltipText="The Odyssey — by Homer"
+          ariaLabel="Copy link to The Odyssey by Homer"
+        >
+          <span>The Odyssey</span>
+          <CopyBookLinkIndicator bookId={42} />
+        </CopyBookLinkBlock>
+      </div>
+    );
+
+    const block = screen.getByTestId('inline-copy-block');
+    expect(block.tagName).toBe('SPAN');
+    expect(block).toHaveAttribute('data-copy-book-id', '42');
+    expect(block).toHaveAttribute('data-tooltip', 'The Odyssey — by Homer');
+    expect(block).toHaveAttribute('aria-label', 'Copy link to The Odyssey by Homer');
+
+    fireEvent.click(block);
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/42$/));
+    expect(screen.getByTestId('copy-book-link-indicator-42')).toHaveTextContent('Copied!');
+
+    writeTextMock.mockClear();
+    fireEvent.keyDown(block, { key: ' ' });
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/42$/));
   });
 });
 

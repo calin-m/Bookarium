@@ -11,7 +11,9 @@ import {
   Compass,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { TypewriterInput } from '@/components/ui/TypewriterPlaceholder';
 import { HERO_POPULAR_TOPICS } from '@/config/catalog-filters';
+import { CATALOG_SEARCH_TYPEWRITER } from '@/config/views.config';
 import {
   catalogBookToFeaturedHeroBook,
   selectHourlyHeroFromPool,
@@ -406,19 +408,22 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
 
             {/* Booksaw Spotlight Search Input */}
             <form onSubmit={handleSubmit} className="relative w-full pt-1">
-              <div className="relative flex items-center">
-                <div className="absolute left-4 pointer-events-none flex items-center justify-center text-muted-foreground">
+              <div className="relative isolate flex items-center">
+                <div className="absolute left-4 z-10 pointer-events-none flex items-center justify-center text-muted-foreground">
                   <Search className="w-4 h-4" aria-hidden="true" />
                 </div>
 
-                <input
+                <TypewriterInput
                   type="text"
                   value={query}
                   onChange={(e) => handleInputChange(e.target.value)}
-                  placeholder="Search 70,000+ books by title or author..."
+                  placeholder="Search 70,000+ books by title, author, or #ID..."
+                  typewriter={CATALOG_SEARCH_TYPEWRITER}
+                  overlayClassName="pl-11 pr-28 sm:pr-32 text-xs sm:text-sm font-sans text-muted-foreground"
+                  inactivePlaceholderClassName="placeholder:text-muted-foreground"
                   className={`w-full h-12 pl-11 ${
-                    query ? 'pr-32' : 'pr-24 sm:pr-28'
-                  } text-xs sm:text-sm font-sans rounded-xl bg-card border shadow-booksaw hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground placeholder:truncate transition-all duration-150 ${
+                    query ? 'pr-36 sm:pr-40' : 'pr-28 sm:pr-32'
+                  } text-xs sm:text-sm font-sans rounded-xl bg-card border shadow-booksaw hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all duration-150 ${
                     searchError
                       ? 'border-destructive focus:border-destructive focus:ring-destructive'
                       : 'border-border'
@@ -428,7 +433,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                   aria-describedby={searchError ? 'search-validation-error' : undefined}
                 />
 
-                <div className="absolute right-2 flex items-center gap-1.5">
+                <div className="absolute right-2 z-10 flex items-center gap-1.5">
                   {query && (
                     <button
                       type="button"

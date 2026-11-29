@@ -2303,7 +2303,7 @@ describe('NotebookView component', () => {
 
       // Toggle floating search via mobile dock and dismiss via Escape
       fireEvent.click(screen.getByTestId('collection-dock-search-btn'));
-      const searchInputs = screen.getAllByPlaceholderText('Search notes & quotes...');
+      const searchInputs = screen.getAllByPlaceholderText('Search notes, quotes, or #ID...');
       fireEvent.change(searchInputs[searchInputs.length - 1], { target: { value: 'fearless' } });
       expect(screen.getByText(/Beware; for I am fearless/i)).toBeInTheDocument();
       expect(screen.queryByText(/single man in possession/i)).not.toBeInTheDocument();

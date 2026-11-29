@@ -1004,15 +1004,15 @@ function generateMarkdown() {
     `        SWReg["ServiceWorkerRegister.tsx & public/sw.js\\n(App Shell ${swMeta.versionLabel}, Static Asset Warmup & Offline Fallback)"]`,
     '        AuthModalNode["AuthModal.tsx, EmailSentView.tsx & TurnstileWidget.tsx\\n(Sign-In, Sign-Up, Turnstile CAPTCHA, Honeypot, OAuth, Magic Link & Reset)"]',
     '        Nav["Navbar.tsx\\n(Brand Reset, View Switcher, Single-Phase Gliding Active Underline Cradle, Theme Cycler)"]',
-    '        Hero["HeroSearch.tsx\\n(Precision Viewport Fold Docking, 3D Rotating Spotlight & Search)"]',
+    '        Hero["HeroSearch.tsx\\n(Precision Viewport Fold Docking, 3D Rotating Spotlight, TypewriterPlaceholder & #ID Search)"]',
     '        Hero3D["HeroFeaturedBook3D.tsx\\n(3D Open-Cover Hinge, Leaf-Flip Engine & Fluid Kinematics)"]',
     '        Toolbar["StickyCatalogToolbar.tsx\\n(Desktop/Tablet Sticky Sub-Header, Flush Bottom Docking & Universal Ambient Capsule Dock)"]',
     '        FilterDrawer["AdvancedFilterDrawer.tsx\\n(Universal Bottom Sliding Panel, Staged Filter Execution, Multi-Select Touch Chips)"]',
     '        EditorialQuote["EditorialQuoteSection.tsx\\n(Classic of the Day, Collision & isPoolSettled Guard)"]',
     '        LiteraryQuotes["LiteraryQuotes.tsx\\n(Words That Shaped Humanity, Safe Shuffling & isPoolSettled Guard)"]',
-    '        CopyrightBanner["CopyrightNoticeBanner.tsx\\n(Declarative Territorial Restriction & Public Domain Notice)"]',
+    '        CopyrightBanner["CopyrightNoticeBanner.tsx & OfflineUnavailableNotice.tsx\\n(Declarative Territorial Restriction, Public Domain & Offline-Unavailable Notices)"]',
     '        ContentAdvisory["ContentAdvisoryBanner.tsx\\n(Non-blocking Mature/Historical Context Advisory)"]',
-    '        CollectionToolbarNode["CollectionToolbar.tsx\\n(Responsive Workbench: Single-Row Mobile Layout, Search, Desktop Favorites Preset, Sort & View Mode Toggles)"]',
+    '        CollectionToolbarNode["CollectionToolbar.tsx\\n(Responsive Workbench: Single-Row Mobile Layout, Typewriter Search Input, Desktop Favorites Preset, Sort & View Mode Toggles)"]',
     '        CollectionBottomDockNode["CollectionBottomDock.tsx • CollectionFloatingSearch.tsx • CollectionFilterDrawer.tsx\\n(Universal Ambient Dock, Animated Light Aura, Floating Search & Bottom Sliding Drawer with Shelf, Monochrome Filter & Sort Controls)"]',
     '        CollectionEmptyStateNode["CollectionEmptyState.tsx\\n(Unified Collection Empty State Card: p-12 Editorial Card, Section Icon Badge, Explore Catalog & Iconless Sign-in Actions)"]',
     '        PaginationNode["Pagination.tsx\\n(Accessible Numeric Page Navigation)"]',
@@ -1880,11 +1880,11 @@ function generateMarkdown() {
     useBookTranslations: 'Sequential Two-Tier TanStack Query resolving international language translations and editions keyed by normalized `effectiveCountry` (`useJurisdictionStore`) (`Tier 1` `/api/books/translations?id=<id>` relational lookup -> `Tier 2` `/api/books?search=...` AST fallback gated on `!isDbLoading && !hasDbEditions` and `!isOffline`).',
     useReaderSpeech: 'Browser-native Web Speech synthesis with boundary word highlighting and auto-flip.',
     useReaderSession: 'Reading coordinates restoration, caller-supplied `bookMetadata` (`BookPositionMetadata`) forwarding for direct navigation and restart saves, decoupled `pinnedBookmark` (`PinnedBookmarkCoordinate`) persistence across passive page turns, 3-page activation threshold, cross-page `bookmarkText` reflow self-healing on font-size re-pagination, resume ribbons, and cloud session synchronization.',
-    useContinueReadingLedger: 'Headless continue reading ledger with authentic telemetry enrollment, placeholder-title & placeholder-author detection (`isPlaceholderTitle`, `hasAuthenticAuthors`), non-regressive title & author merge guardrails (`setOrMergeBook`), `readingPositions` title/author healing, query hydration, multi-attribute sorting, and offline volume filtering (`useOfflineBooks`).',
+    useContinueReadingLedger: 'Headless continue reading ledger with authentic telemetry enrollment, placeholder-title & placeholder-author detection (`isPlaceholderTitle`, `hasAuthenticAuthors`), non-regressive title & author merge guardrails (`setOrMergeBook`), `readingPositions` title/author healing, query hydration, exact `#ID` volume filtering (`resolvePureBookIdSet`), multi-attribute sorting, and offline volume filtering (`useOfflineBooks`).',
     useReaderDrawers: 'Mutual exclusivity coordination for in-reader tool drawers and modals.',
     useReaderGestures: 'Touch swipe detection, tactile single-finger tap detection (`onTapSurface`) for immersive bar toggling, keyboard shortcuts, selection gesture conflict guards, and damped 2-finger pinch-to-zoom (`14px` deadzone `PINCH_DEADZONE_PX` + `24px`/step `PINCH_PIXELS_PER_STEP`) with non-passive touch/WebKit gesture cancellation.',
     useGutenbergParserWorker: 'Persistent Web Worker chapter segmentation and layout pagination calculations.',
-    useCatalogFilters: 'Hydration-safe catalog filter & pagination URL state binding (`parseFiltersFromUrl`), `!prevHasMounted && hasMounted` SSR-to-mobile page preservation, default Recently Added (descending) sort, atomic filter staging, multi-era bounding calculation, and multi-filter query synchronization.',
+    useCatalogFilters: 'Hydration-safe catalog filter & pagination URL state binding (`parseFiltersFromUrl`), `!prevHasMounted && hasMounted` SSR-to-mobile page preservation, default Recently Added (descending) sort, atomic filter staging, pure `#ID` (`parseBookIdSearchQuery`) routing onto `queryParams.ids`, multi-era bounding calculation, and multi-filter query synchronization.',
     useScrollDirection: 'Stepped directional scroll detection with hero dock tracking (`isDocked`), 3-state navigation visibility (`isHeaderVisible`, `isToolbarVisible`), and user auto-hide preference persistence.',
     usePerformanceTier: 'Hardware concurrency and memory heuristic detection for fluid 60fps animations.',
     useOfflineBooks: 'Atomic IndexedDB cache enumeration via `Promise.allSettled` (`readOfflineIdsAndMetas`, `applyOfflineSnapshot`, `syncEpochRef`, `isMountedRef` for `offlineIds`, `offlineBooks`, and `isLoaded`) with synchronous non-blocking quota updates, reactive cross-instance event broadcast (`OFFLINE_BOOKS_UPDATED_EVENT`), loading state propagation (`OFFLINE_DOWNLOADING_EVENT`), author lifespan normalization (`normalizeOfflineAuthors`), idle missing cover backfill, and individual-only offline book download/deletion management with local cover Blob persistence.',
@@ -1897,11 +1897,11 @@ function generateMarkdown() {
     useTouchDevice: 'SSR-safe tactile capability and viewport boundary detection (`(pointer: coarse)` or `maxTouchPoints > 0` within `<= 1366px`) gating horizontal view swiping on tablets and mobile while excluding `> 1366px` desktop viewports.',
     useBookCopyright: 'Declarative jurisdictional copyright facade hook coordinating territory rules, author lifespan restrictions, and public domain badges.',
     useNetworkStatus: 'Reactive browser online/offline external store hook (`useSyncExternalStore`) driving red offline Account indicators, adaptive offline Catalog fallback, and network-gated controls.',
-    useCopyFeedback: 'Transient clipboard copy state hook with automatic timer cleanup (`copy`, `isCopied`, `copiedKey`) for share URLs and scholar handles.',
+    useCopyFeedback: 'Transient clipboard copy state hook with automatic timer cleanup (`copiedKey`, `triggerCopied`, `copyWithFeedback`) powering share URLs, scholar handles, and `BookCard` `#<id>` copy pills.',
     useNotebookMetadataResolver: 'Multi-source volume metadata resolver (`resolveVolumeMeta`, `missingBookIds`, `isMetadataLoading`) healing missing titles, authors, and languages across Personal and Fellow Marginalia.',
     useReaderHabitTelemetry: 'Reader session lifecycle, un-gated `enrichReadingPositions` book identity self-healing (covering header-only, offline, and late API metadata without requiring lifespans), `formatReaderDocumentTitle` (`<Title> by <Author> — Read Free | Bookarium`) client tab title synchronization, 3-page reading activation threshold (`currently_reading` / `finished`), Literary Symposium companion progress sync, and idle-aware habit telemetry coordinator.',
     useAccountSecurityActions: 'Account Hub security, Active Device Sessions inspection/revocation (`get_active_sessions`, `revoke_user_session`), cross-tab `BroadcastChannel("bookarium-sessions-sync")` & `bookarium:auth-token-refreshed` live Security list synchronization, automatic zombie-row refresh when `revokeSession` reports an already-ended session, `ConfirmActionModal`-guarded Google disconnect, session revocation, and scoped sign-out (`local` / `others` / `global`), email verification resend cooldown with optional Turnstile `captchaToken` forwarding, password strength/generation/recovery, and account deletion workflow hook.',
-    useOfflineCatalogFallback: 'Local IndexedDB offline catalog filtering, topic/language/author-lifespan matching, sorting, and sub-page slicing hook when offline.',
+    useOfflineCatalogFallback: 'Local IndexedDB offline catalog filtering (including exact `#ID` lookups via `filterBooksSmart`), topic/language/author-lifespan matching, sorting, and sub-page slicing hook when offline.',
     useVisualViewportKeyboard: 'Mobile software virtual keyboard elevation hook leveraging the Visual Viewport API (`window.visualViewport`) to dynamically elevate floating inputs above tactile on-screen keyboards.',
     useBookshelfCapacity: 'Hydration-safe physical shelf spine capacity hook (`useSyncExternalStore`) dynamically coupling Bookshelf page size (2 shelves x capacity) and row limits across mobile (6), tablet (10), laptop (14), and desktop (18).',
     useAmbientDockScrollState: 'Shared scroll-idle dimming (`opacity-30`), top-threshold (`isAtTop`), and pointer wake (`onPointerEnter` / `onPointerLeave`) state machine for floating bottom capsule docks (`CatalogMobileBottomDock`, `CollectionBottomDock`, `AccountBottomDock`).',
@@ -1978,7 +1978,7 @@ function generateMarkdown() {
     password:
       'Cryptographically secure password generation and multi-factor entropy evaluation engine.',
     'query-parser':
-      'Canonical query parameter extractor and sanitizer for catalog queries (`parseCatalogQuery`), normalizing whitespace, pagination (`limit <= 100` standard up to `MAX_CATALOG_PAGE = 5000`, or `DEFAULT_QUOTE_POOL_LIMIT = 48` (default and ceiling) when `pool=quotes`), query/batch/language/MIME/era bounds (`MAX_SEARCH_LENGTH = 120`, `MAX_TOPIC_LENGTH = 120`, `MAX_IDS_BATCH = 100`, `MAX_LANGUAGES = 5`, `MAX_MIME_TYPE_LENGTH = 64`), author lifespans, and edge geo-country fallback cascades.',
+      'Canonical query parameter extractor and sanitizer for catalog queries (`parseCatalogQuery`), normalizing whitespace, pagination (`limit <= 100` standard up to `MAX_CATALOG_PAGE = 5000`, or `DEFAULT_QUOTE_POOL_LIMIT = 48` (default and ceiling) when `pool=quotes`), pure `#ID` `?search=` promotion into bounded `ids` (`parseBookIdSearchQuery`), query/batch/language/MIME/era bounds (`MAX_SEARCH_LENGTH = 120`, `MAX_TOPIC_LENGTH = 120`, `MAX_IDS_BATCH = 100`, `MAX_LANGUAGES = 5`, `MAX_MIME_TYPE_LENGTH = 64`), author lifespans, and edge geo-country fallback cascades.',
     'rate-limiter':
       'Zero-dependency `globalThis`-anchored sliding-window rate limiters (`booksApiRateLimiter` 60/min, `bookContentRateLimiter` 30/min, `bookCardRateLimiter` 20/min, `bookCoverRateLimiter` 60/min, `profileCardRateLimiter` 20/min) with automatic 30s GC and warm-instance persistence.',
     'reader-annotator':
@@ -1990,7 +1990,7 @@ function generateMarkdown() {
     'redirect-sanitizer':
       'Open-redirect prevention, canonical authentication & share origin resolvers (`resolveCanonicalAuthOrigin`, `resolveCanonicalShareOrigin` normalizing ephemeral preview hosts to `SITE_CONFIG.SITE_URL`), recovery & deletion callback query inspection/stripping (`isRecoveryRedirectPath`, `isConfirmDeletionRedirectPath`, `stripRecoveryFromRedirectPath`), and origin-validated book share URL builders (`sanitizeRedirectPath`, `buildAuthRedirectUrl`, `buildBookShareUrl`).',
     'smart-search':
-      'Fuzzy multi-token search engine querying titles, authors, and subjects with punctuation normalization.',
+      'Unified search utility providing pure `#ID` lookup parsing (`parseBookIdSearchQuery`, `resolvePureBookIdSet`, `MAX_ID_SEARCH_BATCH = 100`) and order-independent fuzzy multi-token filtering (`filterBooksSmart`, `matchesSmartSearch`) across titles, authors, subjects, bookshelves, and languages with NFD diacritic and punctuation normalization.',
     'speech-utils':
       'Web Speech API voice selection heuristics identifying natural/neural/cloud synthesis voices, BCP-47 locale normalization, book-language voice compatibility filtering, and quality score sorting (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`).',
     'supabase-provider':
@@ -2036,7 +2036,7 @@ function generateMarkdown() {
     'profile-card-export':
       'Client-side HTML5 2D `<canvas>` Scholar Sanctuary card renderer (`renderProfileCardToCanvas` with monogram crest seal, bio + `#24` volume attribution, privacy-gated stats pills via `buildProfileCardStatPills`, and canonical `SITE_CONFIG.SITE_HOST` footer), literary copy formatter (`buildProfileShareText`), and handle-salted visual-only `?s=` token codec (`encodeProfileCardShareToken`, `decodeProfileCardShareToken`, `buildProfileCardShareUrl`).',
     'notebook-sorting':
-      'Pure sorting, filtering, volume grouping (`filterAndGroupNotebookEntries`, `parseNotebookSortValue`), and sort-key decomposition engine for the Commonplace Literary Notebook (`NotebookView`).',
+      'Pure sorting, text + exact `#ID` (`resolvePureBookIdSet`) filtering, volume grouping (`filterAndGroupNotebookEntries`, `parseNotebookSortValue`), and sort-key decomposition engine for the Commonplace Literary Notebook (`NotebookView`).',
     'r2-client':
       'Zero-dependency server-only Cloudflare R2 S3-compatible AWS Signature V4 (`AWS4-HMAC-SHA256`) and bounded `node:zlib` `gunzip` client (`MAX_R2_BOOK_BYTES`, `MAX_R2_COVER_BYTES`) streaming `covers/<id>.jpg` and `books/<id>.txt.gz` plus signed `HEAD` existence probes (`signR2HeadRequest`, `headR2CoverExists`) with strict `redirect: "manual"` and HTML outage guards.',
     'server-data-cache':

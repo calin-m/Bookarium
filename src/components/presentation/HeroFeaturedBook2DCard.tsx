@@ -7,7 +7,7 @@ import type { FeaturedHeroBook } from '@/config/featured-books';
 import { Button } from '@/components/ui/Button';
 import {
   CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
+  CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { formatCleanQuote } from '@/lib/gutenberg/passages';
 
@@ -54,16 +54,12 @@ export const HeroFeaturedBook2DCard: React.FC<
         </span>
       </div>
 
-      <div
-        data-testid={`hero-2d-copy-meta-${featuredBook.id}`}
-        data-copy-book-id={featuredBook.id}
-        data-tooltip={`${featuredBook.title} — by ${featuredBook.author}`}
-        onClick={(e) => handleCopyBookLinkClick(e, featuredBook.id)}
-        onKeyDown={(e) => handleCopyBookLinkClick(e, featuredBook.id)}
-        role="button"
-        tabIndex={0}
-        aria-label={`Copy link to ${featuredBook.title} by ${featuredBook.author}`}
-        className="group/copy space-y-1.5 cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50 transition-colors"
+      <CopyBookLinkBlock
+        bookId={featuredBook.id}
+        testId={`hero-2d-copy-meta-${featuredBook.id}`}
+        tooltipText={`${featuredBook.title} — by ${featuredBook.author}`}
+        ariaLabel={`Copy link to ${featuredBook.title} by ${featuredBook.author}`}
+        className="space-y-1.5 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
       >
         <h3 className="text-xl sm:text-2xl font-serif font-bold text-foreground group-hover/copy:text-primary transition-colors tracking-tight line-clamp-2">
           {featuredBook.title}
@@ -75,7 +71,7 @@ export const HeroFeaturedBook2DCard: React.FC<
           </span>
           <CopyBookLinkIndicator bookId={featuredBook.id} />
         </p>
-      </div>
+      </CopyBookLinkBlock>
 
       <div
         className={`p-3.5 rounded-xl bg-muted/50 border border-border space-y-1.5 ${quoteRevealClass}`}
