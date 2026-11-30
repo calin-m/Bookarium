@@ -487,4 +487,30 @@ describe('PublicProfileView', () => {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnLine });
     }
   });
+
+  it('uses single-DOM responsive header grid so trust pills span cleanly without wrapping mid-date and renders AmbientSanctuaryGlow', () => {
+    render(
+      <PublicProfileView
+        profile={mockProfile}
+        habits={mockHabits}
+        bookshelves={mockBookshelves}
+      />
+    );
+
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'warm');
+
+    // Single DOM occurrences across breakpoints (no duplicate hidden nodes)
+    expect(screen.getAllByText('Public Scholar')).toHaveLength(1);
+    expect(screen.getAllByText('Verified Domain')).toHaveLength(1);
+    expect(screen.getAllByText(/scholar since june 2025/i)).toHaveLength(1);
+
+    const metaStrip = screen.getByTestId('public-profile-meta-strip');
+    expect(metaStrip).toHaveClass('col-span-2', 'sm:col-span-1', 'sm:col-start-2');
+    expect(screen.getByText(/scholar since june 2025/i).parentElement).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('Verified Domain').parentElement).toHaveClass('whitespace-nowrap');
+
+    const actionsRow = screen.getByTestId('public-profile-actions-row');
+    expect(actionsRow).toHaveClass('w-full', 'md:w-auto');
+    expect(screen.getByTestId('public-profile-share-btn')).toHaveClass('flex-1', 'sm:flex-initial', 'justify-center');
+  });
 });

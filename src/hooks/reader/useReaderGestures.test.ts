@@ -461,5 +461,294 @@ describe('useReaderGestures Hook', () => {
 
     expect(preventDefaultSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('supports live horizontal curl scrubbing with vertical anchorY tracking, native scroll lock, flick vs snap-back, and boundary guards', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 800, right: 400, bottom: 800 }),
+    });
+    const containerRef = { current: container };
+    const onNextPage = vi.fn();
+    const onPreviousPage = vi.fn();
+    const onTapSurface = vi.fn();
+    const onStart = vi.fn();
+    const onMove = vi.fn();
+    const onEnd = vi.fn();
+    const onCancel = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({
+        canTurnNext,
+        canTurnPrev,
+        enableInteractiveCurl,
+      }: {
+        canTurnNext: boolean;
+        canTurnPrev: boolean;
+        enableInteractiveCurl: boolean;
+      }) =>
+        useReaderGestures({
+          fontSize: 18,
+          readingMode: 'paginated',
+          onNextPage,
+          onPreviousPage,
+          onTapSurface,
+          containerRef,
+          enableInteractiveCurl,
+          canTurnNext,
+          canTurnPrev,
+          onInteractiveCurlStart: onStart,
+          onInteractiveCurlMove: onMove,
+          onInteractiveCurlEnd: onEnd,
+          onInteractiveCurlCancel: onCancel,
+        }),
+      {
+        initialProps: {
+          canTurnNext: true,
+          canTurnPrev: true,
+          enableInteractiveCurl: true,
+        },
+      }
+    );
+
+    // Cross horizontal lock distance with horizontal dominance (dx = -24, dy = -10) -> starts curl
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 570 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      // Small move inside deadzone does not lock curl yet
+      result.current.handleTouchMove({
+        touches: [{ clientX: 294, clientY: 568 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(30);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 276, clientY: 560 } as React.Touch],
+        cancelable: true,
+        preventDefault: vi.fn(),
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).toHaveBeenCalledWith(1, expect.any(Number), 0.7);
+
+    // Native touchmove now prevents default while horizontal curl is locked
+    const nativeCurlMove = new Event('touchmove', { cancelable: true });
+    Object.defineProperty(nativeCurlMove, 'touches', { value: [{ clientX: 220, clientY: 200 }] });
+    const preventNative = vi.spyOn(nativeCurlMove, 'preventDefault');
+    container.dispatchEvent(nativeCurlMove);
+    expect(preventNative).toHaveBeenCalledTimes(1);
+
+    // Drag further left near top edge (y=160 -> anchorY=0.2, progress >= 0.35)
+    act(() => {
+      vi.advanceTimersByTime(100);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 160, clientY: 160 } as React.Touch],
+        cancelable: true,
+        preventDefault: vi.fn(),
+      } as unknown as React.TouchEvent);
+    });
+    expect(onMove).toHaveBeenCalled();
+    const lastMoveArgs = onMove.mock.calls[onMove.mock.calls.length - 1];
+    expect(lastMoveArgs[0]).toBeGreaterThanOrEqual(0.35);
+    expect(lastMoveArgs[1]).toBeCloseTo(0.2, 2);
+
+    act(() => {
+      vi.advanceTimersByTime(20);
+      result.current.handleTouchEnd({
+        changedTouches: [{ clientX: 155, clientY: 160 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ commit: true, direction: 1 })
+    );
+    expect(onNextPage).not.toHaveBeenCalled();
+    expect(onTapSurface).not.toHaveBeenCalled();
+
+    // 2. Brisk fast flick commits even below 0.35 drag span
+    onStart.mockClear();
+    onEnd.mockClear();
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      vi.advanceTimersByTime(16);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 278, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      vi.advanceTimersByTime(20);
+      result.current.handleTouchEnd({
+        changedTouches: [{ clientX: 235, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ commit: true, direction: 1 })
+    );
+
+    // 3. Backward slow short pull cancels (commit: false) and handleTouchCancel aborts cleanly
+    onEnd.mockClear();
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 80, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      vi.advanceTimersByTime(250);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 110, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      vi.advanceTimersByTime(250);
+      result.current.handleTouchEnd({
+        changedTouches: [{ clientX: 112, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ commit: false, direction: -1 })
+    );
+
+    // Cancel via 2-finger pinch switch & handleTouchCancel
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 80, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 120, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchCancel();
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Boundary lock: canTurnNext = false blocks leftward curl
+    onStart.mockClear();
+    rerender({ canTurnNext: false, canTurnPrev: true, enableInteractiveCurl: true });
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 240, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    // [data-prevent-swipe] target at touchstart suppresses curl entirely
+    const preventTarget = {
+      closest: vi.fn((sel: string) =>
+        sel.includes('data-prevent-swipe') ? document.createElement('div') : null
+      ),
+    };
+    act(() => {
+      result.current.handleTouchStart({
+        target: preventTarget,
+        touches: [{ clientX: 100, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 180, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    // Vertical scroll disarms horizontal curl cleanly
+    rerender({ canTurnNext: true, canTurnPrev: true, enableInteractiveCurl: true });
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 200, clientY: 300 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 202, clientY: 330 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 280, clientY: 330 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    // Non-3D mode skips interactive curl start completely
+    rerender({ canTurnNext: true, canTurnPrev: true, enableInteractiveCurl: false });
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 200, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+  });
+
+  it('cancels an active interactive curl when DOM text selection or 2-finger pinch begins', () => {
+    const onCancel = vi.fn();
+    const onFontSizeChange = vi.fn();
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 800, right: 400, bottom: 800 }),
+    });
+
+    const { result } = renderHook(() =>
+      useReaderGestures({
+        fontSize: 18,
+        readingMode: 'paginated',
+        onFontSizeChange,
+        containerRef: { current: container },
+        enableInteractiveCurl: true,
+        onInteractiveCurlCancel: onCancel,
+      })
+    );
+
+    // Case A: 2-finger pinch cancels active 1-finger curl
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 250, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchStart({
+        touches: [
+          { clientX: 150, clientY: 400 } as React.Touch,
+          { clientX: 250, clientY: 400 } as React.Touch,
+        ],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Case B: Non-collapsed window text selection cancels active curl during touchmove
+    onCancel.mockClear();
+    const getSelectionSpy = vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      toString: () => 'highlighted passage',
+    } as unknown as Selection);
+    // Start cleanly first with collapsed selection
+    getSelectionSpy.mockReturnValueOnce({
+      isCollapsed: true,
+      toString: () => '',
+    } as unknown as Selection);
+
+    act(() => {
+      result.current.handleTouchStart({
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 250, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    // Now simulate active text selection during subsequent touchmove
+    getSelectionSpy.mockReturnValue({
+      isCollapsed: false,
+      toString: () => 'highlighted passage',
+    } as unknown as Selection);
+    act(() => {
+      result.current.handleTouchMove({
+        touches: [{ clientX: 200, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
 });
 

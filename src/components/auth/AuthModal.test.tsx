@@ -933,6 +933,7 @@ describe('AuthModal Component', () => {
       'flex-col',
       'overflow-hidden'
     );
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveClass('opacity-75');
     expect(header).toHaveClass('shrink-0');
     expect(header).toContainElement(closeButton);
     expect(scrollBody).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto', 'overscroll-contain');

@@ -1739,4 +1739,147 @@ describe('ReaderSurface', () => {
       vi.useRealTimers();
     }
   });
+
+  it('tracks live finger-scrubbed forward/backward curls using prevPagePreview/nextPagePreview, commits once without double-flipping, and cancels cleanly on snap-back or touchcancel', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+
+    const pageOneText = 'Page 1 opening prose with bookmark target.';
+    const pageTwoText = 'Page 2 follow-up prose under the curl.';
+    const pageThreeText = 'Page 3 upcoming prose.';
+    const onNextPage = vi.fn();
+    const onPreviousPage = vi.fn();
+
+    const { rerender } = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        prevPagePreview={null}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          chapter: sampleChapter,
+          text: pageTwoText,
+        }}
+        bookmarkRow={3}
+        onNextPage={onNextPage}
+        onPreviousPage={onPreviousPage}
+        pageTurnDirection={1}
+        pageTurnCount={0}
+      />
+    );
+
+    const mainEl = screen.getByRole('main');
+    Object.defineProperty(mainEl, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 800, right: 400, bottom: 800 }),
+    });
+
+    // 1. Short forward pull + snap-back cancel (< 0.35 progress, slow release): previews Page 2, leaves <article> at Page 1 with zero page turn
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 320, clientY: 600 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    fireEvent.touchMove(mainEl, {
+      touches: [{ clientX: 280, clientY: 590 }],
+    });
+
+    const scrubLeaf = screen.getByTestId('reader-3d-flip-leaf');
+    expect(scrubLeaf).toHaveAttribute('data-curl-mode', 'diagonal-peel-scrub');
+    expect(scrubLeaf).toHaveAttribute('data-flip-direction', 'forward');
+    expect(screen.getByTestId('reader-curl-underlay')).toHaveTextContent(pageTwoText);
+    expect(screen.getByRole('article')).toHaveTextContent(pageOneText);
+    expect(screen.getByRole('article').style.transform).toBe('');
+    expect(screen.getByTestId('reader-page-bookmark')).toHaveAttribute('data-bookmark-row', '3');
+    expect(onNextPage).not.toHaveBeenCalled();
+
+    // Release gently -> cancels back cleanly with 0 page turns
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    fireEvent.touchEnd(mainEl, {
+      changedTouches: [{ clientX: 278, clientY: 590 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(onNextPage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+    // 2. Full forward scrub past commit threshold -> commits Page 2 once and suppresses duplicate triggered curl
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 340, clientY: 200 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
+    fireEvent.touchMove(mainEl, {
+      touches: [{ clientX: 180, clientY: 160 }],
+    });
+    expect(screen.getByTestId('reader-3d-flip-leaf')).toHaveAttribute(
+      'data-curl-mode',
+      'diagonal-peel-scrub'
+    );
+    fireEvent.touchEnd(mainEl, {
+      changedTouches: [{ clientX: 160, clientY: 160 }],
+    });
+
+    // Finish settle animation
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+
+    // Simulated parent state advance to Page 2 clears committed scrub overlay without launching a second flip
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        prevPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 1,
+          chapter: sampleChapter,
+          text: pageOneText,
+        }}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 3,
+          chapter: sampleChapter,
+          text: pageThreeText,
+        }}
+        onNextPage={onNextPage}
+        onPreviousPage={onPreviousPage}
+        pageTurnDirection={1}
+        pageTurnCount={1}
+      />
+    );
+    expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+    // 3. Backward rightward drag from Page 2 renders incoming-unfurl overlay of Page 1, then cancels cleanly on touchCancel
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 60, clientY: 360 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
+    fireEvent.touchMove(mainEl, {
+      touches: [{ clientX: 190, clientY: 360 }],
+    });
+    const backwardScrub = screen.getByTestId('reader-3d-flip-underlay');
+    expect(backwardScrub).toHaveAttribute('data-curl-mode', 'diagonal-peel-scrub');
+    expect(backwardScrub).toHaveAttribute('data-curl-behavior', 'incoming-unfurl');
+    expect(backwardScrub).toHaveTextContent(pageOneText);
+    expect(screen.getByRole('article')).toHaveTextContent(pageTwoText);
+
+    fireEvent.touchCancel(mainEl);
+    expect(screen.queryByTestId('reader-3d-flip-underlay')).not.toBeInTheDocument();
+    expect(onPreviousPage).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+  });
 });

@@ -38,6 +38,7 @@ describe('AccountIdentityCard (Slim Scholar Identity Ribbon)', () => {
     const ribbon = screen.getByTestId('scholar-identity-ribbon');
     expect(ribbon).toBeInTheDocument();
     expect(ribbon).toHaveClass('rounded-3xl', 'p-6', 'sm:p-8', 'shadow-booksaw');
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'warm');
     expect(screen.getByTestId('identity-monogram-seal')).toHaveTextContent('TR');
     expect(screen.getByText('Test Reader')).toBeInTheDocument();
     expect(screen.queryByText('@test_scholar')).not.toBeInTheDocument();

@@ -5,6 +5,9 @@ import {
   READER_PAGE_TRANSITION_CONFIG,
   resolveDefaultReaderFontSize,
   resolveDefaultPageTransition,
+  resolveInteractiveCurlSpanPx,
+  shouldCommitInteractiveCurl,
+  resolveCurlSettleDurationSec,
 } from './reader-config';
 
 describe('reader-config', () => {
@@ -54,6 +57,57 @@ describe('reader-config', () => {
     expect(resolveDefaultPageTransition('medium')).toBe('3d');
     expect(resolveDefaultPageTransition('low')).toBe('fade');
     expect(resolveDefaultPageTransition()).toBe('3d');
+  });
+
+  it('computes tactile interactive curl spans, flick commit decisions, and settle durations', () => {
+    expect(resolveInteractiveCurlSpanPx()).toBe(READER_GESTURE_CONFIG.CURL_MAX_DRAG_SPAN_PX);
+    expect(resolveInteractiveCurlSpanPx(200)).toBe(180);
+    expect(resolveInteractiveCurlSpanPx(400)).toBe(248);
+    expect(resolveInteractiveCurlSpanPx(900)).toBe(360);
+
+    // Distance commit (>= 0.35), brisk forward/backward flick commit, and opposite pull-back cancel
+    expect(shouldCommitInteractiveCurl({ progress: 0.4, velocityPxPerMs: -0.05, direction: 1 })).toBe(true);
+    expect(shouldCommitInteractiveCurl({ progress: 0.12, velocityPxPerMs: -0.6, direction: 1 })).toBe(true);
+    expect(shouldCommitInteractiveCurl({ progress: 0.5, velocityPxPerMs: 0.65, direction: 1 })).toBe(false);
+    expect(shouldCommitInteractiveCurl({ progress: 0.2, velocityPxPerMs: 0.1, direction: 1 })).toBe(false);
+    expect(shouldCommitInteractiveCurl({ progress: 0.15, velocityPxPerMs: 0.55, direction: -1 })).toBe(true);
+
+    // Velocity-scaled settlement duration bounds [0.08s .. 0.4s]
+    expect(
+      resolveCurlSettleDurationSec({
+        currentProgress: 0.2,
+        targetProgress: 0,
+        directionalVelocityPxPerMs: 0,
+      })
+    ).toBe(0.08);
+    expect(
+      resolveCurlSettleDurationSec({
+        currentProgress: 0.1,
+        targetProgress: 1,
+        directionalVelocityPxPerMs: 0,
+      })
+    ).toBe(0.36);
+    expect(
+      resolveCurlSettleDurationSec({
+        currentProgress: 0.1,
+        targetProgress: 1,
+        directionalVelocityPxPerMs: 1.2,
+      })
+    ).toBe(0.172);
+    expect(
+      resolveCurlSettleDurationSec({
+        currentProgress: 0.1,
+        targetProgress: 1,
+        directionalVelocityPxPerMs: 1.5,
+      })
+    ).toBe(0.16);
+    expect(
+      resolveCurlSettleDurationSec({
+        currentProgress: 1,
+        targetProgress: 1,
+        directionalVelocityPxPerMs: 0,
+      })
+    ).toBe(0.16);
   });
 });
 

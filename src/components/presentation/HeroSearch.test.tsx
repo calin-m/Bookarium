@@ -37,6 +37,7 @@ describe('HeroSearch component', () => {
       'pb-6',
       'sm:pb-8'
     );
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-scale', 'hero');
 
     expect(screen.getByText(/Timeless Literature/i)).toBeInTheDocument();
     expect(screen.getByText(/Free Forever/i)).toBeInTheDocument();

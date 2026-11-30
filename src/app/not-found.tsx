@@ -1,18 +1,21 @@
 import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { BookOpen, Library, Compass } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
 export default function NotFound() {
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-6 text-foreground">
-      <div className="max-w-lg w-full bg-card border border-border rounded-2xl p-8 sm:p-10 text-center space-y-6 shadow-booksaw">
-        <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+      <div className="relative overflow-hidden max-w-lg w-full bg-card border border-border rounded-2xl p-8 sm:p-10 text-center space-y-6 shadow-booksaw">
+        <AmbientSanctuaryGlow tone="warm" scale="compact" />
+
+        <div className="relative z-10 w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
           <Compass className="w-8 h-8 animate-pulse" aria-hidden="true" />
         </div>
 
-        <div className="space-y-3">
+        <div className="relative z-10 space-y-3">
           <p className="text-xs font-mono uppercase tracking-widest text-primary font-semibold">
             Error 404 &bull; Volume Not Found
           </p>
@@ -30,7 +33,7 @@ export default function NotFound() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <Link href={ROUTES.CATALOG} className="w-full sm:w-auto">
             <Button variant="primary" className="w-full gap-2">
               <BookOpen className="w-4 h-4" />

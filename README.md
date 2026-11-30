@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-286%20Suites%20%7C%202966%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202982%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.14%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.09%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2966 tests across 286 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2982 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`119` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`120` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -103,7 +103,7 @@ The repository enforces a closed-loop quality verification engine before any rel
 | Pass 0.75 | 7-Pillar SAST/OWASP | CVEs, GPL/AGPL, CLI & 9-rule AST/SAST   |
 | Pass 1    | TypeScript Engine   | Strict typecheck with 0 compile errors    |
 | Pass 2    | Vitest MSW & Query  | Validates MSW v3 handlers and query hooks |
-| Pass 3    | Vitest Full Suite   | All 282 suites & coverage (95/95/92/85)   |
+| Pass 3    | Vitest Full Suite   | All 287 suites & coverage (95/95/92/85)   |
 | Pass 4    | Living Docs Sync    | Auto-updates ARCHITECTURE, SECURITY & CHG |
 | Pass 5    | ADR & Parity Gate   | ADRs, SECURITY, SQL<->TS & 1:1 test parity|
 | Pass 6    | Quality & Dead Code | ESLint (--max-warnings 0) and Knip audit  |
@@ -116,11 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.110)
+## 🛠️ Latest Improvements (v2.9.111)
 
-- **Bidirectional Diagonal Paper-Curl Physics, Bookmark Parity, Fade/Off Modes & Navigation Tracking (`src/components/reader/ReaderPageCurlOverlay.tsx`, `src/config/reader-config.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Implemented reusable Framer Motion (`useMotionValue`, `useTransform`, `useMotionTemplate`) 6-point `clip-path` diagonal corner-peel and tapered conical reverse-paper flap (`400ms` `FLIP_DURATION_MS`) inside a sticky viewport-clipped `aria-hidden` overlay (`outgoingScrollTop` preserved) while keeping live `<article>` and `ReaderRowBookmark` untransformed (`transform: none`) for 1:1 `Fade`/`Off` bookmark layout parity; tracked navigation-only `pageTurnDirection` (`1 | -1`) and `pageTurnCount`; added hardware-tier baseline resolution (`resolveDefaultPageTransition`: `'3d'` on medium/high, `'fade'` on low tier when uncustomized); and enforced OS `prefers-reduced-motion` instant swaps plus `scroll`-mode fade fallbacks (`ADR-080`).
-- **Dual Reader Controls & Account Studio Page-Turn Selector with Shared Curl Preview (`src/components/reader/ReaderControls.tsx`, `src/components/account/AccountTypographySubPanel.tsx`, `src/components/account/AccountPreferencesSection.tsx`, `src/app/account/page.tsx`)**: Surfaced synchronized **`3D Flip | Fade | Off`** controls across both Focus Reader Controls (`ReaderControls`) and `/account?tab=preferences` (`AccountTypographySubPanel`, reusing `ReaderPageCurlOverlay` for interactive `Test Flip` Specimen Preview) integrated with `My Default`, `Factory Reset`, and `500ms` debounced `public.profiles.preferences` JSONB sync (`ADR-071`, `ADR-080`).
-- **15-Key `ScholarPreferencesSnapshot`, `Rule 9` Teardown Parity & Living Docs Sync (`src/stores/useReaderStore.ts`, `src/stores/usePreferencesStore.ts`, `src/lib/preferences-sync.ts`, `src/stores/useAuthStore.ts`, `scripts/{lib/ast-parser.test.ts,generate-roadmap.js,generate-architecture-matrix.js}`, `docs/DECISIONS.md`)**: Extended `FACTORY_PREFERENCES` (`pageTransition`), `useHydratedReader`, `clearLocalUserStores({ wipeDeviceStorage: true })` local teardown (`Rule 9`), all 13 co-located test suites (`286` total suites), AST telemetry specs (`15` keys), Milestone 9 notes, architecture matrices, and `ADR-071`/`ADR-080` (`ADR-071`, `ADR-080`).
+- **Live Finger-Following Horizontal Curl Scrubbing, Opaque Paper Stock, Touch-Location Bend & Velocity Settlement (`src/config/reader-config.ts`, `src/hooks/reader/useReaderGestures.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderPageCurlOverlay.tsx`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Upgraded `3D Flip` on touchscreens so horizontal swipes track the finger live (`MotionValue` `progress` & vertical `anchorYRatio` with zero per-frame React re-renders), kept the curled reverse-paper flap 100% opaque (`opacity: 1` with `<= 0.35%` fold-seam overlap so underlying prose never bleeds through), bent the peel corner/belly around the touch point (`computeCurlGeometryPaths`), committed turns on `>= 35%` drag or `>= 0.45 px/ms` flicks (`resolveCurlSettleDurationSec`), and previewed read-only `prevPagePreview`/`nextPagePreview` slices (`incoming-unfurl` on backward drags) without mutating `useReaderSession`, bookmarks, or cloud progress until commit while keeping `Fade`/`Off`/`scroll`/low-tier modes zero-overhead (`ADR-080`).
+- **Mobile Public Profile Reflow & Reusable `AmbientSanctuaryGlow` Surface Illumination (`src/components/ui/AmbientSanctuaryGlow.tsx`, `src/components/profile/{PublicProfileView,PrivateProfileNotice}.tsx`, `src/components/account/AccountIdentityCard.tsx`, `src/components/presentation/{HeroSearch,EditorialQuoteSection,CatalogOfflineView,CollectionEmptyState}.tsx`, `src/components/reader/VolumeCompletionModal.tsx`, `src/components/auth/AuthModal.tsx`, `src/app/{not-found,error}.tsx`)**: Decluttered `PublicProfileView` on `< sm` viewports via a single-DOM `grid-cols-[auto_minmax(0,1fr)]` header lockup (pairing monogram seal + name/`@handle`, full-width `whitespace-nowrap` trust/date strip beneath, and full-width mobile action buttons) and extracted `AmbientSanctuaryGlow` (`warm`, `celebration`, `calm`, `alert`, `neutral`; `hero`/`card`/`compact`) across standalone focal hero, quote, completion, auth, offline, and empty/error sanctuaries while keeping repeating grids and reader prose flat (`ADR-033`, `ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -214,16 +213,16 @@ flowchart TD
         ContentAdvisory["ContentAdvisoryBanner.tsx\n(Non-blocking Mature/Historical Context Advisory)"]
         CollectionToolbarNode["CollectionToolbar.tsx\n(Responsive Workbench: Single-Row Mobile Layout, Typewriter Search Input, Desktop Favorites Preset, Sort & View Mode Toggles)"]
         CollectionBottomDockNode["CollectionBottomDock.tsx • CollectionFloatingSearch.tsx • CollectionFilterDrawer.tsx\n(Universal Ambient Dock, Animated Light Aura, Floating Search & Bottom Sliding Drawer with Shelf, Monochrome Filter & Sort Controls)"]
-        CollectionEmptyStateNode["CollectionEmptyState.tsx\n(Unified Collection Empty State Card: p-12 Editorial Card, Section Icon Badge, Explore Catalog & Iconless Sign-in Actions)"]
+        CollectionEmptyStateNode["CollectionEmptyState.tsx\n(Unified Collection Empty State Card: p-12 Editorial Card, Section Icon Badge, Calm AmbientSanctuaryGlow, Explore Catalog & Iconless Sign-in Actions)"]
         PaginationNode["Pagination.tsx\n(Accessible Numeric Page Navigation)"]
         BookPreviewModalNode["BookPreviewModal.tsx & NotablePassagesSpread.tsx\n(3D Open-Book Preview Spread, Notable Passages & Jurisdictional Protection)"]
         BookshelfRackNode["BookshelfRack.tsx & BookshelfSpine.tsx\n(Dynamic 2-Shelf Capacity, Sequential Left-to-Right Fill, showShelfControls Isolation, 3D Hardwood Shelf, Kinetic Strip, <1024px Touch Sheet & >=1024px Spines)"]
         BookshelfMobileModalNode["BookshelfMobileModal.tsx\n(Mobile & Tablet <1024px Action & Curation Sheet)"]
         RemoveOfflineModalNode["RemoveOfflineBookModal.tsx • RemoveCollectionBookModal.tsx\n(Offline Cache & Collection Eviction Confirmations)"]
-        CatalogOfflineNode["CatalogOfflineView.tsx\n(Offline Catalog Notice & Collection Quick-Links)"]
+        CatalogOfflineNode["CatalogOfflineView.tsx\n(Offline Catalog Notice, Alert AmbientSanctuaryGlow & Collection Quick-Links)"]
         SymposiumInviteModalNode["SymposiumInviteModal.tsx\n(1-on-1 Literary Symposium Companion Picker)"]
         AccoladesEngine["accolades-engine.ts • ExLibrisBookplate.tsx • AccoladeCelebrationModal.tsx"]
-        PublicSanctuaryNodes["PublicProfileView.tsx • ProfileShareModal.tsx • PinnedAccoladesShelf.tsx • PrivateProfileNotice.tsx"]
+        PublicSanctuaryNodes["PublicProfileView.tsx • ProfileShareModal.tsx • PinnedAccoladesShelf.tsx • PrivateProfileNotice.tsx • AmbientSanctuaryGlow.tsx"]
         
         subgraph Views ["Primary Application Views (/ & Edge Rewrites)"]
             Grid["Catalog View (/)\n(Smooth Scroll Navigation, Adaptive Offline Downloaded Dataset, 2-Col Mobile Grid & 3D Hardwood Shelf)"]

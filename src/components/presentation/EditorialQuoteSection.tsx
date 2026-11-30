@@ -3,6 +3,7 @@
 import React, { useMemo, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Quote, BookOpen, ArrowRight } from 'lucide-react';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 import {
   selectDailyClassicFromPool,
@@ -102,12 +103,14 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
         <div
           data-testid="editorial-classic-body"
           aria-busy={!isPoolSettled}
-          className={`grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center bg-card rounded-2xl p-6 sm:p-12 border border-border shadow-booksaw ${
+          className={`relative overflow-hidden grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center bg-card rounded-2xl p-6 sm:p-12 border border-border shadow-booksaw ${
             isPoolSettled ? 'animate-ink-appear' : 'opacity-0'
           }`}
         >
+          <AmbientSanctuaryGlow tone="warm" scale="card" />
+
           {/* Left Cover Spine Card */}
-          <div className="md:col-span-4 flex justify-center">
+          <div className="md:col-span-4 relative z-10 flex justify-center">
             <div
               data-testid="editorial-classic-card"
               role="button"
@@ -140,7 +143,7 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
           </div>
 
           {/* Right Quote & Reader Handoff */}
-          <div className="md:col-span-8 space-y-4 text-left">
+          <div className="md:col-span-8 relative z-10 space-y-4 text-left">
             <Quote className="w-8 h-8 text-primary-500/40" aria-hidden="true" />
             <blockquote className="text-xl sm:text-2xl font-serif italic text-stone-900 dark:text-stone-100 leading-snug">
               &ldquo;{displayQuote}&rdquo;

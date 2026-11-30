@@ -3,6 +3,7 @@
 import React from 'react';
 import { Compass } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { AmbientSanctuaryGlow, type AmbientSanctuaryTone } from '@/components/ui/AmbientSanctuaryGlow';
 
 export const COLLECTION_EMPTY_ACTION_CLASS =
   'gap-2 font-mono text-xs uppercase tracking-wider font-bold';
@@ -24,6 +25,8 @@ export interface CollectionEmptyStateProps {
   showExploreCatalog?: boolean;
   /** Optional custom or secondary action buttons rendered alongside or instead of Explore Catalog */
   actions?: React.ReactNode;
+  /** Optional decorative corner wash tone for the empty sanctuary card */
+  glowTone?: AmbientSanctuaryTone;
   /** Optional extra classes appended to the card container */
   className?: string;
 }
@@ -41,6 +44,7 @@ export const CollectionEmptyState: React.FC<CollectionEmptyStateProps> = ({
   onExploreCatalog,
   showExploreCatalog = false,
   actions,
+  glowTone = 'calm',
   className,
 }) => {
   const HeadingTag = headingAs;
@@ -48,14 +52,14 @@ export const CollectionEmptyState: React.FC<CollectionEmptyStateProps> = ({
   const hasActions = shouldRenderExploreCatalog || Boolean(actions);
 
   const cardClassName = [
-    'bg-card rounded-2xl border border-border p-12 text-center max-w-lg mx-auto shadow-xs',
+    'relative overflow-hidden bg-card rounded-2xl border border-border p-12 text-center max-w-lg mx-auto shadow-xs',
     className,
   ]
     .filter(Boolean)
     .join(' ');
 
   const iconBadgeClassName = [
-    'w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4',
+    'relative z-10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4',
     iconContainerClassName,
   ]
     .filter(Boolean)
@@ -63,18 +67,20 @@ export const CollectionEmptyState: React.FC<CollectionEmptyStateProps> = ({
 
   return (
     <div className={cardClassName}>
+      <AmbientSanctuaryGlow tone={glowTone} scale="compact" />
+
       <div className={iconBadgeClassName}>{icon}</div>
 
-      <HeadingTag className="font-serif font-bold text-xl text-foreground mb-2">
+      <HeadingTag className="relative z-10 font-serif font-bold text-xl text-foreground mb-2">
         {title}
       </HeadingTag>
 
-      <p className="text-sm text-muted-foreground font-serif leading-relaxed mb-6">
+      <p className="relative z-10 text-sm text-muted-foreground font-serif leading-relaxed mb-6">
         {description}
       </p>
 
       {hasActions && (
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
           {shouldRenderExploreCatalog && (
             <Button
               variant="primary"

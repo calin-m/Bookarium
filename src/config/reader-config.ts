@@ -2,9 +2,9 @@
  * Centralized Configuration Constants for Reader Typography, Gestures & Layout
  *
  * @module src/config/reader-config
- * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), and adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`).
- * @invariant Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
- * @rationale Concentrating typography bounds, gesture ergonomics, and page-turn defaults in one pure config prevents store presets, controls UI, and reader surfaces from diverging.
+ * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/curl/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`), and interactive curl math (`resolveInteractiveCurlSpanPx`, `shouldCommitInteractiveCurl`, `resolveCurlSettleDurationSec`).
+ * @invariant Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, evaluate tactile curl commit/snap-back thresholds consistently through shared pure helpers, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
+ * @rationale Concentrating typography bounds, gesture ergonomics, page-turn defaults, and tactile scrub math in one pure config prevents store presets, gesture hooks, and reader surfaces from diverging.
  * @adr ADR-001, ADR-009, ADR-018, ADR-080
  */
 
@@ -76,5 +76,73 @@ export const READER_GESTURE_CONFIG = {
   AUTO_FOCUS_DELAY_MS: 60,
   TAP_MAX_DURATION_MS: 350,
   TAP_MAX_MOVEMENT_PX: 10,
+  CURL_LOCK_DISTANCE_PX: 14,
+  CURL_MAX_DRAG_SPAN_PX: 320,
+  CURL_COMMIT_PROGRESS_THRESHOLD: 0.35,
+  CURL_FLICK_MIN_PROGRESS: 0.08,
+  CURL_FLICK_VELOCITY_PX_PER_MS: 0.45,
+  CURL_MIN_SETTLE_DURATION_MS: 160,
+  CURL_VELOCITY_WINDOW_MS: 90,
 } as const;
+
+/**
+ * Resolves the normalized horizontal drag span (`px`) mapped to a full `0 -> 1`
+ * interactive curl across a reader viewport/column width.
+ */
+export function resolveInteractiveCurlSpanPx(containerWidth?: number): number {
+  if (typeof containerWidth !== 'number' || Number.isNaN(containerWidth) || containerWidth <= 0) {
+    return READER_GESTURE_CONFIG.CURL_MAX_DRAG_SPAN_PX;
+  }
+  return Math.min(360, Math.max(180, Math.round(containerWidth * 0.62)));
+}
+
+/**
+ * Evaluates whether releasing a finger-scrubbed page curl commits the turn or snaps back.
+ */
+export function shouldCommitInteractiveCurl({
+  progress,
+  velocityPxPerMs,
+  direction,
+}: {
+  progress: number;
+  velocityPxPerMs: number;
+  direction: 1 | -1;
+}): boolean {
+  const directionalVelocity = direction === 1 ? -velocityPxPerMs : velocityPxPerMs;
+  if (directionalVelocity <= -READER_GESTURE_CONFIG.CURL_FLICK_VELOCITY_PX_PER_MS) {
+    return false;
+  }
+  if (progress >= READER_GESTURE_CONFIG.CURL_COMMIT_PROGRESS_THRESHOLD) {
+    return true;
+  }
+  return (
+    progress >= READER_GESTURE_CONFIG.CURL_FLICK_MIN_PROGRESS &&
+    directionalVelocity >= READER_GESTURE_CONFIG.CURL_FLICK_VELOCITY_PX_PER_MS
+  );
+}
+
+/**
+ * Computes velocity-scaled settlement duration (`seconds`) for finishing or snapping back a curl.
+ */
+export function resolveCurlSettleDurationSec({
+  currentProgress,
+  targetProgress,
+  directionalVelocityPxPerMs,
+}: {
+  currentProgress: number;
+  targetProgress: 0 | 1;
+  directionalVelocityPxPerMs: number;
+}): number {
+  const remaining = Math.min(1, Math.max(0, Math.abs(targetProgress - currentProgress)));
+  if (remaining <= 0) {
+    return READER_GESTURE_CONFIG.CURL_MIN_SETTLE_DURATION_MS / 1000;
+  }
+  const maxDurationMs = READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS;
+  const minDurationMs = READER_GESTURE_CONFIG.CURL_MIN_SETTLE_DURATION_MS;
+  const speed = Math.max(0, directionalVelocityPxPerMs);
+  const velocityScale = speed > 0.25 ? Math.max(0.4, 1 - (speed - 0.25) * 0.55) : 1;
+  const rawDurationMs = Math.max(80, Math.min(maxDurationMs, remaining * maxDurationMs * velocityScale));
+  const clampedMs = remaining >= 0.35 ? Math.max(minDurationMs, rawDurationMs) : rawDurationMs;
+  return Math.round(clampedMs) / 1000;
+}
 

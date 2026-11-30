@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.111] - 2026-11-30
+### *Interactive Finger-Scrubbed Tactile 3D Page Curls, Mobile Profile Reflow & AmbientSanctuaryGlow Polish*
+
+### Added
+- **Live Finger-Following Horizontal Curl Scrubbing, Opaque Paper Stock, Touch-Location Bend & Velocity Settlement (`src/config/reader-config.ts`, `src/hooks/reader/useReaderGestures.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderPageCurlOverlay.tsx`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Upgraded `3D Flip` on touchscreens so horizontal swipes track the finger live (`MotionValue` `progress` & vertical `anchorYRatio` with zero per-frame React re-renders), kept the curled reverse-paper flap 100% opaque (`opacity: 1` with `<= 0.35%` fold-seam overlap so underlying prose never bleeds through), bent the peel corner/belly around the touch point (`computeCurlGeometryPaths`), committed turns on `>= 35%` drag or `>= 0.45 px/ms` flicks (`resolveCurlSettleDurationSec`), and previewed read-only `prevPagePreview`/`nextPagePreview` slices (`incoming-unfurl` on backward drags) without mutating `useReaderSession`, bookmarks, or cloud progress until commit while keeping `Fade`/`Off`/`scroll`/low-tier modes zero-overhead (`ADR-080`).
+
+### Changed
+- **Mobile Public Profile Reflow & Reusable `AmbientSanctuaryGlow` Surface Illumination (`src/components/ui/AmbientSanctuaryGlow.tsx`, `src/components/profile/{PublicProfileView,PrivateProfileNotice}.tsx`, `src/components/account/AccountIdentityCard.tsx`, `src/components/presentation/{HeroSearch,EditorialQuoteSection,CatalogOfflineView,CollectionEmptyState}.tsx`, `src/components/reader/VolumeCompletionModal.tsx`, `src/components/auth/AuthModal.tsx`, `src/app/{not-found,error}.tsx`)**: Decluttered `PublicProfileView` on `< sm` viewports via a single-DOM `grid-cols-[auto_minmax(0,1fr)]` header lockup (pairing monogram seal + name/`@handle`, full-width `whitespace-nowrap` trust/date strip beneath, and full-width mobile action buttons) and extracted `AmbientSanctuaryGlow` (`warm`, `celebration`, `calm`, `alert`, `neutral`; `hero`/`card`/`compact`) across standalone focal hero, quote, completion, auth, offline, and empty/error sanctuaries while keeping repeating grids and reader prose flat (`ADR-033`, `ADR-080`).
+
+
 ## [2.9.110] - 2026-11-30
 ### *Direction-Aware Reader Page-Turn Transitions (3D Flip, Fade & Off) & 15-Key Scholar Preferences Sync*
 

@@ -2,11 +2,11 @@
 
 /**
  * @module
- * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), active `pinnedBookmark` inspection, and coordinate persistence.
- * @invariant Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
+ * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), read-only adjacent page previews (`prevPagePreview`, `nextPagePreview`), active `pinnedBookmark` inspection, and coordinate persistence.
+ * @invariant Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory without mutating `readingPositions` or `pageTurnCount`, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
  * @invariant Flush position and percentage progress updates (`saveReadingPosition`, `setProgress`) synchronously on chapter/page navigation and unmount cleanup without dropping `bookmarkRow`, `bookmarkText`, or caller-supplied `bookMetadata` (`BookPositionMetadata`) when `currentBook` has not yet hydrated.
  * @rationale Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, while exposing `pinnedBookmark` lets drawers display and jump back to the active silk bookmark across chapters.
- * @adr ADR-003, ADR-014, ADR-068, ADR-070
+ * @adr ADR-003, ADR-014, ADR-068, ADR-070, ADR-080
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -27,6 +27,13 @@ export interface ResumeNotice {
   chapterTitle: string;
   page: number;
   row?: number;
+}
+
+export interface ReaderAdjacentPagePreview {
+  chapterIndex: number;
+  chapterPage: number;
+  chapter?: ChapterSection;
+  text: string;
 }
 
 export interface PinnedBookmarkCoordinate {
@@ -66,6 +73,8 @@ export interface UseReaderSessionReturn {
   activeChapter: ChapterSection | undefined;
   activeChapterPageCount: number;
   currentPageText: string;
+  prevPagePreview: ReaderAdjacentPagePreview | null;
+  nextPagePreview: ReaderAdjacentPagePreview | null;
   currentGlobalPage: number;
   volumeProgress: number;
   resumeNotice: ResumeNotice | null;
@@ -514,16 +523,80 @@ export function useReaderSession({
     }
   }, [storedPosition, readingStatus, initialPosition, chaptersWithPagination, pinnedBookmark?.lastReadAt]);
 
+  const getChapterPages = useCallback(
+    (chap: ChapterSection | undefined): string[] => {
+      if (!chap?.content) return [];
+      return chap.pages || paginateChapterContent(chap.content, getCharsPerPage(fontSize));
+    },
+    [fontSize]
+  );
+
   // Retrieve Current Page Text for Paginated Mode
   const currentPageText = useMemo(() => {
     if (!activeChapter?.content) return '';
     if (readingMode === 'scroll') return activeChapter.content;
 
-    const pages =
-      activeChapter.pages ||
-      paginateChapterContent(activeChapter.content, getCharsPerPage(fontSize));
+    const pages = getChapterPages(activeChapter);
     return pages[currentChapterPage - 1] || pages[0] || '';
-  }, [activeChapter, currentChapterPage, fontSize, readingMode]);
+  }, [activeChapter, currentChapterPage, getChapterPages, readingMode]);
+
+  // Read-only adjacent page slices for uncommitted tactile curl scrubbing
+  const prevPagePreview = useMemo<ReaderAdjacentPagePreview | null>(() => {
+    if (readingMode !== 'paginated' || chaptersWithPagination.length === 0) return null;
+    if (currentChapterPage > 1 && activeChapter) {
+      const pages = getChapterPages(activeChapter);
+      return {
+        chapterIndex: activeChapterIndex,
+        chapterPage: currentChapterPage - 1,
+        chapter: activeChapter,
+        text: pages[currentChapterPage - 2] || '',
+      };
+    }
+    if (activeChapterIndex > 0) {
+      const prevChap = chaptersWithPagination[activeChapterIndex - 1];
+      const pages = getChapterPages(prevChap);
+      const prevPageCount = prevChap?.pageCount || pages.length || 1;
+      return {
+        chapterIndex: activeChapterIndex - 1,
+        chapterPage: prevPageCount,
+        chapter: prevChap,
+        text: pages[prevPageCount - 1] || pages[pages.length - 1] || '',
+      };
+    }
+    return null;
+  }, [readingMode, chaptersWithPagination, currentChapterPage, activeChapter, activeChapterIndex, getChapterPages]);
+
+  const nextPagePreview = useMemo<ReaderAdjacentPagePreview | null>(() => {
+    if (readingMode !== 'paginated' || chaptersWithPagination.length === 0) return null;
+    if (currentChapterPage < activeChapterPageCount && activeChapter) {
+      const pages = getChapterPages(activeChapter);
+      return {
+        chapterIndex: activeChapterIndex,
+        chapterPage: currentChapterPage + 1,
+        chapter: activeChapter,
+        text: pages[currentChapterPage] || '',
+      };
+    }
+    if (activeChapterIndex < chaptersWithPagination.length - 1) {
+      const nextChap = chaptersWithPagination[activeChapterIndex + 1];
+      const pages = getChapterPages(nextChap);
+      return {
+        chapterIndex: activeChapterIndex + 1,
+        chapterPage: 1,
+        chapter: nextChap,
+        text: pages[0] || '',
+      };
+    }
+    return null;
+  }, [
+    readingMode,
+    chaptersWithPagination,
+    currentChapterPage,
+    activeChapterPageCount,
+    activeChapter,
+    activeChapterIndex,
+    getChapterPages,
+  ]);
 
   // Follow bookmarkText across page boundaries when fontSize re-paginates the active chapter
   useEffect(() => {
@@ -869,6 +942,8 @@ export function useReaderSession({
     activeChapter,
     activeChapterPageCount,
     currentPageText,
+    prevPagePreview,
+    nextPagePreview,
     currentGlobalPage,
     volumeProgress,
     resumeNotice,

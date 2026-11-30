@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Compass, BookOpen, ArrowLeft } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 
 export interface PrivateProfileNoticeProps {
@@ -19,16 +20,15 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
     >
       <div className="bg-card border border-border rounded-3xl p-8 sm:p-12 shadow-booksaw space-y-6 relative overflow-hidden">
         {/* Subtle background decoration */}
-        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
+        <AmbientSanctuaryGlow tone="warm" scale="compact" />
 
         {/* Neutral Literary Medallion */}
-        <div className="relative mx-auto w-16 h-16 rounded-2xl bg-muted/60 border border-border text-muted-foreground flex items-center justify-center shadow-inner">
+        <div className="relative z-10 mx-auto w-16 h-16 rounded-2xl bg-muted/60 border border-border text-muted-foreground flex items-center justify-center shadow-inner">
           <Compass className="w-8 h-8 text-primary/80" />
         </div>
 
         {/* Text Content */}
-        <div className="space-y-2">
+        <div className="relative z-10 space-y-2">
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-foreground">
             Scholar Sanctuary Not Found
           </h1>
@@ -38,7 +38,7 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
         </div>
 
         {/* Classical Epigraph */}
-        <div className="border-t border-b border-border py-3.5 my-2">
+        <div className="relative z-10 border-t border-b border-border py-3.5 my-2">
           <p className="font-serif italic text-xs text-muted-foreground">
             &ldquo;In a library we are surrounded by many hundreds of dear friends, imprisoned by an enchanter in their paper and leathern boxes.&rdquo;
           </p>
@@ -48,7 +48,7 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
         </div>
 
         {/* Action CTAs */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <Link href={ROUTES.HOME} className="w-full sm:w-auto">
             <Button
               variant="primary"

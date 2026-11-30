@@ -19,6 +19,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 import {
   CopyBookLinkIndicator,
@@ -184,53 +185,58 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       className="max-w-7xl mx-auto py-6 sm:py-8 px-4 sm:px-6 lg:px-8 space-y-8"
     >
       {/* Scholar Identity Header Card */}
-      <header className="bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-booksaw relative overflow-hidden">
+      <header className="bg-card border border-border rounded-3xl p-5 sm:p-8 shadow-booksaw relative overflow-hidden">
         {/* Subtle illuminated accent glows */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
+        <AmbientSanctuaryGlow tone="warm" scale="card" />
 
-        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
-          {/* Avatar & Core Metadata */}
-          <div className="flex items-start sm:items-center gap-4 sm:gap-6 min-w-0">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+          {/* Avatar & Core Metadata (Single-DOM Responsive Grid Lockup) */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 sm:gap-x-6 gap-y-3 sm:gap-y-1.5 min-w-0">
             {/* Monogram Seal Avatar */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500/20 via-primary/15 to-muted/40 border border-border text-primary flex items-center justify-center font-serif font-bold text-xl sm:text-2xl shadow-inner shrink-0 select-none">
+            <div className="w-14 h-14 sm:w-20 sm:h-20 sm:row-span-2 sm:self-center rounded-2xl bg-gradient-to-br from-amber-500/20 via-primary/15 to-muted/40 border border-border text-primary flex items-center justify-center font-serif font-bold text-lg sm:text-2xl shadow-inner shrink-0 select-none">
               {initials}
             </div>
 
-            <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1
-                  className="text-2xl sm:text-3xl font-serif font-bold text-foreground truncate"
-                  title={displayName}
-                >
-                  {displayName}
-                </h1>
-                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-primary/10 text-primary border border-border">
-                  <Globe className="w-3 h-3" />
-                  <span>Public Scholar</span>
-                </div>
-              </div>
+            {/* Name & Handle Pair beside Monogram */}
+            <div className="min-w-0 space-y-0.5 sm:space-y-1">
+              <h1
+                className="text-xl sm:text-3xl font-serif font-bold text-foreground truncate"
+                title={displayName}
+              >
+                {displayName}
+              </h1>
+              {handle && (
+                <p className="text-xs font-mono font-bold text-primary truncate">
+                  {handle}
+                </p>
+              )}
+            </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-muted-foreground">
-                {handle && (
-                  <span className="text-primary font-bold">
-                    {handle}
-                  </span>
-                )}
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 shrink-0" />
-                  <span>Scholar since {memberSince}</span>
-                </span>
-                <span className="flex items-center gap-1 text-[11px] text-muted-foreground/80">
-                  <Shield className="w-3 h-3 text-success shrink-0" />
-                  <span>Verified Domain</span>
-                </span>
+            {/* Trust Badges & Membership Metadata (Full Width on < sm, Column-Aligned on sm+) */}
+            <div
+              data-testid="public-profile-meta-strip"
+              className="col-span-2 sm:col-span-1 sm:col-start-2 flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 text-xs font-mono text-muted-foreground"
+            >
+              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-primary/10 text-primary border border-border whitespace-nowrap">
+                <Globe className="w-3 h-3 shrink-0" />
+                <span>Public Scholar</span>
               </div>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>Scholar since {memberSince}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 whitespace-nowrap">
+                <Shield className="w-3 h-3 text-success shrink-0" />
+                <span>Verified Domain</span>
+              </span>
             </div>
           </div>
 
           {/* Share & Fellowship Actions */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start md:self-center">
+          <div
+            data-testid="public-profile-actions-row"
+            className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0 md:self-center"
+          >
             {isOtherAuthenticatedScholar && (
               <>
                 {existingCircle?.status === 'accepted' ? (
@@ -240,9 +246,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     disabled={isOffline}
                     onClick={() => setIsSymposiumModalOpen(true)}
                     data-testid="public-profile-start-symposium-btn"
-                    className="font-mono text-xs uppercase flex items-center gap-1.5"
+                    className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
                   >
-                    <Handshake className="w-3.5 h-3.5" />
+                    <Handshake className="w-3.5 h-3.5 shrink-0" />
                     <span>Start Symposium</span>
                   </Button>
                 ) : existingCircle?.status === 'pending' || circleSent ? (
@@ -251,9 +257,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     size="sm"
                     disabled
                     data-testid="public-profile-circle-pending-btn"
-                    className="font-mono text-xs uppercase flex items-center gap-1.5 opacity-75"
+                    className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5 opacity-75"
                   >
-                    <Check className="w-3.5 h-3.5 text-success" />
+                    <Check className="w-3.5 h-3.5 text-success shrink-0" />
                     <span>Invitation Pending</span>
                   </Button>
                 ) : (
@@ -263,9 +269,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     disabled={isOffline}
                     onClick={handleInviteCircle}
                     data-testid="public-profile-invite-circle-btn"
-                    className="font-mono text-xs uppercase flex items-center gap-1.5"
+                    className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
                   >
-                    <Users className="w-3.5 h-3.5" />
+                    <Users className="w-3.5 h-3.5 shrink-0" />
                     <span>Invite to Reader Circle</span>
                   </Button>
                 )}
@@ -279,9 +285,9 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
               aria-label="Share scholar profile"
               aria-haspopup={profile.username?.trim() ? 'dialog' : undefined}
               data-testid="public-profile-share-btn"
-              className="font-mono text-xs uppercase flex items-center gap-1.5"
+              className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
             >
-              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Share Profile</span>
             </Button>
           </div>
@@ -289,7 +295,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
         {/* Scholar Bio / Motto */}
         {profile.bio && (
-          <div className="mt-6 pt-5 border-t border-border space-y-3">
+          <div className="relative z-10 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-border space-y-3">
             <p className="font-serif italic text-sm sm:text-base text-foreground/90 max-w-3xl leading-relaxed">
               &ldquo;{profile.bio}&rdquo;
             </p>

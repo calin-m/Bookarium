@@ -21,6 +21,7 @@ describe('VolumeCompletionModal', () => {
     );
 
     expect(screen.getByTestId('volume-completion-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'celebration');
     expect(screen.getByText(/Pride and Prejudice/)).toBeInTheDocument();
 
     fireEvent.click(

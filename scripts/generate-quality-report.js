@@ -376,6 +376,10 @@ if (fs.existsSync(readmePath)) {
     /\(`?\d+`? Tier-1\.\.Tier-4 protected\)/,
     `(\`${PROTECTED_CONTRACTED_MODULES.length}\` Tier-1..Tier-4 protected)`
   );
+  readme = readme.replace(
+    /All \d+ suites & coverage \([^)]+\)/,
+    `All ${totalSuitesCount} suites & coverage (${thresholdCompact})`
+  );
   if (readme !== originalReadme) {
     fs.writeFileSync(readmePath, readme, 'utf-8');
   }

@@ -952,4 +952,66 @@ describe('useReaderSession', () => {
     expect(result.current.pageTurnCount).toBe(6);
     expect(result.current.pageTurnDirection).toBe(-1);
   });
+
+  it('derives read-only prevPagePreview and nextPagePreview across chapter and volume boundaries without mutating session state', () => {
+    const multiPageChapters = [
+      { ...mockChapters[0], pageCount: 2, pages: ['Ch1 P1 prose', 'Ch1 P2 prose'] },
+      { ...mockChapters[1], pageCount: 2, pages: ['Ch2 P1 prose', 'Ch2 P2 prose'] },
+    ];
+    const { result, rerender } = renderHook(
+      ({ readingMode }: { readingMode: 'paginated' | 'scroll' }) =>
+        useReaderSession({
+          numericId: 914,
+          hasMounted: true,
+          chaptersWithPagination: multiPageChapters,
+          totalVolumePages: 4,
+          fontSize: 18,
+          readingMode,
+        }),
+      { initialProps: { readingMode: 'paginated' as 'paginated' | 'scroll' } }
+    );
+
+    // At start of book (Ch1 P1): prev is null, next is Ch1 P2
+    expect(result.current.prevPagePreview).toBeNull();
+    expect(result.current.nextPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 0, chapterPage: 2, text: 'Ch1 P2 prose' })
+    );
+
+    // Advance to Ch1 P2: prev is Ch1 P1, next crosses boundary to Ch2 P1
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.prevPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 0, chapterPage: 1, text: 'Ch1 P1 prose' })
+    );
+    expect(result.current.nextPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 1, chapterPage: 1, text: 'Ch2 P1 prose' })
+    );
+
+    // Advance to Ch2 P1: prev crosses boundary to Ch1 P2, next is Ch2 P2
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.prevPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 0, chapterPage: 2, text: 'Ch1 P2 prose' })
+    );
+    expect(result.current.nextPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 1, chapterPage: 2, text: 'Ch2 P2 prose' })
+    );
+
+    // Advance to final page (Ch2 P2): prev is Ch2 P1, next is null
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.prevPagePreview).toEqual(
+      expect.objectContaining({ chapterIndex: 1, chapterPage: 1, text: 'Ch2 P1 prose' })
+    );
+    expect(result.current.nextPagePreview).toBeNull();
+    expect(result.current.pageTurnCount).toBe(3);
+
+    // Scroll mode disables paginated adjacent previews
+    rerender({ readingMode: 'scroll' });
+    expect(result.current.prevPagePreview).toBeNull();
+    expect(result.current.nextPagePreview).toBeNull();
+  });
 });

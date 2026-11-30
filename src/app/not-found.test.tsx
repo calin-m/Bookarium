@@ -9,6 +9,7 @@ describe('NotFound Component (404)', () => {
     render(<NotFound />);
 
     expect(screen.getByRole('heading', { name: /lost in the stacks/i })).toBeInTheDocument();
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'warm');
     expect(screen.getByText(/error 404/i)).toBeInTheDocument();
     expect(screen.getByText(/charles dickens/i)).toBeInTheDocument();
 

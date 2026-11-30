@@ -2665,6 +2665,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/config/views.config.ts',
   'src/lib/smart-search.ts',
   'src/components/ui/Input.tsx',
+  'src/components/ui/AmbientSanctuaryGlow.tsx',
   'scripts/approval-gate.js',
   'scripts/verify-build.js',
   'scripts/ingest-catalog.js',

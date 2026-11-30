@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { AlertTriangle, RotateCcw, Home } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -19,11 +20,13 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6" role="alert">
-      <div className="max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center space-y-6 shadow-booksaw">
-        <div className="w-14 h-14 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
+      <div className="relative overflow-hidden max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center space-y-6 shadow-booksaw">
+        <AmbientSanctuaryGlow tone="alert" scale="compact" />
+
+        <div className="relative z-10 w-14 h-14 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
           <AlertTriangle className="w-7 h-7" aria-hidden="true" />
         </div>
-        <div className="space-y-2">
+        <div className="relative z-10 space-y-2">
           <h1 className="text-2xl font-serif font-bold text-foreground">
             A Disturbance in the Library
           </h1>
@@ -36,7 +39,7 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
             </p>
           )}
         </div>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <Button variant="outline" onClick={() => reset()} className="w-full sm:w-auto gap-2">
             <RotateCcw className="w-4 h-4" />
             Try Again

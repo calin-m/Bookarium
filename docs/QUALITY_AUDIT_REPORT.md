@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 30 Nov 2026 17:35:28 GMT  
+**Last Generated**: Mon, 30 Nov 2026 22:09:41 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 286 passed  
-**Total Verified Tests**: 2966 passed  
+**Total Test Suites**: 287 passed  
+**Total Verified Tests**: 2982 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **286/286 test suites passed** (2966 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (2982 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 119 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 120 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.14%** (18996/19555) — *Target: $\ge$ 95%*
-- **Statements**: **95.78%** (20404/21302) — *Target: $\ge$ 95%*
-- **Functions**: **94.81%** (3898/4111) — *Target: $\ge$ 92%*
-- **Branches**: **88.16%** (19196/21774) — *Target: $\ge$ 85%*
+- **Lines**: **97.09%** (19275/19851) — *Target: $\ge$ 95%*
+- **Statements**: **95.73%** (20693/21615) — *Target: $\ge$ 95%*
+- **Functions**: **94.84%** (3934/4148) — *Target: $\ge$ 92%*
+- **Branches**: **88.15%** (19442/22055) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (286 Suites / 2966 Tests)
+## 🧪 Comprehensive Test Suite Catalog (287 Suites / 2982 Tests)
 
 ### 🚀 App Routes & Pages (36 Suites · 302 Tests)
 
@@ -1399,7 +1399,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (25 Suites · 266 Tests)
+### 📖 In-Browser Focus Reader (25 Suites · 268 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (53 tests)</summary>
@@ -1651,10 +1651,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderPageCurlOverlay.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/ReaderPageCurlOverlay.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders forward and backward diagonal peel overlays with theme paper palettes and scroll alignment`
 - ✔ `invokes onComplete once curl duration finishes and cancels cleanly on unmount`
+- ✔ `biases fold geometry by vertical anchorY, supports incoming-unfurl mode, and defers lifecycle when externalProgress is provided`
 
 </details>
 
@@ -1731,7 +1732,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (38 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (39 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1771,6 +1772,7 @@
 - ✔ `drags Start and End crop handles across multi-row coordinates, steps rows via keyboard, and snaps + Paragraph`
 - ✔ `keeps expanded + Paragraph preview highlighted even when an earlier highlight begins at the paragraph start, and expands across paragraphs on repeat click`
 - ✔ `renders bidirectional diagonal paper-curl overlays, keeps <article> untransformed across 3d turns, preserves bookmark placement parity, and respects reduced-motion override`
+- ✔ `tracks live finger-scrubbed forward/backward curls using prevPagePreview/nextPagePreview, commits once without double-flipping, and cancels cleanly on snap-back or touchcancel`
 
 </details>
 
@@ -3399,7 +3401,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (36 Suites · 363 Tests)
+### 🔄 Hooks & React Query (36 Suites · 366 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (19 tests)</summary>
@@ -3583,7 +3585,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderGestures.test.ts</code></b> (11 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderGestures.test.ts</code></b> (13 tests)</summary>
 
 - ✔ `initializes with null zoom feedback`
 - ✔ `triggers onNextPage on leftward swipe with sufficient distance`
@@ -3596,6 +3598,8 @@
 - ✔ `triggers onTapSurface on clean single-finger tap and ignores taps on marks or swipes`
 - ✔ `attaches non-passive listeners to containerRef and prevents native browser canvas zoom on 2-finger gestures and gesturestart`
 - ✔ `calls e.preventDefault on synthetic handleTouchMove if 2 fingers are present and event is cancelable`
+- ✔ `supports live horizontal curl scrubbing with vertical anchorY tracking, native scroll lock, flick vs snap-back, and boundary guards`
+- ✔ `cancels an active interactive curl when DOM text selection or 2-finger pinch begins`
 
 </details>
 
@@ -3610,7 +3614,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (20 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (21 tests)</summary>
 
 - ✔ `initializes on chapter 0 and page 1`
 - ✔ `handles next and previous page transitions across chapters`
@@ -3632,6 +3636,7 @@
 - ✔ `exposes decoupled pinnedBookmark coordinates across page turns, clear, and restart`
 - ✔ `persists caller-supplied bookMetadata during Page 3+ saves and restart when currentBook is unset`
 - ✔ `tracks bidirectional pageTurnDirection and navigation-only pageTurnCount without firing on layout reflow`
+- ✔ `derives read-only prevPagePreview and nextPagePreview across chapter and volume boundaries without mutating session state`
 
 </details>
 
@@ -3980,7 +3985,7 @@
 
 </details>
 
-### 🧩 UI Primitives & Motion (69 Suites · 338 Tests)
+### 🧩 UI Primitives & Motion (70 Suites · 349 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/AccoladeCelebrationModal.test.tsx</code></b> (7 tests)</summary>
@@ -4246,7 +4251,7 @@
 
 - ✔ `renders neutral not-found sanctuary title and classical description without echoing username`
 - ✔ `renders catalog navigation buttons with proper hrefs`
-- ✔ `renders gracefully without username parameter and uses solid border-border on epigraph`
+- ✔ `renders gracefully without username parameter, uses solid border-border on epigraph, and mounts decorative warm sanctuary glow`
 
 </details>
 
@@ -4261,7 +4266,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (13 tests)</summary>
+<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (14 tests)</summary>
 
 - ✔ `renders public scholar view with profile info, telemetry, and bookshelves`
 - ✔ `renders PrivateProfileNotice when is_public is false`
@@ -4276,6 +4281,7 @@
 - ✔ `uses solid border-border across header, telemetry tiles, and bookshelf items without fractional border-border/* or hover:border-primary/40`
 - ✔ `enforces offline parity: disables fellowship actions and uncached bookshelf items when offline`
 - ✔ `displays Read Book link with offline parity exclusively when bio originates from a highlight`
+- ✔ `uses single-DOM responsive header grid so trust pills span cleanly without wrapping mid-date and renders AmbientSanctuaryGlow`
 
 </details>
 
@@ -4323,6 +4329,21 @@
 <summary><b><code>src/components/ui/AmbientCapsuleDock.test.tsx</code></b> (1 tests)</summary>
 
 - ✔ `renders the floating capsule dock, ambient aura, and pointer interaction handlers`
+
+</details>
+
+<details>
+<summary><b><code>src/components/ui/AmbientSanctuaryGlow.test.tsx</code></b> (9 tests)</summary>
+
+- ✔ `renders an aria-hidden pointer-events-none borderless container with warm/card defaults`
+- ✔ `applies the configured semantic corner glow classes for tone="warm"`
+- ✔ `applies the configured semantic corner glow classes for tone="celebration"`
+- ✔ `applies the configured semantic corner glow classes for tone="calm"`
+- ✔ `applies the configured semantic corner glow classes for tone="alert"`
+- ✔ `applies the configured semantic corner glow classes for tone="neutral"`
+- ✔ `applies the configured dimensions for scale="hero" and forwards className`
+- ✔ `applies the configured dimensions for scale="card" and forwards className`
+- ✔ `applies the configured dimensions for scale="compact" and forwards className`
 
 </details>
 
@@ -4630,12 +4651,13 @@
 </details>
 
 <details>
-<summary><b><code>src/config/reader-config.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/config/reader-config.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `defines valid font size boundaries, device defaults, and presets`
 - ✔ `resolves device-adaptive default font size across phone, tablet, and desktop widths`
 - ✔ `defines valid gesture and damped pinch-to-zoom thresholds`
 - ✔ `defines page-turn transition defaults, timings, and hardware-tier resolution`
+- ✔ `computes tactile interactive curl spans, flick commit decisions, and settle durations`
 
 </details>
 

@@ -542,6 +542,8 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     activeChapter,
     activeChapterPageCount,
     currentPageText,
+    prevPagePreview,
+    nextPagePreview,
     currentGlobalPage,
     volumeProgress,
     resumeNotice,
@@ -945,6 +947,8 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         pageTurnCount={pageTurnCount}
         chapter={activeChapter}
         currentPageText={currentPageText}
+        prevPagePreview={prevPagePreview}
+        nextPagePreview={nextPagePreview}
         chapterPage={currentChapterPage}
         bookmarkRow={bookmarkRow}
         bookmarkText={bookmarkText}

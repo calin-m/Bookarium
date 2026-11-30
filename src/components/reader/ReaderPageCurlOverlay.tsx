@@ -2,9 +2,9 @@
 
 /**
  * @module src/components/reader/ReaderPageCurlOverlay
- * @scope Reusable Framer Motion diagonal corner-peel and cylindrical paper-back curl overlay (`ReaderPageCurlOverlay`) shared by `ReaderSurface` and `AccountTypographySubPanel`.
- * @invariant Isolate all curl clipping and cylindrical paper transforms inside `aria-hidden="true"`, `pointer-events-none` overlay layers so live reader DOM and `<article>` bounding rects remain completely untransformed (`transform: none`), clamp vertical reader flow inside the visible viewport via `outgoingScrollTop`, and cancel `animate()` controls cleanly on unmount.
- * @rationale Driving a single `progress` `MotionValue` across a 6-point curved polygon peel, a tapered conical reverse-paper flap (`drop-shadow` contoured silhouette), and a cast crease shadow produces flexible curving-paper physics without swinging oversized planar slabs or distorting bookmark layout coordinates.
+ * @scope Reusable Framer Motion diagonal corner-peel and cylindrical paper-back curl overlay (`ReaderPageCurlOverlay`) shared by `ReaderSurface` (both triggered clicks and live finger-scrubbed tactile curls) and `AccountTypographySubPanel`.
+ * @invariant Isolate all curl clipping and cylindrical paper transforms inside `aria-hidden="true"`, `pointer-events-none`, `isolate` overlay layers (`z-0 isolate` `underlayContent` < `z-10` `sheet` < `z-20` `flap`) so live reader DOM and `<article>` bounding rects remain completely untransformed (`transform: none`) and inner `z-10` prose blocks in `underlayContent` cannot paint above the peeling sheet or flap, clamp vertical reader flow inside the visible viewport via `outgoingScrollTop`, keep the curled reverse-paper flap 100% opaque (`opacity: 1`) across active turn progression with sub-pixel fold seam overlap so underlying text never bleeds through, compute direction/anchorY-aware 6-point fold paths strictly from Framer Motion `MotionValue`s (`0` React re-renders per drag frame), and skip self-driving auto `animate()` timers when `externalProgress` governs lifecycle.
+ * @rationale Driving `progress` and vertical touch anchor `anchorY` `MotionValue`s through `computeCurlGeometryPaths` yields responsive finger-following corner peels, tapered conical flaps, and optional `underlayContent` page previews without shifting bookmark layout coordinates.
  * @adr ADR-080
  */
 
@@ -12,12 +12,109 @@ import React, { useEffect, useRef } from 'react';
 import {
   animate,
   motion,
-  useMotionTemplate,
   useMotionValue,
   useTransform,
+  type MotionValue,
 } from 'framer-motion';
 import { READER_PAGE_TRANSITION_CONFIG } from '@/config/reader-config';
 import type { ReaderFontFamily, ReaderTheme } from '@/stores/useReaderStore';
+
+export type ReaderCurlBehavior = 'outgoing-peel' | 'incoming-unfurl';
+
+export interface CurlGeometryPaths {
+  sheetClipPath: string;
+  flapClipPath: string;
+}
+
+/**
+ * Returns strict `1` (`100%` opaque paper stock) whenever a curl is actively open (`0 < p < 1`)
+ * and `0` at rest (`0` or `1`) so underlying text never bleeds through the folded paper flap.
+ */
+export function computeCurlFlapOpacity(rawProgress: number): number {
+  return rawProgress > 0.001 && rawProgress < 0.999 ? 1 : 0;
+}
+
+/**
+ * Pure geometry solver computing CSS `polygon(...)` clip paths for the active sheet and
+ * tapered conical reverse-paper flap from normalized progress `p ∈ [0, 1]` and touch
+ * vertical anchor `anchorY ∈ [0, 1]`.
+ */
+export function computeCurlGeometryPaths(
+  rawProgress: number,
+  rawAnchorY: number,
+  direction: 1 | -1,
+  curlBehavior: ReaderCurlBehavior = 'outgoing-peel'
+): CurlGeometryPaths {
+  const p = Math.min(1, Math.max(0, rawProgress));
+  const y = Math.min(0.95, Math.max(0.05, rawAnchorY));
+  const rowPositions = [0, 0.33, 0.67, 1] as const;
+  const bell = Math.sin(p * Math.PI);
+  const flapBell = p <= 0 || p >= 1 ? 0 : Math.min(1, Math.pow(bell, 0.72));
+  const isSweepLeftToRight = curlBehavior === 'incoming-unfurl' || direction === -1;
+
+  const foldPoints: number[] = [];
+  const sheetFoldPoints: number[] = [];
+  const flapEdges: number[] = [];
+
+  for (const rowY of rowPositions) {
+    const distFromAnchor = Math.abs(rowY - y);
+    const radialWeight = Math.max(0, 1 - Math.pow(distFromAnchor, 1.35));
+    const cornerSkew = (rowY - 0.5) * (y - 0.5) * 44 * bell;
+    const radialBow = radialWeight * 9 * bell;
+
+    const flapWidth = (6.5 + 9.5 * radialWeight) * flapBell;
+    const seamOverlap = Math.min(0.35, flapWidth * 0.5);
+
+    if (!isSweepLeftToRight) {
+      // Forward peel right -> left (100% -> -3%)
+      const base = 100 - 103.5 * p;
+      const foldX = Math.max(-6, Math.min(100, base - cornerSkew - radialBow));
+      const flapX = Math.max(-4, Math.min(101, foldX + flapWidth));
+      const sheetEdgeX = Math.min(flapX, foldX + seamOverlap);
+      foldPoints.push(Number(foldX.toFixed(2)));
+      sheetFoldPoints.push(Number(sheetEdgeX.toFixed(2)));
+      flapEdges.push(Number(flapX.toFixed(2)));
+    } else {
+      // Sweep left -> right (-2% -> 102%)
+      const base = -2 + 104 * p;
+      const foldX = Math.max(-3, Math.min(102, base + cornerSkew + radialBow));
+      const flapX = Math.max(-3, Math.min(102, foldX - flapWidth));
+      // Incoming-unfurl already tucks flap inside [flapX..foldX]; outgoing backward peel tucks sheet leftward under trailing flap
+      const sheetEdgeX =
+        curlBehavior === 'incoming-unfurl'
+          ? Math.max(flapX, foldX)
+          : Math.max(-3, foldX - seamOverlap);
+      foldPoints.push(Number(foldX.toFixed(2)));
+      sheetFoldPoints.push(Number(sheetEdgeX.toFixed(2)));
+      flapEdges.push(Number(flapX.toFixed(2)));
+    }
+  }
+
+  const [topF, midUpF, midLowF, botF] = foldPoints;
+  const [topSF, midUpSF, midLowSF, botSF] = sheetFoldPoints;
+  const [topE, midUpE, midLowE, botE] = flapEdges;
+
+  if (curlBehavior === 'incoming-unfurl') {
+    // Incoming sheet covers left side [0% -> foldX], flap curls opaque over leading right edge
+    return {
+      sheetClipPath: `polygon(0% 0%, ${topSF}% 0%, ${midUpSF}% 33%, ${midLowSF}% 67%, ${botSF}% 100%, 0% 100%)`,
+      flapClipPath: `polygon(${topE}% 0%, ${topF}% 0%, ${midUpF}% 33%, ${midLowF}% 67%, ${botF}% 100%, ${botE}% 100%, ${midLowE}% 67%, ${midUpE}% 33%)`,
+    };
+  }
+
+  if (direction === 1) {
+    return {
+      sheetClipPath: `polygon(0% 0%, ${topSF}% 0%, ${midUpSF}% 33%, ${midLowSF}% 67%, ${botSF}% 100%, 0% 100%)`,
+      flapClipPath: `polygon(${topF}% 0%, ${topE}% 0%, ${midUpE}% 33%, ${midLowE}% 67%, ${botE}% 100%, ${botF}% 100%, ${midLowF}% 67%, ${midUpF}% 33%)`,
+    };
+  }
+
+  // Triggered backward outgoing-peel: old sheet covers right side [foldX -> 100%], revealing new page on left
+  return {
+    sheetClipPath: `polygon(${topSF}% 0%, 100% 0%, 100% 100%, ${botSF}% 100%, ${midLowSF}% 67%, ${midUpSF}% 33%)`,
+    flapClipPath: `polygon(${topE}% 0%, ${topF}% 0%, ${midUpF}% 33%, ${midLowF}% 67%, ${botF}% 100%, ${botE}% 100%, ${midLowE}% 67%, ${midUpE}% 33%)`,
+  };
+}
 
 export interface ReaderPageCurlOverlayProps {
   direction: 1 | -1;
@@ -33,6 +130,10 @@ export interface ReaderPageCurlOverlayProps {
   articlePaddingClass?: string;
   columnWidthClass?: string;
   variant?: 'reader' | 'specimen';
+  curlBehavior?: ReaderCurlBehavior;
+  externalProgress?: MotionValue<number>;
+  externalAnchorY?: MotionValue<number>;
+  underlayContent?: React.ReactNode;
   dataTestId?: string;
   onComplete?: () => void;
   children: React.ReactNode;
@@ -100,11 +201,19 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
   articlePaddingClass = '',
   columnWidthClass = '',
   variant = 'reader',
+  curlBehavior = 'outgoing-peel',
+  externalProgress,
+  externalAnchorY,
+  underlayContent,
   dataTestId,
   onComplete,
   children,
 }) => {
-  const progress = useMotionValue(0);
+  const internalProgress = useMotionValue(0);
+  const internalAnchorY = useMotionValue(0.78);
+  const activeProgress = externalProgress ?? internalProgress;
+  const activeAnchorY = externalAnchorY ?? internalAnchorY;
+  const hasExternalDriver = externalProgress !== undefined;
   const onCompleteRef = useRef(onComplete);
 
   useEffect(() => {
@@ -112,6 +221,9 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
   }, [onComplete]);
 
   useEffect(() => {
+    if (hasExternalDriver) {
+      return;
+    }
     let isCancelled = false;
     let didComplete = false;
     const finishOnce = () => {
@@ -119,8 +231,8 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
       didComplete = true;
       onCompleteRef.current?.();
     };
-    progress.set(0);
-    const controls = animate(progress, 1, {
+    internalProgress.set(0);
+    const controls = animate(internalProgress, 1, {
       duration: READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS / 1000,
       ease: [0.22, 0.82, 0.3, 1],
       onComplete: finishOnce,
@@ -134,7 +246,7 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
       clearTimeout(fallbackTimer);
       controls.stop();
     };
-  }, [progress, direction]);
+  }, [hasExternalDriver, internalProgress, direction]);
 
   const palette = CURL_THEME_PALETTES[theme] || CURL_THEME_PALETTES.light;
   const fontClass =
@@ -144,64 +256,18 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
         ? 'font-mono'
         : 'font-serif';
 
-  // Curve keyframes across t ∈ [0, 0.16, 0.5, 0.84, 1] for organic conical peel
-  // Forward (+1): peels bottom-right -> top-left across [100% -> 0%]
-  // Backward (-1): sweeps left -> right across [0% -> 100%]
-  const inputRange = [0, 0.16, 0.5, 0.84, 1];
-  const topFold = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 94, 48, 13, -2] : [-2, 18, 58, 90, 102]
+  const sheetClipPath = useTransform(
+    [activeProgress, activeAnchorY],
+    ([latestP, latestY]: number[]) =>
+      computeCurlGeometryPaths(latestP, latestY, direction, curlBehavior).sheetClipPath
   );
-  const midUpperFold = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 89, 43, 10, -3] : [-2, 22, 63, 93, 102]
+  const flapClipPath = useTransform(
+    [activeProgress, activeAnchorY],
+    ([latestP, latestY]: number[]) =>
+      computeCurlGeometryPaths(latestP, latestY, direction, curlBehavior).flapClipPath
   );
-  const midLowerFold = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 83, 36, 7, -4] : [-2, 20, 59, 91, 102]
-  );
-  const bottomFold = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 76, 27, 4, -5] : [-2, 12, 46, 82, 102]
-  );
-
-  // Tapered conical reverse-paper flap trailing right of the fold on forward (+1),
-  // and leading left of the fold on backward (-1)
-  const topFlapEdge = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 99, 59, 20, -1] : [-2, 9, 46, 82, 102]
-  );
-  const midUpperFlapEdge = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 97, 56, 18, -1] : [-2, 11, 48, 84, 102]
-  );
-  const midLowerFlapEdge = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 95, 52, 15, -1] : [-2, 8, 42, 80, 102]
-  );
-  const bottomFlapEdge = useTransform(
-    progress,
-    inputRange,
-    direction === 1 ? [100, 92, 47, 13, -1] : [-2, 1, 29, 70, 102]
-  );
-
-  const forwardSheetClip = useMotionTemplate`polygon(0% 0%, ${topFold}% 0%, ${midUpperFold}% 33%, ${midLowerFold}% 67%, ${bottomFold}% 100%, 0% 100%)`;
-  const backwardSheetClip = useMotionTemplate`polygon(${topFold}% 0%, 100% 0%, 100% 100%, ${bottomFold}% 100%, ${midLowerFold}% 67%, ${midUpperFold}% 33%)`;
-
-  const forwardFlapClip = useMotionTemplate`polygon(${topFold}% 0%, ${topFlapEdge}% 0%, ${midUpperFlapEdge}% 33%, ${midLowerFlapEdge}% 67%, ${bottomFlapEdge}% 100%, ${bottomFold}% 100%, ${midLowerFold}% 67%, ${midUpperFold}% 33%)`;
-  const backwardFlapClip = useMotionTemplate`polygon(${topFlapEdge}% 0%, ${topFold}% 0%, ${midUpperFold}% 33%, ${midLowerFold}% 67%, ${bottomFold}% 100%, ${bottomFlapEdge}% 100%, ${midLowerFlapEdge}% 67%, ${midUpperFlapEdge}% 33%)`;
-
-  const sheetClipPath = direction === 1 ? forwardSheetClip : backwardSheetClip;
-  const flapClipPath = direction === 1 ? forwardFlapClip : backwardFlapClip;
-  const flapOpacity = useTransform(progress, [0, 0.06, 0.88, 1], [0, 1, 0.94, 0]);
-  const creaseOpacity = useTransform(progress, [0, 0.25, 0.75, 1], [0.25, 1, 0.9, 0]);
+  const flapOpacity = useTransform(activeProgress, computeCurlFlapOpacity);
+  const creaseOpacity = useTransform(activeProgress, [0, 0.25, 0.75, 1], [0.25, 1, 0.9, 0]);
 
   const innerSurfaceStyle: React.CSSProperties = {
     fontSize: `${fontSize}px`,
@@ -211,6 +277,13 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
       : {}),
   };
 
+  const innerLayoutClassName =
+    variant === 'reader'
+      ? `mx-auto w-full ${columnWidthClass} ${articlePaddingClass}`.trim()
+      : 'p-4';
+
+  const isForwardCrease = direction === 1 && curlBehavior === 'outgoing-peel';
+
   return (
     <div
       ref={viewportFrameRef}
@@ -219,42 +292,51 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
         dataTestId ?? (direction === 1 ? 'reader-3d-flip-leaf' : 'reader-3d-flip-underlay')
       }
       data-flip-direction={direction === 1 ? 'forward' : 'backward'}
-      data-curl-mode="diagonal-peel"
-      className={`absolute inset-0 z-20 pointer-events-none select-none overflow-hidden ${
+      data-curl-mode={hasExternalDriver ? 'diagonal-peel-scrub' : 'diagonal-peel'}
+      data-curl-behavior={curlBehavior}
+      className={`absolute inset-0 z-20 isolate pointer-events-none select-none overflow-hidden ${
         variant === 'specimen' ? 'rounded-xl' : ''
       }`}
     >
-      {/* Clipped Outgoing Sheet */}
+      {/* Optional Uncommitted Next-Page Underlay (forward live scrub previews N+1 beneath peeling N; isolated at z-0 so inner z-10 prose never bleeds above sheet/flap) */}
+      {underlayContent && (
+        <div
+          data-testid="reader-curl-underlay"
+          className={`absolute inset-0 z-0 isolate overflow-hidden ${surfaceClassName} ${fontClass}`}
+        >
+          <div style={innerSurfaceStyle} className={innerLayoutClassName}>
+            {underlayContent}
+          </div>
+        </div>
+      )}
+
+      {/* Clipped Curl Sheet (outgoing sheet on forward/button turns, or incoming previous sheet on backward scrub) */}
       <motion.div
+        data-testid="reader-curl-sheet"
         style={{ clipPath: sheetClipPath, willChange: 'clip-path' }}
-        className={`absolute inset-0 overflow-hidden ${surfaceClassName} ${fontClass}`}
+        className={`absolute inset-0 z-10 isolate overflow-hidden ${surfaceClassName} ${fontClass}`}
       >
         <div
           ref={contentOffsetRef}
           style={
-            variant === 'reader'
+            variant === 'reader' && curlBehavior === 'outgoing-peel'
               ? {
                   ...innerSurfaceStyle,
                   transform: `translateY(${-outgoingScrollTop}px)`,
                 }
               : innerSurfaceStyle
           }
-          className={
-            variant === 'reader'
-              ? `mx-auto w-full ${columnWidthClass} ${articlePaddingClass}`.trim()
-              : 'p-4'
-          }
+          className={innerLayoutClassName}
         >
           {children}
         </div>
-        {/* Subtle edge-bend ambient shade on outgoing sheet right beside the fold */}
+        {/* Subtle edge-bend ambient shade on curled sheet right beside the fold */}
         <motion.div
           style={{
             opacity: creaseOpacity,
-            background:
-              direction === 1
-                ? palette.innerFoldShadowForward
-                : palette.innerFoldShadowBackward,
+            background: isForwardCrease
+              ? palette.innerFoldShadowForward
+              : palette.innerFoldShadowBackward,
           }}
           className="absolute inset-0 pointer-events-none"
         />
@@ -267,15 +349,16 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
           filter: palette.castShadowFilter,
           willChange: 'opacity, filter',
         }}
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 z-20 pointer-events-none"
       >
         <motion.div
           data-testid="reader-curl-flap"
           style={{
             clipPath: flapClipPath,
             backgroundColor: palette.reverseBg,
-            backgroundImage:
-              direction === 1 ? palette.creaseGradientForward : palette.creaseGradientBackward,
+            backgroundImage: isForwardCrease
+              ? palette.creaseGradientForward
+              : palette.creaseGradientBackward,
             willChange: 'clip-path',
           }}
           className={`absolute inset-0 ${variant === 'specimen' ? 'rounded-xl' : ''}`}

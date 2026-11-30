@@ -31,7 +31,8 @@ describe('EditorialQuoteSection component', () => {
     expect(region).toHaveClass('py-10', 'sm:py-16');
 
     const cardContainer = container.querySelector('.bg-card');
-    expect(cardContainer).toHaveClass('p-6', 'sm:p-12');
+    expect(cardContainer).toHaveClass('relative', 'overflow-hidden', 'p-6', 'sm:p-12');
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'warm');
 
     expect(screen.getByText(/Classic of the Day/i)).toBeInTheDocument();
     expect(screen.getByTestId('editorial-classic-card')).toBeInTheDocument();

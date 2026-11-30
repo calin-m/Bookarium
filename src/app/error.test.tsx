@@ -27,6 +27,7 @@ describe('RouteError Component', () => {
     render(<RouteError error={testError} reset={resetMock} />);
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'alert');
     expect(screen.getByRole('heading', { name: /a disturbance in the library/i })).toBeInTheDocument();
     expect(screen.getByText(/the volume or section you requested/i)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:FatalBoundary]', testError);

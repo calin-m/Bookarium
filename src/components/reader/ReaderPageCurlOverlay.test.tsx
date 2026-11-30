@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import React from 'react';
-import { ReaderPageCurlOverlay } from './ReaderPageCurlOverlay';
+import { motionValue } from 'framer-motion';
+import {
+  ReaderPageCurlOverlay,
+  computeCurlGeometryPaths,
+  computeCurlFlapOpacity,
+} from './ReaderPageCurlOverlay';
 import { READER_PAGE_TRANSITION_CONFIG } from '@/config/reader-config';
 
 describe('ReaderPageCurlOverlay', () => {
@@ -130,5 +135,93 @@ describe('ReaderPageCurlOverlay', () => {
     expect(onLateComplete).not.toHaveBeenCalled();
 
     unmount();
+  });
+
+  it('biases fold geometry by vertical anchorY, supports incoming-unfurl mode, and defers lifecycle when externalProgress is provided', () => {
+    // Top touch (anchorY=0.1) leads top fold point further left than bottom fold point; bottom touch (0.9) reverses skew
+    const topPeel = computeCurlGeometryPaths(0.5, 0.1, 1, 'outgoing-peel');
+    const bottomPeel = computeCurlGeometryPaths(0.5, 0.9, 1, 'outgoing-peel');
+    const extractFirstLastX = (polygon: string) => {
+      const nums = Array.from(polygon.matchAll(/(-?\d+(?:\.\d+)?)%/g)).map((m) => Number(m[1]));
+      return { topX: nums[2], botX: nums[8] };
+    };
+    const topCoords = extractFirstLastX(topPeel.sheetClipPath);
+    const botCoords = extractFirstLastX(bottomPeel.sheetClipPath);
+    expect(topCoords.topX).toBeLessThan(topCoords.botX);
+    expect(botCoords.botX).toBeLessThan(botCoords.topX);
+
+    // Incoming-unfurl backward sweeps left-to-right from 0%
+    const incomingMid = computeCurlGeometryPaths(0.45, 0.7, -1, 'incoming-unfurl');
+    expect(incomingMid.sheetClipPath).toContain('0% 0%');
+
+    // External MotionValues drive scrub overlay without auto-firing onComplete
+    vi.useFakeTimers();
+    const externalProgress = motionValue(0.35);
+    const externalAnchorY = motionValue(0.2);
+    const onComplete = vi.fn();
+
+    render(
+      <ReaderPageCurlOverlay
+        direction={1}
+        curlBehavior="outgoing-peel"
+        externalProgress={externalProgress}
+        externalAnchorY={externalAnchorY}
+        theme="light"
+        fontFamily="serif"
+        fontSize={18}
+        lineHeight={1.75}
+        surfaceClassName="bg-[#fcfbf9]"
+        underlayContent={<p>Pre-rendered next page underlay</p>}
+        onComplete={onComplete}
+      >
+        <p>Current peeling sheet</p>
+      </ReaderPageCurlOverlay>
+    );
+
+    const overlay = screen.getByTestId('reader-3d-flip-leaf');
+    expect(overlay).toHaveAttribute('data-curl-mode', 'diagonal-peel-scrub');
+    expect(overlay).toHaveAttribute('data-curl-behavior', 'outgoing-peel');
+    expect(overlay).toHaveClass('isolate');
+
+    // Stacking context isolation guarantees underlayContent (z-0 isolate) cannot paint inner z-10 prose above sheet (z-10) or flap (z-20)
+    const underlayEl = screen.getByTestId('reader-curl-underlay');
+    const sheetEl = screen.getByTestId('reader-curl-sheet');
+    const flapOuterEl = screen.getByTestId('reader-curl-flap').parentElement as HTMLElement;
+    expect(underlayEl).toHaveTextContent('Pre-rendered next page underlay');
+    expect(underlayEl).toHaveClass('z-0', 'isolate');
+    expect(sheetEl).toHaveClass('z-10', 'isolate');
+    expect(flapOuterEl).toHaveClass('z-20');
+
+    // Reverse paper flap remains 100% opaque across active turn progression (0.01..0.99) so prose never bleeds through
+    expect(computeCurlFlapOpacity(0)).toBe(0);
+    expect(computeCurlFlapOpacity(0.01)).toBe(1);
+    expect(computeCurlFlapOpacity(0.5)).toBe(1);
+    expect(computeCurlFlapOpacity(0.95)).toBe(1);
+    expect(computeCurlFlapOpacity(1)).toBe(0);
+
+    // Verify sub-pixel seam overlap on both forward and backward outgoing-peel polygons prevents hairline bleed
+    const forwardSheetCoords = Array.from(topPeel.sheetClipPath.matchAll(/(-?\d+(?:\.\d+)?)%/g)).map(
+      (m) => Number(m[1])
+    );
+    const forwardFlapCoords = Array.from(topPeel.flapClipPath.matchAll(/(-?\d+(?:\.\d+)?)%/g)).map(
+      (m) => Number(m[1])
+    );
+    expect(forwardSheetCoords[2]).toBeGreaterThan(forwardFlapCoords[0]);
+    expect(forwardSheetCoords[2]).toBeLessThanOrEqual(forwardFlapCoords[2]);
+
+    const backwardOutgoing = computeCurlGeometryPaths(0.5, 0.2, -1, 'outgoing-peel');
+    const backwardSheetCoords = Array.from(
+      backwardOutgoing.sheetClipPath.matchAll(/(-?\d+(?:\.\d+)?)%/g)
+    ).map((m) => Number(m[1]));
+    const backwardFlapCoords = Array.from(
+      backwardOutgoing.flapClipPath.matchAll(/(-?\d+(?:\.\d+)?)%/g)
+    ).map((m) => Number(m[1]));
+    expect(backwardSheetCoords[0]).toBeLessThan(backwardFlapCoords[2]);
+    expect(backwardSheetCoords[0]).toBeGreaterThanOrEqual(backwardFlapCoords[0]);
+
+    act(() => {
+      vi.advanceTimersByTime(READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS + 200);
+    });
+    expect(onComplete).not.toHaveBeenCalled();
   });
 });

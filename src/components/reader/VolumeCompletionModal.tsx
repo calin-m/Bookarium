@@ -3,6 +3,7 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 import { StarRating } from '@/components/ui/StarRating';
 
@@ -37,13 +38,14 @@ export const VolumeCompletionModal: React.FC<
       maxWidth="md"
     >
       <div
-        className="p-6 space-y-5 text-center"
+        className="relative overflow-hidden p-6 space-y-5 text-center"
         data-testid="volume-completion-modal"
       >
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+        <AmbientSanctuaryGlow tone="celebration" scale="compact" />
+        <div className="relative z-10 mx-auto w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
           <Trophy className="w-6 h-6" />
         </div>
-        <div className="space-y-2">
+        <div className="relative z-10 space-y-2">
           <h3 className="font-serif font-bold text-lg text-foreground">
             Congratulations!
           </h3>
@@ -60,7 +62,7 @@ export const VolumeCompletionModal: React.FC<
           </p>
         </div>
 
-        <div className="pt-2 pb-1 space-y-2 flex flex-col items-center">
+        <div className="relative z-10 pt-2 pb-1 space-y-2 flex flex-col items-center">
           <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground font-semibold">
             Leave a Rating
           </span>
@@ -73,7 +75,7 @@ export const VolumeCompletionModal: React.FC<
           />
         </div>
 
-        <div className="flex items-center justify-center gap-3 pt-4 border-t border-border">
+        <div className="relative z-10 flex items-center justify-center gap-3 pt-4 border-t border-border">
           <Button
             variant="outline"
             size="sm"

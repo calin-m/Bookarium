@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { CatalogView } from '@/hooks/useCatalogFilters';
 import { ROUTES } from '@/config/routes';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 
 export interface CatalogOfflineViewProps {
   onNavigateView: (view: CatalogView) => void;
@@ -78,9 +79,11 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
       aria-label="Offline Catalog Sanctuary"
       data-testid="catalog-offline-view"
     >
-      <div className="bg-card border border-border rounded-2xl p-6 sm:p-10 shadow-booksaw space-y-8">
+      <div className="relative overflow-hidden bg-card border border-border rounded-2xl p-6 sm:p-10 shadow-booksaw space-y-8">
+        <AmbientSanctuaryGlow tone="alert" scale="card" />
+
         {/* Top Offline Notice Header */}
-        <div className="flex flex-col items-center text-center space-y-3 max-w-2xl mx-auto">
+        <div className="relative z-10 flex flex-col items-center text-center space-y-3 max-w-2xl mx-auto">
           <div className="w-12 h-12 rounded-2xl bg-destructive/10 border border-destructive/30 text-destructive flex items-center justify-center shadow-2xs">
             <WifiOff className="w-6 h-6" />
           </div>
@@ -103,7 +106,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
         </div>
 
         {/* Offline-Ready Personal Sections Grid */}
-        <div className="space-y-3 pt-2 border-t border-border">
+        <div className="relative z-10 space-y-3 pt-2 border-t border-border">
           <h2 className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-bold text-center">
             Available Offline on This Device
           </h2>

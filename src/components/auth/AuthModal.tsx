@@ -9,6 +9,7 @@ import { useAuthStore, type AuthModalView } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { Button } from '@/components/ui/Button';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { PasswordStrengthMeter } from '@/components/ui/PasswordStrengthMeter';
@@ -307,10 +308,12 @@ export const AuthModal: React.FC = () => {
             className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] sm:max-h-[90dvh] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col text-foreground"
             onClick={(e) => e.stopPropagation()}
           >
+        <AmbientSanctuaryGlow tone="warm" scale="compact" className="opacity-75" />
+
         {/* Header */}
         <div
           data-testid="auth-modal-header"
-          className="shrink-0 flex items-start justify-between gap-4 px-5 pt-4 pb-2 sm:px-8 sm:pt-8 sm:pb-3"
+          className="relative z-10 shrink-0 flex items-start justify-between gap-4 px-5 pt-4 pb-2 sm:px-8 sm:pt-8 sm:pb-3"
         >
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-primary/10 text-primary border border-primary/30">
@@ -338,7 +341,7 @@ export const AuthModal: React.FC = () => {
         {/* Scrollable Body */}
         <div
           data-testid="auth-modal-scroll-body"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 pt-1 sm:px-8 sm:pb-8 sm:pt-3 space-y-3 sm:space-y-6"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 pt-1 sm:px-8 sm:pb-8 sm:pt-3 space-y-3 sm:space-y-6"
         >
 
         {/* Status / Verification Notice Banner */}

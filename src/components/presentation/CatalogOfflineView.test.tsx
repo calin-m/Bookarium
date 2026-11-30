@@ -18,6 +18,7 @@ describe('CatalogOfflineView', () => {
     );
 
     expect(screen.getByTestId('catalog-offline-view')).toBeInTheDocument();
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'alert');
     expect(screen.getByText('Offline Mode Active')).toBeInTheDocument();
     expect(screen.getByText('The Live Catalog Is Paused Offline')).toBeInTheDocument();
     expect(screen.getByText('4 volumes')).toBeInTheDocument();

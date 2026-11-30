@@ -18,6 +18,8 @@ describe('CollectionEmptyState', () => {
 
     const card = container.firstElementChild as HTMLElement;
     expect(card).toHaveClass(
+      'relative',
+      'overflow-hidden',
       'bg-card',
       'rounded-2xl',
       'border',
@@ -28,6 +30,7 @@ describe('CollectionEmptyState', () => {
       'mx-auto',
       'shadow-xs'
     );
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'calm');
 
     const icon = screen.getByTestId('empty-icon');
     expect(icon.parentElement).toHaveClass(

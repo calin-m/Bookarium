@@ -2,9 +2,9 @@
 
 /**
  * @module src/components/reader/ReaderSurface
- * @scope Core Focus Reader reading viewport rendering theme palettes, fluid typography, left-margin row bookmarking (`ReaderRowBookmark`), interactive highlight boundary cropping (`ReaderHighlightAdjustOverlay`), and bidirectional page-turn visuals (`ReaderPageCurlOverlay` / `.animate-page-turn`).
- * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows, delegate `'3d'` motion exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving pre-turn `outgoingScrollTop`, cancel active curls immediately when bookmark interaction begins, downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode, and honor OS `prefers-reduced-motion: reduce` to `'off'`.
- * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off` while delivering flexible curving paper visuals inside an `aria-hidden` compositor overlay.
+ * @scope Core Focus Reader reading viewport rendering theme palettes, fluid typography, left-margin row bookmarking (`ReaderRowBookmark`), interactive highlight boundary cropping (`ReaderHighlightAdjustOverlay`), and bidirectional/tactile page-turn visuals (`ReaderPageCurlOverlay` / `.animate-page-turn`).
+ * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview`) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off` while letting tactile finger drags peel real paper without mutating session/progress state until release commits.
  * @adr ADR-001, ADR-019, ADR-068, ADR-080
  */
 
@@ -17,7 +17,7 @@ import React, {
   useMemo,
   useSyncExternalStore,
 } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { animate, motion, AnimatePresence, useMotionValue } from 'framer-motion';
 import { BookOpen, ZoomIn } from 'lucide-react';
 import { motionTokens } from '@/components/motion/motion-config';
 import type {
@@ -34,9 +34,14 @@ import { getReaderTheme } from '@/config/reader-themes';
 import {
   READER_FONT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
+  resolveCurlSettleDurationSec,
 } from '@/config/reader-config';
 import { ANNOTATION_COLOR_CONFIG, BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
-import { useReaderGestures } from '@/hooks/reader/useReaderGestures';
+import {
+  useReaderGestures,
+  type InteractiveCurlEndResult,
+} from '@/hooks/reader/useReaderGestures';
+import type { ReaderAdjacentPagePreview } from '@/hooks/reader/useReaderSession';
 import {
   MIN_ADJUSTED_SELECTION_LENGTH,
   MAX_ADJUSTED_SELECTION_LENGTH,
@@ -99,10 +104,34 @@ interface PageRenderSnapshot {
 
 interface ActivePageFlipState {
   id: number;
+  source: 'triggered' | 'interactive';
+  phase?: 'scrubbing' | 'settling' | 'committed';
+  curlBehavior: 'outgoing-peel' | 'incoming-unfurl';
   direction: 1 | -1;
   outgoingChapterIndex: number;
   outgoingChapterTitle?: string;
   outgoingContent: string;
+  underlayChapterIndex?: number;
+  underlayChapterTitle?: string;
+  underlayContent?: string;
+}
+
+function formatReaderDisplayContent(
+  rawText: string,
+  sectionChapter: ChapterSection | undefined,
+  sectionChapterIndex: number,
+  sectionChapterPage: number | undefined,
+  readingMode: 'paginated' | 'scroll',
+  hasTitleOrAuthor: boolean
+): string {
+  const showChapterBanner = Boolean(
+    sectionChapter && !(sectionChapterIndex === 0 && hasTitleOrAuthor)
+  );
+  const isFirstSectionPage =
+    readingMode !== 'paginated' || !sectionChapterPage || sectionChapterPage === 1;
+  return showChapterBanner && isFirstSectionPage
+    ? stripDuplicateLeadingChapterHeading(rawText, sectionChapter)
+    : rawText;
 }
 
 export interface ReaderSurfaceProps {
@@ -118,6 +147,8 @@ export interface ReaderSurfaceProps {
   pageTurnCount?: number;
   chapter?: ChapterSection;
   currentPageText: string;
+  prevPagePreview?: ReaderAdjacentPagePreview | null;
+  nextPagePreview?: ReaderAdjacentPagePreview | null;
   chapterPage?: number;
   bookmarkRow?: number;
   bookmarkText?: string;
@@ -169,6 +200,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   pageTurnCount,
   chapter,
   currentPageText,
+  prevPagePreview,
+  nextPagePreview,
   chapterPage,
   bookmarkRow = 0,
   bookmarkText,
@@ -247,6 +280,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const capturedScrollRef = useRef({ top: 0, height: 0 });
   const lastAppliedCurlIdRef = useRef<number | null>(null);
   const isFlipping3dRef = useRef(false);
+  const scrubProgress = useMotionValue(0);
+  const scrubAnchorY = useMotionValue(0.78);
+  const scrubControlsRef = useRef<ReturnType<typeof animate> | null>(null);
+  const scrubSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeInteractiveIdRef = useRef<number | null>(null);
   const [activeFlip, setActiveFlip] = useState<ActivePageFlipState | null>(null);
 
   useEffect(() => {
@@ -255,16 +293,18 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   }, [bookmarkRow]);
 
   const lineStepPx = Math.max(16, fontSize * lineHeight);
-  const isChapterBannerVisible = Boolean(
-    chapter && !(activeChapterIndex === 0 && (bookTitle || bookAuthor))
-  );
-  const isFirstPageOfSection = readingMode !== 'paginated' || !chapterPage || chapterPage === 1;
+  const hasTitleOrAuthor = Boolean(bookTitle || bookAuthor);
+  const chapterTitleText = chapter?.displayTitle || chapter?.title;
   const rawContentToDisplay =
     readingMode === 'paginated' ? currentPageText : (chapter?.content || '');
-  const contentToDisplay =
-    isChapterBannerVisible && isFirstPageOfSection
-      ? stripDuplicateLeadingChapterHeading(rawContentToDisplay, chapter)
-      : rawContentToDisplay;
+  const contentToDisplay = formatReaderDisplayContent(
+    rawContentToDisplay,
+    chapter,
+    activeChapterIndex,
+    chapterPage,
+    readingMode,
+    hasTitleOrAuthor
+  );
 
   const adjustSessionKey =
     adjustingAnnotation && contentToDisplay
@@ -660,10 +700,22 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     [contentToDisplay, getMaxBookmarkRows, computeRowFromClientY]
   );
 
+  const clearAllActiveFlips = useCallback(() => {
+    if (scrubSettleTimerRef.current) {
+      clearTimeout(scrubSettleTimerRef.current);
+      scrubSettleTimerRef.current = null;
+    }
+    scrubControlsRef.current?.stop();
+    scrubControlsRef.current = null;
+    activeInteractiveIdRef.current = null;
+    scrubProgress.set(0);
+    setActiveFlip(null);
+  }, [scrubProgress]);
+
   const emitUserBookmarkRowChange = useCallback(
     (nextRow: number) => {
       hasUserInteractedWithBookmarkRef.current = true;
-      setActiveFlip(null);
+      clearAllActiveFlips();
       if (!onBookmarkRowChange) return;
       if (nextRow <= 0) {
         onBookmarkRowChange(0);
@@ -682,7 +734,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         onBookmarkRowChange(nextRow);
       }
     },
-    [onBookmarkRowChange, extractRowText, contentToDisplay]
+    [clearAllActiveFlips, onBookmarkRowChange, extractRowText, contentToDisplay]
   );
 
   // Re-evaluate startRow..endRow when display width, columnWidth, or typography changes
@@ -847,15 +899,209 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     onBookmarkRowChange,
   ]);
 
-  const { zoomFeedback, handleTouchStart, handleTouchMove, handleTouchEnd } = useReaderGestures({
-    fontSize,
-    readingMode,
-    onFontSizeChange,
-    onNextPage,
-    onPreviousPage,
-    onTapSurface,
-    containerRef: mainRef,
-  });
+  useEffect(() => {
+    return () => {
+      if (scrubSettleTimerRef.current) {
+        clearTimeout(scrubSettleTimerRef.current);
+        scrubSettleTimerRef.current = null;
+      }
+      scrubControlsRef.current?.stop();
+      scrubControlsRef.current = null;
+      activeInteractiveIdRef.current = null;
+    };
+  }, []);
+
+  const hasInteractivePreviewProps =
+    prevPagePreview !== undefined || nextPagePreview !== undefined;
+  const canInteractiveCurl =
+    effectiveTransition === '3d' &&
+    readingMode === 'paginated' &&
+    hasInteractivePreviewProps &&
+    !isDraggingBookmark &&
+    !adjustingAnnotation &&
+    !isLoading &&
+    !isError;
+  const canTurnNext =
+    readingMode === 'paginated' && (nextPagePreview !== undefined ? Boolean(nextPagePreview) : true);
+  const canTurnPrev =
+    readingMode === 'paginated' && (prevPagePreview !== undefined ? Boolean(prevPagePreview) : true);
+
+  const handleInteractiveCurlStart = useCallback(
+    (direction: 1 | -1, initialProgress: number, anchorYRatio: number) => {
+      scrubControlsRef.current?.stop();
+      scrubControlsRef.current = null;
+      if (effectiveTransition !== '3d' || readingMode !== 'paginated' || !contentToDisplay) {
+        return;
+      }
+      const targetPreview = direction === 1 ? nextPagePreview : prevPagePreview;
+      if (!targetPreview) return;
+
+      const formattedPreview = formatReaderDisplayContent(
+        targetPreview.text,
+        targetPreview.chapter,
+        targetPreview.chapterIndex,
+        targetPreview.chapterPage,
+        readingMode,
+        hasTitleOrAuthor
+      );
+      const previewTitle = targetPreview.chapter?.displayTitle || targetPreview.chapter?.title;
+
+      if (mainRef.current) {
+        capturedScrollRef.current = {
+          top: mainRef.current.scrollTop,
+          height: mainRef.current.clientHeight,
+        };
+      }
+      scrubProgress.set(initialProgress);
+      scrubAnchorY.set(anchorYRatio);
+
+      setActiveFlip((prev) => {
+        const nextId = (prev?.id ?? 0) + 1;
+        activeInteractiveIdRef.current = nextId;
+        if (direction === 1) {
+          return {
+            id: nextId,
+            source: 'interactive',
+            phase: 'scrubbing',
+            curlBehavior: 'outgoing-peel',
+            direction: 1,
+            outgoingChapterIndex: activeChapterIndex,
+            outgoingChapterTitle: chapterTitleText,
+            outgoingContent: contentToDisplay,
+            underlayChapterIndex: targetPreview.chapterIndex,
+            underlayChapterTitle: previewTitle,
+            underlayContent: formattedPreview,
+          };
+        }
+        return {
+          id: nextId,
+          source: 'interactive',
+          phase: 'scrubbing',
+          curlBehavior: 'incoming-unfurl',
+          direction: -1,
+          outgoingChapterIndex: targetPreview.chapterIndex,
+          outgoingChapterTitle: previewTitle,
+          outgoingContent: formattedPreview,
+        };
+      });
+    },
+    [
+      effectiveTransition,
+      readingMode,
+      contentToDisplay,
+      nextPagePreview,
+      prevPagePreview,
+      hasTitleOrAuthor,
+      activeChapterIndex,
+      chapterTitleText,
+      scrubProgress,
+      scrubAnchorY,
+    ]
+  );
+
+  const handleInteractiveCurlMove = useCallback(
+    (progress: number, anchorYRatio: number) => {
+      scrubProgress.set(progress);
+      scrubAnchorY.set(anchorYRatio);
+    },
+    [scrubProgress, scrubAnchorY]
+  );
+
+  const handleInteractiveCurlCancel = useCallback(() => {
+    if (scrubSettleTimerRef.current) {
+      clearTimeout(scrubSettleTimerRef.current);
+      scrubSettleTimerRef.current = null;
+    }
+    scrubControlsRef.current?.stop();
+    scrubControlsRef.current = null;
+    activeInteractiveIdRef.current = null;
+    scrubProgress.set(0);
+    setActiveFlip((cur) => (cur?.source === 'interactive' ? null : cur));
+  }, [scrubProgress]);
+
+  const handleInteractiveCurlEnd = useCallback(
+    (result: InteractiveCurlEndResult) => {
+      const currentFlipId = activeInteractiveIdRef.current;
+      if (currentFlipId === null) return;
+
+      if (scrubSettleTimerRef.current) {
+        clearTimeout(scrubSettleTimerRef.current);
+        scrubSettleTimerRef.current = null;
+      }
+      scrubControlsRef.current?.stop();
+      scrubProgress.set(result.progress);
+      scrubAnchorY.set(result.anchorYRatio);
+
+      const target: 0 | 1 = result.commit ? 1 : 0;
+      const speedTowardTarget = Math.max(
+        0,
+        result.commit ? result.directionalVelocityPxPerMs : -result.directionalVelocityPxPerMs
+      );
+      const durationSec = resolveCurlSettleDurationSec({
+        currentProgress: result.progress,
+        targetProgress: target,
+        directionalVelocityPxPerMs: speedTowardTarget,
+      });
+
+      let didFinish = false;
+      const finishSettle = () => {
+        if (didFinish || activeInteractiveIdRef.current !== currentFlipId) return;
+        didFinish = true;
+        if (scrubSettleTimerRef.current) {
+          clearTimeout(scrubSettleTimerRef.current);
+          scrubSettleTimerRef.current = null;
+        }
+        scrubControlsRef.current = null;
+        activeInteractiveIdRef.current = null;
+        if (result.commit) {
+          setActiveFlip((cur) =>
+            cur && cur.id === currentFlipId ? { ...cur, phase: 'committed' } : cur
+          );
+          if (result.direction === 1) {
+            onNextPage?.();
+          } else {
+            onPreviousPage?.();
+          }
+        } else {
+          scrubProgress.set(0);
+          setActiveFlip((cur) => (cur && cur.id === currentFlipId ? null : cur));
+        }
+      };
+
+      setActiveFlip((cur) =>
+        cur && cur.id === currentFlipId ? { ...cur, phase: 'settling' } : cur
+      );
+      scrubControlsRef.current = animate(scrubProgress, target, {
+        duration: durationSec,
+        ease: result.commit ? [0.22, 0.82, 0.3, 1] : [0.22, 1, 0.36, 1],
+        onComplete: finishSettle,
+      });
+      scrubSettleTimerRef.current = setTimeout(() => {
+        scrubControlsRef.current?.stop();
+        scrubProgress.set(target);
+        finishSettle();
+      }, Math.round(durationSec * 1000) + 40);
+    },
+    [scrubProgress, scrubAnchorY, onNextPage, onPreviousPage]
+  );
+
+  const { zoomFeedback, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } =
+    useReaderGestures({
+      fontSize,
+      readingMode,
+      onFontSizeChange,
+      onNextPage,
+      onPreviousPage,
+      onTapSurface,
+      containerRef: mainRef,
+      enableInteractiveCurl: canInteractiveCurl,
+      canTurnNext,
+      canTurnPrev,
+      onInteractiveCurlStart: handleInteractiveCurlStart,
+      onInteractiveCurlMove: handleInteractiveCurlMove,
+      onInteractiveCurlEnd: handleInteractiveCurlEnd,
+      onInteractiveCurlCancel: handleInteractiveCurlCancel,
+    });
 
   useEffect(() => {
     lastAutoScrolledTargetRef.current = null;
@@ -1086,7 +1332,6 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     readingMode === 'paginated'
       ? `p-${activeChapterIndex}-${chapterPage ?? (contentToDisplay?.slice(0, 30) || '0')}`
       : `s-${activeChapterIndex}`;
-  const chapterTitleText = chapter?.displayTitle || chapter?.title;
   const resolvedChapterPage = chapterPage ?? 1;
   const hasExternalTurnCounter = pageTurnCount !== undefined;
   const currentTurnCount = pageTurnCount ?? 0;
@@ -1115,10 +1360,16 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     const wasReady = !prevSnapshot.isLoading && !prevSnapshot.isError;
     const isReady = !isLoading && !isError;
     const keyChanged = prevSnapshot.key !== effectivePageKey;
+    const wasCommittedInteractiveTurn = Boolean(
+      keyChanged &&
+        activeFlip?.source === 'interactive' &&
+        activeFlip.phase === 'committed'
+    );
     const shouldTriggerTurn =
       wasReady &&
       isReady &&
       keyChanged &&
+      !wasCommittedInteractiveTurn &&
       readingMode === 'paginated' &&
       (!hasExternalTurnCounter || prevSnapshot.pageTurnCount !== currentTurnCount);
 
@@ -1138,6 +1389,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             : 1;
       setActiveFlip((prev) => ({
         id: (prev?.id ?? 0) + 1,
+        source: 'triggered',
+        curlBehavior: 'outgoing-peel',
         direction: resolvedDirection,
         outgoingChapterIndex: prevSnapshot.chapterIndex,
         outgoingChapterTitle: prevSnapshot.chapterTitle,
@@ -1160,11 +1413,28 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   }
 
   useEffect(() => {
+    if (!activeFlip || activeFlip.source !== 'interactive') {
+      scrubControlsRef.current?.stop();
+      scrubControlsRef.current = null;
+      activeInteractiveIdRef.current = null;
+    }
     if (!activeFlip) return;
+    if (activeFlip.source === 'interactive' && activeFlip.phase === 'scrubbing') {
+      return;
+    }
     const activeId = activeFlip.id;
+    const timeoutMs =
+      activeFlip.source === 'interactive' && activeFlip.phase === 'committed'
+        ? 120
+        : READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS + 140;
     const timer = setTimeout(() => {
+      if (activeInteractiveIdRef.current === activeId) {
+        scrubControlsRef.current?.stop();
+        scrubControlsRef.current = null;
+        activeInteractiveIdRef.current = null;
+      }
       setActiveFlip((cur) => (cur?.id === activeId ? null : cur));
-    }, READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS + 100);
+    }, timeoutMs);
     return () => clearTimeout(timer);
   }, [activeFlip]);
 
@@ -1195,7 +1465,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               : '100dvh';
       }
       if (curlContentOffsetRef.current) {
-        curlContentOffsetRef.current.style.transform = `translateY(${-prevSnap.top}px)`;
+        const verticalOffset =
+          activeFlip.curlBehavior === 'incoming-unfurl' ? 0 : -prevSnap.top;
+        curlContentOffsetRef.current.style.transform = `translateY(${verticalOffset}px)`;
       }
     }
   }, [effectiveTransition, activeFlip, currentPageText, activeChapterIndex, chapterPage]);
@@ -1294,6 +1566,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         handleTouchEnd(e);
         handleSelection();
       }}
+      onTouchCancel={handleTouchCancel}
       style={{
         fontSize: `${fontSize}px`,
         lineHeight: `${lineHeight}`,
@@ -1335,6 +1608,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             <ReaderPageCurlOverlay
               key={`curl-${activeFlip.id}`}
               direction={activeFlip.direction}
+              curlBehavior={activeFlip.curlBehavior}
+              externalProgress={activeFlip.source === 'interactive' ? scrubProgress : undefined}
+              externalAnchorY={activeFlip.source === 'interactive' ? scrubAnchorY : undefined}
               theme={theme}
               fontFamily={fontFamily}
               fontSize={fontSize}
@@ -1345,6 +1621,19 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               articlePaddingClass={articlePaddingClass}
               columnWidthClass={widthClass}
               variant="reader"
+              underlayContent={
+                activeFlip.underlayContent !== undefined ? (
+                  <>
+                    {renderSectionBanner(
+                      activeFlip.underlayChapterIndex ?? activeChapterIndex,
+                      activeFlip.underlayChapterTitle
+                    )}
+                    <div className="relative z-10 space-y-6 whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]">
+                      {activeFlip.underlayContent}
+                    </div>
+                  </>
+                ) : undefined
+              }
               onComplete={() =>
                 setActiveFlip((cur) => (cur?.id === activeFlip.id ? null : cur))
               }
@@ -1389,7 +1678,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               computeRowFromClientY={computeRowFromClientY}
               onStartDrag={() => {
                 hasUserInteractedWithBookmarkRef.current = true;
-                setActiveFlip(null);
+                clearAllActiveFlips();
                 setIsDraggingBookmark(true);
               }}
               onEmitRowChange={emitUserBookmarkRowChange}

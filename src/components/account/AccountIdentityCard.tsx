@@ -10,6 +10,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { Profile } from '@/types/database.types';
+import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import {
@@ -112,17 +113,10 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
       data-testid="scholar-identity-ribbon"
     >
       {/* Subtle illuminated ambient accent glows matching PublicProfileView */}
-      <div
-        aria-hidden="true"
-        className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute bottom-0 left-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl pointer-events-none"
-      />
+      <AmbientSanctuaryGlow tone="warm" scale="card" />
 
       {/* Top Row: Gradient Monogram Seal, Scholar Identity & Interactive Account Actions */}
-      <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-start sm:items-center gap-4 sm:gap-6 min-w-0">
           <div
             className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500/20 via-primary/15 to-muted/40 border border-border text-primary font-serif font-bold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-inner select-none"

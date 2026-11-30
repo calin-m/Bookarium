@@ -32,13 +32,14 @@ describe('PrivateProfileNotice', () => {
     expect(screen.getByText(/return to catalog/i)).toBeInTheDocument();
   });
 
-  it('renders gracefully without username parameter and uses solid border-border on epigraph', () => {
+  it('renders gracefully without username parameter, uses solid border-border on epigraph, and mounts decorative warm sanctuary glow', () => {
     const { container } = render(<PrivateProfileNotice />);
 
     expect(screen.getByRole('heading', { level: 1, name: /scholar sanctuary not found/i })).toBeInTheDocument();
     expect(screen.queryByText(/^@/)).not.toBeInTheDocument();
     expect(container.innerHTML).not.toContain('border-border/60');
     expect(container.innerHTML).toContain('border-t border-b border-border');
+    expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'warm');
   });
 });
 
