@@ -1282,6 +1282,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       fontFamily: 'mono',
       readingMode: 'scroll',
       columnWidth: 'narrow',
+      pageTransition: 'fade',
       theme: 'sepia',
       brightness: 80,
     });
@@ -1293,22 +1294,26 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fireEvent.click(screen.getAllByLabelText('Typography & Theme Controls')[0]);
     const controlsDrawer = screen.getByRole('region', { name: 'Reading Controls' });
 
-    // Tweak font size to 15px in-book
+    // Tweak font size to 15px and pageTransition to off in-book
     fireEvent.click(within(controlsDrawer).getByRole('button', { name: '15px' }));
     expect(useReaderStore.getState().fontSize).toBe(15);
+    fireEvent.click(within(controlsDrawer).getByRole('button', { name: 'Off' }));
+    expect(useReaderStore.getState().pageTransition).toBe('off');
 
-    // Click "My Default" button inside ReaderControls -> snaps back to 22px mono scroll
+    // Click "My Default" button inside ReaderControls -> snaps back to 22px mono scroll fade
     fireEvent.click(within(controlsDrawer).getByTestId('reader-revert-custom-defaults-btn'));
     expect(useReaderStore.getState().fontSize).toBe(22);
     expect(useReaderStore.getState().fontFamily).toBe('mono');
     expect(useReaderStore.getState().readingMode).toBe('scroll');
+    expect(useReaderStore.getState().pageTransition).toBe('fade');
 
-    // Click "Factory Reset" button inside ReaderControls -> resets to 18px serif paginated wide light
+    // Click "Factory Reset" button inside ReaderControls -> resets to 18px serif paginated wide light 3d
     fireEvent.click(within(controlsDrawer).getByTestId('reader-reset-factory-defaults-btn'));
     expect(useReaderStore.getState().fontSize).toBe(18);
     expect(useReaderStore.getState().fontFamily).toBe('serif');
     expect(useReaderStore.getState().readingMode).toBe('paginated');
     expect(useReaderStore.getState().columnWidth).toBe('wide');
+    expect(useReaderStore.getState().pageTransition).toBe('3d');
     expect(useReaderStore.getState().theme).toBe('light');
 
     act(() => {
@@ -1573,11 +1578,13 @@ describe('Dedicated Reader Page (/read/[id])', () => {
         })
       );
 
-      // 3. Exit Bookmark Prompt toggle inside ReaderControls
+      // 3. Exit Bookmark Prompt & Page Turn toggles inside ReaderControls
       mockUpdateProfile.mockClear();
       fireEvent.click(screen.getAllByLabelText('Typography & Theme Controls')[0]);
       fireEvent.click(screen.getByTestId('reader-toggle-exit-bookmark-prompt'));
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Fade' }));
+      expect(useReaderStore.getState().pageTransition).toBe('fade');
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(550);
@@ -1587,6 +1594,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
           preferences: expect.objectContaining({
             active: expect.objectContaining({
               exitBookmarkReminderEnabled: false,
+              pageTransition: 'fade',
             }),
           }),
         })

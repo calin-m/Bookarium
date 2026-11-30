@@ -1535,4 +1535,208 @@ describe('ReaderSurface', () => {
       'First phrase leads into a later target inside paragraph one. Second paragraph follows here.'
     );
   });
+
+  it('renders bidirectional diagonal paper-curl overlays, keeps <article> untransformed across 3d turns, preserves bookmark placement parity, and respects reduced-motion override', () => {
+    vi.useFakeTimers();
+    const origCreateRange = document.createRange;
+    try {
+      const chapterTwo = {
+        id: 2,
+        title: 'Chapter 2: The Carpet-Bag',
+        displayTitle: 'Chapter 2: The Carpet-Bag',
+        content: 'Second chapter body text...',
+        startPageNumber: 4,
+        pageCount: 2,
+      };
+      const bookmarkedPageText =
+        'Opening lead lines. Preserved bookmark target row on page one. Closing words.';
+
+      document.createRange = () => {
+        let startOffset = 0;
+        return {
+          setStart: (_node: Node, offset: number) => {
+            startOffset = offset;
+          },
+          setEnd: () => {},
+          getBoundingClientRect: () => {
+            const rowIdx = startOffset >= 20 ? 4 : 1;
+            const top = rowIdx * 40 + 20;
+            return {
+              top,
+              bottom: top + 20,
+              left: 0,
+              right: 100,
+              width: 10,
+              height: 20,
+              x: 0,
+              y: top,
+              toJSON: () => ({}),
+            } as DOMRect;
+          },
+        } as unknown as Range;
+      };
+
+      const onBookmarkRowChange = vi.fn();
+      const { rerender } = render(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="3d"
+          fontSize={20}
+          lineHeight={2}
+          chapterPage={1}
+          currentPageText={bookmarkedPageText}
+          bookmarkRow={4}
+          bookmarkText="Preserved bookmark target row on page one."
+          onBookmarkRowChange={onBookmarkRowChange}
+          pageTurnDirection={1}
+          pageTurnCount={0}
+        />
+      );
+
+      const mainEl = screen.getByRole('main');
+      mainEl.scrollTo = vi.fn();
+      Object.defineProperty(mainEl, 'clientHeight', { value: 400, configurable: true });
+      Object.defineProperty(mainEl, 'scrollTop', { value: 0, configurable: true });
+
+      const articleInitial = screen.getByRole('article');
+      expect(articleInitial).toHaveAttribute('data-page-transition', '3d');
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+      // Forward curl (+1) renders outgoing diagonal peel leaf while leaving live <article> completely untransformed
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="3d"
+          fontSize={20}
+          lineHeight={2}
+          chapterPage={2}
+          currentPageText="Second page prose..."
+          bookmarkRow={0}
+          onBookmarkRowChange={onBookmarkRowChange}
+          pageTurnDirection={1}
+          pageTurnCount={1}
+        />
+      );
+      const forwardLeaf = screen.getByTestId('reader-3d-flip-leaf');
+      expect(forwardLeaf).toHaveAttribute('data-flip-direction', 'forward');
+      expect(forwardLeaf).toHaveAttribute('data-curl-mode', 'diagonal-peel');
+      const forwardArticle = screen.getByRole('article');
+      expect(forwardArticle).not.toHaveClass('reader-flip-under-reveal');
+      expect(forwardArticle.style.transform).toBe('');
+
+      act(() => {
+        vi.advanceTimersByTime(550);
+      });
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+      // Backward curl (-1) onto a bookmarked page renders outgoing peel overlay while keeping <article> and bookmark row accurate
+      onBookmarkRowChange.mockClear();
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="3d"
+          fontSize={20}
+          lineHeight={2}
+          chapterPage={1}
+          currentPageText={bookmarkedPageText}
+          bookmarkRow={4}
+          bookmarkText="Preserved bookmark target row on page one."
+          onBookmarkRowChange={onBookmarkRowChange}
+          pageTurnDirection={-1}
+          pageTurnCount={2}
+        />
+      );
+      const backwardOverlay = screen.getByTestId('reader-3d-flip-underlay');
+      expect(backwardOverlay).toHaveAttribute('data-flip-direction', 'backward');
+      expect(backwardOverlay).toHaveAttribute('data-curl-mode', 'diagonal-peel');
+      const articleBackward = screen.getByRole('article');
+      expect(articleBackward).not.toHaveClass('reader-flip-leaf-backward');
+      expect(articleBackward.style.transform).toBe('');
+      expect(screen.getByTestId('reader-page-bookmark')).toHaveAttribute('data-bookmark-row', '4');
+      expect(onBookmarkRowChange).not.toHaveBeenCalled();
+
+      // Starting bookmark drag mid-curl immediately cancels active curl overlay
+      fireEvent.mouseDown(screen.getByTestId('reader-page-bookmark'));
+      expect(screen.queryByTestId('reader-3d-flip-underlay')).not.toBeInTheDocument();
+      fireEvent.mouseUp(window);
+
+      // Fade mode applies .animate-page-turn without curl overlays
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="fade"
+          chapterPage={2}
+          currentPageText="Second page prose..."
+          pageTurnDirection={1}
+          pageTurnCount={3}
+        />
+      );
+      expect(screen.getByRole('article')).toHaveAttribute('data-page-transition', 'fade');
+      expect(screen.getByRole('article')).toHaveClass('animate-page-turn');
+
+      // Scroll mode downgrades '3d' cleanly to fade without curl overlay
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="scroll"
+          pageTransition="3d"
+          activeChapterIndex={1}
+          chapter={chapterTwo}
+          pageTurnDirection={1}
+          pageTurnCount={4}
+        />
+      );
+      expect(screen.getByRole('article')).toHaveAttribute('data-page-transition', 'fade');
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+      // Off mode renders instantaneously with zero motion classes
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="off"
+          chapterPage={1}
+          pageTurnCount={5}
+        />
+      );
+      expect(screen.getByRole('article')).toHaveAttribute('data-page-transition', 'off');
+      expect(screen.getByRole('article')).not.toHaveClass('animate-page-turn');
+
+      // OS prefers-reduced-motion: reduce overrides '3d' cleanly to 'off'
+      const originalMatchMedia = window.matchMedia;
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query.includes('prefers-reduced-motion'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="3d"
+          chapterPage={2}
+          currentPageText="Reduced motion page"
+          pageTurnDirection={1}
+          pageTurnCount={6}
+        />
+      );
+      expect(screen.getByRole('article')).toHaveAttribute('data-page-transition', 'off');
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    } finally {
+      document.createRange = origCreateRange;
+      vi.useRealTimers();
+    }
+  });
 });

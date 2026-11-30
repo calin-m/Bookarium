@@ -1,17 +1,40 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+/**
+ * @module src/components/reader/ReaderSurface
+ * @scope Core Focus Reader reading viewport rendering theme palettes, fluid typography, left-margin row bookmarking (`ReaderRowBookmark`), interactive highlight boundary cropping (`ReaderHighlightAdjustOverlay`), and bidirectional page-turn visuals (`ReaderPageCurlOverlay` / `.animate-page-turn`).
+ * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows, delegate `'3d'` motion exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving pre-turn `outgoingScrollTop`, cancel active curls immediately when bookmark interaction begins, downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode, and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off` while delivering flexible curving paper visuals inside an `aria-hidden` compositor overlay.
+ * @adr ADR-001, ADR-019, ADR-068, ADR-080
+ */
+
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BookOpen, ZoomIn } from 'lucide-react';
 import { motionTokens } from '@/components/motion/motion-config';
-import type { ReaderTheme, ReaderFontFamily } from '@/stores/useReaderStore';
+import type {
+  ReaderTheme,
+  ReaderFontFamily,
+  ReaderPageTransition,
+} from '@/stores/useReaderStore';
 import {
   stripDuplicateLeadingChapterHeading,
   type ChapterSection,
 } from '@/lib/gutenberg-parser';
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';
 import { getReaderTheme } from '@/config/reader-themes';
-import { READER_FONT_CONFIG } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+} from '@/config/reader-config';
 import { ANNOTATION_COLOR_CONFIG, BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
 import { useReaderGestures } from '@/hooks/reader/useReaderGestures';
 import {
@@ -38,10 +61,49 @@ import {
 import { ReaderErrorView } from './ReaderErrorView';
 import { ReaderLoadingView } from './ReaderLoadingView';
 import { ReaderRowBookmark } from './ReaderRowBookmark';
+import { ReaderPageCurlOverlay } from './ReaderPageCurlOverlay';
 import {
   ReaderHighlightAdjustOverlay,
   type EndpointOverlayBox,
 } from './ReaderHighlightAdjustOverlay';
+
+function subscribePrefersReducedMotion(callback: () => void): () => void {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => {};
+  }
+  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (media.addEventListener) {
+    media.addEventListener('change', callback);
+    return () => media.removeEventListener('change', callback);
+  }
+  return () => {};
+}
+
+function getPrefersReducedMotionSnapshot(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+interface PageRenderSnapshot {
+  key: string;
+  chapterIndex: number;
+  chapterPage: number;
+  pageTurnCount: number;
+  chapterTitle?: string;
+  contentToDisplay: string;
+  isLoading: boolean;
+  isError: boolean;
+}
+
+interface ActivePageFlipState {
+  id: number;
+  direction: 1 | -1;
+  outgoingChapterIndex: number;
+  outgoingChapterTitle?: string;
+  outgoingContent: string;
+}
 
 export interface ReaderSurfaceProps {
   theme: ReaderTheme;
@@ -51,6 +113,9 @@ export interface ReaderSurfaceProps {
   lineHeight: number;
   columnWidth: 'narrow' | 'normal' | 'wide';
   readingMode: 'paginated' | 'scroll';
+  pageTransition?: ReaderPageTransition;
+  pageTurnDirection?: 1 | -1;
+  pageTurnCount?: number;
   chapter?: ChapterSection;
   currentPageText: string;
   chapterPage?: number;
@@ -99,6 +164,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   lineHeight,
   columnWidth,
   readingMode,
+  pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+  pageTurnDirection,
+  pageTurnCount,
   chapter,
   currentPageText,
   chapterPage,
@@ -159,11 +227,27 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     text: string;
     pageContent: string;
   } | null>(null);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribePrefersReducedMotion,
+    getPrefersReducedMotionSnapshot,
+    () => false
+  );
+  const effectiveTransition: ReaderPageTransition = prefersReducedMotion
+    ? 'off'
+    : pageTransition === '3d' && readingMode !== 'paginated'
+      ? 'fade'
+      : pageTransition;
   const latestDragRowRef = useRef(bookmarkRow);
   const lastEmittedReflowRowRef = useRef<number | null>(null);
   const lastAutoScrolledTargetRef = useRef<string | null>(null);
   const hasUserInteractedWithBookmarkRef = useRef(false);
   const lastHandledBookmarkJumpNonceRef = useRef(bookmarkJumpNonce);
+  const curlStageBoxRef = useRef<HTMLDivElement>(null);
+  const curlContentOffsetRef = useRef<HTMLDivElement>(null);
+  const capturedScrollRef = useRef({ top: 0, height: 0 });
+  const lastAppliedCurlIdRef = useRef<number | null>(null);
+  const isFlipping3dRef = useRef(false);
+  const [activeFlip, setActiveFlip] = useState<ActivePageFlipState | null>(null);
 
   useEffect(() => {
     latestDragRowRef.current = bookmarkRow;
@@ -579,6 +663,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const emitUserBookmarkRowChange = useCallback(
     (nextRow: number) => {
       hasUserInteractedWithBookmarkRef.current = true;
+      setActiveFlip(null);
       if (!onBookmarkRowChange) return;
       if (nextRow <= 0) {
         onBookmarkRowChange(0);
@@ -781,8 +866,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   useEffect(() => {
     if (readingMode === 'paginated' && mainRef.current && !targetAnnotationId && !isDraggingBookmark) {
       const behavior: ScrollBehavior =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        effectiveTransition === '3d' ||
+        prefersReducedMotion ||
+        (typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches)
           ? 'instant'
           : 'smooth';
       if (bookmarkRow > 0) {
@@ -791,6 +878,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         if (lastAutoScrolledTargetRef.current !== targetKey) {
           if (centerViewportOnBookmark(behavior)) {
             lastAutoScrolledTargetRef.current = targetKey;
+            capturedScrollRef.current = {
+              top: mainRef.current.scrollTop,
+              height: mainRef.current.clientHeight,
+            };
           }
         }
       } else if (!bookmarkText) {
@@ -801,6 +892,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             top: 0,
             behavior,
           });
+          capturedScrollRef.current = {
+            top: mainRef.current.scrollTop,
+            height: mainRef.current.clientHeight,
+          };
         }
       }
     }
@@ -809,6 +904,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     activeChapterIndex,
     chapterPage,
     readingMode,
+    effectiveTransition,
+    prefersReducedMotion,
     targetAnnotationId,
     bookmarkRow,
     bookmarkText,
@@ -985,6 +1082,124 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       ? 'max-w-5xl'
       : 'max-w-3xl';
 
+  const effectivePageKey =
+    readingMode === 'paginated'
+      ? `p-${activeChapterIndex}-${chapterPage ?? (contentToDisplay?.slice(0, 30) || '0')}`
+      : `s-${activeChapterIndex}`;
+  const chapterTitleText = chapter?.displayTitle || chapter?.title;
+  const resolvedChapterPage = chapterPage ?? 1;
+  const hasExternalTurnCounter = pageTurnCount !== undefined;
+  const currentTurnCount = pageTurnCount ?? 0;
+
+  const [prevSnapshot, setPrevSnapshot] = useState<PageRenderSnapshot>(() => ({
+    key: effectivePageKey,
+    chapterIndex: activeChapterIndex,
+    chapterPage: resolvedChapterPage,
+    pageTurnCount: currentTurnCount,
+    chapterTitle: chapterTitleText,
+    contentToDisplay,
+    isLoading,
+    isError,
+  }));
+
+  if (effectiveTransition !== '3d' && activeFlip !== null) {
+    setActiveFlip(null);
+  }
+
+  if (
+    prevSnapshot.key !== effectivePageKey ||
+    prevSnapshot.pageTurnCount !== currentTurnCount ||
+    prevSnapshot.isLoading !== isLoading ||
+    prevSnapshot.isError !== isError
+  ) {
+    const wasReady = !prevSnapshot.isLoading && !prevSnapshot.isError;
+    const isReady = !isLoading && !isError;
+    const keyChanged = prevSnapshot.key !== effectivePageKey;
+    const shouldTriggerTurn =
+      wasReady &&
+      isReady &&
+      keyChanged &&
+      readingMode === 'paginated' &&
+      (!hasExternalTurnCounter || prevSnapshot.pageTurnCount !== currentTurnCount);
+
+    if (
+      shouldTriggerTurn &&
+      effectiveTransition === '3d' &&
+      prevSnapshot.contentToDisplay.length > 0 &&
+      contentToDisplay.length > 0
+    ) {
+      const resolvedDirection: 1 | -1 =
+        pageTurnDirection !== undefined
+          ? pageTurnDirection
+          : activeChapterIndex < prevSnapshot.chapterIndex ||
+              (activeChapterIndex === prevSnapshot.chapterIndex &&
+                resolvedChapterPage < prevSnapshot.chapterPage)
+            ? -1
+            : 1;
+      setActiveFlip((prev) => ({
+        id: (prev?.id ?? 0) + 1,
+        direction: resolvedDirection,
+        outgoingChapterIndex: prevSnapshot.chapterIndex,
+        outgoingChapterTitle: prevSnapshot.chapterTitle,
+        outgoingContent: prevSnapshot.contentToDisplay,
+      }));
+    } else if (keyChanged && activeFlip !== null) {
+      setActiveFlip(null);
+    }
+
+    setPrevSnapshot({
+      key: effectivePageKey,
+      chapterIndex: activeChapterIndex,
+      chapterPage: resolvedChapterPage,
+      pageTurnCount: currentTurnCount,
+      chapterTitle: chapterTitleText,
+      contentToDisplay,
+      isLoading,
+      isError,
+    });
+  }
+
+  useEffect(() => {
+    if (!activeFlip) return;
+    const activeId = activeFlip.id;
+    const timer = setTimeout(() => {
+      setActiveFlip((cur) => (cur?.id === activeId ? null : cur));
+    }, READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS + 100);
+    return () => clearTimeout(timer);
+  }, [activeFlip]);
+
+  useLayoutEffect(() => {
+    const mainEl = mainRef.current;
+    const isCurlActive = Boolean(effectiveTransition === '3d' && activeFlip);
+    isFlipping3dRef.current = isCurlActive;
+    if (!mainEl) return;
+
+    if (!isCurlActive || !activeFlip) {
+      lastAppliedCurlIdRef.current = null;
+      capturedScrollRef.current = {
+        top: mainEl.scrollTop,
+        height: mainEl.clientHeight,
+      };
+      return;
+    }
+
+    if (lastAppliedCurlIdRef.current !== activeFlip.id) {
+      lastAppliedCurlIdRef.current = activeFlip.id;
+      const prevSnap = capturedScrollRef.current;
+      if (curlStageBoxRef.current) {
+        curlStageBoxRef.current.style.height =
+          mainEl.clientHeight > 0
+            ? `${mainEl.clientHeight}px`
+            : prevSnap.height > 0
+              ? `${prevSnap.height}px`
+              : '100dvh';
+      }
+      if (curlContentOffsetRef.current) {
+        curlContentOffsetRef.current.style.transform = `translateY(${-prevSnap.top}px)`;
+      }
+    }
+  }, [effectiveTransition, activeFlip, currentPageText, activeChapterIndex, chapterPage]);
+
   if (isLoading) {
     return (
       <ReaderLoadingView
@@ -1009,12 +1224,70 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     );
   }
 
+  const isFlipping3d = effectiveTransition === '3d' && activeFlip !== null;
+
+  const articlePaddingClass = `px-5 sm:px-14 md:px-16 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(9rem+env(safe-area-inset-top,0px))] ${
+    isSpeechOpen || highlightedSentence
+      ? 'pb-[calc(11.5rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(12.5rem+env(safe-area-inset-bottom,0px))]'
+      : 'pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]'
+  }`;
+
+  const renderSectionBanner = (sectionIdx: number, sectionTitle?: string) => {
+    if (sectionIdx === 0 && (bookTitle || bookAuthor)) {
+      return (
+        <header className={`mb-12 pb-8 border-b text-center ${activeTheme.border}`}>
+          <span className="inline-block text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold mb-3 px-2.5 py-0.5 rounded-full border border-primary-500/30">
+            Project Gutenberg Public Domain Edition
+          </span>
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-inherit mb-3">
+            {bookTitle || sectionTitle}
+          </h1>
+          {bookAuthor && (
+            <p className="text-base sm:text-lg italic text-muted-foreground">
+              by {bookAuthor}
+            </p>
+          )}
+        </header>
+      );
+    }
+    if (sectionTitle) {
+      return (
+        <header className={`mb-10 pb-6 border-b text-center ${activeTheme.border}`}>
+          <span className="text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold block mb-2">
+            Section {sectionIdx + 1} of {totalChapters}
+          </span>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-inherit">
+            {sectionTitle}
+          </h2>
+        </header>
+      );
+    }
+    return null;
+  };
+
+  const articleTransitionClass = effectiveTransition === 'fade' ? 'animate-page-turn' : '';
+
+  const articleKey =
+    effectiveTransition === 'off'
+      ? readingMode === 'paginated'
+        ? 'reader-static-paginated'
+        : 'reader-static-scroll'
+      : effectivePageKey;
+
   return (
     <main
       ref={mainRef}
       data-brightness={brightness}
-      className={`relative flex-1 h-full w-full overflow-y-scroll overscroll-y-contain transition-colors duration-theme select-text touch-pan-y ${activeTheme.surface} ${activeTheme.scrollbarClass}`}
+      className={`relative flex-1 h-full w-full overflow-x-clip overflow-y-scroll overscroll-y-contain transition-colors duration-theme select-text touch-pan-y ${activeTheme.surface} ${activeTheme.scrollbarClass}`}
       role="main"
+      onScroll={(e) => {
+        if (!isFlipping3dRef.current) {
+          capturedScrollRef.current = {
+            top: e.currentTarget.scrollTop,
+            height: e.currentTarget.clientHeight,
+          };
+        }
+      }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={(e) => {
@@ -1052,67 +1325,76 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           )}
         </AnimatePresence>
       </div>
+      {isFlipping3d && activeFlip && (
+        <div className="sticky top-0 inset-x-0 h-0 z-20 pointer-events-none overflow-visible">
+          <div
+            ref={curlStageBoxRef}
+            className={`relative mx-auto w-full ${widthClass}`}
+            style={{ height: '100dvh' }}
+          >
+            <ReaderPageCurlOverlay
+              key={`curl-${activeFlip.id}`}
+              direction={activeFlip.direction}
+              theme={theme}
+              fontFamily={fontFamily}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              brightness={brightness}
+              surfaceClassName={activeTheme.surface}
+              contentOffsetRef={curlContentOffsetRef}
+              articlePaddingClass={articlePaddingClass}
+              columnWidthClass={widthClass}
+              variant="reader"
+              onComplete={() =>
+                setActiveFlip((cur) => (cur?.id === activeFlip.id ? null : cur))
+              }
+            >
+              {renderSectionBanner(activeFlip.outgoingChapterIndex, activeFlip.outgoingChapterTitle)}
+              <div className="relative z-10 space-y-6 whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]">
+                {activeFlip.outgoingContent}
+              </div>
+            </ReaderPageCurlOverlay>
+          </div>
+        </div>
+      )}
       <article
-        key={readingMode === 'paginated' ? `p-${activeChapterIndex}-${chapterPage ?? (contentToDisplay?.slice(0, 30) || '0')}` : `s-${activeChapterIndex}`}
+        key={articleKey}
+        data-page-transition={effectiveTransition}
+        data-flip-direction={
+          isFlipping3d ? (activeFlip?.direction === -1 ? 'backward' : 'forward') : undefined
+        }
         onMouseUp={handleSelection}
-        className={`mx-auto px-5 sm:px-14 md:px-16 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(9rem+env(safe-area-inset-top,0px))] ${
-          isSpeechOpen || highlightedSentence
-            ? 'pb-[calc(11.5rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(12.5rem+env(safe-area-inset-bottom,0px))]'
-            : 'pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]'
-        } select-text ${widthClass} ${fontClass} animate-page-turn`}
+        className={`mx-auto ${articlePaddingClass} select-text ${widthClass} ${fontClass} ${articleTransitionClass}`.trim()}
         style={{
           fontSize: `${fontSize}px`,
           lineHeight: `${lineHeight}`,
         }}
       >
-          {/* Archival Opening Frontispiece (Section 1 / Book Opening) */}
-          {activeChapterIndex === 0 && (bookTitle || bookAuthor) ? (
-            <header className={`mb-12 pb-8 border-b text-center ${activeTheme.border}`}>
-              <span className="inline-block text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold mb-3 px-2.5 py-0.5 rounded-full border border-primary-500/30">
-                Project Gutenberg Public Domain Edition
-              </span>
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-inherit mb-3">
-                {bookTitle || chapter?.displayTitle || chapter?.title}
-              </h1>
-              {bookAuthor && (
-                <p className="text-base sm:text-lg italic text-muted-foreground">
-                  by {bookAuthor}
-                </p>
-              )}
-            </header>
-          ) : chapter ? (
-            /* Chapter Title Banner for subsequent sections */
-            <header className={`mb-10 pb-6 border-b text-center ${activeTheme.border}`}>
-              <span className="text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold block mb-2">
-                Section {activeChapterIndex + 1} of {totalChapters}
-              </span>
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-inherit">
-                {chapter.displayTitle || chapter.title}
-              </h2>
-            </header>
-          ) : null}
+        {/* Archival Opening Frontispiece (Section 1 / Chapter Banner) */}
+        {renderSectionBanner(activeChapterIndex, chapter?.displayTitle || chapter?.title)}
 
-          {/* Standard Reading Body with Interactive Margin Row Bookmark & Highlight Adjust Overlay */}
-          <div ref={overlayContainerRef} className="relative">
-            {contentToDisplay && (
-              <ReaderRowBookmark
-                bookmarkElRef={bookmarkElRef}
-                effectiveStartRow={effectiveStartRow}
-                effectiveEndRow={effectiveEndRow}
-                bookmarkSpanRows={bookmarkSpanRows}
-                estimatedMaxBookmarkRows={estimatedMaxBookmarkRows}
-                lineStepPx={lineStepPx}
-                isBookmarkActive={isBookmarkActive}
-                isDraggingBookmark={isDraggingBookmark}
-                getMaxBookmarkRows={getMaxBookmarkRows}
-                computeRowFromClientY={computeRowFromClientY}
-                onStartDrag={() => {
-                  hasUserInteractedWithBookmarkRef.current = true;
-                  setIsDraggingBookmark(true);
-                }}
-                onEmitRowChange={emitUserBookmarkRowChange}
-              />
-            )}
+        {/* Standard Reading Body with Interactive Margin Row Bookmark & Highlight Adjust Overlay */}
+        <div ref={overlayContainerRef} className="relative">
+          {contentToDisplay && (
+            <ReaderRowBookmark
+              bookmarkElRef={bookmarkElRef}
+              effectiveStartRow={effectiveStartRow}
+              effectiveEndRow={effectiveEndRow}
+              bookmarkSpanRows={bookmarkSpanRows}
+              estimatedMaxBookmarkRows={estimatedMaxBookmarkRows}
+              lineStepPx={lineStepPx}
+              isBookmarkActive={isBookmarkActive}
+              isDraggingBookmark={isDraggingBookmark}
+              getMaxBookmarkRows={getMaxBookmarkRows}
+              computeRowFromClientY={computeRowFromClientY}
+              onStartDrag={() => {
+                hasUserInteractedWithBookmarkRef.current = true;
+                setActiveFlip(null);
+                setIsDraggingBookmark(true);
+              }}
+              onEmitRowChange={emitUserBookmarkRowChange}
+            />
+          )}
 
             {adjustingAnnotation && activeDraftSpan && contentToDisplay && (
               <ReaderHighlightAdjustOverlay

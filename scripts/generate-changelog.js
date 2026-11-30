@@ -9,6 +9,20 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.110',
+    date: '2026-11-30',
+    title: 'Direction-Aware Reader Page-Turn Transitions (3D Flip, Fade & Off) & 15-Key Scholar Preferences Sync',
+    sections: {
+      Added: [
+        '**Bidirectional Diagonal Paper-Curl Physics, Bookmark Parity, Fade/Off Modes & Navigation Tracking (`src/components/reader/ReaderPageCurlOverlay.tsx`, `src/config/reader-config.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Implemented reusable Framer Motion (`useMotionValue`, `useTransform`, `useMotionTemplate`) 6-point `clip-path` diagonal corner-peel and tapered conical reverse-paper flap (`400ms` `FLIP_DURATION_MS`) inside a sticky viewport-clipped `aria-hidden` overlay (`outgoingScrollTop` preserved) while keeping live `<article>` and `ReaderRowBookmark` untransformed (`transform: none`) for 1:1 `Fade`/`Off` bookmark layout parity; tracked navigation-only `pageTurnDirection` (`1 | -1`) and `pageTurnCount`; added hardware-tier baseline resolution (`resolveDefaultPageTransition`: `\'3d\'` on medium/high, `\'fade\'` on low tier when uncustomized); and enforced OS `prefers-reduced-motion` instant swaps plus `scroll`-mode fade fallbacks (`ADR-080`).',
+        '**Dual Reader Controls & Account Studio Page-Turn Selector with Shared Curl Preview (`src/components/reader/ReaderControls.tsx`, `src/components/account/AccountTypographySubPanel.tsx`, `src/components/account/AccountPreferencesSection.tsx`, `src/app/account/page.tsx`)**: Surfaced synchronized **`3D Flip | Fade | Off`** controls across both Focus Reader Controls (`ReaderControls`) and `/account?tab=preferences` (`AccountTypographySubPanel`, reusing `ReaderPageCurlOverlay` for interactive `Test Flip` Specimen Preview) integrated with `My Default`, `Factory Reset`, and `500ms` debounced `public.profiles.preferences` JSONB sync (`ADR-071`, `ADR-080`).',
+      ],
+      Changed: [
+        '**15-Key `ScholarPreferencesSnapshot`, `Rule 9` Teardown Parity & Living Docs Sync (`src/stores/useReaderStore.ts`, `src/stores/usePreferencesStore.ts`, `src/lib/preferences-sync.ts`, `src/stores/useAuthStore.ts`, `scripts/{lib/ast-parser.test.ts,generate-roadmap.js,generate-architecture-matrix.js}`, `docs/DECISIONS.md`)**: Extended `FACTORY_PREFERENCES` (`pageTransition`), `useHydratedReader`, `clearLocalUserStores({ wipeDeviceStorage: true })` local teardown (`Rule 9`), all 13 co-located test suites (`286` total suites), AST telemetry specs (`15` keys), Milestone 9 notes, architecture matrices, and `ADR-071`/`ADR-080` (`ADR-071`, `ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.109',
     date: '2026-11-30',
     title: 'Nonce-Based Production Content-Security-Policy (`strict-dynamic`), Worker CSP Parity & Explicit Profile Fallback Projection',

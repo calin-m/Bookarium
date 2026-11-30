@@ -866,6 +866,8 @@ describe('useAuthStore', () => {
       theme: 'dark',
       readingMode: 'scroll',
       columnWidth: 'narrow',
+      pageTransition: 'off',
+      isPageTransitionCustomized: true,
     });
     usePreferencesStore.setState({
       stickyScrollEnabled: false,
@@ -916,6 +918,8 @@ describe('useAuthStore', () => {
     expect(useReaderStore.getState().theme).toBe('light');
     expect(useReaderStore.getState().readingMode).toBe('paginated');
     expect(useReaderStore.getState().columnWidth).toBe('wide');
+    expect(useReaderStore.getState().pageTransition).toBe('3d');
+    expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
     expect(usePreferencesStore.getState().customDefaults).toBeNull();
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(useAnnotationStore.getState().spoilerShieldEnabled).toBe(true);

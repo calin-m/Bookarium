@@ -56,6 +56,7 @@ import { useReaderHabitTelemetry } from '@/hooks/reader/useReaderHabitTelemetry'
 import { useReaderAnnotationActions } from '@/hooks/reader/useReaderAnnotationActions';
 import { useReaderExitBookmark } from '@/hooks/reader/useReaderExitBookmark';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useShallow } from 'zustand/react/shallow';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import {
@@ -110,6 +111,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   const targetAnnotationId = activeAnnotationTargetId || urlAnnotationId;
 
   // Hydrated Global Reader Store (Guarded with useHasMounted for zero SSR hydration mismatch)
+  const { tier: performanceTier } = usePerformanceTier();
   const {
     hasMounted,
     currentBook,
@@ -120,6 +122,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     brightness,
     readingMode,
     columnWidth,
+    pageTransition,
     setFontSize,
     setLineHeight,
     setFontFamily,
@@ -127,6 +130,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     setBrightness,
     setReadingMode,
     setColumnWidth,
+    setPageTransition,
   } = useHydratedReader();
 
   // Persistent User Preferences
@@ -175,14 +179,18 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
       brightness,
       readingMode,
       columnWidth,
+      pageTransition,
     }),
-    [theme, fontFamily, fontSize, lineHeight, brightness, readingMode, columnWidth]
+    [theme, fontFamily, fontSize, lineHeight, brightness, readingMode, columnWidth, pageTransition]
   );
 
   const isAtReaderFactoryDefaults = useMemo(
     () =>
-      areReaderAppearancePreferencesEqual(currentReaderAppearance, getFactoryPreferences()),
-    [currentReaderAppearance]
+      areReaderAppearancePreferencesEqual(
+        currentReaderAppearance,
+        getFactoryPreferences(undefined, performanceTier)
+      ),
+    [currentReaderAppearance, performanceTier]
   );
 
   const isAtReaderCustomDefaults = useMemo(
@@ -544,6 +552,8 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     handlePageJump,
     jumpTo,
     handleRestart,
+    pageTurnDirection,
+    pageTurnCount,
   } = useReaderSession({
     numericId,
     hasMounted,
@@ -930,6 +940,9 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         lineHeight={lineHeight}
         columnWidth={columnWidth}
         readingMode={readingMode}
+        pageTransition={pageTransition}
+        pageTurnDirection={pageTurnDirection}
+        pageTurnCount={pageTurnCount}
         chapter={activeChapter}
         currentPageText={currentPageText}
         chapterPage={currentChapterPage}
@@ -1037,6 +1050,11 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
           setColumnWidth(width);
           schedulePreferencesCloudSync();
         }}
+        pageTransition={pageTransition}
+        onPageTransitionChange={(transition) => {
+          setPageTransition(transition);
+          schedulePreferencesCloudSync();
+        }}
         hasCustomDefaults={Boolean(customDefaults)}
         isAtCustomDefaults={isAtReaderCustomDefaults}
         isAtFactoryDefaults={isAtReaderFactoryDefaults}
@@ -1044,7 +1062,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
           resetReaderAppearanceToDefaults('custom');
         }}
         onResetToFactoryDefaults={() => {
-          resetReaderAppearanceToDefaults('factory');
+          resetReaderAppearanceToDefaults('factory', { tier: performanceTier });
         }}
         exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
         onExitBookmarkReminderChange={handleExitBookmarkReminderChange}

@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useReaderStore
- * @scope Focus Reader persisted typography/theme state, reflow-safe reading positions, silk row-bookmark persistence, and batched `reading_progress` cloud reconciliation.
- * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition` / `isGhostCloudRow`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+ * @scope Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and batched `reading_progress` cloud reconciliation.
+ * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition` / `isGhostCloudRow`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` (`resolveDefaultPageTransition` when uncustomized), and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
  * @invariant Track dirty edits via `dirtyPositionBookIds` and clear uploaded IDs (`clearUploadedDirtyPositions`) before pruning stale non-dirty cloud deletions; persist strictly normalized coordinate columns to `public.reading_progress`, hydrate cold-device position metadata via cycle-free in-memory cross-store lookup (`resolveLocalCachedBook`) ahead of `fetchCatalogBooksByIds`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
  * @invariant Batch multi-volume `reading_progress` synchronization via `upsertReadingProgressBatch` and cancel pending `progressDebounceTimers` whenever a newer cloud bookmark is adopted.
  * @rationale Eliminates mount-reflow bookmark overwrites (`aad64bf`), collapses multi-volume cloud pushes into one conflict-resolved lean coordinate batch, eliminates duplicated metadata writes and runtime Gutenberg cover hotlinking on hydrated bookmarks, and prevents stale tabs from resurrecting deleted bookmarks.
@@ -20,9 +20,16 @@ import {
 } from './useAuthStore';
 import { createClient } from '@/lib/supabase/client';
 import { STORAGE_KEYS } from '@/config/site-config';
-import { READER_FONT_CONFIG, resolveDefaultReaderFontSize } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+  resolveDefaultReaderFontSize,
+  resolveDefaultPageTransition,
+  type ReaderPageTransition,
+} from '@/config/reader-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import { useHasMounted } from '@/hooks/useHasMounted';
+import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { fetchCatalogBooksByIds } from '@/lib/catalog/supabase-provider';
 import { resolveBookCoverUrl } from '@/lib/utils';
 import {
@@ -49,6 +56,7 @@ export {
   type ReaderTheme,
   type ReaderFontFamily,
   type BookReadingPosition,
+  type ReaderPageTransition,
 };
 
 export type ReaderReadingMode = 'paginated' | 'scroll';
@@ -65,6 +73,8 @@ export interface ReaderState {
   brightness: number;
   readingMode: ReaderReadingMode;
   columnWidth: ReaderColumnWidth;
+  pageTransition: ReaderPageTransition;
+  isPageTransitionCustomized: boolean;
   readingProgress: Record<number, number>;
   readingPositions: Record<number, BookReadingPosition>;
   deletedPositionBookIds: number[];
@@ -88,6 +98,7 @@ export interface ReaderState {
   setBrightness: (brightness: number) => void;
   setReadingMode: (mode: ReaderReadingMode) => void;
   setColumnWidth: (width: ReaderColumnWidth) => void;
+  setPageTransition: (transition: ReaderPageTransition) => void;
   setMobileTrayOpen: (open: boolean) => void;
   toggleMobileTray: () => void;
   setProgress: (bookId: number, progress: number) => void;
@@ -231,6 +242,8 @@ export const useReaderStore = create<ReaderState>()(
       brightness: READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
       readingMode: 'paginated',
       columnWidth: 'wide',
+      pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+      isPageTransitionCustomized: false,
       readingProgress: {},
       readingPositions: {},
       deletedPositionBookIds: [],
@@ -330,6 +343,12 @@ export const useReaderStore = create<ReaderState>()(
         const validWidth: ReaderColumnWidth =
           columnWidth === 'narrow' || columnWidth === 'normal' ? columnWidth : 'wide';
         set({ columnWidth: validWidth });
+      },
+
+      setPageTransition: (pageTransition) => {
+        const validTransition: ReaderPageTransition =
+          pageTransition === 'fade' || pageTransition === 'off' ? pageTransition : '3d';
+        set({ pageTransition: validTransition, isPageTransitionCustomized: true });
       },
 
       setProgress: (bookId, progress) => {
@@ -1072,6 +1091,7 @@ export function getActiveReadingCount(
  */
 export function useHydratedReader() {
   const hasMounted = useHasMounted();
+  const { tier } = usePerformanceTier();
   const currentBook = useReaderStore((s) => s.currentBook);
   const isOpen = useReaderStore((s) => s.isOpen);
   const fontSize = useReaderStore((s) => s.fontSize);
@@ -1082,6 +1102,8 @@ export function useHydratedReader() {
   const brightness = useReaderStore((s) => s.brightness);
   const readingMode = useReaderStore((s) => s.readingMode);
   const columnWidth = useReaderStore((s) => s.columnWidth);
+  const pageTransition = useReaderStore((s) => s.pageTransition);
+  const isPageTransitionCustomized = useReaderStore((s) => s.isPageTransitionCustomized);
   const readingProgress = useReaderStore((s) => s.readingProgress);
   const readingPositions = useReaderStore((s) => s.readingPositions);
   const isMobileTrayOpen = useReaderStore((s) => s.isMobileTrayOpen);
@@ -1095,6 +1117,7 @@ export function useHydratedReader() {
   const setBrightness = useReaderStore((s) => s.setBrightness);
   const setReadingMode = useReaderStore((s) => s.setReadingMode);
   const setColumnWidth = useReaderStore((s) => s.setColumnWidth);
+  const setPageTransition = useReaderStore((s) => s.setPageTransition);
   const setMobileTrayOpen = useReaderStore((s) => s.setMobileTrayOpen);
   const toggleMobileTray = useReaderStore((s) => s.toggleMobileTray);
   const setProgress = useReaderStore((s) => s.setProgress);
@@ -1107,6 +1130,12 @@ export function useHydratedReader() {
 
   const effectiveFontSize =
     hasMounted && !isFontSizeCustomized ? resolveDefaultReaderFontSize() : fontSize;
+  const effectivePageTransition =
+    hasMounted &&
+    !isPageTransitionCustomized &&
+    pageTransition === READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION
+      ? resolveDefaultPageTransition(tier)
+      : pageTransition;
 
   const hydratedState = hasMounted
     ? {
@@ -1119,6 +1148,8 @@ export function useHydratedReader() {
         brightness,
         readingMode,
         columnWidth,
+        pageTransition: effectivePageTransition,
+        isPageTransitionCustomized,
         readingProgress,
         readingPositions,
         isMobileTrayOpen,
@@ -1134,6 +1165,8 @@ export function useHydratedReader() {
         brightness: READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
         readingMode: 'paginated' as ReaderReadingMode,
         columnWidth: 'wide' as ReaderColumnWidth,
+        pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+        isPageTransitionCustomized: false,
         readingProgress: {} as Record<number, number>,
         readingPositions: {} as Record<number, BookReadingPosition>,
         isMobileTrayOpen: false,
@@ -1153,6 +1186,7 @@ export function useHydratedReader() {
     setBrightness,
     setReadingMode,
     setColumnWidth,
+    setPageTransition,
     setMobileTrayOpen,
     toggleMobileTray,
     setProgress,

@@ -26,11 +26,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `301` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `120` (**39.9%** coverage; `20` Tier-1 + `23` Tier-2 + `34` Tier-3 + `42` Tier-4 = `119` Protected)
-- **Extracted Module Invariants**: `186`
+- **Total Scanned Executable Modules**: `302` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `123` (**40.7%** coverage; `20` Tier-1 + `23` Tier-2 + `34` Tier-3 + `42` Tier-4 = `119` Protected)
+- **Extracted Module Invariants**: `189`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `181` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `179` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
@@ -40,7 +40,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 | **React Hooks & Queries** | `36` | `13` | `23` | 36.1% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
 | **App Router Pages & Layouts** | `28` | `8` | `20` | 28.6% |
-| **UI & Feature Components** | `121` | `9` | `112` | 7.4% |
+| **UI & Feature Components** | `122` | `12` | `110` | 9.8% |
 | **Config & Type Contracts** | `18` | `11` | `7` | 61.1% |
 | **CLI Pipelines & Governance** | `23` | `15` | `8` | 65.2% |
 
@@ -451,7 +451,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, and LWW `public.profiles.preferences` cloud sync.
 - **Behavioral Invariants (`@invariant`)**:
-  - Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve responsive baseline font sizing (`15px` / `17px` / `18px`) via `getFactoryPreferences`.
+  - Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
   - Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads) without resetting unauthenticated local customization on sign-out unless explicitly requested.
 - **Design Rationale (`@rationale`)**:
   - Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, and consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
@@ -826,15 +826,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/stores/useReaderStore.ts`](../src/stores/useReaderStore.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Focus Reader persisted typography/theme state, reflow-safe reading positions, silk row-bookmark persistence, and batched `reading_progress` cloud reconciliation.
+- **Intended Scope (`@scope`)**: Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and batched `reading_progress` cloud reconciliation.
 - **Behavioral Invariants (`@invariant`)**:
-  - Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition` / `isGhostCloudRow`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+  - Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition` / `isGhostCloudRow`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` (`resolveDefaultPageTransition` when uncustomized), and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
   - Track dirty edits via `dirtyPositionBookIds` and clear uploaded IDs (`clearUploadedDirtyPositions`) before pruning stale non-dirty cloud deletions; persist strictly normalized coordinate columns to `public.reading_progress`, hydrate cold-device position metadata via cycle-free in-memory cross-store lookup (`resolveLocalCachedBook`) ahead of `fetchCatalogBooksByIds`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
   - Batch multi-volume `reading_progress` synchronization via `upsertReadingProgressBatch` and cancel pending `progressDebounceTimers` whenever a newer cloud bookmark is adopted.
 - **Design Rationale (`@rationale`)**:
   - Eliminates mount-reflow bookmark overwrites (`aad64bf`), collapses multi-volume cloud pushes into one conflict-resolved lean coordinate batch, eliminates duplicated metadata writes and runtime Gutenberg cover hotlinking on hydrated bookmarks, and prevents stale tabs from resurrecting deleted bookmarks.
 - **Governing Decisions (`@adr`)**: [ADR-003](DECISIONS.md), [ADR-014](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 28 runtime, 21 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
+- **AST Blast Radius**: 28 runtime, 22 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: DB Tables: `public.reading_progress` · Storage/Cookies: `bookarium-reader-preferences`
 - **Test Contract**: [`src/stores/useReaderStore.test.ts`](../src/stores/useReaderStore.test.ts) (38 tests)
 
@@ -908,16 +908,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/hooks/reader/useReaderSession.ts`](../src/hooks/reader/useReaderSession.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation, active `pinnedBookmark` inspection, and coordinate persistence.
+- **Intended Scope (`@scope`)**: Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), active `pinnedBookmark` inspection, and coordinate persistence.
 - **Behavioral Invariants (`@invariant`)**:
-  - Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, clamp out-of-bounds chapter/page indices safely, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
+  - Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
   - Flush position and percentage progress updates (`saveReadingPosition`, `setProgress`) synchronously on chapter/page navigation and unmount cleanup without dropping `bookmarkRow`, `bookmarkText`, or caller-supplied `bookMetadata` (`BookPositionMetadata`) when `currentBook` has not yet hydrated.
 - **Design Rationale (`@rationale`)**:
   - Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, while exposing `pinnedBookmark` lets drawers display and jump back to the active silk bookmark across chapters.
 - **Governing Decisions (`@adr`)**: [ADR-003](DECISIONS.md), [ADR-014](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-070](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/hooks/reader/useReaderSession.test.ts`](../src/hooks/reader/useReaderSession.test.ts) (19 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderSession.test.ts`](../src/hooks/reader/useReaderSession.test.ts) (20 tests)
 
 #### [`src/hooks/useAccountSecurityActions.ts`](../src/hooks/useAccountSecurityActions.ts) *(Tier-3 Protected)*
 
@@ -1149,7 +1149,19 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/app/u/[username]/profile-layout-utils.test.ts`](../src/app/u/[username]/profile-layout-utils.test.ts) (10 tests)
 
 
-### Layer: UI & Feature Components (9 Contracted)
+### Layer: UI & Feature Components (12 Contracted)
+
+#### [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx)
+
+- **Intended Scope (`@scope`)**: Account Hub Reader Typography, Layout, Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
+- **Design Rationale (`@rationale`)**:
+  - Sharing `ReaderPageCurlOverlay` across Reader and Account Studio prevents preview/reader drift and duplicates zero animation logic.
+- **Governing Decisions (`@adr`)**: [ADR-071](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/components/account/AccountTypographySubPanel.test.tsx`](../src/components/account/AccountTypographySubPanel.test.tsx) (4 tests)
 
 #### [`src/components/auth/TurnstileWidget.tsx`](../src/components/auth/TurnstileWidget.tsx) *(Tier-2 Protected)*
 
@@ -1186,6 +1198,30 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/app/copyright/page.tsx`](../src/app/copyright/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
 - **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../src/components/presentation/Navbar.test.tsx) (41 tests)
+
+#### [`src/components/reader/ReaderPageCurlOverlay.tsx`](../src/components/reader/ReaderPageCurlOverlay.tsx)
+
+- **Intended Scope (`@scope`)**: Reusable Framer Motion diagonal corner-peel and cylindrical paper-back curl overlay (`ReaderPageCurlOverlay`) shared by `ReaderSurface` and `AccountTypographySubPanel`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Isolate all curl clipping and cylindrical paper transforms inside `aria-hidden="true"`, `pointer-events-none` overlay layers so live reader DOM and `<article>` bounding rects remain completely untransformed (`transform: none`), clamp vertical reader flow inside the visible viewport via `outgoingScrollTop`, and cancel `animate()` controls cleanly on unmount.
+- **Design Rationale (`@rationale`)**:
+  - Driving a single `progress` `MotionValue` across a 6-point curved polygon peel, a tapered conical reverse-paper flap (`drop-shadow` contoured silhouette), and a cast crease shadow produces flexible curving-paper physics without swinging oversized planar slabs or distorting bookmark layout coordinates.
+- **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx), [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/components/reader/ReaderPageCurlOverlay.test.tsx`](../src/components/reader/ReaderPageCurlOverlay.test.tsx) (2 tests)
+
+#### [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx)
+
+- **Intended Scope (`@scope`)**: Core Focus Reader reading viewport rendering theme palettes, fluid typography, left-margin row bookmarking (`ReaderRowBookmark`), interactive highlight boundary cropping (`ReaderHighlightAdjustOverlay`), and bidirectional page-turn visuals (`ReaderPageCurlOverlay` / `.animate-page-turn`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows, delegate `'3d'` motion exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving pre-turn `outgoingScrollTop`, cancel active curls immediately when bookmark interaction begins, downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode, and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+- **Design Rationale (`@rationale`)**:
+  - Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off` while delivering flexible curving paper visuals inside an `aria-hidden` compositor overlay.
+- **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: Self-contained / pure domain computation
+- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../src/components/reader/ReaderSurface.test.tsx) (38 tests)
 
 #### [`src/components/ui/Button.tsx`](../src/components/ui/Button.tsx) *(Tier-4 Protected)*
 
@@ -1300,15 +1336,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/config/reader-config.ts`](../src/config/reader-config.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/tap thresholds (`READER_GESTURE_CONFIG`), and viewport-adaptive `resolveDefaultReaderFontSize`.
+- **Intended Scope (`@scope`)**: Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), and adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep `MIN_SIZE`/`MAX_SIZE`, `MIN_BRIGHTNESS`/`MAX_BRIGHTNESS`, and `PINCH_DEADZONE_PX`/`PINCH_PIXELS_PER_STEP` authoritative across stores/gestures, and fall back safely to `DEFAULT_SIZE` during SSR when `viewportWidth` and `window` are unavailable.
+  - Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
 - **Design Rationale (`@rationale`)**:
-  - Concentrating typography bounds and pinch-zoom ergonomics in one pure config prevents store presets, controls UI, and gesture hooks from diverging.
-- **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-009](DECISIONS.md), [ADR-018](DECISIONS.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx), [`src/components/reader/ReaderControls.tsx`](../src/components/reader/ReaderControls.tsx), [`src/components/reader/ReaderSearchDrawer.tsx`](../src/components/reader/ReaderSearchDrawer.tsx), …)
+  - Concentrating typography bounds, gesture ergonomics, and page-turn defaults in one pure config prevents store presets, controls UI, and reader surfaces from diverging.
+- **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-009](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx), [`src/components/reader/ReaderControls.tsx`](../src/components/reader/ReaderControls.tsx), …)
 - **Cross-Boundary Coupling**: Self-contained / pure domain computation
-- **Test Contract**: [`src/config/reader-config.test.ts`](../src/config/reader-config.test.ts) (3 tests)
+- **Test Contract**: [`src/config/reader-config.test.ts`](../src/config/reader-config.test.ts) (4 tests)
 
 #### [`src/config/reader-themes.ts`](../src/config/reader-themes.ts) *(Tier-4 Protected)*
 
@@ -1588,7 +1624,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (181 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (179 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
@@ -1596,6 +1632,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
+| `17` | [`src/hooks/usePerformanceTier.ts`](../src/hooks/usePerformanceTier.ts) | React Hooks & Queries | `7` / `0` | Pure / internal |
 | `15` | [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) | Domain Engines & Adapters | `5` / `1` | Pure / internal |
 | `14` | [`src/config/accolades-config.ts`](../src/config/accolades-config.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
 | `14` | [`src/config/api-endpoints.ts`](../src/config/api-endpoints.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
@@ -1605,7 +1642,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `12` | [`src/components/ui/SegmentedControl.tsx`](../src/components/ui/SegmentedControl.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `11` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `5` / `1` | Pure / internal |
 | `11` | [`src/hooks/useDialogFocusTrap.ts`](../src/hooks/useDialogFocusTrap.ts) | React Hooks & Queries | `4` / `0` | Pure / internal |
-| `11` | [`src/hooks/usePerformanceTier.ts`](../src/hooks/usePerformanceTier.ts) | React Hooks & Queries | `4` / `0` | Pure / internal |
 | `10` | [`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx) | App Router Pages & Layouts | `0` / `0` | API Calls: `/covers/[file]`, `/og/books/[file]` |
 | `10` | [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx) | UI & Feature Components | `3` / `0` | API Calls: `/api/books/content` |
@@ -1625,7 +1661,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/ui/RemoveCollectionBookModal.tsx`](../src/components/ui/RemoveCollectionBookModal.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/Textarea.tsx`](../src/components/ui/Textarea.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (153 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (151 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
@@ -1724,7 +1760,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `2` | [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../src/components/account/symposium/FellowshipInvitationsSubTab.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/symposium/ReaderCircleSubTab.tsx`](../src/components/account/symposium/ReaderCircleSubTab.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
@@ -1775,7 +1810,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `2` | [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderSpeechBar.tsx`](../src/components/reader/ReaderSpeechBar.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderSubHeaderRibbon.tsx`](../src/components/reader/ReaderSubHeaderRibbon.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderTocDrawer.tsx`](../src/components/reader/ReaderTocDrawer.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/TextHighlightPopover.tsx`](../src/components/reader/TextHighlightPopover.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/VolumeCompletionModal.tsx`](../src/components/reader/VolumeCompletionModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |

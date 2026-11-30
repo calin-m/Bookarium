@@ -885,4 +885,71 @@ describe('useReaderSession', () => {
       coverUrl: '/api/books/content?id=912&type=cover',
     });
   });
+
+  it('tracks bidirectional pageTurnDirection and navigation-only pageTurnCount without firing on layout reflow', () => {
+    const multiPageChapters = [
+      { ...mockChapters[0], pageCount: 3, pages: ['Page 1', 'Page 2', 'Page 3'] },
+      { ...mockChapters[1], pageCount: 2, pages: ['Ch2 Page 1', 'Ch2 Page 2'] },
+    ];
+    const { result } = renderHook(() =>
+      useReaderSession({
+        numericId: 913,
+        hasMounted: true,
+        chaptersWithPagination: multiPageChapters,
+        totalVolumePages: 5,
+        fontSize: 18,
+        readingMode: 'paginated',
+      })
+    );
+
+    expect(result.current.pageTurnCount).toBe(0);
+    expect(result.current.pageTurnDirection).toBe(1);
+
+    // Forward page turn (+1)
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.pageTurnCount).toBe(1);
+    expect(result.current.pageTurnDirection).toBe(1);
+
+    // Layout bookmark adjustment does NOT increment pageTurnCount
+    act(() => {
+      result.current.setBookmarkRow(2, 'Page 2 snippet', { isLayoutSync: true });
+    });
+    expect(result.current.pageTurnCount).toBe(1);
+
+    // Backward page turn (-1)
+    act(() => {
+      result.current.handlePrevPage();
+    });
+    expect(result.current.pageTurnCount).toBe(2);
+    expect(result.current.pageTurnDirection).toBe(-1);
+
+    // Forward jump to chapter 2
+    act(() => {
+      result.current.handleSelectChapter(1);
+    });
+    expect(result.current.pageTurnCount).toBe(3);
+    expect(result.current.pageTurnDirection).toBe(1);
+
+    // Page jump backward to global page 1
+    act(() => {
+      result.current.handlePageJump(1);
+    });
+    expect(result.current.pageTurnCount).toBe(4);
+    expect(result.current.pageTurnDirection).toBe(-1);
+
+    // JumpTo forward & handleRestart backward
+    act(() => {
+      result.current.jumpTo(1, 2);
+    });
+    expect(result.current.pageTurnCount).toBe(5);
+    expect(result.current.pageTurnDirection).toBe(1);
+
+    act(() => {
+      result.current.handleRestart();
+    });
+    expect(result.current.pageTurnCount).toBe(6);
+    expect(result.current.pageTurnDirection).toBe(-1);
+  });
 });

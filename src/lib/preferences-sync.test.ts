@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   FACTORY_PREFERENCES,
+  getFactoryPreferences,
   type ScholarPreferencesSnapshot,
   sanitizePreferencesSnapshot,
   arePreferencesEqual,
@@ -67,8 +68,19 @@ describe('preferences-sync', () => {
       expect(sanitized.brightness).toBe(30);
       expect(sanitized.readingMode).toBe('paginated');
       expect(sanitized.columnWidth).toBe('wide');
+      expect(sanitized.pageTransition).toBe('3d');
       expect(sanitized.speechRate).toBe(2.5);
       expect(sanitized.speechVoiceURI).toBeNull();
+
+      expect(
+        sanitizePreferencesSnapshot({ pageTransition: 'fade' }).pageTransition
+      ).toBe('fade');
+      expect(
+        sanitizePreferencesSnapshot({ pageTransition: 'off' }).pageTransition
+      ).toBe('off');
+      expect(
+        sanitizePreferencesSnapshot({ pageTransition: 'spin' }).pageTransition
+      ).toBe('3d');
     });
 
     it('compares full snapshots and reader appearance subsets accurately', () => {
@@ -96,6 +108,14 @@ describe('preferences-sync', () => {
           readingMode: 'scroll',
         })
       ).toBe(false);
+      expect(
+        areReaderAppearancePreferencesEqual(FACTORY_PREFERENCES, {
+          ...FACTORY_PREFERENCES,
+          pageTransition: 'off',
+        })
+      ).toBe(false);
+      expect(getFactoryPreferences(undefined, 'low').pageTransition).toBe('fade');
+      expect(getFactoryPreferences(undefined, 'high').pageTransition).toBe('3d');
     });
   });
 
@@ -116,6 +136,7 @@ describe('preferences-sync', () => {
           brightness: 80,
           readingMode: 'scroll',
           columnWidth: 'narrow',
+          pageTransition: 'fade',
           spoilerShieldEnabled: false,
           speechRate: 1.25,
           speechVoiceURI: 'Google UK English Female',
@@ -134,6 +155,7 @@ describe('preferences-sync', () => {
       expect(useReaderStore.getState().brightness).toBe(80);
       expect(useReaderStore.getState().readingMode).toBe('scroll');
       expect(useReaderStore.getState().columnWidth).toBe('narrow');
+      expect(useReaderStore.getState().pageTransition).toBe('fade');
       expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(false);
       expect(usePreferencesStore.getState().speechRate).toBe(1.25);
       expect(usePreferencesStore.getState().speechVoiceURI).toBe('Google UK English Female');
@@ -151,10 +173,12 @@ describe('preferences-sync', () => {
           fontSize: 28,
           brightness: 50,
           readingMode: 'paginated',
+          pageTransition: 'off',
         },
         { syncCloud: false }
       );
       expect(useReaderStore.getState().fontSize).toBe(28);
+      expect(useReaderStore.getState().pageTransition).toBe('off');
       expect(arePreferencesEqual(getActivePreferencesSnapshot(), savedPreset)).toBe(false);
 
       // Revert reader appearance only to custom defaults
@@ -163,6 +187,7 @@ describe('preferences-sync', () => {
       expect(useReaderStore.getState().fontSize).toBe(22);
       expect(useReaderStore.getState().brightness).toBe(80);
       expect(useReaderStore.getState().readingMode).toBe('scroll');
+      expect(useReaderStore.getState().pageTransition).toBe('fade');
 
       // Tweak sticky scroll & speech rate, then revert all to custom defaults
       applyPreferencesSnapshot({ stickyScrollEnabled: true, speechRate: 1.75 }, { syncCloud: false });
@@ -176,10 +201,13 @@ describe('preferences-sync', () => {
       expect(useReaderStore.getState().theme).toBe('light');
       expect(useReaderStore.getState().fontSize).toBe(18);
       expect(useReaderStore.getState().readingMode).toBe('paginated');
+      expect(useReaderStore.getState().pageTransition).toBe('3d');
+      expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
 
       // Reset all to factory defaults and clear custom preset
       resetAllPreferencesToFactoryDefaults({ clearCustomPreset: true, syncCloud: false });
       expect(getActivePreferencesSnapshot()).toEqual(FACTORY_PREFERENCES);
+      expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
       expect(usePreferencesStore.getState().customDefaults).toBeNull();
       expect(revertToCustomDefaults({ syncCloud: false })).toBeNull();

@@ -138,5 +138,73 @@ describe('AccountTypographySubPanel', () => {
     fireEvent.click(enabledBtn);
     expect(onExitBookmarkReminderChange).toHaveBeenCalledWith(true);
   });
+
+  it('renders Default Page Turn Animation options and interactive Test Flip specimen preview', () => {
+    const onPageTransitionChange = vi.fn();
+    const { rerender } = renderSubPanel({
+      pageTransition: '3d',
+      onPageTransitionChange,
+    });
+
+    expect(screen.getByText('Default Page Turn Animation')).toBeInTheDocument();
+    expect(screen.getByText('3D Paper Curl')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fade' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('fade');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('off');
+
+    fireEvent.click(screen.getByRole('button', { name: '3D Flip' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('3d');
+
+    // Interactive specimen flip preview triggers shared ReaderPageCurlOverlay without mutating preview transforms
+    const preview = screen.getByTestId('preferences-typography-preview');
+    expect(preview).toHaveAttribute('data-page-transition', '3d');
+    fireEvent.click(screen.getByTestId('preferences-test-page-flip-btn'));
+    expect(screen.getByTestId('preferences-typography-preview')).toHaveTextContent(
+      /Call me Ishmael/i
+    );
+    const curlOverlay = screen.getByTestId('reader-3d-flip-leaf');
+    expect(curlOverlay).toHaveAttribute('data-curl-mode', 'diagonal-peel');
+    expect(screen.getByTestId('preferences-typography-preview')).not.toHaveClass(
+      'reader-flip-under-reveal'
+    );
+
+    // Reverse click triggers backward curl underlay
+    fireEvent.click(screen.getByTestId('preferences-test-page-flip-btn'));
+    expect(screen.getByTestId('preferences-typography-preview')).toHaveTextContent(
+      /truth universally acknowledged/i
+    );
+    expect(screen.getByTestId('reader-3d-flip-underlay')).toHaveAttribute(
+      'data-flip-direction',
+      'backward'
+    );
+
+    rerender(
+      <AccountTypographySubPanel
+        theme="light"
+        fontFamily="serif"
+        onFontFamilyChange={vi.fn()}
+        fontSize={18}
+        onFontSizeChange={vi.fn()}
+        lineHeight={1.75}
+        onLineHeightChange={vi.fn()}
+        brightness={100}
+        onBrightnessChange={vi.fn()}
+        readingMode="scroll"
+        onReadingModeChange={vi.fn()}
+        columnWidth="wide"
+        onColumnWidthChange={vi.fn()}
+        pageTransition="off"
+        onPageTransitionChange={onPageTransitionChange}
+        spoilerShieldEnabled={true}
+        onSpoilerShieldChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Instant (No Motion)')).toBeInTheDocument();
+    expect(screen.getByText(/Applies when reading in Paged flow/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+  });
 });
 

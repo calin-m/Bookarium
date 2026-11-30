@@ -2,9 +2,16 @@
 
 import React from 'react';
 import { Type, Sun, Moon, Coffee, AlignLeft, Columns, Undo2, RotateCcw } from 'lucide-react';
-import type { ReaderTheme, ReaderFontFamily } from '@/stores/useReaderStore';
+import type {
+  ReaderTheme,
+  ReaderFontFamily,
+  ReaderPageTransition,
+} from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
-import { READER_FONT_CONFIG } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+} from '@/config/reader-config';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Switch } from '@/components/ui/Switch';
@@ -26,6 +33,8 @@ export interface ReaderControlsProps {
   onReadingModeChange: (mode: 'paginated' | 'scroll') => void;
   columnWidth: 'narrow' | 'normal' | 'wide';
   onColumnWidthChange: (width: 'narrow' | 'normal' | 'wide') => void;
+  pageTransition?: ReaderPageTransition;
+  onPageTransitionChange?: (mode: ReaderPageTransition) => void;
   hasCustomDefaults?: boolean;
   isAtCustomDefaults?: boolean;
   isAtFactoryDefaults?: boolean;
@@ -52,6 +61,8 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
   onReadingModeChange,
   columnWidth,
   onColumnWidthChange,
+  pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+  onPageTransitionChange,
   hasCustomDefaults = false,
   isAtCustomDefaults = false,
   isAtFactoryDefaults = false,
@@ -310,6 +321,36 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
             />
           </div>
         </div>
+
+        {/* Page Turn Animation */}
+        {onPageTransitionChange && (
+          <div className={`pt-3 border-t ${activeTheme.border}`}>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
+                Page Turn
+              </label>
+              {readingMode === 'scroll' && (
+                <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
+              )}
+            </div>
+            <SegmentedControl<ReaderPageTransition>
+              value={pageTransition}
+              onChange={onPageTransitionChange}
+              ariaLabel="Page turn animation"
+              className="grid grid-cols-3 gap-1.5"
+              optionClassName="py-1.5 px-2 rounded text-[11px] font-mono border text-center transition-colors"
+              activeClassName={`${activeTheme.activePill} ${
+                theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600 dark:border-primary-500/70'
+              } font-bold shadow-xs`}
+              inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
+              options={[
+                { value: '3d', label: '3D Flip' },
+                { value: 'fade', label: 'Fade' },
+                { value: 'off', label: 'Off' },
+              ]}
+            />
+          </div>
+        )}
 
         {/* Reading Behavior & Exit Reminder */}
         {onExitBookmarkReminderChange && (

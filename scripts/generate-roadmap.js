@@ -326,7 +326,7 @@ const ROADMAP_MILESTONES = [
     title: 'Milestone 9: Tactile Focus Reader, Unified Scholar Preferences & AST Security Governance',
     version: 'v2.8.1 (Completed)',
     badge: 'https://img.shields.io/badge/Milestone-v2.8.1-teal?style=flat-square',
-    description: 'Reflow-resilient `bookmarkText` row bookmarks, unified 14-key Scholar Preferences with custom default presets and `public.profiles.preferences` JSONB cloud sync, tactile overlay chrome, full 32-bookshelf Gutenberg taxonomy, and 9-rule AST security & request-taint governance.',
+    description: 'Reflow-resilient `bookmarkText` row bookmarks, unified 15-key Scholar Preferences with custom default presets, bidirectional reader page-turn transitions, and `public.profiles.preferences` JSONB cloud sync, tactile overlay chrome, full 32-bookshelf Gutenberg taxonomy, and 9-rule AST security & request-taint governance.',
     features: [
       {
         title: 'Interactive Row-Snapping Silk Bookmark & `bookmarkText` Reflow-Resilient Resume (`ReaderRowBookmark.tsx` & `reader-bookmark-geometry.ts`)',
@@ -337,8 +337,8 @@ const ROADMAP_MILESTONES = [
           fileContains('src/lib/reader-bookmark-geometry.ts', 'resolveTextRowSpanInElement'),
       },
       {
-        title: 'Unified 14-Key Scholar Preferences, Two-Tier Custom Default Presets & `public.profiles.preferences` JSONB Sync (`preferences-sync.ts` & `AccountTypographySubPanel.tsx`)',
-        description: 'Unified 14-key preferences coordinator (`preferences-sync.ts`), live Typography & Layout Studio (`AccountTypographySubPanel.tsx`), persistent `readingMode` (`paginated` | `scroll`) and `columnWidth` (`narrow` | `normal` | `wide`), Symposium Spoiler Shield toggle, `Exit Bookmark Prompt` toggle, Two-Tier Preset Management (`Save as My Default`, `Revert to My Default`, and `Factory Reset` across `AccountPreferencesSection.tsx` and `ReaderControls.tsx`), and debounced Last-Write-Wins Supabase `public.profiles.preferences` JSONB cloud sync.',
+        title: 'Unified 15-Key Scholar Preferences, Two-Tier Custom Default Presets & `public.profiles.preferences` JSONB Sync (`preferences-sync.ts` & `AccountTypographySubPanel.tsx`)',
+        description: 'Unified 15-key preferences coordinator (`preferences-sync.ts`), live Typography & Layout Studio (`AccountTypographySubPanel.tsx`) with interactive page-turn preview, persistent `readingMode` (`paginated` | `scroll`), `columnWidth` (`narrow` | `normal` | `wide`), and `pageTransition` (`3d` | `fade` | `off`), Symposium Spoiler Shield toggle, `Exit Bookmark Prompt` toggle, Two-Tier Preset Management (`Save as My Default`, `Revert to My Default`, and `Factory Reset` across `AccountPreferencesSection.tsx` and `ReaderControls.tsx`), and debounced Last-Write-Wins Supabase `public.profiles.preferences` JSONB cloud sync.',
         check: () =>
           fileExists('src/lib/preferences-sync.ts') &&
           fileExists('src/components/account/AccountTypographySubPanel.tsx') &&

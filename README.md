@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-285%20Suites%20%7C%202959%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-286%20Suites%20%7C%202966%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.17%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.14%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2959 tests across 285 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2966 tests across 286 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,10 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.109)
+## 🛠️ Latest Improvements (v2.9.110)
 
-- **Per-Request Cryptographic Nonce CSP & Zero-`'unsafe-inline'` Production `script-src` (`next.config.ts`, `src/lib/csp.ts`, `src/proxy.ts`, `src/app/{layout,providers}.tsx`, `src/components/auth/TurnstileWidget.tsx`, `scripts/{verify-build.js,lib/sast-validators.js}`)**: Removed `'unsafe-inline'` from production `script-src`, added explicit `worker-src 'self' blob:` protecting `public/sw.js` and `gutenberg.worker.ts`, introduced `src/lib/csp.ts` (`generateCspNonce`, `shouldAttachDocumentCspNonce`, `buildContentSecurityPolicy`) to stamp fresh 128-bit `'nonce-<base64>' 'strict-dynamic'` CSP strictly onto HTML document routes (scrubbing spoofed `x-nonce`, leaving `/api/*`, `/covers/*`, and `/og/*` CDN-cacheable and nonce-free), propagated `x-nonce` in memory via `CspNonceContext` into `TurnstileWidget`, and upgraded `sast-validators.js` + `Pass 7` loopback probes to assert production `script-src` non-`'unsafe-inline'`, matching HTML `<script nonce="...">` stamping, and per-request nonce rotation (`ADR-022`, `ADR-073`).
-- **Explicit 15-Column `public.profiles` Fallback Projection (`src/stores/useAuthStore.ts`)**: Replaced `.select('*')` in `fetchProfile()`'s post-RPC fallback with the explicit 15 allowed non-`preferences` columns so empty or transient `get_own_profile()` responses never emit PostgreSQL `42501` permission-denied logs (`ADR-022`).
+- **Bidirectional Diagonal Paper-Curl Physics, Bookmark Parity, Fade/Off Modes & Navigation Tracking (`src/components/reader/ReaderPageCurlOverlay.tsx`, `src/config/reader-config.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Implemented reusable Framer Motion (`useMotionValue`, `useTransform`, `useMotionTemplate`) 6-point `clip-path` diagonal corner-peel and tapered conical reverse-paper flap (`400ms` `FLIP_DURATION_MS`) inside a sticky viewport-clipped `aria-hidden` overlay (`outgoingScrollTop` preserved) while keeping live `<article>` and `ReaderRowBookmark` untransformed (`transform: none`) for 1:1 `Fade`/`Off` bookmark layout parity; tracked navigation-only `pageTurnDirection` (`1 | -1`) and `pageTurnCount`; added hardware-tier baseline resolution (`resolveDefaultPageTransition`: `'3d'` on medium/high, `'fade'` on low tier when uncustomized); and enforced OS `prefers-reduced-motion` instant swaps plus `scroll`-mode fade fallbacks (`ADR-080`).
+- **Dual Reader Controls & Account Studio Page-Turn Selector with Shared Curl Preview (`src/components/reader/ReaderControls.tsx`, `src/components/account/AccountTypographySubPanel.tsx`, `src/components/account/AccountPreferencesSection.tsx`, `src/app/account/page.tsx`)**: Surfaced synchronized **`3D Flip | Fade | Off`** controls across both Focus Reader Controls (`ReaderControls`) and `/account?tab=preferences` (`AccountTypographySubPanel`, reusing `ReaderPageCurlOverlay` for interactive `Test Flip` Specimen Preview) integrated with `My Default`, `Factory Reset`, and `500ms` debounced `public.profiles.preferences` JSONB sync (`ADR-071`, `ADR-080`).
+- **15-Key `ScholarPreferencesSnapshot`, `Rule 9` Teardown Parity & Living Docs Sync (`src/stores/useReaderStore.ts`, `src/stores/usePreferencesStore.ts`, `src/lib/preferences-sync.ts`, `src/stores/useAuthStore.ts`, `scripts/{lib/ast-parser.test.ts,generate-roadmap.js,generate-architecture-matrix.js}`, `docs/DECISIONS.md`)**: Extended `FACTORY_PREFERENCES` (`pageTransition`), `useHydratedReader`, `clearLocalUserStores({ wipeDeviceStorage: true })` local teardown (`Rule 9`), all 13 co-located test suites (`286` total suites), AST telemetry specs (`15` keys), Milestone 9 notes, architecture matrices, and `ADR-071`/`ADR-080` (`ADR-071`, `ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -261,7 +262,7 @@ flowchart TD
             StoreHabits[("🔥 useHabitsStore\n(streak, 5m threshold, dual immersion, cloud)")]
             StoreAccolades[("🎖️ useAccoladesStore\n(accolades, showcase pinning, celebrations, cloud)")]
             StoreFellowship[("🤝 useFellowshipStore\n(reader circles, symposiums, companion progress, cloud)")]
-            SyncCoordinator["🔄 sync-utils.ts & preferences-sync.ts\n(Unified 7-Store Outbox/LWW & 14-Key Preferences Cloud Sync Coordinator)"]
+            SyncCoordinator["🔄 sync-utils.ts & preferences-sync.ts\n(Unified 7-Store Outbox/LWW & 15-Key Preferences Cloud Sync Coordinator)"]
             BookshelfSyncEngine["🔄 Domain Cloud-Sync Engines\n(bookshelf-cloud-sync • annotation-cloud-sync • fellowship-cloud-sync • reader-cloud-sync)"]
             StoreJurisdiction[("🌐 useJurisdictionStore\n(country, rule, dev override, cookie sync)")]
             StoreOffline[("📦 IndexedDB Engine\n(unabridged offline volume cache)")]

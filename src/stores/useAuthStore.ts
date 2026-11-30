@@ -559,6 +559,8 @@ async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promi
           brightness: 100,
           readingMode: 'paginated',
           columnWidth: 'wide',
+          pageTransition: '3d',
+          isPageTransitionCustomized: false,
         });
       } else {
         useReaderStore.getState().resetReaderSession();

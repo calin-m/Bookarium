@@ -1,19 +1,25 @@
 /**
  * @module src/lib/preferences-sync
  * @scope Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, and LWW `public.profiles.preferences` cloud sync.
- * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve responsive baseline font sizing (`15px` / `17px` / `18px`) via `getFactoryPreferences`.
+ * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
  * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads) without resetting unauthenticated local customization on sign-out unless explicitly requested.
  * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, and consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
  * @adr ADR-071, ADR-073, ADR-079, ADR-080, ADR-087
  */
 
-import { READER_FONT_CONFIG, resolveDefaultReaderFontSize } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+  resolveDefaultReaderFontSize,
+  resolveDefaultPageTransition,
+} from '@/config/reader-config';
 import { useThemeStore, type AppTheme } from '@/stores/useThemeStore';
 import {
   useReaderStore,
   type ReaderFontFamily,
   type ReaderReadingMode,
   type ReaderColumnWidth,
+  type ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import {
   usePreferencesStore,
@@ -34,6 +40,7 @@ export type ReaderAppearanceSnapshot = Pick<
   | 'brightness'
   | 'readingMode'
   | 'columnWidth'
+  | 'pageTransition'
 >;
 
 export interface ProfilePreferencesPayload {
@@ -51,6 +58,7 @@ export const FACTORY_PREFERENCES: Readonly<ScholarPreferencesSnapshot> = Object.
   brightness: READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
   readingMode: 'paginated',
   columnWidth: 'wide',
+  pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   spoilerShieldEnabled: true,
   speechRate: 1.0,
   speechVoiceURI: null,
@@ -61,12 +69,16 @@ export const FACTORY_PREFERENCES: Readonly<ScholarPreferencesSnapshot> = Object.
 
 /**
  * Resolves the factory preferences snapshot with device-adaptive default font size
- * (`15px` on phones `< 640px`, `17px` on tablets `640px–1023px`, `18px` on desktop `>= 1024px`).
+ * and optional hardware-tier-aware default page-turn animation (`'3d'` on medium/high, `'fade'` on low).
  */
-export function getFactoryPreferences(viewportWidth?: number): ScholarPreferencesSnapshot {
+export function getFactoryPreferences(
+  viewportWidth?: number,
+  tier?: 'high' | 'medium' | 'low'
+): ScholarPreferencesSnapshot {
   return {
     ...FACTORY_PREFERENCES,
     fontSize: resolveDefaultReaderFontSize(viewportWidth),
+    pageTransition: resolveDefaultPageTransition(tier),
   };
 }
 
@@ -84,6 +96,10 @@ function isValidReadingMode(val: unknown): val is ReaderReadingMode {
 
 function isValidColumnWidth(val: unknown): val is ReaderColumnWidth {
   return val === 'narrow' || val === 'normal' || val === 'wide';
+}
+
+function isValidPageTransition(val: unknown): val is ReaderPageTransition {
+  return val === '3d' || val === 'fade' || val === 'off';
 }
 
 function clampNumber(val: unknown, min: number, max: number, fallback: number): number {
@@ -130,6 +146,9 @@ export function sanitizePreferencesSnapshot(
     ),
     readingMode: isValidReadingMode(rec.readingMode) ? rec.readingMode : fallback.readingMode,
     columnWidth: isValidColumnWidth(rec.columnWidth) ? rec.columnWidth : fallback.columnWidth,
+    pageTransition: isValidPageTransition(rec.pageTransition)
+      ? rec.pageTransition
+      : fallback.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
     spoilerShieldEnabled:
       typeof rec.spoilerShieldEnabled === 'boolean'
         ? rec.spoilerShieldEnabled
@@ -171,6 +190,8 @@ export function arePreferencesEqual(
     a.brightness === b.brightness &&
     a.readingMode === b.readingMode &&
     a.columnWidth === b.columnWidth &&
+    (a.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) ===
+      (b.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) &&
     a.spoilerShieldEnabled === b.spoilerShieldEnabled &&
     Math.abs(a.speechRate - b.speechRate) < 0.005 &&
     (a.speechVoiceURI ?? null) === (b.speechVoiceURI ?? null) &&
@@ -195,14 +216,18 @@ export function areReaderAppearancePreferencesEqual(
     Math.abs(a.lineHeight - b.lineHeight) < 0.005 &&
     a.brightness === b.brightness &&
     a.readingMode === b.readingMode &&
-    a.columnWidth === b.columnWidth
+    a.columnWidth === b.columnWidth &&
+    (a.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) ===
+      (b.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION)
   );
 }
 
 /**
  * Reads the current live preferences across all 4 client stores.
  */
-export function getActivePreferencesSnapshot(): ScholarPreferencesSnapshot {
+export function getActivePreferencesSnapshot(
+  tier?: 'high' | 'medium' | 'low'
+): ScholarPreferencesSnapshot {
   const themeState = useThemeStore.getState();
   const readerState = useReaderStore.getState();
   const prefState = usePreferencesStore.getState();
@@ -219,6 +244,11 @@ export function getActivePreferencesSnapshot(): ScholarPreferencesSnapshot {
     brightness: readerState.brightness,
     readingMode: readerState.readingMode,
     columnWidth: readerState.columnWidth,
+    pageTransition:
+      !readerState.isPageTransitionCustomized &&
+      readerState.pageTransition === READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION
+        ? resolveDefaultPageTransition(tier)
+        : readerState.pageTransition,
     spoilerShieldEnabled: annotState.spoilerShieldEnabled,
     speechRate: prefState.speechRate,
     speechVoiceURI: prefState.speechVoiceURI,
@@ -308,6 +338,9 @@ export function applyPreferencesSnapshot(
   useReaderStore.getState().setBrightness(next.brightness);
   useReaderStore.getState().setReadingMode(next.readingMode);
   useReaderStore.getState().setColumnWidth(next.columnWidth);
+  if ('pageTransition' in partialSnapshot && next.pageTransition) {
+    useReaderStore.getState().setPageTransition(next.pageTransition);
+  }
 
   // 2. Preferences Store
   const prefStore = usePreferencesStore.getState();
@@ -334,9 +367,9 @@ export function applyPreferencesSnapshot(
  * Saves the current active settings across all stores as the scholar's personal default preset (`customDefaults`).
  */
 export function saveCurrentAsCustomDefaults(
-  options: { syncCloud?: boolean; syncDelayMs?: number } = {}
+  options: { syncCloud?: boolean; syncDelayMs?: number; tier?: 'high' | 'medium' | 'low' } = {}
 ): ScholarPreferencesSnapshot {
-  const snapshot = getActivePreferencesSnapshot();
+  const snapshot = getActivePreferencesSnapshot(options.tier);
   usePreferencesStore.getState().setCustomDefaults(snapshot);
   if (options.syncCloud !== false) {
     schedulePreferencesCloudSync(options.syncDelayMs ?? 0);
@@ -366,17 +399,22 @@ export function resetAllPreferencesToFactoryDefaults(
     clearCustomPreset?: boolean;
     syncCloud?: boolean;
     syncDelayMs?: number;
+    tier?: 'high' | 'medium' | 'low';
   } = {}
 ): ScholarPreferencesSnapshot {
   if (options.clearCustomPreset) {
     usePreferencesStore.getState().setCustomDefaults(null);
   }
-  const factoryTarget = getFactoryPreferences();
+  const factoryTarget = getFactoryPreferences(undefined, options.tier);
   const applied = applyPreferencesSnapshot(factoryTarget, {
     syncCloud: options.syncCloud ?? true,
     syncDelayMs: options.syncDelayMs ?? 0,
   });
-  useReaderStore.setState({ isFontSizeCustomized: false });
+  useReaderStore.setState({
+    isFontSizeCustomized: false,
+    isPageTransitionCustomized: false,
+    pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+  });
   if (options.clearCustomPreset && options.syncCloud === false) {
     usePreferencesStore.getState().setPreferencesUpdatedAt(null);
   }
@@ -385,15 +423,15 @@ export function resetAllPreferencesToFactoryDefaults(
 
 /**
  * Resets only the Focus Reader appearance & layout settings (`theme`, `fontFamily`, `fontSize`,
- * `lineHeight`, `brightness`, `readingMode`, `columnWidth`) to either the user's saved preset or factory defaults.
+ * `lineHeight`, `brightness`, `readingMode`, `columnWidth`, `pageTransition`) to either the user's saved preset or factory defaults.
  */
 export function resetReaderAppearanceToDefaults(
   mode: 'custom' | 'factory',
-  options: { syncCloud?: boolean; syncDelayMs?: number } = {}
+  options: { syncCloud?: boolean; syncDelayMs?: number; tier?: 'high' | 'medium' | 'low' } = {}
 ): ScholarPreferencesSnapshot {
   const { customDefaults } = usePreferencesStore.getState();
   const targetSource =
-    mode === 'custom' && customDefaults ? customDefaults : getFactoryPreferences();
+    mode === 'custom' && customDefaults ? customDefaults : getFactoryPreferences(undefined, options.tier);
 
   const applied = applyPreferencesSnapshot(
     {
@@ -404,6 +442,7 @@ export function resetReaderAppearanceToDefaults(
       brightness: targetSource.brightness,
       readingMode: targetSource.readingMode,
       columnWidth: targetSource.columnWidth,
+      pageTransition: targetSource.pageTransition,
     },
     {
       syncCloud: options.syncCloud ?? true,
@@ -411,7 +450,11 @@ export function resetReaderAppearanceToDefaults(
     }
   );
   if (mode === 'factory') {
-    useReaderStore.setState({ isFontSizeCustomized: false });
+    useReaderStore.setState({
+      isFontSizeCustomized: false,
+      isPageTransitionCustomized: false,
+      pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+    });
   }
   return applied;
 }
@@ -454,11 +497,16 @@ export function reconcileCloudPreferencesWithLocal(
 
     if (!localUpdatedAt || remoteTime >= localTime) {
       if (cloudRecord.active && typeof cloudRecord.active === 'object') {
+        const activeRecord = cloudRecord.active as Record<string, unknown>;
+        const hasExplicitCloudPageTransition = 'pageTransition' in activeRecord;
         const sanitizedActive = sanitizePreferencesSnapshot(
           cloudRecord.active,
           getActivePreferencesSnapshot()
         );
         applyPreferencesSnapshot(sanitizedActive, { syncCloud: false });
+        if (!hasExplicitCloudPageTransition) {
+          useReaderStore.setState({ isPageTransitionCustomized: false });
+        }
       }
       if ('customDefaults' in cloudRecord) {
         const remoteCustom = cloudRecord.customDefaults

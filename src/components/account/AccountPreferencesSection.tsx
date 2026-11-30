@@ -10,12 +10,16 @@ import {
   RotateCcw,
   Undo2,
 } from 'lucide-react';
-import { READER_FONT_CONFIG } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+} from '@/config/reader-config';
 import type { AppTheme } from '@/stores/useThemeStore';
 import type {
   ReaderFontFamily,
   ReaderReadingMode,
   ReaderColumnWidth,
+  ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { AccountNarrationSubPanel } from './AccountNarrationSubPanel';
@@ -40,6 +44,8 @@ export interface AccountPreferencesSectionProps {
   onReadingModeChange?: (mode: ReaderReadingMode) => void;
   columnWidth?: ReaderColumnWidth;
   onColumnWidthChange?: (width: ReaderColumnWidth) => void;
+  pageTransition?: ReaderPageTransition;
+  onPageTransitionChange?: (transition: ReaderPageTransition) => void;
   spoilerShieldEnabled?: boolean;
   onSpoilerShieldChange?: (enabled: boolean) => void;
   exitBookmarkReminderEnabled?: boolean;
@@ -82,6 +88,8 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
   onReadingModeChange = () => {},
   columnWidth = 'wide',
   onColumnWidthChange = () => {},
+  pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+  onPageTransitionChange = () => {},
   spoilerShieldEnabled = true,
   onSpoilerShieldChange = () => {},
   exitBookmarkReminderEnabled = true,
@@ -304,6 +312,8 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
             onReadingModeChange={onReadingModeChange}
             columnWidth={columnWidth}
             onColumnWidthChange={onColumnWidthChange}
+            pageTransition={pageTransition}
+            onPageTransitionChange={onPageTransitionChange}
             spoilerShieldEnabled={spoilerShieldEnabled}
             onSpoilerShieldChange={onSpoilerShieldChange}
             exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
@@ -337,7 +347,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
         }}
         title="Reset All Preferences"
         heading="Reset all reading & navigation preferences to factory defaults?"
-        description="This will restore Bookarium's original defaults (Light theme, Serif 18px, 1.75x line spacing, 100% brightness, Paged flow, Wide column, Smart Auto-Hide, Spoiler Shield On, and 1x speech settings)."
+        description="This will restore Bookarium's original defaults (Light theme, Serif 18px, 1.75x line spacing, 100% brightness, Paged flow, Wide column, 3D Flip page turn, Smart Auto-Hide, Spoiler Shield On, and 1x speech settings)."
         confirmLabel="Reset to Factory Defaults"
         icon={<RotateCcw className="w-5 h-5" />}
         modalTestId="reset-factory-preferences-modal"

@@ -2,11 +2,33 @@
  * Centralized Configuration Constants for Reader Typography, Gestures & Layout
  *
  * @module src/config/reader-config
- * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/tap thresholds (`READER_GESTURE_CONFIG`), and viewport-adaptive `resolveDefaultReaderFontSize`.
- * @invariant Keep `MIN_SIZE`/`MAX_SIZE`, `MIN_BRIGHTNESS`/`MAX_BRIGHTNESS`, and `PINCH_DEADZONE_PX`/`PINCH_PIXELS_PER_STEP` authoritative across stores/gestures, and fall back safely to `DEFAULT_SIZE` during SSR when `viewportWidth` and `window` are unavailable.
- * @rationale Concentrating typography bounds and pinch-zoom ergonomics in one pure config prevents store presets, controls UI, and gesture hooks from diverging.
- * @adr ADR-001, ADR-009, ADR-018
+ * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), and adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`).
+ * @invariant Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
+ * @rationale Concentrating typography bounds, gesture ergonomics, and page-turn defaults in one pure config prevents store presets, controls UI, and reader surfaces from diverging.
+ * @adr ADR-001, ADR-009, ADR-018, ADR-080
  */
+
+export type ReaderPageTransition = '3d' | 'fade' | 'off';
+
+export const READER_PAGE_TRANSITION_CONFIG = {
+  DEFAULT_TRANSITION: '3d' as ReaderPageTransition,
+  LOW_TIER_DEFAULT_TRANSITION: 'fade' as ReaderPageTransition,
+  FLIP_DURATION_MS: 400,
+  FADE_DURATION_MS: 180,
+  OPTIONS: ['3d', 'fade', 'off'] as const,
+} as const;
+
+/**
+ * Resolves the hardware-appropriate baseline page-turn animation mode when the user
+ * has not explicitly customized it (`'3d'` on medium/high tiers, `'fade'` on low-tier hardware).
+ */
+export function resolveDefaultPageTransition(
+  tier?: 'high' | 'medium' | 'low'
+): ReaderPageTransition {
+  return tier === 'low'
+    ? READER_PAGE_TRANSITION_CONFIG.LOW_TIER_DEFAULT_TRANSITION
+    : READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION;
+}
 
 export const READER_FONT_CONFIG = {
   MIN_SIZE: 12,

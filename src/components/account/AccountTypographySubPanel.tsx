@@ -1,6 +1,14 @@
 'use client';
 
-import React from 'react';
+/**
+ * @module src/components/account/AccountTypographySubPanel
+ * @scope Account Hub Reader Typography, Layout, Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
+ * @invariant Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
+ * @rationale Sharing `ReaderPageCurlOverlay` across Reader and Account Studio prevents preview/reader drift and duplicates zero animation logic.
+ * @adr ADR-071, ADR-080
+ */
+
+import React, { useState, useEffect } from 'react';
 import {
   Type,
   Sun,
@@ -9,15 +17,21 @@ import {
   Shield,
   Bookmark,
   Check,
+  BookOpen,
 } from 'lucide-react';
-import { READER_FONT_CONFIG } from '@/config/reader-config';
+import {
+  READER_FONT_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
+} from '@/config/reader-config';
 import type { AppTheme } from '@/stores/useThemeStore';
 import type {
   ReaderFontFamily,
   ReaderReadingMode,
   ReaderColumnWidth,
+  ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { ReaderPageCurlOverlay } from '@/components/reader/ReaderPageCurlOverlay';
 
 export interface AccountTypographySubPanelProps {
   theme: AppTheme;
@@ -33,6 +47,8 @@ export interface AccountTypographySubPanelProps {
   onReadingModeChange: (mode: ReaderReadingMode) => void;
   columnWidth: ReaderColumnWidth;
   onColumnWidthChange: (width: ReaderColumnWidth) => void;
+  pageTransition?: ReaderPageTransition;
+  onPageTransitionChange?: (transition: ReaderPageTransition) => void;
   spoilerShieldEnabled: boolean;
   onSpoilerShieldChange: (enabled: boolean) => void;
   exitBookmarkReminderEnabled?: boolean;
@@ -40,6 +56,11 @@ export interface AccountTypographySubPanelProps {
 }
 
 const LINE_HEIGHT_PRESETS = [1.4, 1.75, 2.1] as const;
+
+const SPECIMEN_QUOTES = [
+  '\u201CIt is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.\u201D',
+  '\u201CCall me Ishmael. Some years ago\u2014never mind how long precisely\u2014having little or no money in my purse, I thought I would sail about a little.\u201D',
+] as const;
 
 export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps> = ({
   theme,
@@ -55,11 +76,47 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
   onReadingModeChange,
   columnWidth,
   onColumnWidthChange,
+  pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+  onPageTransitionChange = () => {},
   spoilerShieldEnabled,
   onSpoilerShieldChange,
   exitBookmarkReminderEnabled = true,
   onExitBookmarkReminderChange,
 }) => {
+  const [specimenIndex, setSpecimenIndex] = useState<0 | 1>(0);
+  const [specimenFlip, setSpecimenFlip] = useState<{
+    id: number;
+    direction: 1 | -1;
+    outgoingQuote: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!specimenFlip) return;
+    const timer = setTimeout(() => {
+      setSpecimenFlip((cur) => (cur?.id === specimenFlip.id ? null : cur));
+    }, READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS + 100);
+    return () => clearTimeout(timer);
+  }, [specimenFlip]);
+
+  const handleTestFlip = () => {
+    const nextIndex: 0 | 1 = specimenIndex === 0 ? 1 : 0;
+    const direction: 1 | -1 = specimenIndex === 0 ? 1 : -1;
+    const outgoingQuote = SPECIMEN_QUOTES[specimenIndex];
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    setSpecimenIndex(nextIndex);
+    if (pageTransition === '3d' && !reducedMotion) {
+      setSpecimenFlip((prev) => ({
+        id: (prev?.id ?? 0) + 1,
+        direction,
+        outgoingQuote,
+      }));
+    } else {
+      setSpecimenFlip(null);
+    }
+  };
+
   const fontClass =
     fontFamily === 'sans'
       ? 'font-sans'
@@ -74,36 +131,70 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
         ? 'bg-[#f4ecd8] text-[#3d2b1f] border-[#d6c7b2]'
         : 'bg-[#fcfbf9] text-[#1c1917] border-[#e7e5e4]';
 
+  const specimenTransitionClass =
+    pageTransition === 'fade' ? 'animate-page-turn' : '';
+
   return (
     <div className="space-y-6 pt-4 border-t border-border">
       {/* Section Header & Live Editorial Specimen Preview */}
       <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Reader Typography & Layout Defaults</span>
           </label>
-          <span
-            data-testid="preferences-typography-summary"
-            className="text-[11px] font-mono text-muted-foreground"
-          >
-            {fontFamily.toUpperCase()} • {fontSize}px • {lineHeight.toFixed(2)}x • {brightness}%
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="preferences-typography-summary"
+              className="text-[11px] font-mono text-muted-foreground"
+            >
+              {fontFamily.toUpperCase()} • {fontSize}px • {lineHeight.toFixed(2)}x • {brightness}%
+            </span>
+            <button
+              type="button"
+              data-testid="preferences-test-page-flip-btn"
+              onClick={handleTestFlip}
+              className="px-2 py-0.5 rounded-md border border-border bg-muted/50 hover:bg-muted text-[10px] font-mono font-bold text-foreground inline-flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3 h-3 text-primary shrink-0" />
+              <span>Test Flip</span>
+            </button>
+          </div>
         </div>
 
         {/* Live Specimen Preview */}
-        <div
-          data-testid="preferences-typography-preview"
-          style={{
-            fontSize: `${fontSize}px`,
-            lineHeight,
-            filter: brightness < 100 ? `brightness(${brightness / 100})` : undefined,
-          }}
-          className={`p-4 rounded-xl border transition-all duration-150 ${previewSurfaceClass} ${fontClass}`}
-        >
-          <p className="select-none">
-            &ldquo;It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.&rdquo;
-          </p>
+        <div className="relative overflow-hidden rounded-xl">
+          {pageTransition === '3d' && specimenFlip && (
+            <ReaderPageCurlOverlay
+              key={`specimen-curl-${specimenFlip.id}`}
+              direction={specimenFlip.direction}
+              theme={theme}
+              fontFamily={fontFamily}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              brightness={brightness}
+              surfaceClassName={previewSurfaceClass}
+              variant="specimen"
+              onComplete={() =>
+                setSpecimenFlip((cur) => (cur?.id === specimenFlip.id ? null : cur))
+              }
+            >
+              <p className="select-none">{specimenFlip.outgoingQuote}</p>
+            </ReaderPageCurlOverlay>
+          )}
+          <div
+            key={pageTransition === 'off' ? 'specimen-static' : `specimen-${specimenIndex}`}
+            data-testid="preferences-typography-preview"
+            data-page-transition={pageTransition}
+            style={{
+              fontSize: `${fontSize}px`,
+              lineHeight,
+              filter: brightness < 100 ? `brightness(${brightness / 100})` : undefined,
+            }}
+            className={`relative z-10 p-4 rounded-xl border transition-colors duration-150 ${previewSurfaceClass} ${fontClass} ${specimenTransitionClass}`.trim()}
+          >
+            <p className="select-none">{SPECIMEN_QUOTES[specimenIndex]}</p>
+          </div>
         </div>
       </div>
 
@@ -312,6 +403,42 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
             }))}
           />
         </div>
+      </div>
+
+      {/* Default Page Turn Animation */}
+      <div className="space-y-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+            <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span>Default Page Turn Animation</span>
+          </label>
+          <span className="text-[11px] font-mono text-muted-foreground">
+            {pageTransition === '3d'
+              ? '3D Paper Curl'
+              : pageTransition === 'fade'
+                ? '180ms Crossfade'
+                : 'Instant (No Motion)'}
+          </span>
+        </div>
+        <SegmentedControl<ReaderPageTransition>
+          value={pageTransition}
+          onChange={onPageTransitionChange}
+          ariaLabel="Default Page Turn Animation"
+          className="grid grid-cols-3 gap-2.5"
+          optionClassName="p-2.5 rounded-xl border text-xs font-mono font-bold transition-colors cursor-pointer"
+          activeClassName="bg-primary/10 border-primary text-primary shadow-xs"
+          inactiveClassName="bg-muted/30 border-border hover:bg-muted text-muted-foreground"
+          options={[
+            { value: '3d', label: '3D Flip' },
+            { value: 'fade', label: 'Fade' },
+            { value: 'off', label: 'Off' },
+          ]}
+        />
+        <p className="text-[11px] font-sans text-muted-foreground leading-relaxed">
+          {readingMode === 'scroll'
+            ? 'Applies when reading in Paged flow; chapter changes in Scroll flow use subtle fades.'
+            : 'Choose tactile 3D page-turning physics, a lightweight opacity fade, or instant zero-motion swaps. OS Reduced Motion is always honored.'}
+        </p>
       </div>
 
       {/* Symposium Spoiler Shield */}

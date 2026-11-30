@@ -49,6 +49,8 @@ import {
 } from '@/lib/preferences-sync';
 import { useAccountSecurityActions } from '@/hooks/useAccountSecurityActions';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
+import { usePerformanceTier } from '@/hooks/usePerformanceTier';
+import { resolveDefaultPageTransition } from '@/config/reader-config';
 import type { NavViewId } from '@/config/views.config';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import { ROUTES } from '@/config/routes';
@@ -207,6 +209,9 @@ function AccountDashboardContent() {
     setReadingMode,
     columnWidth,
     setColumnWidth,
+    rawPageTransition,
+    isPageTransitionCustomized,
+    setPageTransition,
     setReaderTheme,
   } = useReaderStore(
     useShallow((s) => ({
@@ -224,10 +229,17 @@ function AccountDashboardContent() {
       setReadingMode: s.setReadingMode,
       columnWidth: s.columnWidth,
       setColumnWidth: s.setColumnWidth,
+      rawPageTransition: s.pageTransition,
+      isPageTransitionCustomized: s.isPageTransitionCustomized,
+      setPageTransition: s.setPageTransition,
       setReaderTheme: s.setTheme,
     }))
   );
+  const { tier: performanceTier } = usePerformanceTier();
   const fontSize = !isFontSizeCustomized ? getFactoryPreferences().fontSize : rawFontSize;
+  const pageTransition = !isPageTransitionCustomized
+    ? resolveDefaultPageTransition(performanceTier)
+    : rawPageTransition;
   const readingStreak = getStreakStats().currentStreak;
   const pendingInvitesCount = getPendingInviteCount(user?.id);
 
@@ -283,6 +295,7 @@ function AccountDashboardContent() {
       brightness,
       readingMode,
       columnWidth,
+      pageTransition,
       spoilerShieldEnabled,
       speechRate,
       speechVoiceURI,
@@ -299,6 +312,7 @@ function AccountDashboardContent() {
       brightness,
       readingMode,
       columnWidth,
+      pageTransition,
       spoilerShieldEnabled,
       speechRate,
       speechVoiceURI,
@@ -309,8 +323,12 @@ function AccountDashboardContent() {
   );
 
   const isAtFactoryDefaults = useMemo(
-    () => arePreferencesEqual(activePreferencesSnapshot, getFactoryPreferences()),
-    [activePreferencesSnapshot]
+    () =>
+      arePreferencesEqual(
+        activePreferencesSnapshot,
+        getFactoryPreferences(undefined, performanceTier)
+      ),
+    [activePreferencesSnapshot, performanceTier]
   );
 
   const isAtCustomDefaults = useMemo(
@@ -552,6 +570,11 @@ function AccountDashboardContent() {
       setColumnWidth(width);
       schedulePreferencesCloudSync();
     },
+    pageTransition,
+    onPageTransitionChange: (transition: typeof pageTransition) => {
+      setPageTransition(transition);
+      schedulePreferencesCloudSync();
+    },
     spoilerShieldEnabled,
     onSpoilerShieldChange: (enabled: boolean) => {
       setSpoilerShieldEnabled(enabled);
@@ -590,13 +613,13 @@ function AccountDashboardContent() {
     isAtCustomDefaults,
     isAtFactoryDefaults,
     onSaveCustomDefaults: () => {
-      saveCurrentAsCustomDefaults();
+      saveCurrentAsCustomDefaults({ tier: performanceTier });
     },
     onRevertToCustomDefaults: () => {
       revertToCustomDefaults();
     },
     onResetToFactoryDefaults: () => {
-      resetAllPreferencesToFactoryDefaults();
+      resetAllPreferencesToFactoryDefaults({ tier: performanceTier });
     },
   };
 

@@ -313,11 +313,14 @@ describe('AccountPreferencesSection', () => {
     }
   });
 
-  it('passes exit bookmark prompt settings through to typography subpanel', () => {
+  it('passes exit bookmark prompt and page turn settings through to typography subpanel', () => {
     const onExitBookmarkReminderChange = vi.fn();
+    const onPageTransitionChange = vi.fn();
     render(
       <AccountPreferencesSection
         {...defaultProps}
+        pageTransition="3d"
+        onPageTransitionChange={onPageTransitionChange}
         exitBookmarkReminderEnabled={true}
         onExitBookmarkReminderChange={onExitBookmarkReminderChange}
       />
@@ -326,5 +329,8 @@ describe('AccountPreferencesSection', () => {
     expect(screen.getByText('Exit Bookmark Prompt')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('exit-bookmark-prompt-disabled-btn'));
     expect(onExitBookmarkReminderChange).toHaveBeenCalledWith(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fade' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('fade');
   });
 });

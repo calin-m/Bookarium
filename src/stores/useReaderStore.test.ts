@@ -1202,6 +1202,44 @@ describe('useReaderStore', () => {
       useReaderStore.getState().setColumnWidth('wide');
       expect(useReaderStore.getState().columnWidth).toBe('wide');
 
+      // setPageTransition persists explicit choices, sanitizes invalid modes, and supports low-tier auto-baseline when uncustomized
+      const originalHardwareConcurrency = Object.getOwnPropertyDescriptor(
+        window.navigator,
+        'hardwareConcurrency'
+      );
+      try {
+        Object.defineProperty(window.navigator, 'hardwareConcurrency', {
+          configurable: true,
+          value: 2,
+        });
+        useReaderStore.setState({ pageTransition: '3d', isPageTransitionCustomized: false });
+        const { result: hydratedLowTier } = renderHook(() => useHydratedReader());
+        expect(hydratedLowTier.current.pageTransition).toBe('fade');
+
+        act(() => {
+          hydratedLowTier.current.setPageTransition('off');
+        });
+        expect(hydratedLowTier.current.pageTransition).toBe('off');
+        expect(useReaderStore.getState().pageTransition).toBe('off');
+        expect(useReaderStore.getState().isPageTransitionCustomized).toBe(true);
+
+        act(() => {
+          hydratedLowTier.current.setPageTransition('3d');
+        });
+        expect(hydratedLowTier.current.pageTransition).toBe('3d');
+
+        useReaderStore.getState().setPageTransition('invalid' as any);
+        expect(useReaderStore.getState().pageTransition).toBe('3d');
+      } finally {
+        if (originalHardwareConcurrency) {
+          Object.defineProperty(
+            window.navigator,
+            'hardwareConcurrency',
+            originalHardwareConcurrency
+          );
+        }
+      }
+
       // Device-adaptive default font size resolution when isFontSizeCustomized is false
       const originalInnerWidth = window.innerWidth;
       Object.defineProperty(window, 'innerWidth', {

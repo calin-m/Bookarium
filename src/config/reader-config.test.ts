@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   READER_FONT_CONFIG,
   READER_GESTURE_CONFIG,
+  READER_PAGE_TRANSITION_CONFIG,
   resolveDefaultReaderFontSize,
+  resolveDefaultPageTransition,
 } from './reader-config';
 
 describe('reader-config', () => {
@@ -39,6 +41,19 @@ describe('reader-config', () => {
     expect(READER_GESTURE_CONFIG.AUTO_FOCUS_DELAY_MS).toBeGreaterThan(0);
     expect(READER_GESTURE_CONFIG.TAP_MAX_DURATION_MS).toBeGreaterThan(0);
     expect(READER_GESTURE_CONFIG.TAP_MAX_MOVEMENT_PX).toBeGreaterThan(0);
+  });
+
+  it('defines page-turn transition defaults, timings, and hardware-tier resolution', () => {
+    expect(READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION).toBe('3d');
+    expect(READER_PAGE_TRANSITION_CONFIG.LOW_TIER_DEFAULT_TRANSITION).toBe('fade');
+    expect(READER_PAGE_TRANSITION_CONFIG.OPTIONS).toEqual(['3d', 'fade', 'off']);
+    expect(READER_PAGE_TRANSITION_CONFIG.FLIP_DURATION_MS).toBe(400);
+    expect(READER_PAGE_TRANSITION_CONFIG.FADE_DURATION_MS).toBeGreaterThan(0);
+
+    expect(resolveDefaultPageTransition('high')).toBe('3d');
+    expect(resolveDefaultPageTransition('medium')).toBe('3d');
+    expect(resolveDefaultPageTransition('low')).toBe('fade');
+    expect(resolveDefaultPageTransition()).toBe('3d');
   });
 });
 

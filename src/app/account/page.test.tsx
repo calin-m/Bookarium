@@ -483,6 +483,9 @@ describe('AccountPage', () => {
     fireEvent.click(within(preferencesPanel).getByText('narrow'));
     expect(useReaderStore.getState().columnWidth).toBe('narrow');
 
+    fireEvent.click(within(preferencesPanel).getByRole('button', { name: 'Fade' }));
+    expect(useReaderStore.getState().pageTransition).toBe('fade');
+
     fireEvent.click(within(preferencesPanel).getByText('Show All Marginalia'));
     expect(useAnnotationStore.getState().spoilerShieldEnabled).toBe(false);
 
@@ -538,6 +541,8 @@ describe('AccountPage', () => {
     expect(useReaderStore.getState().fontSize).toBe(18);
     expect(useReaderStore.getState().fontFamily).toBe('serif');
     expect(useReaderStore.getState().readingMode).toBe('paginated');
+    expect(useReaderStore.getState().pageTransition).toBe('3d');
+    expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
     expect(useThemeStore.getState().theme).toBe('light');
   }, 15000);
 

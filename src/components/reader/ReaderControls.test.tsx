@@ -208,4 +208,29 @@ describe('ReaderControls', () => {
     fireEvent.click(toggle);
     expect(onExitBookmarkReminderChange).toHaveBeenCalledWith(false);
   });
+
+  it('renders Page Turn options (3D Flip, Fade, Off), invokes onPageTransitionChange, and shows scroll hint', () => {
+    const onPageTransitionChange = vi.fn();
+
+    render(
+      <ReaderControls
+        {...defaultProps}
+        readingMode="scroll"
+        pageTransition="3d"
+        onPageTransitionChange={onPageTransitionChange}
+      />
+    );
+
+    expect(screen.getByText('Page Turn')).toBeInTheDocument();
+    expect(screen.getByText('Paged mode')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fade' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('fade');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('off');
+
+    fireEvent.click(screen.getByRole('button', { name: '3D Flip' }));
+    expect(onPageTransitionChange).toHaveBeenCalledWith('3d');
+  });
 });

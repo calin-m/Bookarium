@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 30 Nov 2026 13:16:20 GMT  
+**Last Generated**: Mon, 30 Nov 2026 17:35:28 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 285 passed  
-**Total Verified Tests**: 2959 passed  
+**Total Test Suites**: 286 passed  
+**Total Verified Tests**: 2966 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **285/285 test suites passed** (2959 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **286/286 test suites passed** (2966 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 119 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.17%** (18822/19369) — *Target: $\ge$ 95%*
-- **Statements**: **95.8%** (20206/21091) — *Target: $\ge$ 95%*
-- **Functions**: **94.97%** (3859/4063) — *Target: $\ge$ 92%*
-- **Branches**: **88.13%** (18951/21503) — *Target: $\ge$ 85%*
+- **Lines**: **97.14%** (18996/19555) — *Target: $\ge$ 95%*
+- **Statements**: **95.78%** (20404/21302) — *Target: $\ge$ 95%*
+- **Functions**: **94.81%** (3898/4111) — *Target: $\ge$ 92%*
+- **Branches**: **88.16%** (19196/21774) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (285 Suites / 2959 Tests)
+## 🧪 Comprehensive Test Suite Catalog (286 Suites / 2966 Tests)
 
 ### 🚀 App Routes & Pages (36 Suites · 302 Tests)
 
@@ -1399,7 +1399,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (24 Suites · 262 Tests)
+### 📖 In-Browser Focus Reader (25 Suites · 266 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (53 tests)</summary>
@@ -1513,7 +1513,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderControls.test.tsx</code></b> (11 tests)</summary>
+<summary><b><code>src/components/reader/ReaderControls.test.tsx</code></b> (12 tests)</summary>
 
 - ✔ `renders theme and font selection buttons`
 - ✔ `renders correctly under sepia and dark themes`
@@ -1526,6 +1526,7 @@
 - ✔ `does not render when isOpen is false`
 - ✔ `renders My Default and Factory Reset footer buttons and triggers callbacks`
 - ✔ `renders Exit Bookmark Prompt toggle and calls onExitBookmarkReminderChange`
+- ✔ `renders Page Turn options (3D Flip, Fade, Off), invokes onPageTransitionChange, and shows scroll hint`
 
 </details>
 
@@ -1650,6 +1651,14 @@
 </details>
 
 <details>
+<summary><b><code>src/components/reader/ReaderPageCurlOverlay.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders forward and backward diagonal peel overlays with theme paper palettes and scroll alignment`
+- ✔ `invokes onComplete once curl duration finishes and cancels cleanly on unmount`
+
+</details>
+
+<details>
 <summary><b><code>src/components/reader/ReaderRowBookmark.test.tsx</code></b> (1 tests)</summary>
 
 - ✔ `renders single-row and multi-row line bookmark badges and handles rail click, drag, double-click, and keyboard navigation`
@@ -1722,7 +1731,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (37 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (38 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1761,6 +1770,7 @@
 - ✔ `renders live preview and interactive crop handles in adjust mode, supports + Sentence / Cancel / Save, and drags handles cleanly`
 - ✔ `drags Start and End crop handles across multi-row coordinates, steps rows via keyboard, and snaps + Paragraph`
 - ✔ `keeps expanded + Paragraph preview highlighted even when an earlier highlight begins at the paragraph start, and expands across paragraphs on repeat click`
+- ✔ `renders bidirectional diagonal paper-curl overlays, keeps <article> untransformed across 3d turns, preserves bookmark placement parity, and respects reduced-motion override`
 
 </details>
 
@@ -3389,7 +3399,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (36 Suites · 362 Tests)
+### 🔄 Hooks & React Query (36 Suites · 363 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (19 tests)</summary>
@@ -3600,7 +3610,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (19 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `initializes on chapter 0 and page 1`
 - ✔ `handles next and previous page transitions across chapters`
@@ -3621,6 +3631,7 @@
 - ✔ `preserves localPos.lastReadAt on passive restore and adopts a newer cloud bookmark from another device`
 - ✔ `exposes decoupled pinnedBookmark coordinates across page turns, clear, and restart`
 - ✔ `persists caller-supplied bookMetadata during Page 3+ saves and restart when currentBook is unset`
+- ✔ `tracks bidirectional pageTurnDirection and navigation-only pageTurnCount without firing on layout reflow`
 
 </details>
 
@@ -3969,7 +3980,7 @@
 
 </details>
 
-### 🧩 UI Primitives & Motion (69 Suites · 336 Tests)
+### 🧩 UI Primitives & Motion (69 Suites · 338 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/AccoladeCelebrationModal.test.tsx</code></b> (7 tests)</summary>
@@ -4084,7 +4095,7 @@
 - ✔ `renders Appearance & Scroll and Read-Aloud Studio simultaneously without sub-tab hiding and enables Smart Auto-Hide`
 - ✔ `uses solid border-border across Read-Aloud Studio icon box and footer divider without border-border/60`
 - ✔ `handles Save as My Default, Revert to My Default, and Factory Reset confirmation modal`
-- ✔ `passes exit bookmark prompt settings through to typography subpanel`
+- ✔ `passes exit bookmark prompt and page turn settings through to typography subpanel`
 
 </details>
 
@@ -4135,11 +4146,12 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountTypographySubPanel.test.tsx</code></b> (3 tests)</summary>
+<summary><b><code>src/components/account/AccountTypographySubPanel.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders live editorial specimen preview with active theme, font, size, line height, and brightness`
 - ✔ `invokes typeface, font size, line spacing, brightness, reading mode, column width, and spoiler shield callbacks`
 - ✔ `renders exit bookmark prompt options and invokes onExitBookmarkReminderChange`
+- ✔ `renders Default Page Turn Animation options and interactive Test Flip specimen preview`
 
 </details>
 
@@ -4618,11 +4630,12 @@
 </details>
 
 <details>
-<summary><b><code>src/config/reader-config.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/config/reader-config.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `defines valid font size boundaries, device defaults, and presets`
 - ✔ `resolves device-adaptive default font size across phone, tablet, and desktop widths`
 - ✔ `defines valid gesture and damped pinch-to-zoom thresholds`
+- ✔ `defines page-turn transition defaults, timings, and hardware-tier resolution`
 
 </details>
 

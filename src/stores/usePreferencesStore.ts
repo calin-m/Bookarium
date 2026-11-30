@@ -12,7 +12,12 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import type { AppTheme } from './useThemeStore';
-import type { ReaderFontFamily, ReaderReadingMode, ReaderColumnWidth } from './useReaderStore';
+import type {
+  ReaderFontFamily,
+  ReaderReadingMode,
+  ReaderColumnWidth,
+  ReaderPageTransition,
+} from './useReaderStore';
 
 export interface ScholarPreferencesSnapshot {
   theme: AppTheme;
@@ -23,6 +28,7 @@ export interface ScholarPreferencesSnapshot {
   brightness: number;
   readingMode: ReaderReadingMode;
   columnWidth: ReaderColumnWidth;
+  pageTransition?: ReaderPageTransition;
   spoilerShieldEnabled: boolean;
   speechRate: number;
   speechVoiceURI: string | null;
