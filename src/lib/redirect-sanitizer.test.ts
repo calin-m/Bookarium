@@ -23,11 +23,16 @@ describe('sanitizeRedirectPath', () => {
     expect(sanitizeRedirectPath('/')).toBe('/');
   });
 
-  it('blocks open redirect protocol-relative double slashes and backslashes', () => {
+  it('blocks open redirect protocol-relative double slashes, backslashes, and WHATWG control characters', () => {
     expect(sanitizeRedirectPath('//evil.com')).toBe('/');
     expect(sanitizeRedirectPath('/\\evil.com')).toBe('/');
     expect(sanitizeRedirectPath('\\evil.com')).toBe('/');
     expect(sanitizeRedirectPath('https://evil.com')).toBe('/');
+    expect(sanitizeRedirectPath('/\t/evil.com')).toBe('/');
+    expect(sanitizeRedirectPath('/\n/evil.com')).toBe('/');
+    expect(sanitizeRedirectPath('/\r/evil.com')).toBe('/');
+    expect(sanitizeRedirectPath('/account\x00?next=1')).toBe('/');
+    expect(sanitizeRedirectPath('/account\\evil')).toBe('/');
   });
 });
 

@@ -69,7 +69,7 @@ describe('GET /api/books route handler', () => {
     expect(json.clientCountry).toBe('US');
     expect(json.jurisdictionRule).toBe('US_PUBLIC_DOMAIN');
     expect(res.headers.get('Vary')).toBe(
-      'x-vercel-ip-country, cf-ipcountry, x-bookarium-country, Accept-Encoding'
+      'x-vercel-ip-country, x-bookarium-country, Accept-Encoding'
     );
   });
 
@@ -298,6 +298,19 @@ describe('GET /api/books route handler', () => {
     const restrictedMetaOnlyRes = await GET(restrictedMetaOnlyReq);
     expect(restrictedMetaOnlyRes.status).toBe(200);
     expect(restrictedMetaOnlyRes.headers.get('Vercel-Cache-Tag')).toBe('catalog');
+
+    // Jurisdiction-filtered ?ids=...&has_quotes=true without include_restricted_metadata must vary by country
+    const quoteIdsFilteredReq = new NextRequest(
+      'http://localhost:3000/api/books?ids=1342&has_quotes=true'
+    );
+    const quoteIdsFilteredRes = await GET(quoteIdsFilteredReq);
+    expect(quoteIdsFilteredRes.status).toBe(200);
+    expect(quoteIdsFilteredRes.headers.get('Cache-Control')).toBe(
+      'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800'
+    );
+    expect(quoteIdsFilteredRes.headers.get('Vary')).toBe(
+      'x-vercel-ip-country, x-bookarium-country, Accept-Encoding'
+    );
 
     isHealthySpy.mockRestore();
     searchBooksSpy.mockRestore();

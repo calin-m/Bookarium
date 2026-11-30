@@ -6,6 +6,7 @@ import {
   bookCardRateLimiter,
   bookCoverRateLimiter,
   profileCardRateLimiter,
+  authCallbackRateLimiter,
 } from './rate-limiter';
 
 describe('InMemoryRateLimiter', () => {
@@ -140,20 +141,23 @@ describe('InMemoryRateLimiter', () => {
     bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     profileCardRateLimiter.reset();
+    authCallbackRateLimiter.reset();
 
     expect(booksApiRateLimiter.check('ip-1').limit).toBe(60);
     expect(bookContentRateLimiter.check('ip-1').limit).toBe(30);
     expect(bookCardRateLimiter.check('ip-1').limit).toBe(20);
     expect(bookCoverRateLimiter.check('ip-1').limit).toBe(60);
     expect(profileCardRateLimiter.check('ip-1').limit).toBe(20);
+    expect(authCallbackRateLimiter.check('ip-1').limit).toBe(30);
 
-    // Exhausting bookCardRateLimiter (20/min) does not starve bookCoverRateLimiter or profileCardRateLimiter
+    // Exhausting bookCardRateLimiter (20/min) does not starve bookCoverRateLimiter, profileCardRateLimiter, or authCallbackRateLimiter
     for (let i = 1; i < 20; i++) {
       expect(bookCardRateLimiter.check('ip-1').success).toBe(true);
     }
     expect(bookCardRateLimiter.check('ip-1').success).toBe(false);
     expect(bookCoverRateLimiter.check('ip-1').success).toBe(true);
     expect(profileCardRateLimiter.check('ip-1').success).toBe(true);
+    expect(authCallbackRateLimiter.check('ip-1').success).toBe(true);
   });
 });
 

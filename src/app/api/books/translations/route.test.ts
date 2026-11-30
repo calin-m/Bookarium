@@ -131,6 +131,7 @@ describe('GET /api/books/translations', () => {
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const json = await res.json();
+    expect(json.error).toBe('Failed to fetch translations');
     expect(json.results).toEqual([]);
   });
 });

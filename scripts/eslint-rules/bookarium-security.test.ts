@@ -779,6 +779,34 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       );
       expect(testViolations).toHaveLength(0);
     });
+
+    it('restores positive if-guard sanitization on block exit and rejects unanchored regex .match() sanitizers', () => {
+      const leakedGuardViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function GET(req: Request) {
+          const url = new URL(req.url).searchParams.get('u') || '';
+          if (isAllowedR2EndpointUrl(url)) {
+            await fetch(url);
+          } else {
+            await fetch(url);
+          }
+          await fetch(url);
+        }`,
+        'src/app/api/test/route.ts'
+      );
+      expect(leakedGuardViolations).toHaveLength(2);
+
+      const unanchoredRegexViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function GET(req: Request) {
+          const raw = new URL(req.url).searchParams.get('u') || '';
+          const matched = raw.match(/\\d/)?.[0] || '';
+          await fetch('https://example.com/' + matched);
+        }`,
+        'src/app/api/test/route.ts'
+      );
+      expect(unanchoredRegexViolations.length).toBeGreaterThanOrEqual(1);
+    });
   });
 
   describe('Full Codebase Standalone AST Security Audit', () => {

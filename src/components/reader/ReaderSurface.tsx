@@ -866,16 +866,24 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     if (!targetAnnotationId || isLoading) return;
 
     const timer = setTimeout(() => {
-      const targetEl = mainRef.current?.querySelector<HTMLElement>(
-        `[data-annotation-id="${targetAnnotationId}"]`
-      );
-      if (targetEl) {
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        targetEl.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
-        const clearTimer = setTimeout(() => {
-          targetEl.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
-        }, 2500);
-        return () => clearTimeout(clearTimer);
+      try {
+        const escapedId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(targetAnnotationId)
+            : targetAnnotationId.replace(/["\\\]\[]/g, '\\$&');
+        const targetEl = mainRef.current?.querySelector<HTMLElement>(
+          `[data-annotation-id="${escapedId}"]`
+        );
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetEl.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
+          const clearTimer = setTimeout(() => {
+            targetEl.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
+          }, 2500);
+          return () => clearTimeout(clearTimer);
+        }
+      } catch {
+        // Ignore malformed annotation query parameters cleanly
       }
     }, 150);
 

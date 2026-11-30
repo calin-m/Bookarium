@@ -117,8 +117,8 @@ describe('RootLayout', () => {
     expect(screen.getByTestId('fallback-child')).toBeInTheDocument();
   });
 
-  it('should fall back to x-vercel-ip-country header on first visit when geo cookie is absent', async () => {
-    mockGetCookie.mockReturnValue(undefined);
+  it('should prefer trusted x-vercel-ip-country header over client-writable geo cookie', async () => {
+    mockGetCookie.mockReturnValue({ value: 'US' });
     mockGetHeader.mockImplementation((name: string) =>
       name === 'x-vercel-ip-country' ? 'DE' : null
     );

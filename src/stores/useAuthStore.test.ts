@@ -2204,5 +2204,57 @@ describe('useAuthStore', () => {
       locationSpy.mockRestore();
       cookieSetter.mockRestore();
     });
+
+    it('clears local auth state and preferencesUpdatedAt on signOut even if Supabase signOut throws, and evicts SW Cache Storage', async () => {
+      const { usePreferencesStore } = await import('@/stores/usePreferencesStore');
+      usePreferencesStore.getState().setPreferencesUpdatedAt('2026-11-30T10:00:00.000Z');
+      useAuthStore.setState({
+        user: { id: 'user-shared-1', email: 'a@example.com' } as any,
+        profile: { id: 'user-shared-1', username: 'user_a' } as any,
+      });
+
+      const deletedUrls: string[] = [];
+      const fakeCache = {
+        keys: vi.fn().mockResolvedValue([
+          new Request('https://bookarium.vercel.app/account'),
+          new Request('https://bookarium.vercel.app/?_rsc=abc'),
+          new Request('https://bookarium.vercel.app/'),
+        ]),
+        delete: vi.fn(async (req: Request) => {
+          deletedUrls.push(req.url);
+          return true;
+        }),
+      };
+      const originalCaches = (globalThis as Record<string, unknown>).caches;
+      const deleteCacheMock = vi.fn().mockResolvedValue(true);
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: {
+          keys: vi.fn().mockResolvedValue(['bookarium-app-shell-v7', 'other-cache']),
+          open: vi.fn().mockResolvedValue(fakeCache),
+          delete: deleteCacheMock,
+        },
+      });
+
+      mockSignOut.mockRejectedValueOnce(new Error('Offline network failure'));
+      await expect(useAuthStore.getState().signOut()).rejects.toThrow('Offline network failure');
+
+      // Local auth state and shared-device LWW preferences timestamp were still wiped via try/finally
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
+      expect(deletedUrls).toContain('https://bookarium.vercel.app/account');
+      expect(deletedUrls).toContain('https://bookarium.vercel.app/?_rsc=abc');
+      expect(deletedUrls).not.toContain('https://bookarium.vercel.app/');
+
+      // Full device wipe clears entire bookarium-app-shell-* Cache Storage
+      await useAuthStore.getState().clearGuestDeviceData();
+      expect(deleteCacheMock).toHaveBeenCalledWith('bookarium-app-shell-v7');
+      expect(deleteCacheMock).not.toHaveBeenCalledWith('other-cache');
+
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: originalCaches,
+      });
+    });
   });
 });

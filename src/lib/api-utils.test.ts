@@ -8,6 +8,8 @@ import {
   isHttpsRequest,
   isBlockedContentAssetRequest,
   guardContentAssetRequest,
+  escapePostgrestIlikePattern,
+  isScannerProbePathname,
 } from './api-utils';
 
 describe('api-utils', () => {
@@ -159,6 +161,13 @@ describe('api-utils', () => {
 
       expect(
         isHttpsRequest({
+          url: 'http://internal-edge:3000/catalog',
+          headers: new Headers({ 'x-forwarded-proto': 'http, https' }),
+        })
+      ).toBe(true);
+
+      expect(
+        isHttpsRequest({
           url: 'https://bookarium.vercel.app/account',
           headers: new Headers(),
         })
@@ -274,6 +283,44 @@ describe('api-utils', () => {
           headers: new Headers({ 'sec-fetch-dest': 'document' }),
         })
       ).toBe(false);
+    });
+  });
+
+  describe('getClientIp Vercel cf-connecting-ip spoofing protection', () => {
+    it('ignores spoofed cf-connecting-ip when running on Vercel without x-vercel-forwarded-for', () => {
+      vi.stubEnv('VERCEL', '1');
+      const headers = new Headers({
+        'cf-connecting-ip': '203.0.113.99',
+        'x-forwarded-for': '198.51.100.1, 198.51.100.77',
+      });
+      expect(getClientIp({ headers })).toBe('198.51.100.77');
+      vi.unstubAllEnvs();
+    });
+  });
+
+  describe('escapePostgrestIlikePattern & isScannerProbePathname', () => {
+    it('escapes PostgreSQL ILIKE wildcards and backslashes cleanly', () => {
+      expect(escapePostgrestIlikePattern('alice_1')).toBe('alice\\_1');
+      expect(escapePostgrestIlikePattern('a%b_c\\d')).toBe('a\\%b\\_c\\\\d');
+      expect(escapePostgrestIlikePattern('jane-austen')).toBe('jane-austen');
+    });
+
+    it('identifies CMS/webshell/secret scanner paths while sparing normal Bookarium routes', () => {
+      expect(isScannerProbePathname('/wp-admin/install.php')).toBe(true);
+      expect(isScannerProbePathname('/xmlrpc.php')).toBe(true);
+      expect(isScannerProbePathname('/wp-login.php')).toBe(true);
+      expect(isScannerProbePathname('/wp-json')).toBe(true);
+      expect(isScannerProbePathname('/filefuns.php')).toBe(true);
+      expect(isScannerProbePathname('/.env')).toBe(true);
+      expect(isScannerProbePathname('/.env.production')).toBe(true);
+      expect(isScannerProbePathname('/.git/config')).toBe(true);
+      expect(isScannerProbePathname('/phpmyadmin/index.php')).toBe(true);
+
+      expect(isScannerProbePathname('/')).toBe(false);
+      expect(isScannerProbePathname('/read/1342')).toBe(false);
+      expect(isScannerProbePathname('/u/jane_austen')).toBe(false);
+      expect(isScannerProbePathname('/api/books')).toBe(false);
+      expect(isScannerProbePathname('/auth/callback')).toBe(false);
     });
   });
 });

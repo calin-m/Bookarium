@@ -76,10 +76,10 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch (err: unknown) {
+  } catch {
     // Gracefully degrade to empty results with no-store to prevent edge caching error states
     return createNoStoreErrorResponse(
-      err instanceof Error ? err.message : 'Failed to fetch translations',
+      'Failed to fetch translations',
       500,
       { results: [] }
     );

@@ -282,5 +282,42 @@ describe('Root Proxy (Next.js 16)', () => {
     });
     expect((await proxy(readerPageDocReq)).status).toBe(200);
   });
+
+  it('fast-rejects CMS/PHP/.env/.git scanner probes with cacheable 404 ahead of updateSession even with forged auth cookies', async () => {
+    const updateSessionSpy = vi.spyOn(supabaseMiddleware, 'updateSession');
+    updateSessionSpy.mockClear();
+
+    for (const probePath of ['/wp-admin/install.php', '/xmlrpc.php', '/.env', '/.git/config', '/filefuns.php']) {
+      const req = new NextRequest(`https://bookarium.vercel.app${probePath}`, {
+        headers: {
+          cookie: 'sb-fake-auth-token=1',
+        },
+      });
+      const res = await proxy(req);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('cache-control')).toBe('public, s-maxage=86400');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+
+    expect(updateSessionSpy).not.toHaveBeenCalled();
+  });
+
+  it('scrubs untrusted client-supplied x-bookarium-share-token and x-bookarium-country headers', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const req = new NextRequest('https://bookarium.vercel.app/read/1342', {
+      headers: {
+        'x-bookarium-share-token': 'spoofedToken1234',
+        'x-bookarium-country': 'MX',
+      },
+    });
+    const res = await proxy(req);
+    expect(req.headers.get('x-bookarium-share-token')).toBeNull();
+    expect(res.headers.get('x-bookarium-share-token')).toBeNull();
+    // Spoofed x-bookarium-country must be scrubbed before resolution -> falls back to US
+    expect(res.headers.get('x-bookarium-country')).toBe('US');
+    vi.unstubAllEnvs();
+  });
 });
 

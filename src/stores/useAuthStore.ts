@@ -445,6 +445,44 @@ async function resetClientAuthState(
   return activeSessionResetPromise;
 }
 
+async function clearServiceWorkerAppShellCaches(wipeAll: boolean): Promise<void> {
+  if (typeof caches === 'undefined' || typeof caches.keys !== 'function') {
+    return;
+  }
+  try {
+    const cacheKeys = await caches.keys();
+    const appShellKeys = cacheKeys.filter((key) => key.startsWith('bookarium-app-shell-'));
+    await Promise.allSettled(
+      appShellKeys.map(async (cacheKey) => {
+        if (wipeAll) {
+          await caches.delete(cacheKey);
+          return;
+        }
+        const cache = await caches.open(cacheKey);
+        const requests = await cache.keys();
+        await Promise.allSettled(
+          requests
+            .filter((req) => {
+              try {
+                const parsed = new URL(req.url);
+                return (
+                  parsed.pathname === '/account' ||
+                  parsed.pathname.startsWith('/account/') ||
+                  parsed.searchParams.has('_rsc')
+                );
+              } catch {
+                return false;
+              }
+            })
+            .map((req) => cache.delete(req))
+        );
+      })
+    );
+  } catch {
+    // Non-blocking fallback when Cache Storage is unavailable
+  }
+}
+
 async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promise<void> {
   const localCleanupTasks: Array<() => Promise<unknown>> = [
     async () => {
@@ -521,6 +559,21 @@ async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promi
       async () => {
         const { clearCachedQuotePool } = await import('@/hooks/queries/useBooks');
         clearCachedQuotePool();
+      },
+      async () => {
+        await clearServiceWorkerAppShellCaches(true);
+      }
+    );
+  } else {
+    localCleanupTasks.push(
+      async () => {
+        // Clear LWW sync timestamp on sign-out so a subsequent account signing in on the same
+        // shared browser never has its cloud profile preferences overwritten by the previous user.
+        const { usePreferencesStore } = await import('@/stores/usePreferencesStore');
+        usePreferencesStore.getState().setPreferencesUpdatedAt(null);
+      },
+      async () => {
+        await clearServiceWorkerAppShellCaches(false);
       }
     );
   }
@@ -1185,12 +1238,15 @@ export const useAuthStore = create<AuthState>()(
       }
     }
 
-    const supabase = createClient();
-    await supabase.auth.signOut({ scope });
-    await resetClientAuthState(set, {
-      userId: user?.id,
-      wipeDeviceStorage: false,
-    });
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut({ scope });
+    } finally {
+      await resetClientAuthState(set, {
+        userId: user?.id,
+        wipeDeviceStorage: false,
+      });
+    }
   },
 
   signOutOtherDevices: async () => {

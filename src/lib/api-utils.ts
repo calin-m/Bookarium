@@ -80,9 +80,11 @@ export function createNoStoreErrorResponse(
 
 /**
  * Extracts the client IP address from proxy headers with anti-spoofing precedence:
- * 1. Cloud platform-set headers ('x-vercel-forwarded-for', 'cf-connecting-ip', 'x-real-ip')
- * 2. The rightmost (edge gateway appended) IP from 'x-forwarded-for'
- * 3. Safe fallback to '127.0.0.1'
+ * 1. Vercel platform-set header ('x-vercel-forwarded-for')
+ * 2. Cloudflare header ('cf-connecting-ip') when not running on Vercel (prevents header spoofing on Vercel)
+ * 3. Reverse-proxy real IP ('x-real-ip')
+ * 4. The rightmost (edge gateway appended) IP from 'x-forwarded-for'
+ * 5. Safe fallback to '127.0.0.1'
  */
 export function getClientIp(request: Request | { headers: Headers }): string {
   const vercelIp = request.headers.get('x-vercel-forwarded-for');
@@ -90,9 +92,11 @@ export function getClientIp(request: Request | { headers: Headers }): string {
     return vercelIp.trim();
   }
 
-  const cfIp = request.headers.get('cf-connecting-ip');
-  if (cfIp && cfIp.trim()) {
-    return cfIp.trim();
+  if (process.env.VERCEL !== '1') {
+    const cfIp = request.headers.get('cf-connecting-ip');
+    if (cfIp && cfIp.trim()) {
+      return cfIp.trim();
+    }
   }
 
   const realIp = request.headers.get('x-real-ip');
@@ -112,18 +116,23 @@ export function getClientIp(request: Request | { headers: Headers }): string {
 }
 
 /**
- * Determines whether the incoming request arrived over HTTPS (either via the outermost
- * `x-forwarded-proto` proxy header or directly via `request.url`) so cookie writers set
- * `Secure` on HTTPS deployments while preserving plain HTTP `localhost` / `127.0.0.1` testing.
+ * Determines whether the incoming request arrived over HTTPS (either via `x-forwarded-proto`
+ * proxy headers or directly via `request.url`) so cookie writers set `Secure` on HTTPS
+ * deployments while preserving plain HTTP `localhost` / `127.0.0.1` testing.
+ * Treats any `'https'` hop in a multi-hop `x-forwarded-proto` list as HTTPS so client-prepended
+ * `'http, https'` values cannot downgrade cookies while preserving `'https, http'` TLS termination.
  */
 export function isHttpsRequest(
   request: Request | { url?: string; headers: Pick<Headers, 'get'> }
 ): boolean {
   const forwardedProto = request.headers.get('x-forwarded-proto');
   if (forwardedProto) {
-    const primaryProto = forwardedProto.split(',')[0]?.trim().toLowerCase();
-    if (primaryProto === 'https') return true;
-    if (primaryProto === 'http') return false;
+    const hops = forwardedProto
+      .split(',')
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean);
+    if (hops.includes('https')) return true;
+    if (hops.includes('http')) return false;
   }
 
   if (typeof request.url === 'string' && request.url.trim().length > 0) {
@@ -135,6 +144,31 @@ export function isHttpsRequest(
   }
 
   return false;
+}
+
+/**
+ * Escapes PostgreSQL `ILIKE` / `LIKE` pattern metacharacters (`\`, `%`, `_`) so exact
+ * case-insensitive handle lookups cannot match arbitrary wildcard characters.
+ */
+export function escapePostgrestIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+const SCANNER_PROBE_SEGMENT_REGEX =
+  /(?:^|\/)(?:wp-admin|wp-login|wp-content|wp-includes|wp-json|xmlrpc\.php|phpmyadmin|pma|cgi-bin|\.env(?:\.[^/]+)?|\.git(?:\/|$))/i;
+const SCANNER_PROBE_EXTENSION_REGEX = /\.(?:php[0-9]?|phtml|asp|aspx|jsp|cgi|sql|bak)$/i;
+
+/**
+ * Detects automated CMS/webshell/secret-file probe paths (`*.php`, `/wp-*`, `/.env`, `/.git`, etc.)
+ * that cannot exist in Bookarium so Edge middleware can fast-reject them with a cacheable `404`
+ * ahead of Supabase session hydration and dynamic SSR `RootLayout` rendering.
+ */
+export function isScannerProbePathname(pathname: string): boolean {
+  if (!pathname) return false;
+  return (
+    SCANNER_PROBE_SEGMENT_REGEX.test(pathname) ||
+    SCANNER_PROBE_EXTENSION_REGEX.test(pathname)
+  );
 }
 
 const BLOCKED_CONTENT_FETCH_DESTS = new Set([

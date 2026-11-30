@@ -4637,6 +4637,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
       'bookCardRateLimiter',
       'bookCoverRateLimiter',
       'profileCardRateLimiter',
+      'authCallbackRateLimiter',
     ]
   );
   const queryParserDecl = collectDeclaredAstValues(
@@ -4820,6 +4821,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
       bookCard: rateLimitDecl.rateLimiterRequests.get('bookCardRateLimiter') ?? 20,
       bookCover: rateLimitDecl.rateLimiterRequests.get('bookCoverRateLimiter') ?? 60,
       profileCard: rateLimitDecl.rateLimiterRequests.get('profileCardRateLimiter') ?? 20,
+      authCallback: rateLimitDecl.rateLimiterRequests.get('authCallbackRateLimiter') ?? 30,
     },
     queryLimits: {
       defaultQuotePoolLimit: queryParserDecl.scalars.get('DEFAULT_QUOTE_POOL_LIMIT') ?? 48,

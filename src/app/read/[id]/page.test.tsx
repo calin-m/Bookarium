@@ -43,14 +43,20 @@ describe('BookReaderPage Server Component (/read/[id])', () => {
     vi.mocked(headers).mockResolvedValue(new Headers());
   });
 
-  it('calls notFound() immediately for invalid or non-positive book IDs', async () => {
+  it('calls notFound() immediately for invalid, trailing-junk, INT4-overflow, or non-positive book IDs', async () => {
     await expect(
       BookReaderPage({ params: Promise.resolve({ id: 'invalid-book' }) })
     ).rejects.toThrow(mockNotFoundError);
     await expect(
       BookReaderPage({ params: Promise.resolve({ id: '0' }) })
     ).rejects.toThrow(mockNotFoundError);
-    expect(notFound).toHaveBeenCalledTimes(2);
+    await expect(
+      BookReaderPage({ params: Promise.resolve({ id: '1342.php' }) })
+    ).rejects.toThrow(mockNotFoundError);
+    await expect(
+      BookReaderPage({ params: Promise.resolve({ id: '99999999999' }) })
+    ).rejects.toThrow(mockNotFoundError);
+    expect(notFound).toHaveBeenCalledTimes(4);
   });
 
   it('resolves curated book metadata on SSR and passes initialBook to BookReaderClient', async () => {

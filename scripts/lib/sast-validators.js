@@ -628,9 +628,12 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
         `${relWf}: Missing explicit top-level "permissions:" block (least-privilege GitHub token scope required).`
       );
     }
-    if (/\bpull_request_target\b/.test(wfContent) && /contents:\s*write\b/i.test(wfContent)) {
+    if (
+      /\bpull_request_target\b/.test(wfContent) &&
+      /(?:contents|pull-requests|security-events):\s*write\b/i.test(wfContent)
+    ) {
       workflowViolations.push(
-        `${relWf}: Combining "pull_request_target" with "contents: write" risks untrusted fork write escalation.`
+        `${relWf}: Combining "pull_request_target" with write permissions risks untrusted fork escalation.`
       );
     }
 
@@ -660,17 +663,42 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
     }
 
     const lines = wfContent.split(/\r?\n/);
+    // Enforce `persist-credentials: false` on every `actions/checkout@` step
+    for (let i = 0; i < lines.length; i++) {
+      const checkoutMatch = lines[i].match(/^(\s*)(?:-\s*)?uses:\s*actions\/checkout@/i);
+      if (!checkoutMatch) continue;
+      const stepBaseIndent = checkoutMatch[1].length;
+      let hasPersistFalse = false;
+      for (let j = i + 1; j < lines.length; j++) {
+        const nextLine = lines[j];
+        if (!nextLine.trim() || nextLine.trim().startsWith('#')) continue;
+        const nextIndent = nextLine.match(/^(\s*)/)[1].length;
+        if (nextIndent < stepBaseIndent) break;
+        if (nextIndent === stepBaseIndent && /^\s*-\s+/.test(nextLine)) break;
+        if (nextIndent <= stepBaseIndent && /^\s*(?:-\s*)?(?:name|uses|run):/.test(nextLine)) break;
+        if (/^\s*persist-credentials:\s*false\b/i.test(nextLine)) {
+          hasPersistFalse = true;
+          break;
+        }
+      }
+      if (!hasPersistFalse) {
+        workflowViolations.push(
+          `${relWf}:${i + 1}: actions/checkout step must set "persist-credentials: false" to prevent GITHUB_TOKEN persistence in .git/config.`
+        );
+      }
+    }
+
     let inRunBlock = false;
     let runIndent = 0;
     const untrustedContextPattern =
-      /\$\{\{\s*github\.(?:event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit)|head_ref)\b/i;
+      /\$\{\{\s*(?:inputs\.|github\.(?:event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit|workflow_run|review|release|pages)|head_ref))\b/i;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const runMatch = line.match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
       if (runMatch) {
         const inlineRun = runMatch[2].trim();
-        if (inlineRun === '|' || inlineRun === '>') {
+        if (/^[|>][+-]?\d*$/.test(inlineRun)) {
           inRunBlock = true;
           runIndent = runMatch[1].length;
           continue;
@@ -1010,6 +1038,33 @@ function validateServiceWorkerSecurity(swCode) {
       'Service Worker (public/sw.js) CACHE_URLS handler must sanitize URLs to bounded same-origin non-/auth/ non-/api/ paths.'
     );
   }
+  // Verify HTML-extracted static asset warmups reject `..` traversal and stay within `/_next/static/`
+  const extractFn = moduleFns.get('extractStaticAssetUrlsFromHtml');
+  if (extractFn) {
+    const reachableExtractNodes = collectReachableFunctionNodes([extractFn], moduleFns);
+    let hasTraversalReject = false;
+    let hasStaticPrefixCheck = false;
+    for (const fnNode of reachableExtractNodes) {
+      visitAstNodes(fnNode, (node) => {
+        if (node.type === 'CallExpression') {
+          const { methodName } = getCallCalleeParts(node);
+          const firstArg = node.arguments && getAstStringLiteralValue(node.arguments[0]);
+          if (methodName === 'includes' && firstArg === '..') {
+            hasTraversalReject = true;
+          }
+          if (methodName === 'startsWith' && firstArg === '/_next/static/') {
+            hasStaticPrefixCheck = true;
+          }
+        }
+      });
+    }
+    if (!hasTraversalReject || !hasStaticPrefixCheck) {
+      swViolations.push(
+        'Service Worker (public/sw.js) HTML asset extraction must reject ".." path traversal and enforce a resolved "/_next/static/" pathname prefix.'
+      );
+    }
+  }
+
   if (hasDangerousPrimitive) {
     swViolations.push('Service Worker (public/sw.js) must never invoke importScripts() or eval().');
   }

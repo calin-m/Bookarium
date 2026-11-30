@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { createClient } from '@/lib/supabase/client';
+import { escapePostgrestIlikePattern } from '@/lib/api-utils';
 import {
   useAuthStore,
   coalesceInFlightByUser,
@@ -30,6 +31,22 @@ import {
   type LegacyOrLeanReaderCircleRow,
   type LegacyOrLeanSymposiumSessionRow,
 } from '@/lib/fellowship-cloud-sync';
+
+function extractSupabaseWriteError(
+  result: unknown,
+  fallbackMessage: string
+): Error | null {
+  if (!result || typeof result !== 'object' || !('error' in result)) {
+    return null;
+  }
+  const err = (result as { error?: unknown }).error;
+  if (!err) return null;
+  if (err instanceof Error) return err;
+  if (typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
+    return new Error((err as { message: string }).message || fallbackMessage);
+  }
+  return new Error(fallbackMessage);
+}
 
 export {
   isPlaceholderUsername,
@@ -371,7 +388,7 @@ export const useFellowshipStore = create<FellowshipState>()(
 
       inviteFellowByUsername: async (rawUsername) => {
         const cleaned = rawUsername.trim().replace(/^@/, '').toLowerCase();
-        if (!cleaned) {
+        if (!cleaned || !/^[a-z0-9_-]{1,40}$/.test(cleaned)) {
           return { error: new Error('Please enter a valid @username.') };
         }
 
@@ -410,10 +427,10 @@ export const useFellowshipStore = create<FellowshipState>()(
               const { data } = await supabase
                 .from('profiles')
                 .select('id, username, display_name')
-                .ilike('username', cleaned)
+                .ilike('username', escapePostgrestIlikePattern(cleaned))
                 .maybeSingle();
 
-              if (data) {
+              if (data && data.username?.toLowerCase() === cleaned) {
                 targetScholar = {
                   id: data.id,
                   username: data.username || cleaned,
@@ -535,10 +552,17 @@ export const useFellowshipStore = create<FellowshipState>()(
         const supabase = createClient();
         if (supabase) {
           try {
-            await supabase
+            const res = await supabase
               .from('reader_circles')
               .update({ status: 'accepted', updated_at: now })
               .eq('id', circleId);
+            const writeError = extractSupabaseWriteError(
+              res,
+              'Failed to accept Reader Circle invitation.'
+            );
+            if (writeError) {
+              return { error: writeError };
+            }
           } catch {
             // Local state preserved
           }
@@ -587,14 +611,28 @@ export const useFellowshipStore = create<FellowshipState>()(
         const supabase = createClient();
         if (supabase) {
           try {
-            await supabase.from('reader_circles').delete().eq('id', circleId);
+            const circleRes = await supabase.from('reader_circles').delete().eq('id', circleId);
+            const circleErr = extractSupabaseWriteError(
+              circleRes,
+              'Failed to remove fellow from Reader Circle.'
+            );
+            if (circleErr) {
+              return { error: circleErr };
+            }
             if (authUserId && fellowId) {
-              await supabase
+              const symRes = await supabase
                 .from('symposium_sessions')
                 .delete()
                 .or(
                   `and(host_id.eq.${authUserId},fellow_id.eq.${fellowId}),and(host_id.eq.${fellowId},fellow_id.eq.${authUserId})`
                 );
+              const symErr = extractSupabaseWriteError(
+                symRes,
+                'Failed to clean up shared symposiums.'
+              );
+              if (symErr) {
+                return { error: symErr };
+              }
             }
           } catch {
             // Local state preserved
@@ -712,10 +750,17 @@ export const useFellowshipStore = create<FellowshipState>()(
         const supabase = createClient();
         if (supabase) {
           try {
-            await supabase
+            const res = await supabase
               .from('symposium_sessions')
               .update({ status: 'active', updated_at: now })
               .eq('id', sessionId);
+            const writeError = extractSupabaseWriteError(
+              res,
+              'Failed to accept symposium invitation.'
+            );
+            if (writeError) {
+              return { error: writeError };
+            }
           } catch {
             // Local state preserved
           }
@@ -757,7 +802,14 @@ export const useFellowshipStore = create<FellowshipState>()(
         const supabase = createClient();
         if (supabase) {
           try {
-            await supabase.from('symposium_sessions').delete().eq('id', sessionId);
+            const res = await supabase.from('symposium_sessions').delete().eq('id', sessionId);
+            const writeError = extractSupabaseWriteError(
+              res,
+              'Failed to leave symposium session.'
+            );
+            if (writeError) {
+              return { error: writeError };
+            }
           } catch {
             // Local state preserved
           }

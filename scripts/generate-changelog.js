@@ -9,6 +9,18 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.106',
+    date: '2026-11-30',
+    title: 'Full-Stack Security Hardening: Fellowship RLS/Cascade Guards, Open Redirect & Edge Scanner Fast-404, SW/Shared-Device Teardown & CI/SAST Fixes',
+    sections: {
+      Security: [
+        '**Supabase Fellowship RLS, `pending -> completed` Guard, Atomic Cascade Trigger & OAuth Name Bounds (`supabase/schema.sql`, `src/stores/useFellowshipStore.ts`, `src/app/u/[username]/{profile-layout-utils.ts,page.tsx}`)**: Enforced `status = \'pending\'` on `reader_circles` inserts and `status = \'pending\'`, zeroed fellow progress, and accepted-circle `EXISTS` on `symposium_sessions` inserts; closed host `pending -> completed` bypasses in `enforce_fellowship_update_guard()`; added `AFTER DELETE` trigger `cascade_delete_symposium_on_circle_removal()` on `reader_circles`; bounded `handle_new_user()` display names via `LEFT(..., 120)`; escaped SQL `ILIKE` `_`/`%` wildcards via `escapePostgrestIlikePattern()`; and surfaced Supabase write errors (`ADR-087`).',
+        '**Open Redirect (`CWE-601`), Edge Scanner Fast-404, Header Scrubbing, CDN `Vary` & Route Bounds (`src/lib/redirect-sanitizer.ts`, `src/proxy.ts`, `src/app/auth/callback/route.ts`, `src/lib/{rate-limiter,api-utils}.ts`, `src/app/read/[id]/{layout,page}.tsx`, `src/app/api/books/{route,translations/route}.ts`, `src/app/layout.tsx`)**: Blocked WHATWG control-char redirects (`/%09/evil.com`), added `authCallbackRateLimiter` (`30/min`) and `512`-char token caps, fast-404ed `*.php`/`/wp-*`/`/.env`/`/.git` probes in `proxy.ts` while scrubbing untrusted `x-bookarium-*` headers, validated `/read/[id]` via `/^\\d{1,8}$/` (`<= 10_000_000`), fixed `/api/books?ids=...&has_quotes=true` `Vary` cache poisoning & `cf-ipcountry` busting, preferred Edge geo headers over cookies in `RootLayout`, hardened `getClientIp()`/`isHttpsRequest()`, and sanitized `/api/books/translations` `500` errors (`ADR-022`).',
+        '**Service Worker Traversal Guard, Shared-Device Teardown, CSS Escaping & CI/SAST Hardening (`public/sw.js`, `src/stores/useAuthStore.ts`, `src/components/reader/ReaderSurface.tsx`, `.github/workflows/*.yml`, `scripts/lib/sast-validators.js`, `scripts/eslint-rules/bookarium-security.js`, `scripts/verify-build.js`)**: Validated SW HTML-extracted chunks strictly to same-origin `/_next/static/` without `..`/query strings and excluded `/covers/`/`/og/` in `sanitizePrecacheUrl`; wrapped `signOut()` in `try/finally`, cleared `preferencesUpdatedAt`, and evicted `bookarium-app-shell-*` Cache Storage on sign-out/wipe; escaped `?annotationId=` with `CSS.escape()`; added `persist-credentials: false`, `npm ci --ignore-scripts`, and quoted Bash arrays across CI workflows; and closed SAST YAML `|-`/`>-`, `${{ inputs.* }}`, `IfStatement:exit`, anchored `.match()`, and non-`/api/` route blind spots (`ADR-073`).',
+      ],
+    },
+  },
+  {
     version: '2.9.105',
     date: '2026-11-29',
     title: 'Repository-Wide Documentation Accuracy, Runtime Shelf/Cookie/Translation Fixes & AST Generator Parity',

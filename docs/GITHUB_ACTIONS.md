@@ -86,7 +86,7 @@ Consolidates all scheduled database synchronization into a single deterministic 
 | `r2_limit` | `string` | No | `""` *(blank)* | Optional max missing books to upload to R2 (defaults to `limit` when set, otherwise bounded by `--max-minutes=25`). |
 
 - **CI Execution Sequence**:
-  1. Checkout repo (`actions/checkout@v4`), setup Node `22` with npm cache (`actions/setup-node@v4`), and run `npm ci`.
+  1. Checkout repo (`actions/checkout@v4` with `persist-credentials: false`), setup Node `22` with npm cache (`actions/setup-node@v4`), and run `npm ci --ignore-scripts`.
   2. Download `gutenberg-catalog-cache.json.gz` and companion `gutenberg-catalog-cache.json.gz.sha256` (if published) from release `catalog-cache` (`gh release download catalog-cache` with `GH_TOKEN`).
   3. Run `node scripts/sync-gutenberg-catalog.js --cache-file=gutenberg-catalog-cache.json.gz --diff-output=quote-diff.json` (+ `--dry-run`, `--update-existing`, `--rsync-host=HOST`, `--limit=N` per inputs) over strict port-873 `rsync` (`::gutenberg-epub/feeds/`), verifying snapshot `.sha256`, `--list-only` freshness & exact `expectedBytes` completeness, `< 64 KB/s` throttle failover past `45s`, HTML leading-byte rejection, non-zero `tar`/`rsync` fail-closed integrity, and RDF outage `copyright: true` preservation / new-volume deferral (`reconcileBatchWithoutRdfRights`).
   4. When `dry_run != 'true'`, `limit == ''`, `catalog_sync.outcome == 'success'`, and `gutenberg-catalog-cache.json.gz` exists: upload updated snapshot and `gutenberg-catalog-cache.json.gz.sha256` sidecar to `catalog-cache` release (`--clobber`, creating the release if absent) and advance `refs/tags/catalog-cache` in place. Executing this step *immediately after* `catalog_sync` ensures transient R2 failures never leave the release snapshot stale after Supabase upserts.
@@ -128,7 +128,7 @@ On-demand Cloudflare R2-only quote extractor maintaining Bookarium's **Two-Tier 
 | `dry_run` | `boolean` | No | `false` | Simulate extraction and generate SQL preview without writing Supabase or purging Vercel Edge cache. |
 
 - **CI Execution Sequence**:
-  1. Checkout repo, setup Node `22` with npm cache, `npm ci`.
+  1. Checkout repo (`persist-credentials: false`), setup Node `22` with npm cache, `npm ci --ignore-scripts`.
   2. Run `node scripts/sync-featured-quotes.js --source=r2` with `limit`, `target_count`, optional `--ids=...`, `--force`, and `--dry-run`.
   3. When `dry_run != 'true'`: run `node scripts/purge-vercel-cache.js --tags=quotes`.
 - **Local CLI Equivalents**:
@@ -163,7 +163,7 @@ On-demand FRBR relational edition clusterer fetching Wikidata `P2034` / `P407` m
 | `dry_run` | `boolean` | No | `false` | Validate clustering without writing to Supabase or purging Vercel Edge cache. |
 
 - **CI Execution Sequence**:
-  1. Checkout repo, setup Node `22` with npm cache, `npm ci`.
+  1. Checkout repo (`persist-credentials: false`), setup Node `22` with npm cache, `npm ci --ignore-scripts`.
   2. Run `node scripts/ingest-translations.js` (+ `--dry-run`, `--update-existing`, and `--limit=N` or `--all`); when `NEXT_PUBLIC_SUPABASE_URL` is unset, skips live DB upserts cleanly (generating `supabase/seed_translations.sql` unless `--dry-run`) and exits `0`.
   3. When `dry_run != 'true'`: run `node scripts/purge-vercel-cache.js --tags=translations`.
 - **Local CLI Equivalents**:
@@ -220,7 +220,7 @@ Continuous integration quality gate verifying every branch push and pull request
 - **Concurrency & Permissions**: `concurrency: ci-${{ github.workflow }}-${{ github.ref }}` (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`), `permissions: contents: read`, `timeout-minutes: 25`
 - **Required Secrets**: **None** (runs hermetically with MSW v3 network mocks and bundled test fixtures)
 - **CI Execution Sequence**:
-  1. Checkout repo (`actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`), setup Node `22` with npm cache (`actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0`), run `npm ci`.
+  1. Checkout repo (`actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0` with `persist-credentials: false`), setup Node `22` with npm cache (`actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0`), run `npm ci --ignore-scripts`.
   2. Execute `npm run verify:build` (Pass 0.5 secret/env/AST boundary scan $\to$ Pass 0.75 7-Pillar OWASP/SAST/License-SCA/Workflow/AST taint suite $\to$ Pass 1 TypeScript $\to$ Pass 2 & 3 Vitest with `95/95/92/85` V8 coverage $\to$ Pass 4 AST doc sync parity incl. `SECURITY.md` $\to$ Pass 5 ADR, 19 governance docs, circular `SECURITY.md` parity, 1:1 SQL$\leftrightarrow$TS parity, 1:1 workflow/cron parity & co-location $\to$ Pass 6 ESLint zero-warning + Knip $\to$ Pass 7 Next.js production build + compiled `.next/routes-manifest.json` & live `127.0.0.1` HTTP smoke probe).
   3. Execute `git diff --exit-code` across the deterministic AST/SemVer/contract living-documentation artifacts (`docs/ARCHITECTURE.md`, `7` modular specs under `docs/architecture/`, `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/GITHUB_ACTIONS.md`, `CHANGELOG.md`, `ROADMAP.md`, `package.json`, `package-lock.json`, `SECURITY.md`, `.github/workflows/release.yml`, and `.github/ISSUE_TEMPLATE/bug_report.yml`) to reject PRs with unsynchronized generated outputs (deliberately excluding `docs/QUALITY_AUDIT_REPORT.md`, `docs/quality-audit-results.json`, `README.md`, and `next-env.d.ts` whose outputs embed dynamic V8 coverage floats or local Next typegen stubs).
 - **Local CLI Equivalents**:
@@ -240,11 +240,11 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.105'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.106'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
-  1. Checkout repo with `fetch-depth: 0`, setup Node `22` with npm cache, run `npm ci`.
+  1. Checkout repo with `fetch-depth: 0` and `persist-credentials: false`, setup Node `22` with npm cache, run `npm ci --ignore-scripts`.
   2. Run `npm run verify` (full 7-Gateway verification before release publication).
   3. Extract the exact section matching the active release version from [`CHANGELOG.md`](../CHANGELOG.md) into `RELEASE_NOTES.md`.
   4. Publish the GitHub Release via `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2` (`generate_release_notes: true`).
@@ -323,7 +323,7 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
 | `dry_run` | `boolean` | No | `false` | Audit live R2 inventory and delta plan (`$GITHUB_STEP_SUMMARY`) without uploading or deleting R2 objects. |
 
 - **CI Execution Sequence**:
-  1. Checkout repo, setup Node `22` with npm cache, `npm ci`.
+  1. Checkout repo (`persist-credentials: false`), setup Node `22` with npm cache, `npm ci --ignore-scripts`.
   2. When `catalog_source` is not `'supabase'`, attempt to restore `gutenberg-catalog-cache.json.gz` + `.sha256` from release `catalog-cache` via `gh release download` with `--repo "$GITHUB_REPOSITORY"` (falling back cleanly to paginated `books_pkey` Supabase queries in `'auto'` mode if absent).
   3. Exit `0` gracefully only when **all 4** `R2_*` GitHub Secrets are unset; otherwise execute `node scripts/sync-r2-assets.js` (`--catalog-source`, `--rsync-host`, `--purge-tags-file=r2-purge-tags.txt`, bounded parallel R2 PUT concurrency `8`, multi-host `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` retry failover & transport-error shielding, mid-batch budget checks, and `try ... finally` state checkpoints) and publish the **Bucket Coverage**, **Execution Telemetry**, and bounded **Changed Volumes** tables to `$GITHUB_STEP_SUMMARY`.
   4. When `dry_run != 'true'` and `r2-purge-tags.txt` is non-empty (`deleted > 0` or `--force` overwrites), invoke `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"` for affected `covers`/`book-content` tags.
@@ -388,7 +388,7 @@ Manual-only (`workflow_dispatch`), zero-`npm ci` read-only audit scanning stored
 | **Dependency Review Action** | `actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48` (`v4.9.0`) | Enforces `high` CVE and `GPL`/`AGPL` license checks on PR dependency changes inside `dependency-review.yml`. |
 | **Release Publisher** | `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` (`v2.6.2`) | Publishes GitHub Releases from extracted `CHANGELOG.md` notes inside `release.yml`. |
 
-> **Workflow Security Posture (Pass 0.75 Enforced)**: All 11 workflows declare explicit least-privilege `permissions:`, pin every external `uses:` step to a 40-character immutable commit SHA (`/@[0-9a-f]{40}$/`), forbid combining `pull_request_target` with `contents: write`, and bind inputs via `env:` instead of directly interpolating `${{ github.event.* }}` inside `run:` shell scripts.
+> **Workflow Security Posture (Pass 0.75 Enforced)**: All 11 workflows declare explicit least-privilege `permissions:`, pin every external `uses:` step to a 40-character immutable commit SHA (`/@[0-9a-f]{40}$/`), set `persist-credentials: false` on every `actions/checkout` step, run `npm ci --ignore-scripts` where npm dependencies are installed, forbid combining `pull_request_target` with write permissions, and bind inputs via `env:` instead of directly interpolating `${{ github.event.* }}` or `${{ inputs.* }}` inside `run:` shell scripts (including YAML chomping block scalars `|-`/`>-`).
 <!-- END:actions-pins -->
 
 ---

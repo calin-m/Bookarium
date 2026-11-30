@@ -54,14 +54,15 @@ describe('profile-layout-utils', () => {
       },
       error: null,
     });
+    const ilikeMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        abortSignal: vi.fn().mockReturnValue({ maybeSingle }),
+      }),
+    });
     const mockChain = {
       from: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({
-          ilike: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              abortSignal: vi.fn().mockReturnValue({ maybeSingle }),
-            }),
-          }),
+          ilike: ilikeMock,
         }),
       }),
     };
@@ -70,6 +71,7 @@ describe('profile-layout-utils', () => {
     );
 
     const first = await fetchPublicScholarProfileSummary('jane_austen');
+    expect(ilikeMock).toHaveBeenCalledWith('username', 'jane\\_austen');
     expect(first).toEqual({
       status: 'public',
       profile: {

@@ -1,27 +1,45 @@
 /**
  * @module src/lib/redirect-sanitizer
  * @scope Open-redirect validator, canonical auth/share origin resolver, recovery/deletion callback classifiers, recovery query scrubber, and `/read/<id>` book share URL builder.
- * @invariant Force relative redirects through `sanitizeRedirectPath` (single leading `/`, rejecting protocol-relative `//` and backslashes `\` / `/\`), detect `recovery` / `confirm-deletion` routes cleanly via `isRecoveryRedirectPath` / `isConfirmDeletionRedirectPath`, and strip `recovery` params after consumption.
+ * @invariant Force relative redirects through `sanitizeRedirectPath` (single leading `/`, rejecting control chars `[\u0000-\u001f\u007f]`, backslashes `\`, protocol-relative `//`, and WHATWG URL origin escapes), detect `recovery` / `confirm-deletion` routes cleanly via `isRecoveryRedirectPath` / `isConfirmDeletionRedirectPath`, and strip `recovery` params after consumption.
  * @invariant Normalize ephemeral Vercel preview hosts (`bookarium-*.vercel.app`) to canonical `SITE_CONFIG.SITE_URL` inside `resolveCanonicalAuthOrigin` / `resolveCanonicalShareOrigin` while preserving `localhost` / `127.0.0.1` for local dev.
- * @rationale Prevents Open Redirect (`CWE-601`) and stops Vercel Deployment Protection URLs from leaking into OAuth confirmation emails or public OpenGraph share links.
+ * @rationale Prevents Open Redirect (`CWE-601`) including WHATWG tab/CR/LF stripping (`/%09/evil.com`) and stops Vercel Deployment Protection URLs from leaking into OAuth confirmation emails or public OpenGraph share links.
  * @adr ADR-022, ADR-035, ADR-072, ADR-080
  */
 
 import { SITE_CONFIG } from '@/config/site-config';
 
+const SAFE_REDIRECT_ORIGIN = 'https://bookarium.local';
+
 /**
  * Sanitizes and validates internal redirect paths to prevent Open Redirect vulnerabilities.
- * Ensures the destination starts with a single leading slash and contains no protocol-relative
- * double slashes (//) or backslashes (/\).
+ * Ensures the destination starts with a single leading slash, contains no ASCII control
+ * characters (blocking WHATWG URL tab/CR/LF stripping like `/%09/evil.com`) or backslashes,
+ * and resolves strictly to the local same-origin base.
  */
 export function sanitizeRedirectPath(path: string | null): string {
   if (!path) return '/';
   const trimmed = path.trim();
-  // Must start with a single slash and not double slashes (//) or backslashes (/\ or \)
-  if (/^\/[^\/\\]/.test(trimmed) || trimmed === '/') {
-    return trimmed;
+  // Reject control characters (C0/DEL, including \t, \r, \n) and backslashes anywhere
+  if (/[\u0000-\u001f\u007f\\]/.test(trimmed)) {
+    return '/';
   }
-  return '/';
+  // Must start with a single slash and not protocol-relative double slashes (//)
+  if (!(/^\/[^/]/.test(trimmed) || trimmed === '/')) {
+    return '/';
+  }
+  try {
+    const parsed = new URL(trimmed, SAFE_REDIRECT_ORIGIN);
+    if (parsed.origin !== SAFE_REDIRECT_ORIGIN || !parsed.pathname.startsWith('/')) {
+      return '/';
+    }
+    if (parsed.pathname.startsWith('//')) {
+      return '/';
+    }
+    return trimmed;
+  } catch {
+    return '/';
+  }
 }
 
 /**

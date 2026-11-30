@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { escapePostgrestIlikePattern } from '@/lib/api-utils';
 import { fetchCatalogBooksByIds } from '@/lib/catalog/supabase-provider';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
@@ -78,7 +79,7 @@ export default function PublicScholarProfilePage() {
         const { data: profileRow, error: _profileErr } = await supabase
           .from('profiles')
           .select('id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at')
-          .ilike('username', normalizedUsername)
+          .ilike('username', escapePostgrestIlikePattern(normalizedUsername))
           .eq('is_public', true)
           .maybeSingle();
 

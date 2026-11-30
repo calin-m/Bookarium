@@ -1243,6 +1243,49 @@ describe('useFellowshipStore', () => {
       expect(syncedSym.fellow_username).toBe('renamed_bronte');
       expect(syncedSym.fellow_display_name).toBe('Charlotte Brontë');
     });
+
+    it('rejects SQL wildcard handles in inviteFellowByUsername and surfaces Supabase write errors', async () => {
+      const wildcardRes = await useFellowshipStore.getState().inviteFellowByUsername('ali%');
+      expect(wildcardRes.error?.message).toContain('valid @username');
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'reader_circles') {
+          return {
+            update: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: 'RLS denied' } }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: 'Delete denied' } }),
+            }),
+          };
+        }
+        if (table === 'symposium_sessions') {
+          return {
+            update: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: 'Symposium update denied' } }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: 'Symposium delete denied' } }),
+            }),
+          };
+        }
+        return { select: vi.fn().mockReturnThis() };
+      });
+
+      const acceptRes = await useFellowshipStore.getState().respondToCircleInvite('c1', 'accept');
+      expect(acceptRes.error?.message).toBe('RLS denied');
+
+      const removeRes = await useFellowshipStore.getState().removeFellow('c1');
+      expect(removeRes.error?.message).toBe('Delete denied');
+
+      const symAcceptRes = await useFellowshipStore
+        .getState()
+        .respondToSymposiumInvite('s1', 'accept');
+      expect(symAcceptRes.error?.message).toBe('Symposium update denied');
+
+      const leaveRes = await useFellowshipStore.getState().leaveSymposium('s1');
+      expect(leaveRes.error?.message).toBe('Symposium delete denied');
+    });
   });
 });
 

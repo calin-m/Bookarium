@@ -1310,6 +1310,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
         export const bookCardRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 15 });
         export const bookCoverRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 90 });
         export const profileCardRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 25 });
+        export const authCallbackRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 35 });
       `,
       'src/hooks/usePerformanceTier.ts': `
         export function getClientSnapshot() {
@@ -1388,6 +1389,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       bookCard: 15,
       bookCover: 90,
       profileCard: 25,
+      authCallback: 35,
     });
     expect(spec.performanceTier).toEqual({
       lowMaxCores: 1,
@@ -1550,6 +1552,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       bookCard: 20,
       bookCover: 60,
       profileCard: 20,
+      authCallback: 30,
     });
     expect(liveSpec.performanceTier).toEqual({
       lowMaxCores: 2,

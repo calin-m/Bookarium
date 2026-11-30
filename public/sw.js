@@ -5,7 +5,7 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/` non-`/api/` path sanitization (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path sanitization (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080
  */
@@ -26,7 +26,12 @@ function sanitizePrecacheUrl(rawUrl) {
     const parsed = new URL(trimmed, self.location.origin);
     if (parsed.origin !== self.location.origin) return null;
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    if (parsed.pathname.startsWith('/auth/') || parsed.pathname.startsWith('/api/')) {
+    if (
+      parsed.pathname.startsWith('/auth/') ||
+      parsed.pathname.startsWith('/api/') ||
+      parsed.pathname.startsWith('/covers/') ||
+      parsed.pathname.startsWith('/og/')
+    ) {
       return null;
     }
     return `${parsed.pathname}${parsed.search}`;
@@ -58,6 +63,28 @@ const STATIC_PRECACHE = [
 ];
 
 /**
+ * Validates that an HTML-extracted Next.js static asset URL stays strictly inside same-origin
+ * `/_next/static/` with zero `..` traversal segments, query strings, or hash fragments.
+ */
+function sanitizeStaticAssetUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('//') || trimmed.includes('..') || trimmed.includes('\\')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed, self.location.origin);
+    if (parsed.origin !== self.location.origin) return null;
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.pathname.startsWith('/_next/static/')) return null;
+    if (parsed.search || parsed.hash) return null;
+    return parsed.pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Extracts Next.js static chunk, stylesheet, and font URLs referenced inside an HTML document.
  */
 function extractStaticAssetUrlsFromHtml(htmlText) {
@@ -66,12 +93,18 @@ function extractStaticAssetUrlsFromHtml(htmlText) {
 
   const directMatches = htmlText.match(/\/_next\/static\/[^"'\s<>\\]+\.(?:js|css|woff2)/g) || [];
   for (const raw of directMatches) {
-    discovered.add(raw);
+    const safeUrl = sanitizeStaticAssetUrl(raw);
+    if (safeUrl) {
+      discovered.add(safeUrl);
+    }
   }
 
   const flightChunkMatches = htmlText.match(/static\/chunks\/[^"'\s<>\\]+\.(?:js|css)/g) || [];
   for (const raw of flightChunkMatches) {
-    discovered.add(`/_next/${raw}`);
+    const safeUrl = sanitizeStaticAssetUrl(`/_next/${raw}`);
+    if (safeUrl) {
+      discovered.add(safeUrl);
+    }
   }
 
   return Array.from(discovered);

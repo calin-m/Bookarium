@@ -1,14 +1,19 @@
 /**
  * @module src/proxy
- * @scope Edge middleware proxy coordinating Fetch Metadata anti-deeplink/cross-site isolation on `/api/books/content*`, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
- * @invariant Short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content*` (outside `type=card`) with `403 no-store` (`guardContentAssetRequest`) ahead of origin execution while leaving missing-header crawlers and `Vary` keys untouched; never execute `updateSession` or set `bookarium-geo-country` cookies on public `/api/books*` and `/api/profiles*` paths, `/auth/*` routes, service-worker precaches, or Next.js router prefetches; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
- * @invariant Bypass SSR token rotation on App Router RSC navigations (`rsc: 1`) outside `/account` and `/account/*`; only set `x-middleware-override-headers` when `validShareToken` is present.
- * @rationale Rejecting browser deeplinks and cross-site hotlinks at the Edge via Fetch Metadata protects private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while skipping cookies and `x-middleware-override-headers` on public API and RSC requests preserves Edge caching and prevents concurrent OAuth refresh races.
- * @adr ADR-033, ADR-035, ADR-042, ADR-080, ADR-082
+ * @scope Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, Fetch Metadata anti-deeplink/cross-site isolation on `/api/books/content*`, untrusted internal header scrubbing, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
+ * @invariant Fast-reject automated CMS/webshell/secret scanner paths (`isScannerProbePathname`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) ahead of `updateSession` and SSR; scrub incoming client-supplied `x-bookarium-share-token` and `x-bookarium-country` headers before resolving trusted values; short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content*` (outside `type=card`) with `403 no-store` (`guardContentAssetRequest`) ahead of origin execution while leaving missing-header crawlers and `Vary` keys untouched; never execute `updateSession` or set `bookarium-geo-country` cookies on public `/api/books*` and `/api/profiles*` paths, `/auth/*` routes, service-worker precaches, or Next.js router prefetches; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
+ * @invariant Bypass SSR token rotation on App Router RSC navigations (`rsc: 1`) outside `/account` and `/account/*`; only set `x-middleware-override-headers` when `validShareToken` or scrubbed spoofed internal headers are present on content asset routes.
+ * @rationale Rejecting scanner probes and browser deeplinks/cross-site hotlinks at the Edge shields Serverless SSR, Supabase Auth, and private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while skipping cookies and unnecessary header overrides on public API and RSC requests preserves Edge caching and prevents concurrent OAuth refresh races.
+ * @adr ADR-022, ADR-033, ADR-035, ADR-042, ADR-080, ADR-082
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { guardContentAssetRequest, isHttpsRequest } from '@/lib/api-utils';
+import {
+  buildApiSecurityHeaders,
+  guardContentAssetRequest,
+  isHttpsRequest,
+  isScannerProbePathname,
+} from '@/lib/api-utils';
 import { updateSession } from '@/lib/supabase/middleware';
 
 import {
@@ -65,6 +70,17 @@ export function shouldSkipSessionRefresh(request: NextRequest): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (isScannerProbePathname(pathname)) {
+    return new NextResponse('Not Found', {
+      status: 404,
+      headers: {
+        'Cache-Control': 'public, s-maxage=86400',
+        ...buildApiSecurityHeaders('same-origin'),
+      },
+    });
+  }
+
   const isPublicBookApi = pathname.startsWith('/api/books');
   const isPublicStatelessApi = isPublicBookApi || pathname.startsWith('/api/profiles');
   const isContentAssetApi = isPublicBookApi && pathname.includes('/content');
@@ -74,6 +90,15 @@ export async function proxy(request: NextRequest) {
       return blockedAssetResponse;
     }
   }
+
+  // Always scrub client-supplied internal Bookarium headers so callers cannot spoof
+  // downstream SSR metadata tags or territorial copyright resolution.
+  const hadUntrustedInternalHeader =
+    request.headers.has('x-bookarium-share-token') ||
+    request.headers.has('x-bookarium-country');
+  request.headers.delete('x-bookarium-share-token');
+  request.headers.delete('x-bookarium-country');
+
   const isSwPrecache = request.headers.get('x-bookarium-sw-precache') === '1';
   const rawShareToken = request.nextUrl.searchParams.get('s');
   const validShareToken =
@@ -94,7 +119,7 @@ export async function proxy(request: NextRequest) {
 
   if (shouldSkipSessionRefresh(request)) {
     response =
-      validShareToken || !isContentAssetApi
+      validShareToken || hadUntrustedInternalHeader || !isContentAssetApi
         ? NextResponse.next({ request })
         : NextResponse.next();
   } else {

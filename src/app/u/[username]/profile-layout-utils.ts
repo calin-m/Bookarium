@@ -9,6 +9,7 @@
 
 import { isSupabaseConfigured } from '@/lib/catalog/supabase-provider';
 import { createClient } from '@/lib/supabase/client';
+import { escapePostgrestIlikePattern } from '@/lib/api-utils';
 import { resolvePublicReadingHabits, type HabitTelemetryRow } from '@/lib/reading-analytics';
 import { buildProfileCardStatPills, resolveScholarInitials } from '@/lib/profile-card-export';
 
@@ -137,7 +138,7 @@ export async function fetchPublicScholarProfileSummary(
     const { data, error } = await supabase
       .from('profiles')
       .select('display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public')
-      .ilike('username', normalized)
+      .ilike('username', escapePostgrestIlikePattern(normalized))
       .eq('is_public', true)
       .abortSignal(AbortSignal.timeout(1500))
       .maybeSingle();
@@ -217,7 +218,7 @@ export async function fetchPublicScholarCardPayload(
       .select(
         'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
       )
-      .ilike('username', normalized)
+      .ilike('username', escapePostgrestIlikePattern(normalized))
       .eq('is_public', true)
       .abortSignal(AbortSignal.timeout(1500))
       .maybeSingle();

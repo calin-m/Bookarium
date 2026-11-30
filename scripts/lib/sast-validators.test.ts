@@ -156,6 +156,8 @@ jobs:
       - run: |
           echo "Head ref: \${{ github.head_ref }}"
           echo "Safe line"
+      - run: |-
+          echo "Chomped input: \${{ inputs.tag }}"
       - run: echo "finished"
 contents: write
 `,
@@ -164,11 +166,13 @@ contents: write
 
         const violations = sastValidators.validateGitHubWorkflowSecurity(tmpDir, tmpDir);
         expect(violations.some((v: string) => v.includes('Missing explicit top-level "permissions:"'))).toBe(true);
-        expect(violations.some((v: string) => v.includes('Combining "pull_request_target" with "contents: write"'))).toBe(true);
+        expect(violations.some((v: string) => v.includes('Combining "pull_request_target" with write permissions'))).toBe(true);
         expect(violations.some((v: string) => v.includes('Unpinned mutable GitHub Action reference "actions/checkout@v4"'))).toBe(true);
+        expect(violations.some((v: string) => v.includes('persist-credentials: false'))).toBe(true);
         expect(violations.some((v: string) => v.includes('./local-action'))).toBe(false);
         expect(violations.some((v: string) => v.includes('inside "run:" command'))).toBe(true);
         expect(violations.some((v: string) => v.includes('inside "run:" script block'))).toBe(true);
+        expect(violations.filter((v: string) => v.includes('inside "run:" script block')).length).toBeGreaterThanOrEqual(2);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -317,6 +321,30 @@ jobs:
       expect(spoofViolations.some((v) => v.includes('never cache /auth/callback'))).toBe(true);
       expect(spoofViolations.some((v) => v.includes('cross-origin pass-through'))).toBe(true);
       expect(spoofViolations.some((v) => v.includes('CACHE_URLS handler'))).toBe(true);
+
+      const unsafeExtractSw = `
+        function extractStaticAssetUrlsFromHtml(htmlText) {
+          return htmlText.match(/\\/_next\\/static\\/[^"']+\\.js/g) || [];
+        }
+        self.addEventListener('fetch', (event) => {
+          const url = new URL(event.request.url);
+          if (event.request.method !== 'GET') return;
+          if (url.origin !== self.location.origin) return;
+          if (url.pathname.startsWith('/auth/')) return;
+          event.respondWith(fetch(event.request));
+        });
+        self.addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'CACHE_URLS') {
+            event.data.urls.slice(0, 50).forEach((raw) => {
+              const parsed = new URL(raw, self.location.origin);
+              if (parsed.origin !== self.location.origin) return;
+              if (parsed.pathname.startsWith('/auth/') || parsed.pathname.startsWith('/api/')) return;
+            });
+          }
+        });
+      `;
+      const extractViolations: string[] = sastValidators.validateServiceWorkerSecurity(unsafeExtractSw);
+      expect(extractViolations.some((v) => v.includes('".." path traversal'))).toBe(true);
 
       const helperRefactoredSw = `
         const MAX_MESSAGE_PRECACHE_URLS = 50;

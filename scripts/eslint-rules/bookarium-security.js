@@ -139,7 +139,10 @@ function isTestOrMockFile(filename) {
 }
 
 function isApiRouteFile(filename) {
-  return /\/src\/app\/api\/.*\/route\.ts$/.test(filename) || /^src\/app\/api\/.*\/route\.ts$/.test(filename);
+  return (
+    /\/src\/app\/.*\/route\.ts$/.test(filename) ||
+    /^src\/app\/.*\/route\.ts$/.test(filename)
+  );
 }
 
 function hasUseClientDirective(programNode) {
@@ -408,14 +411,15 @@ function getNodeSanitizedSinks(node, sanitizedVarMap = null, taintedVarMap = nul
     ) {
       return new Set(['*']);
     }
-    // Strict digit regex extraction: something.match(/^(\d{1,8})$/)
+    // Strict anchored digit-only regex extraction: something.match(/^\d{1,8}$/) or /^(\d+)$/
     if (methodName === 'match' && node.arguments && node.arguments[0]) {
       const regexArg = node.arguments[0];
-      const rawRegex =
-        regexArg.raw ||
+      const pattern =
         (regexArg.regex && regexArg.regex.pattern) ||
-        '';
-      if (rawRegex.includes('\\d')) {
+        (typeof regexArg.raw === 'string' && regexArg.raw.startsWith('/')
+          ? regexArg.raw.replace(/^\/|\/[a-z]*$/gi, '')
+          : '');
+      if (/^\^\(?\\d(?:\+|\{\d+(?:,\d+)?\})\)?\$$/.test(pattern)) {
         return new Set(['*']);
       }
     }
@@ -591,26 +595,25 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
         evaluateNodeTaint(node.alternate, taintedVars, sanitizedVars, targetSink)
       );
     }
-    case 'MemberExpression': {
+    case 'MemberExpression':
+    case 'OptionalMemberExpression': {
       const prop = getPropertyName(node);
       if (prop === 'length') return null;
-      if (node.object && node.object.type === 'Identifier') {
-        if (sanitizedVars && isSanitizedNode(node.object, targetSink, sanitizedVars)) return null;
-        if (taintedVars.has(node.object.name)) {
-          return taintedVars.get(node.object.name);
-        }
+      if (node.object) {
+        return evaluateNodeTaint(node.object, taintedVars, sanitizedVars, targetSink);
       }
       return null;
     }
-    case 'CallExpression': {
+    case 'CallExpression':
+    case 'OptionalCallExpression': {
       const { methodName } = getCalleeName(node);
-      // String methods like .trim(), .slice(), .toString() preserve taint unless on a sanitized base
+      // String methods like .trim(), .slice(), .match(), .toString() preserve taint unless sanitized
       if (
         methodName &&
-        ['trim', 'toLowerCase', 'toUpperCase', 'slice', 'substring', 'replace', 'toString'].includes(
+        ['trim', 'toLowerCase', 'toUpperCase', 'slice', 'substring', 'replace', 'match', 'toString'].includes(
           methodName
         ) &&
-        node.callee.type === 'MemberExpression'
+        (node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression')
       ) {
         return evaluateNodeTaint(node.callee.object, taintedVars, sanitizedVars, targetSink);
       }
@@ -1642,6 +1645,15 @@ const rules = {
       if (isTestOrMockFile(filename)) return {};
 
       const scopeStack = [];
+      const positiveGuardRestoreMap = new WeakMap();
+
+      function restorePositiveGuards(node) {
+        const restoreFn = positiveGuardRestoreMap.get(node);
+        if (restoreFn) {
+          positiveGuardRestoreMap.delete(node);
+          restoreFn();
+        }
+      }
 
       function currentScope() {
         return scopeStack[scopeStack.length - 1] || null;
@@ -1813,12 +1825,40 @@ const rules = {
           const { positiveGuarded, negativeGuarded } = extractUrlValidatorGuardedVars(
             node.test
           );
-          // Positive guard: `if (isAllowedR2EndpointUrl(x)) { ... }` -> mark sanitized inside consequent
-          for (const item of positiveGuarded) {
-            scope.sanitizedVars.set(item.name, item.sinks);
-            if (item.sinks.has('*')) {
-              scope.taintedVars.delete(item.name);
+          // Positive guard: `if (isAllowedR2EndpointUrl(x)) { ... }` -> mark sanitized strictly inside consequent
+          if (positiveGuarded.length > 0 && node.consequent) {
+            const snapshots = positiveGuarded.map((item) => ({
+              name: item.name,
+              hadSanitized: scope.sanitizedVars.has(item.name),
+              prevSanitized: scope.sanitizedVars.get(item.name),
+              hadTainted: scope.taintedVars.has(item.name),
+              prevTainted: scope.taintedVars.get(item.name),
+            }));
+            for (const item of positiveGuarded) {
+              scope.sanitizedVars.set(item.name, item.sinks);
+              if (item.sinks.has('*')) {
+                scope.taintedVars.delete(item.name);
+              }
             }
+            let restored = false;
+            const restoreFn = () => {
+              if (restored) return;
+              restored = true;
+              for (const snap of snapshots) {
+                if (snap.hadSanitized) {
+                  scope.sanitizedVars.set(snap.name, snap.prevSanitized);
+                } else {
+                  scope.sanitizedVars.delete(snap.name);
+                }
+                if (snap.hadTainted) {
+                  scope.taintedVars.set(snap.name, snap.prevTainted);
+                } else {
+                  scope.taintedVars.delete(snap.name);
+                }
+              }
+            };
+            positiveGuardRestoreMap.set(node.consequent, restoreFn);
+            positiveGuardRestoreMap.set(node, restoreFn);
           }
           // Early-return negative guard: `if (!isAllowedR2EndpointUrl(x)) { return ... }` -> mark sanitized for rest of scope
           if (
@@ -1832,6 +1872,19 @@ const rules = {
               }
             }
           }
+        },
+
+        'BlockStatement:exit'(node) {
+          restorePositiveGuards(node);
+        },
+        'ExpressionStatement:exit'(node) {
+          restorePositiveGuards(node);
+        },
+        'ReturnStatement:exit'(node) {
+          restorePositiveGuards(node);
+        },
+        'IfStatement:exit'(node) {
+          restorePositiveGuards(node);
         },
 
         CallExpression(node) {

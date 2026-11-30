@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sun, 29 Nov 2026 19:51:27 GMT  
+**Last Generated**: Mon, 30 Nov 2026 10:03:51 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 282 passed  
-**Total Verified Tests**: 2933 passed  
+**Total Verified Tests**: 2942 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **282/282 test suites passed** (2933 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **282/282 test suites passed** (2942 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.33%** (18534/19041) — *Target: $\ge$ 95%*
-- **Statements**: **95.95%** (19909/20749) — *Target: $\ge$ 95%*
-- **Functions**: **94.97%** (3821/4023) — *Target: $\ge$ 92%*
-- **Branches**: **88.18%** (18666/21168) — *Target: $\ge$ 85%*
+- **Lines**: **97.31%** (18621/19135) — *Target: $\ge$ 95%*
+- **Statements**: **95.92%** (19999/20848) — *Target: $\ge$ 95%*
+- **Functions**: **95.02%** (3837/4038) — *Target: $\ge$ 92%*
+- **Branches**: **88.19%** (18738/21245) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2933 Tests)
+## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2942 Tests)
 
-### 🚀 App Routes & Pages (34 Suites · 293 Tests)
+### 🚀 App Routes & Pages (34 Suites · 294 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -192,7 +192,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/auth/callback/route.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/app/auth/callback/route.test.ts</code></b> (14 tests)</summary>
 
 - ✔ `exchanges PKCE code for session and redirects to sanitized next path on localhost`
 - ✔ `normalizes Vercel preview deployment origins to the canonical production domain`
@@ -207,6 +207,7 @@
 - ✔ `redirects cross-device PKCE account deletion failures to /?auth_notice=deletion_cross_device`
 - ✔ `preserves ?recovery=true only for verified recovery OTP or recovery PKCE exchanges and strips it otherwise`
 - ✔ `forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery exchanges only`
+- ✔ `rejects control-character open redirects (/%09/evil.com), oversized tokens, and rate-limited bursts`
 
 </details>
 
@@ -286,7 +287,7 @@
 - ✔ `should render children within html structure alongside analytics and performance telemetry`
 - ✔ `should render Schema.org @graph JSON-LD script declaring WebSite and universal WebApplication entities`
 - ✔ `should gracefully handle cookie exception and fallback to US`
-- ✔ `should fall back to x-vercel-ip-country header on first visit when geo cookie is absent`
+- ✔ `should prefer trusted x-vercel-ip-country header over client-writable geo cookie`
 - ✔ `should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint`
 
 </details>
@@ -443,7 +444,7 @@
 <details>
 <summary><b><code>src/app/read/[id]/page.test.tsx</code></b> (5 tests)</summary>
 
-- ✔ `calls notFound() immediately for invalid or non-positive book IDs`
+- ✔ `calls notFound() immediately for invalid, trailing-junk, INT4-overflow, or non-positive book IDs`
 - ✔ `resolves curated book metadata on SSR and passes initialBook to BookReaderClient`
 - ✔ `bypasses DB fetch on rsc: 1 client transitions unless book is already cached`
 - ✔ `calls notFound() only when configured Supabase cleanly confirms book ID does not exist`
@@ -1840,7 +1841,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores (10 Suites · 257 Tests)
+### ⚡ Zustand State Stores (10 Suites · 259 Tests)
 
 <details>
 <summary><b><code>src/stores/useAccoladesStore.test.ts</code></b> (11 tests)</summary>
@@ -1905,7 +1906,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (58 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (59 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -1965,6 +1966,7 @@
 - ✔ `coalesces verifyActiveSessionValidity, catches definitive thrown invalidation, and skips reconcile on ?recovery`
 - ✔ `handles signed-out guards, rpc exceptions, verifyPasswordRecoverySession fallback, and fetchProfile/syncWithCloud outbox flushing`
 - ✔ `syncAuthCookieHint appends Secure only on https origins`
+- ✔ `clears local auth state and preferencesUpdatedAt on signOut even if Supabase signOut throws, and evicts SW Cache Storage`
 
 </details>
 
@@ -2028,7 +2030,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useFellowshipStore.test.ts</code></b> (16 tests)</summary>
+<summary><b><code>src/stores/useFellowshipStore.test.ts</code></b> (17 tests)</summary>
 
 - ✔ `invites a Fellow Scholar by @username via RPC lookup and accepts invitation`
 - ✔ `validates empty and self @username invitations and handles missing handles`
@@ -2046,6 +2048,7 @@
 - ✔ `respects minSyncIntervalMs passive cooldown and invalidates on pending progress, explicit refresh, clear, or membership mutations`
 - ✔ `skips fellowship Supabase queries when verifyActiveCloudSession fails under an auth-capable client`
 - ✔ `writes strictly relational payloads on invite creation and hydrates lean DB rows from public.profiles (including cold-device self & renames)`
+- ✔ `rejects SQL wildcard handles in inviteFellowByUsername and surfaces Supabase write errors`
 
 </details>
 
@@ -2159,7 +2162,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (65 Suites · 797 Tests)
+### 📚 Gutenberg Parsers & Metadata (65 Suites · 801 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2227,7 +2230,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/api-utils.test.ts</code></b> (15 tests)</summary>
+<summary><b><code>src/lib/api-utils.test.ts</code></b> (18 tests)</summary>
 
 - ✔ `prioritizes x-vercel-forwarded-for when present`
 - ✔ `prioritizes cf-connecting-ip when vercel header is missing`
@@ -2244,6 +2247,9 @@
 - ✔ `blocks browser deeplink navigations, embed destinations, and cross-site subresource hotlinks`
 - ✔ `permits same-origin image/fetch requests, same-site subdomains, type=card social cards, and headerless crawlers`
 - ✔ `returns false safely on malformed request URLs without throwing`
+- ✔ `ignores spoofed cf-connecting-ip when running on Vercel without x-vercel-forwarded-for`
+- ✔ `escapes PostgreSQL ILIKE wildcards and backslashes cleanly`
+- ✔ `identifies CMS/webshell/secret scanner paths while sparing normal Bookarium routes`
 
 </details>
 
@@ -2851,7 +2857,7 @@
 
 - ✔ `returns default root slash for null, undefined, or empty path`
 - ✔ `allows safe absolute paths starting with a single slash`
-- ✔ `blocks open redirect protocol-relative double slashes and backslashes`
+- ✔ `blocks open redirect protocol-relative double slashes, backslashes, and WHATWG control characters`
 - ✔ `preserves localhost and 127.0.0.1 origins for local development`
 - ✔ `normalizes Vercel preview deployment origins to the canonical production site URL`
 - ✔ `returns canonical fallback when currentOrigin is undefined or malformed`
@@ -3073,7 +3079,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/eslint-rules/bookarium-security.test.ts</code></b> (30 tests)</summary>
+<summary><b><code>scripts/eslint-rules/bookarium-security.test.ts</code></b> (31 tests)</summary>
 
 - ✔ `flags unencrypted http:// URLs and direct untrusted searchParams in fetch()`
 - ✔ `permits HTTPS and relative internal API fetch() calls`
@@ -3104,6 +3110,7 @@
 - ✔ `permits registered R2 URL allowlist guard isAllowedR2EndpointUrl across CLI scripts`
 - ✔ `flags 78k-row index violations (Rule 10): chaining .order("id") onto .order("download_count") or combining .neq("quotes") with .order("download_count") without .in("id")`
 - ✔ `flags external gutendex.com runtime URLs in production code while permitting DTO types and test fixtures (ADR-080)`
+- ✔ `restores positive if-guard sanitization on block exit and rejects unanchored regex .match() sanitizers`
 - ✔ `verifies zero AST, parse, or taint violations across src/, scripts/, public/sw.js, and next.config.ts`
 
 </details>
@@ -3928,7 +3935,7 @@
 
 </details>
 
-### 🧩 UI Primitives & Motion (69 Suites · 333 Tests)
+### 🧩 UI Primitives & Motion (69 Suites · 335 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/AccoladeCelebrationModal.test.tsx</code></b> (7 tests)</summary>
@@ -4650,7 +4657,7 @@
 </details>
 
 <details>
-<summary><b><code>src/proxy.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/proxy.test.ts</code></b> (15 tests)</summary>
 
 - ✔ `calls updateSession with the incoming request`
 - ✔ `gracefully falls back to NextResponse.next when updateSession throws`
@@ -4665,6 +4672,8 @@
 - ✔ `skips updateSession for auth callback routes, service worker precache, and background link prefetches`
 - ✔ `skips updateSession on public-route client RSC navigations while preserving full checks on /account and document requests`
 - ✔ `blocks direct browser deeplinks and cross-site subresource hotlinks on /api/books/content without breaking app assets, OG cards, or crawlers`
+- ✔ `fast-rejects CMS/PHP/.env/.git scanner probes with cacheable 404 ahead of updateSession even with forged auth cookies`
+- ✔ `scrubs untrusted client-supplied x-bookarium-share-token and x-bookarium-country headers`
 
 </details>
 

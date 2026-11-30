@@ -29,15 +29,29 @@ function toSchemaPerson(person: ReaderSeoPerson) {
   };
 }
 
+const MAX_READER_BOOK_ID = 10_000_000;
+
+function parseStrictReaderBookId(rawId: string): number | null {
+  const trimmed = rawId.trim();
+  if (!/^\d{1,8}$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_READER_BOOK_ID) {
+    return null;
+  }
+  return parsed;
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const bookId = parseInt(id, 10);
+  const bookId = parseStrictReaderBookId(id);
 
-  if (!bookId || isNaN(bookId) || bookId <= 0) {
+  if (!bookId) {
     return {
       title: {
         absolute: `${SITE_CONFIG.NAME} | ${SITE_CONFIG.READER_NAME}`,

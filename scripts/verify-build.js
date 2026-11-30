@@ -501,20 +501,20 @@ function pass075SecurityAndSastAudit() {
     logPass('Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 high/critical CVEs verified.');
   }
 
-  // Pillar 2: Static SAST SSRF & Rate-Limiting Audit for API Route Handlers
-  console.log(`${colors.dim}Pillar 2: Auditing API routes for dynamic fetch SSRF taint and rate-limiter enforcement...${colors.reset}`);
-  const apiDir = path.join(rootDir, 'src', 'app', 'api');
-  if (fs.existsSync(apiDir)) {
+  // Pillar 2: Static SAST SSRF & Rate-Limiting Audit for All Next.js Route Handlers
+  console.log(`${colors.dim}Pillar 2: Auditing Next.js route handlers for dynamic fetch SSRF taint and rate-limiter enforcement...${colors.reset}`);
+  const appRoutesDir = path.join(rootDir, 'src', 'app');
+  if (fs.existsSync(appRoutesDir)) {
     const apiFiles = [];
-    function scanApi(dir) {
+    function scanRoutes(dir) {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) scanApi(full);
+        if (entry.isDirectory()) scanRoutes(full);
         else if (entry.name === 'route.ts' || entry.name === 'route.js') apiFiles.push(full);
       }
     }
-    scanApi(apiDir);
+    scanRoutes(appRoutesDir);
 
     const ssrfViolations = [];
     for (const routeFile of apiFiles) {
@@ -528,7 +528,7 @@ function pass075SecurityAndSastAudit() {
       ssrfViolations.forEach((v) => console.error(`  - ${v.file}: ${v.issue}`));
       return false;
     }
-    logPass(`Pillar 2: Audited ${apiFiles.length} API route handler(s). Rate limiting and anti-SSRF guards verified via Babel AST.`);
+    logPass(`Pillar 2: Audited ${apiFiles.length} Next.js route handler(s). Rate limiting and anti-SSRF guards verified via Babel AST.`);
   }
 
   // Pillar 3: Client-Side XSS & Dangerous Evaluation Primitives Guard (9-Rule Babel AST Engine)
@@ -538,7 +538,7 @@ function pass075SecurityAndSastAudit() {
   const pillar3RuleIds = new Set([
     'bookarium-security/no-dangerous-execution',
     'bookarium-security/no-unsafe-dom-injection',
-    'ast-parse-error',
+    'bookarium-security/ast-parse-error',
   ]);
   const xssViolations = [];
   for (const v of astSecurityViolations) {
@@ -851,6 +851,16 @@ function pass075SecurityAndSastAudit() {
     if (!schemaSql.includes('trg_symposium_sessions_update_guard')) {
       rlsViolations.push(
         'Missing trigger trg_symposium_sessions_update_guard on public.symposium_sessions in supabase/schema.sql.'
+      );
+    }
+    if (!schemaSql.includes('public.cascade_delete_symposium_on_circle_removal')) {
+      rlsViolations.push(
+        'Missing trigger function public.cascade_delete_symposium_on_circle_removal() in supabase/schema.sql.'
+      );
+    }
+    if (!schemaSql.includes('trg_reader_circles_cascade_symposiums')) {
+      rlsViolations.push(
+        'Missing trigger trg_reader_circles_cascade_symposiums on public.reader_circles in supabase/schema.sql.'
       );
     }
 
@@ -2924,6 +2934,26 @@ async function probeCompiledNextServer(rootDirPath) {
           port,
           '/auth/callback?next=https%3A%2F%2Fevil.example%2Fphish'
         ),
+      },
+      {
+        spec: {
+          path: '/auth/callback?next=/%09/evil.example',
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbiddenRedirectHosts: ['evil.example'],
+        },
+        response: await sendLoopbackHttpProbe(
+          port,
+          '/auth/callback?next=%2F%09%2Fevil.example'
+        ),
+      },
+      {
+        spec: {
+          path: '/wp-admin/install.php (Edge Scanner Fast-404)',
+          expectedStatus: 404,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/wp-admin/install.php'),
       },
       {
         spec: {

@@ -300,4 +300,52 @@ describe('GET /auth/callback', () => {
     );
     expect(recoveryPkceRes.cookies.get('bookarium-client-ip-sync')).toBeUndefined();
   });
+
+  it('rejects control-character open redirects (/%09/evil.com), oversized tokens, and rate-limited bursts', async () => {
+    const { authCallbackRateLimiter } = await import('@/lib/rate-limiter');
+    authCallbackRateLimiter.reset();
+
+    // 1. Tab-injection open redirect is neutralized to canonical root
+    mockExchangeCodeForSession.mockResolvedValueOnce({
+      data: { user: { id: 'u1' }, session: {}, redirectType: null },
+      error: null,
+    });
+    const tabRedirectRes = await GET(
+      new Request('https://bookarium.vercel.app/auth/callback?code=ok-code&next=%2F%09%2Fevil.com', {
+        headers: { 'x-vercel-forwarded-for': '198.51.100.11' },
+      })
+    );
+    expect(tabRedirectRes.headers.get('location')).toBe('https://bookarium.vercel.app/');
+
+    // 2. Oversized tokens (> 512 chars) never hit Supabase Auth
+    mockExchangeCodeForSession.mockClear();
+    mockVerifyOtp.mockClear();
+    const hugeToken = 'a'.repeat(513);
+    const hugeRes = await GET(
+      new Request(`https://bookarium.vercel.app/auth/callback?code=${hugeToken}`, {
+        headers: { 'x-vercel-forwarded-for': '198.51.100.12' },
+      })
+    );
+    expect(hugeRes.headers.get('location')).toBe(
+      'https://bookarium.vercel.app/?auth_error=verification_failed'
+    );
+    expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+
+    // 3. Rate limit returns 429 no-store after 30 requests/min from same IP
+    const checkSpy = vi.spyOn(authCallbackRateLimiter, 'check').mockReturnValueOnce({
+      success: false,
+      limit: 30,
+      remaining: 0,
+      resetMs: 42_000,
+    });
+    const throttledRes = await GET(
+      new Request('https://bookarium.vercel.app/auth/callback?code=burst', {
+        headers: { 'x-vercel-forwarded-for': '198.51.100.13' },
+      })
+    );
+    expect(throttledRes.status).toBe(429);
+    expect(throttledRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(throttledRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    checkSpy.mockRestore();
+  });
 });

@@ -458,11 +458,14 @@ BEGIN
   INSERT INTO public.profiles (id, display_name)
   VALUES (
     NEW.id,
-    COALESCE(
-      NULLIF(TRIM(NEW.raw_user_meta_data->>'display_name'), ''),
-      NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''),
-      NULLIF(TRIM(NEW.raw_user_meta_data->>'name'), ''),
-      'Reader'
+    LEFT(
+      COALESCE(
+        NULLIF(TRIM(NEW.raw_user_meta_data->>'display_name'), ''),
+        NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''),
+        NULLIF(TRIM(NEW.raw_user_meta_data->>'name'), ''),
+        'Reader'
+      ),
+      120
     )
   )
   ON CONFLICT (id) DO NOTHING;
@@ -898,7 +901,11 @@ DROP POLICY IF EXISTS "Scholars can send reader circle invitations" ON public.re
 CREATE POLICY "Scholars can send reader circle invitations"
   ON public.reader_circles FOR INSERT
   TO authenticated
-  WITH CHECK ((select auth.uid()) = requester_id AND requester_id <> recipient_id);
+  WITH CHECK (
+    (select auth.uid()) = requester_id
+    AND requester_id <> recipient_id
+    AND status = 'pending'
+  );
 
 DROP POLICY IF EXISTS "Participants can update their reader circle status" ON public.reader_circles;
 CREATE POLICY "Participants can update their reader circle status"
@@ -975,7 +982,21 @@ DROP POLICY IF EXISTS "Hosts can create symposium invitations" ON public.symposi
 CREATE POLICY "Hosts can create symposium invitations"
   ON public.symposium_sessions FOR INSERT
   TO authenticated
-  WITH CHECK ((select auth.uid()) = host_id AND host_id <> fellow_id);
+  WITH CHECK (
+    (select auth.uid()) = host_id
+    AND host_id <> fellow_id
+    AND status = 'pending'
+    AND fellow_chapter = 0
+    AND fellow_progress = 0
+    AND EXISTS (
+      SELECT 1 FROM public.reader_circles rc
+      WHERE rc.status = 'accepted'
+        AND (
+          (rc.requester_id = host_id AND rc.recipient_id = fellow_id)
+          OR (rc.requester_id = fellow_id AND rc.recipient_id = host_id)
+        )
+    )
+  );
 
 DROP POLICY IF EXISTS "Participants can update their symposium progress and status" ON public.symposium_sessions;
 CREATE POLICY "Participants can update their symposium progress and status"
@@ -1090,9 +1111,9 @@ BEGIN
       IF NEW.fellow_chapter <> OLD.fellow_chapter OR NEW.fellow_progress <> OLD.fellow_progress THEN
         RAISE EXCEPTION 'Host cannot modify fellow reading progress.';
       END IF;
-      -- Host cannot accept their own pending invitation
-      IF OLD.status = 'pending' AND NEW.status = 'active' THEN
-        RAISE EXCEPTION 'Host cannot self-accept a pending symposium invitation.';
+      -- Host cannot accept or complete their own pending invitation
+      IF OLD.status = 'pending' AND NEW.status <> 'pending' THEN
+        RAISE EXCEPTION 'Host cannot self-accept or complete a pending symposium invitation.';
       END IF;
 
     -- Fellow-scoped permissions
@@ -1104,6 +1125,10 @@ BEGIN
       -- Fellow cannot change book title
       IF NEW.book_title <> OLD.book_title THEN
         RAISE EXCEPTION 'Fellow cannot modify shared book title.';
+      END IF;
+      -- Pending symposium must be accepted ('active') before completion
+      IF OLD.status = 'pending' AND NEW.status NOT IN ('pending', 'active') THEN
+        RAISE EXCEPTION 'Pending symposium invitations must transition to active before completion.';
       END IF;
     ELSE
       RAISE EXCEPTION 'Unauthorized symposium update.';
@@ -1129,6 +1154,32 @@ CREATE TRIGGER trg_symposium_sessions_update_guard
   BEFORE UPDATE ON public.symposium_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_fellowship_update_guard();
+
+-- Atomic Server-Side Symposium Cascade: Revoke shared marginalia whenever a Reader Circle link is removed
+CREATE OR REPLACE FUNCTION public.cascade_delete_symposium_on_circle_removal()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  DELETE FROM public.symposium_sessions
+  WHERE (host_id = OLD.requester_id AND fellow_id = OLD.recipient_id)
+     OR (host_id = OLD.recipient_id AND fellow_id = OLD.requester_id);
+
+  RETURN OLD;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.cascade_delete_symposium_on_circle_removal() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.cascade_delete_symposium_on_circle_removal() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.cascade_delete_symposium_on_circle_removal() FROM authenticated;
+
+DROP TRIGGER IF EXISTS trg_reader_circles_cascade_symposiums ON public.reader_circles;
+CREATE TRIGGER trg_reader_circles_cascade_symposiums
+  AFTER DELETE ON public.reader_circles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.cascade_delete_symposium_on_circle_removal();
 
 -- Idempotent Payload & Array Size Ceiling CHECK Constraints:
 -- Protects against storage exhaustion and memory amplification from direct PostgREST calls
