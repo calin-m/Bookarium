@@ -3,13 +3,14 @@
 /**
  * @module src/components/auth/TurnstileWidget
  * @scope Shared Cloudflare Turnstile Managed CAPTCHA widget wrapper for authentication, resend verification, and account password-reset forms.
- * @invariant Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
- * @rationale Keeping CAPTCHA rendering strictly optional and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments.
- * @adr ADR-034, ADR-080
+ * @invariant Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, forward the per-request `useCspNonce()` token onto `<Script>` for strict `'nonce-...' 'strict-dynamic'` CSP compliance, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
+ * @rationale Keeping CAPTCHA rendering strictly optional, nonce-aware, and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments.
+ * @adr ADR-022, ADR-034, ADR-080
  */
 
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
 import Script from 'next/script';
+import { useCspNonce } from '@/app/providers';
 
 export interface TurnstileRenderOptions {
   sitekey: string;
@@ -82,6 +83,7 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
     ref
   ) {
     const siteKey = getTurnstileSiteKey();
+    const cspNonce = useCspNonce();
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<string | null>(null);
     const onTokenChangeRef = useRef(onTokenChange);
@@ -155,6 +157,7 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
           strategy="afterInteractive"
+          nonce={cspNonce}
           onReady={mountWidget}
           onError={() => {
             onTokenChangeRef.current(null);

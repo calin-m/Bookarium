@@ -304,10 +304,11 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(updateSessionSpy).not.toHaveBeenCalled();
   });
 
-  it('scrubs untrusted client-supplied x-bookarium-share-token and x-bookarium-country headers', async () => {
+  it('scrubs untrusted client-supplied x-nonce, x-bookarium-share-token, and x-bookarium-country headers', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const req = new NextRequest('https://bookarium.vercel.app/read/1342', {
       headers: {
+        'x-nonce': 'attacker-fixed-nonce-value==',
         'x-bookarium-share-token': 'spoofedToken1234',
         'x-bookarium-country': 'MX',
       },
@@ -317,6 +318,51 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(res.headers.get('x-bookarium-share-token')).toBeNull();
     // Spoofed x-bookarium-country must be scrubbed before resolution -> falls back to US
     expect(res.headers.get('x-bookarium-country')).toBe('US');
+    // Spoofed x-nonce must be replaced with a freshly generated 128-bit Base64 nonce
+    const generatedNonce = req.headers.get('x-nonce');
+    expect(generatedNonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(generatedNonce).not.toBe('attacker-fixed-nonce-value==');
+    expect(res.headers.get('x-nonce')).toBeNull();
+    expect(res.headers.get('content-security-policy')).toContain(
+      `script-src 'self' 'nonce-${generatedNonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
+    );
+    expect(res.headers.get('content-security-policy')).toContain("worker-src 'self' blob:;");
+    vi.unstubAllEnvs();
+  });
+
+  it('attaches per-request CSP nonces on SW precache HTML requests and skips nonces on API, prefetch, and RSC requests', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+
+    const swDocReq = new NextRequest('https://bookarium.vercel.app/', {
+      headers: { 'x-bookarium-sw-precache': '1' },
+    });
+    const swDocRes = await proxy(swDocReq);
+    const swNonce = swDocReq.headers.get('x-nonce');
+    expect(swNonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(swDocRes.headers.get('content-security-policy')).toContain(`'nonce-${swNonce}'`);
+    expect(swDocRes.headers.get('x-nonce')).toBeNull();
+
+    const apiReq = new NextRequest('https://bookarium.vercel.app/api/books?page=1', {
+      headers: { 'x-nonce': 'spoofed-api-nonce==' },
+    });
+    const apiRes = await proxy(apiReq);
+    expect(apiReq.headers.get('x-nonce')).toBeNull();
+    expect(apiRes.headers.get('content-security-policy')).toBeNull();
+
+    const rscReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
+      headers: { rsc: '1' },
+    });
+    const rscRes = await proxy(rscReq);
+    expect(rscReq.headers.get('x-nonce')).toBeNull();
+    expect(rscRes.headers.get('content-security-policy')).toBeNull();
+
+    const prefetchReq = new NextRequest('https://bookarium.vercel.app/catalog', {
+      headers: { purpose: 'prefetch' },
+    });
+    const prefetchRes = await proxy(prefetchReq);
+    expect(prefetchReq.headers.get('x-nonce')).toBeNull();
+    expect(prefetchRes.headers.get('content-security-policy')).toBeNull();
+
     vi.unstubAllEnvs();
   });
 });

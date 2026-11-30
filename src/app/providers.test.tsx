@@ -399,5 +399,21 @@ describe('Providers component', () => {
 
     expect(screen.queryByTestId('auth-modal-card')).not.toBeInTheDocument();
   });
+
+  it('propagates SSR cspNonce strictly in memory via useCspNonce()', async () => {
+    const { useCspNonce } = await import('./providers');
+    function NonceConsumer() {
+      const nonce = useCspNonce();
+      return <div data-testid="csp-nonce-value">{nonce || 'none'}</div>;
+    }
+
+    render(
+      <Providers cspNonce="MTIzNDU2Nzg5MDEyMzQ1Ng==">
+        <NonceConsumer />
+      </Providers>
+    );
+
+    expect(screen.getByTestId('csp-nonce-value')).toHaveTextContent('MTIzNDU2Nzg5MDEyMzQ1Ng==');
+  });
 });
 

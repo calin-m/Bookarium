@@ -1708,6 +1708,34 @@ describe('useAuthStore', () => {
       expect(useAuthStore.getState().profile?.display_name).toBe('Fresh Refetch');
     });
 
+    it('falls back to the explicit 15-column public.profiles projection (never select *) when get_own_profile returns empty', async () => {
+      mockRpc.mockResolvedValueOnce({ data: [], error: null });
+      const selectSpy = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'prof-fallback', display_name: 'Explicit Projection' },
+            error: null,
+          }),
+        }),
+      });
+      mockFrom.mockReturnValueOnce({ select: selectSpy });
+
+      useAuthStore.setState({
+        user: { id: 'prof-fallback', email: 'fallback@bookarium.test' } as unknown as NonNullable<
+          ReturnType<typeof useAuthStore.getState>['user']
+        >,
+      });
+
+      await useAuthStore.getState().fetchProfile();
+      expect(selectSpy).toHaveBeenCalledTimes(1);
+      const selectedCols = String(selectSpy.mock.calls[0]?.[0] || '');
+      expect(selectedCols).not.toBe('*');
+      expect(selectedCols).not.toContain('preferences');
+      expect(selectedCols).toContain('display_name');
+      expect(selectedCols).toContain('show_custom_shelves');
+      expect(useAuthStore.getState().profile?.display_name).toBe('Explicit Projection');
+    });
+
     it('coalesceInFlightByUser collapses passive callers and executes one trailing pass when marked dirty', async () => {
       const inFlight = new Map<string, Promise<void>>();
       const dirtyUsers = new Set<string>();

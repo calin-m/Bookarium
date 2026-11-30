@@ -1,8 +1,8 @@
 /**
  * @module next.config
- * @scope Next.js application security headers, strict Content-Security-Policy, zero-remote image allowlist, and collection view rewrites.
- * @invariant Enforce `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `img-src 'self' data: blob:`, strip `'unsafe-eval'` outside `isDev`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]`.
- * @rationale Enforcing strict security headers and CSP at the Next.js platform boundary blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across every HTML and static response.
+ * @scope Next.js application security headers, strict fallback Content-Security-Policy (paired with per-request nonces in `src/proxy.ts`), zero-remote image allowlist, and collection view rewrites.
+ * @invariant Enforce `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src`, strip `'unsafe-eval'` outside `isDev`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]`.
+ * @rationale Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP at the Next.js platform boundary blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across static assets and API routes while `src/proxy.ts` layers per-request `'nonce-...' 'strict-dynamic'` CSP onto HTML document responses.
  * @adr ADR-022, ADR-073, ADR-080
  */
 
@@ -73,10 +73,11 @@ const nextConfig: NextConfig = {
 
     const cspHeader = `
       default-src 'self';
-      script-src 'self' ${isDev ? "'unsafe-eval' " : ''}'unsafe-inline' https://challenges.cloudflare.com;
+      script-src 'self' ${isDev ? "'unsafe-eval' " : ''}https://challenges.cloudflare.com;
       style-src 'self' 'unsafe-inline';
       font-src 'self' data:;
       img-src 'self' data: blob:;
+      worker-src 'self' blob:;
       connect-src ${connectSrc};
       frame-src 'self' https://challenges.cloudflare.com;
       object-src 'none';

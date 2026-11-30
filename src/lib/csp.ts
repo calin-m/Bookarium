@@ -1,0 +1,117 @@
+/**
+ * @module src/lib/csp
+ * @scope Per-request cryptographic CSP nonce generation, HTML document route gating, and strict Content-Security-Policy header assembly shared across `src/proxy.ts` and `src/app/layout.tsx`.
+ * @invariant Generate 128-bit Base64 nonces strictly via Web Crypto CSPRNG (`generateCspNonce`), attach per-request `'nonce-<value>' 'strict-dynamic'` CSP only on HTML document routes while skipping `/api/*`, `/covers/*`, `/og/*`, prefetches, and App Router RSC payloads (`shouldAttachDocumentCspNonce`), emit explicit `worker-src 'self' blob:` so `'strict-dynamic'` never blocks `public/sw.js` or `gutenberg.worker.ts`, never include `'unsafe-inline'` in `script-src`, and gate `'unsafe-eval'` strictly behind `isDev`.
+ * @rationale Centralizing CSP construction and document-only nonce gating eliminates `'unsafe-inline'` script execution in production without mutating headers or fragmenting Edge CDN cache keys on stateless API, cover, and OpenGraph routes.
+ * @adr ADR-022, ADR-073, ADR-080
+ */
+
+export const CSP_NONCE_HEADER = 'x-nonce';
+
+const NONCE_BYTE_LENGTH = 16;
+
+function encodeBytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Generates a fresh 128-bit cryptographic Base64 nonce using Web Crypto CSPRNG.
+ */
+export function generateCspNonce(): string {
+  const bytes = new Uint8Array(NONCE_BYTE_LENGTH);
+  crypto.getRandomValues(bytes);
+  return encodeBytesToBase64(bytes);
+}
+
+/**
+ * Determines whether an incoming request is an HTML document navigation that needs
+ * a per-request CSP nonce header forwarded to Next.js SSR.
+ *
+ * Skips stateless API/asset endpoints (`/api/*`, `/covers/*`, `/og/*`), router
+ * prefetches, and RSC Flight payloads (`rsc: 1`) so Edge CDN cacheability and
+ * `x-middleware-override-headers` stay minimal, while preserving nonce attachment
+ * for Service Worker HTML precaches (`x-bookarium-sw-precache: 1`).
+ */
+export function shouldAttachDocumentCspNonce(pathname: string, requestHeaders: Headers): boolean {
+  if (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/covers' ||
+    pathname.startsWith('/covers/') ||
+    pathname === '/og' ||
+    pathname.startsWith('/og/')
+  ) {
+    return false;
+  }
+
+  const purpose = requestHeaders.get('purpose');
+  const secPurpose = requestHeaders.get('sec-purpose');
+  if (
+    purpose === 'prefetch' ||
+    Boolean(secPurpose && secPurpose.includes('prefetch')) ||
+    requestHeaders.get('next-router-prefetch') !== null ||
+    requestHeaders.get('x-middleware-prefetch') !== null ||
+    requestHeaders.get('rsc') === '1'
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export interface BuildCspOptions {
+  isDev: boolean;
+  nonce?: string | null;
+}
+
+/**
+ * Builds the canonical Bookarium Content-Security-Policy header value.
+ * Never includes `'unsafe-inline'` in `script-src`; gates `'unsafe-eval'` strictly to `isDev`.
+ */
+export function buildContentSecurityPolicy({ isDev, nonce }: BuildCspOptions): string {
+  const sanitizedNonce =
+    typeof nonce === 'string' && /^[A-Za-z0-9+/=]{16,128}$/.test(nonce.trim())
+      ? nonce.trim()
+      : null;
+
+  const scriptSrcParts = [
+    "'self'",
+    ...(sanitizedNonce ? [`'nonce-${sanitizedNonce}'`, "'strict-dynamic'"] : []),
+    ...(isDev ? ["'unsafe-eval'"] : []),
+    'https://challenges.cloudflare.com',
+  ];
+
+  const connectSrcParts = [
+    "'self'",
+    'https://*.supabase.co',
+    ...(isDev
+      ? [
+          'ws:',
+          'wss:',
+          'http://localhost:*',
+          'http://127.0.0.1:*',
+          'ws://localhost:*',
+          'ws://127.0.0.1:*',
+        ]
+      : []),
+  ];
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrcParts.join(' ')}`,
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "img-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    `connect-src ${connectSrcParts.join(' ')}`,
+    "frame-src 'self' https://challenges.cloudflare.com",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "base-uri 'self'",
+  ].join('; ') + ';';
+}

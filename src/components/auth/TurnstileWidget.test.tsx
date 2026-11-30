@@ -6,16 +6,19 @@ import {
   type TurnstileWidgetHandle,
   type TurnstileRenderOptions,
 } from './TurnstileWidget';
+import { CspNonceContext } from '@/app/providers';
 
 vi.mock('next/script', () => ({
   default: ({
+    nonce,
     onReady,
     onError,
   }: {
+    nonce?: string;
     onReady?: () => void;
     onError?: () => void;
   }) => (
-    <div data-testid="turnstile-script-stub">
+    <div data-testid="turnstile-script-stub" data-nonce={nonce || ''}>
       <button type="button" data-testid="trigger-script-ready" onClick={() => onReady?.()}>
         ready
       </button>
@@ -76,15 +79,21 @@ describe('TurnstileWidget', () => {
 
     try {
       const { unmount, rerender } = render(
-        <TurnstileWidget
-          ref={widgetRef}
-          mountKey="view-a"
-          onTokenChange={onTokenChange}
-          onLoadError={onLoadError}
-        />
+        <CspNonceContext.Provider value="MTIzNDU2Nzg5MDEyMzQ1Ng==">
+          <TurnstileWidget
+            ref={widgetRef}
+            mountKey="view-a"
+            onTokenChange={onTokenChange}
+            onLoadError={onLoadError}
+          />
+        </CspNonceContext.Provider>
       );
 
       expect(screen.getByTestId('turnstile-widget-container')).toBeInTheDocument();
+      expect(screen.getByTestId('turnstile-script-stub')).toHaveAttribute(
+        'data-nonce',
+        'MTIzNDU2Nzg5MDEyMzQ1Ng=='
+      );
       expect(renderMock).toHaveBeenCalledTimes(1);
       expect(onTokenChange).toHaveBeenCalledWith(null);
 

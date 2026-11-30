@@ -1,9 +1,9 @@
 /**
  * @module src/proxy
- * @scope Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, Fetch Metadata anti-deeplink/cross-site isolation on `/api/books/content*`, untrusted internal header scrubbing, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
- * @invariant Fast-reject automated CMS/webshell/secret scanner paths (`isScannerProbePathname`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) ahead of `updateSession` and SSR; scrub incoming client-supplied `x-bookarium-share-token` and `x-bookarium-country` headers before resolving trusted values; short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content*` (outside `type=card`) with `403 no-store` (`guardContentAssetRequest`) ahead of origin execution while leaving missing-header crawlers and `Vary` keys untouched; never execute `updateSession` or set `bookarium-geo-country` cookies on public `/api/books*` and `/api/profiles*` paths, `/auth/*` routes, service-worker precaches, or Next.js router prefetches; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
+ * @scope Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, Fetch Metadata anti-deeplink/cross-site isolation on `/api/books/content*`, untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
+ * @invariant Fast-reject automated CMS/webshell/secret scanner paths (`isScannerProbePathname`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) ahead of `updateSession` and SSR; scrub incoming client-supplied `x-nonce`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'` + `worker-src 'self' blob:` (`buildContentSecurityPolicy`) strictly on HTML document navigations (`shouldAttachDocumentCspNonce`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses; short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content*` (outside `type=card`) with `403 no-store` (`guardContentAssetRequest`) ahead of origin execution while leaving missing-header crawlers and `Vary` keys untouched; never execute `updateSession` or set `bookarium-geo-country` cookies on public `/api/books*` and `/api/profiles*` paths, `/auth/*` routes, service-worker precaches, or Next.js router prefetches; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
  * @invariant Bypass SSR token rotation on App Router RSC navigations (`rsc: 1`) outside `/account` and `/account/*`; only set `x-middleware-override-headers` when `validShareToken` or scrubbed spoofed internal headers are present on content asset routes.
- * @rationale Rejecting scanner probes and browser deeplinks/cross-site hotlinks at the Edge shields Serverless SSR, Supabase Auth, and private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while skipping cookies and unnecessary header overrides on public API and RSC requests preserves Edge caching and prevents concurrent OAuth refresh races.
+ * @rationale Rejecting scanner probes and browser deeplinks/cross-site hotlinks at the Edge shields Serverless SSR, Supabase Auth, and private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while scoping per-request CSP nonces exclusively to HTML documents eliminates `'unsafe-inline'` script execution without breaking Edge caching or OAuth token refreshes.
  * @adr ADR-022, ADR-033, ADR-035, ADR-042, ADR-080, ADR-082
  */
 
@@ -14,6 +14,12 @@ import {
   isHttpsRequest,
   isScannerProbePathname,
 } from '@/lib/api-utils';
+import {
+  buildContentSecurityPolicy,
+  CSP_NONCE_HEADER,
+  generateCspNonce,
+  shouldAttachDocumentCspNonce,
+} from '@/lib/csp';
 import { updateSession } from '@/lib/supabase/middleware';
 
 import {
@@ -92,12 +98,24 @@ export async function proxy(request: NextRequest) {
   }
 
   // Always scrub client-supplied internal Bookarium headers so callers cannot spoof
-  // downstream SSR metadata tags or territorial copyright resolution.
+  // CSP nonces, downstream SSR metadata tags, or territorial copyright resolution.
   const hadUntrustedInternalHeader =
+    request.headers.has(CSP_NONCE_HEADER) ||
     request.headers.has('x-bookarium-share-token') ||
     request.headers.has('x-bookarium-country');
+  request.headers.delete(CSP_NONCE_HEADER);
   request.headers.delete('x-bookarium-share-token');
   request.headers.delete('x-bookarium-country');
+
+  const isDev = process.env.NODE_ENV !== 'production';
+  const attachDocumentNonce = shouldAttachDocumentCspNonce(pathname, request.headers);
+  let documentCspHeader: string | null = null;
+  if (attachDocumentNonce) {
+    const cspNonce = generateCspNonce();
+    documentCspHeader = buildContentSecurityPolicy({ isDev, nonce: cspNonce });
+    request.headers.set(CSP_NONCE_HEADER, cspNonce);
+    request.headers.set('Content-Security-Policy', documentCspHeader);
+  }
 
   const isSwPrecache = request.headers.get('x-bookarium-sw-precache') === '1';
   const rawShareToken = request.nextUrl.searchParams.get('s');
@@ -119,7 +137,7 @@ export async function proxy(request: NextRequest) {
 
   if (shouldSkipSessionRefresh(request)) {
     response =
-      validShareToken || hadUntrustedInternalHeader || !isContentAssetApi
+      attachDocumentNonce || validShareToken || hadUntrustedInternalHeader || !isContentAssetApi
         ? NextResponse.next({ request })
         : NextResponse.next();
   } else {
@@ -133,7 +151,6 @@ export async function proxy(request: NextRequest) {
   if (!isPublicStatelessApi && !isSwPrecache) {
     const secureCookie = isHttpsRequest(request);
     // If in development and the user passed ?country=XX, persist it to dev override cookie
-    const isDev = process.env.NODE_ENV !== 'production';
     const queryOverride = isDev ? request.nextUrl.searchParams.get('country') : null;
     if (isDev && queryOverride && queryOverride.trim()) {
       const cleanOverride = queryOverride.trim().toUpperCase().slice(0, 2);
@@ -156,6 +173,10 @@ export async function proxy(request: NextRequest) {
       secure: secureCookie,
       maxAge: 60 * 60 * 24 * 7, // 7 days
     });
+  }
+
+  if (documentCspHeader) {
+    response.headers.set('Content-Security-Policy', documentCspHeader);
   }
 
   // Stamp header for downstream Route Handlers & Server Components

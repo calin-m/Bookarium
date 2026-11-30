@@ -9,6 +9,17 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.109',
+    date: '2026-11-30',
+    title: 'Nonce-Based Production Content-Security-Policy (`strict-dynamic`), Worker CSP Parity & Explicit Profile Fallback Projection',
+    sections: {
+      Security: [
+        '**Per-Request Cryptographic Nonce CSP & Zero-`\'unsafe-inline\'` Production `script-src` (`next.config.ts`, `src/lib/csp.ts`, `src/proxy.ts`, `src/app/{layout,providers}.tsx`, `src/components/auth/TurnstileWidget.tsx`, `scripts/{verify-build.js,lib/sast-validators.js}`)**: Removed `\'unsafe-inline\'` from production `script-src`, added explicit `worker-src \'self\' blob:` protecting `public/sw.js` and `gutenberg.worker.ts`, introduced `src/lib/csp.ts` (`generateCspNonce`, `shouldAttachDocumentCspNonce`, `buildContentSecurityPolicy`) to stamp fresh 128-bit `\'nonce-<base64>\' \'strict-dynamic\'` CSP strictly onto HTML document routes (scrubbing spoofed `x-nonce`, leaving `/api/*`, `/covers/*`, and `/og/*` CDN-cacheable and nonce-free), propagated `x-nonce` in memory via `CspNonceContext` into `TurnstileWidget`, and upgraded `sast-validators.js` + `Pass 7` loopback probes to assert production `script-src` non-`\'unsafe-inline\'`, matching HTML `<script nonce="...">` stamping, and per-request nonce rotation (`ADR-022`, `ADR-073`).',
+        '**Explicit 15-Column `public.profiles` Fallback Projection (`src/stores/useAuthStore.ts`)**: Replaced `.select(\'*\')` in `fetchProfile()`\'s post-RPC fallback with the explicit 15 allowed non-`preferences` columns so empty or transient `get_own_profile()` responses never emit PostgreSQL `42501` permission-denied logs (`ADR-022`).',
+      ],
+    },
+  },
+  {
     version: '2.9.108',
     date: '2026-11-30',
     title: 'Batch 2 Security Hardening: Profile/Habit RPC Isolation, Atomic AMR Deletion, 9-Table Quotas, Satori Card Canonicalization & Login-CSRF Interstitial',

@@ -1670,7 +1670,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     NODE_ENV: {
       scope: 'Framework & Build-Time Runtime Constant',
       fallback: 'Set automatically by Next.js / Node.js (`development`, `production`, `test`).',
-      purpose: 'Strips `unsafe-eval` from production Content-Security-Policy, enables `Strict-Transport-Security` (`next.config.ts`), activates `public/sw.js` registration, and gates dev overrides.',
+      purpose: 'Strips `unsafe-eval` from production Content-Security-Policy (`next.config.ts`, `src/lib/csp.ts`, `src/proxy.ts`), enables `Strict-Transport-Security`, activates `public/sw.js` registration, and gates dev overrides.',
     },
   };
 
@@ -2589,6 +2589,7 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/reader-cloud-sync.ts',
   'src/lib/preferences-sync.ts',
   'src/lib/auth-recovery.ts',
+  'src/lib/csp.ts',
   'src/lib/redirect-sanitizer.ts',
   'src/lib/rate-limiter.ts',
   'src/lib/share-card-primitives.ts',

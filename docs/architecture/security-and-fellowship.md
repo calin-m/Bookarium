@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-11-30`  
-> **Topology Health**: `275` Modules Analyzed • `1235` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `276` Modules Analyzed • `1238` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -32,7 +32,7 @@ Programmatically extracted from [`.env.example`](../../.env.example) (variable n
 | **`R2_BUCKET_NAME`** | Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`) | Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured. | Private Cloudflare R2 bucket name (`bookarium-assets`) storing `covers/<id>.jpg`, `books/<id>.txt.gz`, and `_meta/r2-sync-state.json.gz`. | [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-content-scan.yml`](../../.github/workflows/r2-content-scan.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`scripts/lib/r2-sigv4.js`](../../scripts/lib/r2-sigv4.js), [`src/lib/r2-client.ts`](../../src/lib/r2-client.ts) |
 | **`R2_ACCESS_KEY_ID`** | Server-Only & CI R2 S3 Credential (Vercel Read-Only Recommended, GitHub Secrets Read/Write & `.env.local`) | Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured. | S3 API access key ID used strictly server-side and in CI/CLI pipelines for AWS SigV4 signed `GET` (`r2-client.ts`, `r2-sigv4.js`, `sync-featured-quotes.js`, `scan-r2-content.js`) and `ListObjectsV2`/`PutObject`/`DeleteObject` (`sync-r2-assets.js`). | [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-content-scan.yml`](../../.github/workflows/r2-content-scan.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`scripts/lib/r2-sigv4.js`](../../scripts/lib/r2-sigv4.js), [`src/lib/r2-client.ts`](../../src/lib/r2-client.ts) |
 | **`R2_SECRET_ACCESS_KEY`** | Server-Only & CI Signing Secret (Vercel Read-Only Recommended, GitHub Secrets Read/Write & `.env.local`) | Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured. | HMAC-SHA256 secret signing AWS Signature V4 requests to private Cloudflare R2 storage inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, `scripts/scan-r2-content.js`, and `scripts/sync-featured-quotes.js`. | [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-content-scan.yml`](../../.github/workflows/r2-content-scan.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`scripts/lib/r2-sigv4.js`](../../scripts/lib/r2-sigv4.js), [`src/lib/r2-client.ts`](../../src/lib/r2-client.ts) |
-| **`NODE_ENV`** | Framework & Build-Time Runtime Constant | Set automatically by Next.js / Node.js (`development`, `production`, `test`). | Strips `unsafe-eval` from production Content-Security-Policy, enables `Strict-Transport-Security` (`next.config.ts`), activates `public/sw.js` registration, and gates dev overrides. | [`next.config.ts`](../../next.config.ts), [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx), [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts), [`src/lib/country-resolver.ts`](../../src/lib/country-resolver.ts), [`src/proxy.ts`](../../src/proxy.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts), [`src/stores/useJurisdictionStore.ts`](../../src/stores/useJurisdictionStore.ts) |
+| **`NODE_ENV`** | Framework & Build-Time Runtime Constant | Set automatically by Next.js / Node.js (`development`, `production`, `test`). | Strips `unsafe-eval` from production Content-Security-Policy (`next.config.ts`, `src/lib/csp.ts`, `src/proxy.ts`), enables `Strict-Transport-Security`, activates `public/sw.js` registration, and gates dev overrides. | [`next.config.ts`](../../next.config.ts), [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx), [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts), [`src/lib/country-resolver.ts`](../../src/lib/country-resolver.ts), [`src/proxy.ts`](../../src/proxy.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts), [`src/stores/useJurisdictionStore.ts`](../../src/stores/useJurisdictionStore.ts) |
 
 ### 2. Security Trust Zones & Intra-Procedural Request-Taint Topology (`Sources -> Sanitizers -> Sinks`)
 
@@ -46,33 +46,33 @@ Enforced continuously by [`scripts/eslint-rules/bookarium-security.js`](../../sc
 | **Forwarded Browser `User-Agent` Header (`req.headers.get("user-agent")`)** | Incoming HTTP Request -> SSR Auth Client & Edge Refresh | [`src/lib/supabase/client.ts`](../../src/lib/supabase/client.ts) (`sanitizeForwardedUserAgent`) | Strips CR/LF/control header-injection characters, trims whitespace, and clamps strings to `512` chars (`undefined` if empty) without importing `next/headers` into Edge middleware | Outbound `User-Agent` headers in `src/lib/supabase/server.ts`, `middleware.ts`, & `/auth/callback` |
 | **Persisted Cloud Preferences & Dynamic Object Keys (`profiles.preferences`)** | Cloud / Local Storage -> Client State Hydration | [`src/lib/preferences-sync.ts`](../../src/lib/preferences-sync.ts) (`normalizePreferencesSnapshot`) & [`scripts/eslint-rules/bookarium-security.js`](../../scripts/eslint-rules/bookarium-security.js) (`no-tainted-request-sink`) | Strict 14-key schema normalization, finite range clamping, and prototype-pollution key rejection (`__proto__`, `constructor`, `prototype`) | Zustand Stores (`usePreferencesStore`, `useReaderStore`, `useThemeStore`) |
 | **Privileged Server Credentials (`SUPABASE_SERVICE_ROLE_KEY`, `R2_*`)** | Node.js CLI / Edge / R2 -> Client Bundle Guard | [`scripts/verify-build.js`](../../scripts/verify-build.js) (`Pass 0.5`), [`scripts/lib/sast-validators.js`](../../scripts/lib/sast-validators.js) & `no-client-server-boundary-violation` | Transitive Babel AST import graph and literal checks block `src/lib/supabase/server`, `src/lib/r2-client.ts`, `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `NEXT_PUBLIC_R2_*` exposure in `"use client"` bundles | Isolated strictly to `scripts/**/*.js` CLI & server-only `src/lib/r2-client.ts` |
-| **Fellowship Participant Mutations & Handle Lookup (`reader_circles`, `symposium_sessions`)** | Direct Client PostgREST -> Supabase DB | [`supabase/schema.sql`](../../supabase/schema.sql) (`enforce_fellowship_update_guard`, `lookup_scholar_by_username`, payload `CHECK` constraints) | Locks relational keys, acceptance authority, and opposite-participant progress/identity columns; revokes trigger RPC execution; bounds `@username` lookups to `1..64` chars and clamps text/array lengths | `public.reader_circles`, `public.symposium_sessions`, `public.profiles` |
+| **Fellowship Participant Mutations, Privacy RPCs & Profile Locks (`reader_circles`, `symposium_sessions`, `profiles`)** | Direct Client PostgREST -> Supabase DB | [`supabase/schema.sql`](../../supabase/schema.sql) (`enforce_fellowship_update_guard`, `cascade_delete_symposium_on_circle_removal`, `enforce_profile_immutability`, `invite_scholar_by_username`, `get_fellow_profiles`, `get_own_profile`, `get_public_reading_habits`, 9-table `enforce_user_row_quota`, payload `CHECK` constraints) | Locks relational keys, acceptance authority, immutable `profiles.{id, created_at}`, and `profiles.preferences` (15-column `GRANT SELECT`); enforces `status = 'pending'` & accepted-circle `INSERT` RLS; rate-limits handle invites (`20/10m`) and masks private outbound `display_name`; revokes trigger RPC execution; clamps text/numeric/array lengths | `public.reader_circles`, `public.symposium_sessions`, `public.profiles`, `public.user_reading_habits` |
 
 ### 3. Authentication, Password Recovery, Session Revocation & Origin Security Flow
 
 ```mermaid
 flowchart TD
-    subgraph EdgeAuthGate ["1. Edge Proxy & SSR Refresh Isolation (src/proxy.ts • middleware.ts)"]
-        AuthProxy["🛡️ src/proxy.ts (shouldSkipSessionRefresh & Fetch Metadata)\n• Skips /api/books*, /auth/*, /sw.js & Router Prefetches\n• Blocks Browser Deeplinks on /api/books/content (403 no-store)\n• Bypasses Public rsc: 1 Navigations Outside /account*"]
+    subgraph EdgeAuthGate ["1. Edge Proxy, CSP Nonces & SSR Refresh Isolation (src/proxy.ts • csp.ts • middleware.ts)"]
+        AuthProxy["🛡️ src/proxy.ts & src/lib/csp.ts\n• Scanner Fast-404 & Scrubs x-nonce / x-bookarium-*\n• Per-Request 128-bit Nonce CSP on HTML Routes (Skips /api/*, /covers/*, /og/*)\n• Blocks Browser Deeplinks on /api/books/content (403 no-store) & Public rsc: 1"]
         AuthUpdate["🔄 updateSession (src/lib/supabase/middleware.ts)\n• Blocks Raced Empty Cookie Deletions (Max-Age=0 Guard)\n• Forwards Sanitized UA & Stamps bookarium-client-ip-sync (120s)"]
     end
 
-    subgraph CallbackAndRecovery ["2. Auth Callback, Bot Defense & Fail-Closed Recovery"]
-        AuthBot["🤖 AuthModal, EmailSentView & Account\n• Managed TurnstileWidget (single-use captchaToken)\n• Off-Screen website_url Honeypot Field"]
-        AuthCallback["🔑 GET /auth/callback/route.ts\n• verifyOtp / exchangeCodeForSession\n• resolveCanonicalAuthOrigin + sanitizeRedirectPath\n• Strips ?recovery=true on Non-Recovery Logins\n• Stamps AUTH_HINT + Conditional CLIENT_IP_SYNC"]
-        AuthRecovery["🔒 src/lib/auth-recovery.ts (Fail-Closed)\n• isRecoverySessionAmrVerified (Signed JWT amr + 3600s TTL)\n• bookarium-consumed-recovery Single-Use Marker\n• Cross-Device PKCE -> recovery_cross_device / email_verified\n• Unverified Fallback -> clearRecoveryParamInUrl + Current Password"]
+    subgraph CallbackAndRecovery ["2. Login-CSRF Interstitial, Auth Callback, Bot Defense & Fail-Closed AMR"]
+        AuthBot["🤖 AuthModal, EmailSentView & Account\n• Nonce-Aware Managed TurnstileWidget (single-use captchaToken)\n• Off-Screen website_url Honeypot Field"]
+        AuthCallback["🔑 GET/POST /auth/callback & /auth/verify\n• GET ?token_hash -> 307 no-store /auth/verify (Anti-Login-CSRF)\n• Same-Origin CSRF-Checked POST verifyOtp + GET PKCE Exchange\n• resolveCanonicalAuthOrigin + sanitizeRedirectPath (Control-Char Guard)"]
+        AuthRecovery["🔒 src/lib/auth-recovery.ts (Fail-Closed AMR)\n• isRecoverySessionAmrVerified (3600s) & isDeletionSessionAmrVerified (1800s)\n• bookarium-consumed-recovery Single-Use Marker\n• Cross-Device PKCE -> recovery_cross_device / deletion_cross_device"]
     end
 
     subgraph SessionLifecycle ["3. Active Session Verification, Revocation & Crash-Safe Teardown"]
-        AuthSessionGuard["⚡ useAuthStore & providers.tsx\n• verifyActiveSessionValidity (60s Visible Poll / 10s Cooldown)\n• verifyActiveCloudSession Pre-Sync Auth Cookie Guard\n• reconcileClientSessionOrigin (Re-attributes AWS 18.x IP/UA)"]
+        AuthSessionGuard["⚡ useAuthStore & providers.tsx\n• get_own_profile() RPC Hydration + Minimized bookarium-auth-profile PII\n• verifyActiveSessionValidity (60s Visible Poll / 10s Cooldown)\n• reconcileClientSessionOrigin (Re-attributes AWS 18.x IP/UA)"]
         AuthDeviceSync["📡 useAccountSecurityActions & Supabase RPCs\n• public.get_active_sessions() & revoke_user_session()\n• BroadcastChannel: bookarium-sessions-sync\n• CustomEvent: bookarium:auth-token-refreshed"]
-        AuthTeardown["🧹 Atomic Teardown & Rule 9 Account Deletion\n• resetClientAuthState (PENDING_STORE_CLEANUP Pre-Null Wipe)\n• Standard Sign-Out / Revoke -> Scope local, Keeps offline_books\n• delete_current_user() -> 11 Tables + storage.objects + Full Wipe"]
+        AuthTeardown["🧹 Atomic Teardown & Rule 9 Account Deletion\n• resetClientAuthState (PENDING_STORE_CLEANUP + SW Cache Eviction)\n• Standard Sign-Out / Revoke -> Scope local, Keeps offline_books\n• Atomic RPC-First delete_current_user() (30m AMR + 11 Tables + Full Wipe)"]
     end
 
     AuthProxy -->|"Document & /account Requests With sb-*"| AuthUpdate
     AuthBot -->|"Sign-In / Sign-Up / Reset / Resend"| AuthCallback
     AuthUpdate -->|"Rotated Cookie + 120s IP Sync"| AuthSessionGuard
-    AuthCallback -->|"Recovery OTP / PKCE"| AuthRecovery
+    AuthCallback -->|"Recovery / Deletion OTP / PKCE"| AuthRecovery
     AuthCallback -->|"Authenticated Session"| AuthSessionGuard
     AuthRecovery -.->|"Strips Spoofed/Expired Recovery"| AuthSessionGuard
     AuthSessionGuard <-->|"Inspect / Revoke Device Sessions"| AuthDeviceSync
@@ -88,20 +88,20 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    subgraph FellowshipDiscovery ["1. Discovery, Invitations & Private-Profile Anti-Enumeration"]
+    subgraph FellowshipDiscovery ["1. Discovery, Rate-Limited Invites & Anti-Enumeration"]
         FelUI["🏛️ AccountPublicProfileSection & AccountSymposiumSection\n• View/Edit Scholar Profile Data Indicators (Footer Edit/Cancel/Save) + Stacked Circle/Symposium Cards\n• Conditional Pending Invitations + Handle Invites + Public Sanctuary Visibility"]
-        FelLookup["🔎 public.lookup_scholar_by_username() RPC\n• Authenticated-Only Security Definer (SET search_path = '')\n• 1..64 Char Input Bounds -> id, username, display_name"]
-        FelProfileLRU["🌐 /u/[username] (profile-layout-utils.ts)\n• 5m TTL / 500-Entry serverProfileCache LRU + SQL ILIKE Wildcard Post-Filter\n• Collapses Private & Missing Handles -> private_or_missing"]
+        FelLookup["🔎 invite_scholar_by_username() & get_fellow_profiles() RPCs\n• Authenticated-Only Security Definer (SET search_path = '')\n• 20/10m Advisory-Locked Invites + Masked Private Pending display_name"]
+        FelProfileLRU["🌐 /u/[username] & get_public_reading_habits()\n• 5m TTL / 500-Entry serverProfileCache LRU + Escaped ILIKE Post-Filter\n• Toggle-Gated Public Habits RPC & Collapses Private/Missing -> private_or_missing"]
     end
 
     subgraph DualStoreOrchestration ["2. Dual-Store Live Profile Hydration & Marginalia Reconciliation"]
-        FelStores["🤝 useFellowshipStore & fellowship-cloud-sync.ts\n• Lean Relational Writes + Live public.profiles Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 15,000ms Cooldown + coalesceInFlightByUser"]
+        FelStores["🤝 useFellowshipStore & fellowship-cloud-sync.ts\n• Lean Relational Writes + get_fellow_profiles() Batch Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 15,000ms Cooldown + coalesceInFlightByUser"]
         FelAnnot["🔖 useAnnotationStore & annotation-cloud-sync.ts\n• buildFellowScholarsMap & resolveFellowIdentityMap\n• reconcileFellowAnnotationsWithSymposiums & Prune\n• ReaderAnnotationsDrawer + Spoiler Shield Isolation"]
     end
 
     subgraph DatabaseGuards ["3. PostgreSQL Row Triggers, Undirected Uniqueness & Scoped Marginalia RLS"]
-        FelTriggers["🛡️ BEFORE UPDATE Guards & Pair Uniqueness (supabase/schema.sql)\n• enforce_fellowship_update_guard -> Locks Immutable Keys,\n  Recipient-Only Accept & Opposing Progress/Book Title\n• unique_reader_circles_pair & unique_symposium_sessions_pair\n• idx_user_annotations_book_user -> Fast Symposium Marginalia Scans"]
-        FelRLS[("🗄️ RLS Tables & Erasure Cascade\n• reader_circles & symposium_sessions (Participant Policy)\n• user_annotations SELECT Policy (active / completed Match)\n• delete_current_user() + ON DELETE CASCADE Purge")]
+        FelTriggers["🛡️ Triggers, Quotas & Pair Uniqueness (supabase/schema.sql)\n• enforce_fellowship_update_guard + cascade_delete_symposium_on_circle_removal\n• enforce_profile_immutability & 9-Table Advisory-Locked enforce_user_row_quota\n• unique_reader_circles_pair, unique_symposium_sessions_pair & idx_user_annotations_book_user"]
+        FelRLS[("🗄️ RLS Tables & Erasure Cascade\n• profiles (15-Col GRANT SELECT + is_public/own) & owner-only user_reading_habits\n• reader_circles/symposium_sessions (pending/accepted INSERT & Participant RLS)\n• user_annotations SELECT (active/completed) & 30m AMR delete_current_user()")]
     end
 
     FelUI -->|"Invite by Handle"| FelLookup

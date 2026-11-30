@@ -7,7 +7,7 @@
  *
  * @module scripts/lib/sast-validators
  * @scope Stateless Babel AST header, compiled Next routes manifest, npm lockfile/lifecycle/license SCA, GitHub Actions YAML security, Service Worker, env/privilege boundary, API route, redirect, public-domain filter, 4-layer Rule 9 auth-store/guest-wipe parity, circular `SECURITY.md` parity, dynamic legal/privacy/deletion disclosure parity, and live HTTP response validators.
- * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives without ungated `unsafe-eval`), immutable 40-char commit-SHA `uses:` pinning and zero-checkout `gh` `--repo`/`GH_REPO` scoping (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity`, `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst`, `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
+ * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives with `worker-src 'self' blob:`, zero production `'unsafe-inline'` in `script-src`, and no ungated `unsafe-eval`), immutable 40-char commit-SHA `uses:` pinning and zero-checkout `gh` `--repo`/`GH_REPO` scoping (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response & per-request CSP nonce contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity`, `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst`, `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
  * @rationale Isolating pure validators away from top-level CLI runners allows direct unit testing against intentionally vulnerable fixtures while keeping `Pass 0.75` and `Pass 7` fast and deterministic.
  * @adr ADR-073, ADR-080, ADR-081, ADR-082, ADR-084
  */
@@ -281,6 +281,24 @@ function collectReachableFunctionNodes(entryNodes, fnMap) {
 }
 
 /**
+ * Extracts a single directive body (e.g. `script-src`) from a Content-Security-Policy string.
+ */
+function extractCspDirective(cspString, directiveName) {
+  const normalizedTarget = String(directiveName || '').toLowerCase();
+  const directives = String(cspString || '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const directive of directives) {
+    const tokens = directive.split(/\s+/);
+    if (tokens[0] && tokens[0].toLowerCase() === normalizedTarget) {
+      return tokens.slice(1).join(' ');
+    }
+  }
+  return '';
+}
+
+/**
  * Audits `next.config.ts` via Babel AST for OWASP HTTP security headers and strict CSP directives.
  */
 function validateNextConfigSecurityHeadersAst(nextConfigCode) {
@@ -302,6 +320,7 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
   let hasGlobalCatchAllSource = false;
   let cspStaticJoined = '';
   let hasUngatedUnsafeEval = false;
+  let hasProductionScriptUnsafeInline = false;
   const headerEntries = new Map();
 
   function recordHeaderPair(objNode, isConditionalNonDev = false) {
@@ -342,15 +361,25 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
           if ((consVal.includes("'unsafe-eval'") || altVal.includes("'unsafe-eval'")) && (!testIsDev || altVal.includes("'unsafe-eval'"))) {
             hasUngatedUnsafeEval = true;
           }
+          if ((consVal.includes("'unsafe-inline'") || altVal.includes("'unsafe-inline'")) && (!testIsDev || altVal.includes("'unsafe-inline'"))) {
+            hasProductionScriptUnsafeInline = true;
+          }
         } else {
           const exprText = getAstStringLiteralValue(expr) || '';
           if (exprText.includes("'unsafe-eval'")) {
             hasUngatedUnsafeEval = true;
           }
+          if (exprText.includes("'unsafe-inline'")) {
+            hasProductionScriptUnsafeInline = true;
+          }
         }
       }
       if (cspStaticJoined.includes("'unsafe-eval'")) {
         hasUngatedUnsafeEval = true;
+      }
+      const staticScriptSrc = extractCspDirective(cspStaticJoined, 'script-src');
+      if (staticScriptSrc.includes("'unsafe-inline'")) {
+        hasProductionScriptUnsafeInline = true;
       }
     }
   }
@@ -439,8 +468,19 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
       "CSP header must enforce \"default-src 'self'\", \"object-src 'none'\", \"frame-ancestors 'none'\", \"form-action 'self'\", and \"base-uri 'self'\"."
     );
   }
+  const staticWorkerSrc = extractCspDirective(cspStaticJoined, 'worker-src');
+  if (!staticWorkerSrc.includes("'self'") || !staticWorkerSrc.includes('blob:')) {
+    violations.push(
+      "CSP header must declare \"worker-src 'self' blob:\" so strict-dynamic script-src does not break Service Worker or Web Worker execution."
+    );
+  }
   if (hasUngatedUnsafeEval) {
     violations.push("CSP 'unsafe-eval' must be strictly gated behind isDev (never active in production).");
+  }
+  if (hasProductionScriptUnsafeInline) {
+    violations.push(
+      "CSP script-src must not contain 'unsafe-inline' in production (use per-request nonces in src/proxy.ts)."
+    );
   }
 
   return violations;
@@ -486,8 +526,16 @@ function auditProductionSecurityHeaderMap(headerMap, prefixLabel, options = {}) 
       `${prefixLabel} CSP is missing required default-src/object-src/frame-ancestors/form-action/base-uri directives.`
     );
   }
+  const workerSrc = extractCspDirective(csp, 'worker-src');
+  if (!workerSrc.includes("'self'") || !workerSrc.includes('blob:')) {
+    violations.push(`${prefixLabel} CSP must declare "worker-src 'self' blob:".`);
+  }
   if (csp.includes("'unsafe-eval'")) {
     violations.push(`${prefixLabel} production CSP must not contain 'unsafe-eval'.`);
+  }
+  const scriptSrc = extractCspDirective(csp, 'script-src');
+  if (scriptSrc.includes("'unsafe-inline'")) {
+    violations.push(`${prefixLabel} production CSP script-src must not contain 'unsafe-inline'.`);
   }
 
   return violations;
@@ -2029,6 +2077,49 @@ function validateLiveHttpSecurityResponse(probeSpec, responseSnapshot) {
         requirePrivacyHeaders: true,
       })
     );
+  }
+
+  if (spec.expectCspNonce) {
+    const csp = String(headerMap.get('content-security-policy') || '');
+    const scriptSrc = extractCspDirective(csp, 'script-src');
+    const nonceMatch = scriptSrc.match(/'nonce-([A-Za-z0-9+/=]{16,128})'/);
+    if (!nonceMatch) {
+      violations.push(
+        `Live probe ${label}: Content-Security-Policy script-src must include a cryptographic 'nonce-<base64>' token.`
+      );
+    }
+    if (!scriptSrc.includes("'strict-dynamic'")) {
+      violations.push(
+        `Live probe ${label}: Content-Security-Policy script-src must include 'strict-dynamic' alongside per-request nonces.`
+      );
+    }
+    if (headerMap.has('x-nonce')) {
+      violations.push(
+        `Live probe ${label}: internal x-nonce header must not be exposed on HTTP response headers.`
+      );
+    }
+    if (nonceMatch && typeof res.body === 'string') {
+      const expectedAttr = `nonce="${nonceMatch[1]}"`;
+      if (!res.body.includes(expectedAttr)) {
+        violations.push(
+          `Live probe ${label}: rendered HTML body did not stamp matching ${expectedAttr} onto Next.js scripts.`
+        );
+      }
+    }
+  }
+
+  if (spec.forbidCspNonce) {
+    const csp = String(headerMap.get('content-security-policy') || '');
+    if (csp.includes("'nonce-")) {
+      violations.push(
+        `Live probe ${label}: stateless API/asset response must not emit per-request CSP nonces.`
+      );
+    }
+    if (headerMap.has('x-nonce')) {
+      violations.push(
+        `Live probe ${label}: internal x-nonce header must not be exposed on HTTP response headers.`
+      );
+    }
   }
 
   if (spec.expectNoStoreCache) {

@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-11-30`  
-> **Topology Health**: `275` Modules Analyzed • `1235` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `276` Modules Analyzed • `1238` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -111,7 +111,7 @@ Bookarium uses Supabase PostgreSQL for optional cloud synchronization and dedica
 | Table Name | Read Access / RLS | Write Authority & Mutating Actors | Runtime Consumers (Stores, Providers & CLI) | Domain Role & Security Description |
 | :--- | :--- | :--- | :--- | :--- |
 | **`supabase_migrations.schema_migrations`** | Enabled (`No Client Access`) | `service_role` / Supabase Migration Runner | _Supabase CLI / Studio Tracker_ | Internal Supabase migration ledger preventing `42P01` dashboard warnings and tracking applied DDL versions with RLS enabled. |
-| **`public.profiles`** | Enabled (`auth.uid()`) | `auth.uid() = id` (Authenticated Scholar; public `SELECT` when `is_public = true`) | `useAuthStore` / `usePreferencesStore` / `useFellowshipStore` (`fellowship-cloud-sync.ts`) / `/u/[username]` (`page.tsx`, `profile-layout-utils.ts`) | User profile display name, `@username` handle, bio with optional highlighted volume attribution (`bio_book_id`, `bio_book_title`, `bio_book_author`), and unified `preferences` JSONB (theme, typography, reader, narration `active` & `customDefaults` presets, auto-created on signup, with opt-in `is_public` anonymous SSR/client reads for `/u/[username]` (`serverProfileCache` 5m LRU + SQL `ILIKE` wildcard post-filter) and companion identity RLS resolution for Reader Circles & Symposiums). |
+| **`public.profiles`** | Enabled (`auth.uid()`) | `auth.uid() = id` (Authenticated Scholar; public `SELECT` when `is_public = true`) | `useAuthStore` / `usePreferencesStore` / `useFellowshipStore` (`fellowship-cloud-sync.ts`) / `/u/[username]` (`page.tsx`, `profile-layout-utils.ts`) | User profile display name, `@username` handle, bio with optional highlighted volume attribution (`bio_book_id`, `bio_book_title`, `bio_book_author`), and unified `preferences` JSONB (locked via explicit 15-column `GRANT SELECT` and hydrated strictly for the signed-in owner via `public.get_own_profile()`, auto-created on signup, with opt-in `is_public` anonymous SSR/client reads for `/u/[username]` (`serverProfileCache` 5m LRU + SQL `ILIKE` wildcard post-filter), immutable `id`/`created_at` guard via `enforce_profile_immutability()`, and privacy-scoped fellowship hydration via `public.get_fellow_profiles()`). |
 | **`public.bookshelves`** | Enabled (`auth.uid()`) | `auth.uid() = user_id` (Authenticated Scholar; public `SELECT` when `is_public = true`) | `useBookshelfStore` (`bookshelf-cloud-sync.ts`) | Default master "General" shelf and custom user-created named shelves. |
 | **`public.bookshelf_items`** | Enabled (`auth.uid()`) | `auth.uid() = user_id` (Authenticated Scholar) | `useBookshelfStore` (`bookshelf-cloud-sync.ts`) | Normalized shelf-to-volume links (`PRIMARY KEY (bookshelf_id, book_id)`) with user-scoped cascade indexing and live `public.books` metadata hydration. |
 | **`public.user_favorites`** | Enabled (`auth.uid()`) | `auth.uid() = user_id` (Authenticated Scholar) | `useBookshelfStore` (`bookshelf-cloud-sync.ts`) | Cross-device synchronized favorited volume IDs (`PRIMARY KEY (user_id, book_id)`) hydrated authoritatively from `public.books`. |

@@ -1471,7 +1471,9 @@ export const useAuthStore = create<AuthState>()(
           if (!profileData) {
             const { data, error } = await supabase
               .from('profiles')
-              .select('*')
+              .select(
+                'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at'
+              )
               .eq('id', user.id)
               .single();
             if (!error && data) {

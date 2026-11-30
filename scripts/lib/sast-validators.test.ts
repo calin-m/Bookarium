@@ -16,14 +16,14 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
       expect(sastValidators.validateNextConfigSecurityHeadersAst(nextConfigCode)).toEqual([]);
     });
 
-    it('flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, missing object-src, missing (!isDev) HSTS guard, and syntax errors', () => {
+    it('flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, production script-src unsafe-inline, missing worker-src/object-src, missing (!isDev) HSTS guard, and syntax errors', () => {
       const badNextConfig = `
         const nextConfig = {
           async headers() {
             const isDev = process.env.NODE_ENV !== 'production';
             const cspHeader = \`
               default-src 'self';
-              script-src 'self' 'unsafe-eval';
+              script-src 'self' 'unsafe-eval' 'unsafe-inline';
               frame-ancestors 'none';
               form-action 'self';
               base-uri 'self';
@@ -50,7 +50,9 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
       expect(violations.some((v: string) => v.includes('Cross-Origin-Opener-Policy must be "same-origin"'))).toBe(true);
       expect(violations.some((v: string) => v.includes('Strict-Transport-Security must enforce max-age=63072000'))).toBe(true);
       expect(violations.some((v: string) => v.includes("object-src 'none'"))).toBe(true);
+      expect(violations.some((v: string) => v.includes("worker-src 'self' blob:"))).toBe(true);
       expect(violations.some((v: string) => v.includes("CSP 'unsafe-eval' must be strictly gated"))).toBe(true);
+      expect(violations.some((v: string) => v.includes("script-src must not contain 'unsafe-inline'"))).toBe(true);
 
       const parseErr = sastValidators.validateNextConfigSecurityHeadersAst('const broken = {{{');
       expect(parseErr[0]).toContain('Failed to parse next.config.ts AST');
@@ -90,7 +92,7 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
                   {
                     key: 'Content-Security-Policy',
                     value:
-                      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+                      "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
                   },
                 ],
               },
@@ -112,7 +114,10 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
                   { key: 'X-Content-Type-Options', value: 'wrong' },
                   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
                   { key: 'Strict-Transport-Security', value: 'max-age=0' },
-                  { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'unsafe-eval'" },
+                  {
+                    key: 'Content-Security-Policy',
+                    value: "default-src 'self'; script-src 'unsafe-eval' 'unsafe-inline'",
+                  },
                 ],
               },
             ],
@@ -120,8 +125,10 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
           'utf-8'
         );
         const unsafeViolations = sastValidators.validateNextBuildHeaderManifest(unsafeManifestPath, tmpDir);
-        expect(unsafeViolations.length).toBe(6);
+        expect(unsafeViolations.length).toBe(8);
         expect(unsafeViolations.some((v: string) => v.includes("must not contain 'unsafe-eval'"))).toBe(true);
+        expect(unsafeViolations.some((v: string) => v.includes("script-src must not contain 'unsafe-inline'"))).toBe(true);
+        expect(unsafeViolations.some((v: string) => v.includes("worker-src 'self' blob:"))).toBe(true);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -718,12 +725,76 @@ jobs:
               'referrer-policy': 'strict-origin-when-cross-origin',
               'permissions-policy': 'camera=(), microphone=(), geolocation=()',
               'content-security-policy':
-                "default-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+                "default-src 'self'; script-src 'self' 'nonce-MTIzNDU2Nzg5MDEyMzQ1Ng==' 'strict-dynamic' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
             },
-            body: '<!doctype html><html><body>Bookarium</body></html>',
+            body: '<!doctype html><html><body><script nonce="MTIzNDU2Nzg5MDEyMzQ1Ng=="></script>Bookarium</body></html>',
           }
         )
       ).toEqual([]);
+
+      expect(
+        sastValidators.validateLiveHttpSecurityResponse(
+          {
+            path: '/',
+            expectedStatus: 200,
+            expectSecurityHeaders: true,
+            expectCspNonce: true,
+            forbidStackTraces: true,
+          },
+          {
+            status: 200,
+            headers: {
+              'x-frame-options': 'DENY',
+              'x-content-type-options': 'nosniff',
+              'cross-origin-opener-policy': 'same-origin',
+              'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+              'referrer-policy': 'strict-origin-when-cross-origin',
+              'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+              'content-security-policy':
+                "default-src 'self'; script-src 'self' 'nonce-MTIzNDU2Nzg5MDEyMzQ1Ng==' 'strict-dynamic' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+            },
+            body: '<!doctype html><html><body><script nonce="MTIzNDU2Nzg5MDEyMzQ1Ng=="></script></body></html>',
+          }
+        )
+      ).toEqual([]);
+
+      const badNonceViolations: string[] = sastValidators.validateLiveHttpSecurityResponse(
+        {
+          path: '/',
+          expectedStatus: 200,
+          expectCspNonce: true,
+        },
+        {
+          status: 200,
+          headers: {
+            'x-nonce': 'leaked-nonce',
+            'content-security-policy':
+              "default-src 'self'; script-src 'self' 'nonce-MTIzNDU2Nzg5MDEyMzQ1Ng=='; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+          },
+          body: '<!doctype html><html><body>No matching nonce script</body></html>',
+        }
+      );
+      expect(badNonceViolations.some((v) => v.includes("'strict-dynamic'"))).toBe(true);
+      expect(badNonceViolations.some((v) => v.includes('x-nonce header must not be exposed'))).toBe(true);
+      expect(badNonceViolations.some((v) => v.includes('did not stamp matching nonce='))).toBe(true);
+
+      const forbiddenApiNonceViolations: string[] = sastValidators.validateLiveHttpSecurityResponse(
+        {
+          path: '/api/books?unknown_param=1',
+          expectedStatus: 400,
+          forbidCspNonce: true,
+        },
+        {
+          status: 400,
+          headers: {
+            'x-nonce': 'leaked',
+            'content-security-policy': "default-src 'self'; script-src 'self' 'nonce-MTIzNDU2Nzg5MDEyMzQ1Ng=='",
+          },
+          body: '{"error":"bad"}',
+        }
+      );
+      expect(forbiddenApiNonceViolations.some((v) => v.includes('must not emit per-request CSP nonces'))).toBe(true);
+      expect(forbiddenApiNonceViolations.some((v) => v.includes('x-nonce header must not be exposed'))).toBe(true);
 
       expect(
         sastValidators.validateLiveHttpSecurityResponse(

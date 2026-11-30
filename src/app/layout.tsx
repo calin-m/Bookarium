@@ -1,9 +1,9 @@
 /**
  * @module src/app/layout
- * @scope Next.js App Router root HTML layout hydrating SSR jurisdiction, theme class (`light`/`dark`/`sepia`), auth hint state, and JSON-LD structured metadata without client flash.
- * @invariant Read SSR headers/cookies defensively inside `try/catch` (trusted Edge headers `x-vercel-ip-country`/`cf-ipcountry`/`x-bookarium-country` ahead of `GEO_COOKIE_NAME` -> `normalizeCountryCode`, `STORAGE_KEYS.THEME`, `STORAGE_KEYS.AUTH_HINT` + `sb-*-auth-token` cookie check) without requiring external secrets during build or offline rendering, and forward hydrated props cleanly into `Providers`.
- * @rationale Computing country, theme class, and optimistic auth hints on the server eliminates first-paint theme flicker and incorrect guest/jurisdiction states during SSR hydration.
- * @adr ADR-005, ADR-036, ADR-042
+ * @scope Next.js App Router root HTML layout hydrating SSR jurisdiction, theme class (`light`/`dark`/`sepia`), auth hint state, per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
+ * @invariant Read SSR headers/cookies defensively inside `try/catch` (trusted Edge headers `x-vercel-ip-country`/`cf-ipcountry`/`x-bookarium-country` ahead of `GEO_COOKIE_NAME` -> `normalizeCountryCode`, `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, `STORAGE_KEYS.AUTH_HINT` + `sb-*-auth-token` cookie check) without requiring external secrets during build or offline rendering, and forward hydrated props cleanly into `Providers`.
+ * @rationale Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking during SSR hydration.
+ * @adr ADR-005, ADR-022, ADR-036, ADR-042
  */
 
 import type { Metadata, Viewport } from 'next';
@@ -12,6 +12,7 @@ import { cookies, headers } from 'next/headers';
 import { Providers } from './providers';
 import { SITE_CONFIG, STORAGE_KEYS, resolveGoogleSiteVerification } from '@/config/site-config';
 import { GEO_COOKIE_NAME } from '@/proxy';
+import { CSP_NONCE_HEADER } from '@/lib/csp';
 import { normalizeCountryCode } from '@/lib/copyright-engine';
 import type { AppTheme } from '@/stores/useThemeStore';
 import { Analytics } from '@vercel/analytics/react';
@@ -166,10 +167,15 @@ export default async function RootLayout({
   let initialCountry = 'US';
   let initialTheme: AppTheme = 'light';
   let initialIsAuthenticated = false;
+  let cspNonce: string | undefined;
 
   try {
     const cookieStore = await cookies();
     const headerStore = await headers();
+    const rawNonce = headerStore.get(CSP_NONCE_HEADER);
+    if (rawNonce && rawNonce.trim()) {
+      cspNonce = rawNonce.trim();
+    }
     const edgeHeaderCountry =
       headerStore.get('x-vercel-ip-country') ||
       headerStore.get('cf-ipcountry') ||
@@ -227,6 +233,7 @@ export default async function RootLayout({
           initialCountry={initialCountry}
           initialTheme={initialTheme}
           initialIsAuthenticated={initialIsAuthenticated}
+          cspNonce={cspNonce}
         >
           {children}
           <Analytics />

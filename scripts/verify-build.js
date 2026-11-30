@@ -2872,15 +2872,28 @@ async function probeCompiledNextServer(rootDirPath) {
       );
     }
 
+    const homeResponseSecond = await sendLoopbackHttpProbe(port, '/', 5000);
+
     const probeCases = [
       {
         spec: {
           path: '/',
           expectedStatus: 200,
           expectSecurityHeaders: true,
+          expectCspNonce: true,
           forbidStackTraces: true,
         },
         response: homeResponse,
+      },
+      {
+        spec: {
+          path: '/ (fresh nonce rotation probe)',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: homeResponseSecond,
       },
       {
         spec: {
@@ -2888,6 +2901,7 @@ async function probeCompiledNextServer(rootDirPath) {
           expectedStatus: 400,
           expectNoStoreCache: true,
           expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/api/books?unknown_param=1'),
@@ -3050,6 +3064,23 @@ async function probeCompiledNextServer(rootDirPath) {
     for (const item of probeCases) {
       violations.push(...validateLiveHttpSecurityResponse(item.spec, item.response));
     }
+
+    const extractNonce = (resp) => {
+      const hdr =
+        resp && resp.headers
+          ? String(resp.headers['content-security-policy'] || resp.headers['Content-Security-Policy'] || '')
+          : '';
+      const m = hdr.match(/'nonce-([A-Za-z0-9+/=]{16,128})'/);
+      return m ? m[1] : null;
+    };
+    const firstNonce = extractNonce(homeResponse);
+    const secondNonce = extractNonce(homeResponseSecond);
+    if (firstNonce && secondNonce && firstNonce === secondNonce) {
+      violations.push(
+        'Live probe /: consecutive HTML document requests reused an identical CSP nonce (nonces must rotate per request).'
+      );
+    }
+
     return violations;
   } finally {
     await stopChildProcessGracefully(child);

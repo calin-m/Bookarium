@@ -131,6 +131,20 @@ describe('RootLayout', () => {
     mockGetHeader.mockReset();
   });
 
+  it('should read x-nonce header and forward cspNonce to Providers without throwing', async () => {
+    mockGetCookie.mockReturnValue(undefined);
+    mockGetHeader.mockImplementation((name: string) =>
+      name === 'x-nonce' ? 'MTIzNDU2Nzg5MDEyMzQ1Ng==' : null
+    );
+    const layoutJsx = await RootLayout({
+      children: <div data-testid="nonce-child">Nonce Child</div>,
+    });
+    render(layoutJsx);
+    expect(screen.getByTestId('nonce-child')).toBeInTheDocument();
+    expect(mockGetHeader).toHaveBeenCalledWith('x-nonce');
+    mockGetHeader.mockReset();
+  });
+
   it('should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint', async () => {
     mockGetCookie.mockReturnValue(undefined);
     mockGetAllCookies.mockReturnValueOnce([

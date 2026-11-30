@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 30 Nov 2026 11:45:21 GMT  
+**Last Generated**: Mon, 30 Nov 2026 13:16:20 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 284 passed  
-**Total Verified Tests**: 2951 passed  
+**Total Test Suites**: 285 passed  
+**Total Verified Tests**: 2959 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **284/284 test suites passed** (2951 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **285/285 test suites passed** (2959 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 119 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.17%** (18786/19333) — *Target: $\ge$ 95%*
-- **Statements**: **95.79%** (20169/21054) — *Target: $\ge$ 95%*
-- **Functions**: **94.97%** (3854/4058) — *Target: $\ge$ 92%*
-- **Branches**: **88.1%** (18913/21466) — *Target: $\ge$ 85%*
+- **Lines**: **97.17%** (18822/19369) — *Target: $\ge$ 95%*
+- **Statements**: **95.8%** (20206/21091) — *Target: $\ge$ 95%*
+- **Functions**: **94.97%** (3859/4063) — *Target: $\ge$ 92%*
+- **Branches**: **88.13%** (18951/21503) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (284 Suites / 2951 Tests)
+## 🧪 Comprehensive Test Suite Catalog (285 Suites / 2959 Tests)
 
-### 🚀 App Routes & Pages (36 Suites · 300 Tests)
+### 🚀 App Routes & Pages (36 Suites · 302 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -299,13 +299,14 @@
 </details>
 
 <details>
-<summary><b><code>src/app/layout.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/app/layout.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `should expose valid metadata with OpenGraph, Twitter, and canonical alternates`
 - ✔ `should render children within html structure alongside analytics and performance telemetry`
 - ✔ `should render Schema.org @graph JSON-LD script declaring WebSite and universal WebApplication entities`
 - ✔ `should gracefully handle cookie exception and fallback to US`
 - ✔ `should prefer trusted x-vercel-ip-country header over client-writable geo cookie`
+- ✔ `should read x-nonce header and forward cspNonce to Providers without throwing`
 - ✔ `should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint`
 
 </details>
@@ -422,7 +423,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/providers.test.tsx</code></b> (14 tests)</summary>
+<summary><b><code>src/app/providers.test.tsx</code></b> (15 tests)</summary>
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
@@ -438,6 +439,7 @@
 - ✔ `suppresses duplicate visibilitychange sync within 15s cooldown but keeps auth-token-refreshed unthrottled`
 - ✔ `reconciles server-side session origin on mount and validates active session on online, visibilitychange, and visible 60s polling`
 - ✔ `latches AuthModal mount on open, keeps exit-safe mount on close, and wraps children inside MotionConfig`
+- ✔ `propagates SSR cspNonce strictly in memory via useCspNonce()`
 
 </details>
 
@@ -1859,7 +1861,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores (10 Suites · 260 Tests)
+### ⚡ Zustand State Stores (10 Suites · 261 Tests)
 
 <details>
 <summary><b><code>src/stores/useAccoladesStore.test.ts</code></b> (11 tests)</summary>
@@ -1924,7 +1926,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (60 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (61 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -1976,6 +1978,7 @@
 - ✔ `coalesces overlapping Strict-Mode initializeAuth calls onto one getUser request and resets on settle`
 - ✔ `skips duplicate INITIAL_SESSION profile fetch while checkInitialUser is still pending`
 - ✔ `coalesces concurrent fetchProfile calls per user without suppressing subsequent sequential fetches`
+- ✔ `falls back to the explicit 15-column public.profiles projection (never select *) when get_own_profile returns empty`
 - ✔ `coalesceInFlightByUser collapses passive callers and executes one trailing pass when marked dirty`
 - ✔ `enforces 10s cooldown, preserves transient errors offline/5xx, and tears down local state on 403 session_not_found`
 - ✔ `reconciles browser IP/UA via bookarium-client-ip-sync cookie while skipping offline or recovery flows`
@@ -2181,7 +2184,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (65 Suites · 803 Tests)
+### 📚 Gutenberg Parsers & Metadata (66 Suites · 807 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2515,6 +2518,16 @@
 - ✔ `supports downstream x-bookarium-country header`
 - ✔ `falls back to cookie if no edge IP headers exist in production`
 - ✔ `defaults to US when zero signals exist in production`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/csp.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `generates distinct 128-bit Base64 cryptographic nonces`
+- ✔ `gates document CSP nonces strictly to HTML routes while skipping API, asset, prefetch, and RSC requests`
+- ✔ `builds strict production CSP with per-request nonce, strict-dynamic, worker-src, and zero unsafe-inline/eval in script-src`
+- ✔ `gates unsafe-eval and loopback connect-src strictly to development and ignores malformed nonces`
 
 </details>
 
@@ -3241,7 +3254,7 @@
 <summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (18 tests)</summary>
 
 - ✔ `passes the repository next.config.ts without header or CSP violations`
-- ✔ `flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, missing object-src, missing (!isDev) HSTS guard, and syntax errors`
+- ✔ `flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, production script-src unsafe-inline, missing worker-src/object-src, missing (!isDev) HSTS guard, and syntax errors`
 - ✔ `accepts valid compiled production routes-manifest headers and flags tampered manifests`
 - ✔ `passes all repository .github/workflows/*.yml files cleanly`
 - ✔ `catches missing permissions, pull_request_target write escalation, mutable @v4 uses:, and shell context injections`
@@ -3956,7 +3969,7 @@
 
 </details>
 
-### 🧩 UI Primitives & Motion (69 Suites · 335 Tests)
+### 🧩 UI Primitives & Motion (69 Suites · 336 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/AccoladeCelebrationModal.test.tsx</code></b> (7 tests)</summary>
@@ -4678,7 +4691,7 @@
 </details>
 
 <details>
-<summary><b><code>src/proxy.test.ts</code></b> (15 tests)</summary>
+<summary><b><code>src/proxy.test.ts</code></b> (16 tests)</summary>
 
 - ✔ `calls updateSession with the incoming request`
 - ✔ `gracefully falls back to NextResponse.next when updateSession throws`
@@ -4694,7 +4707,8 @@
 - ✔ `skips updateSession on public-route client RSC navigations while preserving full checks on /account and document requests`
 - ✔ `blocks direct browser deeplinks and cross-site subresource hotlinks on /api/books/content without breaking app assets, OG cards, or crawlers`
 - ✔ `fast-rejects CMS/PHP/.env/.git scanner probes with cacheable 404 ahead of updateSession even with forged auth cookies`
-- ✔ `scrubs untrusted client-supplied x-bookarium-share-token and x-bookarium-country headers`
+- ✔ `scrubs untrusted client-supplied x-nonce, x-bookarium-share-token, and x-bookarium-country headers`
+- ✔ `attaches per-request CSP nonces on SW precache HTML requests and skips nonces on API, prefetch, and RSC requests`
 
 </details>
 
