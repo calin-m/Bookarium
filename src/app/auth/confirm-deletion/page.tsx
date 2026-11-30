@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Trash2, ArrowLeft, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Trash2, ArrowLeft, ShieldAlert, CheckCircle2, Mail } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Navbar } from '@/components/presentation/Navbar';
@@ -13,16 +13,51 @@ import { ROUTES } from '@/config/routes';
 
 export default function ConfirmDeletionPage() {
   const router = useRouter();
-  const { user, isLoading, deleteAccount } = useAuthStore(
-    useShallow((s) => ({
-      user: s.user,
-      isLoading: s.isLoading,
-      deleteAccount: s.deleteAccount,
-    }))
-  );
+  const { user, isLoading, deleteAccount, verifyDeletionSession, requestAccountDeletion } =
+    useAuthStore(
+      useShallow((s) => ({
+        user: s.user,
+        isLoading: s.isLoading,
+        deleteAccount: s.deleteAccount,
+        verifyDeletionSession: s.verifyDeletionSession,
+        requestAccountDeletion: s.requestAccountDeletion,
+      }))
+    );
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [reauthState, setReauthState] = useState<{ userId: string | null; verified: boolean }>({
+    userId: null,
+    verified: false,
+  });
+  const [isSendingLink, setIsSendingLink] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+
+  const currentUserId = user?.id ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (isLoading || !currentUserId) return;
+
+    verifyDeletionSession()
+      .then((verified) => {
+        if (!cancelled) {
+          setReauthState({ userId: currentUserId, verified });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setReauthState({ userId: currentUserId, verified: false });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoading, currentUserId, verifyDeletionSession]);
+
+  const isVerifyingReauth = Boolean(currentUserId) && reauthState.userId !== currentUserId;
+  const isReauthVerified = Boolean(currentUserId) && reauthState.userId === currentUserId && reauthState.verified;
 
   const handleConfirmDelete = async () => {
     setIsDeleting(true);
@@ -43,6 +78,26 @@ export default function ConfirmDeletionPage() {
     }
   };
 
+  const handleSendFreshLink = async () => {
+    setIsSendingLink(true);
+    setResendMessage(null);
+    setDeleteError(null);
+    try {
+      const { error } = await requestAccountDeletion();
+      if (error) {
+        setDeleteError(error.message);
+      } else {
+        setResendMessage(
+          `A fresh deletion verification link has been sent to ${user?.email || 'your email'}. Open that link within 30 minutes to confirm deletion.`
+        );
+      }
+    } finally {
+      setIsSendingLink(false);
+    }
+  };
+
+  const showLoading = isLoading || (Boolean(user) && isVerifyingReauth);
+
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
       <Navbar
@@ -53,7 +108,7 @@ export default function ConfirmDeletionPage() {
 
       <main className="flex-1 w-full max-w-xl mx-auto py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
         {/* Loading State */}
-        {isLoading && (
+        {showLoading && (
           <div className="text-center space-y-3 py-12 animate-pulse">
             <div className="w-12 h-12 rounded-full bg-muted mx-auto" />
             <p className="text-xs font-mono text-muted-foreground">Verifying secure deletion link...</p>
@@ -61,7 +116,7 @@ export default function ConfirmDeletionPage() {
         )}
 
         {/* Success State */}
-        {!isLoading && isSuccess && (
+        {!showLoading && isSuccess && (
           <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4 shadow-sm w-full">
             <div className="w-14 h-14 rounded-2xl bg-success/10 border border-success/30 text-success flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-7 h-7" />
@@ -76,7 +131,7 @@ export default function ConfirmDeletionPage() {
         )}
 
         {/* Unauthenticated / Expired Link */}
-        {!isLoading && !isSuccess && !user && (
+        {!showLoading && !isSuccess && !user && (
           <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-5 shadow-sm w-full">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-7 h-7" />
@@ -102,8 +157,57 @@ export default function ConfirmDeletionPage() {
           </div>
         )}
 
-        {/* Authenticated Confirmation Portal */}
-        {!isLoading && !isSuccess && user && (
+        {/* Signed-in Session Missing Fresh Email OTP Re-Authentication */}
+        {!showLoading && !isSuccess && user && !isReauthVerified && (
+          <div className="bg-card border border-amber-500/30 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-sm w-full">
+            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-serif font-bold text-foreground">
+                Email Re-Verification Required
+              </h2>
+              <p className="text-xs text-muted-foreground font-sans max-w-md mx-auto leading-relaxed">
+                For your security, permanent account deletion requires opening a fresh verification link sent to{' '}
+                <strong className="text-foreground">{user.email}</strong> within the last 30 minutes.
+              </p>
+            </div>
+
+            {resendMessage && (
+              <p className="text-xs font-mono text-success bg-success/10 border border-success/30 rounded-xl px-3.5 py-2.5">
+                {resendMessage}
+              </p>
+            )}
+
+            {deleteError && (
+              <p className="text-xs font-mono text-destructive flex items-center justify-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{deleteError}</span>
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Button
+                variant="primary"
+                size="md"
+                isLoading={isSendingLink}
+                onClick={handleSendFreshLink}
+                className="w-full sm:w-auto font-mono text-xs uppercase gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send Verification Email</span>
+              </Button>
+              <Link href={ROUTES.ACCOUNT} className="w-full sm:w-auto">
+                <Button variant="outline" size="md" className="w-full sm:w-auto font-mono text-xs uppercase">
+                  Return to Account
+                </Button>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Authenticated & Fresh Email-Verified Confirmation Portal */}
+        {!showLoading && !isSuccess && user && isReauthVerified && (
           <div className="bg-card border border-destructive/30 rounded-2xl p-6 sm:p-8 space-y-6 shadow-lg w-full">
             <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
               <div className="space-y-1">

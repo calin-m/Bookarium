@@ -2,7 +2,7 @@
 
 > **Deterministic AST-Verified Living Roadmap** — Synchronized programmatically with source code and tests (0% drift).
 
-[![Current Release](https://img.shields.io/badge/Current%20Release-v2.9.106-teal?style=flat-square)](CHANGELOG.md)
+[![Current Release](https://img.shields.io/badge/Current%20Release-v2.9.108-teal?style=flat-square)](CHANGELOG.md)
 [![Overall Progress](https://img.shields.io/badge/Roadmap%20Progress-88%25-brightgreen?style=flat-square)](ROADMAP.md)
 [![Total Features](https://img.shields.io/badge/Features-43_of_49-blue?style=flat-square)](ROADMAP.md)
 [![Drift](https://img.shields.io/badge/Drift-0%25%20Verified-blueviolet?style=flat-square)](ROADMAP.md)
@@ -177,7 +177,7 @@
 
 ---
 
-### Milestone 10: Dedicated Literary Quote Treasury, Dual-Page Spread Reader, Shareable Milestone Cards & Scalable SEO (`v2.9.x (Active: v2.9.106)`)
+### Milestone 10: Dedicated Literary Quote Treasury, Dual-Page Spread Reader, Shareable Milestone Cards & Scalable SEO (`v2.9.x (Active: v2.9.108)`)
 `[██████████░░░░░░░░░░]` **3/6 (50%)**
 
 > Dedicated Supabase `public.books.quotes` (`10–16` quotes/book) Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`) with `40 Popular + 10 Recent` blended 50-book batch ingestion, official Project Gutenberg RDF archive popularity hydration (`rdf-files.tar.bz2`), post-batch `1-for-1` sliding window auto-pruning, instant `0ms` multi-quote spreads across Hero/Preview/Catalog surfaces, anonymized scholar-highlight promotion, dual-page spread reader mode for horizontal screens (`>= 1024px`), client-side shareable reading cards, and phased technical SEO scaling (Phase 1 Top-`5,000` SSR/image routes followed by GSC-validated `78,000+` keyset sitemap sharding).
@@ -189,7 +189,7 @@
 - [ ] **[Target: v2.9.x] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)** `⏳ PLANNED`
   Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.
 - [x] **[v2.9.6] Shareable Reading Cards, Signed Share Tokens & Stateless OpenGraph Card Unfurling** `✅ VERIFIED`
-  Client-side HTML5 2D `<canvas>` reading card generator (`src/lib/reading-card-export.ts`) and zero-scroll multi-resolution Social Share Modal (`src/components/reader/ReaderShareModal.tsx`) exporting `1200×630` bookplate cards across `Light`, `Sepia`, and `Dark` palettes (auto-synced to the active reader theme on open) with `Copy Card Image` (`ClipboardItem` `image/png`), `Download PNG`, `Device Share`, 8 social Web Intent links, tamper-proof FNV-1a signed `?s=<token>` share URLs, and stateless on-the-fly OpenGraph card unfurling (upgraded in `v2.9.87` to `/og/books/<id>.png?s=<token>` via `src/app/og/books/[file]/route.ts`, keeping `GET /api/books/content?id=<id>&type=card&s=<token>` as an alias).
+  Client-side HTML5 2D `<canvas>` reading card generator (`src/lib/reading-card-export.ts`) and zero-scroll multi-resolution Social Share Modal (`src/components/reader/ReaderShareModal.tsx`) exporting `1200×630` bookplate cards across `Light`, `Sepia`, and `Dark` palettes (auto-synced to the active reader theme on open) with `Copy Card Image` (`ClipboardItem` `image/png`), `Download PNG`, `Device Share`, 8 social Web Intent links, book-bound FNV-1a checksummed `?s=<token>` share URLs, and stateless on-the-fly OpenGraph card unfurling (upgraded in `v2.9.87` to `/og/books/<id>.png?s=<token>` via `src/app/og/books/[file]/route.ts`, keeping `GET /api/books/content?id=<id>&type=card&s=<token>` as an alias).
 - [x] **[v2.9.87] Phase-1 Technical SEO Engine, Clean Crawler Asset Gateways & Top-`5,000` Dynamic Sitemap** `✅ VERIFIED`
   Async Server Component `/read/[id]/page.tsx` with true HTTP `404` `notFound()` gating and `<BookReaderClient />` SSR metadata/excerpt handoff (`ReaderLoadingView.tsx` `<h2>`), `unstable_cache` 24h Data Cache (`server-data-cache.ts`) over metadata and R2 `HEAD` cover probes (`headR2CoverExists`), crawler-allowed `/covers/[file]` (`30d` Fetch-Metadata-guarded JPEG proxy) and `/og/books/[file]` (`24h` `next/og` card fallback via `asset-renders.ts`), enriched `Schema.org Book` (`ReadAction`, `ImageObject`) + US copyright `noindex`, and `24h` ISR top-`5,000` `sitemap.ts` paired with `/covers/` & `/og/books/` `robots.ts` allowlisting and `sw.js` exclusion.
 - [ ] **[Target: v2.9.x] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)** `⏳ PLANNED`

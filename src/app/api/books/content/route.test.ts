@@ -852,8 +852,13 @@ describe('GET /api/books/content', () => {
       );
       const resFallback = await GET(reqFallback);
 
-      expect(resFallback.status).toBe(200);
-      expect(resFallback.headers.get('Content-Type')).toContain('image/png');
+      expect(resFallback.status).toBe(307);
+      expect(resFallback.headers.get('location')).toBe(
+        'http://localhost:3000/api/books/content?id=1342&type=card'
+      );
+      expect(resFallback.headers.get('Cache-Control')).toBe(
+        'public, max-age=86400, s-maxage=86400'
+      );
     });
 
     it('renders the canonical SITE_CONFIG.SITE_HOST domain footer in the type=card OpenGraph JSX tree', async () => {

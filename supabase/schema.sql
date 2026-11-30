@@ -76,26 +76,61 @@ DROP POLICY IF EXISTS "Users can delete own profile" ON public.profiles;
 DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 DROP POLICY IF EXISTS "Public profiles are viewable by everyone when is_public is true" ON public.profiles;
 DROP POLICY IF EXISTS "Public profiles or connected fellow profiles are viewable" ON public.profiles;
-CREATE POLICY "Public profiles or connected fellow profiles are viewable"
+DROP POLICY IF EXISTS "Public profiles or own profile are viewable" ON public.profiles;
+CREATE POLICY "Public profiles or own profile are viewable"
   ON public.profiles FOR SELECT
   USING (
-    is_public = true 
+    is_public = true
     OR (select auth.uid()) = id
-    OR (
-      (select auth.uid()) IS NOT NULL AND (
-        EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE (rc.requester_id = (select auth.uid()) AND rc.recipient_id = profiles.id)
-             OR (rc.recipient_id = (select auth.uid()) AND rc.requester_id = profiles.id)
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.symposium_sessions ss
-          WHERE (ss.host_id = (select auth.uid()) AND ss.fellow_id = profiles.id)
-             OR (ss.fellow_id = (select auth.uid()) AND ss.host_id = profiles.id)
-        )
-      )
-    )
   );
+
+-- Column-level privacy boundary: protect profiles.preferences JSONB from anon & cross-user PostgREST reads
+-- Owners hydrate their own full row (including preferences) via public.get_own_profile().
+REVOKE SELECT ON public.profiles FROM anon;
+REVOKE SELECT ON public.profiles FROM authenticated;
+GRANT SELECT (
+  id,
+  username,
+  display_name,
+  bio,
+  bio_book_id,
+  bio_book_title,
+  bio_book_author,
+  is_public,
+  show_streak,
+  show_challenge,
+  show_bookshelves,
+  show_saved_books,
+  show_custom_shelves,
+  created_at,
+  updated_at
+) ON public.profiles TO anon, authenticated;
+
+-- Owner-Scoped Profile Hydration RPC (returns full profile row including private preferences JSONB)
+CREATE OR REPLACE FUNCTION public.get_own_profile()
+RETURNS SETOF public.profiles
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  RETURN QUERY
+  SELECT p.*
+  FROM public.profiles p
+  WHERE p.id = v_caller
+  LIMIT 1;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM anon;
+GRANT EXECUTE ON FUNCTION public.get_own_profile() TO authenticated;
 
 DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 CREATE POLICY "Users can insert their own profile"
@@ -504,10 +539,27 @@ SET search_path = ''
 AS $$
 DECLARE
   target_uid UUID := auth.uid();
+  v_now_epoch BIGINT := EXTRACT(EPOCH FROM now())::BIGINT;
+  v_has_fresh_otp BOOLEAN := false;
 BEGIN
   -- Enforce active authenticated session
   IF target_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- Enforce fresh email OTP/magic-link re-authentication (<= 30 minutes) via signed JWT amr claim
+  SELECT EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS elem
+    WHERE elem ->> 'method' IN ('otp', 'magiclink')
+      AND (elem ->> 'timestamp') ~ '^\d+$'
+      AND (elem ->> 'timestamp')::BIGINT >= (v_now_epoch - 1800)
+      AND (elem ->> 'timestamp')::BIGINT <= (v_now_epoch + 60)
+  ) INTO v_has_fresh_otp;
+
+  IF NOT v_has_fresh_otp THEN
+    RAISE EXCEPTION 'Fresh email link verification is required to delete your account.'
+      USING ERRCODE = '42501';
   END IF;
 
   -- 1. Explicitly purge all shared and personal relational rows across all 11 user tables
@@ -616,19 +668,98 @@ ALTER TABLE public.user_reading_habits ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view their own reading habits" ON public.user_reading_habits;
 DROP POLICY IF EXISTS "Public reading habits viewable when owner profile is public" ON public.user_reading_habits;
-CREATE POLICY "Public reading habits viewable when owner profile is public"
+CREATE POLICY "Users can view their own reading habits"
   ON public.user_reading_habits FOR SELECT
-  USING (
-    (
-      EXISTS (
-        SELECT 1 FROM public.profiles
-        WHERE profiles.id = user_reading_habits.user_id
-          AND profiles.is_public = true
-          AND (profiles.show_streak = true OR profiles.show_challenge = true)
-      )
+  USING ((select auth.uid()) = user_id);
+
+-- Privacy-Gated Public Reading Habits RPC (honors show_streak & show_challenge independently without exposing active_dates or duration telemetry)
+CREATE OR REPLACE FUNCTION public.get_public_reading_habits(target_user_id UUID)
+RETURNS TABLE (
+  current_streak INTEGER,
+  longest_streak INTEGER,
+  active_days INTEGER,
+  annual_goal INTEGER,
+  completed_books_count INTEGER
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_show_streak BOOLEAN := false;
+  v_show_challenge BOOLEAN := false;
+  v_active_dates DATE[];
+  v_annual_goal INTEGER;
+  v_completed INTEGER;
+  v_current_streak INTEGER := 0;
+  v_longest_streak INTEGER := 0;
+  v_active_days INTEGER := 0;
+BEGIN
+  IF target_user_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT p.show_streak, p.show_challenge
+    INTO v_show_streak, v_show_challenge
+  FROM public.profiles p
+  WHERE p.id = target_user_id
+    AND p.is_public = true
+    AND (p.show_streak = true OR p.show_challenge = true)
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  SELECT h.active_dates, h.annual_goal, h.completed_books_count
+    INTO v_active_dates, v_annual_goal, v_completed
+  FROM public.user_reading_habits h
+  WHERE h.user_id = target_user_id
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF v_show_streak THEN
+    WITH distinct_dates AS (
+      SELECT DISTINCT d
+      FROM unnest(COALESCE(v_active_dates, '{}'::date[])) AS d
+      WHERE d IS NOT NULL
+    ),
+    islands AS (
+      SELECT
+        d,
+        d - (ROW_NUMBER() OVER (ORDER BY d))::INTEGER AS grp
+      FROM distinct_dates
+    ),
+    streaks AS (
+      SELECT
+        COUNT(*)::INTEGER AS streak_len,
+        MAX(d) AS max_d
+      FROM islands
+      GROUP BY grp
     )
-    OR (select auth.uid()) = user_id
-  );
+    SELECT
+      COALESCE((SELECT COUNT(*)::INTEGER FROM distinct_dates), 0),
+      COALESCE((SELECT MAX(streak_len) FROM streaks), 0),
+      COALESCE((SELECT streak_len FROM streaks WHERE max_d >= CURRENT_DATE - 1 ORDER BY max_d DESC LIMIT 1), 0)
+    INTO v_active_days, v_longest_streak, v_current_streak;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    CASE WHEN v_show_streak THEN v_current_streak ELSE NULL END,
+    CASE WHEN v_show_streak THEN v_longest_streak ELSE NULL END,
+    CASE WHEN v_show_streak THEN v_active_days ELSE NULL END,
+    CASE WHEN v_show_challenge THEN v_annual_goal ELSE NULL END,
+    CASE WHEN v_show_challenge THEN v_completed ELSE NULL END;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_public_reading_habits(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_reading_habits(UUID) TO anon, authenticated;
 
 DROP POLICY IF EXISTS "Users can insert their own reading habits" ON public.user_reading_habits;
 CREATE POLICY "Users can insert their own reading habits"
@@ -1029,10 +1160,92 @@ CREATE POLICY "Fellows can view annotations in active symposiums"
     )
   );
 
--- Zero-PII Handle Lookup RPC for Private-Sanctuary Reader Circle Invitations
-CREATE OR REPLACE FUNCTION public.lookup_scholar_by_username(target_username TEXT)
+-- Retire legacy unthrottled private handle lookup RPC (superseded by invite_scholar_by_username + get_fellow_profiles)
+DROP FUNCTION IF EXISTS public.lookup_scholar_by_username(TEXT);
+
+-- Privacy-Scoped Fellow Identity Hydration RPC (hides private display_name on outbound pending invites)
+CREATE OR REPLACE FUNCTION public.get_fellow_profiles(target_user_ids UUID[])
 RETURNS TABLE (
   id UUID,
+  username TEXT,
+  display_name TEXT
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+  v_ids UUID[];
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF target_user_ids IS NULL OR COALESCE(array_length(target_user_ids, 1), 0) = 0 THEN
+    RETURN;
+  END IF;
+
+  v_ids := target_user_ids[1:200];
+
+  RETURN QUERY
+  SELECT
+    p.id,
+    p.username,
+    CASE
+      WHEN p.id = v_caller
+        OR p.is_public = true
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'accepted'
+            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
+              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'pending'
+            AND rc.recipient_id = v_caller
+            AND rc.requester_id = p.id
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.symposium_sessions ss
+          WHERE ss.status IN ('active', 'completed')
+            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
+              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
+        )
+      THEN p.display_name
+      ELSE NULL
+    END AS display_name
+  FROM public.profiles p
+  WHERE p.id = ANY(v_ids)
+    AND (
+      p.id = v_caller
+      OR p.is_public = true
+      OR EXISTS (
+        SELECT 1 FROM public.reader_circles rc
+        WHERE (rc.requester_id = v_caller AND rc.recipient_id = p.id)
+           OR (rc.recipient_id = v_caller AND rc.requester_id = p.id)
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.symposium_sessions ss
+        WHERE (ss.host_id = v_caller AND ss.fellow_id = p.id)
+           OR (ss.fellow_id = v_caller AND ss.host_id = p.id)
+      )
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) FROM anon;
+GRANT EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) TO authenticated;
+
+-- Rate-Limited Anti-Enumeration Reader Circle Invite RPC (masks private display_name before acceptance)
+CREATE OR REPLACE FUNCTION public.invite_scholar_by_username(target_username TEXT)
+RETURNS TABLE (
+  status TEXT,
+  circle_id UUID,
+  recipient_id UUID,
   username TEXT,
   display_name TEXT
 )
@@ -1040,29 +1253,90 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+  v_clean TEXT := lower(btrim(COALESCE(target_username, '')));
+  v_recent_invites BIGINT := 0;
+  v_target_id UUID;
+  v_target_username TEXT;
+  v_target_display_name TEXT;
+  v_target_is_public BOOLEAN := false;
+  v_existing_id UUID;
+  v_existing_status TEXT;
+  v_inserted_id UUID;
 BEGIN
-  IF auth.uid() IS NULL THEN
+  IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  IF target_username IS NULL OR char_length(btrim(target_username)) NOT BETWEEN 1 AND 64 THEN
+  IF v_clean !~ '^[a-z0-9_-]{1,40}$' THEN
+    RETURN QUERY SELECT 'invalid_handle'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
     RETURN;
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || v_caller::TEXT));
+
+  SELECT COUNT(*) INTO v_recent_invites
+  FROM public.reader_circles
+  WHERE requester_id = v_caller
+    AND created_at >= NOW() - INTERVAL '10 minutes';
+
+  IF v_recent_invites >= 20 THEN
+    RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  SELECT p.id, p.username, p.display_name, p.is_public
+    INTO v_target_id, v_target_username, v_target_display_name, v_target_is_public
+  FROM public.profiles p
+  WHERE lower(trim(p.username)) = v_clean
+  LIMIT 1;
+
+  IF v_target_id IS NULL THEN
+    RETURN QUERY SELECT 'not_found'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_target_id = v_caller THEN
+    RETURN QUERY SELECT 'self_invite'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  SELECT rc.id, rc.status
+    INTO v_existing_id, v_existing_status
+  FROM public.reader_circles rc
+  WHERE LEAST(rc.requester_id, rc.recipient_id) = LEAST(v_caller, v_target_id)
+    AND GREATEST(rc.requester_id, rc.recipient_id) = GREATEST(v_caller, v_target_id)
+  LIMIT 1;
+
+  IF v_existing_id IS NOT NULL THEN
+    RETURN QUERY
+    SELECT
+      CASE WHEN v_existing_status = 'accepted' THEN 'already_connected'::TEXT ELSE 'already_pending'::TEXT END,
+      v_existing_id,
+      v_target_id,
+      v_target_username,
+      CASE WHEN v_target_is_public OR v_existing_status = 'accepted' THEN v_target_display_name ELSE NULL::TEXT END;
+    RETURN;
+  END IF;
+
+  INSERT INTO public.reader_circles (requester_id, recipient_id, status)
+  VALUES (v_caller, v_target_id, 'pending')
+  RETURNING id INTO v_inserted_id;
+
   RETURN QUERY
   SELECT
-    p.id,
-    p.username,
-    COALESCE(p.display_name, 'Scholar') AS display_name
-  FROM public.profiles p
-  WHERE lower(trim(p.username)) = lower(trim(target_username))
-  LIMIT 1;
+    'invited'::TEXT,
+    v_inserted_id,
+    v_target_id,
+    v_target_username,
+    CASE WHEN v_target_is_public THEN v_target_display_name ELSE NULL::TEXT END;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.lookup_scholar_by_username(TEXT) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.lookup_scholar_by_username(TEXT) FROM anon;
-GRANT EXECUTE ON FUNCTION public.lookup_scholar_by_username(TEXT) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) TO authenticated;
 
 -- Retire legacy profile identity cascade trigger (ADR-087 Item 7):
 -- Scholar usernames and display names are hydrated live from public.profiles via companion RLS.
@@ -1247,9 +1521,51 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_symposium_sessions_title_length') THEN
     ALTER TABLE public.symposium_sessions ADD CONSTRAINT chk_symposium_sessions_title_length CHECK (book_title IS NULL OR char_length(book_title) <= 1000) NOT VALID;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_profiles_username_format') THEN
+    ALTER TABLE public.profiles ADD CONSTRAINT chk_profiles_username_format CHECK (username IS NULL OR username ~ '^[A-Za-z0-9_-]{1,40}$') NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_accolades_id_length') THEN
+    ALTER TABLE public.user_accolades ADD CONSTRAINT chk_user_accolades_id_length CHECK (char_length(accolade_id) BETWEEN 1 AND 80) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_reading_progress_bounds') THEN
+    ALTER TABLE public.reading_progress ADD CONSTRAINT chk_reading_progress_bounds CHECK (progress_percent >= 0 AND progress_percent <= 100 AND current_chapter_index >= 0 AND scroll_offset >= 0) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_reading_habits_bounds') THEN
+    ALTER TABLE public.user_reading_habits ADD CONSTRAINT chk_user_reading_habits_bounds CHECK (annual_goal >= 0 AND annual_goal <= 10000 AND completed_books_count >= 0 AND total_reading_seconds >= 0 AND total_listening_seconds >= 0) NOT VALID;
+  END IF;
 END $$;
 
--- Shared Per-User Storage Quota Trigger (Protects Free/Pro DB against unbounded insert abuse)
+-- Profile Immutability Guard: Locks primary key and account creation timestamp on UPDATE
+CREATE OR REPLACE FUNCTION public.enforce_profile_immutability()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF pg_trigger_depth() > 1 OR auth.uid() IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.id <> OLD.id OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'Immutable profile fields (id, created_at) cannot be altered.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.enforce_profile_immutability() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.enforce_profile_immutability() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_profile_immutability() FROM authenticated;
+
+DROP TRIGGER IF EXISTS trg_profiles_immutability_guard ON public.profiles;
+CREATE TRIGGER trg_profiles_immutability_guard
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_profile_immutability();
+
+-- Shared Per-User Storage Quota Trigger (Protects Free/Pro DB against unbounded insert abuse & parallel insert races)
 CREATE OR REPLACE FUNCTION public.enforce_user_row_quota()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1259,9 +1575,22 @@ AS $$
 DECLARE
   v_max_rows INTEGER := COALESCE(NULLIF(TG_ARGV[0], '')::INTEGER, 0);
   v_current_count BIGINT := 0;
+  v_owner_id UUID;
 BEGIN
   IF pg_trigger_depth() > 1 OR v_max_rows <= 0 THEN
     RETURN NEW;
+  END IF;
+
+  IF TG_TABLE_NAME = 'reader_circles' THEN
+    v_owner_id := NEW.requester_id;
+  ELSIF TG_TABLE_NAME = 'symposium_sessions' THEN
+    v_owner_id := NEW.host_id;
+  ELSE
+    v_owner_id := NEW.user_id;
+  END IF;
+
+  IF v_owner_id IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
   END IF;
 
   IF TG_TABLE_NAME = 'bookshelves' THEN
@@ -1288,6 +1617,27 @@ BEGIN
     END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.user_annotations
+    WHERE user_id = NEW.user_id;
+  ELSIF TG_TABLE_NAME = 'user_accolades' THEN
+    IF EXISTS (SELECT 1 FROM public.user_accolades WHERE user_id = NEW.user_id AND accolade_id = NEW.accolade_id) THEN
+      RETURN NEW;
+    END IF;
+    SELECT COUNT(*) INTO v_current_count
+    FROM public.user_accolades
+    WHERE user_id = NEW.user_id;
+  ELSIF TG_TABLE_NAME = 'reading_progress' THEN
+    IF EXISTS (SELECT 1 FROM public.reading_progress WHERE user_id = NEW.user_id AND book_id = NEW.book_id) THEN
+      RETURN NEW;
+    END IF;
+    SELECT COUNT(*) INTO v_current_count
+    FROM public.reading_progress
+    WHERE user_id = NEW.user_id;
+  ELSIF TG_TABLE_NAME = 'user_book_curation' THEN
+    IF EXISTS (SELECT 1 FROM public.user_book_curation WHERE user_id = NEW.user_id AND book_id = NEW.book_id) THEN
+      RETURN NEW;
+    END IF;
+    SELECT COUNT(*) INTO v_current_count
+    FROM public.user_book_curation
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'reader_circles' THEN
     SELECT COUNT(*) INTO v_current_count
@@ -1335,6 +1685,24 @@ CREATE TRIGGER trg_user_favorites_row_quota
 DROP TRIGGER IF EXISTS trg_user_annotations_row_quota ON public.user_annotations;
 CREATE TRIGGER trg_user_annotations_row_quota
   BEFORE INSERT ON public.user_annotations
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_user_row_quota('5000');
+
+DROP TRIGGER IF EXISTS trg_user_accolades_row_quota ON public.user_accolades;
+CREATE TRIGGER trg_user_accolades_row_quota
+  BEFORE INSERT ON public.user_accolades
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_user_row_quota('200');
+
+DROP TRIGGER IF EXISTS trg_reading_progress_row_quota ON public.reading_progress;
+CREATE TRIGGER trg_reading_progress_row_quota
+  BEFORE INSERT ON public.reading_progress
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_user_row_quota('5000');
+
+DROP TRIGGER IF EXISTS trg_user_book_curation_row_quota ON public.user_book_curation;
+CREATE TRIGGER trg_user_book_curation_row_quota
+  BEFORE INSERT ON public.user_book_curation
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 

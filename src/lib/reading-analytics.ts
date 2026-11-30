@@ -233,6 +233,7 @@ export function calculateAnnualGoalProgress(
 
 export interface HabitTelemetryRow {
   active_dates?: unknown;
+  active_days?: number | null;
   annual_goal?: number | null;
   current_streak?: number | null;
   longest_streak?: number | null;
@@ -310,7 +311,10 @@ export function resolvePublicReadingHabits(
         typeof habitRow.longest_streak === 'number'
           ? habitRow.longest_streak
           : computedStreak.longestStreak,
-      active_days: activeDates.length,
+      active_days:
+        typeof habitRow.active_days === 'number' && Number.isFinite(habitRow.active_days)
+          ? Math.max(0, habitRow.active_days)
+          : activeDates.length,
       annual_goal:
         typeof habitRow.annual_goal === 'number' && habitRow.annual_goal > 0
           ? habitRow.annual_goal

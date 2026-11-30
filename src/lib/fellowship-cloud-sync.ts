@@ -1,9 +1,9 @@
 /**
  * @module src/lib/fellowship-cloud-sync
- * @scope Privacy-safe scholar identity resolution, handle formatting, and authoritative `public.profiles` hydration for normalized Reader Circles and Symposiums.
- * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`) and prefer authoritative live `public.profiles` usernames/display names during `healProfileIdentity` while falling back cleanly to cached local identities offline.
- * @invariant Batch-query only non-sensitive public columns (`id, username, display_name`) from `public.profiles` and hydrate lean `reader_circles`/`symposium_sessions` DB rows via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without storing duplicated identity columns in PostgreSQL.
- * @rationale Keeping `public.profiles` as the single source of truth eliminates multi-row profile cascade triggers while keeping fellow handle resolution zero-PII and offline-resilient across Bookmarks, Notebook, Account, and Reader popovers.
+ * @scope Privacy-safe scholar identity resolution, handle formatting, and authoritative `public.get_fellow_profiles()` hydration for normalized Reader Circles and Symposiums.
+ * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`) and prefer authoritative live `public.get_fellow_profiles()` usernames/display names during `healProfileIdentity` while falling back cleanly to cached local identities offline.
+ * @invariant Hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` (returning strictly `(id, username, display_name)` with private outbound pending `display_name` masked as `NULL`) and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without storing duplicated identity columns in PostgreSQL.
+ * @rationale Keeping `public.profiles` as the single source of truth behind privacy-scoped RPCs eliminates multi-row profile cascade triggers while protecting `profiles.preferences` and private real names before invite acceptance.
  * @adr ADR-033, ADR-055, ADR-059, ADR-068, ADR-087
  */
 
@@ -160,9 +160,10 @@ export function hydrateSymposiumSessionRow(
 }
 
 /**
- * Batch-fetches scholar identities (`id`, `username`, `display_name`) from `public.profiles`
- * and returns a lookup map keyed by `user_id`. Gracefully returns an empty map when offline
- * or if the query fails.
+ * Batch-fetches scholar identities (`id`, `username`, `display_name`) via the privacy-scoped
+ * `public.get_fellow_profiles(target_user_ids)` RPC (falling back to a minimal column query
+ * only when the RPC is unavailable in legacy/test environments) and returns a lookup map keyed
+ * by `user_id`. Gracefully returns an empty map when offline or if the query fails.
  */
 export async function fetchScholarProfilesMap(
   supabase: ReturnType<typeof createClient>,
@@ -173,23 +174,39 @@ export async function fetchScholarProfilesMap(
     return profileMap;
   }
 
+  const recordRows = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    for (const p of rows as Array<{
+      id: string;
+      username: string | null;
+      display_name: string | null;
+    }>) {
+      if (p?.id) {
+        profileMap.set(p.id, { username: p.username, display_name: p.display_name });
+      }
+    }
+  };
+
+  try {
+    if (typeof supabase.rpc === 'function') {
+      const rpcRes = await supabase.rpc('get_fellow_profiles', {
+        target_user_ids: userIds,
+      });
+      if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
+        recordRows(rpcRes.data);
+        return profileMap;
+      }
+    }
+  } catch {
+    // Fall through to legacy column-scoped lookup if RPC is unavailable
+  }
+
   try {
     const { data: profilesData } = await supabase
       .from('profiles')
       .select('id, username, display_name')
       .in('id', userIds);
-
-    if (Array.isArray(profilesData)) {
-      for (const p of profilesData as Array<{
-        id: string;
-        username: string | null;
-        display_name: string | null;
-      }>) {
-        if (p?.id) {
-          profileMap.set(p.id, { username: p.username, display_name: p.display_name });
-        }
-      }
-    }
+    recordRows(profilesData);
   } catch {
     // Non-blocking fallback when profiles query is unavailable or offline
   }

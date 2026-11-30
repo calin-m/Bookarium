@@ -895,28 +895,9 @@ describe('useAuthStore', () => {
     expect(useAuthStore.getState().user).toBeNull();
     expect(useAuthStore.getState().profile).toBeNull();
 
-    // Verify all 11 relational tables were purged
-    const expectedTables = [
-      'symposium_sessions',
-      'reader_circles',
-      'user_accolades',
-      'user_annotations',
-      'reading_progress',
-      'user_favorites',
-      'user_book_curation',
-      'user_reading_habits',
-      'bookshelf_items',
-      'bookshelves',
-      'profiles',
-    ];
-    for (const table of expectedTables) {
-      expect(mockFrom).toHaveBeenCalledWith(table);
-    }
-    expect(mockOr).toHaveBeenCalledWith('host_id.eq.user-delete,fellow_id.eq.user-delete');
-    expect(mockOr).toHaveBeenCalledWith('requester_id.eq.user-delete,recipient_id.eq.user-delete');
-    expect(mockEq).toHaveBeenCalledWith('user_id', 'user-delete');
-    expect(mockEq).toHaveBeenCalledWith('id', 'user-delete');
+    // Verify atomic single-transaction RPC erasure ran first without partial pre-RPC client deletes
     expect(mockRpc).toHaveBeenCalledWith('delete_current_user');
+    expect(mockFrom).not.toHaveBeenCalled();
     expect(mockSignOut).toHaveBeenCalledWith({ scope: 'global' });
 
     // Verify all local persistent stores, IndexedDB books, reader/theme/preferences settings, and session flags were wiped
@@ -967,32 +948,59 @@ describe('useAuthStore', () => {
     expect(useAuthStore.getState().user?.id).toBe('u1');
   });
 
-  it('deleteAccount fails closed when RPC is unavailable (PGRST202) and a table delete fallback fails', async () => {
+  it('deleteAccount fails closed immediately when delete_current_user RPC is unavailable (PGRST202) without wiping partial rows', async () => {
     useAuthStore.setState({
       user: { id: 'u1', email: 'reader@bookarium.test' } as any,
       profile: { id: 'u1', display_name: 'Reader' } as any,
     });
 
-    mockFrom.mockImplementation((table: string) => ({
-      delete: vi.fn().mockReturnValue({
-        or: vi.fn().mockResolvedValue({ error: null }),
-        eq: vi.fn().mockResolvedValue({
-          error:
-            table === 'user_annotations'
-              ? { code: '42501', message: 'RLS delete denied on user_annotations' }
-              : null,
-        }),
-      }),
-    }));
     mockRpc.mockResolvedValue({
       data: null,
       error: { code: 'PGRST202', message: 'Could not find the function public.delete_current_user' },
     });
 
     const result = await useAuthStore.getState().deleteAccount();
-    expect(result.error?.message).toBe('RLS delete denied on user_annotations');
+    expect(result.error?.message).toBe('Could not find the function public.delete_current_user');
+    expect(mockFrom).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(useAuthStore.getState().user?.id).toBe('u1');
+  });
+
+  it('verifyDeletionSession authorizes only fresh otp/magiclink amr sessions and sanitizePersistedAuthUser strips sensitive fields', async () => {
+    const { sanitizePersistedAuthUser } = await import('@/stores/useAuthStore');
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValueOnce({
+      data: { currentAuthenticationMethods: [{ method: 'otp', timestamp: nowSec - 60 }] },
+      error: null,
+    });
+    expect(await useAuthStore.getState().verifyDeletionSession()).toBe(true);
+
+    mockGetAuthenticatorAssuranceLevel.mockResolvedValueOnce({
+      data: { currentAuthenticationMethods: [{ method: 'password', timestamp: nowSec - 60 }] },
+      error: null,
+    });
+    expect(await useAuthStore.getState().verifyDeletionSession()).toBe(false);
+
+    const sanitized = sanitizePersistedAuthUser({
+      id: 'u-min',
+      email: 'scholar@bookarium.test',
+      email_confirmed_at: '2026-01-01T00:00:00Z',
+      created_at: '2026-01-01T00:00:00Z',
+      phone: '+15551234567',
+      recovery_sent_at: '2026-11-30T10:00:00Z',
+      identities: [{ id: 'google-sub-secret', identity_data: { sub: '123' } }],
+      app_metadata: { provider: 'google', providers: ['google', 'email'], extra_claim: 'secret' },
+      user_metadata: { display_name: 'Jane', avatar_url: 'https://lh3.example/photo.jpg', sub: '123' },
+      aud: 'authenticated',
+    } as any);
+    expect(sanitized?.id).toBe('u-min');
+    expect(sanitized?.email).toBe('scholar@bookarium.test');
+    expect(sanitized?.user_metadata).toEqual({ display_name: 'Jane' });
+    expect(sanitized?.app_metadata).toEqual({ provider: 'google', providers: ['google', 'email'] });
+    expect((sanitized as unknown as Record<string, unknown>).identities).toBeUndefined();
+    expect((sanitized as unknown as Record<string, unknown>).phone).toBeUndefined();
+    expect((sanitized as unknown as Record<string, unknown>).recovery_sent_at).toBeUndefined();
   });
 
   it('deleteAccount finishes local teardown cleanly even if global signOut rejects after RPC cascade', async () => {
@@ -1666,26 +1674,17 @@ describe('useAuthStore', () => {
     });
 
     it('coalesces concurrent fetchProfile calls per user without suppressing subsequent sequential fetches', async () => {
-      let resolveSingle!: (val: { data: { id: string; display_name: string }; error: null }) => void;
-      const singleMock = vi
-        .fn()
+      let resolveRpc!: (val: { data: { id: string; display_name: string }[]; error: null }) => void;
+      mockRpc
         .mockReturnValueOnce(
-          new Promise<{ data: { id: string; display_name: string }; error: null }>((resolve) => {
-            resolveSingle = resolve;
+          new Promise<{ data: { id: string; display_name: string }[]; error: null }>((resolve) => {
+            resolveRpc = resolve;
           })
         )
         .mockResolvedValueOnce({
-          data: { id: 'prof-user', display_name: 'Fresh Refetch' },
+          data: [{ id: 'prof-user', display_name: 'Fresh Refetch' }],
           error: null,
         });
-
-      mockFrom.mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: singleMock,
-          }),
-        }),
-      });
 
       useAuthStore.setState({
         user: { id: 'prof-user', email: 'prof@bookarium.test' } as unknown as NonNullable<
@@ -1696,15 +1695,16 @@ describe('useAuthStore', () => {
       const p1 = useAuthStore.getState().fetchProfile();
       const p2 = useAuthStore.getState().fetchProfile();
       expect(p1).toBe(p2);
-      expect(singleMock).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenCalledTimes(1);
+      expect(mockRpc).toHaveBeenCalledWith('get_own_profile');
 
-      resolveSingle({ data: { id: 'prof-user', display_name: 'Initial Fetch' }, error: null });
+      resolveRpc({ data: [{ id: 'prof-user', display_name: 'Initial Fetch' }], error: null });
       await p1;
       expect(useAuthStore.getState().profile?.display_name).toBe('Initial Fetch');
 
       // Sequential follow-up executes immediately without TTL suppression
       await useAuthStore.getState().fetchProfile();
-      expect(singleMock).toHaveBeenCalledTimes(2);
+      expect(mockRpc).toHaveBeenCalledTimes(2);
       expect(useAuthStore.getState().profile?.display_name).toBe('Fresh Refetch');
     });
 

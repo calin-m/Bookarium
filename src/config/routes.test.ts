@@ -9,6 +9,7 @@ describe('ROUTES Configuration', () => {
     expect(ROUTES.PROFILE).toBe('/account');
     expect(ROUTES.CONFIRM_DELETION).toBe('/auth/confirm-deletion');
     expect(ROUTES.AUTH_CALLBACK).toBe('/auth/callback');
+    expect(ROUTES.AUTH_VERIFY).toBe('/auth/verify');
     expect(ROUTES.BOOKSHELF).toBe('/bookshelf');
     expect(ROUTES.FAVORITES).toBe('/favorites');
     expect(ROUTES.NOTEBOOK).toBe('/notebook');

@@ -172,6 +172,29 @@ export default function PublicScholarProfilePage() {
           };
         };
 
+        const fetchHabitsTelemetry = async (): Promise<{ data: HabitTelemetryRow | null }> => {
+          if (!shouldFetchHabits) return { data: null };
+          if (typeof supabase.rpc === 'function') {
+            try {
+              const rpcRes = await supabase.rpc('get_public_reading_habits', {
+                target_user_id: resolvedProfile.id,
+              });
+              if (!rpcRes?.error) {
+                const first = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+                return { data: (first as HabitTelemetryRow | null) ?? null };
+              }
+            } catch {
+              // Fall through to own-profile / legacy table query when RPC unavailable
+            }
+          }
+          const legacyRes = await supabase
+            .from('user_reading_habits')
+            .select('annual_goal, active_dates, completed_books_count')
+            .eq('user_id', resolvedProfile.id)
+            .maybeSingle();
+          return { data: (legacyRes?.data as HabitTelemetryRow | null) ?? null };
+        };
+
         // 2–4. Concurrently fetch pinned accolades, reading habits, and public bookshelves
         const [accoladesRes, habitsRes, shelvesRes] = await Promise.all([
           supabase
@@ -179,13 +202,7 @@ export default function PublicScholarProfilePage() {
             .select('accolade_id, unlocked_at, is_pinned')
             .eq('user_id', resolvedProfile.id)
             .eq('is_pinned', true),
-          shouldFetchHabits
-            ? supabase
-                .from('user_reading_habits')
-                .select('*')
-                .eq('user_id', resolvedProfile.id)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
+          fetchHabitsTelemetry(),
           shouldFetchShelves
             ? supabase
                 .from('bookshelves')

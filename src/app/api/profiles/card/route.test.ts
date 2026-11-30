@@ -11,6 +11,7 @@ describe('GET /api/profiles/card', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     profileCardRateLimiter.reset();
+    delete (globalThis as Record<string, unknown>).__bookariumNeutralScholarCardBytes;
   });
 
   afterEach(() => {
@@ -63,7 +64,7 @@ describe('GET /api/profiles/card', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toContain('image/png');
       expect(res.headers.get('Cache-Control')).toBe(
-        'public, max-age=300, s-maxage=300, stale-while-revalidate=3600'
+        'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
       );
       expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
       expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
@@ -124,19 +125,33 @@ describe('GET /api/profiles/card', () => {
     );
     expect(darkSurfaceApplied).toBe(true);
 
-    // 2. Cross-handle / tampered token safely falls back to light palette & default server stats
+    // 2. Cross-handle / tampered token short-circuits with Edge-cached 307 canonical redirect before DB/Satori
     createElementSpy.mockClear();
+    const fetchSpy = vi.mocked(profileLayoutUtils.fetchPublicScholarCardPayload);
+    fetchSpy.mockClear();
     const replayedToken = encodeProfileCardShareToken({
       username: 'another_user',
       theme: 'dark',
       includeStats: false,
     });
-    const fallbackRes = await GET(
+    const redirectRes = await GET(
       new NextRequest(
         `http://localhost:3000/api/profiles/card?username=jane_austen&s=${replayedToken}`
       )
     );
-    expect(fallbackRes.status).toBe(200);
+    expect(redirectRes.status).toBe(307);
+    expect(redirectRes.headers.get('location')).toBe(
+      'http://localhost:3000/api/profiles/card?username=jane_austen'
+    );
+    expect(redirectRes.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(createElementSpy).not.toHaveBeenCalled();
+
+    // 3. Clean canonical URL renders default light palette & full server stats
+    const canonicalRes = await GET(
+      new NextRequest('http://localhost:3000/api/profiles/card?username=jane_austen')
+    );
+    expect(canonicalRes.status).toBe(200);
     const lightSurfaceApplied = createElementSpy.mock.calls.some(
       (args) => (args[1] as { style?: { backgroundColor?: string } } | null)?.style?.backgroundColor === '#fdfbf7'
     );

@@ -404,42 +404,102 @@ export const useFellowshipStore = create<FellowshipState>()(
         }
 
         const supabase = createClient();
-        let targetScholar: { id: string; username: string; displayName: string } | null = null;
 
-        if (supabase) {
+        if (supabase && typeof supabase.rpc === 'function') {
           try {
-            const { data, error } = await supabase.rpc('lookup_scholar_by_username', {
+            const { data, error } = await supabase.rpc('invite_scholar_by_username', {
               target_username: cleaned,
             });
-            if (!error && Array.isArray(data) && data.length > 0) {
-              targetScholar = {
-                id: data[0].id,
-                username: data[0].username || cleaned,
-                displayName: data[0].display_name || cleaned,
+            const row = Array.isArray(data) ? data[0] : data;
+            if (!error && row && typeof row === 'object' && 'status' in row) {
+              const result = row as {
+                status: string;
+                circle_id?: string | null;
+                recipient_id?: string | null;
+                username?: string | null;
+                display_name?: string | null;
+              };
+              if (result.status === 'invited' && result.circle_id && result.recipient_id) {
+                const { myUsername, myDisplayName } = await resolveSelfScholarIdentity(
+                  currentUser,
+                  currentProfile,
+                  supabase
+                );
+                const now = new Date().toISOString();
+                const resolvedHandle = result.username || cleaned;
+                const hydratedCircle: ReaderCircleRow = {
+                  id: result.circle_id,
+                  requester_id: currentUser.id,
+                  requester_username: myUsername,
+                  requester_display_name: myDisplayName,
+                  recipient_id: result.recipient_id,
+                  recipient_username: resolvedHandle,
+                  recipient_display_name: result.display_name || resolvedHandle,
+                  status: 'pending',
+                  created_at: now,
+                  updated_at: now,
+                };
+                set((s) => ({
+                  circles: [
+                    hydratedCircle,
+                    ...s.circles.filter((c) => c.id !== hydratedCircle.id),
+                  ],
+                }));
+                void invalidateFellowshipAndAnnotationCooldowns(currentUser.id);
+                return { error: null, circle: hydratedCircle };
+              }
+              if (result.status === 'already_connected') {
+                return {
+                  error: new Error(`@${cleaned} is already in your Reader Circle.`),
+                };
+              }
+              if (result.status === 'already_pending') {
+                return {
+                  error: new Error(`An invitation with @${cleaned} is already pending.`),
+                };
+              }
+              if (result.status === 'rate_limited') {
+                return {
+                  error: new Error(
+                    'Too many Reader Circle invitations sent recently. Please wait a few minutes and try again.'
+                  ),
+                };
+              }
+              if (result.status === 'self_invite') {
+                return {
+                  error: new Error('You cannot invite yourself to your Reader Circle.'),
+                };
+              }
+              if (result.status === 'invalid_handle') {
+                return { error: new Error('Please enter a valid @username.') };
+              }
+              return {
+                error: new Error(`No scholar sanctuary found with handle @${cleaned}.`),
               };
             }
           } catch {
-            // Fallback to public profile lookup if RPC is not yet provisioned
+            // Fall through to public profile lookup when invite RPC is unavailable in legacy/test environments
           }
+        }
 
-          if (!targetScholar) {
-            try {
-              const { data } = await supabase
-                .from('profiles')
-                .select('id, username, display_name')
-                .ilike('username', escapePostgrestIlikePattern(cleaned))
-                .maybeSingle();
+        let targetScholar: { id: string; username: string; displayName: string } | null = null;
+        if (supabase) {
+          try {
+            const { data } = await supabase
+              .from('profiles')
+              .select('id, username, display_name')
+              .ilike('username', escapePostgrestIlikePattern(cleaned))
+              .maybeSingle();
 
-              if (data && data.username?.toLowerCase() === cleaned) {
-                targetScholar = {
-                  id: data.id,
-                  username: data.username || cleaned,
-                  displayName: data.display_name || cleaned,
-                };
-              }
-            } catch {
-              // Ignore network error
+            if (data && data.username?.toLowerCase() === cleaned) {
+              targetScholar = {
+                id: data.id,
+                username: data.username || cleaned,
+                displayName: data.display_name || cleaned,
+              };
             }
+          } catch {
+            // Ignore network error
           }
         }
 

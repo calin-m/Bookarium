@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   RECOVERY_LINK_TTL_SECONDS,
+  DELETION_REAUTH_TTL_SECONDS,
   CONSUMED_RECOVERY_STORAGE_KEY,
   isRecoverySessionAmrVerified,
+  isDeletionSessionAmrVerified,
   readConsumedRecoverySentAt,
   markRecoveryConsumed,
   clearConsumedRecoveryMarker,
@@ -143,6 +145,55 @@ describe('isRecoverySessionAmrVerified', () => {
       isRecoverySessionAmrVerified({
         authMethods: [{ method: 'otp', timestamp: nowSec - 60 }],
         recoverySentAt: 'not-a-date',
+        nowMs,
+      })
+    ).toBe(false);
+  });
+});
+
+describe('isDeletionSessionAmrVerified', () => {
+  const nowMs = Date.parse('2026-11-30T12:00:00Z');
+  const nowSec = Math.floor(nowMs / 1000);
+
+  it('authorizes fresh otp and magiclink amr entries within DELETION_REAUTH_TTL_SECONDS', () => {
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'otp', timestamp: nowSec - 120 }],
+        nowMs,
+      })
+    ).toBe(true);
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'magiclink', timestamp: nowSec - (DELETION_REAUTH_TTL_SECONDS - 60) }],
+        nowMs,
+      })
+    ).toBe(true);
+  });
+
+  it('rejects expired otp, ambient password/oauth, string-only, or future-dated entries', () => {
+    expect(isDeletionSessionAmrVerified({ authMethods: [], nowMs })).toBe(false);
+    expect(isDeletionSessionAmrVerified({ authMethods: ['otp'], nowMs })).toBe(false);
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'password', timestamp: nowSec - 30 }],
+        nowMs,
+      })
+    ).toBe(false);
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'oauth', timestamp: nowSec - 30 }],
+        nowMs,
+      })
+    ).toBe(false);
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'otp', timestamp: nowSec - (DELETION_REAUTH_TTL_SECONDS + 30) }],
+        nowMs,
+      })
+    ).toBe(false);
+    expect(
+      isDeletionSessionAmrVerified({
+        authMethods: [{ method: 'otp', timestamp: nowSec + 120 }],
         nowMs,
       })
     ).toBe(false);

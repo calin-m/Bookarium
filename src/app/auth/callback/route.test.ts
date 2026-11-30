@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GET } from './route';
+import { GET, POST } from './route';
 import { createClient } from '@/lib/supabase/server';
 
 const mockExchangeCodeForSession = vi.fn();
@@ -83,23 +83,61 @@ describe('GET /auth/callback', () => {
     );
   });
 
-  it('verifies token_hash and type via verifyOtp for stateless cross-device email confirmation', async () => {
-    mockVerifyOtp.mockResolvedValueOnce({ error: null });
-
-    const request = new Request(
+  it('redirects bare GET token_hash links to /auth/verify (307 no-store) without auto-consuming OTP and verifies via same-origin POST', async () => {
+    const getReq = new Request(
       'https://bookarium.vercel.app/auth/callback?token_hash=hash-123&type=signup&next=/bookshelf'
     );
-    const response = await GET(request);
+    const getRes = await GET(getReq);
+
+    expect(mockVerifyOtp).not.toHaveBeenCalled();
+    expect(getRes.status).toBe(307);
+    expect(getRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(getRes.headers.get('location')).toBe(
+      'https://bookarium.vercel.app/auth/verify?token_hash=hash-123&type=signup&next=%2Fbookshelf'
+    );
+
+    mockVerifyOtp.mockResolvedValueOnce({ error: null });
+    const formBody = new FormData();
+    formBody.set('token_hash', 'hash-123');
+    formBody.set('type', 'signup');
+    formBody.set('next', '/bookshelf');
+    const postReq = new Request('https://bookarium.vercel.app/auth/callback', {
+      method: 'POST',
+      headers: {
+        origin: 'https://bookarium.vercel.app',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: formBody,
+    });
+    const postRes = await POST(postReq);
 
     expect(mockVerifyOtp).toHaveBeenCalledWith({
       token_hash: 'hash-123',
       type: 'signup',
     });
-    expect(response.headers.get('location')).toBe(
+    expect(postRes.status).toBe(303);
+    expect(postRes.headers.get('location')).toBe(
       'https://bookarium.vercel.app/bookshelf'
     );
-    expect(response.cookies.get('bookarium-auth-hint')?.secure).toBe(true);
-    expect(response.cookies.get('bookarium-client-ip-sync')?.secure).toBe(true);
+    expect(postRes.cookies.get('bookarium-auth-hint')?.secure).toBe(true);
+    expect(postRes.cookies.get('bookarium-client-ip-sync')?.secure).toBe(true);
+
+    // Cross-origin POST must be rejected with 403 no-store (Login CSRF defense)
+    const crossSiteBody = new FormData();
+    crossSiteBody.set('token_hash', 'hash-123');
+    crossSiteBody.set('type', 'signup');
+    const csrfRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'https://evil.example',
+          'sec-fetch-site': 'cross-site',
+        },
+        body: crossSiteBody,
+      })
+    );
+    expect(csrfRes.status).toBe(403);
+    expect(csrfRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
   });
 
   it('redirects to /?auth_error=verification_failed when upstream error query param is present', async () => {
@@ -115,15 +153,24 @@ describe('GET /auth/callback', () => {
     );
   });
 
-  it('redirects to /?auth_error=verification_failed when verifyOtp fails or parameters are missing', async () => {
+  it('redirects to /?auth_error=verification_failed when POST verifyOtp fails or GET parameters are missing', async () => {
     mockVerifyOtp.mockResolvedValueOnce({
       error: { message: 'Token has expired or is invalid' },
     });
 
-    const failedOtpRequest = new Request(
-      'http://localhost:3000/auth/callback?token_hash=expired-hash&type=email'
-    );
-    const failedOtpResponse = await GET(failedOtpRequest);
+    const failedBody = new FormData();
+    failedBody.set('token_hash', 'expired-hash');
+    failedBody.set('type', 'email');
+    const failedOtpRequest = new Request('http://localhost:3000/auth/callback', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:3000',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: failedBody,
+    });
+    const failedOtpResponse = await POST(failedOtpRequest);
+    expect(failedOtpResponse.status).toBe(303);
     expect(failedOtpResponse.headers.get('location')).toBe(
       'http://localhost:3000/?auth_error=verification_failed'
     );
@@ -200,22 +247,42 @@ describe('GET /auth/callback', () => {
   });
 
   it('preserves ?recovery=true only for verified recovery OTP or recovery PKCE exchanges and strips it otherwise', async () => {
-    // 1. Valid recovery OTP keeps ?recovery=true
+    // 1. Valid recovery OTP (POST) keeps ?recovery=true
     mockVerifyOtp.mockResolvedValueOnce({ error: null });
-    const recoveryOtpReq = new Request(
-      'https://bookarium.vercel.app/auth/callback?token_hash=rec-hash&type=recovery&next=%2Faccount%3Ftab%3Dsecurity%26recovery%3Dtrue'
+    const recForm = new FormData();
+    recForm.set('token_hash', 'rec-hash');
+    recForm.set('type', 'recovery');
+    recForm.set('next', '/account?tab=security&recovery=true');
+    const recoveryOtpRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'https://bookarium.vercel.app',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: recForm,
+      })
     );
-    const recoveryOtpRes = await GET(recoveryOtpReq);
     expect(recoveryOtpRes.headers.get('location')).toBe(
       'https://bookarium.vercel.app/account?tab=security&recovery=true'
     );
 
-    // 2. Non-recovery OTP (signup) strips tampered ?recovery=true
+    // 2. Non-recovery OTP (signup POST) strips tampered ?recovery=true
     mockVerifyOtp.mockResolvedValueOnce({ error: null });
-    const tamperedOtpReq = new Request(
-      'https://bookarium.vercel.app/auth/callback?token_hash=signup-hash&type=signup&next=%2Faccount%3Ftab%3Dsecurity%26recovery%3Dtrue'
+    const signupForm = new FormData();
+    signupForm.set('token_hash', 'signup-hash');
+    signupForm.set('type', 'signup');
+    signupForm.set('next', '/account?tab=security&recovery=true');
+    const tamperedOtpRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'https://bookarium.vercel.app',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: signupForm,
+      })
     );
-    const tamperedOtpRes = await GET(tamperedOtpReq);
     expect(tamperedOtpRes.headers.get('location')).toBe(
       'https://bookarium.vercel.app/account?tab=security'
     );
@@ -247,7 +314,7 @@ describe('GET /auth/callback', () => {
     );
   });
 
-  it('forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery exchanges only', async () => {
+  it('forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery, non-deletion exchanges only', async () => {
     vi.mocked(createClient).mockClear();
 
     // Non-recovery PKCE login
@@ -263,14 +330,23 @@ describe('GET /auth/callback', () => {
     expect(createClient).toHaveBeenCalledWith({ userAgent: 'BookariumBrowser/2.0' });
     expect(pkceLoginRes.cookies.get('bookarium-client-ip-sync')?.value).toBe('1');
 
-    // Non-recovery OTP verification
+    // Non-recovery OTP verification via POST
     mockVerifyOtp.mockResolvedValueOnce({
       data: { user: { id: 'u1' }, session: {} },
       error: null,
     });
-    const otpLoginRes = await GET(
-      new Request('http://localhost:3000/auth/callback?token_hash=signup-hash&type=signup', {
-        headers: { 'user-agent': 'BookariumSignup/1.0' },
+    const signupBody = new FormData();
+    signupBody.set('token_hash', 'signup-hash');
+    signupBody.set('type', 'signup');
+    const otpLoginRes = await POST(
+      new Request('http://localhost:3000/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'user-agent': 'BookariumSignup/1.0',
+        },
+        body: signupBody,
       })
     );
     expect(createClient).toHaveBeenCalledWith({ userAgent: 'BookariumSignup/1.0' });
@@ -281,12 +357,43 @@ describe('GET /auth/callback', () => {
       data: { user: { id: 'u1' }, session: {} },
       error: null,
     });
-    const recoveryOtpRes = await GET(
-      new Request('http://localhost:3000/auth/callback?token_hash=rec-hash&type=recovery', {
-        headers: { 'user-agent': 'BookariumRecovery/1.0' },
+    const recBody = new FormData();
+    recBody.set('token_hash', 'rec-hash');
+    recBody.set('type', 'recovery');
+    const recoveryOtpRes = await POST(
+      new Request('http://localhost:3000/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'user-agent': 'BookariumRecovery/1.0',
+        },
+        body: recBody,
       })
     );
     expect(recoveryOtpRes.cookies.get('bookarium-client-ip-sync')).toBeUndefined();
+
+    // Deletion OTP flow must also omit client-ip-sync cookie so fresh amr isn't refreshed away
+    mockVerifyOtp.mockResolvedValueOnce({
+      data: { user: { id: 'u1' }, session: {} },
+      error: null,
+    });
+    const delBody = new FormData();
+    delBody.set('token_hash', 'del-hash');
+    delBody.set('type', 'magiclink');
+    delBody.set('next', '/auth/confirm-deletion');
+    const delOtpRes = await POST(
+      new Request('http://localhost:3000/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: delBody,
+      })
+    );
+    expect(delOtpRes.headers.get('location')).toBe('http://localhost:3000/auth/confirm-deletion');
+    expect(delOtpRes.cookies.get('bookarium-client-ip-sync')).toBeUndefined();
 
     // Recovery PKCE flow must omit client-ip-sync cookie
     mockExchangeCodeForSession.mockResolvedValueOnce({

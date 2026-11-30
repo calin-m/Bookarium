@@ -489,6 +489,13 @@ function pass075SecurityAndSastAudit() {
       );
 
     if (isNetworkOrRegistryError) {
+      if (process.env.CI === 'true') {
+        logFail(
+          'npm audit failed due to registry/network timeout in CI (fail-closed enforcement).'
+        );
+        console.error(combinedOutput.trim());
+        return false;
+      }
       console.log(
         `${colors.yellow}⚠ [WARN] npm registry temporarily unavailable or degraded. Lockfile sanity verified; skipping remote CVE audit.${colors.reset}`
       );
@@ -777,7 +784,11 @@ function pass075SecurityAndSastAudit() {
             }
           }
         } else if (isSecurityDefiner) {
-          for (const requiredRole of ['public', 'anon']) {
+          const publicAnonReadOnlyRpcs = new Set(['get_public_reading_habits']);
+          const requiredRevokeRoles = publicAnonReadOnlyRpcs.has(fnName)
+            ? ['public']
+            : ['public', 'anon'];
+          for (const requiredRole of requiredRevokeRoles) {
             if (!revokedRoles.has(requiredRole)) {
               rlsViolations.push(
                 `SECURITY DEFINER function "public.${fnName}" must explicitly REVOKE EXECUTE FROM ${requiredRole === 'public' ? 'PUBLIC' : requiredRole}.`
@@ -864,6 +875,17 @@ function pass075SecurityAndSastAudit() {
       );
     }
 
+    if (!schemaSql.includes('public.enforce_profile_immutability')) {
+      rlsViolations.push(
+        'Missing trigger function public.enforce_profile_immutability() in supabase/schema.sql.'
+      );
+    }
+    if (!schemaSql.includes('trg_profiles_immutability_guard')) {
+      rlsViolations.push(
+        'Missing trigger trg_profiles_immutability_guard on public.profiles in supabase/schema.sql.'
+      );
+    }
+
     if (!schemaSql.includes('public.enforce_user_row_quota')) {
       rlsViolations.push(
         'Missing trigger function public.enforce_user_row_quota() in supabase/schema.sql.'
@@ -874,6 +896,9 @@ function pass075SecurityAndSastAudit() {
       'trg_bookshelf_items_row_quota',
       'trg_user_favorites_row_quota',
       'trg_user_annotations_row_quota',
+      'trg_user_accolades_row_quota',
+      'trg_reading_progress_row_quota',
+      'trg_user_book_curation_row_quota',
       'trg_reader_circles_row_quota',
       'trg_symposium_sessions_row_quota',
     ];
@@ -891,11 +916,15 @@ function pass075SecurityAndSastAudit() {
       'chk_profiles_bio_book_title_length',
       'chk_profiles_bio_book_author_length',
       'chk_profiles_preferences_bound',
+      'chk_profiles_username_format',
       'chk_user_accolades_metadata_bound',
+      'chk_user_accolades_id_length',
+      'chk_reading_progress_bounds',
       'chk_symposium_sessions_title_length',
       'chk_user_annotations_note_length',
       'chk_user_annotations_selected_text_length',
       'chk_user_reading_habits_active_dates_bound',
+      'chk_user_reading_habits_bounds',
     ];
     for (const constraint of mandatoryCeilingConstraints) {
       if (!schemaSql.includes(constraint)) {
@@ -2992,6 +3021,28 @@ async function probeCompiledNextServer(rootDirPath) {
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/og/books/not-a-book.png'),
+      },
+      {
+        spec: {
+          path: '/og/books/1342.png?s=invalid-token',
+          expectedStatus: 307,
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/og/books/1342.png?s=invalid-token'),
+      },
+      {
+        spec: {
+          path: '/auth/callback?token_hash=sample_token&type=magiclink',
+          expectedStatus: 307,
+          expectNoStoreCache: true,
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(
+          port,
+          '/auth/callback?token_hash=sample_token&type=magiclink'
+        ),
       },
     ];
 

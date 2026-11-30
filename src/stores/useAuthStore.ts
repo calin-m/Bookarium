@@ -1,10 +1,10 @@
 /**
  * @module src/stores/useAuthStore
- * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, active session verification, session revocation RPCs, fail-closed GDPR account deletion, guest device wipe, and 4-layer Rule 9 parity.
- * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books`; `wipeDeviceStorage: true` during `deleteAccount` (or guest `clearGuestDeviceData`) must fail closed on non-unavailable server deletion errors (`delete_current_user` / 11-table fallback `{ error }`) and reset auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, and IndexedDB in lockstep (`Rule 9`).
- * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users.
- * @invariant Verify `verifyActiveCloudSession` strictly read-only/coalesced across tabs, ignoring transient offline/`5xx` errors while tearing down dead/cleared sessions, honor optional `minSyncIntervalMs` cooldown in `syncWithCloud` after live `fetchProfile` completion unless `pendingProfileUpdates` or dirty markers exist, and strip retired `preferred_theme`/`font_size` keys via `sanitizeProfileUpdatePayload` on persistence rehydration and prior to every `profiles.update` flush.
- * @rationale Ordering collection resets before nullifying `user` prevents guest persistence leaks or stale UI flashes, reload-safe cleanup markers eliminate orphaned personal records after tab close mid-signout, sanitizing persisted offline `pendingProfileUpdates` prevents post-migration `PGRST204` sync loops, and opt-in `minSyncIntervalMs` skips duplicate bootstrap/token-refresh profile queries without blocking offline flush recovery.
+ * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, active session verification, session revocation RPCs, fresh `amr` account-deletion re-auth, atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
+ * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books`; `wipeDeviceStorage: true` during `deleteAccount` (or guest `clearGuestDeviceData`) must invoke atomic `supabase.rpc('delete_current_user')` first and fail closed on any server error before resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, and IndexedDB in lockstep (`Rule 9`).
+ * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, and sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (stripping `identities`, `phone`, `factors`, `recovery_sent_at`, and raw OAuth metadata).
+ * @invariant Verify `verifyActiveCloudSession` strictly read-only/coalesced across tabs, hydrate owner profiles via `get_own_profile()` RPC (including private `preferences`), validate account deletion links via `verifyDeletionSession()` (`isDeletionSessionAmrVerified`), honor optional `minSyncIntervalMs` cooldown in `syncWithCloud`, and strip retired `preferred_theme`/`font_size` keys via `sanitizeProfileUpdatePayload` on persistence rehydration and prior to every `profiles.update` flush.
+ * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, minimizing `localStorage` user payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
 
@@ -19,11 +19,43 @@ import { resolveClientCookieSecureAttribute, safeLocalStorage } from '@/lib/safe
 import { buildAuthRedirectUrl, sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
 import {
   isRecoverySessionAmrVerified,
+  isDeletionSessionAmrVerified,
   readConsumedRecoverySentAt,
   markRecoveryConsumed,
   clearConsumedRecoveryMarker,
 } from '@/lib/auth-recovery';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
+
+/**
+ * Projects a Supabase `User` object down to the minimal fields needed for offline UI rendering
+ * in `localStorage` (`bookarium-auth-profile`), stripping `identities`, `phone`, `factors`,
+ * `recovery_sent_at`, and raw OAuth provider metadata.
+ */
+export function sanitizePersistedAuthUser(user: User | null): User | null {
+  if (!user || typeof user.id !== 'string' || !user.id) return null;
+  const provider =
+    typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : undefined;
+  const providers = Array.isArray(user.app_metadata?.providers)
+    ? user.app_metadata.providers.filter((p): p is string => typeof p === 'string')
+    : undefined;
+  const displayName =
+    typeof user.user_metadata?.display_name === 'string'
+      ? user.user_metadata.display_name
+      : undefined;
+
+  return {
+    id: user.id,
+    email: user.email,
+    email_confirmed_at: user.email_confirmed_at,
+    created_at: user.created_at,
+    app_metadata: {
+      ...(provider ? { provider } : {}),
+      ...(providers ? { providers } : {}),
+    },
+    user_metadata: displayName !== undefined ? { display_name: displayName } : {},
+    aud: 'authenticated',
+  } as User;
+}
 
 function extractSupabaseError(
   result: unknown
@@ -319,6 +351,7 @@ export interface AuthState {
   setAuthModalView: (view: AuthModalView) => void;
   clearPasswordRecovery: () => void;
   verifyPasswordRecoverySession: () => Promise<boolean>;
+  verifyDeletionSession: () => Promise<boolean>;
   setError: (error: string | null) => void;
   setStatusMessage: (statusMessage: string | null) => void;
   signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<{ user?: User | null; error: AuthError | null }>;
@@ -1008,6 +1041,18 @@ export const useAuthStore = create<AuthState>()(
     }
   },
 
+  verifyDeletionSession: async () => {
+    try {
+      const supabase = createClient();
+      const aalApi = supabase.auth.mfa?.getAuthenticatorAssuranceLevel;
+      const aalResult = typeof aalApi === 'function' ? await aalApi() : null;
+      const authMethods = aalResult?.data?.currentAuthenticationMethods;
+      return isDeletionSessionAmrVerified({ authMethods });
+    } catch {
+      return false;
+    }
+  },
+
   setError: (error) => {
     set({ error });
   },
@@ -1403,18 +1448,46 @@ export const useAuthStore = create<AuthState>()(
             }
           }
 
-          const { data, error } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .single();
+          let profileData: Profile | null = null;
+          let profileFetchError: unknown = null;
 
-          if (!error && data) {
+          if (typeof supabase.rpc === 'function') {
+            try {
+              const rpcRes = await supabase.rpc('get_own_profile');
+              const rpcErr = extractSupabaseError(rpcRes);
+              if (!rpcErr && rpcRes && 'data' in rpcRes) {
+                const rawRow = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+                if (rawRow && typeof rawRow === 'object') {
+                  profileData = rawRow as Profile;
+                }
+              } else if (rpcErr) {
+                profileFetchError = rpcErr;
+              }
+            } catch {
+              // Fall back to direct profiles query when RPC is unavailable in mocks/legacy setups
+            }
+          }
+
+          if (!profileData) {
+            const { data, error } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', user.id)
+              .single();
+            if (!error && data) {
+              profileData = data as Profile;
+              profileFetchError = null;
+            } else {
+              profileFetchError = error;
+            }
+          }
+
+          if (!profileFetchError && profileData) {
             lastProfileSyncByUser.set(user.id, Date.now());
-            set({ profile: data as Profile });
+            set({ profile: profileData });
             try {
               const { reconcileCloudPreferencesWithLocal } = await import('@/lib/preferences-sync');
-              reconcileCloudPreferencesWithLocal(data as Profile);
+              reconcileCloudPreferencesWithLocal(profileData);
             } catch {
               // Non-blocking fallback
             }
@@ -1685,39 +1758,10 @@ export const useAuthStore = create<AuthState>()(
 
     try {
       const supabase = createClient();
-      let firstTableDeleteError: { code?: string; message?: string } | null = null;
-      const captureTableError = (result: unknown) => {
-        const err = extractSupabaseError(result);
-        if (err && !firstTableDeleteError) {
-          firstTableDeleteError = err;
-        }
-      };
 
-      // 1. Clean up user's relational records across all 11 schema tables (child tables first)
-      captureTableError(
-        await supabase
-          .from('symposium_sessions')
-          .delete()
-          .or(`host_id.eq.${user.id},fellow_id.eq.${user.id}`)
-      );
-      captureTableError(
-        await supabase
-          .from('reader_circles')
-          .delete()
-          .or(`requester_id.eq.${user.id},recipient_id.eq.${user.id}`)
-      );
-      captureTableError(await supabase.from('user_accolades').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('user_annotations').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('reading_progress').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('user_favorites').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('user_book_curation').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('user_reading_habits').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('bookshelf_items').delete().eq('user_id', user.id));
-      captureTableError(await supabase.from('bookshelves').delete().eq('user_id', user.id));
-      // 2. Clean up profile
-      captureTableError(await supabase.from('profiles').delete().eq('id', user.id));
-
-      // 3. Execute atomic RPC user account deletion and fail closed on server errors
+      // 1. Execute atomic single-transaction server-side erasure FIRST (purges all 11 user tables,
+      // storage.objects, and auth.users atomically while enforcing fresh email OTP re-auth) and
+      // fail closed on any RPC error so partial client-side wipes never occur.
       let rpcError: { code?: string; message?: string } | null = null;
       try {
         const rpcResult = await supabase.rpc('delete_current_user');
@@ -1729,20 +1773,12 @@ export const useAuthStore = create<AuthState>()(
       }
 
       if (rpcError) {
-        if (!isRpcUnavailableError(rpcError, 'delete_current_user')) {
-          return {
-            error: new Error(rpcError.message || 'Account deletion failed. Please try again.'),
-          };
-        }
-        if (firstTableDeleteError !== null) {
-          const tableErr: { code?: string; message?: string } = firstTableDeleteError;
-          return {
-            error: new Error(tableErr.message || 'Account deletion failed. Please try again.'),
-          };
-        }
+        return {
+          error: new Error(rpcError.message || 'Account deletion failed. Please try again.'),
+        };
       }
 
-      // 4. Best-effort global session revocation (delete_current_user() already cascades auth.users),
+      // 2. Best-effort global session revocation (delete_current_user() already cascades auth.users),
       // then wipe all local persisted user stores, IndexedDB books/covers, and browser caches
       try {
         await supabase.auth.signOut({ scope: 'global' });
@@ -1786,7 +1822,7 @@ export const useAuthStore = create<AuthState>()(
         }
       },
       partialize: (state) => ({
-        user: state.user,
+        user: sanitizePersistedAuthUser(state.user),
         profile: state.profile,
         pendingProfileUpdates: state.pendingProfileUpdates,
       }),

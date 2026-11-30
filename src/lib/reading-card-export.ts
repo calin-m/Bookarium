@@ -190,7 +190,7 @@ export function computeShareTokenSignature(bookId: string | number, payload: str
 }
 
 /**
- * Encodes reading card state into a compact, tamper-proof Base64URL token (`?s=<token>`).
+ * Encodes reading card state into a compact, book-bound FNV-1a checksummed Base64URL token (`?s=<token>`).
  */
 export function encodeReadingCardShareToken(config: ReadingCardConfig): string {
   const themeCode = encodeThemeCode(config.theme);

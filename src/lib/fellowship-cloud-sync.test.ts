@@ -109,7 +109,16 @@ describe('fellowship-cloud-sync', () => {
     );
   });
 
-  it('fetches scholar profile maps and resolves self scholar identity from Supabase', async () => {
+  it('fetches scholar profile maps via get_fellow_profiles RPC and resolves self scholar identity from Supabase', async () => {
+    const rpcMock = vi.fn().mockResolvedValueOnce({
+      data: [{ id: 'u-rpc', username: 'bronte', display_name: null }],
+      error: null,
+    });
+    const rpcSupabase = { rpc: rpcMock } as any;
+    const rpcMap = await fetchScholarProfilesMap(rpcSupabase, ['u-rpc']);
+    expect(rpcMock).toHaveBeenCalledWith('get_fellow_profiles', { target_user_ids: ['u-rpc'] });
+    expect(rpcMap.get('u-rpc')).toEqual({ username: 'bronte', display_name: null });
+
     const mockSupabase = {
       from: vi.fn(() => ({
         select: vi.fn(() => ({

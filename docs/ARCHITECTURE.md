@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Last Synchronized**: `2026-11-30`  
-> **Topology Health**: `273` Modules Analyzed • `1223` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `275` Modules Analyzed • `1235` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -110,11 +110,11 @@ flowchart TD
         CatalogSeam["Catalog Seam & Bundled Fallback (src/lib/catalog/)\n(supabase-provider.ts • curated-fallback.ts)"]
         ProxyContent["GET /api/books/content, /covers/[file], /og/books/[file]\n(24h Text [book-content] & OG Card • 30d R2 Cover Proxy [covers] • Strict Private R2)"]
         ProxyBookTranslations["GET /api/books/translations\n(7d Edge SWR Cache • s-maxage=604800 • Vary: x-vercel-ip-country • Vercel-Cache-Tag: translations • FRBR Work Mapping)"]
-        AuthCallback["GET /auth/callback\n(PKCE & Token-Hash OTP, Strip Recovery, Sanitized UA Forwarding & IP Sync Cookie)"]
+        AuthCallback["GET/POST /auth/callback & /auth/verify\n(PKCE Exchange • GET -> /auth/verify 307 • CSRF-Checked POST OTP • Strip Recovery & Conditional IP Sync Cookie)"]
         LayoutServer["Server Layout & Page (/read/[id])\n(reader-layout-utils.ts • BookReaderClient • React.cache • 24h unstable_cache + HEAD Probe • OpenGraph & JSON-LD)"]
         ProfileLayoutServer["Server Layout (/u/[username])\n(profile-layout-utils.ts • server-rsc-nav.ts • 500-Entry 5m LRU • Zero-PII & Anti-Enumeration)"]
-        ProxyProfileCard["GET /api/profiles/card\n(Stateless 1200x630 Scholar OG PNG • Visual ?s= Token • ADR-033 Neutral Fallback)"]
-        StaticSeoRoutes["SSR Metadata & Crawler Gateways\n(/privacy & /copyright Layouts • /auth/confirm-deletion noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]
+        ProxyProfileCard["GET /api/profiles/card\n(Stateless 1200x630 Scholar OG PNG • Pre-DB ?s= 307 • 300s Data Cache • Cached Neutral Fallback)"]
+        StaticSeoRoutes["SSR Metadata & Crawler Gateways\n(/privacy & /copyright Layouts • /auth/confirm-deletion & /auth/verify noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]
     end
 
     subgraph LegalLayer ["Jurisdictional Copyright & Content Safety Engine"]

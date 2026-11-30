@@ -1,13 +1,14 @@
 /**
  * @module src/lib/auth-recovery
- * @scope Fail-closed Supabase JWT `amr` claim verifier and single-use password-recovery consumption marker manager (`bookarium-consumed-recovery`).
- * @invariant Authorize password-recovery reset flows ONLY when signed JWT `amr` claims prove a fresh (`<= RECOVERY_LINK_TTL_SECONDS = 3600`s) unconsumed `'recovery'` or post-request `'otp'` event matching `recoverySentAt`.
+ * @scope Fail-closed Supabase JWT `amr` claim verifier for password recovery (`isRecoverySessionAmrVerified`), email-verified account deletion (`isDeletionSessionAmrVerified`), and single-use recovery consumption markers (`bookarium-consumed-recovery`).
+ * @invariant Authorize password-recovery reset flows ONLY when signed JWT `amr` claims prove a fresh (`<= RECOVERY_LINK_TTL_SECONDS = 3600`s) unconsumed `'recovery'` or post-request `'otp'` event matching `recoverySentAt`, and authorize account deletion ONLY when signed JWT `amr` claims prove a fresh (`<= DELETION_REAUTH_TTL_SECONDS = 1800`s) `'otp'` or `'magiclink'` event with a valid numeric timestamp.
  * @invariant Persist consumed `recoverySentAt` timestamps per user (`markRecoveryConsumed`) so `?recovery=true` URLs or back-button reloads cannot replay recovery privileges.
- * @rationale Treating client `?recovery=true` query parameters as untrusted hints closes password-reset session hijacking if an already signed-in or magic-link session visits the URL.
+ * @rationale Treating client URL routes (`/auth/confirm-deletion`, `?recovery=true`) as untrusted hints closes password-reset and unattended-browser account-deletion hijacking.
  * @adr ADR-005, ADR-080
  */
 
 export const RECOVERY_LINK_TTL_SECONDS = 3600;
+export const DELETION_REAUTH_TTL_SECONDS = 1800;
 export const DEFAULT_RECOVERY_CLOCK_SKEW_SECONDS = 10;
 export const CONSUMED_RECOVERY_STORAGE_KEY = 'bookarium-consumed-recovery';
 
@@ -99,6 +100,51 @@ export function isRecoverySessionAmrVerified({
         timestamp <= nowSec + clockSkewSeconds &&
         nowSec - timestamp <= RECOVERY_LINK_TTL_SECONDS;
       if (isAfterRecoveryRequest && isSentWithinWindow && isAuthWithinWindow) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export interface DeletionAmrVerificationParams {
+  authMethods?: readonly AmrMethodInput[] | null;
+  nowMs?: number;
+  clockSkewSeconds?: number;
+  ttlSeconds?: number;
+}
+
+/**
+ * Verifies whether the current Supabase session's signed JWT `amr` claim reflects
+ * a fresh email OTP / magic-link verification (within `DELETION_REAUTH_TTL_SECONDS`)
+ * rather than an ordinary ambient browser session.
+ */
+export function isDeletionSessionAmrVerified({
+  authMethods,
+  nowMs = Date.now(),
+  clockSkewSeconds = DEFAULT_RECOVERY_CLOCK_SKEW_SECONDS,
+  ttlSeconds = DELETION_REAUTH_TTL_SECONDS,
+}: DeletionAmrVerificationParams): boolean {
+  if (!Array.isArray(authMethods) || authMethods.length === 0) {
+    return false;
+  }
+
+  const nowSec = Math.floor(nowMs / 1000);
+  for (const rawEntry of authMethods) {
+    if (!rawEntry || typeof rawEntry !== 'object') {
+      continue;
+    }
+    const { method, timestamp } = rawEntry;
+    if (
+      (method === 'otp' || method === 'magiclink') &&
+      typeof timestamp === 'number' &&
+      Number.isFinite(timestamp)
+    ) {
+      if (
+        timestamp <= nowSec + clockSkewSeconds &&
+        nowSec - timestamp <= ttlSeconds
+      ) {
         return true;
       }
     }

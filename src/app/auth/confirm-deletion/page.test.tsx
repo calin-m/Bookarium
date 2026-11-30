@@ -37,18 +37,49 @@ describe('ConfirmDeletionPage', () => {
     expect(screen.getByRole('button', { name: /Go to Account/i })).toBeInTheDocument();
   });
 
-  it('renders authenticated confirmation portal and handles successful deletion', async () => {
+  it('blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link', async () => {
     const mockDeleteAccount = vi.fn().mockResolvedValue({ error: null });
+    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(false);
+    const mockRequestAccountDeletion = vi.fn().mockResolvedValue({ error: null });
 
     useAuthStore.setState({
       user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
       isLoading: false,
       deleteAccount: mockDeleteAccount,
+      verifyDeletionSession: mockVerifyDeletionSession,
+      requestAccountDeletion: mockRequestAccountDeletion,
     });
 
     render(<ConfirmDeletionPage />);
 
-    expect(screen.getByText('Confirm Account Deletion')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Email Re-Verification Required')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /Permanently Delete Account/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Send Verification Email/i }));
+    await waitFor(() => {
+      expect(mockRequestAccountDeletion).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/fresh deletion verification link has been sent/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders authenticated confirmation portal and handles successful deletion', async () => {
+    const mockDeleteAccount = vi.fn().mockResolvedValue({ error: null });
+    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(true);
+
+    useAuthStore.setState({
+      user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
+      isLoading: false,
+      deleteAccount: mockDeleteAccount,
+      verifyDeletionSession: mockVerifyDeletionSession,
+    });
+
+    render(<ConfirmDeletionPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Confirm Account Deletion')).toBeInTheDocument();
+    });
     expect(screen.getByText('delete-me@bookarium.test')).toBeInTheDocument();
     expect(screen.getByText(/Final Warning: Permanent Data Loss/i)).toBeInTheDocument();
     expect(screen.getByText(/accolades, and Reader Circle & Symposium connections across cloud and local storage/i)).toBeInTheDocument();
@@ -65,16 +96,18 @@ describe('ConfirmDeletionPage', () => {
 
   it('renders error message if deleteAccount fails', async () => {
     const mockDeleteAccount = vi.fn().mockResolvedValue({ error: { message: 'Network deletion error' } });
+    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(true);
 
     useAuthStore.setState({
       user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
       isLoading: false,
       deleteAccount: mockDeleteAccount,
+      verifyDeletionSession: mockVerifyDeletionSession,
     });
 
     render(<ConfirmDeletionPage />);
 
-    const deleteBtn = screen.getByRole('button', { name: /Permanently Delete Account/i });
+    const deleteBtn = await screen.findByRole('button', { name: /Permanently Delete Account/i });
     fireEvent.click(deleteBtn);
 
     await waitFor(() => {

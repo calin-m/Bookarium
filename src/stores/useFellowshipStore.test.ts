@@ -58,9 +58,17 @@ describe('useFellowshipStore', () => {
     });
   });
 
-  it('invites a Fellow Scholar by @username via RPC lookup and accepts invitation', async () => {
+  it('invites a Fellow Scholar by @username via invite_scholar_by_username RPC (masking private display_name) and accepts invitation', async () => {
     mockRpc.mockResolvedValueOnce({
-      data: [{ id: 'user-fellow', username: 'charlotte_bronte', display_name: 'Charlotte Brontë' }],
+      data: [
+        {
+          status: 'invited',
+          circle_id: 'circle-rpc-1',
+          recipient_id: 'user-fellow',
+          username: 'charlotte_bronte',
+          display_name: null,
+        },
+      ],
       error: null,
     });
 
@@ -68,12 +76,31 @@ describe('useFellowshipStore', () => {
       .getState()
       .inviteFellowByUsername('@charlotte_bronte');
 
+    expect(mockRpc).toHaveBeenCalledWith('invite_scholar_by_username', {
+      target_username: 'charlotte_bronte',
+    });
     expect(error).toBeNull();
     expect(circle).toBeDefined();
     expect(circle?.recipient_username).toBe('charlotte_bronte');
+    expect(circle?.recipient_display_name).toBe('charlotte_bronte');
     expect(circle?.status).toBe('pending');
 
-    // Prevent duplicate invitation
+    // Rate-limited and already-connected RPC statuses map cleanly
+    mockRpc.mockResolvedValueOnce({
+      data: [{ status: 'rate_limited' }],
+      error: null,
+    });
+    const rateLimited = await useFellowshipStore.getState().inviteFellowByUsername('mary_shelley');
+    expect(rateLimited.error?.message).toMatch(/too many/i);
+
+    mockRpc.mockResolvedValueOnce({
+      data: [{ status: 'already_connected' }],
+      error: null,
+    });
+    const alreadyConn = await useFellowshipStore.getState().inviteFellowByUsername('mary_shelley');
+    expect(alreadyConn.error?.message).toMatch(/already in your Reader Circle/i);
+
+    // Prevent duplicate invitation via direct profile helper
     const duplicate = await useFellowshipStore
       .getState()
       .inviteFellowByProfile({

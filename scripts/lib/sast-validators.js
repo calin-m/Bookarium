@@ -1831,11 +1831,20 @@ function validateRule9AuthStoreParityAst(authStoreCode, options = {}) {
     }
   }
 
-  for (const tblName of userScopedTables) {
-    if (!deletedTables.has(tblName)) {
-      violations.push(
-        `Rule 9 Account Deletion Parity: User-scoped table "public.${tblName}" is missing explicit .from('${tblName}').delete() in useAuthStore.deleteAccount() (src/stores/useAuthStore.ts).`
-      );
+  const usesAtomicRpcOnlyDelete =
+    hasDeleteUserRpcCall &&
+    !hasDiscardedDeleteRpcCall &&
+    hasInspectedDeleteRpcCall &&
+    !hasEmptyCatchAroundDeleteRpc &&
+    deletedTables.size === 0;
+
+  if (!usesAtomicRpcOnlyDelete) {
+    for (const tblName of userScopedTables) {
+      if (!deletedTables.has(tblName)) {
+        violations.push(
+          `Rule 9 Account Deletion Parity: User-scoped table "public.${tblName}" is missing explicit .from('${tblName}').delete() in useAuthStore.deleteAccount() (src/stores/useAuthStore.ts).`
+        );
+      }
     }
   }
 

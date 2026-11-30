@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 30 Nov 2026 10:03:51 GMT  
+**Last Generated**: Mon, 30 Nov 2026 11:45:21 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 282 passed  
-**Total Verified Tests**: 2942 passed  
+**Total Test Suites**: 284 passed  
+**Total Verified Tests**: 2951 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **282/282 test suites passed** (2942 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **284/284 test suites passed** (2951 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 118 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.31%** (18621/19135) — *Target: $\ge$ 95%*
-- **Statements**: **95.92%** (19999/20848) — *Target: $\ge$ 95%*
-- **Functions**: **95.02%** (3837/4038) — *Target: $\ge$ 92%*
-- **Branches**: **88.19%** (18738/21245) — *Target: $\ge$ 85%*
+- **Lines**: **97.17%** (18786/19333) — *Target: $\ge$ 95%*
+- **Statements**: **95.79%** (20169/21054) — *Target: $\ge$ 95%*
+- **Functions**: **94.97%** (3854/4058) — *Target: $\ge$ 92%*
+- **Branches**: **88.1%** (18913/21466) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (282 Suites / 2942 Tests)
+## 🧪 Comprehensive Test Suite Catalog (284 Suites / 2951 Tests)
 
-### 🚀 App Routes & Pages (34 Suites · 294 Tests)
+### 🚀 App Routes & Pages (36 Suites · 300 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -198,15 +198,15 @@
 - ✔ `normalizes Vercel preview deployment origins to the canonical production domain`
 - ✔ `redirects to /?auth_notice=email_verified when PKCE code exchange fails due to cross-device missing code_verifier`
 - ✔ `redirects to /?auth_notice=email_verified when PKCE code exchange fails with flow_state_not_found`
-- ✔ `verifies token_hash and type via verifyOtp for stateless cross-device email confirmation`
+- ✔ `redirects bare GET token_hash links to /auth/verify (307 no-store) without auto-consuming OTP and verifies via same-origin POST`
 - ✔ `redirects to /?auth_error=verification_failed when upstream error query param is present`
-- ✔ `redirects to /?auth_error=verification_failed when verifyOtp fails or parameters are missing`
+- ✔ `redirects to /?auth_error=verification_failed when POST verifyOtp fails or GET parameters are missing`
 - ✔ `redirects to /?auth_error=verification_failed when exchangeCodeForSession fails with a generic error`
 - ✔ `redirects to /?auth_error=oauth_failed when OAuth callback contains access_denied without OTP parameters`
 - ✔ `redirects cross-device PKCE password recovery failures to /?auth_notice=recovery_cross_device`
 - ✔ `redirects cross-device PKCE account deletion failures to /?auth_notice=deletion_cross_device`
 - ✔ `preserves ?recovery=true only for verified recovery OTP or recovery PKCE exchanges and strips it otherwise`
-- ✔ `forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery exchanges only`
+- ✔ `forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery, non-deletion exchanges only`
 - ✔ `rejects control-character open redirects (/%09/evil.com), oversized tokens, and rate-limited bursts`
 
 </details>
@@ -220,12 +220,30 @@
 </details>
 
 <details>
-<summary><b><code>src/app/auth/confirm-deletion/page.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/app/auth/confirm-deletion/page.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `renders loading state when isLoading is true`
 - ✔ `renders expired/invalid link state when unauthenticated`
+- ✔ `blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link`
 - ✔ `renders authenticated confirmation portal and handles successful deletion`
 - ✔ `renders error message if deleteAccount fails`
+
+</details>
+
+<details>
+<summary><b><code>src/app/auth/verify/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `enforces noindex, nofollow robots metadata for email verification interstitials`
+- ✔ `renders children transparently`
+
+</details>
+
+<details>
+<summary><b><code>src/app/auth/verify/page.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
+- ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
+- ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
 
 </details>
 
@@ -1841,7 +1859,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores (10 Suites · 259 Tests)
+### ⚡ Zustand State Stores (10 Suites · 260 Tests)
 
 <details>
 <summary><b><code>src/stores/useAccoladesStore.test.ts</code></b> (11 tests)</summary>
@@ -1906,7 +1924,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (59 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (60 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -1935,7 +1953,8 @@
 - ✔ `handles requestAccountDeletion success and failure with PKCE callback redirect`
 - ✔ `handles deleteAccount success, 11-table database purge, IndexedDB offline purge, and local state reset`
 - ✔ `deleteAccount fails closed and preserves local state when delete_current_user RPC returns a server error`
-- ✔ `deleteAccount fails closed when RPC is unavailable (PGRST202) and a table delete fallback fails`
+- ✔ `deleteAccount fails closed immediately when delete_current_user RPC is unavailable (PGRST202) without wiping partial rows`
+- ✔ `verifyDeletionSession authorizes only fresh otp/magiclink amr sessions and sanitizePersistedAuthUser strips sensitive fields`
 - ✔ `deleteAccount finishes local teardown cleanly even if global signOut rejects after RPC cascade`
 - ✔ `requestAccountDeletion and deleteAccount fail cleanly when offline`
 - ✔ `clearGuestDeviceData wipes local stores, IndexedDB books, and quote caches without Supabase calls`
@@ -2032,7 +2051,7 @@
 <details>
 <summary><b><code>src/stores/useFellowshipStore.test.ts</code></b> (17 tests)</summary>
 
-- ✔ `invites a Fellow Scholar by @username via RPC lookup and accepts invitation`
+- ✔ `invites a Fellow Scholar by @username via invite_scholar_by_username RPC (masking private display_name) and accepts invitation`
 - ✔ `validates empty and self @username invitations and handles missing handles`
 - ✔ `creates a Literary Symposium invite, accepts it, and synchronizes reading progress to completion`
 - ✔ `calculates incoming pending invite count and cascades fellow removal to symposiums`
@@ -2162,7 +2181,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers & Metadata (65 Suites · 801 Tests)
+### 📚 Gutenberg Parsers & Metadata (65 Suites · 803 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2254,13 +2273,15 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/auth-recovery.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/auth-recovery.test.ts</code></b> (9 tests)</summary>
 
 - ✔ `returns false when authMethods are empty or missing`
 - ✔ `rejects password and oauth sessions even when a recent recovery_sent_at exists`
 - ✔ `accepts otp AMR entry only when issued after a fresh recovery_sent_at within TTL`
 - ✔ `supports explicit recovery string and object AMR entries within TTL`
 - ✔ `rejects malformed entries and already-consumed recovery_sent_at markers`
+- ✔ `authorizes fresh otp and magiclink amr entries within DELETION_REAUTH_TTL_SECONDS`
+- ✔ `rejects expired otp, ambient password/oauth, string-only, or future-dated entries`
 - ✔ `marks, reads, and selectively clears consumed recovery timestamps per user`
 - ✔ `handles corrupted sessionStorage payloads and storage errors gracefully`
 
@@ -2503,7 +2524,7 @@
 - ✔ `evaluates placeholder usernames and formats fellow scholar labels`
 - ✔ `prefers authoritative live profile handles and falls back cleanly when offline or placeholder`
 - ✔ `hydrates lean normalized reader_circles and symposium_sessions rows from profiles and offline fallbacks`
-- ✔ `fetches scholar profile maps and resolves self scholar identity from Supabase`
+- ✔ `fetches scholar profile maps via get_fellow_profiles RPC and resolves self scholar identity from Supabase`
 
 </details>
 
@@ -2831,7 +2852,7 @@
 - ✔ `deduplicates finished statuses and >= 100% progress entries`
 - ✔ `returns null when neither habitRow nor fallback is provided`
 - ✔ `resolves online habitRow and merges localCompletedBooksCount when provided`
-- ✔ `preserves explicit current_streak, longest_streak, and remote completed_books_count for visitor views`
+- ✔ `preserves explicit current_streak, longest_streak, active_days, and remote completed_books_count for visitor views`
 - ✔ `resolves offline local fallback when habitRow is null`
 
 </details>

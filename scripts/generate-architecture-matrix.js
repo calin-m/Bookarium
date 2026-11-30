@@ -129,7 +129,7 @@ function extractDatabaseCatalog(rootDirPath) {
 
   // Extract explicit CREATE [UNIQUE] INDEX definitions from supabase/schema.sql
   const indexDescMap = {
-    unique_profile_username_lower: 'Case-insensitive partial unique index (`lower(trim(username)) WHERE username IS NOT NULL`) enforcing globally unique scholar `@username` handles (superseding redundant `profiles_username_key` and accelerating `lookup_scholar_by_username()`).',
+    unique_profile_username_lower: 'Case-insensitive partial unique index (`lower(trim(username)) WHERE username IS NOT NULL`) enforcing globally unique scholar `@username` handles (superseding redundant `profiles_username_key` and accelerating `invite_scholar_by_username()`).',
     unique_user_default_bookshelf: 'Partial unique index (`(user_id) WHERE is_default = true`) guaranteeing each scholar has at most one master `General` shelf.',
     unique_user_shelf_name: 'Case-insensitive composite unique index (`(user_id, lower(trim(name)))`) preventing duplicate custom shelf names per user.',
     idx_bookshelf_items_user_id: 'B-Tree foreign-key index on `(user_id)` accelerating user-scoped shelf item queries and cascading account deletion.',
@@ -168,17 +168,37 @@ function extractDatabaseCatalog(rootDirPath) {
     delete_current_user: {
       targetTables: '`auth.users`',
       description:
-        'Atomic server-side 11-table + `storage.objects` user data erasure prior to `auth.users` account deletion (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
+        'Atomic server-side 11-table + `storage.objects` user data erasure prior to `auth.users` account deletion, enforcing a fresh (`<= 30 min`) signed JWT `amr` `' + "'otp'`/`'magiclink'" + '` re-authentication check (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
     },
     books_search_vector_trigger: {
       targetTables: '`public.books`',
       description:
         'Automatically generates and updates compacted `search_vector tsvector` preserving full positional phrase lexemes on `title` while stripping unneeded word positions from `subjects` and `bookshelves` via `pg_catalog.strip(...)` on insert or when `title`, `subjects`, or `bookshelves` change (`IS DISTINCT FROM` guard skips `to_tsvector()` recomputation on `download_count`-only updates; `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
-    lookup_scholar_by_username: {
+    get_own_profile: {
       targetTables: '`public.profiles`',
       description:
-        'Zero-PII handle resolution returning minimal `(id, username, display_name)` via index-aligned `lower(trim(p.username)) = lower(trim(target_username))` lookup on `unique_profile_username_lower` so scholars can invite Fellow Scholars by `@username` even when their sanctuary is private (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only, `1..64` char input bounds guard).',
+        'Owner-scoped profile hydration returning the signed-in scholar\'s full `public.profiles` row (including private `preferences` JSONB locked via column-level privileges; `SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+    },
+    get_public_reading_habits: {
+      targetTables: '`public.user_reading_habits`, `public.profiles`',
+      description:
+        'Privacy-gated read-only public habit projection honoring `show_streak` and `show_challenge` independently (`current_streak`, `longest_streak`, `active_days`, `annual_goal`, `completed_books_count`) without exposing raw `active_dates[]` or duration telemetry (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+    },
+    get_fellow_profiles: {
+      targetTables: '`public.profiles`, `public.reader_circles`, `public.symposium_sessions`',
+      description:
+        'Privacy-scoped fellow identity batch hydration returning `(id, username, display_name)` for up to `200` connected or public scholar IDs while masking `display_name` as `NULL` on outbound pending invites to private sanctuaries (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+    },
+    invite_scholar_by_username: {
+      targetTables: '`public.profiles`, `public.reader_circles`',
+      description:
+        'Rate-limited (`20` outbound invites per `10` min via `pg_advisory_xact_lock`) anti-enumeration Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, inserting `status = \'pending\'` server-side and masking private `display_name` as `NULL` before acceptance (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+    },
+    enforce_profile_immutability: {
+      targetTables: '`public.profiles`',
+      description:
+        'Locks immutable `public.profiles` identity fields (`id`, `created_at`) against unauthorized client `UPDATE` mutations (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     enforce_fellowship_update_guard: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`',
@@ -201,9 +221,9 @@ function extractDatabaseCatalog(rootDirPath) {
         'Deletes a single session row in `auth.sessions` strictly owned by `(select auth.uid())` (`WHERE id = target_session_id AND user_id = auth.uid()`) for individual device revocation (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`).',
     },
     enforce_user_row_quota: {
-      targetTables: '`public.bookshelves`, `public.bookshelf_items`, `public.user_favorites`, `public.user_annotations`, `public.reader_circles`, `public.symposium_sessions`',
+      targetTables: '`public.bookshelves`, `public.bookshelf_items`, `public.user_favorites`, `public.user_annotations`, `public.user_accolades`, `public.reading_progress`, `public.user_book_curation`, `public.reader_circles`, `public.symposium_sessions`',
       description:
-        'Enforces configurable per-scholar `BEFORE INSERT` row quotas (`50` shelves, `2,000` shelf items, `2,000` favorites, `5,000` annotations, `500` outbound circles, `200` hosted symposiums) with nested-trigger and conflict-aware `.upsert()` bypasses (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Enforces configurable per-scholar `BEFORE INSERT` row quotas serialized via per-owner/per-table `pg_advisory_xact_lock` (`50` shelves, `2,000` shelf items, `2,000` favorites, `5,000` annotations, `200` accolades, `5,000` reading progress rows, `5,000` curation ratings, `500` outbound circles, `200` hosted symposiums) with nested-trigger and conflict-aware `.upsert()` bypasses (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
   };
 
@@ -1108,11 +1128,11 @@ function generateMarkdown() {
     '        CatalogSeam["Catalog Seam & Bundled Fallback (src/lib/catalog/)\\n(supabase-provider.ts • curated-fallback.ts)"]',
     '        ProxyContent["GET /api/books/content, /covers/[file], /og/books/[file]\\n(24h Text [book-content] & OG Card • 30d R2 Cover Proxy [covers] • Strict Private R2)"]',
     '        ProxyBookTranslations["GET /api/books/translations\\n(7d Edge SWR Cache • s-maxage=604800 • Vary: x-vercel-ip-country • Vercel-Cache-Tag: translations • FRBR Work Mapping)"]',
-    '        AuthCallback["GET /auth/callback\\n(PKCE & Token-Hash OTP, Strip Recovery, Sanitized UA Forwarding & IP Sync Cookie)"]',
+    '        AuthCallback["GET/POST /auth/callback & /auth/verify\\n(PKCE Exchange • GET -> /auth/verify 307 • CSRF-Checked POST OTP • Strip Recovery & Conditional IP Sync Cookie)"]',
     '        LayoutServer["Server Layout & Page (/read/[id])\\n(reader-layout-utils.ts • BookReaderClient • React.cache • 24h unstable_cache + HEAD Probe • OpenGraph & JSON-LD)"]',
     `        ProfileLayoutServer["Server Layout (/u/[username])\\n(profile-layout-utils.ts • server-rsc-nav.ts • ${runtimeSpec.caches.maxProfileCacheEntries}-Entry ${runtimeSpec.caches.profileCacheTtlMin}m LRU • Zero-PII & Anti-Enumeration)"]`,
-    '        ProxyProfileCard["GET /api/profiles/card\\n(Stateless 1200x630 Scholar OG PNG • Visual ?s= Token • ADR-033 Neutral Fallback)"]',
-    '        StaticSeoRoutes["SSR Metadata & Crawler Gateways\\n(/privacy & /copyright Layouts • /auth/confirm-deletion noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]',
+    '        ProxyProfileCard["GET /api/profiles/card\\n(Stateless 1200x630 Scholar OG PNG • Pre-DB ?s= 307 • 300s Data Cache • Cached Neutral Fallback)"]',
+    '        StaticSeoRoutes["SSR Metadata & Crawler Gateways\\n(/privacy & /copyright Layouts • /auth/confirm-deletion & /auth/verify noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]',
     '    end',
     '',
     '    subgraph LegalLayer ["Jurisdictional Copyright & Content Safety Engine"]',
@@ -1862,7 +1882,9 @@ function generateMarkdown() {
     'src/app/copyright/layout.tsx': 'Server layout defining canonical SEO, OpenGraph, and Twitter summary metadata for Copyright & Public Domain Governance.',
     'src/app/copyright/page.tsx': 'Multi-Jurisdictional Public Domain Copyright Governance manifesto covering US territories, conservative international `Life+70` defaults, `MX`/`CI` evergreen `Life+100`, regional translator terms, global RDF `<dcterms:rights>` exclusion, explicit Project Gutenberg / PGLAF non-affiliation & anti-endorsement disclosure, `rsync`-only weekly CSV/RDF catalog feeds (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`) and asset deltas with zero HTTP requests to Project Gutenberg, email-free Wikidata SPARQL headers (`PUBLIC_USER_AGENT` + `Bookarium-Gatekeeper/1.0`), R2-only quotes extraction, human-initiated `offline_books` vs. automatic `cover_cache`, `/og/books/[file]` `HTTP 451` card parity, `bookarium-geo-country` (`Max-Age=7 days`) + `/privacy` Edge WAF cross-reference, takedown notice channel, and Section 6 Upstream Open Cultural Archives (Project Gutenberg + Wikidata).',
     'src/app/auth/confirm-deletion/layout.tsx': 'Server layout enforcing `robots: { index: false, follow: false }` metadata on the account deletion confirmation route.',
-    'src/app/auth/confirm-deletion/page.tsx': 'Two-step email-verified account deletion confirmation page executing `delete_current_user()` RPC.',
+    'src/app/auth/confirm-deletion/page.tsx': 'Email-verified account deletion confirmation page verifying fresh (`<= 30 min`) JWT `amr` OTP re-authentication (`verifyDeletionSession`) before executing atomic `delete_current_user()` RPC.',
+    'src/app/auth/verify/layout.tsx': 'Server layout enforcing `robots: { index: false, follow: false }` metadata on the Login-CSRF-safe email verification interstitial.',
+    'src/app/auth/verify/page.tsx': 'Zero-inline-script 1-click email link confirmation interstitial submitting a same-origin `POST /auth/callback` form to block Login CSRF and email-scanner token consumption.',
     'src/app/manifest.ts': 'Progressive Web App (PWA) Web App Manifest configuring standalone display, theme colors, and multi-resolution icons.',
     'src/app/robots.ts': 'Search engine crawler directives allowing canonical routes (`/`, `/privacy`, `/copyright`, `/read/`, `/u/`, `/covers/`, `/og/books/`) while blocking catalog filter query permutations (`search`, `topic`, `languages`, `sort`, `era`, `format`, `mime_type`, `page`, `size`, `view`), `/api/*`, `/auth/*`, and `/account` (preserving `?s=` Reading Card share tokens).',
     'src/app/sitemap.ts': '24h ISR + `createOptionalDataCache`-backed dynamic XML sitemap indexing primary views, `/privacy`, `/copyright`, priority `0.9` deduplicated classics (`FEATURED_CLASSIC_BOOK_IDS` + `FEATURED_HERO_BOOKS`), and the top `5,000` popular public-domain (`copyright = false`, `download_count DESC`) volumes from Supabase `public.books` with graceful curated-only fallback.',
@@ -2455,7 +2477,7 @@ function generateMarkdown() {
     '        RootPage["/ (src/app/layout.tsx)\\nWebSite (SearchAction) & WebApplication JSON-LD"]',
     '        LegalPages["/privacy & /copyright\\nCanonical OpenGraph & Twitter Summary Metadata"]',
     '        ProfilePage["/u/[username] (profile-layout-utils.ts)\\nProfilePage JSON-LD (Public) or noindex Fallback\\nOG Card via /api/profiles/card (Blocked for Googlebot-Image)"]',
-    '        NoIndexPages["/account & /auth/confirm-deletion\\nExplicit robots: noindex, nofollow Directives"]',
+    '        NoIndexPages["/account, /auth/confirm-deletion & /auth/verify\\nExplicit robots: noindex, nofollow Directives"]',
     '    end',
     '',
     '    Crawler -->|"1. Discover Crawl Rules"| RobotsTxt',
@@ -2494,7 +2516,7 @@ function generateMarkdown() {
     '| **Focus Reader (`/read/[id]`)** | [`src/app/read/[id]/layout.tsx`](src/app/read/[id]/layout.tsx), [`src/app/read/[id]/page.tsx`](src/app/read/[id]/page.tsx), [`src/app/read/[id]/reader-layout-utils.ts`](src/app/read/[id]/reader-layout-utils.ts) | `index, follow`; HTTP `404` `notFound()` on invalid/missing IDs; `noindex` on US-restricted / fallback missing | `/og/books/<id>.png` primary + conditional `/covers/<id>.jpg` (`headR2CoverExists`); `24h` `unstable_cache` | `Book` (`MediaObject` encoding, `ReadAction`, `ImageObject`, `Person` lifespans) & `BreadcrumbList` |',
     '| **Scholar Profile (`/u/[username]`)** | [`src/app/u/[username]/layout.tsx`](src/app/u/[username]/layout.tsx), [`src/app/u/[username]/profile-layout-utils.ts`](src/app/u/[username]/profile-layout-utils.ts) | Canonical `/u/<username>` when `is_public`; uniform `noindex, nofollow` anti-enumeration fallback | `/api/profiles/card` (`24h` public / `5m` neutral; social unfurlers only — blocked by `/api/*` for Googlebot) | `ProfilePage` & `Person` (`bio_book_id` attribution when set) |',
     '| **Privacy & Copyright Info** | [`src/app/privacy/layout.tsx`](src/app/privacy/layout.tsx), [`src/app/copyright/layout.tsx`](src/app/copyright/layout.tsx) | `index, follow` (inherited), listed in `sitemap.xml` (`0.5`) | OpenGraph & Twitter `summary` | Inherits root `WebApplication` |',
-    '| **Account & Account Deletion** | [`src/app/account/layout.tsx`](src/app/account/layout.tsx), [`src/app/auth/confirm-deletion/layout.tsx`](src/app/auth/confirm-deletion/layout.tsx) | Explicit `robots: { index: false, follow: false }` & `robots.ts` `disallow` | None (`Noindex` private hubs) | None |',
+    '| **Account & Protected Auth Portals** | [`src/app/account/layout.tsx`](src/app/account/layout.tsx), [`src/app/auth/confirm-deletion/layout.tsx`](src/app/auth/confirm-deletion/layout.tsx), [`src/app/auth/verify/layout.tsx`](src/app/auth/verify/layout.tsx) | Explicit `robots: { index: false, follow: false }` & `robots.ts` `disallow` | None (`Noindex` private hubs) | None |',
     '| **Book Cover Proxy (`/covers/[file]`)** | [`src/app/covers/[file]/route.ts`](src/app/covers/[file]/route.ts) | Explicitly `allow`ed in `robots.ts`; browser `document`/`cross-site` hotlinks blocked (`403 no-store`) | Private R2 `covers/<id>.jpg` (`30d` CDN cache, `Vercel-Cache-Tag: covers`; excluded from `sw.js`) | Referenced via `Book.image` / `thumbnailUrl` |',
     '| **OpenGraph Card (`/og/books/[file]`)** | [`src/app/og/books/[file]/route.ts`](src/app/og/books/[file]/route.ts) | Explicitly `allow`ed in `robots.ts`; `HTTP 451` / `503` jurisdiction gate | Stateless `1200×630` `next/og` PNG (`24h` CDN cache, `CORP: cross-origin`; excluded from `sw.js`) | Fallback `Book.image` & primary OG/Twitter social image |',
     '| **Robots & Dynamic Sitemap** | [`src/app/robots.ts`](src/app/robots.ts), [`src/app/sitemap.ts`](src/app/sitemap.ts) | Blocks `/api/*`, `/auth/*`, `/account`, and catalog filter params (preserving `?s=`) | `/sitemap.xml`: `24h` ISR + `unstable_cache`, featured classics (`0.9`) + Top `5,000` (`0.8`) | XML Sitemap Index feed |',

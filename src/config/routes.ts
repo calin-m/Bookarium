@@ -16,6 +16,7 @@ export const ROUTES = {
   PROFILE: '/account',
   CONFIRM_DELETION: '/auth/confirm-deletion',
   AUTH_CALLBACK: '/auth/callback',
+  AUTH_VERIFY: '/auth/verify',
   PRIVACY: '/privacy',
   COPYRIGHT: '/copyright',
 

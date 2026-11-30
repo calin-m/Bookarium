@@ -9,6 +9,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { ROUTES } from '@/config/routes';
+import {
+  resolveCanonicalAuthOrigin,
+  sanitizeRedirectPath,
+} from '@/lib/redirect-sanitizer';
 import {
   bookContentRateLimiter,
   bookCardRateLimiter,
@@ -22,6 +27,7 @@ import {
   createNoStoreErrorResponse,
   guardContentAssetRequest,
 } from '@/lib/api-utils';
+import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
   fetchR2BookText,
   type R2BookTextFetchResult,
@@ -94,6 +100,23 @@ export async function GET(request: NextRequest) {
   const bookId = parseInt(rawId, 10);
   if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10000000) {
     return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
+  }
+
+  if (
+    typeParam === 'card' &&
+    searchParams.has('s') &&
+    decodeReadingCardShareToken(bookId, searchParams.get('s')) === null
+  ) {
+    const canonicalOrigin = resolveCanonicalAuthOrigin(new URL(request.url).origin);
+    const canonicalPath = sanitizeRedirectPath(`${ROUTES.API_CONTENT}?id=${bookId}&type=card`);
+    return NextResponse.redirect(new URL(canonicalPath, canonicalOrigin), {
+      status: 307,
+      headers: {
+        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+        Vary: 'Accept-Encoding',
+        ...buildApiSecurityHeaders('cross-origin'),
+      },
+    });
   }
 
   // Extract user jurisdiction through deterministic priority cascade

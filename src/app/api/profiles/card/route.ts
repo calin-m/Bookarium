@@ -1,14 +1,19 @@
 /**
  * @module src/app/api/profiles/card/route
- * @scope Stateless Next.js GET route rendering 1200x630 OpenGraph PNG scholar profile cards via `ImageResponse` with strict ADR-033 anti-enumeration fallback.
- * @invariant Enforce `profileCardRateLimiter` via `getClientIp`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`), decode `?s=<token>` strictly for visual flags (`theme`, `includeStats`) via `decodeProfileCardShareToken`, collapse private, missing, malformed, and unavailable accounts uniformly onto an identical neutral Bookarium card, and emit `Cross-Origin-Resource-Policy: cross-origin` on rendered PNG responses.
- * @rationale Rendering Scholar Sanctuary cards from live `is_public = true` Supabase rows while keeping `?s=` purely visual prevents client claim spoofing and guarantees zero profile enumeration across social crawler requests.
+ * @scope Stateless Next.js GET route rendering 1200x630 OpenGraph PNG scholar profile cards via `ImageResponse` with strict ADR-033 anti-enumeration fallback, pre-DB `?s=` canonical `307` redirect, and isolate-cached neutral fallback bytes.
+ * @invariant Enforce `profileCardRateLimiter` via `getClientIp`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`), validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects on invalid tokens to preserve ADR-033 parity with zero DB/Satori cost), reuse a single isolate-cached neutral PNG for private/missing/malformed/unavailable handles, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+ * @rationale Rendering Scholar Sanctuary cards from live `is_public = true` Supabase rows while canonicalizing invalid `?s=` probes ahead of DB I/O and caching neutral fallback bytes prevents Satori CPU amplification and guarantees zero profile enumeration across social crawler requests.
  * @adr ADR-022, ADR-033, ADR-080
  */
 
 import React from 'react';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { ImageResponse } from 'next/og';
+import { ROUTES } from '@/config/routes';
+import {
+  resolveCanonicalAuthOrigin,
+  sanitizeRedirectPath,
+} from '@/lib/redirect-sanitizer';
 import { SITE_CONFIG } from '@/config/site-config';
 import { profileCardRateLimiter } from '@/lib/rate-limiter';
 import {
@@ -20,11 +25,33 @@ import {
 } from '@/lib/api-utils';
 import { CARD_DIMENSIONS, CARD_PALETTES } from '@/lib/share-card-primitives';
 import { decodeProfileCardShareToken } from '@/lib/profile-card-export';
-import { fetchPublicScholarCardPayload } from '@/app/u/[username]/profile-layout-utils';
+import {
+  fetchPublicScholarCardPayload,
+  normalizeScholarHandle,
+} from '@/app/u/[username]/profile-layout-utils';
 
 const ALLOWED_PROFILE_CARD_QUERY_KEYS = new Set(['username', 's']);
+const VALID_CARD_HANDLE_REGEX = /^[a-z0-9_-]{1,40}$/;
 
-function renderNeutralScholarCardResponse(): ImageResponse {
+const globalForNeutralCard = globalThis as typeof globalThis & {
+  __bookariumNeutralScholarCardBytes?: ArrayBuffer;
+};
+
+const NEUTRAL_CARD_HEADERS = {
+  'Content-Type': 'image/png',
+  'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+  Vary: 'Accept-Encoding',
+  ...buildApiSecurityHeaders('cross-origin'),
+};
+
+async function renderNeutralScholarCardResponse(): Promise<NextResponse | ImageResponse> {
+  if (globalForNeutralCard.__bookariumNeutralScholarCardBytes) {
+    return new NextResponse(globalForNeutralCard.__bookariumNeutralScholarCardBytes.slice(0), {
+      status: 200,
+      headers: NEUTRAL_CARD_HEADERS,
+    });
+  }
+
   const palette = CARD_PALETTES.light;
 
   const neutralElement = React.createElement(
@@ -162,15 +189,32 @@ function renderNeutralScholarCardResponse(): ImageResponse {
     )
   );
 
-  return new ImageResponse(neutralElement, {
+  const rendered = new ImageResponse(neutralElement, {
     width: CARD_DIMENSIONS.width,
     height: CARD_DIMENSIONS.height,
     headers: {
-      'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=3600',
+      'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
       Vary: 'Accept-Encoding',
       ...buildApiSecurityHeaders('cross-origin'),
     },
   });
+
+  if (typeof rendered.clone === 'function' && typeof rendered.arrayBuffer === 'function') {
+    try {
+      const buffer = await rendered.clone().arrayBuffer();
+      if (buffer.byteLength > 0) {
+        globalForNeutralCard.__bookariumNeutralScholarCardBytes = buffer;
+        return new NextResponse(buffer.slice(0), {
+          status: 200,
+          headers: NEUTRAL_CARD_HEADERS,
+        });
+      }
+    } catch {
+      // Fall back to streaming the ImageResponse directly if eager rasterization fails (e.g. test DOM realms)
+    }
+  }
+
+  return rendered;
 }
 
 export async function GET(request: NextRequest) {
@@ -186,14 +230,36 @@ export async function GET(request: NextRequest) {
   }
 
   const rawUsername = (searchParams.get('username') || '').trim();
+  const normalizedHandle = rawUsername ? normalizeScholarHandle(rawUsername) : '';
+  const hasValidHandle = Boolean(normalizedHandle && VALID_CARD_HANDLE_REGEX.test(normalizedHandle));
   const sParam = searchParams.get('s');
 
-  const resolution = rawUsername
-    ? await fetchPublicScholarCardPayload(rawUsername)
-    : ({ status: 'private_or_missing' } as const);
+  // Short-circuit invalid/malformed handles immediately without querying Supabase or re-rasterizing
+  if (!hasValidHandle) {
+    return renderNeutralScholarCardResponse();
+  }
+
+  // Canonicalize malformed ?s= tokens ahead of Supabase I/O so both public and private handles
+  // return identical 307 redirects (preserving ADR-033 anti-enumeration with 0 DB/Satori cost).
+  if (searchParams.has('s') && decodeProfileCardShareToken(normalizedHandle, sParam) === null) {
+    const canonicalOrigin = resolveCanonicalAuthOrigin(new URL(request.url).origin);
+    const canonicalPath = sanitizeRedirectPath(
+      `${ROUTES.API_PROFILE_CARD}?username=${encodeURIComponent(normalizedHandle)}`
+    );
+    return NextResponse.redirect(new URL(canonicalPath, canonicalOrigin), {
+      status: 307,
+      headers: {
+        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+        Vary: 'Accept-Encoding',
+        ...buildApiSecurityHeaders('cross-origin'),
+      },
+    });
+  }
+
+  const resolution = await fetchPublicScholarCardPayload(normalizedHandle);
 
   // Strict ADR-033 anti-enumeration: private, missing, malformed, and unavailable handles collapse
-  // uniformly to an identical neutral Bookarium card with zero account details leaked.
+  // uniformly to an identical cached neutral Bookarium card with zero account details leaked.
   if (resolution.status !== 'public') {
     return renderNeutralScholarCardResponse();
   }

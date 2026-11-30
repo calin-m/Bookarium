@@ -483,14 +483,42 @@ export interface Database {
           is_current: boolean;
         }[];
       };
-      lookup_scholar_by_username: {
+      get_fellow_profiles: {
+        Args: {
+          target_user_ids: string[];
+        };
+        Returns: {
+          id: string;
+          username: string | null;
+          display_name: string | null;
+        }[];
+      };
+      get_own_profile: {
+        Args: Record<string, never>;
+        Returns: Database['public']['Tables']['profiles']['Row'][];
+      };
+      get_public_reading_habits: {
+        Args: {
+          target_user_id: string;
+        };
+        Returns: {
+          current_streak: number | null;
+          longest_streak: number | null;
+          active_days: number | null;
+          annual_goal: number | null;
+          completed_books_count: number | null;
+        }[];
+      };
+      invite_scholar_by_username: {
         Args: {
           target_username: string;
         };
         Returns: {
-          id: string;
-          username: string;
-          display_name: string;
+          status: string;
+          circle_id: string | null;
+          recipient_id: string | null;
+          username: string | null;
+          display_name: string | null;
         }[];
       };
       revoke_user_session: {

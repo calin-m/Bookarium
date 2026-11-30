@@ -78,5 +78,16 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
       { params: Promise.resolve({ file: '1342.png' }) }
     );
     expect(res429.status).toBe(429);
+
+    const metaSpy = vi.spyOn(metadataCache, 'resolveBookMetadata');
+    metaSpy.mockClear();
+    const res307 = await GET(
+      new NextRequest('http://localhost:3000/og/books/1342.png?s=tampered_invalid'),
+      { params: Promise.resolve({ file: '1342.png' }) }
+    );
+    expect(res307.status).toBe(307);
+    expect(res307.headers.get('location')).toBe('http://localhost:3000/og/books/1342.png');
+    expect(res307.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
+    expect(metaSpy).not.toHaveBeenCalled();
   });
 });

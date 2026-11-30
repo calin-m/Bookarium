@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-282%20Suites%20%7C%202942%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-284%20Suites%20%7C%202951%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.31%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.17%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2942 tests across 282 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2951 tests across 284 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,11 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.106)
+## 🛠️ Latest Improvements (v2.9.108)
 
-- **Supabase Fellowship RLS, `pending -> completed` Guard, Atomic Cascade Trigger & OAuth Name Bounds (`supabase/schema.sql`, `src/stores/useFellowshipStore.ts`, `src/app/u/[username]/{profile-layout-utils.ts,page.tsx}`)**: Enforced `status = 'pending'` on `reader_circles` inserts and `status = 'pending'`, zeroed fellow progress, and accepted-circle `EXISTS` on `symposium_sessions` inserts; closed host `pending -> completed` bypasses in `enforce_fellowship_update_guard()`; added `AFTER DELETE` trigger `cascade_delete_symposium_on_circle_removal()` on `reader_circles`; bounded `handle_new_user()` display names via `LEFT(..., 120)`; escaped SQL `ILIKE` `_`/`%` wildcards via `escapePostgrestIlikePattern()`; and surfaced Supabase write errors (`ADR-087`).
-- **Open Redirect (`CWE-601`), Edge Scanner Fast-404, Header Scrubbing, CDN `Vary` & Route Bounds (`src/lib/redirect-sanitizer.ts`, `src/proxy.ts`, `src/app/auth/callback/route.ts`, `src/lib/{rate-limiter,api-utils}.ts`, `src/app/read/[id]/{layout,page}.tsx`, `src/app/api/books/{route,translations/route}.ts`, `src/app/layout.tsx`)**: Blocked WHATWG control-char redirects (`/%09/evil.com`), added `authCallbackRateLimiter` (`30/min`) and `512`-char token caps, fast-404ed `*.php`/`/wp-*`/`/.env`/`/.git` probes in `proxy.ts` while scrubbing untrusted `x-bookarium-*` headers, validated `/read/[id]` via `/^\d{1,8}$/` (`<= 10_000_000`), fixed `/api/books?ids=...&has_quotes=true` `Vary` cache poisoning & `cf-ipcountry` busting, preferred Edge geo headers over cookies in `RootLayout`, hardened `getClientIp()`/`isHttpsRequest()`, and sanitized `/api/books/translations` `500` errors (`ADR-022`).
-- **Service Worker Traversal Guard, Shared-Device Teardown, CSS Escaping & CI/SAST Hardening (`public/sw.js`, `src/stores/useAuthStore.ts`, `src/components/reader/ReaderSurface.tsx`, `.github/workflows/*.yml`, `scripts/lib/sast-validators.js`, `scripts/eslint-rules/bookarium-security.js`, `scripts/verify-build.js`)**: Validated SW HTML-extracted chunks strictly to same-origin `/_next/static/` without `..`/query strings and excluded `/covers/`/`/og/` in `sanitizePrecacheUrl`; wrapped `signOut()` in `try/finally`, cleared `preferencesUpdatedAt`, and evicted `bookarium-app-shell-*` Cache Storage on sign-out/wipe; escaped `?annotationId=` with `CSS.escape()`; added `persist-credentials: false`, `npm ci --ignore-scripts`, and quoted Bash arrays across CI workflows; and closed SAST YAML `|-`/`>-`, `${{ inputs.* }}`, `IfStatement:exit`, anchored `.match()`, and non-`/api/` route blind spots (`ADR-073`).
+- **PostgreSQL Column-Locked `profiles.preferences`, Privacy-Scoped Fellowship/Habit RPCs & 9-Table Quotas (`supabase/schema.sql`, `src/types/database.types.ts`, `src/lib/{fellowship-cloud-sync,reading-analytics}.ts`, `src/stores/{useAuthStore,useFellowshipStore}.ts`, `src/app/u/[username]/{page.tsx,profile-layout-utils.ts}`)**: Locked `profiles.preferences` via explicit 15-column `GRANT SELECT` paired with `get_own_profile()`, tightened `profiles` and `user_reading_habits` `SELECT` RLS, replaced `lookup_scholar_by_username()` with `get_fellow_profiles()` and rate-limited (`20/10m`) `invite_scholar_by_username()` masking private outbound pending `display_name`, added toggle-gated `get_public_reading_habits()`, upgraded `enforce_user_row_quota()` with `pg_advisory_xact_lock` across 9 tables (`user_accolades`, `reading_progress`, `user_book_curation`), added `enforce_profile_immutability()`, and attached 4 `NOT VALID` `CHECK` constraints (`ADR-087`).
+- **Fresh `amr` Account Deletion, Login-CSRF `/auth/verify` Interstitial & Minimized Local Auth Profile (`src/lib/auth-recovery.ts`, `src/stores/useAuthStore.ts`, `src/app/auth/{callback/route.ts,verify/{layout,page}.tsx,confirm-deletion/page.tsx}`, `src/config/routes.ts`)**: Enforced fresh (`<= 30 min`) JWT `amr` `'otp'`/`'magiclink'` verification in both `delete_current_user()` and `/auth/confirm-deletion` (`isDeletionSessionAmrVerified`), refactored `deleteAccount()` to atomic RPC-first fail-closed execution, routed bare `GET /auth/callback?token_hash=...` (`307 no-store`) to a zero-inline-script `/auth/verify` confirmation form backed by same-origin CSRF-checked `POST /auth/callback`, and trimmed `bookarium-auth-profile` `localStorage` persistence via `sanitizePersistedAuthUser()` (`ADR-022`).
+- **Satori OG Card Canonicalization, Profile Card Caching & CI `npm audit` Strictness (`src/app/og/books/[file]/route.ts`, `src/app/api/books/content/route.ts`, `src/app/api/profiles/card/route.ts`, `src/app/u/[username]/profile-layout-utils.ts`, `src/lib/reading-card-export.ts`, `scripts/{verify-build.js,lib/sast-validators.js}`)**: Redirected malformed `?s=` tokens with Edge-cached `307` (`s-maxage=86400`) canonical URLs ahead of DB/Satori I/O (preserving ADR-033 parity on `/api/profiles/card`), added isolate-cached neutral scholar PNG bytes and `createOptionalDataCache` (`300s`), clarified FNV-1a share-token wording, updated `validateRule9AuthStoreParityAst` for atomic RPC deletion, and failed `Pass 0.75` `npm audit` closed on CI timeouts (`ADR-033`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -293,11 +293,11 @@ flowchart TD
         CatalogSeam["Catalog Seam & Bundled Fallback (src/lib/catalog/)\n(supabase-provider.ts • curated-fallback.ts)"]
         ProxyContent["GET /api/books/content, /covers/[file], /og/books/[file]\n(24h Text [book-content] & OG Card • 30d R2 Cover Proxy [covers] • Strict Private R2)"]
         ProxyBookTranslations["GET /api/books/translations\n(7d Edge SWR Cache • s-maxage=604800 • Vary: x-vercel-ip-country • Vercel-Cache-Tag: translations • FRBR Work Mapping)"]
-        AuthCallback["GET /auth/callback\n(PKCE & Token-Hash OTP, Strip Recovery, Sanitized UA Forwarding & IP Sync Cookie)"]
+        AuthCallback["GET/POST /auth/callback & /auth/verify\n(PKCE Exchange • GET -> /auth/verify 307 • CSRF-Checked POST OTP • Strip Recovery & Conditional IP Sync Cookie)"]
         LayoutServer["Server Layout & Page (/read/[id])\n(reader-layout-utils.ts • BookReaderClient • React.cache • 24h unstable_cache + HEAD Probe • OpenGraph & JSON-LD)"]
         ProfileLayoutServer["Server Layout (/u/[username])\n(profile-layout-utils.ts • server-rsc-nav.ts • 500-Entry 5m LRU • Zero-PII & Anti-Enumeration)"]
-        ProxyProfileCard["GET /api/profiles/card\n(Stateless 1200x630 Scholar OG PNG • Visual ?s= Token • ADR-033 Neutral Fallback)"]
-        StaticSeoRoutes["SSR Metadata & Crawler Gateways\n(/privacy & /copyright Layouts • /auth/confirm-deletion noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]
+        ProxyProfileCard["GET /api/profiles/card\n(Stateless 1200x630 Scholar OG PNG • Pre-DB ?s= 307 • 300s Data Cache • Cached Neutral Fallback)"]
+        StaticSeoRoutes["SSR Metadata & Crawler Gateways\n(/privacy & /copyright Layouts • /auth/confirm-deletion & /auth/verify noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]
     end
 
     subgraph LegalLayer ["Jurisdictional Copyright & Content Safety Engine"]

@@ -9,6 +9,28 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.108',
+    date: '2026-11-30',
+    title: 'Batch 2 Security Hardening: Profile/Habit RPC Isolation, Atomic AMR Deletion, 9-Table Quotas, Satori Card Canonicalization & Login-CSRF Interstitial',
+    sections: {
+      Security: [
+        '**PostgreSQL Column-Locked `profiles.preferences`, Privacy-Scoped Fellowship/Habit RPCs & 9-Table Quotas (`supabase/schema.sql`, `src/types/database.types.ts`, `src/lib/{fellowship-cloud-sync,reading-analytics}.ts`, `src/stores/{useAuthStore,useFellowshipStore}.ts`, `src/app/u/[username]/{page.tsx,profile-layout-utils.ts}`)**: Locked `profiles.preferences` via explicit 15-column `GRANT SELECT` paired with `get_own_profile()`, tightened `profiles` and `user_reading_habits` `SELECT` RLS, replaced `lookup_scholar_by_username()` with `get_fellow_profiles()` and rate-limited (`20/10m`) `invite_scholar_by_username()` masking private outbound pending `display_name`, added toggle-gated `get_public_reading_habits()`, upgraded `enforce_user_row_quota()` with `pg_advisory_xact_lock` across 9 tables (`user_accolades`, `reading_progress`, `user_book_curation`), added `enforce_profile_immutability()`, and attached 4 `NOT VALID` `CHECK` constraints (`ADR-087`).',
+        '**Fresh `amr` Account Deletion, Login-CSRF `/auth/verify` Interstitial & Minimized Local Auth Profile (`src/lib/auth-recovery.ts`, `src/stores/useAuthStore.ts`, `src/app/auth/{callback/route.ts,verify/{layout,page}.tsx,confirm-deletion/page.tsx}`, `src/config/routes.ts`)**: Enforced fresh (`<= 30 min`) JWT `amr` `' + "'otp'`/`'magiclink'" + '` verification in both `delete_current_user()` and `/auth/confirm-deletion` (`isDeletionSessionAmrVerified`), refactored `deleteAccount()` to atomic RPC-first fail-closed execution, routed bare `GET /auth/callback?token_hash=...` (`307 no-store`) to a zero-inline-script `/auth/verify` confirmation form backed by same-origin CSRF-checked `POST /auth/callback`, and trimmed `bookarium-auth-profile` `localStorage` persistence via `sanitizePersistedAuthUser()` (`ADR-022`).',
+        '**Satori OG Card Canonicalization, Profile Card Caching & CI `npm audit` Strictness (`src/app/og/books/[file]/route.ts`, `src/app/api/books/content/route.ts`, `src/app/api/profiles/card/route.ts`, `src/app/u/[username]/profile-layout-utils.ts`, `src/lib/reading-card-export.ts`, `scripts/{verify-build.js,lib/sast-validators.js}`)**: Redirected malformed `?s=` tokens with Edge-cached `307` (`s-maxage=86400`) canonical URLs ahead of DB/Satori I/O (preserving ADR-033 parity on `/api/profiles/card`), added isolate-cached neutral scholar PNG bytes and `createOptionalDataCache` (`300s`), clarified FNV-1a share-token wording, updated `validateRule9AuthStoreParityAst` for atomic RPC deletion, and failed `Pass 0.75` `npm audit` closed on CI timeouts (`ADR-033`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.107',
+    date: '2026-11-30',
+    title: 'Governance Zero-Downtime SQL Rollout Timing Protocol & Split Expand-and-Contract Hand-Off Rules',
+    sections: {
+      Changed: [
+        '**Mandatory SQL Deployment Timing Classification (`AGENTS.md`, `.agents/AGENTS.md`, `docs/DECISIONS.md`)**: Updated `Rule 0`, `Rule 1`, `Rule 9`, and `Rule 10` to require declared Stage-1 schema rollout timing in plans and explicit `[RUN BEFORE PUSH]`, `[RUN AFTER PUSH]`, or `[SAFE BEFORE OR AFTER PUSH]` banners (plus separated `Step 1` / `Step 2` expand-and-contract blocks) on every live chat SQL hand-off (`ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.106',
     date: '2026-11-30',
     title: 'Full-Stack Security Hardening: Fellowship RLS/Cascade Guards, Open Redirect & Edge Scanner Fast-404, SW/Shared-Device Teardown & CI/SAST Fixes',

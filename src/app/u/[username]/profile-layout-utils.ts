@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/client';
 import { escapePostgrestIlikePattern } from '@/lib/api-utils';
 import { resolvePublicReadingHabits, type HabitTelemetryRow } from '@/lib/reading-analytics';
 import { buildProfileCardStatPills, resolveScholarInitials } from '@/lib/profile-card-export';
+import { createOptionalDataCache } from '@/lib/server-data-cache';
 
 const MAX_PUBLIC_PINNED_BOOKPLATES = 3;
 
@@ -195,9 +196,144 @@ interface ProfileCardDbRow {
   created_at: string;
 }
 
+type CacheableScholarCardResolution = Exclude<PublicScholarCardResolution, { status: 'unavailable' }>;
+
+async function fetchPublicScholarCardPayloadUncached(
+  normalized: string
+): Promise<CacheableScholarCardResolution> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select(
+      'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
+    )
+    .ilike('username', escapePostgrestIlikePattern(normalized))
+    .eq('is_public', true)
+    .abortSignal(AbortSignal.timeout(1500))
+    .maybeSingle();
+
+  if (error) {
+    throw new Error('Scholar card profile lookup unavailable');
+  }
+
+  const row = data as ProfileCardDbRow | null;
+  if (!row || !row.is_public || !row.username || row.username.toLowerCase() !== normalized) {
+    return { status: 'private_or_missing' };
+  }
+
+  const showSavedBooks = row.show_saved_books ?? row.show_bookshelves ?? true;
+  const showCustomShelves = row.show_custom_shelves ?? row.show_bookshelves ?? true;
+  const shouldFetchHabits = Boolean(row.show_streak || row.show_challenge);
+  const shouldFetchShelves = Boolean(row.show_bookshelves && (showSavedBooks || showCustomShelves));
+
+  const fetchPublicHabitsRow = async (): Promise<HabitTelemetryRow | null> => {
+    if (!shouldFetchHabits) return null;
+    if (typeof supabase.rpc === 'function') {
+      try {
+        const rpcRes = await supabase.rpc('get_public_reading_habits', {
+          target_user_id: row.id,
+        });
+        if (!rpcRes?.error) {
+          const first = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+          return (first as HabitTelemetryRow | null) ?? null;
+        }
+      } catch {
+        // Fall through to legacy table query when RPC is unavailable in mock/legacy environments
+      }
+    }
+    const legacyRes = await supabase
+      .from('user_reading_habits')
+      .select('annual_goal, active_dates, completed_books_count')
+      .eq('user_id', row.id)
+      .abortSignal(AbortSignal.timeout(1500))
+      .maybeSingle();
+    return (legacyRes?.data as HabitTelemetryRow | null) ?? null;
+  };
+
+  const [accoladesRes, habitsRow, shelvesRes] = await Promise.all([
+    supabase
+      .from('user_accolades')
+      .select('accolade_id')
+      .eq('user_id', row.id)
+      .eq('is_pinned', true)
+      .abortSignal(AbortSignal.timeout(1500)),
+    fetchPublicHabitsRow(),
+    shouldFetchShelves
+      ? supabase
+          .from('bookshelves')
+          .select('id, is_default, is_public')
+          .eq('user_id', row.id)
+          .abortSignal(AbortSignal.timeout(1500))
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const pinnedAccoladesCount = Array.isArray(accoladesRes?.data)
+    ? Math.min(MAX_PUBLIC_PINNED_BOOKPLATES, accoladesRes.data.length)
+    : 0;
+  const habits = shouldFetchHabits ? resolvePublicReadingHabits(habitsRow) : null;
+
+  let publicShelvesCount = 0;
+  if (shouldFetchShelves && Array.isArray(shelvesRes?.data)) {
+    publicShelvesCount = shelvesRes.data.filter(
+      (s: { is_default: boolean; is_public?: boolean | null }) =>
+        (s.is_default ? showSavedBooks : showCustomShelves) && s.is_public !== false
+    ).length;
+  }
+
+  const memberSince = (() => {
+    try {
+      const parsed = new Date(row.created_at);
+      if (Number.isNaN(parsed.getTime())) return 'Ancient Scholar';
+      return parsed.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    } catch {
+      return 'Ancient Scholar';
+    }
+  })();
+
+  const cleanHandle = row.username.trim();
+  const displayName = row.display_name?.trim() || `@${cleanHandle}`;
+  const hasBioBook =
+    typeof row.bio_book_id === 'number' &&
+    Number.isInteger(row.bio_book_id) &&
+    row.bio_book_id > 0 &&
+    Boolean(row.bio_book_title?.trim());
+
+  const statsPills = buildProfileCardStatPills({
+    showStreak: Boolean(row.show_streak),
+    showChallenge: Boolean(row.show_challenge),
+    showBookshelves: Boolean(row.show_bookshelves),
+    currentStreak: habits?.current_streak ?? null,
+    annualGoal: habits?.annual_goal ?? null,
+    completedBooksCount: habits?.completed_books_count ?? null,
+    pinnedAccoladesCount,
+    publicShelvesCount,
+  });
+
+  return {
+    status: 'public',
+    card: {
+      username: cleanHandle,
+      displayName,
+      initials: resolveScholarInitials(row.display_name, cleanHandle),
+      memberSince,
+      bio: row.bio?.trim() || null,
+      bioBookTitle: hasBioBook ? row.bio_book_title!.trim() : null,
+      bioBookAuthor: hasBioBook ? row.bio_book_author?.trim() || null : null,
+      statsPills,
+    },
+  };
+}
+
+const getCachedPublicScholarCardPayload = createOptionalDataCache(
+  fetchPublicScholarCardPayloadUncached,
+  ['bookarium-public-scholar-card'],
+  { revalidate: 300, tags: ['scholar-card'] }
+);
+
 /**
  * Resolves full server-verified card payload (identity, motto + attribution, join date, and
- * privacy-gated summary stats) for `/api/profiles/card`, honoring ADR-033 anti-enumeration.
+ * privacy-gated summary stats) for `/api/profiles/card`, honoring ADR-033 anti-enumeration
+ * and backed by Next.js cross-isolate Data Cache (`revalidate: 300s`, never caching outages).
  */
 export async function fetchPublicScholarCardPayload(
   rawUsername: string
@@ -212,112 +348,7 @@ export async function fetchPublicScholarCardPayload(
   }
 
   try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from('profiles')
-      .select(
-        'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
-      )
-      .ilike('username', escapePostgrestIlikePattern(normalized))
-      .eq('is_public', true)
-      .abortSignal(AbortSignal.timeout(1500))
-      .maybeSingle();
-
-    if (error) {
-      return { status: 'unavailable' };
-    }
-
-    const row = data as ProfileCardDbRow | null;
-    if (!row || !row.is_public || !row.username || row.username.toLowerCase() !== normalized) {
-      return { status: 'private_or_missing' };
-    }
-
-    const showSavedBooks = row.show_saved_books ?? row.show_bookshelves ?? true;
-    const showCustomShelves = row.show_custom_shelves ?? row.show_bookshelves ?? true;
-    const shouldFetchHabits = Boolean(row.show_streak || row.show_challenge);
-    const shouldFetchShelves = Boolean(row.show_bookshelves && (showSavedBooks || showCustomShelves));
-
-    const [accoladesRes, habitsRes, shelvesRes] = await Promise.all([
-      supabase
-        .from('user_accolades')
-        .select('accolade_id')
-        .eq('user_id', row.id)
-        .eq('is_pinned', true)
-        .abortSignal(AbortSignal.timeout(1500)),
-      shouldFetchHabits
-        ? supabase
-            .from('user_reading_habits')
-            .select('annual_goal, active_dates, completed_books_count')
-            .eq('user_id', row.id)
-            .abortSignal(AbortSignal.timeout(1500))
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-      shouldFetchShelves
-        ? supabase
-            .from('bookshelves')
-            .select('id, is_default, is_public')
-            .eq('user_id', row.id)
-            .abortSignal(AbortSignal.timeout(1500))
-        : Promise.resolve({ data: null }),
-    ]);
-
-    const pinnedAccoladesCount = Array.isArray(accoladesRes?.data)
-      ? Math.min(MAX_PUBLIC_PINNED_BOOKPLATES, accoladesRes.data.length)
-      : 0;
-    const habits = shouldFetchHabits
-      ? resolvePublicReadingHabits((habitsRes?.data as HabitTelemetryRow | null) ?? null)
-      : null;
-
-    let publicShelvesCount = 0;
-    if (shouldFetchShelves && Array.isArray(shelvesRes?.data)) {
-      publicShelvesCount = shelvesRes.data.filter(
-        (s: { is_default: boolean; is_public?: boolean | null }) =>
-          (s.is_default ? showSavedBooks : showCustomShelves) && s.is_public !== false
-      ).length;
-    }
-
-    const memberSince = (() => {
-      try {
-        const parsed = new Date(row.created_at);
-        if (Number.isNaN(parsed.getTime())) return 'Ancient Scholar';
-        return parsed.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-      } catch {
-        return 'Ancient Scholar';
-      }
-    })();
-
-    const cleanHandle = row.username.trim();
-    const displayName = row.display_name?.trim() || `@${cleanHandle}`;
-    const hasBioBook =
-      typeof row.bio_book_id === 'number' &&
-      Number.isInteger(row.bio_book_id) &&
-      row.bio_book_id > 0 &&
-      Boolean(row.bio_book_title?.trim());
-
-    const statsPills = buildProfileCardStatPills({
-      showStreak: Boolean(row.show_streak),
-      showChallenge: Boolean(row.show_challenge),
-      showBookshelves: Boolean(row.show_bookshelves),
-      currentStreak: habits?.current_streak ?? null,
-      annualGoal: habits?.annual_goal ?? null,
-      completedBooksCount: habits?.completed_books_count ?? null,
-      pinnedAccoladesCount,
-      publicShelvesCount,
-    });
-
-    return {
-      status: 'public',
-      card: {
-        username: cleanHandle,
-        displayName,
-        initials: resolveScholarInitials(row.display_name, cleanHandle),
-        memberSince,
-        bio: row.bio?.trim() || null,
-        bioBookTitle: hasBioBook ? row.bio_book_title!.trim() : null,
-        bioBookAuthor: hasBioBook ? row.bio_book_author?.trim() || null : null,
-        statsPills,
-      },
-    };
+    return await getCachedPublicScholarCardPayload(normalized);
   } catch {
     return { status: 'unavailable' };
   }

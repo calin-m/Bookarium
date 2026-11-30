@@ -222,10 +222,11 @@ describe('reading-analytics', () => {
       });
     });
 
-    it('preserves explicit current_streak, longest_streak, and remote completed_books_count for visitor views', () => {
+    it('preserves explicit current_streak, longest_streak, active_days, and remote completed_books_count for visitor views', () => {
       const res = resolvePublicReadingHabits({
         current_streak: 9,
         longest_streak: 14,
+        active_days: 42,
         active_dates: 'invalid',
         annual_goal: 0,
         completed_books_count: 5,
@@ -234,7 +235,7 @@ describe('reading-analytics', () => {
       expect(res).toEqual({
         current_streak: 9,
         longest_streak: 14,
-        active_days: 0,
+        active_days: 42,
         annual_goal: 0,
         completed_books_count: 5,
       });

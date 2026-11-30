@@ -1,9 +1,9 @@
 /**
  * @module
- * @scope OAuth PKCE code exchange and email OTP verification callback route (`GET /auth/callback`).
+ * @scope OAuth PKCE code exchange (`GET /auth/callback`) and Login-CSRF-protected email OTP verification callback route (`GET` -> `/auth/verify` interstitial + `POST /auth/callback`).
  * @invariant Enforce `authCallbackRateLimiter` (`429 no-store`) and bounded auth token lengths (`MAX_AUTH_TOKEN_LENGTH = 512`) ahead of Supabase Auth exchanges; validate origins via `resolveCanonicalAuthOrigin`, constrain `?next=` targets via `sanitizeRedirectPath`, strip recovery query routes on non-recovery flows (`stripRecoveryFromRedirectPath`), and allowlist strictly known `VALID_OTP_TYPES`.
- * @invariant Map cross-device PKCE verifier failures cleanly to `?auth_notice=recovery_cross_device`, `?auth_notice=deletion_cross_device`, or `?auth_notice=email_verified`, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies with `sameSite: 'lax'` and `secure: isHttpsRequest(request)` on successful authentication.
- * @rationale Prevents open redirects, brute-force/DoS amplification against Supabase Auth, accidental recovery-mode entry via normal logins, and confusing error screens when users confirm signup links on a secondary mobile mail client.
+ * @invariant Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp`; map cross-device PKCE verifier failures cleanly; and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
+ * @rationale Prevents Login CSRF, email-scanner single-use token burning, open redirects, brute-force/DoS amplification against Supabase Auth, accidental recovery-mode entry via normal logins, and confusing error screens on secondary mobile mail clients.
  * @adr ADR-005, ADR-022, ADR-034, ADR-072, ADR-080
  */
 
@@ -11,9 +11,11 @@ import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { STORAGE_KEYS } from '@/config/site-config';
+import { ROUTES } from '@/config/routes';
 import { authCallbackRateLimiter } from '@/lib/rate-limiter';
 import {
   getClientIp,
+  createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   isHttpsRequest,
 } from '@/lib/api-utils';
@@ -111,30 +113,22 @@ export async function GET(request: Request) {
   }
 
   if (tokenHash && isValidEmailOtpType(otpType)) {
-    const supabase = await createClient({ userAgent: forwardedUserAgent });
-    const { error } = await supabase.auth.verifyOtp({
+    const verifyParams = new URLSearchParams({
       token_hash: tokenHash,
       type: otpType,
     });
-    if (!error) {
-      const isRecoveryFlow = otpType === 'recovery';
-      const destination = sanitizeRedirectPath(
-        isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
-      );
-      const response = NextResponse.redirect(new URL(destination, targetOrigin));
-      response.cookies.set(STORAGE_KEYS.AUTH_HINT, 'authenticated', {
-        path: '/',
-        maxAge: 2592000,
-        sameSite: 'lax',
-        secure: secureCookie,
-      });
-      applyClientIpSyncCookie(
-        response,
-        !isRecoveryFlow && !isRecoveryRedirectPath(destination),
-        secureCookie
-      );
-      return response;
+    if (next && next !== ROUTES.HOME) {
+      verifyParams.set('next', next);
     }
+    const verifyDestination = sanitizeRedirectPath(
+      `${ROUTES.AUTH_VERIFY}?${verifyParams.toString()}`
+    );
+    const interstitialRedirect = NextResponse.redirect(
+      new URL(verifyDestination, targetOrigin),
+      307
+    );
+    interstitialRedirect.headers.set('Cache-Control', 'no-store, max-age=0');
+    return interstitialRedirect;
   }
 
   if (code) {
@@ -158,7 +152,9 @@ export async function GET(request: Request) {
       });
       applyClientIpSyncCookie(
         response,
-        !isRecoveryFlow && !isRecoveryRedirectPath(destination),
+        !isRecoveryFlow &&
+          !isRecoveryRedirectPath(destination) &&
+          !isConfirmDeletionRedirectPath(destination),
         secureCookie
       );
       return response;
@@ -187,5 +183,102 @@ export async function GET(request: Request) {
   // Return the user to the home page with an explicit verification error parameter
   return NextResponse.redirect(
     new URL('/?auth_error=verification_failed', targetOrigin)
+  );
+}
+
+function isSameOriginPostRequest(request: Request, targetOrigin: string, requestOrigin: string): boolean {
+  const secFetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    return false;
+  }
+
+  const originHeader = (request.headers.get('origin') || '').trim();
+  if (originHeader) {
+    try {
+      const parsedOrigin = new URL(originHeader).origin;
+      return parsedOrigin === targetOrigin || parsedOrigin === requestOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  return secFetchSite === 'same-origin';
+}
+
+export async function POST(request: Request) {
+  const clientIp = getClientIp(request);
+  const rateLimit = authCallbackRateLimiter.check(clientIp);
+  if (!rateLimit.success) {
+    return createRateLimitErrorResponse(
+      rateLimit,
+      'Too many authentication attempts. Please wait a moment and try again.'
+    );
+  }
+
+  const { origin } = new URL(request.url);
+  const targetOrigin = resolveCanonicalAuthOrigin(origin);
+
+  if (!isSameOriginPostRequest(request, targetOrigin, origin)) {
+    return createNoStoreErrorResponse('Cross-origin authentication confirmation is forbidden.', 403);
+  }
+
+  const secureCookie = isHttpsRequest(request);
+  const forwardedUserAgent = request.headers.get('user-agent');
+
+  let rawTokenHash = '';
+  let rawOtpType: string | null = null;
+  let rawNext: string | null = null;
+
+  try {
+    const formData = await request.formData();
+    const tokenField = formData.get('token_hash');
+    const typeField = formData.get('type');
+    const nextField = formData.get('next');
+    rawTokenHash = typeof tokenField === 'string' ? tokenField.trim() : '';
+    rawOtpType = typeof typeField === 'string' ? typeField.trim() : null;
+    rawNext = typeof nextField === 'string' ? nextField.trim() : null;
+  } catch {
+    return NextResponse.redirect(
+      new URL('/?auth_error=verification_failed', targetOrigin),
+      303
+    );
+  }
+
+  const tokenHash =
+    rawTokenHash && rawTokenHash.length <= MAX_AUTH_TOKEN_LENGTH ? rawTokenHash : null;
+  const next = sanitizeRedirectPath(rawNext);
+
+  if (tokenHash && isValidEmailOtpType(rawOtpType)) {
+    const supabase = await createClient({ userAgent: forwardedUserAgent });
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: rawOtpType,
+    });
+    if (!error) {
+      const isRecoveryFlow = rawOtpType === 'recovery';
+      const destination = sanitizeRedirectPath(
+        isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
+      );
+      const response = NextResponse.redirect(new URL(destination, targetOrigin), 303);
+      response.cookies.set(STORAGE_KEYS.AUTH_HINT, 'authenticated', {
+        path: '/',
+        maxAge: 2592000,
+        sameSite: 'lax',
+        secure: secureCookie,
+      });
+      applyClientIpSyncCookie(
+        response,
+        !isRecoveryFlow &&
+          !isRecoveryRedirectPath(destination) &&
+          !isConfirmDeletionRedirectPath(destination),
+        secureCookie
+      );
+      return response;
+    }
+  }
+
+  return NextResponse.redirect(
+    new URL('/?auth_error=verification_failed', targetOrigin),
+    303
   );
 }
