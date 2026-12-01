@@ -8,9 +8,9 @@ This document outlines the automated governance, security analysis, linting, tes
 
 Bookarium executes and compiles on Node.js with strict engine boundaries defined in `package.json`:
 
-- **Node.js Runtime**: `>= 22.22.2` (Node 22 LTS or Node 24 LTS recommended)
+- **Node.js Runtime**: `>= 24.0.0` (Node 24 LTS recommended)
 - **Package Manager**: npm `>= 10.0.0`
-- **CI Environment**: Node.js 22 on Ubuntu Latest (`.github/workflows/ci.yml`)
+- **CI Environment**: Node.js 24 on Ubuntu Latest (`.github/workflows/ci.yml`)
 
 ---
 
@@ -105,12 +105,12 @@ The GitHub Actions CI pipeline in `.github/workflows/ci.yml` runs on every push 
 
 ```yaml
 steps:
-  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with:
       persist-credentials: false
-  - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+  - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
     with:
-      node-version: 22
+      node-version: 24
       cache: 'npm'
   - run: npm ci --ignore-scripts
   - run: npm run verify:build

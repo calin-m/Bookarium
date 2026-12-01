@@ -408,7 +408,7 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 264) {
   }
 
   return {
-    engines: pkg.engines || { node: '>=22.22.2', npm: '>=10.0.0' },
+    engines: pkg.engines || { node: '>=24.0.0', npm: '>=10.0.0' },
     packages,
   };
 }
@@ -2116,7 +2116,7 @@ function generateMarkdown() {
     'catalog-tag-sync.yml':
       'Lightweight (`run-name: Refresh catalog-cache Source Archives (<event> on <branch>)`, `on: push: branches: [master]` + `workflow_dispatch`, zero `npm ci`, zero checkout, `concurrency: catalog-cache-tag-sync`, `permissions: contents: write`) workflow that inspects `catalog-cache` with explicit `GH_REPO` / `--repo` binding (skipping only on `HTTP 404` / `release not found`) and advances `refs/tags/catalog-cache` in place (`PATCH` with `force: true`) so GitHub Release `Source code (zip)` and `(tar.gz)` stay aligned with `master` without touching `gutenberg-catalog-cache.json.gz` or `.sha256` snapshots.',
     'ci.yml':
-      'Continuous Integration pipeline (`concurrency: ci-<workflow>-<ref>`, PR-only `cancel-in-progress`, `timeout-minutes: 25`, SHA-pinned actions, `permissions: contents: read`) executing the 7-Gateway Quality Engine, ESLint zero-warning check, Vitest coverage, production build verification, and deterministic `git diff --exit-code` living-documentation sync enforcement on Node 22.',
+      'Continuous Integration pipeline (`concurrency: ci-<workflow>-<ref>`, PR-only `cancel-in-progress`, `timeout-minutes: 25`, SHA-pinned actions, `permissions: contents: read`) executing the 7-Gateway Quality Engine, ESLint zero-warning check, Vitest coverage, production build verification, and deterministic `git diff --exit-code` living-documentation sync enforcement on Node 24.',
     'codeql.yml':
       'Automated CodeQL SAST workflow (`run-name: CodeQL SAST (<event> on <branch>)`, `push`/`pull_request` on `main`/`master`/`dev` + `cron: 30 1 * * 1`, SHA-pinned actions, `security-events: write`) scanning `javascript-typescript` and `actions` targets into GitHub Security alerts.',
     'dependency-review.yml':
@@ -2213,7 +2213,7 @@ function generateMarkdown() {
     '        QuotesTrigger["🎛️ quotes-sync.yml (Manual Override)\\n• On-Demand (workflow_dispatch)\\n• concurrency: featured-quotes-sync"]',
     '        PurgeTrigger["🧹 cache-purge.yml (Manual Cache Purge)\\n• On-Demand (workflow_dispatch • Unchecked Defaults)\\n• concurrency: cache-purge"]',
     '        TagTrigger["🔖 catalog-tag-sync.yml (Snapshot Tag Refresher)\\n• push: master / workflow_dispatch • contents: write\\n• Advances refs/tags/catalog-cache in place"]',
-    '        CITrigger["✅ ci.yml, codeql.yml, dependency-review.yml & release.yml\\n• SHA-Pinned Actions • CodeQL (cron: 30 1 * * 1) & Dependency Review\\n• Node 22 + 7-Gateway Quality Engine"]',
+    '        CITrigger["✅ ci.yml, codeql.yml, dependency-review.yml & release.yml\\n• SHA-Pinned Actions • CodeQL (cron: 30 1 * * 1) & Dependency Review\\n• Node 24 + 7-Gateway Quality Engine"]',
     '    end',
     '',
     '    subgraph UpstreamFeeds ["External Public Domain Feeds, Object Storage & Snapshot Cache"]',
@@ -3123,7 +3123,7 @@ function generateMarkdown() {
     '    end',
     '',
     '    subgraph GitHubOps ["GitHub Actions Autonomous CI/CD & Data Operations"]',
-    '        CIWorkflow["✅ .github/workflows/ci.yml\\n(Push / PR -> SHA-Pinned Node 22 -> 7-Gateway Quality Engine)"]',
+    '        CIWorkflow["✅ .github/workflows/ci.yml\\n(Push / PR -> SHA-Pinned Node 24 -> 7-Gateway Quality Engine)"]',
     '        CodeQLWorkflow["🔎 .github/workflows/codeql.yml\\n(Push / PR / Mon 01:30 UTC -> JS/TS & Actions SARIF)"]',
     '        DepReviewWorkflow["🛡️ .github/workflows/dependency-review.yml\\n(PR -> High CVE & License Gate)"]',
     '        ReleaseWorkflow["🏷️ .github/workflows/release.yml\\n(Tag v* -> Verified GitHub Release)"]',
@@ -3353,9 +3353,9 @@ function generateMarkdown() {
   );
 
   const nodeEcosystem = extractNodeEcosystemCatalog(rootDir, testHarness.totalSuites);
-  const activeNodeMajor = Number.parseInt(String(runtimeSpec.engines?.nodeMajor || '22'), 10) || 22;
+  const activeNodeMajor = Number.parseInt(String(runtimeSpec.engines?.nodeMajor || '24'), 10) || 24;
   lines.push(
-    `Bookarium executes on **Node.js \`${nodeEcosystem.engines.node || '>=22.22.2'}\`** with **npm \`${nodeEcosystem.engines.npm || '>=10.0.0'}\`** (Node ${activeNodeMajor} LTS / Node ${activeNodeMajor + 2} LTS recommended). All dependency versions are programmatically synchronized from \`package.json\` via AST compilation (Rule 2):`,
+    `Bookarium executes on **Node.js \`${nodeEcosystem.engines.node || '>=24.0.0'}\`** with **npm \`${nodeEcosystem.engines.npm || '>=10.0.0'}\`** (Node ${activeNodeMajor} LTS recommended). All dependency versions are programmatically synchronized from \`package.json\` via AST compilation (Rule 2):`,
     '',
     '| Package | Live Version | Classification & Tier | Architectural Responsibility in Bookarium |',
     '| :--- | :--- | :--- | :--- |'

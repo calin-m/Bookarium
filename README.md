@@ -10,7 +10,7 @@
 [![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.4-FF4154?style=flat-square&logo=reactquery&logoColor=white)](https://tanstack.com/query)
 [![Zustand](https://img.shields.io/badge/Zustand-5.1.0-443E38?style=flat-square)](https://github.com/pmndrs/zustand)
 [![Framer Motion](https://img.shields.io/badge/Framer%20Motion-14.14.0-0055FF?style=flat-square&logo=framer&logoColor=white)](https://motion.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22%20LTS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24%20LTS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Auth%20%26%20Sync-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com/)
 [![Cloudflare R2](https://img.shields.io/badge/Cloudflare%20R2-Zero--Egress%20Storage-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/r2/)
 [![PWA Offline](https://img.shields.io/badge/PWA-Offline%20Ready-5A0FC8?style=flat-square&logo=pwa)](public/sw.js)
@@ -116,12 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.113)
+## 🛠️ Latest Improvements (v2.9.114)
 
-- **Warm Module-Level Offline Snapshot Cache & Pre-Mounted `DownloadDrawer` (`src/hooks/useOfflineBooks.ts`, `src/components/presentation/BookmarksView.tsx`)**: Added an in-memory `offlineSnapshotCache` inside `useOfflineBooks.ts` so `Downloaded` pills, the `Downloaded` shelf, and `DownloadDrawer` offline status hydrate synchronously on Frame 1 across view switches while still re-validating IndexedDB asynchronously, and kept `<DownloadDrawer>` mounted unconditionally in `BookmarksView.tsx` to match `src/app/page.tsx` (`ADR-080`).
-- **Scaled 3D Book Spine Centering & Rating Toolbar Alignment (`src/app/globals.css`, `src/components/presentation/BookPreviewModal.tsx`)**: Scaled `.modal-preview-3d-stage.book-open .book-3d-rig` `translateX` (`0.42` / `0.37`) to keep the open spread spine centered above `personal-curation-toolbar`, and updated the toolbar to `w-fit` with `mt-3 lg:-mt-4` spacing (`ADR-080`).
-- **Non-Breaking `minimatch` `11.0.10` Security Patch (`package.json`, `package-lock.json`)**: Scoped `minimatch@^10.0.0` and `minimatch@^11.0.0` overrides to `^11.0.10` and refreshed `package-lock.json` (`0` vulnerabilities), resolving Dependabot Alert `#10` (`GHSA-cf2h-pxjq-68xw`) across transitive `eslint` and `@typescript-eslint/typescript-estree` dependencies (`ADR-080`).
-- **Weekly Dependabot Cadence & Full-Tree `Pillar 1` CVE Visibility (`.github/dependabot.yml`, `scripts/verify-build.js`)**: Switched Dependabot `npm` and `github-actions` schedules from `monthly` to industry-standard `weekly` (keeping Node 22 major-update ignores) and added a full-tree `npm audit --audit-level=moderate` visibility scan in `Pillar 1` alongside strict `--omit=dev --audit-level=high` gating (`ADR-080`).
+- **Node.js 24 LTS Baseline & GitHub Actions `v7` Maintenance (`package.json`, `package-lock.json`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `README.md`, `docs/`)**: Bumped `engines.node` to `>=24.0.0`, upgraded `@types/node` to `^24.19.4` (removing Dependabot's `@types/node` major ignore), updated `actions/checkout` (`v7.0.1`), `actions/setup-node` (`v7.1.0`), and `node-version: 24` across all CI/maintenance workflows (closing Dependabot PRs `#37` and `#38`), and synchronized badges, runbooks, and architecture docs (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -527,7 +524,7 @@ flowchart TD
 ## ⚡ Quick Start
 
 ### 1. Prerequisites
-- **Node.js**: `>= 22.22.2` (Node 22 LTS or Node 24 LTS recommended)
+- **Node.js**: `>= 24.0.0` (Node 24 LTS recommended)
 - **npm**: `>= 10.0.0`
 
 ### 2. Installation & Local Development

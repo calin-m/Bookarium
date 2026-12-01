@@ -1537,7 +1537,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'master',
       'dev',
     ]);
-    expect(liveSpec.engines.nodeMajor).toBe('22');
+    expect(liveSpec.engines.nodeMajor).toBe('24');
     expect(liveSpec.vercel).toEqual({ region: 'iad1', apiMaxDurationSec: 30 });
     expect(liveSpec.coverageThresholds).toEqual({
       lines: 95,

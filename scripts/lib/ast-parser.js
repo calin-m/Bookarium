@@ -4702,18 +4702,18 @@ function extractRuntimeSpecConstants(rootDirPath) {
     path.join(rootDirPath, 'src', 'hooks', 'useCursorTooltip.ts'),
     ['DEFAULT_TOOLTIP_DELAY_MS']
   );
-  let pkgEngines = { node: '>=22.22.2', npm: '>=10.0.0', nodeMajor: '22' };
+  let pkgEngines = { node: '>=24.0.0', npm: '>=10.0.0', nodeMajor: '24' };
   const pkgPath = path.join(rootDirPath, 'package.json');
   if (fs.existsSync(pkgPath)) {
     try {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
-      const nodeSpec = String(pkg.engines?.node || '>=22.22.2').trim();
+      const nodeSpec = String(pkg.engines?.node || '>=24.0.0').trim();
       const npmSpec = String(pkg.engines?.npm || '>=10.0.0').trim();
       const nodeMajorMatch = nodeSpec.match(/\d+/);
       pkgEngines = {
         node: nodeSpec,
         npm: npmSpec,
-        nodeMajor: nodeMajorMatch ? nodeMajorMatch[0] : '22',
+        nodeMajor: nodeMajorMatch ? nodeMajorMatch[0] : '24',
       };
     } catch {
       // keep defaults

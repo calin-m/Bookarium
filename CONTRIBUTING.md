@@ -38,7 +38,7 @@ Before opening a PR, familiarize yourself with Bookarium's state and rendering p
 ## Local Development Setup
 
 ### 1. Prerequisites
-- **Node.js**: `>= 22.22.2` (Node 22 LTS or Node 24 LTS recommended, matching `package.json` `engines.node`)
+- **Node.js**: `>= 24.0.0` (Node 24 LTS recommended, matching `package.json` `engines.node`)
 - **npm**: `>= 10.0.0`
 - **Git**: Installed and configured
 

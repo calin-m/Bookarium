@@ -516,7 +516,7 @@ Every source file is analyzed for upstream imports, downstream consumers, Babel 
 
 ## 🟢 Node.js Runtime, Dependency Stack & Supply-Chain Governance
 
-Bookarium executes on **Node.js `>=22.22.2`** with **npm `>=10.0.0`** (Node 22 LTS / Node 24 LTS recommended). All dependency versions are programmatically synchronized from `package.json` via AST compilation (Rule 2):
+Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LTS recommended). All dependency versions are programmatically synchronized from `package.json` via AST compilation (Rule 2):
 
 | Package | Live Version | Classification & Tier | Architectural Responsibility in Bookarium |
 | :--- | :--- | :--- | :--- |
@@ -540,7 +540,7 @@ Bookarium executes on **Node.js `>=22.22.2`** with **npm `>=10.0.0`** (Node 22 L
 | **`@testing-library/jest-dom`** | `^8.0.0` | Development & AST Tooling | Custom DOM matchers for accessible assertion verification. |
 | **`@testing-library/react`** | `^16.1.0` | Development & AST Tooling | Framework-agnostic React component testing verifying authentic user journeys. |
 | **`@testing-library/user-event`** | `^14.6.13` | Development & AST Tooling | Simulates authentic pointer and keyboard interactions in test suites. |
-| **`@types/node`** | `^22.20.7` | Development & AST Tooling | TypeScript definitions for Node.js runtime and standard library APIs. |
+| **`@types/node`** | `^24.19.4` | Development & AST Tooling | TypeScript definitions for Node.js runtime and standard library APIs. |
 | **`@types/react`** | `^19.3.2` | Development & AST Tooling | TypeScript definitions for React 19 core primitives. |
 | **`@types/react-dom`** | `^19.3.0` | Development & AST Tooling | TypeScript definitions for React DOM. |
 | **`@vitejs/plugin-react`** | `^6.3.0` | Development & AST Tooling | Fast React transform plugin for Vitest test execution. |

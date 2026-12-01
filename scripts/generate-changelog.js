@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.114',
+    date: '2026-12-01',
+    title: 'Node.js 24 LTS Alignment & GitHub Actions v7 Upgrades',
+    sections: {
+      Changed: [
+        '**Node.js 24 LTS Baseline & GitHub Actions `v7` Maintenance (`package.json`, `package-lock.json`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `README.md`, `docs/`)**: Bumped `engines.node` to `>=24.0.0`, upgraded `@types/node` to `^24.19.4` (removing Dependabot\'s `@types/node` major ignore), updated `actions/checkout` (`v7.0.1`), `actions/setup-node` (`v7.1.0`), and `node-version: 24` across all CI/maintenance workflows (closing Dependabot PRs `#37` and `#38`), and synchronized badges, runbooks, and architecture docs (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.113',
     date: '2026-12-01',
     title: 'Warm Offline Snapshot Cache & Bookmarks DownloadDrawer Mount Parity',

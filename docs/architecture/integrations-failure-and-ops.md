@@ -164,7 +164,7 @@ flowchart TD
     end
 
     subgraph GitHubOps ["GitHub Actions Autonomous CI/CD & Data Operations"]
-        CIWorkflow["✅ .github/workflows/ci.yml\n(Push / PR -> SHA-Pinned Node 22 -> 7-Gateway Quality Engine)"]
+        CIWorkflow["✅ .github/workflows/ci.yml\n(Push / PR -> SHA-Pinned Node 24 -> 7-Gateway Quality Engine)"]
         CodeQLWorkflow["🔎 .github/workflows/codeql.yml\n(Push / PR / Mon 01:30 UTC -> JS/TS & Actions SARIF)"]
         DepReviewWorkflow["🛡️ .github/workflows/dependency-review.yml\n(PR -> High CVE & License Gate)"]
         ReleaseWorkflow["🏷️ .github/workflows/release.yml\n(Tag v* -> Verified GitHub Release)"]

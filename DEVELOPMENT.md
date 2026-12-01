@@ -3,7 +3,7 @@
 ## Getting Started
 
 ### Prerequisites
-- Node.js 22+ (Node 22 LTS or Node 24 LTS recommended)
+- Node.js 24+ (Node 24 LTS recommended, matching `package.json` `engines.node`)
 - npm 10+
 
 ### Installation
