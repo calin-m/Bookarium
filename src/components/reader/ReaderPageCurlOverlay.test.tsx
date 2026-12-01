@@ -171,6 +171,8 @@ describe('ReaderPageCurlOverlay', () => {
         fontSize={18}
         lineHeight={1.75}
         surfaceClassName="bg-[#fcfbf9]"
+        outgoingBookmarkRow={5}
+        underlayBookmarkRow={9}
         underlayContent={<p>Pre-rendered next page underlay</p>}
         onComplete={onComplete}
       >

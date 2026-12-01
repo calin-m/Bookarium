@@ -2055,8 +2055,9 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fireEvent.touchStart(mainEl, { touches: [{ clientX: 40, clientY: 120 }] });
     fireEvent.touchMove(mainEl, { touches: [{ clientX: 160, clientY: 120 }] });
 
-    const curlSheet = screen.getByTestId('reader-curl-sheet');
-    const offsetWrapper = curlSheet.firstElementChild as HTMLElement;
+    const curlBookmark = screen.getByTestId('reader-curl-sheet-bookmark');
+    expect(curlBookmark).toBeInTheDocument();
+    const offsetWrapper = curlBookmark.nextElementSibling as HTMLElement;
     // (8 + 0.5) * (18 * 1.75) + 144 - 200/2 = 267.75 + 144 - 100 = 312
     expect(offsetWrapper.style.transform).toBe('translateY(-312px)');
 

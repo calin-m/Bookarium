@@ -2069,8 +2069,9 @@ describe('ReaderSurface', () => {
       touches: [{ clientX: 190, clientY: 200 }],
     });
 
-    const curlSheet = screen.getByTestId('reader-curl-sheet');
-    const offsetWrapper = curlSheet.firstElementChild as HTMLElement;
+    const curlBookmark = screen.getByTestId('reader-curl-sheet-bookmark');
+    expect(curlBookmark).toBeInTheDocument();
+    const offsetWrapper = curlBookmark.nextElementSibling as HTMLElement;
     // (12 + 0.5) * (18 * 1.75) + 144 - 400/2 = 393.75 + 144 - 200 = 338
     expect(offsetWrapper.style.transform).toBe('translateY(-338px)');
 

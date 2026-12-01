@@ -134,6 +134,8 @@ export interface ReaderPageCurlOverlayProps {
   externalProgress?: MotionValue<number>;
   externalAnchorY?: MotionValue<number>;
   underlayContent?: React.ReactNode;
+  outgoingBookmarkRow?: number;
+  underlayBookmarkRow?: number;
   dataTestId?: string;
   onComplete?: () => void;
   children: React.ReactNode;
@@ -205,6 +207,8 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
   externalProgress,
   externalAnchorY,
   underlayContent,
+  outgoingBookmarkRow = 0,
+  underlayBookmarkRow = 0,
   dataTestId,
   onComplete,
   children,
@@ -304,6 +308,14 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
           data-testid="reader-curl-underlay"
           className={`absolute inset-0 z-0 isolate overflow-hidden ${surfaceClassName} ${fontClass}`}
         >
+          {variant === 'reader' && underlayBookmarkRow > 0 && (
+            <div
+              data-testid="reader-curl-underlay-bookmark"
+              className="pointer-events-none absolute right-6 sm:right-10 top-4 z-20 flex items-center gap-1 rounded-b-md bg-amber-500/90 px-2 py-1 text-[10px] font-mono font-semibold text-amber-950 shadow-sm"
+            >
+              <span>Bookmark</span>
+            </div>
+          )}
           <div style={innerSurfaceStyle} className={innerLayoutClassName}>
             {underlayContent}
           </div>
@@ -316,10 +328,18 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
         style={{ clipPath: sheetClipPath, willChange: 'clip-path' }}
         className={`absolute inset-0 z-10 isolate overflow-hidden ${surfaceClassName} ${fontClass}`}
       >
+        {variant === 'reader' && outgoingBookmarkRow > 0 && (
+          <div
+            data-testid="reader-curl-sheet-bookmark"
+            className="pointer-events-none absolute right-6 sm:right-10 top-4 z-20 flex items-center gap-1 rounded-b-md bg-amber-500/90 px-2 py-1 text-[10px] font-mono font-semibold text-amber-950 shadow-sm"
+          >
+            <span>Bookmark</span>
+          </div>
+        )}
         <div
           ref={contentOffsetRef}
           style={
-            variant === 'reader' && curlBehavior === 'outgoing-peel'
+            variant === 'reader' && outgoingScrollTop > 0
               ? {
                   ...innerSurfaceStyle,
                   transform: `translateY(${-outgoingScrollTop}px)`,

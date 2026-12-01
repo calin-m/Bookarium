@@ -262,6 +262,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 }) => {
   const activeTheme = getReaderTheme(theme);
   const mainRef = useRef<HTMLElement>(null);
+  const pageScrollTopCacheRef = useRef<Map<string, number>>(new Map());
   const overlayContainerRef = useRef<HTMLDivElement>(null);
   const contentBodyRef = useRef<HTMLDivElement>(null);
   const bookmarkElRef = useRef<HTMLDivElement>(null);
@@ -983,10 +984,21 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           height: mainRef.current.clientHeight,
         };
       }
+      const currentScrollTop = mainRef.current?.scrollTop ?? capturedScrollRef.current.top;
+      pageScrollTopCacheRef.current.set(
+        `${activeChapterIndex}:${chapterPage ?? 1}`,
+        currentScrollTop
+      );
       const viewportHeight =
         mainRef.current?.clientHeight ||
         capturedScrollRef.current.height ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
+      const cachedIncomingScrollTop =
+        direction === -1
+          ? pageScrollTopCacheRef.current.get(
+              `${targetPreview.chapterIndex}:${targetPreview.chapterPage}`
+            )
+          : undefined;
       const estimatedIncomingBookmarkScrollTop =
         direction === -1 && prevPageBookmarkRow && prevPageBookmarkRow > 0
           ? Math.max(
@@ -994,6 +1006,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               Math.round((prevPageBookmarkRow + 0.5) * lineStepPx + 144 - viewportHeight / 2)
             )
           : 0;
+      const resolvedIncomingScrollTop =
+        cachedIncomingScrollTop !== undefined
+          ? cachedIncomingScrollTop
+          : estimatedIncomingBookmarkScrollTop;
       scrubProgress.set(initialProgress);
       scrubAnchorY.set(anchorYRatio);
 
@@ -1029,7 +1045,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           outgoingChapterIndex: targetPreview.chapterIndex,
           outgoingChapterTitle: previewTitle,
           outgoingContent: formattedPreview,
-          outgoingScrollTop: estimatedIncomingBookmarkScrollTop,
+          outgoingScrollTop: resolvedIncomingScrollTop,
           outgoingAnnotations: prevPageAnnotations ?? effectiveAnnotations,
           outgoingHighlightedSentence: highlightedSentence,
         };
@@ -1043,6 +1059,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       prevPagePreview,
       hasTitleOrAuthor,
       activeChapterIndex,
+      chapterPage,
       chapterTitleText,
       effectiveAnnotations,
       highlightedSentence,
@@ -1174,6 +1191,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     }
 
     if (readingMode === 'paginated' && mainRef.current && !targetAnnotationId && !isDraggingBookmark) {
+      const currentScrollKey = `${activeChapterIndex}:${chapterPage ?? 1}`;
+      const cachedScrollTop = pageScrollTopCacheRef.current.get(currentScrollKey);
       const behavior: ScrollBehavior =
         effectiveTransition === '3d' ||
         prefersReducedMotion ||
@@ -1181,7 +1200,17 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           window.matchMedia('(prefers-reduced-motion: reduce)').matches)
           ? 'instant'
           : 'smooth';
-      if (bookmarkRow > 0) {
+      if (cachedScrollTop !== undefined && lastAutoScrolledTargetRef.current === null) {
+        lastAutoScrolledTargetRef.current = `${currentScrollKey}:cached`;
+        mainRef.current.scrollTo({
+          top: cachedScrollTop,
+          behavior: 'instant',
+        });
+        capturedScrollRef.current = {
+          top: cachedScrollTop,
+          height: mainRef.current.clientHeight,
+        };
+      } else if (bookmarkRow > 0) {
         if (hasUserInteractedWithBookmarkRef.current) return;
         let spanToCenter: { startRow: number; endRow: number } | undefined;
         if (activeSpan) {
@@ -1701,6 +1730,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               lineHeight={lineHeight}
               brightness={brightness}
               surfaceClassName={activeTheme.surface}
+              outgoingScrollTop={activeFlip.outgoingScrollTop}
+              outgoingBookmarkRow={
+                activeFlip.direction === 1 ? bookmarkRow : (prevPageBookmarkRow ?? 0)
+              }
               contentOffsetRef={curlContentOffsetRef}
               articlePaddingClass={articlePaddingClass}
               columnWidthClass={widthClass}

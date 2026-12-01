@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Bookmark,
@@ -18,6 +19,7 @@ import { CollectionBottomDock } from './CollectionBottomDock';
 import { CollectionFloatingSearch } from './CollectionFloatingSearch';
 import { CollectionFilterDrawer } from './CollectionFilterDrawer';
 import { smartScrollToContent, runPreservingScrollPosition } from '@/lib/scroll-utils';
+import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -27,6 +29,11 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ROUTES } from '@/config/routes';
 import { BOOKMARKS_SEARCH_TYPEWRITER } from '@/config/views.config';
 import type { LedgerFilter, ActiveReadingVolume, LedgerItemStatus, CatalogBook, Book } from '@/types/book.types';
+
+const DownloadDrawer = dynamic(
+  () => import('./DownloadDrawer').then((m) => m.DownloadDrawer),
+  { ssr: false }
+);
 
 export interface BookmarksViewProps {
   onBrowseCatalog?: () => void;
@@ -77,6 +84,8 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
       await downloadBook(book);
     }
   };
+
+  const [selectedFormatBook, setSelectedFormatBook] = useState<CatalogBook | null>(null);
 
   // Reset page to 1 when filters, search query, or sorting change
   const [prevFilterKey, setPrevFilterKey] = useState(`${activeFilter}-${searchQuery}-${sortBy}`);
@@ -373,6 +382,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
                   onActivate={(bookId) => setActiveBookId(bookId)}
                   onDeactivate={(bookId) => setActiveBookId((prev) => (prev === bookId ? null : prev))}
                   onToggleOffline={handleToggleOffline}
+                  onSelectFormats={(book) => setSelectedFormatBook(toCatalogBook(book))}
                   onResume={handleResume}
                   onStatusChange={handleStatusChange}
                   onClear={() => setVolumeToDelete(vol)}
@@ -635,6 +645,13 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
           sortDirection={sortDirection}
           onDirectionToggle={handleDirectionToggle}
           isDirectionDisabled={isDirectionDisabled}
+        />
+      )}
+      {selectedFormatBook && (
+        <DownloadDrawer
+          book={selectedFormatBook}
+          isOpen={Boolean(selectedFormatBook)}
+          onClose={() => setSelectedFormatBook(null)}
         />
       )}
     </section>

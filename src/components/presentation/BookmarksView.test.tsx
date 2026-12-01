@@ -1111,6 +1111,26 @@ describe('BookmarksView', () => {
     fireEvent.click(within(screen.getByTestId('clear-bookmarks-dialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('clear-bookmarks-dialog')).not.toBeInTheDocument();
   });
+
+  it('opens DownloadDrawer when clicking the Download formats button on a bookmark card', async () => {
+    useBookshelfStore.setState({
+      savedBooks: [mockBook],
+      bookStatuses: { 1342: 'currently_reading' },
+    });
+    useReaderStore.getState().saveReadingPosition(1342, {
+      chapterIndex: 0,
+      chapterPage: 1,
+      globalPage: 1,
+      lastReadAt: new Date().toISOString(),
+    });
+
+    renderWithClient(<BookmarksView />);
+
+    const downloadBtn = screen.getByTestId('bookmark-card-download-btn');
+    fireEvent.click(downloadBtn);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
 });
 
 

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Trash2, Bookmark as BookmarkIcon, RotateCcw, Lock, AlertTriangle, Handshake, HardDriveDownload, Loader2, WifiOff, Heart, Library } from 'lucide-react';
+import { BookOpen, Trash2, Bookmark as BookmarkIcon, RotateCcw, Lock, AlertTriangle, Handshake, HardDriveDownload, Loader2, WifiOff, Heart, Library, Download } from 'lucide-react';
 import type { ActiveReadingVolume, LedgerItemStatus, CatalogBook, Book } from '@/types/book.types';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -35,6 +35,7 @@ export interface BookmarkCardProps {
   onActivate?: (bookId: number) => void;
   onDeactivate?: (bookId: number) => void;
   onToggleOffline?: (book: CatalogBook | Book) => void;
+  onSelectFormats?: (book: CatalogBook | Book) => void;
   onResume?: (bookId: number) => void;
   onStatusChange?: (bookId: number, status: LedgerItemStatus) => void;
   onClear?: (bookId: number) => void;
@@ -48,6 +49,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
   onActivate,
   onDeactivate,
   onToggleOffline,
+  onSelectFormats,
   onResume,
   onStatusChange,
   onClear,
@@ -243,6 +245,20 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                 className="flex items-center gap-1.5 sm:gap-2 shrink-0"
                 onClick={(e) => e.stopPropagation()}
               >
+                {onSelectFormats && (
+                  <div className="w-7 sm:w-8 flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => onSelectFormats(book)}
+                      aria-label={`Download formats for ${book.title}`}
+                      title="Download formats"
+                      data-testid="bookmark-card-download-btn"
+                      className="relative h-6 w-6 rounded-full border flex items-center justify-center transition-all duration-200 cursor-pointer touch-manipulation after:absolute after:-inset-1 after:content-[''] bg-background/80 border-border text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <Download className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
                 <div className="w-7 sm:w-8 flex items-center justify-center">
                   <button
                     type="button"

@@ -500,10 +500,23 @@ describe('BookmarkCard', () => {
       },
     };
 
-    render(<BookmarkCard volume={volumeWithLifespans} onActivate={handleActivate} />);
+    const handleSelectFormats = vi.fn();
+    render(
+      <BookmarkCard
+        volume={volumeWithLifespans}
+        onActivate={handleActivate}
+        onSelectFormats={handleSelectFormats}
+      />
+    );
 
+    const downloadBtn = screen.getByTestId('bookmark-card-download-btn');
     const favBtn = screen.getByTestId('bookmark-card-favorite-btn');
     const shelfBtn = screen.getByTestId('bookmark-card-bookshelf-btn');
+
+    expect(downloadBtn).toHaveAttribute('aria-label', 'Download formats for Pride and Prejudice');
+    fireEvent.click(downloadBtn);
+    expect(handleActivate).not.toHaveBeenCalled();
+    expect(handleSelectFormats).toHaveBeenCalledWith(volumeWithLifespans.book);
 
     expect(favBtn).toHaveAttribute('aria-label', 'Add to favorites');
     expect(shelfBtn).toHaveAttribute('aria-label', 'Save to bookshelf');

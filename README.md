@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202989%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202990%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.1%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.11%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2989 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2990 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -122,6 +122,8 @@ The repository enforces a closed-loop quality verification engine before any rel
 - **Pre-Paint Page Scroll Synchronization & Bookmark-Aligned `incoming-unfurl` Previews (`src/components/reader/{ReaderSurface,BookReaderClient}.tsx`)**: Moved paginated `scrollTo({ top: 0 })` and synchronous `resolveTextRowSpan` bookmark centering into pre-paint `useLayoutEffect` keyed per page (`activeChapterIndex:chapterPage`) to eliminate Frame-1 vertical flicker and `ResizeObserver` double settles, and forwarded `prevPageBookmarkRow` to align backward `incoming-unfurl` curl sheets cleanly (`ADR-080`).
 - **Safe In-Range Dependency, CodeQL Pin & Dependabot Guardrails (`package.json`, `package-lock.json`, `.github/workflows/codeql.yml`, `.github/dependabot.yml`)**: Updated `lucide-react`, `@supabase/supabase-js`, `@vercel/speed-insights`, `tailwind-merge`, `@babel/traverse`, `eslint`, `knip`, `msw`, and `postcss` within non-breaking semver bounds, patched `cross-spawn` to `7.1.0` (`GHSA-ghv9-86vm-4v8m`), bumped `github/codeql-action/{init,analyze}` to `v4.39.5`, and added `version-update:semver-major` ignores for `@types/node` and `typescript` in Dependabot (`ADR-080`).
 - **Verified ESLint and GitHub Actions Maintenance (`package.json`, `package-lock.json`, `.github/workflows/{codeql,dependency-review,release}.yml`)**: Raised ESLint to compatible `10.16.0`, synchronized CodeQL `init` and `analyze` on one immutable `v4.39.5` SHA, and upgraded the existing-input-compatible Dependency Review (`v5.0.1`) and release publisher (`v3.0.4`) actions while retaining SHA pinning, least privilege, changelog-derived release notes, and Node 22 project execution (`ADR-080`).
+- **3D Flip Scroll-Position Memory & Curl Bookmark Preview (`src/components/reader/{ReaderSurface,ReaderPageCurlOverlay}.tsx`)**: Added in-memory `pageScrollTopCacheRef` keyed per `(chapterIndex, chapterPage)` so backward `incoming-unfurl` curls apply `translateY(-outgoingScrollTop)` using the exact pre-flip scroll offset (falling back to `prevPageBookmarkRow` only on unvisited pages) without a post-flip jump, and rendered a non-interactive bookmark ribbon inside `ReaderPageCurlOverlay` sheets (`ADR-080`).
+- **Bookmarks Card Download Formats Parity (`src/components/presentation/{BookmarkCard,BookmarksView}.tsx`)**: Added a `Download` formats button to `BookmarkCard` to the left of Favorites and Bookshelf, opening the lazy-loaded `DownloadDrawer` in `BookmarksView` (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
