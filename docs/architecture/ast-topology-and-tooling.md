@@ -547,7 +547,7 @@ Bookarium executes on **Node.js `>=22.22.2`** with **npm `>=10.0.0`** (Node 22 L
 | **`@vitest/coverage-v8`** | `^5.1.2` | Development & AST Tooling | Native V8 code coverage provider enforcing tiered 95/95/92/85% test thresholds. |
 | **`@vitest/ui`** | `^5.1.2` | Development & AST Tooling | Interactive graphical browser interface for Vitest execution. |
 | **`concurrently`** | `^10.0.7` | Development & AST Tooling | Parallel task orchestration for dev servers, watchers, and browser launchers. |
-| **`eslint`** | `^10.15.0` | Development & AST Tooling | Pluggable static analysis linter enforcing code quality and type safety. |
+| **`eslint`** | `^10.16.0` | Development & AST Tooling | Pluggable static analysis linter enforcing code quality and type safety. |
 | **`eslint-config-next`** | `^16.4.6` | Development & AST Tooling | Next.js 16 ESLint ruleset enforcing App Router, Core Web Vitals, and TypeScript standards. |
 | **`husky`** | `^9.1.7` | Development & AST Tooling | Git hooks orchestration gating pre-commit verification. |
 | **`jsdom`** | `^31.0.1` | Development & AST Tooling | Headless browser DOM environment for Node.js Vitest test execution. |
