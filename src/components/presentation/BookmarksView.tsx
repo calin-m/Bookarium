@@ -647,13 +647,11 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
           isDirectionDisabled={isDirectionDisabled}
         />
       )}
-      {selectedFormatBook && (
-        <DownloadDrawer
-          book={selectedFormatBook}
-          isOpen={Boolean(selectedFormatBook)}
-          onClose={() => setSelectedFormatBook(null)}
-        />
-      )}
+      <DownloadDrawer
+        book={selectedFormatBook}
+        isOpen={Boolean(selectedFormatBook)}
+        onClose={() => setSelectedFormatBook(null)}
+      />
     </section>
   );
 };

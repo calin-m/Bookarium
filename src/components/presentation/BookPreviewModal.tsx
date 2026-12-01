@@ -477,7 +477,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
           <div
             onClick={(e) => e.stopPropagation()}
             data-testid="personal-curation-toolbar"
-            className="mt-2 lg:-mt-10 xl:-mt-7 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 bg-card text-foreground border border-border px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300 z-30 w-full max-w-[calc(100vw-2rem)] sm:max-w-lg"
+            className="mt-3 lg:-mt-4 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 bg-card text-foreground border border-border px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300 z-30 w-fit max-w-[calc(100vw-2rem)]"
           >
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono font-bold text-muted-foreground uppercase tracking-wider">

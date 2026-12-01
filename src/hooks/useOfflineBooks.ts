@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * @module
+ * @module src/hooks/useOfflineBooks
  * @scope Client hook orchestrating IndexedDB offline book downloads, storage quota reporting,
  *        background idle cover backfill, and cross-component custom event synchronization.
  * @invariant Normalize offline authors via `isPlaceholderAuthor`, Zustand Bookshelf state, and `FEATURED_HERO_BOOKS` before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks.
- * @invariant Pre-warm dynamic Reader/Preview/Download JS bundles after persisting an offline download and broadcast `OFFLINE_BOOKS_UPDATED_EVENT` / `OFFLINE_DOWNLOADING_EVENT` so sibling hooks stay synchronized.
- * @rationale Static pre-warming avoids `ChunkLoadError` when opening a downloaded volume offline, while `syncEpochRef` and signature diffs prevent stale IndexedDB snapshots from overwriting newer updates.
- * @adr ADR-020, ADR-069, ADR-070
+ * @invariant Maintain a shared module-level warm snapshot cache (`offlineSnapshotCache`, with `resetOfflineBooksCache()` for deterministic isolation and stale `metasResult` pruning against `idsResult` on mount) across `useOfflineBooks` instances so view switches and drawer opens paint offline status synchronously on Frame 1 while still re-validating against IndexedDB asynchronously; pre-warm dynamic Reader/Preview/Download JS bundles after persisting an offline download and broadcast `OFFLINE_BOOKS_UPDATED_EVENT` / `OFFLINE_DOWNLOADING_EVENT` so sibling hooks stay synchronized.
+ * @rationale Static pre-warming avoids `ChunkLoadError` when opening a downloaded volume offline, a module-level warm cache prevents Frame-1 pill/shelf flicker across client view transitions, and `syncEpochRef` + signature diffs prevent stale IndexedDB snapshots from overwriting newer updates.
+ * @adr ADR-020, ADR-069, ADR-070, ADR-080
  */
 
 import { useState, useEffect, useCallback, useRef, useContext } from 'react';
@@ -31,6 +31,27 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 
 export const OFFLINE_BOOKS_UPDATED_EVENT = 'bookarium:offline-updated';
 export const OFFLINE_DOWNLOADING_EVENT = 'bookarium:offline-downloading';
+
+interface OfflineSnapshotCache {
+  ids: number[];
+  books: CatalogBook[];
+  quota: StorageQuotaInfo | null;
+  isLoaded: boolean;
+}
+
+const offlineSnapshotCache: OfflineSnapshotCache = {
+  ids: [],
+  books: [],
+  quota: null,
+  isLoaded: false,
+};
+
+export function resetOfflineBooksCache(): void {
+  offlineSnapshotCache.ids = [];
+  offlineSnapshotCache.books = [];
+  offlineSnapshotCache.quota = null;
+  offlineSnapshotCache.isLoaded = false;
+}
 
 function broadcastOfflineUpdated(): void {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
@@ -126,19 +147,22 @@ async function readOfflineIdsAndMetas(): Promise<{
 
 export function useOfflineBooks() {
   const queryClient = useContext(QueryClientContext);
-  const [offlineBookIds, setOfflineBookIds] = useState<number[]>([]);
-  const [offlineBooks, setOfflineBooks] = useState<CatalogBook[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [storageQuota, setStorageQuota] = useState<StorageQuotaInfo | null>(null);
+  const [offlineBookIds, setOfflineBookIds] = useState<number[]>(() => offlineSnapshotCache.ids);
+  const [offlineBooks, setOfflineBooks] = useState<CatalogBook[]>(() => offlineSnapshotCache.books);
+  const [isLoaded, setIsLoaded] = useState(() => offlineSnapshotCache.isLoaded);
+  const [storageQuota, setStorageQuota] = useState<StorageQuotaInfo | null>(
+    () => offlineSnapshotCache.quota
+  );
   const [downloadingBookId, setDownloadingBookId] = useState<number | null>(null);
 
-  const offlineIdsRef = useRef<number[]>([]);
-  const offlineBooksRef = useRef<CatalogBook[]>([]);
-  const storageQuotaRef = useRef<StorageQuotaInfo | null>(null);
+  const offlineIdsRef = useRef<number[]>(offlineSnapshotCache.ids);
+  const offlineBooksRef = useRef<CatalogBook[]>(offlineSnapshotCache.books);
+  const storageQuotaRef = useRef<StorageQuotaInfo | null>(offlineSnapshotCache.quota);
   const isMountedRef = useRef(true);
   const syncEpochRef = useRef(0);
 
   const updateOfflineIdsState = useCallback((ids: number[]) => {
+    offlineSnapshotCache.ids = ids;
     if (!areIdArraysEqual(offlineIdsRef.current, ids)) {
       offlineIdsRef.current = ids;
       setOfflineBookIds(ids);
@@ -148,6 +172,7 @@ export function useOfflineBooks() {
   const updateOfflineBooksState = useCallback((metas: CatalogBook[]) => {
     const formatMetaSig = (list: CatalogBook[]) =>
       list.map((b) => `${b.id}:${b.authors.map((a) => a.name).join('|')}`).join(',');
+    offlineSnapshotCache.books = metas;
     if (formatMetaSig(offlineBooksRef.current) !== formatMetaSig(metas)) {
       offlineBooksRef.current = metas;
       setOfflineBooks(metas);
@@ -162,6 +187,7 @@ export function useOfflineBooks() {
         quota === null ||
         prev.usageBytes !== quota.usageBytes ||
         prev.quotaBytes !== quota.quotaBytes);
+    offlineSnapshotCache.quota = quota;
     if (changed) {
       storageQuotaRef.current = quota;
       setStorageQuota(quota);
@@ -191,16 +217,21 @@ export function useOfflineBooks() {
             (idsResult.value.length > 0 ||
               useBookshelfStore.getState().activeBookshelfId === '__downloaded__'))
         ) {
+          offlineSnapshotCache.isLoaded = true;
           setIsLoaded(true);
         }
       }
 
-      if (
-        metasResult.status === 'fulfilled' &&
-        Array.isArray(metasResult.value) &&
-        (!options.markLoaded || metasResult.value.length > 0)
-      ) {
-        updateOfflineBooksState(metasResult.value);
+      if (metasResult.status === 'fulfilled' && Array.isArray(metasResult.value)) {
+        if (!options.markLoaded || metasResult.value.length > 0) {
+          updateOfflineBooksState(metasResult.value);
+        } else if (idsResult.status === 'fulfilled') {
+          const validIds = new Set(idsResult.value);
+          const pruned = offlineBooksRef.current.filter((b) => validIds.has(b.id));
+          if (pruned.length !== offlineBooksRef.current.length) {
+            updateOfflineBooksState(pruned);
+          }
+        }
       }
     },
     [updateOfflineBooksState, updateOfflineIdsState]

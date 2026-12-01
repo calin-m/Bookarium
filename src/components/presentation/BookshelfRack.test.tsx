@@ -8,6 +8,7 @@ import { useReaderStore } from '@/stores/useReaderStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 import { getOfflineBookIds, getStorageQuota } from '@/lib/offline-storage';
+import { resetOfflineBooksCache } from '@/hooks/useOfflineBooks';
 
 const pushMock = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -27,6 +28,7 @@ vi.mock('@/lib/offline-storage', () => ({
 describe('BookshelfRack Component', () => {
   beforeEach(() => {
     pushMock.mockClear();
+    resetOfflineBooksCache();
     vi.mocked(getOfflineBookIds).mockResolvedValue([]);
     vi.mocked(getStorageQuota).mockResolvedValue(null);
     useAuthStore.setState({ user: null, profile: null });

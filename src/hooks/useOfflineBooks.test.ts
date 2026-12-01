@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useOfflineBooks } from './useOfflineBooks';
+import { useOfflineBooks, resetOfflineBooksCache } from './useOfflineBooks';
 import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 
@@ -38,6 +38,7 @@ vi.mock('@/components/presentation/DownloadDrawer', () => ({ DownloadDrawer: () 
 describe('useOfflineBooks hook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetOfflineBooksCache();
   });
 
   it('initializes and fetches offline book IDs and metadata on mount', async () => {
@@ -741,5 +742,23 @@ describe('useOfflineBooks hook', () => {
     unmountLate();
     resolveLateRefresh([99]);
     await refreshPromise;
+  });
+
+  it('hydrates newly mounted useOfflineBooks instances synchronously from the warm snapshot cache on Frame 1', async () => {
+    const { getOfflineBookIds, getAllOfflineBookMetas } = await import('@/lib/offline-storage');
+    vi.mocked(getOfflineBookIds).mockResolvedValue([11]);
+    vi.mocked(getAllOfflineBookMetas).mockResolvedValue([mockBooks[0]]);
+    const { result: firstHook } = renderHook(() => useOfflineBooks());
+    await waitFor(() => {
+      expect(firstHook.current.offlineBookIds).toEqual([11]);
+      expect(firstHook.current.isLoaded).toBe(true);
+    });
+
+    // Second instance mounted across a view switch sees warm state immediately before async IndexedDB resolves
+    const { result: secondHook } = renderHook(() => useOfflineBooks());
+    expect(secondHook.current.isLoaded).toBe(true);
+    expect(secondHook.current.offlineBookIds).toEqual([11]);
+    expect(secondHook.current.isBookOffline(11)).toBe(true);
+    expect(secondHook.current.offlineBooks).toHaveLength(1);
   });
 });

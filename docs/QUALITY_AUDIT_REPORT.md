@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 01 Dec 2026 16:26:39 GMT  
+**Last Generated**: Tue, 01 Dec 2026 20:20:47 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 287 passed  
-**Total Verified Tests**: 2990 passed  
+**Total Verified Tests**: 2991 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (2990 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (2991 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 120 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.11%** (19363/19938) — *Target: $\ge$ 95%*
-- **Statements**: **95.76%** (20789/21709) — *Target: $\ge$ 95%*
-- **Functions**: **94.86%** (3952/4166) — *Target: $\ge$ 92%*
-- **Branches**: **88.21%** (19583/22200) — *Target: $\ge$ 85%*
+- **Lines**: **97.1%** (19376/19954) — *Target: $\ge$ 95%*
+- **Statements**: **95.74%** (20805/21729) — *Target: $\ge$ 95%*
+- **Functions**: **94.82%** (3956/4172) — *Target: $\ge$ 92%*
+- **Branches**: **88.2%** (19584/22204) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (287 Suites / 2990 Tests)
+## 🧪 Comprehensive Test Suite Catalog (287 Suites / 2991 Tests)
 
 ### 🚀 App Routes & Pages (36 Suites · 302 Tests)
 
@@ -3407,7 +3407,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (36 Suites · 368 Tests)
+### 🔄 Hooks & React Query (36 Suites · 369 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (19 tests)</summary>
@@ -3878,7 +3878,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (17 tests)</summary>
+<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (18 tests)</summary>
 
 - ✔ `initializes and fetches offline book IDs and metadata on mount`
 - ✔ `downloads a single book and updates offline status`
@@ -3897,6 +3897,7 @@
 - ✔ `handles edge cases in normalizeOfflineAuthors and downloading events`
 - ✔ `commits offlineBookIds, offlineBooks, and isLoaded atomically when getAllOfflineBookMetas resolves slower than getOfflineBookIds`
 - ✔ `discards stale slower storage reads when a newer offline-updated event completes first`
+- ✔ `hydrates newly mounted useOfflineBooks instances synchronously from the warm snapshot cache on Frame 1`
 
 </details>
 

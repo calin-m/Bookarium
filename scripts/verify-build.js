@@ -505,7 +505,24 @@ function pass075SecurityAndSastAudit() {
       return false;
     }
   } else {
-    logPass('Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 high/critical CVEs verified.');
+    logPass('Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 runtime high/critical CVEs verified.');
+  }
+
+  const fullAuditRes = runCommand(`${npmCmd} audit --audit-level=moderate`, false, 6000);
+  if (!fullAuditRes.success) {
+    const fullOutput = `${fullAuditRes.stdout || ''}\n${fullAuditRes.stderr || ''}`;
+    const isFullAuditNetworkErr =
+      /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
+        fullOutput
+      );
+    if (!isFullAuditNetworkErr) {
+      console.log(
+        `${colors.yellow}⚠ [WARN] Full-tree npm audit detected non-blocking dev/moderate advisories:${colors.reset}`
+      );
+      console.warn((fullAuditRes.stdout || fullAuditRes.stderr).trim());
+    }
+  } else {
+    logPass('Pillar 1 (Full Tree): 0 moderate/high/critical advisories across production and devDependencies.');
   }
 
   // Pillar 2: Static SAST SSRF & Rate-Limiting Audit for All Next.js Route Handlers

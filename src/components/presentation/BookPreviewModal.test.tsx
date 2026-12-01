@@ -335,8 +335,8 @@ describe('BookPreviewModal component', () => {
     expect(toolbar.className).toContain('bg-card');
     expect(toolbar.className).toContain('text-foreground');
     expect(toolbar.className).toContain('border-border');
-    expect(toolbar.className).toContain('lg:-mt-10');
-    expect(toolbar.className).toContain('xl:-mt-7');
+    expect(toolbar.className).toContain('w-fit');
+    expect(toolbar.className).toContain('lg:-mt-4');
     expect(toolbar.className).not.toContain('bg-card/95');
     expect(toolbar.className).not.toContain('backdrop-blur-md');
 

@@ -20,6 +20,7 @@ flowchart LR
         Brightness["Page Brightness: 30% - 100%"]
         ColumnWidth["Column Width: Narrow (576px) | Normal (768px) | Wide (1024px)"]
         ReadingMode["Reading Mode: Paginated | Scroll"]
+        PageTransition["Page Transition: 3d | fade | off"]
         Theme["Theme: Light | Dark | Sepia"]
         Progress["Global Page & Book Progress %"]
         Positions["Reading Positions Map\n(exact chapter, page, row-snapped bookmarkRow & reflow-resilient bookmarkText)"]
@@ -44,7 +45,7 @@ flowchart LR
     subgraph ReaderView ["Dedicated Focus Reader (src/app/read/[id]/page.tsx -> BookReaderClient.tsx • useReaderHabitTelemetry)"]
         Toolbar["Top Editorial Reader Bar & Sliding Tray (ReaderHeader • Share Action + Desktop lg: Tools • Tactile Slide)"]
         SubHeader["Sub-Header Status Ribbon (ReaderSubHeaderRibbon • AnimatePresence)"]
-        ContentArea["Book Page Rendering Area (ReaderSurface • Tactile/Click 3D Curl / Fade / Off • ReaderPageCurlOverlay • ReaderRowBookmark • ReaderHighlightAdjustOverlay • reader-bookmark-geometry.ts)"]
+        ContentArea["Book Page Rendering Area (ReaderSurface • pageScrollTopCacheRef & Bookmark Curl Ribbons • ReaderPageCurlOverlay • ReaderRowBookmark • ReaderHighlightAdjustOverlay • reader-bookmark-geometry.ts)"]
         ProgressBar["Top Reading Progress Indicator"]
         ResumeToast["Exact-Page Auto-Resume Toast"]
         FooterBar["Sticky Bottom Pagination, Page Jump & Unified Mobile/Tablet (<1024px) Tools Pod (ReaderFooter • Tactile Slide)"]
@@ -54,7 +55,7 @@ flowchart LR
         Controls["Appearance & Typography Popover (ReaderControls • Font, Line Height, Brightness 30%-100%, Theme, Page Turn, Custom Defaults)"]
         AudioBar["Speech Narration Bar (ReaderSpeechBar)\n(useReaderSpeech • SpeechSynthesis • 0.85x-2.0x • AnimatePresence Speed Menu)"]
         HighlightPop["Highlight & Selection Adjust Overlays (TextHighlightPopover • ReaderHighlightAdjustOverlay • + Sentence/+ Paragraph)"]
-        AnnotDrawer["Annotations Drawer (ReaderAnnotationsDrawer)\n(7 Archival Highlighters • Pinned Bookmark • Symposium Marginalia • Spoiler Shield)"]
+        AnnotDrawer["Annotations Drawer (ReaderAnnotationsDrawer)\n(7 Archival Highlighters • Pinned Bookmark • Symposium Marginalia • furthestReadPosition Spoiler Shield)"]
         InfoModal["Archival Metadata Modal (GutenbergInfoModal)"]
         ShareModal["Social Share & Canvas Reading Card Modal (ReaderShareModal • SocialSharePanel.tsx • reading-card-export.ts)"]
     end
@@ -83,6 +84,7 @@ flowchart LR
     Brightness --> ContentArea
     ColumnWidth --> ContentArea
     ReadingMode --> ContentArea
+    PageTransition --> ContentArea
     Theme --> ContentArea
     FellowState -->|"Companion Progress & Milestone Dispatches"| SubHeader
     Progress --> ProgressBar
@@ -126,8 +128,8 @@ flowchart TD
         Header["SectionHeader ('Continue Reading & Bookmarks')\n• Eyebrow, Flank lines, Clear Bookmarks modal\n• Mark as Finished modal (conditional bookmark-reset notice)"]
         Search["CollectionToolbar\n(Search, Sort & Status Filter)"]
         Tabs["Status Filter Options (All, In Progress, Completed, On Hold, Downloaded)"]
-        Cards["BookmarkCard.tsx\n• Top-anchored silk ribbon (origin-top scale-y-110)\n• Default compact text-only status pill (no icons/truncation popovers)\n• 2-column archival grid (~580px width) matching NotebookView\n• Single-column tactile scroll focus zone (< 1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied! Pill)\n• Reading coordinates & Line X badge\n• Favorite/Bookshelf curation & RemoveCollectionBookModal\n• 4-state square offline button & modal\n• Status dropdown selector (conditional bookmark-reset modal on Finished)\n• Desktop cursor-exit focus release (onDeactivate)"]
-        ResumeAction["Dedicated 1-Click Resume / Read Again CTA\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
+        Cards["BookmarkCard.tsx\n• Top-anchored silk ribbon (origin-top scale-y-110)\n• Default compact text-only status pill (no icons/truncation popovers)\n• 2-column archival grid (~580px width) matching NotebookView\n• Single-column tactile scroll focus zone (< 1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied! Pill)\n• Reading coordinates & Line X badge\n• Download formats button (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & modal\n• Status dropdown selector (conditional bookmark-reset modal on Finished)\n• Desktop cursor-exit focus release (onDeactivate)"]
+        ResumeAction["Dedicated 1-Click Resume / Read Again CTA & Pre-Mounted DownloadDrawer\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
     end
 
     RS --> FilterActive

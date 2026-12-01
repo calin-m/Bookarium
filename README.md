@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202990%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202991%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.11%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.1%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2990 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2991 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,14 +116,12 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.112)
+## 🛠️ Latest Improvements (v2.9.113)
 
-- **Continuous 3D Curl Highlights (`N+1` Preview), High-Water Spoiler Shield & `<mark>` Swipe Ergonomics (`src/hooks/reader/{useReaderSession,useReaderGestures}.ts`, `src/components/reader/{ReaderSurface,ReaderAnnotationsDrawer,BookReaderClient}.tsx`)**: Rendered personal, Fellow, and TTS speech highlights inside triggered and finger-scrubbed `3D Flip` sheets (`isOverlayPreview: true` `curl-*` markers, `nextPageAnnotations` previewing `N+1`), upgraded `Notes & Highlights` Spoiler Shield to track monotonic `furthestReadPosition` without needing a bookmark (`Ch. 1–X · p.Y`), and allowed horizontal curls/swipes starting over `<mark>` while keeping tap-to-popover clicks (`onClickCapture` swipe guard) and stationary OS text selection intact (`ADR-080`).
-- **Pre-Paint Page Scroll Synchronization & Bookmark-Aligned `incoming-unfurl` Previews (`src/components/reader/{ReaderSurface,BookReaderClient}.tsx`)**: Moved paginated `scrollTo({ top: 0 })` and synchronous `resolveTextRowSpan` bookmark centering into pre-paint `useLayoutEffect` keyed per page (`activeChapterIndex:chapterPage`) to eliminate Frame-1 vertical flicker and `ResizeObserver` double settles, and forwarded `prevPageBookmarkRow` to align backward `incoming-unfurl` curl sheets cleanly (`ADR-080`).
-- **Safe In-Range Dependency, CodeQL Pin & Dependabot Guardrails (`package.json`, `package-lock.json`, `.github/workflows/codeql.yml`, `.github/dependabot.yml`)**: Updated `lucide-react`, `@supabase/supabase-js`, `@vercel/speed-insights`, `tailwind-merge`, `@babel/traverse`, `eslint`, `knip`, `msw`, and `postcss` within non-breaking semver bounds, patched `cross-spawn` to `7.1.0` (`GHSA-ghv9-86vm-4v8m`), bumped `github/codeql-action/{init,analyze}` to `v4.39.5`, and added `version-update:semver-major` ignores for `@types/node` and `typescript` in Dependabot (`ADR-080`).
-- **Verified ESLint and GitHub Actions Maintenance (`package.json`, `package-lock.json`, `.github/workflows/{codeql,dependency-review,release}.yml`)**: Raised ESLint to compatible `10.16.0`, synchronized CodeQL `init` and `analyze` on one immutable `v4.39.5` SHA, and upgraded the existing-input-compatible Dependency Review (`v5.0.1`) and release publisher (`v3.0.4`) actions while retaining SHA pinning, least privilege, changelog-derived release notes, and Node 22 project execution (`ADR-080`).
-- **3D Flip Scroll-Position Memory & Curl Bookmark Preview (`src/components/reader/{ReaderSurface,ReaderPageCurlOverlay}.tsx`)**: Added in-memory `pageScrollTopCacheRef` keyed per `(chapterIndex, chapterPage)` so backward `incoming-unfurl` curls apply `translateY(-outgoingScrollTop)` using the exact pre-flip scroll offset (falling back to `prevPageBookmarkRow` only on unvisited pages) without a post-flip jump, and rendered a non-interactive bookmark ribbon inside `ReaderPageCurlOverlay` sheets (`ADR-080`).
-- **Bookmarks Card Download Formats Parity (`src/components/presentation/{BookmarkCard,BookmarksView}.tsx`)**: Added a `Download` formats button to `BookmarkCard` to the left of Favorites and Bookshelf, opening the lazy-loaded `DownloadDrawer` in `BookmarksView` (`ADR-080`).
+- **Warm Module-Level Offline Snapshot Cache & Pre-Mounted `DownloadDrawer` (`src/hooks/useOfflineBooks.ts`, `src/components/presentation/BookmarksView.tsx`)**: Added an in-memory `offlineSnapshotCache` inside `useOfflineBooks.ts` so `Downloaded` pills, the `Downloaded` shelf, and `DownloadDrawer` offline status hydrate synchronously on Frame 1 across view switches while still re-validating IndexedDB asynchronously, and kept `<DownloadDrawer>` mounted unconditionally in `BookmarksView.tsx` to match `src/app/page.tsx` (`ADR-080`).
+- **Scaled 3D Book Spine Centering & Rating Toolbar Alignment (`src/app/globals.css`, `src/components/presentation/BookPreviewModal.tsx`)**: Scaled `.modal-preview-3d-stage.book-open .book-3d-rig` `translateX` (`0.42` / `0.37`) to keep the open spread spine centered above `personal-curation-toolbar`, and updated the toolbar to `w-fit` with `mt-3 lg:-mt-4` spacing (`ADR-080`).
+- **Non-Breaking `minimatch` `11.0.10` Security Patch (`package.json`, `package-lock.json`)**: Scoped `minimatch@^10.0.0` and `minimatch@^11.0.0` overrides to `^11.0.10` and refreshed `package-lock.json` (`0` vulnerabilities), resolving Dependabot Alert `#10` (`GHSA-cf2h-pxjq-68xw`) across transitive `eslint` and `@typescript-eslint/typescript-estree` dependencies (`ADR-080`).
+- **Weekly Dependabot Cadence & Full-Tree `Pillar 1` CVE Visibility (`.github/dependabot.yml`, `scripts/verify-build.js`)**: Switched Dependabot `npm` and `github-actions` schedules from `monthly` to industry-standard `weekly` (keeping Node 22 major-update ignores) and added a full-tree `npm audit --audit-level=moderate` visibility scan in `Pillar 1` alongside strict `--omit=dev --audit-level=high` gating (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -232,7 +230,7 @@ flowchart TD
             Grid["Catalog View (/)\n(Smooth Scroll Navigation, Adaptive Offline Downloaded Dataset, 2-Col Mobile Grid & 3D Hardwood Shelf)"]
             ShelfView["Bookshelf View (/bookshelf)\n(Curated Library, Dynamic 2-Shelf Capacity, Sequential Left-to-Right Shelf Fill, showShelfControls Isolation, Downloaded (N) Smart Shelf & Active-Shelf Clear)"]
             FavView["Favorites View (/favorites)\n(Dedicated Cover Grid, Star Ratings & Personal Curation)"]
-            MarksView["Bookmarks View (/bookmarks)\n(Tactile Reading Ledger, 2-Col Archival Grid, Status Filter, Direction-Aware Sort & Dedicated Resume CTA)"]
+            MarksView["Bookmarks View (/bookmarks)\n(Tactile Reading Ledger, 2-Col Archival Grid, Status Filter, Direction-Aware Sort, Format Downloads & Resume CTA)"]
             NoteView["Commonplace Notebook (/notebook)\n(Highlights, Reflections, Tags, 2-Col Archival Grid, Tactile Scroll Focus (<1024px) & View Mode Scrubber)"]
             AccView["Account Hub (/account)\n(4-Tab Scholar Profile-First Layout, AccountBottomDock & Cloud Sync)"]
             PrivacyView["Privacy Architecture (/privacy)\n(Zero-Tracker Manifesto, 3-Tier Data Erasure, COPPA & Geo-Cookies)"]
@@ -598,7 +596,7 @@ DEV_COUNTRY=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `14` database tables, `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `19` explicit indexes, and `8` stored RPC/trigger functions + `1` `rls_auto_enable` schema event-trigger guard (`9` SQL functions total, `10` table row triggers + `1` event trigger):
+3. The script is **100% idempotent** and safely provisions all `14` database tables, `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `19` explicit indexes, and `13` stored RPC/trigger functions (`15` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|

@@ -106,11 +106,13 @@ The GitHub Actions CI pipeline in `.github/workflows/ci.yml` runs on every push 
 ```yaml
 steps:
   - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    with:
+      persist-credentials: false
   - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
     with:
       node-version: 22
       cache: 'npm'
-  - run: npm ci
+  - run: npm ci --ignore-scripts
   - run: npm run verify:build
   - name: Enforce Deterministic Living Documentation Sync (Zero Unsynced PR Drift)
     run: |

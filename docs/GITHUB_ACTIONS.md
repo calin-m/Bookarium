@@ -240,14 +240,14 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.112'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.113'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
   1. Checkout repo with `fetch-depth: 0` and `persist-credentials: false`, setup Node `22` with npm cache, run `npm ci --ignore-scripts`.
   2. Run `npm run verify` (full 7-Gateway verification before release publication).
   3. Extract the exact section matching the active release version from [`CHANGELOG.md`](../CHANGELOG.md) into `RELEASE_NOTES.md`.
-  4. Publish the GitHub Release via `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2` (`generate_release_notes: true`).
+  4. Publish the GitHub Release via `softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4` (`generate_release_notes: true`).
 - **Local Pre-Release Checklist**:
   ```bash
   # Sync versioned docs & run pre-commit approval + security/governance gates
@@ -381,7 +381,7 @@ Manual-only (`workflow_dispatch`), zero-`npm ci` read-only audit scanning stored
 <!-- BEGIN:actions-pins -->
 | Component | Configuration / Pin | Scope & Schedule |
 | :--- | :--- | :--- |
-| **Dependabot** | [`.github/dependabot.yml`](../.github/dependabot.yml) | Automated `monthly` PRs targeting `master` for `npm` dependencies (`open-pull-requests-limit: 5`, `chore(deps)`) and `github-actions` commit-SHA updates (`open-pull-requests-limit: 3`, `chore(ci)`). |
+| **Dependabot** | [`.github/dependabot.yml`](../.github/dependabot.yml) | Automated `weekly` PRs targeting `master` for `npm` dependencies (`open-pull-requests-limit: 5`, `chore(deps)`) and `github-actions` commit-SHA updates (`open-pull-requests-limit: 3`, `chore(ci)`). |
 | **Checkout Action** | `actions/checkout@11d5960a326750d5838078e36cf38b85af677262` (`v4.4.0`) | Used across `10` workflows (`fetch-depth: 0` in `release.yml` for tag/changelog extraction; omitted in `catalog-tag-sync.yml`). |
 | **Node.js Setup** | `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020` (`v4.4.0`) | Pins `node-version: '22'` across 8 Node.js workflows (enables `cache: 'npm'` except `r2-content-scan.yml` and `cache-purge.yml`, which need zero npm dependencies). |
 | **CodeQL Action (`init` / `analyze`)** | `github/codeql-action/*@915412ff23e8b7659517e607487dbeae018f2934` (`v4.39.5`) | Executes multi-target `javascript-typescript` and `actions` SARIF analysis inside `codeql.yml`. |
