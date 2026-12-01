@@ -3,8 +3,8 @@
 /**
  * @module src/hooks/reader/useReaderGestures
  * @scope Headless focus reader touch gesture controller encapsulating 2-finger pinch-to-zoom font scaling, tactile single-tap chrome toggling, live horizontal interactive curl scrubbing (`3D Flip`), velocity-based flick/snap-back evaluation, and selection/bookmark conflict suppression.
- * @invariant Suppress native canvas magnification via non-passive `{ passive: false }` `touchmove`/`gesturestart` listeners on 2-finger pinch and while a horizontal curl is actively locked (`isInteractiveCurlActiveRef`), keep `'fade'` / `'off'` / `'scroll'` modes free of `touchmove` curl work (`enableInteractiveCurl`), and abort active curls immediately when DOM text selection starts, a 2-finger pinch engages, `touchcancel` fires, or a `[data-prevent-swipe]` / bookmark / mark target is touched.
- * @rationale Driving horizontal curl progress (`0 -> 1`) and normalized vertical touch anchor (`anchorYRatio`) directly from `touchmove` lets `ReaderPageCurlOverlay` update Framer Motion `MotionValue`s at zero React re-renders per frame while preserving smooth vertical reading scroll and bookmark dragging.
+ * @invariant Suppress native canvas magnification via non-passive `{ passive: false }` `touchmove`/`gesturestart` listeners on 2-finger pinch and while a horizontal curl is actively locked (`isInteractiveCurlActiveRef`), keep `'fade'` / `'off'` / `'scroll'` modes free of `touchmove` curl work (`enableInteractiveCurl`), permit horizontal drag/curl initiation across `<mark>` highlight spans while reserving stationary `<mark>` taps for highlight popover activation (`BLOCKED_TAP_TARGET_SELECTOR` excludes `mark` from `onTapSurface`), notify `onTouchSwipeTriggered` on curl/swipe engagement so trailing synthetic clicks never open popovers, and abort active curls immediately when DOM text selection starts (`hasActiveTextSelection()`), a 2-finger pinch engages, `touchcancel` fires, or a `[data-prevent-swipe]` / bookmark control target is touched.
+ * @rationale Driving horizontal curl progress (`0 -> 1`) and normalized vertical touch anchor (`anchorYRatio`) directly from `touchmove` lets `ReaderPageCurlOverlay` update Framer Motion `MotionValue`s at zero React re-renders per frame while preserving smooth vertical reading scroll, highlight popover taps, OS long-press text selection, and bookmark dragging.
  * @adr ADR-009, ADR-080
  */
 
@@ -17,7 +17,8 @@ import {
 } from '@/config/reader-config';
 
 const BLOCKED_GESTURE_TARGET_SELECTOR =
-  '[role="dialog"], [data-popover], [data-prevent-swipe], button, input, select, textarea, mark, a';
+  '[role="dialog"], [data-popover], [data-prevent-swipe], button, input, select, textarea, a';
+const BLOCKED_TAP_TARGET_SELECTOR = `${BLOCKED_GESTURE_TARGET_SELECTOR}, mark`;
 
 interface VelocitySample {
   x: number;
@@ -28,6 +29,7 @@ interface TouchGestureState {
   x: number;
   y: number;
   time: number;
+  isTapBlockedTarget: boolean;
   isHorizontalCurlLocked: boolean;
   isVerticalScrollDisarmed: boolean;
   lockDirection: 1 | -1 | null;
@@ -52,6 +54,7 @@ export interface UseReaderGesturesOptions {
   onNextPage?: () => void;
   onPreviousPage?: () => void;
   onTapSurface?: () => void;
+  onTouchSwipeTriggered?: () => void;
   containerRef?: React.RefObject<HTMLElement | null>;
   enableInteractiveCurl?: boolean;
   canTurnNext?: boolean;
@@ -75,13 +78,21 @@ export interface UseReaderGesturesReturn {
   handleTouchCancel: () => void;
 }
 
-function isTargetSwipeBlocked(target: EventTarget | null): boolean {
+function matchesTargetSelector(target: EventTarget | null, selector: string): boolean {
   const candidate = target as { closest?: (selector: string) => unknown } | null;
   return Boolean(
     candidate &&
       typeof candidate.closest === 'function' &&
-      candidate.closest(BLOCKED_GESTURE_TARGET_SELECTOR)
+      candidate.closest(selector)
   );
+}
+
+function isTargetSwipeBlocked(target: EventTarget | null): boolean {
+  return matchesTargetSelector(target, BLOCKED_GESTURE_TARGET_SELECTOR);
+}
+
+function isTargetTapBlocked(target: EventTarget | null): boolean {
+  return matchesTargetSelector(target, BLOCKED_TAP_TARGET_SELECTOR);
 }
 
 function hasActiveTextSelection(): boolean {
@@ -158,6 +169,7 @@ export function useReaderGestures({
   onNextPage,
   onPreviousPage,
   onTapSurface,
+  onTouchSwipeTriggered,
   containerRef,
   enableInteractiveCurl = false,
   canTurnNext = true,
@@ -245,6 +257,7 @@ export function useReaderGestures({
         x: touch.clientX,
         y: touch.clientY,
         time: now,
+        isTapBlockedTarget: isTargetTapBlocked(e.target),
         isHorizontalCurlLocked: false,
         isVerticalScrollDisarmed: false,
         lockDirection: null,
@@ -351,6 +364,7 @@ export function useReaderGestures({
         ) {
           e.preventDefault();
         }
+        onTouchSwipeTriggered?.();
         onInteractiveCurlStart?.(direction, initialProgress, anchorYRatio);
       }
       return;
@@ -424,6 +438,7 @@ export function useReaderGestures({
 
       isInteractiveCurlActiveRef.current = false;
       touchStateRef.current = null;
+      onTouchSwipeTriggered?.();
       onInteractiveCurlEnd?.({
         commit,
         direction,
@@ -447,11 +462,15 @@ export function useReaderGestures({
         Math.abs(deltaX) > Math.abs(deltaY) * READER_GESTURE_CONFIG.SWIPE_DOMINANCE_RATIO
       ) {
         if (deltaX < 0 && canTurnNext) {
+          onTouchSwipeTriggered?.();
           onNextPage?.();
         } else if (deltaX > 0 && canTurnPrev) {
+          onTouchSwipeTriggered?.();
           onPreviousPage?.();
         }
       } else if (
+        !state.isTapBlockedTarget &&
+        !isTargetTapBlocked(e.target) &&
         deltaTime <= READER_GESTURE_CONFIG.TAP_MAX_DURATION_MS &&
         distance <= READER_GESTURE_CONFIG.TAP_MAX_MOVEMENT_PX
       ) {

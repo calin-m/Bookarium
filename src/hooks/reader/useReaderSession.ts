@@ -2,10 +2,10 @@
 
 /**
  * @module
- * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), read-only adjacent page previews (`prevPagePreview`, `nextPagePreview`), active `pinnedBookmark` inspection, and coordinate persistence.
- * @invariant Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory without mutating `readingPositions` or `pageTurnCount`, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
+ * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume, bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), monotonic session `furthestReadPosition` high-water tracking, read-only adjacent page previews (`prevPagePreview`, `nextPagePreview`), active `pinnedBookmark` inspection, and coordinate persistence.
+ * @invariant Restore saved positions via `findCanonicalTextSpan` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, maintain monotonic in-memory `furthestReadPosition` across forward progress and backward review (resetting cleanly on `'finished'` start-over or explicit `handleRestart`), derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory without mutating `readingPositions` or `pageTurnCount`, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
  * @invariant Flush position and percentage progress updates (`saveReadingPosition`, `setProgress`) synchronously on chapter/page navigation and unmount cleanup without dropping `bookmarkRow`, `bookmarkText`, or caller-supplied `bookMetadata` (`BookPositionMetadata`) when `currentBook` has not yet hydrated.
- * @rationale Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, while exposing `pinnedBookmark` lets drawers display and jump back to the active silk bookmark across chapters.
+ * @rationale Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, tracking `furthestReadPosition` in memory unlocks page-level Spoiler Shield marginalia by actual reading progress rather than optional silk bookmarks, and exposing `pinnedBookmark` lets drawers display and jump back to the active silk bookmark across chapters.
  * @adr ADR-003, ADR-014, ADR-068, ADR-070, ADR-080
  */
 
@@ -36,6 +36,17 @@ export interface ReaderAdjacentPagePreview {
   text: string;
 }
 
+export interface ReadingCoordinate {
+  chapterIndex: number;
+  chapterPage: number;
+}
+
+function maxReadingCoordinate(a: ReadingCoordinate, b: ReadingCoordinate): ReadingCoordinate {
+  if (a.chapterIndex > b.chapterIndex) return a;
+  if (a.chapterIndex < b.chapterIndex) return b;
+  return a.chapterPage >= b.chapterPage ? a : b;
+}
+
 export interface PinnedBookmarkCoordinate {
   chapterIndex: number;
   chapterPage: number;
@@ -62,6 +73,7 @@ export interface UseReaderSessionReturn {
   setActiveChapterIndex: React.Dispatch<React.SetStateAction<number>>;
   currentChapterPage: number;
   setCurrentChapterPage: React.Dispatch<React.SetStateAction<number>>;
+  furthestReadPosition: ReadingCoordinate;
   pinnedBookmark: PinnedBookmarkCoordinate | null;
   bookmarkRow: number;
   bookmarkText?: string;
@@ -92,7 +104,7 @@ export interface UseReaderSessionReturn {
 /**
  * Headless reader session management hook.
  * Encapsulates chapter pagination, auto-resuming stored reading positions,
- * progress persistence, and bidirectional page turning.
+ * progress persistence, monotonic high-water tracking, and bidirectional page turning.
  */
 export function useReaderSession({
   numericId,
@@ -117,6 +129,13 @@ export function useReaderSession({
 
   const [activeChapterIndex, setActiveChapterIndex] = useState(0);
   const [currentChapterPage, setCurrentChapterPage] = useState(1);
+  const [sessionHighWater, setSessionHighWater] = useState<{
+    bookId: number;
+    coord: ReadingCoordinate;
+  }>({
+    bookId: numericId,
+    coord: { chapterIndex: 0, chapterPage: 1 },
+  });
   const [pageTurnDirection, setPageTurnDirection] = useState<1 | -1>(1);
   const [pageTurnCount, setPageTurnCount] = useState(0);
   const [pinnedBookmark, setPinnedBookmark] = useState<PinnedBookmarkCoordinate | null>(null);
@@ -135,6 +154,25 @@ export function useReaderSession({
   useEffect(() => {
     bookMetadataRef.current = bookMetadata;
   }, [bookMetadata]);
+
+  const effectiveSessionBase: ReadingCoordinate =
+    sessionHighWater.bookId === numericId
+      ? sessionHighWater.coord
+      : { chapterIndex: 0, chapterPage: 1 };
+  const furthestReadPosition = maxReadingCoordinate(effectiveSessionBase, {
+    chapterIndex: activeChapterIndex,
+    chapterPage: currentChapterPage,
+  });
+  if (
+    sessionHighWater.bookId !== numericId ||
+    furthestReadPosition.chapterIndex !== effectiveSessionBase.chapterIndex ||
+    furthestReadPosition.chapterPage !== effectiveSessionBase.chapterPage
+  ) {
+    setSessionHighWater({
+      bookId: numericId,
+      coord: furthestReadPosition,
+    });
+  }
 
   const activeChapter = chaptersWithPagination[activeChapterIndex] || chaptersWithPagination[0];
   const activeChapterPageCount = activeChapter?.pageCount || 1;
@@ -343,20 +381,33 @@ export function useReaderSession({
     if (initialPosition) {
       let existingPinned: PinnedBookmarkCoordinate | null = null;
       const existingPos = getReadingPosition(numericId);
-      if (
-        existingPos &&
-        ((existingPos.bookmarkRow ?? 0) > 0 || Boolean(existingPos.bookmarkText))
-      ) {
-        const resolved = resolveSavedCoordinate(existingPos);
-        if (resolved.savedRow > 0) {
-          existingPinned = {
-            chapterIndex: resolved.clampedChap,
-            chapterPage: resolved.clampedPage,
-            globalPage: resolved.savedGlobalPage,
-            bookmarkRow: resolved.savedRow,
-            bookmarkText: resolved.savedText,
-            lastReadAt: existingPos.lastReadAt,
+      if (existingPos) {
+        const resolvedExisting = resolveSavedCoordinate(existingPos);
+        if (readingStatus !== 'finished') {
+          const existingCoord: ReadingCoordinate = {
+            chapterIndex: resolvedExisting.clampedChap,
+            chapterPage: resolvedExisting.clampedPage,
           };
+          setSessionHighWater((prev) => {
+            const baseCoord =
+              prev.bookId === numericId ? prev.coord : { chapterIndex: 0, chapterPage: 1 };
+            return {
+              bookId: numericId,
+              coord: maxReadingCoordinate(baseCoord, existingCoord),
+            };
+          });
+        }
+        if ((existingPos.bookmarkRow ?? 0) > 0 || Boolean(existingPos.bookmarkText)) {
+          if (resolvedExisting.savedRow > 0) {
+            existingPinned = {
+              chapterIndex: resolvedExisting.clampedChap,
+              chapterPage: resolvedExisting.clampedPage,
+              globalPage: resolvedExisting.savedGlobalPage,
+              bookmarkRow: resolvedExisting.savedRow,
+              bookmarkText: resolvedExisting.savedText,
+              lastReadAt: existingPos.lastReadAt,
+            };
+          }
         }
       }
       return restoreToPosition(initialPosition, existingPinned);
@@ -370,6 +421,10 @@ export function useReaderSession({
         restoredPositionRef.current = null;
         setActiveChapterIndex(0);
         setCurrentChapterPage(1);
+        setSessionHighWater({
+          bookId: numericId,
+          coord: { chapterIndex: 0, chapterPage: 1 },
+        });
         setPinnedBookmark(null);
         setResumeNotice({
           chapterTitle: 'Completed Volume (100%)',
@@ -862,6 +917,10 @@ export function useReaderSession({
     }
     setActiveChapterIndex(0);
     setCurrentChapterPage(1);
+    setSessionHighWater({
+      bookId: numericId,
+      coord: { chapterIndex: 0, chapterPage: 1 },
+    });
     setPinnedBookmark(null);
     setResumeNotice(null);
     if (numericId > 0) {
@@ -935,6 +994,7 @@ export function useReaderSession({
     setActiveChapterIndex,
     currentChapterPage,
     setCurrentChapterPage,
+    furthestReadPosition,
     pinnedBookmark,
     bookmarkRow,
     bookmarkText,

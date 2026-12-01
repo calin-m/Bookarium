@@ -3,8 +3,8 @@
 /**
  * @module src/components/reader/ReaderSurface
  * @scope Core Focus Reader reading viewport rendering theme palettes, fluid typography, left-margin row bookmarking (`ReaderRowBookmark`), interactive highlight boundary cropping (`ReaderHighlightAdjustOverlay`), and bidirectional/tactile page-turn visuals (`ReaderPageCurlOverlay` / `.animate-page-turn`).
- * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview`) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
- * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off` while letting tactile finger drags peel real paper without mutating session/progress state until release commits.
+ * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; execute paginated scroll resets (`top: 0`) and synchronous `resolveTextRowSpan` bookmark centering inside pre-paint `useLayoutEffect` keyed per page (`activeChapterIndex:chapterPage`) so Frame 1 settles without post-paint flicker or double jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `prevPageBookmarkRow`-aligned `incoming-unfurl` offsets and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
  * @adr ADR-001, ADR-019, ADR-068, ADR-080
  */
 
@@ -98,6 +98,8 @@ interface PageRenderSnapshot {
   pageTurnCount: number;
   chapterTitle?: string;
   contentToDisplay: string;
+  annotations: AnyAnnotation[];
+  highlightedSentence?: string;
   isLoading: boolean;
   isError: boolean;
 }
@@ -111,9 +113,30 @@ interface ActivePageFlipState {
   outgoingChapterIndex: number;
   outgoingChapterTitle?: string;
   outgoingContent: string;
+  outgoingScrollTop?: number;
+  outgoingAnnotations?: AnyAnnotation[];
+  outgoingHighlightedSentence?: string;
   underlayChapterIndex?: number;
   underlayChapterTitle?: string;
   underlayContent?: string;
+  underlayAnnotations?: AnyAnnotation[];
+  underlayHighlightedSentence?: string;
+}
+
+function areAnnotationRenderListsEqual(a: AnyAnnotation[], b: AnyAnnotation[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].id !== b[i].id ||
+      a[i].color !== b[i].color ||
+      a[i].selectedText !== b[i].selectedText ||
+      a[i].note !== b[i].note
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function formatReaderDisplayContent(
@@ -149,6 +172,9 @@ export interface ReaderSurfaceProps {
   currentPageText: string;
   prevPagePreview?: ReaderAdjacentPagePreview | null;
   nextPagePreview?: ReaderAdjacentPagePreview | null;
+  prevPageAnnotations?: AnyAnnotation[];
+  nextPageAnnotations?: AnyAnnotation[];
+  prevPageBookmarkRow?: number;
   chapterPage?: number;
   bookmarkRow?: number;
   bookmarkText?: string;
@@ -202,6 +228,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   currentPageText,
   prevPagePreview,
   nextPagePreview,
+  prevPageAnnotations,
+  nextPageAnnotations,
+  prevPageBookmarkRow,
   chapterPage,
   bookmarkRow = 0,
   bookmarkText,
@@ -273,6 +302,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const latestDragRowRef = useRef(bookmarkRow);
   const lastEmittedReflowRowRef = useRef<number | null>(null);
   const lastAutoScrolledTargetRef = useRef<string | null>(null);
+  const lastAutoScrollPageContextRef = useRef<string | null>(null);
   const hasUserInteractedWithBookmarkRef = useRef(false);
   const lastHandledBookmarkJumpNonceRef = useRef(bookmarkJumpNonce);
   const curlStageBoxRef = useRef<HTMLDivElement>(null);
@@ -285,6 +315,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const scrubControlsRef = useRef<ReturnType<typeof animate> | null>(null);
   const scrubSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeInteractiveIdRef = useRef<number | null>(null);
+  const lastTouchSwipeAtRef = useRef<number>(0);
   const [activeFlip, setActiveFlip] = useState<ActivePageFlipState | null>(null);
 
   useEffect(() => {
@@ -618,11 +649,6 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     resolvedBookmarkSpan?.pageContent === contentToDisplay
       ? resolvedBookmarkSpan
       : null;
-  const isBookmarkLayoutReady =
-    !bookmarkText ||
-    Boolean(activeSpan) ||
-    (attemptedBookmarkLayout?.text === bookmarkText &&
-      attemptedBookmarkLayout?.pageContent === contentToDisplay);
   const effectiveStartRow = activeSpan ? activeSpan.startRow : bookmarkRow;
   const effectiveEndRow = activeSpan
     ? Math.max(activeSpan.startRow, activeSpan.endRow)
@@ -630,16 +656,21 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const bookmarkSpanRows = Math.max(1, effectiveEndRow - effectiveStartRow + 1);
 
   const centerViewportOnBookmark = useCallback(
-    (behavior: ScrollBehavior): boolean => {
+    (
+      behavior: ScrollBehavior,
+      spanOverride?: { startRow: number; endRow: number }
+    ): boolean => {
       const mainEl = mainRef.current;
       const bookmarkEl = bookmarkElRef.current;
       if (!mainEl || !bookmarkEl) return false;
+      const startRow = spanOverride ? spanOverride.startRow : effectiveStartRow;
+      const endRow = spanOverride ? Math.max(spanOverride.startRow, spanOverride.endRow) : effectiveEndRow;
       const contentEl = contentBodyRef.current;
       if (contentEl && mainEl.clientHeight > 0) {
         const mainRect = mainEl.getBoundingClientRect();
         const contentRect = contentEl.getBoundingClientRect();
         const contentOffsetTop = contentRect.top - mainRect.top + mainEl.scrollTop;
-        const spanCenterOffsetPx = ((effectiveStartRow + effectiveEndRow + 1) / 2) * lineStepPx;
+        const spanCenterOffsetPx = ((startRow + endRow + 1) / 2) * lineStepPx;
         const targetScrollTop = Math.max(
           0,
           Math.round(contentOffsetTop + spanCenterOffsetPx - mainEl.clientHeight / 2)
@@ -952,6 +983,17 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           height: mainRef.current.clientHeight,
         };
       }
+      const viewportHeight =
+        mainRef.current?.clientHeight ||
+        capturedScrollRef.current.height ||
+        (typeof window !== 'undefined' ? window.innerHeight : 800);
+      const estimatedIncomingBookmarkScrollTop =
+        direction === -1 && prevPageBookmarkRow && prevPageBookmarkRow > 0
+          ? Math.max(
+              0,
+              Math.round((prevPageBookmarkRow + 0.5) * lineStepPx + 144 - viewportHeight / 2)
+            )
+          : 0;
       scrubProgress.set(initialProgress);
       scrubAnchorY.set(anchorYRatio);
 
@@ -968,9 +1010,14 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             outgoingChapterIndex: activeChapterIndex,
             outgoingChapterTitle: chapterTitleText,
             outgoingContent: contentToDisplay,
+            outgoingScrollTop: mainRef.current?.scrollTop ?? capturedScrollRef.current.top,
+            outgoingAnnotations: effectiveAnnotations,
+            outgoingHighlightedSentence: highlightedSentence,
             underlayChapterIndex: targetPreview.chapterIndex,
             underlayChapterTitle: previewTitle,
             underlayContent: formattedPreview,
+            underlayAnnotations: nextPageAnnotations ?? effectiveAnnotations,
+            underlayHighlightedSentence: highlightedSentence,
           };
         }
         return {
@@ -982,6 +1029,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           outgoingChapterIndex: targetPreview.chapterIndex,
           outgoingChapterTitle: previewTitle,
           outgoingContent: formattedPreview,
+          outgoingScrollTop: estimatedIncomingBookmarkScrollTop,
+          outgoingAnnotations: prevPageAnnotations ?? effectiveAnnotations,
+          outgoingHighlightedSentence: highlightedSentence,
         };
       });
     },
@@ -994,6 +1044,12 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       hasTitleOrAuthor,
       activeChapterIndex,
       chapterTitleText,
+      effectiveAnnotations,
+      highlightedSentence,
+      nextPageAnnotations,
+      prevPageAnnotations,
+      prevPageBookmarkRow,
+      lineStepPx,
       scrubProgress,
       scrubAnchorY,
     ]
@@ -1085,6 +1141,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     [scrubProgress, scrubAnchorY, onNextPage, onPreviousPage]
   );
 
+  const handleTouchSwipeTriggered = useCallback(() => {
+    lastTouchSwipeAtRef.current = Date.now();
+  }, []);
+
   const { zoomFeedback, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } =
     useReaderGestures({
       fontSize,
@@ -1093,6 +1153,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       onNextPage,
       onPreviousPage,
       onTapSurface,
+      onTouchSwipeTriggered: handleTouchSwipeTriggered,
       containerRef: mainRef,
       enableInteractiveCurl: canInteractiveCurl,
       canTurnNext,
@@ -1103,13 +1164,15 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       onInteractiveCurlCancel: handleInteractiveCurlCancel,
     });
 
-  useEffect(() => {
-    lastAutoScrolledTargetRef.current = null;
-    hasUserInteractedWithBookmarkRef.current = false;
-  }, [currentPageText, activeChapterIndex, chapterPage]);
+  // Pre-paint paginated scroll-to-top on page/chapter turn, or synchronous bookmark centering on resume
+  useLayoutEffect(() => {
+    const pageContextKey = `${activeChapterIndex}:${chapterPage ?? 1}:${currentPageText.length}`;
+    if (lastAutoScrollPageContextRef.current !== pageContextKey) {
+      lastAutoScrollPageContextRef.current = pageContextKey;
+      lastAutoScrolledTargetRef.current = null;
+      hasUserInteractedWithBookmarkRef.current = false;
+    }
 
-  // Smooth animated scroll-to-top on page or chapter transition, or center on resolved bookmark anchor when resuming
-  useEffect(() => {
     if (readingMode === 'paginated' && mainRef.current && !targetAnnotationId && !isDraggingBookmark) {
       const behavior: ScrollBehavior =
         effectiveTransition === '3d' ||
@@ -1119,10 +1182,22 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           ? 'instant'
           : 'smooth';
       if (bookmarkRow > 0) {
-        if (!isBookmarkLayoutReady || hasUserInteractedWithBookmarkRef.current) return;
-        const targetKey = `${activeChapterIndex}:${chapterPage ?? 1}:${effectiveStartRow}:${effectiveEndRow}`;
+        if (hasUserInteractedWithBookmarkRef.current) return;
+        let spanToCenter: { startRow: number; endRow: number } | undefined;
+        if (activeSpan) {
+          spanToCenter = {
+            startRow: activeSpan.startRow,
+            endRow: Math.max(activeSpan.startRow, activeSpan.endRow),
+          };
+        } else if (bookmarkText) {
+          spanToCenter = resolveTextRowSpan(bookmarkText, bookmarkRow) ?? undefined;
+          if (!spanToCenter && !attemptedBookmarkLayout) {
+            return;
+          }
+        }
+        const targetKey = `${activeChapterIndex}:${chapterPage ?? 1}:bookmark`;
         if (lastAutoScrolledTargetRef.current !== targetKey) {
-          if (centerViewportOnBookmark(behavior)) {
+          if (centerViewportOnBookmark(behavior, spanToCenter)) {
             lastAutoScrolledTargetRef.current = targetKey;
             capturedScrollRef.current = {
               top: mainRef.current.scrollTop,
@@ -1155,11 +1230,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     targetAnnotationId,
     bookmarkRow,
     bookmarkText,
-    effectiveStartRow,
-    effectiveEndRow,
-    lineStepPx,
-    isBookmarkLayoutReady,
+    activeSpan,
+    attemptedBookmarkLayout,
     isDraggingBookmark,
+    resolveTextRowSpan,
     centerViewportOnBookmark,
   ]);
 
@@ -1343,6 +1417,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     pageTurnCount: currentTurnCount,
     chapterTitle: chapterTitleText,
     contentToDisplay,
+    annotations: effectiveAnnotations,
+    highlightedSentence,
     isLoading,
     isError,
   }));
@@ -1351,11 +1427,16 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     setActiveFlip(null);
   }
 
+  const hasRenderVisualsChanged =
+    prevSnapshot.highlightedSentence !== highlightedSentence ||
+    !areAnnotationRenderListsEqual(prevSnapshot.annotations, effectiveAnnotations);
+
   if (
     prevSnapshot.key !== effectivePageKey ||
     prevSnapshot.pageTurnCount !== currentTurnCount ||
     prevSnapshot.isLoading !== isLoading ||
-    prevSnapshot.isError !== isError
+    prevSnapshot.isError !== isError ||
+    hasRenderVisualsChanged
   ) {
     const wasReady = !prevSnapshot.isLoading && !prevSnapshot.isError;
     const isReady = !isLoading && !isError;
@@ -1395,6 +1476,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         outgoingChapterIndex: prevSnapshot.chapterIndex,
         outgoingChapterTitle: prevSnapshot.chapterTitle,
         outgoingContent: prevSnapshot.contentToDisplay,
+        outgoingAnnotations: prevSnapshot.annotations,
+        outgoingHighlightedSentence: prevSnapshot.highlightedSentence,
       }));
     } else if (keyChanged && activeFlip !== null) {
       setActiveFlip(null);
@@ -1407,6 +1490,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       pageTurnCount: currentTurnCount,
       chapterTitle: chapterTitleText,
       contentToDisplay,
+      annotations: effectiveAnnotations,
+      highlightedSentence,
       isLoading,
       isError,
     });
@@ -1465,8 +1550,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               : '100dvh';
       }
       if (curlContentOffsetRef.current) {
-        const verticalOffset =
-          activeFlip.curlBehavior === 'incoming-unfurl' ? 0 : -prevSnap.top;
+        const verticalOffset = -(activeFlip.outgoingScrollTop ?? prevSnap.top);
         curlContentOffsetRef.current.style.transform = `translateY(${verticalOffset}px)`;
       }
     }
@@ -1629,7 +1713,14 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                       activeFlip.underlayChapterTitle
                     )}
                     <div className="relative z-10 space-y-6 whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]">
-                      {activeFlip.underlayContent}
+                      {renderContentWithAnnotations(
+                        activeFlip.underlayContent,
+                        activeFlip.underlayAnnotations ?? [],
+                        activeFlip.underlayHighlightedSentence,
+                        theme,
+                        undefined,
+                        { isOverlayPreview: true }
+                      )}
                     </div>
                   </>
                 ) : undefined
@@ -1640,7 +1731,14 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             >
               {renderSectionBanner(activeFlip.outgoingChapterIndex, activeFlip.outgoingChapterTitle)}
               <div className="relative z-10 space-y-6 whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]">
-                {activeFlip.outgoingContent}
+                {renderContentWithAnnotations(
+                  activeFlip.outgoingContent,
+                  activeFlip.outgoingAnnotations ?? [],
+                  activeFlip.outgoingHighlightedSentence,
+                  theme,
+                  undefined,
+                  { isOverlayPreview: true }
+                )}
               </div>
             </ReaderPageCurlOverlay>
           </div>
@@ -1727,6 +1825,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             <div
               ref={contentBodyRef}
               data-testid="reader-content-body"
+              onClickCapture={(e) => {
+                if (Date.now() - lastTouchSwipeAtRef.current < 350) {
+                  e.stopPropagation();
+                }
+              }}
               className="relative z-10 space-y-6 select-text whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]"
               style={{
                 fontSize: `${fontSize}px`,
@@ -1740,7 +1843,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   highlightedSentence,
                   theme,
                   adjustingAnnotation ? undefined : onSelectAnnotation,
-                  adjustingAnnotation?.id
+                  { priorityAnnotationId: adjustingAnnotation?.id }
                 )
               ) : (
                 <div className={`p-8 text-center text-xs font-mono ${activeTheme.textMuted}`}>
@@ -1765,12 +1868,17 @@ function renderContentWithAnnotations(
     position?: { top: number; left: number },
     overlappingFellow?: FellowAnnotation
   ) => void,
-  priorityAnnotationId?: string
+  options?: {
+    priorityAnnotationId?: string;
+    isOverlayPreview?: boolean;
+  }
 ): React.ReactNode {
   if (!highlightedSentence && (!annotations || annotations.length === 0)) {
     return text;
   }
 
+  const isOverlayPreview = Boolean(options?.isOverlayPreview);
+  const priorityAnnotationId = options?.priorityAnnotationId;
   const speechHighlightClass = getReaderTheme(theme).speechHighlight;
   const renderSliceWithSpeechHighlight = (
     rawSlice: string,
@@ -1786,7 +1894,7 @@ function renderContentWithAnnotations(
             {part}
             {pIdx < pArr.length - 1 && (
               <mark
-                data-testid="speech-highlight"
+                data-testid={isOverlayPreview ? 'curl-speech-highlight' : 'speech-highlight'}
                 className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass}`}
               >
                 {highlightedSentence}
@@ -1831,37 +1939,51 @@ function renderContentWithAnnotations(
     elements.push(
       <mark
         key={`ann-${span.annotation.id}-${i}`}
-        data-testid={isFellowOnly ? 'fellow-annotation-highlight' : 'user-annotation-highlight'}
-        data-annotation-id={span.annotation.id}
+        data-testid={
+          isOverlayPreview
+            ? isFellowOnly
+              ? 'curl-fellow-annotation-highlight'
+              : 'curl-user-annotation-highlight'
+            : isFellowOnly
+              ? 'fellow-annotation-highlight'
+              : 'user-annotation-highlight'
+        }
+        data-annotation-id={isOverlayPreview ? undefined : span.annotation.id}
         data-annotation-color={span.annotation.color}
         data-fellow-username={span.fellowAnnotation?.fellowUsername}
         data-fellow-display-name={span.fellowAnnotation?.fellowDisplayName}
-        onClick={(e) => {
-          e.stopPropagation();
-          // If the user has an active non-collapsed text selection (e.g. dragged to select text inside <mark>),
-          // allow handleSelection to handle it without being clobbered by whole-annotation click.
-          const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-          if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
-            return;
-          }
+        onClick={
+          isOverlayPreview
+            ? undefined
+            : (e) => {
+                e.stopPropagation();
+                // If the user has an active non-collapsed text selection (e.g. dragged to select text inside <mark>),
+                // allow handleSelection to handle it without being clobbered by whole-annotation click.
+                const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+                if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
+                  return;
+                }
 
-          const rect = e.currentTarget.getBoundingClientRect();
-          const pos = {
-            top: rect.top,
-            bottom: rect.bottom,
-            left: rect.left + rect.width / 2,
-          };
-          if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
-            onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
-          } else {
-            onSelectAnnotation?.(span.annotation, pos);
-          }
-        }}
+                const rect = e.currentTarget.getBoundingClientRect();
+                const pos = {
+                  top: rect.top,
+                  bottom: rect.bottom,
+                  left: rect.left + rect.width / 2,
+                };
+                if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
+                  onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
+                } else {
+                  onSelectAnnotation?.(span.annotation, pos);
+                }
+              }
+        }
         className={highlightClass}
       >
         {hasOverlap ? (
           <span
-            data-testid="overlapping-inner-highlight"
+            data-testid={
+              isOverlayPreview ? 'curl-overlapping-inner-highlight' : 'overlapping-inner-highlight'
+            }
             className={`py-[0.5px] px-0.5 rounded-xs ring-1 ring-inset ${colorConfig.overlapRingClass} ${colorConfig.surfaceHighlightClass}`}
           >
             {text.slice(span.start, span.end)}
@@ -1871,7 +1993,7 @@ function renderContentWithAnnotations(
         )}
         {span.fellowAnnotation && span.isFellowEnd !== false && (
           <sup
-            data-testid="fellow-highlight-badge"
+            data-testid={isOverlayPreview ? 'curl-fellow-highlight-badge' : 'fellow-highlight-badge'}
             className="ml-0.5 inline-flex items-center px-1 py-0 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 select-none"
           >
             {span.fellowAnnotation.fellowDisplayName || `@${span.fellowAnnotation.fellowUsername}`}

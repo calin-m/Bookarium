@@ -1926,6 +1926,142 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       });
     }
   });
+
+  it('unlocks mid-chapter Fellow highlights by page navigation in Notes & Highlights and retains them when stepping backward', async () => {
+    const multiPageChapterText = [
+      '*** START OF THE PROJECT GUTENBERG EBOOK PRIDE AND PREJUDICE ***',
+      '',
+      'CHAPTER I',
+      '',
+      `First page unique opening phrase. ${'Austin opening filler line. '.repeat(195)}End of page one phrase.`,
+      '',
+      `Second page unique spoiler reveal. ${'Wickham dialogue filler line. '.repeat(45)}End of page two phrase.`,
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK PRIDE AND PREJUDICE ***',
+    ].join('\n');
+
+    vi.mocked(useBookContent).mockReturnValue({
+      data: multiPageChapterText,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useBookContent>);
+
+    useReaderStore.setState({
+      readingPositions: {
+        1342: {
+          chapterIndex: 1,
+          chapterPage: 1,
+          globalPage: 2,
+          lastReadAt: '2026-12-01T10:00:00Z',
+        },
+      },
+    });
+    useAnnotationStore.setState({
+      spoilerShieldEnabled: true,
+      fellowAnnotations: [
+        {
+          id: 'fellow-ch1-p1',
+          bookId: 1342,
+          chapterIndex: 1,
+          chapterPage: 1,
+          selectedText: 'First page unique opening phrase',
+          color: 'amber',
+          note: 'Page 1 note',
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+          isFellow: true,
+          fellowUsername: 'jane',
+          fellowDisplayName: 'Jane',
+        },
+        {
+          id: 'fellow-ch1-p2',
+          bookId: 1342,
+          chapterIndex: 1,
+          chapterPage: 2,
+          selectedText: 'Second page unique spoiler reveal',
+          color: 'amber',
+          note: 'Page 2 Wickham reveal',
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+          isFellow: true,
+          fellowUsername: 'jane',
+          fellowDisplayName: 'Jane',
+        },
+      ],
+    });
+
+    try {
+      render(<BookReaderPage />);
+      expect(await screen.findByText(/First page unique opening phrase/)).toBeInTheDocument();
+
+      // Open Notes & Highlights on Page 1 (no bookmark needed) -> Page 2 Fellow note is shielded
+      fireEvent.click(screen.getByTestId('reader-annotations-toggle-btn'));
+      expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.1');
+      expect(screen.getByTestId('annotation-item-fellow-ch1-p1')).toBeInTheDocument();
+      expect(screen.queryByTestId('annotation-item-fellow-ch1-p2')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Close Notes & Highlights/i }));
+
+      // Flip forward to Page 2 -> Spoiler Shield unlocks Page 2 in Notes & Highlights
+      fireEvent.click(screen.getByLabelText('Next Page'));
+      expect(await screen.findByText(/Second page unique spoiler reveal/)).toBeInTheDocument();
+
+      // Step back to Page 1 -> Page 2 remains unlocked via session high-water mark
+      fireEvent.click(screen.getByLabelText('Previous Page'));
+      fireEvent.click(screen.getByTestId('reader-annotations-toggle-btn'));
+      expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.2');
+      expect(screen.getByTestId('annotation-item-fellow-ch1-p2')).toBeInTheDocument();
+    } finally {
+      vi.mocked(useBookContent).mockReturnValue({
+        data: chapterSampleText,
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useBookContent>);
+    }
+  });
+
+  it('forwards prevPageBookmarkRow into ReaderSurface incoming-unfurl curls when scrubbing back to a bookmarked page', async () => {
+    useReaderStore.setState({
+      pageTransition: '3d',
+      isPageTransitionCustomized: true,
+      readingPositions: {
+        1342: {
+          chapterIndex: 1,
+          chapterPage: 1,
+          globalPage: 2,
+          bookmarkRow: 8,
+          bookmarkText: 'It is a truth universally acknowledged',
+          lastReadAt: '2026-12-01T10:00:00Z',
+        },
+      },
+    });
+
+    render(<BookReaderPage />);
+    expect(await screen.findByText(/It is a truth universally acknowledged/)).toBeInTheDocument();
+
+    // Advance forward to Chapter 2 (leaving pinnedBookmark behind on Chapter 1 Page 1)
+    fireEvent.click(screen.getByLabelText('Next Page'));
+    expect(await screen.findByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+
+    const mainEl = screen.getByRole('main');
+    Object.defineProperty(mainEl, 'clientHeight', { value: 200, configurable: true });
+    Object.defineProperty(mainEl, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 200, right: 400, bottom: 200 }),
+    });
+
+    fireEvent.touchStart(mainEl, { touches: [{ clientX: 40, clientY: 120 }] });
+    fireEvent.touchMove(mainEl, { touches: [{ clientX: 160, clientY: 120 }] });
+
+    const curlSheet = screen.getByTestId('reader-curl-sheet');
+    const offsetWrapper = curlSheet.firstElementChild as HTMLElement;
+    // (8 + 0.5) * (18 * 1.75) + 144 - 200/2 = 267.75 + 144 - 100 = 312
+    expect(offsetWrapper.style.transform).toBe('translateY(-312px)');
+
+    fireEvent.touchCancel(mainEl);
+  });
 });
 
 

@@ -1882,4 +1882,224 @@ describe('ReaderSurface', () => {
 
     vi.useRealTimers();
   });
+
+  it('renders personal, Fellow, and speech highlights inside triggered and interactive N+1 curl overlays without duplicating live DOM IDs and suppresses post-swipe mark clicks', () => {
+    vi.useFakeTimers();
+    const onSelectAnnotation = vi.fn();
+    const onNextPage = vi.fn();
+    const pageOneText = 'Call me Ishmael. Some years ago in Nantucket.';
+    const pageTwoText = 'There now is your insular city of the Manhattoes.';
+    const ownAnn = {
+      id: 'ann-p1',
+      bookId: 1,
+      chapterIndex: 0,
+      chapterPage: 1,
+      selectedText: 'Call me Ishmael.',
+      color: 'yellow' as const,
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+    };
+    const nextFellowAnn = {
+      id: 'fellow-p2',
+      bookId: 1,
+      chapterIndex: 0,
+      chapterPage: 2,
+      selectedText: 'insular city',
+      color: 'amber' as const,
+      note: 'Fellow note on Page 2',
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+      isFellow: true as const,
+      fellowUsername: 'plato',
+      fellowDisplayName: 'Plato',
+    };
+
+    const { unmount } = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        prevPagePreview={null}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          chapter: sampleChapter,
+          text: pageTwoText,
+        }}
+        annotations={[ownAnn]}
+        nextPageAnnotations={[nextFellowAnn]}
+        highlightedSentence="Some years ago"
+        onSelectAnnotation={onSelectAnnotation}
+        onNextPage={onNextPage}
+        pageTurnDirection={1}
+        pageTurnCount={0}
+      />
+    );
+
+    const mainEl = screen.getByRole('main');
+    Object.defineProperty(mainEl, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 800, right: 400, bottom: 800 }),
+    });
+
+    // Live mark click works normally
+    const liveMark = screen.getByTestId('user-annotation-highlight');
+    fireEvent.click(liveMark);
+    expect(onSelectAnnotation).toHaveBeenCalledTimes(1);
+    onSelectAnnotation.mockClear();
+
+    // Starting a horizontal drag directly on <mark> initiates interactive curl and renders N+1 Fellow preview highlights in underlay
+    fireEvent.touchStart(liveMark, {
+      touches: [{ clientX: 300, clientY: 500 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
+    fireEvent.touchMove(mainEl, {
+      touches: [{ clientX: 200, clientY: 500 }],
+    });
+
+    const leaf = screen.getByTestId('reader-3d-flip-leaf');
+    const underlay = screen.getByTestId('reader-curl-underlay');
+    expect(leaf.querySelector('[data-testid="curl-user-annotation-highlight"]')).toHaveTextContent(
+      'Call me Ishmael.'
+    );
+    expect(leaf.querySelector('[data-testid="curl-speech-highlight"]')).toHaveTextContent(
+      'Some years ago'
+    );
+    expect(
+      underlay.querySelector('[data-testid="curl-fellow-annotation-highlight"]')
+    ).toHaveTextContent('insular city');
+    expect(
+      underlay.querySelector('[data-testid="curl-fellow-highlight-badge"]')
+    ).toHaveTextContent('Plato');
+    // Overlay preview marks must not duplicate live getByTestId('user-annotation-highlight') or data-annotation-id
+    expect(screen.getAllByTestId('user-annotation-highlight')).toHaveLength(1);
+    expect(leaf.querySelector('[data-annotation-id]')).toBeNull();
+
+    // Lifting finger after drag commits flip cleanly while suppressing synthetic click popover on <mark>
+    fireEvent.touchEnd(mainEl, {
+      changedTouches: [{ clientX: 130, clientY: 500 }],
+    });
+    fireEvent.click(liveMark);
+    expect(onSelectAnnotation).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Triggered flip (e.g. button/keyboard Next) also renders snapshotted outgoing highlights in outgoing peel
+    const { rerender } = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        annotations={[ownAnn]}
+        highlightedSentence="Some years ago"
+        onSelectAnnotation={onSelectAnnotation}
+        onNextPage={onNextPage}
+        pageTurnDirection={1}
+        pageTurnCount={0}
+      />
+    );
+
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        annotations={[nextFellowAnn]}
+        onSelectAnnotation={onSelectAnnotation}
+        onNextPage={onNextPage}
+        pageTurnDirection={1}
+        pageTurnCount={1}
+      />
+    );
+
+    const triggeredLeaf = screen.getByTestId('reader-3d-flip-leaf');
+    expect(
+      triggeredLeaf.querySelector('[data-testid="curl-user-annotation-highlight"]')
+    ).toHaveTextContent('Call me Ishmael.');
+    expect(triggeredLeaf.querySelector('[data-testid="curl-speech-highlight"]')).toHaveTextContent(
+      'Some years ago'
+    );
+    expect(screen.getByTestId('fellow-annotation-highlight')).toHaveTextContent('insular city');
+
+    vi.useRealTimers();
+  });
+
+  it('aligns incoming-unfurl backward curl vertical offset to prevPageBookmarkRow and avoids duplicate page-entry bookmark scroll jumps', () => {
+    const pageOneText = 'Line one.\nLine two.\nBookmarked target passage.\nLine four.';
+    const pageTwoText = 'Next page prose.';
+
+    const { rerender } = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        prevPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 1,
+          chapter: sampleChapter,
+          text: pageOneText,
+        }}
+        prevPageBookmarkRow={12}
+        nextPagePreview={null}
+      />
+    );
+
+    const mainEl = screen.getByRole('main');
+    const scrollToSpy = vi.fn();
+    mainEl.scrollTo = scrollToSpy;
+    Object.defineProperty(mainEl, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(mainEl, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 400, right: 400, bottom: 400 }),
+    });
+
+    // 1. Backward interactive scrub onto bookmarked page N-1 applies non-zero estimated bookmark scroll offset
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 60, clientY: 200 }],
+    });
+    fireEvent.touchMove(mainEl, {
+      touches: [{ clientX: 190, clientY: 200 }],
+    });
+
+    const curlSheet = screen.getByTestId('reader-curl-sheet');
+    const offsetWrapper = curlSheet.firstElementChild as HTMLElement;
+    // (12 + 0.5) * (18 * 1.75) + 144 - 400/2 = 393.75 + 144 - 200 = 338
+    expect(offsetWrapper.style.transform).toBe('translateY(-338px)');
+
+    fireEvent.touchCancel(mainEl);
+
+    // 2. Switching to a new page with bookmarkRow > 0 centers once and resets to top cleanly on unbookmarked pages
+    scrollToSpy.mockClear();
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        bookmarkRow={12}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+
+    scrollToSpy.mockClear();
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        bookmarkRow={0}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+  });
 });

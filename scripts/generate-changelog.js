@@ -9,6 +9,17 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.112',
+    date: '2026-12-01',
+    title: 'Annotated 3D Flip Curl Previews (N+1), Page-Level High-Water Spoiler Shield & Touch-on-Mark Swipe Ergonomics',
+    sections: {
+      Changed: [
+        '**Continuous 3D Curl Highlights (`N+1` Preview), High-Water Spoiler Shield & `<mark>` Swipe Ergonomics (`src/hooks/reader/{useReaderSession,useReaderGestures}.ts`, `src/components/reader/{ReaderSurface,ReaderAnnotationsDrawer,BookReaderClient}.tsx`)**: Rendered personal, Fellow, and TTS speech highlights inside triggered and finger-scrubbed `3D Flip` sheets (`isOverlayPreview: true` `curl-*` markers, `nextPageAnnotations` previewing `N+1`), upgraded `Notes & Highlights` Spoiler Shield to track monotonic `furthestReadPosition` without needing a bookmark (`Ch. 1–X · p.Y`), and allowed horizontal curls/swipes starting over `<mark>` while keeping tap-to-popover clicks (`onClickCapture` swipe guard) and stationary OS text selection intact (`ADR-080`).',
+        '**Pre-Paint Page Scroll Synchronization & Bookmark-Aligned `incoming-unfurl` Previews (`src/components/reader/{ReaderSurface,BookReaderClient}.tsx`)**: Moved paginated `scrollTo({ top: 0 })` and synchronous `resolveTextRowSpan` bookmark centering into pre-paint `useLayoutEffect` keyed per page (`activeChapterIndex:chapterPage`) to eliminate Frame-1 vertical flicker and `ResizeObserver` double settles, and forwarded `prevPageBookmarkRow` to align backward `incoming-unfurl` curl sheets cleanly (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.111',
     date: '2026-11-30',
     title: 'Interactive Finger-Scrubbed Tactile 3D Page Curls, Mobile Profile Reflow & AmbientSanctuaryGlow Polish',

@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 30 Nov 2026 22:09:41 GMT  
+**Last Generated**: Tue, 01 Dec 2026 13:14:09 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 287 passed  
-**Total Verified Tests**: 2982 passed  
+**Total Verified Tests**: 2989 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (2982 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (2989 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 120 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.09%** (19275/19851) — *Target: $\ge$ 95%*
-- **Statements**: **95.73%** (20693/21615) — *Target: $\ge$ 95%*
-- **Functions**: **94.84%** (3934/4148) — *Target: $\ge$ 92%*
-- **Branches**: **88.15%** (19442/22055) — *Target: $\ge$ 85%*
+- **Lines**: **97.1%** (19344/19920) — *Target: $\ge$ 95%*
+- **Statements**: **95.75%** (20770/21691) — *Target: $\ge$ 95%*
+- **Functions**: **94.85%** (3947/4161) — *Target: $\ge$ 92%*
+- **Branches**: **88.19%** (19553/22170) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (287 Suites / 2982 Tests)
+## 🧪 Comprehensive Test Suite Catalog (287 Suites / 2989 Tests)
 
 ### 🚀 App Routes & Pages (36 Suites · 302 Tests)
 
@@ -1399,10 +1399,10 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (25 Suites · 268 Tests)
+### 📖 In-Browser Focus Reader (25 Suites · 273 Tests)
 
 <details>
-<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (53 tests)</summary>
+<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (55 tests)</summary>
 
 - ✔ `renders SSR initialBook heading and opening excerpt inside loading state before text stream finishes`
 - ✔ `renders header, reading surface, and sticky footer with metadata`
@@ -1457,6 +1457,8 @@
 - ✔ `surfaces active silk bookmark inside Notes & Highlights drawer with header dot indicator, cross-chapter jump, and clear flows`
 - ✔ `allows adjusting an existing personal highlight selection via Crop button, previews without saving on Cancel, and persists resized text on Save`
 - ✔ `resolves metadata from local shelf collections and IndexedDB offline records during direct client navigation`
+- ✔ `unlocks mid-chapter Fellow highlights by page navigation in Notes & Highlights and retains them when stepping backward`
+- ✔ `forwards prevPageBookmarkRow into ReaderSurface incoming-unfurl curls when scrubbing back to a bookmarked page`
 
 </details>
 
@@ -1490,7 +1492,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderAnnotationsDrawer.test.tsx</code></b> (17 tests)</summary>
+<summary><b><code>src/components/reader/ReaderAnnotationsDrawer.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `renders annotations list with quotes and section pills`
 - ✔ `renders empty state when there are no annotations`
@@ -1509,6 +1511,7 @@
 - ✔ `renders In My Notes badge and Edit My Note when fellow annotation matches existing personal annotation in Fellows tab`
 - ✔ `renders pinned bookmark card, filters exclusively via Bookmark pill, hides in Fellows tab, and supports jump & clear`
 - ✔ `renders bookmark chapter fallback and suppresses empty state when annotations list is empty`
+- ✔ `enforces page-level Spoiler Shield progression with furthest-page high-water retention without requiring a bookmark`
 
 </details>
 
@@ -1732,7 +1735,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (39 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (41 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1773,6 +1776,8 @@
 - ✔ `keeps expanded + Paragraph preview highlighted even when an earlier highlight begins at the paragraph start, and expands across paragraphs on repeat click`
 - ✔ `renders bidirectional diagonal paper-curl overlays, keeps <article> untransformed across 3d turns, preserves bookmark placement parity, and respects reduced-motion override`
 - ✔ `tracks live finger-scrubbed forward/backward curls using prevPagePreview/nextPagePreview, commits once without double-flipping, and cancels cleanly on snap-back or touchcancel`
+- ✔ `renders personal, Fellow, and speech highlights inside triggered and interactive N+1 curl overlays without duplicating live DOM IDs and suppresses post-swipe mark clicks`
+- ✔ `aligns incoming-unfurl backward curl vertical offset to prevPageBookmarkRow and avoids duplicate page-entry bookmark scroll jumps`
 
 </details>
 
@@ -3401,7 +3406,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (36 Suites · 366 Tests)
+### 🔄 Hooks & React Query (36 Suites · 368 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (19 tests)</summary>
@@ -3585,7 +3590,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderGestures.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderGestures.test.ts</code></b> (14 tests)</summary>
 
 - ✔ `initializes with null zoom feedback`
 - ✔ `triggers onNextPage on leftward swipe with sufficient distance`
@@ -3600,6 +3605,7 @@
 - ✔ `calls e.preventDefault on synthetic handleTouchMove if 2 fingers are present and event is cancelable`
 - ✔ `supports live horizontal curl scrubbing with vertical anchorY tracking, native scroll lock, flick vs snap-back, and boundary guards`
 - ✔ `cancels an active interactive curl when DOM text selection or 2-finger pinch begins`
+- ✔ `allows horizontal swipe and 3D curl starting on <mark> highlights while reserving stationary taps for popovers`
 
 </details>
 
@@ -3614,7 +3620,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (21 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSession.test.ts</code></b> (22 tests)</summary>
 
 - ✔ `initializes on chapter 0 and page 1`
 - ✔ `handles next and previous page transitions across chapters`
@@ -3637,6 +3643,7 @@
 - ✔ `persists caller-supplied bookMetadata during Page 3+ saves and restart when currentBook is unset`
 - ✔ `tracks bidirectional pageTurnDirection and navigation-only pageTurnCount without firing on layout reflow`
 - ✔ `derives read-only prevPagePreview and nextPagePreview across chapter and volume boundaries without mutating session state`
+- ✔ `tracks monotonic furthestReadPosition across forward progress, backward review, bookmark jumps, and handleRestart`
 
 </details>
 

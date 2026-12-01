@@ -42,6 +42,9 @@ export interface ReaderAnnotationsDrawerProps {
   symposiumCompanionUsername?: string;
   symposiumCompanionDisplayName?: string;
   activeChapterIndex?: number;
+  activeChapterPage?: number;
+  furthestChapterIndex?: number;
+  furthestChapterPage?: number;
   marginaliaSourceFilter?: MarginaliaSourceFilter;
   onSourceFilterChange?: (filter: MarginaliaSourceFilter) => void;
   spoilerShieldEnabled?: boolean;
@@ -72,6 +75,9 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
   symposiumCompanionUsername,
   symposiumCompanionDisplayName,
   activeChapterIndex = 0,
+  activeChapterPage,
+  furthestChapterIndex,
+  furthestChapterPage,
   marginaliaSourceFilter,
   onSourceFilterChange,
   spoilerShieldEnabled,
@@ -126,10 +132,32 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
     ? `@${primaryFellowUsername}`
     : 'Fellows';
 
+  const shieldBoundaryChapterIndex =
+    furthestChapterIndex !== undefined
+      ? Math.max(activeChapterIndex, furthestChapterIndex)
+      : activeChapterIndex;
+  const shieldBoundaryChapterPage =
+    furthestChapterPage !== undefined
+      ? furthestChapterIndex !== undefined && furthestChapterIndex > activeChapterIndex
+        ? furthestChapterPage
+        : Math.max(activeChapterPage ?? 1, furthestChapterPage)
+      : activeChapterPage;
+
   const visibleFellowAnnotations = useMemo(() => {
     if (!effectiveSpoilerShield) return fellowAnnotations;
-    return fellowAnnotations.filter((fa) => fa.chapterIndex <= activeChapterIndex);
-  }, [fellowAnnotations, effectiveSpoilerShield, activeChapterIndex]);
+    return fellowAnnotations.filter((fa) => {
+      if (fa.chapterIndex < shieldBoundaryChapterIndex) return true;
+      if (fa.chapterIndex > shieldBoundaryChapterIndex) return false;
+      return (
+        shieldBoundaryChapterPage === undefined || fa.chapterPage <= shieldBoundaryChapterPage
+      );
+    });
+  }, [
+    fellowAnnotations,
+    effectiveSpoilerShield,
+    shieldBoundaryChapterIndex,
+    shieldBoundaryChapterPage,
+  ]);
 
   const combinedSourceAnnotations: DrawerDisplayItem[] = useMemo(() => {
     return filterAndPairAnnotationsBySource(
@@ -275,7 +303,9 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 onClick={handleToggleShield}
                 title={
                   effectiveSpoilerShield
-                    ? `Spoiler Shield ON: Hiding Fellow notes beyond Section ${activeChapterIndex + 1}`
+                    ? shieldBoundaryChapterPage !== undefined
+                      ? `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundaryChapterIndex + 1}, Page ${shieldBoundaryChapterPage}`
+                      : `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundaryChapterIndex + 1}`
                     : 'Spoiler Shield OFF: Showing all Fellow notes across the entire volume'
                 }
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
@@ -287,7 +317,11 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 {effectiveSpoilerShield ? (
                   <>
                     <Shield className="w-3 h-3 shrink-0" />
-                    <span>Ch. 1–{activeChapterIndex + 1}</span>
+                    <span>
+                      {shieldBoundaryChapterPage !== undefined
+                        ? `Ch. 1–${shieldBoundaryChapterIndex + 1} · p.${shieldBoundaryChapterPage}`
+                        : `Ch. 1–${shieldBoundaryChapterIndex + 1}`}
+                    </span>
                   </>
                 ) : (
                   <>

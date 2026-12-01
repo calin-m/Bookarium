@@ -31,6 +31,7 @@ import {
   findCanonicalTextSpan,
   pairOverlappingAnnotations,
   resolveInitialSelectionOffsets,
+  type AnyAnnotation,
 } from '@/lib/reader-annotator';
 import { ReaderHeader } from '@/components/reader/ReaderHeader';
 import { ReaderFooter } from '@/components/reader/ReaderFooter';
@@ -535,6 +536,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   const {
     activeChapterIndex,
     currentChapterPage,
+    furthestReadPosition,
     pinnedBookmark,
     bookmarkRow,
     bookmarkText,
@@ -582,6 +584,19 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     jumpTo(ann.chapterIndex, targetPage);
   }, [urlAnnotationId, chaptersWithPagination.length, annotations, resolveReflowedAnnotationPage, jumpTo]);
 
+  const resolveAnnotationsForCoordinate = useCallback(
+    (targetChapterIndex: number, targetChapterPage: number): AnyAnnotation[] => {
+      const own = bookAnnotations.filter((a) => a.chapterIndex === targetChapterIndex);
+      const fellow = bookFellowAnnotations.filter(
+        (a) =>
+          a.chapterIndex === targetChapterIndex &&
+          (!spoilerShieldEnabled || a.chapterPage <= targetChapterPage)
+      );
+      return [...own, ...fellow];
+    },
+    [bookAnnotations, bookFellowAnnotations, spoilerShieldEnabled]
+  );
+
   const activeChapterAnnotations = useMemo(() => {
     return bookAnnotations.filter((a) => a.chapterIndex === activeChapterIndex);
   }, [bookAnnotations, activeChapterIndex]);
@@ -593,6 +608,46 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         (!spoilerShieldEnabled || a.chapterPage <= currentChapterPage)
     );
   }, [bookFellowAnnotations, activeChapterIndex, spoilerShieldEnabled, currentChapterPage]);
+
+  const activeSurfaceAnnotations = useMemo(
+    () => [...activeChapterAnnotations, ...activeChapterFellowAnnotations],
+    [activeChapterAnnotations, activeChapterFellowAnnotations]
+  );
+
+  const prevPageAnnotations = useMemo(
+    () =>
+      prevPagePreview
+        ? resolveAnnotationsForCoordinate(
+            prevPagePreview.chapterIndex,
+            prevPagePreview.chapterPage
+          )
+        : undefined,
+    [prevPagePreview, resolveAnnotationsForCoordinate]
+  );
+
+  const nextPageAnnotations = useMemo(
+    () =>
+      nextPagePreview
+        ? resolveAnnotationsForCoordinate(
+            nextPagePreview.chapterIndex,
+            nextPagePreview.chapterPage
+          )
+        : undefined,
+    [nextPagePreview, resolveAnnotationsForCoordinate]
+  );
+
+  const prevPageBookmarkRow = useMemo(() => {
+    if (
+      !prevPagePreview ||
+      !pinnedBookmark ||
+      pinnedBookmark.bookmarkRow <= 0 ||
+      prevPagePreview.chapterIndex !== pinnedBookmark.chapterIndex ||
+      prevPagePreview.chapterPage !== pinnedBookmark.chapterPage
+    ) {
+      return undefined;
+    }
+    return pinnedBookmark.bookmarkRow;
+  }, [prevPagePreview, pinnedBookmark]);
 
   const totalUnifiedAnnotationsCount = useMemo(() => {
     return pairOverlappingAnnotations(bookAnnotations, bookFellowAnnotations).length;
@@ -949,6 +1004,9 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         currentPageText={currentPageText}
         prevPagePreview={prevPagePreview}
         nextPagePreview={nextPagePreview}
+        prevPageAnnotations={prevPageAnnotations}
+        nextPageAnnotations={nextPageAnnotations}
+        prevPageBookmarkRow={prevPageBookmarkRow}
         chapterPage={currentChapterPage}
         bookmarkRow={bookmarkRow}
         bookmarkText={bookmarkText}
@@ -969,7 +1027,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         onTapSurface={handleTapReaderSurface}
         isSpeechOpen={isSpeechOpen}
         highlightedSentence={isSpeechOpen && speech.isPlaying && speechHighlightEnabled ? speech.currentSentence : undefined}
-        annotations={[...activeChapterAnnotations, ...activeChapterFellowAnnotations]}
+        annotations={activeSurfaceAnnotations}
         targetAnnotationId={targetAnnotationId}
         bookmarkJumpNonce={bookmarkJumpNonce}
         onSelectAnnotation={handleSelectAnnotation}
@@ -1165,6 +1223,9 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         symposiumCompanionUsername={symposiumCompanion?.username}
         symposiumCompanionDisplayName={symposiumCompanion?.displayName}
         activeChapterIndex={activeChapterIndex}
+        activeChapterPage={currentChapterPage}
+        furthestChapterIndex={furthestReadPosition.chapterIndex}
+        furthestChapterPage={furthestReadPosition.chapterPage}
         spoilerShieldEnabled={spoilerShieldEnabled}
         onToggleSpoilerShield={handleSpoilerShieldChange}
         bookTitle={bookTitle}

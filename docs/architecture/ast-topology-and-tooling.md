@@ -1,7 +1,7 @@
 # Testing Pipeline, Repository Topology, AST Call Graph & Node Tooling — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-11-30`  
+> **Last Synchronized**: `2026-12-01`  
 > **Topology Health**: `278` Modules Analyzed • `1259` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
@@ -79,9 +79,9 @@ flowchart TD
 | Architectural Layer | Target File Scope | Co-Located Suites | Verified Assertions | Hermetic & Security Testing Strategy |
 | :--- | :--- | :--- | :--- | :--- |
 | **App Router Pages, Layouts & API Routes** | `src/app/**/*.test.{ts,tsx}` | `36` | `302` | NextRequest/NextResponse edge route verification, fail-closed R2/DB outage testing, SSR metadata, and full-page user journeys. |
-| **React 19 UI & Presentation Components** | `src/components/**/*.test.tsx` | `123` | `1127` | `@testing-library/react` + `userEvent` accessible role assertions (`getByRole`), WCAG 2.2 focus trapping, confirmation modals, and viewport interaction parity. |
+| **React 19 UI & Presentation Components** | `src/components/**/*.test.tsx` | `123` | `1132` | `@testing-library/react` + `userEvent` accessible role assertions (`getByRole`), WCAG 2.2 focus trapping, confirmation modals, and viewport interaction parity. |
 | **Zustand Persistent State Stores** | `src/stores/*.test.ts` | `10` | `261` | Local storage hydration, optimistic outbox mutations, tombstone filtering, LWW conflict resolution, per-user in-flight coalescing (`coalesceInFlightByUser`), pre-sync active JWT session verification (`verifyActiveCloudSession`), batched multi-book `reading_progress` upserts, and local user/preference store & session teardown (preserving `useJurisdictionStore`). |
-| **Custom Hooks & TanStack Queries** | `src/hooks/**/*.test.{ts,tsx}` | `36` | `366` | `renderHook` with `QueryClientProvider` + MSW v3 network interception, IndexedDB offline-first reads, Web Speech TTS, and reading ledger hydration. |
+| **Custom Hooks & TanStack Queries** | `src/hooks/**/*.test.{ts,tsx}` | `36` | `368` | `renderHook` with `QueryClientProvider` + MSW v3 network interception, IndexedDB offline-first reads, Web Speech TTS, and reading ledger hydration. |
 | **Domain Engines, Security Primitives & Gutenberg AST** | `src/lib/**/*.test.ts` | `53` | `608` | Pure computational & security verification (multi-jurisdictional copyright, R2 SigV4 endpoint & SSRF guards, open-redirect sanitizer, rate limiter, Gutenberg AST segmentation/reflow/pagination, interval annotator). |
 | **Configuration, Anthologies & Design Tokens** | `src/config/*.test.ts` | `13` | `61` | Schema integrity, curated 27-masterwork anthology lifespan validation, 12-hour sliding-cache hero/editorial boundary guards (`FEATURED_HERO_ID_SET`, `toFallbackHeroWithRawBook`), and theme/accolade token invariants. |
 | **Background Web Worker & Edge Reverse Proxy** | `src/workers/*.test.ts` & `src/proxy.test.ts` | `2` | `19` | Off-thread Web Worker message lifecycle (`PARSE_BOOK`) and Edge Geo-IP / cookie / Supabase session refresh proxy tests. |
@@ -120,7 +120,7 @@ flowchart TD
 | **[`docs/DECISIONS.md`](../DECISIONS.md)** | Append-Only Governance Ledger | `_Append-Only Ledger_ (Validated in Pass 5)` | Sequential Architectural Decision Records (ADR-001 through ADR-088) documenting context, trade-offs, and consequences. |
 | **[`docs/GUTENBERG_PARSER.md`](../GUTENBERG_PARSER.md)** | 100% AST-Generated | `scripts/generate-parser-docs.js` | Technical reference for the Gutenberg plain-text segmentation, paragraph reflow, virtual pagination, and passage extraction engine. |
 | **[`docs/SYSTEM_CONTRACTS.md`](../SYSTEM_CONTRACTS.md)** | 100% AST-Generated | `scripts/generate-contracts-docs.js` | Code-level `@scope`, `@invariant`, `@rationale`, and `@adr` behavioral contracts, AST blast radius, cross-boundary touchpoints, and priority contract queue across all `src/` and `scripts/` modules. |
-| **[`docs/QUALITY_AUDIT_REPORT.md`](../QUALITY_AUDIT_REPORT.md)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Human-readable 7-Gateway audit summary, V8 coverage metrics, and collapsible catalog of all 287 test suites and 2,982 tests. |
+| **[`docs/QUALITY_AUDIT_REPORT.md`](../QUALITY_AUDIT_REPORT.md)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Human-readable 7-Gateway audit summary, V8 coverage metrics, and collapsible catalog of all 287 test suites and 2,989 tests. |
 | **[`docs/quality-audit-results.json`](../quality-audit-results.json)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Machine-readable JSON telemetry of all 7 gateway passes, coverage percentages, ESLint/Knip counts, and suite totals. |
 | **[`ROADMAP.md`](../../ROADMAP.md)** | 100% AST-Generated | `scripts/generate-roadmap.js` | Zero-drift product roadmap verifying feature completion directly against source files and AST patterns across Milestones 0–11. |
 | **[`CHANGELOG.md`](../../CHANGELOG.md)** | 100% Script-Generated | `scripts/generate-changelog.js` | Chronological Keep a Changelog 1.0.0 & SemVer release ledger across all application versions. |

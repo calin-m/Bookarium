@@ -556,5 +556,84 @@ describe('ReaderAnnotationsDrawer', () => {
     );
     expect(screen.queryByTestId('annotations-empty-state')).toBeNull();
   });
+
+  it('enforces page-level Spoiler Shield progression with furthest-page high-water retention without requiring a bookmark', () => {
+    const fellowNotes = [
+      {
+        id: 'fellow-ch1',
+        bookId: 1342,
+        chapterIndex: 0,
+        chapterPage: 5,
+        selectedText: 'Prior chapter insight',
+        color: 'amber' as const,
+        note: 'From chapter 1',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-01T10:00:00Z',
+        isFellow: true as const,
+        fellowUsername: 'plato',
+        fellowDisplayName: 'Plato',
+      },
+      {
+        id: 'fellow-ch2-p3',
+        bookId: 1342,
+        chapterIndex: 1,
+        chapterPage: 3,
+        selectedText: 'Same chapter page 3 insight',
+        color: 'amber' as const,
+        note: 'Unlocked by high-water page 3',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-01T10:00:00Z',
+        isFellow: true as const,
+        fellowUsername: 'plato',
+        fellowDisplayName: 'Plato',
+      },
+      {
+        id: 'fellow-ch2-p4',
+        bookId: 1342,
+        chapterIndex: 1,
+        chapterPage: 4,
+        selectedText: 'Ahead on same chapter page 4',
+        color: 'amber' as const,
+        note: 'Page 4 spoiler',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-01T10:00:00Z',
+        isFellow: true as const,
+        fellowUsername: 'plato',
+        fellowDisplayName: 'Plato',
+      },
+    ];
+
+    const { rerender } = render(
+      <ReaderAnnotationsDrawer
+        {...defaultProps}
+        activeChapterIndex={1}
+        activeChapterPage={2}
+        furthestChapterIndex={1}
+        furthestChapterPage={3}
+        spoilerShieldEnabled={true}
+        fellowAnnotations={fellowNotes}
+      />
+    );
+
+    expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.3');
+    expect(screen.getByTestId('annotation-item-fellow-ch1')).toBeInTheDocument();
+    expect(screen.getByTestId('annotation-item-fellow-ch2-p3')).toBeInTheDocument();
+    expect(screen.queryByTestId('annotation-item-fellow-ch2-p4')).not.toBeInTheDocument();
+
+    // Flipping forward to Page 4 unlocks fellow-ch2-p4 immediately
+    rerender(
+      <ReaderAnnotationsDrawer
+        {...defaultProps}
+        activeChapterIndex={1}
+        activeChapterPage={4}
+        furthestChapterIndex={1}
+        furthestChapterPage={4}
+        spoilerShieldEnabled={true}
+        fellowAnnotations={fellowNotes}
+      />
+    );
+    expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.4');
+    expect(screen.getByTestId('annotation-item-fellow-ch2-p4')).toBeInTheDocument();
+  });
 });
 

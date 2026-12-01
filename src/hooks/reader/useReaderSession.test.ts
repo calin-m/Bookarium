@@ -1014,4 +1014,66 @@ describe('useReaderSession', () => {
     expect(result.current.prevPagePreview).toBeNull();
     expect(result.current.nextPagePreview).toBeNull();
   });
+
+  it('tracks monotonic furthestReadPosition across forward progress, backward review, bookmark jumps, and handleRestart', () => {
+    const multiPageChapters = [
+      { ...mockChapters[0], pageCount: 2, pages: ['Ch1 P1 prose', 'Ch1 P2 prose'] },
+      { ...mockChapters[1], pageCount: 2, pages: ['Ch2 P1 prose', 'Ch2 P2 prose'] },
+    ];
+    useReaderStore.setState({
+      readingPositions: {
+        915: {
+          chapterIndex: 1,
+          chapterPage: 1,
+          globalPage: 3,
+          lastReadAt: '2026-12-01T10:00:00.000Z',
+        },
+      },
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useReaderSession({
+        numericId: 915,
+        hasMounted: true,
+        chaptersWithPagination: multiPageChapters,
+        totalVolumePages: 4,
+        fontSize: 18,
+        readingMode: 'paginated',
+        initialPosition: { chapterIndex: 0, chapterPage: 1 },
+      })
+    );
+
+    // Restoring to an earlier initialPosition preserves stored reading progress high-water coordinate
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 1, chapterPage: 1 });
+
+    // Jumping forward past high-water advances furthestReadPosition
+    act(() => {
+      result.current.jumpTo(1, 2);
+    });
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 1, chapterPage: 2 });
+
+    // Stepping backward preserves furthestReadPosition
+    act(() => {
+      result.current.handlePrevPage();
+    });
+    act(() => {
+      result.current.handlePrevPage();
+    });
+    expect(result.current.activeChapterIndex).toBe(0);
+    expect(result.current.currentChapterPage).toBe(2);
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 1, chapterPage: 2 });
+
+    // Explicit restart resets furthestReadPosition cleanly back to Chapter 0, Page 1
+    act(() => {
+      result.current.handleRestart();
+    });
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 0, chapterPage: 1 });
+
+    // Moving forward after restart increments normally
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 0, chapterPage: 2 });
+    unmount();
+  });
 });

@@ -750,5 +750,73 @@ describe('useReaderGestures Hook', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     vi.restoreAllMocks();
   });
+
+  it('allows horizontal swipe and 3D curl starting on <mark> highlights while reserving stationary taps for popovers', () => {
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+    const onCancel = vi.fn();
+    const onTapSurface = vi.fn();
+    const onTouchSwipeTriggered = vi.fn();
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 800, right: 400, bottom: 800 }),
+    });
+    const markTarget = {
+      closest: vi.fn((selector: string) =>
+        selector.includes('mark') ? document.createElement('mark') : null
+      ),
+    };
+
+    const { result } = renderHook(() =>
+      useReaderGestures({
+        fontSize: 18,
+        readingMode: 'paginated',
+        containerRef: { current: container },
+        enableInteractiveCurl: true,
+        canTurnNext: true,
+        canTurnPrev: true,
+        onTapSurface,
+        onTouchSwipeTriggered,
+        onInteractiveCurlStart: onStart,
+        onInteractiveCurlEnd: onEnd,
+        onInteractiveCurlCancel: onCancel,
+      })
+    );
+
+    // 1. Horizontal drag starting on <mark> locks 3D curl and notifies onTouchSwipeTriggered
+    act(() => {
+      result.current.handleTouchStart({
+        target: markTarget,
+        touches: [{ clientX: 300, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchMove({
+        touches: [{ clientX: 140, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchEnd({
+        target: markTarget,
+        changedTouches: [{ clientX: 130, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).toHaveBeenCalledWith(1, expect.any(Number), 0.5);
+    expect(onEnd).toHaveBeenCalledWith(expect.objectContaining({ commit: true, direction: 1 }));
+    expect(onTouchSwipeTriggered).toHaveBeenCalled();
+    expect(onTapSurface).not.toHaveBeenCalled();
+
+    // 2. Stationary tap on <mark> still blocks onTapSurface (even if touchEnd target lacks mark) so <mark onClick> owns the popover
+    onStart.mockClear();
+    onTouchSwipeTriggered.mockClear();
+    act(() => {
+      result.current.handleTouchStart({
+        target: markTarget,
+        touches: [{ clientX: 200, clientY: 400 } as React.Touch],
+      } as unknown as React.TouchEvent);
+      result.current.handleTouchEnd({
+        changedTouches: [{ clientX: 202, clientY: 401 } as React.Touch],
+      } as unknown as React.TouchEvent);
+    });
+    expect(onStart).not.toHaveBeenCalled();
+    expect(onTouchSwipeTriggered).not.toHaveBeenCalled();
+    expect(onTapSurface).not.toHaveBeenCalled();
+  });
 });
 

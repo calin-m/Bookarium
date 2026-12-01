@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202982%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202989%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.09%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.1%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2982 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2989 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,10 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.111)
+## 🛠️ Latest Improvements (v2.9.112)
 
-- **Live Finger-Following Horizontal Curl Scrubbing, Opaque Paper Stock, Touch-Location Bend & Velocity Settlement (`src/config/reader-config.ts`, `src/hooks/reader/useReaderGestures.ts`, `src/hooks/reader/useReaderSession.ts`, `src/components/reader/ReaderPageCurlOverlay.tsx`, `src/components/reader/ReaderSurface.tsx`, `src/components/reader/BookReaderClient.tsx`)**: Upgraded `3D Flip` on touchscreens so horizontal swipes track the finger live (`MotionValue` `progress` & vertical `anchorYRatio` with zero per-frame React re-renders), kept the curled reverse-paper flap 100% opaque (`opacity: 1` with `<= 0.35%` fold-seam overlap so underlying prose never bleeds through), bent the peel corner/belly around the touch point (`computeCurlGeometryPaths`), committed turns on `>= 35%` drag or `>= 0.45 px/ms` flicks (`resolveCurlSettleDurationSec`), and previewed read-only `prevPagePreview`/`nextPagePreview` slices (`incoming-unfurl` on backward drags) without mutating `useReaderSession`, bookmarks, or cloud progress until commit while keeping `Fade`/`Off`/`scroll`/low-tier modes zero-overhead (`ADR-080`).
-- **Mobile Public Profile Reflow & Reusable `AmbientSanctuaryGlow` Surface Illumination (`src/components/ui/AmbientSanctuaryGlow.tsx`, `src/components/profile/{PublicProfileView,PrivateProfileNotice}.tsx`, `src/components/account/AccountIdentityCard.tsx`, `src/components/presentation/{HeroSearch,EditorialQuoteSection,CatalogOfflineView,CollectionEmptyState}.tsx`, `src/components/reader/VolumeCompletionModal.tsx`, `src/components/auth/AuthModal.tsx`, `src/app/{not-found,error}.tsx`)**: Decluttered `PublicProfileView` on `< sm` viewports via a single-DOM `grid-cols-[auto_minmax(0,1fr)]` header lockup (pairing monogram seal + name/`@handle`, full-width `whitespace-nowrap` trust/date strip beneath, and full-width mobile action buttons) and extracted `AmbientSanctuaryGlow` (`warm`, `celebration`, `calm`, `alert`, `neutral`; `hero`/`card`/`compact`) across standalone focal hero, quote, completion, auth, offline, and empty/error sanctuaries while keeping repeating grids and reader prose flat (`ADR-033`, `ADR-080`).
+- **Continuous 3D Curl Highlights (`N+1` Preview), High-Water Spoiler Shield & `<mark>` Swipe Ergonomics (`src/hooks/reader/{useReaderSession,useReaderGestures}.ts`, `src/components/reader/{ReaderSurface,ReaderAnnotationsDrawer,BookReaderClient}.tsx`)**: Rendered personal, Fellow, and TTS speech highlights inside triggered and finger-scrubbed `3D Flip` sheets (`isOverlayPreview: true` `curl-*` markers, `nextPageAnnotations` previewing `N+1`), upgraded `Notes & Highlights` Spoiler Shield to track monotonic `furthestReadPosition` without needing a bookmark (`Ch. 1–X · p.Y`), and allowed horizontal curls/swipes starting over `<mark>` while keeping tap-to-popover clicks (`onClickCapture` swipe guard) and stationary OS text selection intact (`ADR-080`).
+- **Pre-Paint Page Scroll Synchronization & Bookmark-Aligned `incoming-unfurl` Previews (`src/components/reader/{ReaderSurface,BookReaderClient}.tsx`)**: Moved paginated `scrollTo({ top: 0 })` and synchronous `resolveTextRowSpan` bookmark centering into pre-paint `useLayoutEffect` keyed per page (`activeChapterIndex:chapterPage`) to eliminate Frame-1 vertical flicker and `ResizeObserver` double settles, and forwarded `prevPageBookmarkRow` to align backward `incoming-unfurl` curl sheets cleanly (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
