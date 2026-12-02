@@ -108,7 +108,7 @@ const ROADMAP_MILESTONES = [
     features: [
       {
         title: 'Text Highlighting & Annotations Drawer',
-        description: 'Interactive text selection popover in `ReaderSurface.tsx` supporting 4 editorial pastel colors (Yellow, Amber, Mint, Rose) and personal notes stored in `useAnnotationStore.ts`.',
+        description: 'Interactive text selection popover in `ReaderSurface.tsx` supporting 7 archival highlight colors (Yellow, Amber, Mint, Rose, Sky, Lavender, Indigo) and personal notes stored in `useAnnotationStore.ts`.',
         check: () => fileExists('src/stores/useAnnotationStore.ts') || fileExists('src/components/reader/ReaderAnnotationsDrawer.tsx'),
       },
       {
@@ -133,7 +133,7 @@ const ROADMAP_MILESTONES = [
       {
         title: 'Bookmarks & Continue Reading Ledger (`/bookmarks`)',
         description: 'Dedicated reading ledger displaying all books in progress with tactile bookmark cards, top-anchored silk ribbon markers (`origin-top scale-y-110`), card-tap focus/activation across all viewports with desktop cursor-exit focus release (`onDeactivate`), last-read passage snippets, completion percentages, multi-attribute sorting and filtering (Recent, Progress, Title, Author, Downloaded), status tabs (In Progress, Completed, On Hold), and dedicated 1-click `Resume` / `Read Again` CTA navigation.',
-        check: () => fileExists('src/components/presentation/BookmarksView.tsx') || fileContains('src/stores/useReaderStore.ts', 'lastPassageSnippet'),
+        check: () => fileExists('src/components/presentation/BookmarksView.tsx'),
       },
       {
         title: '1–5 Star Personal Ratings & Reading Statuses',
@@ -362,7 +362,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)',
-        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 11-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, 4-wave non-breaking component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `282` suites (`95/95/92/85` V8 coverage floor).',
+        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 11-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, 4-wave non-breaking component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `287` suites (`95/95/92/85` V8 coverage floor).',
         check: () =>
           fileExists('scripts/eslint-rules/bookarium-security.js') &&
           fileExists('src/hooks/useAccountSecurityActions.ts') &&

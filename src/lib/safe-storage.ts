@@ -2,7 +2,7 @@
  * @module
  * @scope SSR-safe, quota-resilient Zustand `StateStorage` wrapper (`safeLocalStorage`) around `window.localStorage`, plus client cookie HTTPS attribute helper (`resolveClientCookieSecureAttribute`).
  * @invariant Short-circuit to `null`/no-op whenever `typeof window === 'undefined'` and catch all `QuotaExceededError` / `SecurityError` browser exceptions cleanly without rethrowing; emit `; Secure` only on active `https:` browser origins so local HTTP development keeps functional cookies working.
- * @rationale Node 22+ emits warnings or `TypeError`s on bare `localStorage` access during SSR, while private browsing modes can throw synchronously on `getItem`/`setItem`.
+ * @rationale Node 22+ / Node 24 LTS emits warnings or `TypeError`s on bare `localStorage` access during SSR, while private browsing modes can throw synchronously on `getItem`/`setItem`.
  * @adr ADR-003, ADR-069
  */
 
@@ -13,7 +13,7 @@ import type { StateStorage } from 'zustand/middleware';
  *
  * Why this exists:
  * 1. Node.js / Next.js Server-Side Rendering:
- *    On Node 22+ (Vercel deployment runtime), referencing the bare `localStorage` identifier
+ *    On Node 22+ / Node 24 LTS (Vercel deployment runtime), referencing the bare `localStorage` identifier
  *    emits `(node) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided`.
  *    Furthermore, calling `store.setState(...)` during SSR (e.g. `initializeTheme(initialTheme)`) causes
  *    Zustand's default `createJSONStorage(() => localStorage)` to throw:

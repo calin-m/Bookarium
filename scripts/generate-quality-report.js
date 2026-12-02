@@ -159,11 +159,13 @@ function indexTestSuites() {
     '🚀 App Routes & Pages': [],
     '🎨 Catalog & Presentation': [],
     '📖 In-Browser Focus Reader': [],
-    '🔐 Authentication & Security': [],
-    '⚡ Zustand State Stores': [],
-    '📚 Gutenberg Parsers & Metadata': [],
+    '🏛️ Account, Bookshelf, Profile & Social UI': [],
+    '🔐 Authentication, Security, Policy & SAST': [],
+    '⚡ Zustand State Stores & Sync Engines': [],
+    '📚 Gutenberg Parsers, Catalog & Domain Utilities': [],
     '🔄 Hooks & React Query': [],
-    '🧩 UI Primitives & Motion': [],
+    '🤖 CLI Ingestion, AST & Docs Pipelines': [],
+    '🧩 UI Primitives, Motion, Config & Test Harness': [],
   };
 
   const runtimeFileMap = new Map();
@@ -231,16 +233,36 @@ function indexTestSuites() {
       domainMap['🎨 Catalog & Presentation'].push(suiteInfo);
     } else if (relPath.startsWith('src/components/reader')) {
       domainMap['📖 In-Browser Focus Reader'].push(suiteInfo);
-    } else if (relPath.startsWith('src/components/auth')) {
-      domainMap['🔐 Authentication & Security'].push(suiteInfo);
-    } else if (relPath.startsWith('src/stores')) {
-      domainMap['⚡ Zustand State Stores'].push(suiteInfo);
-    } else if (relPath.startsWith('src/lib') || relPath.startsWith('scripts/')) {
-      domainMap['📚 Gutenberg Parsers & Metadata'].push(suiteInfo);
+    } else if (
+      relPath.startsWith('src/components/account') ||
+      relPath.startsWith('src/components/accolades') ||
+      relPath.startsWith('src/components/bookshelf') ||
+      relPath.startsWith('src/components/profile') ||
+      relPath.startsWith('src/components/pwa') ||
+      relPath.startsWith('src/components/share')
+    ) {
+      domainMap['🏛️ Account, Bookshelf, Profile & Social UI'].push(suiteInfo);
+    } else if (
+      relPath.startsWith('src/components/auth') ||
+      /^src\/lib\/(?:auth-recovery|copyright-engine|csp|password|rate-limiter|redirect-sanitizer)/.test(relPath) ||
+      relPath.startsWith('scripts/eslint-rules/') ||
+      relPath.startsWith('scripts/lib/sast-validators')
+    ) {
+      domainMap['🔐 Authentication, Security, Policy & SAST'].push(suiteInfo);
+    } else if (
+      relPath.startsWith('src/stores') ||
+      /^src\/lib\/(?:.*-cloud-sync|sync-utils|preferences-sync)/.test(relPath) ||
+      relPath.startsWith('src/lib/supabase/')
+    ) {
+      domainMap['⚡ Zustand State Stores & Sync Engines'].push(suiteInfo);
+    } else if (relPath.startsWith('src/lib') || relPath.startsWith('src/workers/')) {
+      domainMap['📚 Gutenberg Parsers, Catalog & Domain Utilities'].push(suiteInfo);
     } else if (relPath.startsWith('src/hooks')) {
       domainMap['🔄 Hooks & React Query'].push(suiteInfo);
+    } else if (relPath.startsWith('scripts/')) {
+      domainMap['🤖 CLI Ingestion, AST & Docs Pipelines'].push(suiteInfo);
     } else {
-      domainMap['🧩 UI Primitives & Motion'].push(suiteInfo);
+      domainMap['🧩 UI Primitives, Motion, Config & Test Harness'].push(suiteInfo);
     }
   }
 

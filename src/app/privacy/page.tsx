@@ -46,6 +46,40 @@ export default function PrivacyPage() {
               Bookarium is engineered with an uncompromising commitment to digital sovereignty: zero advertising networks,
               zero cross-site behavioral profiling, and zero monetization of your reading habits.
             </p>
+            <div className="bg-muted/50 border border-border rounded-xl p-4 text-xs font-sans text-muted-foreground space-y-1.5">
+              <p>
+                <strong className="text-foreground font-medium">Data Controller &amp; Privacy Inquiries:</strong> For this deployment, {SITE_CONFIG.NAME} (maintained by its open-source project maintainer or the active instance operator) serves as the <strong>Data Controller</strong> for hosted reading infrastructure and optional cloud accounts.
+              </p>
+              <p>
+                To submit privacy inquiries or exercise statutory access, correction, portability, objection, or erasure rights:{' '}
+                {SITE_CONFIG.LEGAL_CONTACT_FORM ? (
+                  <>
+                    <a
+                      href={SITE_CONFIG.LEGAL_CONTACT_FORM}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-0.5"
+                    >
+                      <span>Privacy &amp; Legal Contact Form</span>
+                      <ExternalLink className="w-3 h-3 text-muted-foreground inline" />
+                    </a>{' '}
+                    or reach maintainer channels via{' '}
+                  </>
+                ) : (
+                  <>contact the project maintainer via{' '}</>
+                )}
+                <a
+                  href={SITE_CONFIG.GITHUB_REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-0.5"
+                >
+                  <span>Bookarium Repository</span>
+                  <ExternalLink className="w-3 h-3 text-muted-foreground inline" />
+                </a>
+                . When using public repository channels, never post passwords, session tokens, or private personal data publicly.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -74,7 +108,7 @@ export default function PrivacyPage() {
                 <strong className="text-foreground font-medium">Privacy-First Aggregate Telemetry (Vercel Web Analytics &amp; Speed Insights):</strong> To monitor site reliability, Core Web Vitals, and general catalog reach, Bookarium uses cookie-free Vercel Web Analytics and Speed Insights processed by Vercel Inc. Aggregate page views, referrers, country, browser/device metadata, and performance timings are grouped via an ephemeral cryptographic hash (derived from the incoming request IP, User-Agent, and a daily salt) that is automatically discarded within 24 hours—zero persistent IP tracking, device fingerprinting, or cross-site tracking occurs.
               </p>
               <p>
-                <strong className="text-foreground font-medium">Edge Infrastructure, Firewall (WAF) &amp; Security Logging:</strong> Under GDPR Article 6(1)(f) (legitimate infrastructure security interest), edge nodes (Vercel) and endpoint rate limiters transiently inspect request IP addresses for DDoS/WAF mitigation, abuse blocking, and short-lived operational/firewall security logs. Geolocation reads platform-supplied country headers (<code className="font-mono">x-vercel-ip-country</code> / <code className="font-mono">cf-ipcountry</code>) strictly to resolve a two-letter ISO country code without collecting GPS coordinates or storing IP addresses inside cookies. Web fonts are self-hosted at build time via <code className="font-mono">next/font/google</code>, generating zero runtime requests to Google.
+                <strong className="text-foreground font-medium">Edge Infrastructure, Firewall (WAF) &amp; Security Logging:</strong> Under GDPR Article 6(1)(f) (legitimate infrastructure security interest), edge nodes (Vercel) and endpoint rate limiters transiently inspect request IP addresses for DDoS/WAF mitigation, abuse blocking, and short-lived operational/firewall security logs retained strictly for the platform-enforced rolling security rotation window before automatic overwrite. Geolocation reads platform-supplied country headers (<code className="font-mono">x-vercel-ip-country</code> / <code className="font-mono">cf-ipcountry</code>) strictly to resolve a two-letter ISO country code without collecting GPS coordinates or storing IP addresses inside cookies. Web fonts are self-hosted at build time via <code className="font-mono">next/font/google</code>, generating zero runtime requests to Google.
               </p>
             </div>
           </section>
@@ -139,7 +173,7 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1.5 font-sans pl-1">
               <li>
-                <strong className="text-foreground font-medium">localStorage &amp; sessionStorage:</strong> <code className="font-mono text-primary font-semibold">localStorage</code> persists your active theme, reader typography/brightness/layout, narration voice/rate, bookmarks and reading positions, shelves/favorites/ratings, highlights and margin notes, reading habits/streaks/duration logs, accolades, local catalog quote/passage preview caches (<code className="font-mono">bookarium-quote-enriched-books-v1</code>, <code className="font-mono">bookarium-extracted-passages-v1</code>), fellowship/auth profile state, and reload-safe cleanup markers. Transient <code className="font-mono text-primary font-semibold">sessionStorage</code> keys (<code className="font-mono">bookarium-consumed-recovery</code>, <code className="font-mono">bookarium_auto_heal_attempted</code>) expire automatically when the browser tab closes.
+                <strong className="text-foreground font-medium">localStorage &amp; sessionStorage:</strong> <code className="font-mono text-primary font-semibold">localStorage</code> persists your active theme, reader typography/brightness/layout, narration voice/rate, bookmarks and reading positions, shelves/favorites/ratings, highlights and margin notes, reading habits/streaks/duration logs, accolades, local catalog quote/passage preview caches (<code className="font-mono">bookarium-quote-enriched-books-v1</code> 12-hour cache, <code className="font-mono">bookarium-extracted-passages-v1</code> bounded to 100 books with a 30-day expiry), fellowship/auth profile state, and reload-safe cleanup markers until manually cleared or account erasure completes. Transient <code className="font-mono text-primary font-semibold">sessionStorage</code> keys (<code className="font-mono">bookarium-consumed-recovery</code>, <code className="font-mono">bookarium_auto_heal_attempted</code>) expire automatically when the browser tab closes.
               </li>
               <li>
                 <strong className="text-foreground font-medium">IndexedDB &amp; Service Worker Cache Storage:</strong> <code className="font-mono text-primary font-semibold">BookariumOfflineDB</code> caches unabridged public domain texts and covers when you click &ldquo;Download for Offline&rdquo; (<code className="font-mono">offline_books</code>), and automatically caches catalog cover images while browsing (<code className="font-mono">cover_cache</code>, bounded to 300 covers with a 30-day TTL) to prevent redundant origin fetches. Our PWA Service Worker (<code className="font-mono">bookarium-app-shell-v7</code>) stores static app-shell assets for offline navigation while bypassing <code className="font-mono">/api/*</code>, <code className="font-mono">/auth/*</code>, <code className="font-mono">/covers/*</code>, and <code className="font-mono">/og/*</code>.
@@ -186,9 +220,24 @@ export default function PrivacyPage() {
                 <strong className="text-foreground font-medium">Optional Fellowships &amp; Symposiums (<code className="font-mono">reader_circles</code>, <code className="font-mono">symposium_sessions</code>):</strong> Connected fellow <code className="font-mono">@username</code> handles and display names, shared book IDs/titles, chapter/progress checkpoints, and highlights or margin notes recorded for active or completed Symposium volumes—visible strictly to mutual participants.
               </li>
               <li>
-                <strong className="text-foreground font-medium">Active Session Security Telemetry (<code className="font-mono">auth.sessions</code>):</strong> Active session metadata maintained natively by Supabase Auth (browser user-agent, session timestamps, and network IP) solely to secure your login state and let you inspect masked network IP and device labels or revoke active sessions from Account Security.
+                <strong className="text-foreground font-medium">Active Session Security Telemetry (<code className="font-mono">auth.sessions</code>):</strong> Active session metadata maintained natively by Supabase Auth (browser user-agent, session timestamps, and network IP) solely to secure your login state, retained while your session stays active and unexpired until sign-out, manual revocation (inspect masked network IP and device labels or revoke active sessions in Account Security), expiration, or account deletion.
               </li>
             </ul>
+
+            {/* Data Retention Schedule & Criteria */}
+            <div className="bg-muted/50 border border-border rounded-xl p-4 sm:p-5 space-y-2 text-xs font-sans text-muted-foreground">
+              <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-[11px]">
+                Data Retention Schedule &amp; Criteria (GDPR Art. 13(2)(a))
+              </h3>
+              <ul className="list-disc list-inside space-y-1 text-[11px] leading-relaxed pl-0.5">
+                <li>
+                  <strong className="text-foreground font-medium">Synced Account &amp; Library Records (all 11 user tables above):</strong> Retained strictly while your optional account remains active and immediately, irreversibly deleted upon self-service erasure or an operator deletion request (zero soft-delete holding periods or archives).
+                </li>
+                <li>
+                  <strong className="text-foreground font-medium">Authentication Sessions &amp; Platform Security Logs:</strong> Active auth sessions clear on sign-out, revocation, expiry, or deletion; transient Edge/WAF/serverless and Supabase Auth security logs are kept only for the short-lived, platform-enforced rolling security rotation window and automatically purged on rotation.
+                </li>
+              </ul>
+            </div>
 
             {/* Private vs Public Accounts Differentiation */}
             <div className="bg-muted/50 border border-border rounded-xl p-4 sm:p-5 space-y-3 text-xs font-sans text-muted-foreground">
@@ -241,13 +290,19 @@ export default function PrivacyPage() {
                 <h2 className="text-lg font-serif font-semibold text-foreground">
                   5. Your Rights &amp; Self-Service Data Erasure
                 </h2>
-                <p className="text-xs font-mono text-muted-foreground">GDPR Articles 15–20 (Access, Rectification &amp; Erasure) &amp; CCPA § 1798.105</p>
+                <p className="text-xs font-mono text-muted-foreground">GDPR Articles 15–21 (Access, Rectification, Erasure &amp; Objection) &amp; CCPA § 1798.105</p>
               </div>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
-              You maintain total dominion over your personal data. Under GDPR, CCPA, and global statutory standards, you can
-              inspect and edit your synced account records in Account Settings, or permanently erase your account at any moment.
-              If you require assistance accessing data or deleting an account without active inbox access, contact our privacy intake channel where configured below.
+              You maintain total dominion over your personal data. Under GDPR (Articles 15–21), UK GDPR, CCPA/CPRA, and global
+              statutory standards, you have the right to inspect, rectify, restrict, or port your synced account data directly
+              in Account Settings and export local works in non-DRM formats (<code className="font-mono">.txt</code>,{' '}
+              <code className="font-mono">.html</code>, <code className="font-mono">.epub</code>); permanently erase your account
+              at any moment; <strong>object (GDPR Article 21)</strong> to processing grounded on legitimate infrastructure interests
+              (<code className="font-mono">Art. 6(1)(f)</code>); and <strong>lodge a complaint</strong> with a competent data
+              protection supervisory authority (such as your EU national DPA, the UK Information Commissioner&apos;s Office (ICO),
+              Swiss FDPIC, Canadian OPC, Brazilian ANPD, or Australian OAIC). If you require assistance accessing data or deleting
+              an account without active inbox access, use our privacy contact channel below.
             </p>
 
             {/* Email-Verified 3-Tier Zero-Retention Protocol Callout */}
@@ -309,7 +364,17 @@ export default function PrivacyPage() {
                   <span>Submit Privacy / GDPR Inquiry</span>
                   <ExternalLink className="w-3 h-3 text-muted-foreground" />
                 </a>
-              ) : null}
+              ) : (
+                <a
+                  href={SITE_CONFIG.GITHUB_REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-mono text-foreground hover:text-primary hover:underline underline-offset-4"
+                >
+                  <span>Contact Data Controller (Maintainer Repository)</span>
+                  <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                </a>
+              )}
             </div>
           </section>
 
@@ -323,7 +388,7 @@ export default function PrivacyPage() {
                 <h2 className="text-lg font-serif font-semibold text-foreground">
                   6. United States &amp; Global Privacy Frameworks
                 </h2>
-                <p className="text-xs font-mono text-muted-foreground">California CCPA/CPRA, COPPA, UK GDPR &amp; Canada PIPEDA</p>
+                <p className="text-xs font-mono text-muted-foreground">California CCPA/CPRA, COPPA, UK GDPR, Canada PIPEDA / Law 25, Swiss FADP, Brazil LGPD &amp; Australia APPs</p>
               </div>
             </div>
 
@@ -357,8 +422,10 @@ export default function PrivacyPage() {
                   United Kingdom (UK GDPR) &amp; International Parity
                 </h3>
                 <p>
-                  Readers in the United Kingdom, Canada (PIPEDA), Brazil (LGPD), Australia, and worldwide receive the same uncompromising
-                  standard of privacy protection: zero behavioral profiling, strictly necessary session cookies, and self-service account deletion.
+                  Readers in the United Kingdom (UK GDPR), Canada (PIPEDA &amp; Quebec Law 25), Switzerland (FADP), Brazil (LGPD),
+                  Australia (Privacy Act / Australian Privacy Principles — APPs), and worldwide receive the same uncompromising
+                  standard of privacy protection: access, correction, portability, deletion, objection, and regulator complaint rights,
+                  backed by zero behavioral profiling, strictly exempt functional cookies, and instant self-service account deletion.
                 </p>
               </div>
             </div>
@@ -410,6 +477,9 @@ export default function PrivacyPage() {
               <p>
                 <strong className="text-foreground">Optional Google OAuth &amp; Self-Hosted Typography:</strong> Google authentication is contacted only if you explicitly choose &ldquo;Continue with Google&rdquo; for sign-in or account linking. Application fonts (<code className="font-mono">Playfair Display</code>, <code className="font-mono">Inter</code>, <code className="font-mono">JetBrains Mono</code>) are bundled at build time via <code className="font-mono">next/font/google</code> with zero runtime browser requests to Google Fonts.
               </p>
+              <p>
+                <strong className="text-foreground">International Data Transfers &amp; Processor Safeguards (GDPR Art. 13(1)(f)):</strong> Infrastructure processors—<strong>Vercel Inc.</strong>, <strong>Supabase Inc.</strong>, <strong>Cloudflare Inc.</strong>, and <strong>Google</strong> (solely if you sign in with Google OAuth)—may process edge telemetry or optional account data across servers in the United States or global regions outside your jurisdiction, the EEA, or the UK under processor Data Processing Agreements (DPA), European Commission Standard Contractual Clauses (SCCs) with UK/Swiss transfer addenda, and/or recognized transfer adequacy frameworks.
+              </p>
             </div>
           </section>
         </div>
@@ -421,7 +491,7 @@ export default function PrivacyPage() {
             <span>{SITE_CONFIG.NAME} • Public Domain Digital Library</span>
           </div>
           <p className="text-[11px] text-muted-foreground/80">
-            Last Updated: November 2026 • 100% CC0 Public Domain Preservation
+            Last Updated: December 2026 • 100% CC0 Public Domain Preservation
           </p>
         </div>
       </main>

@@ -25,7 +25,7 @@ If you discover a potential security vulnerability or sensitive data leak, pleas
 
 Before opening a PR, familiarize yourself with Bookarium's state and rendering paradigms:
 
-- **Framework**: Next.js 16 (App Router, Turbopack production builds / `--webpack` local dev & Windows verification).
+- **Framework**: Next.js 16 (App Router, Turbopack production builds / `--webpack` local dev and Pass 7 verification across Windows & Linux CI).
 - **Remote Data Fetching**: TanStack React Query (`useBooks`, `useFeaturedQuotes`, `useQuoteEnrichedBooks`, `useBookContent`, `useBookTranslations`).
 - **Local-First State Management**: 10 Zustand stores (`useBookshelfStore`, `useReaderStore`, `useAuthStore`, `useFellowshipStore`, `useAnnotationStore`, `useAccoladesStore`, `useHabitsStore`, `useJurisdictionStore`, `usePreferencesStore`, `useThemeStore`).
 - **Background Threading**: Web Workers (`src/workers/gutenberg.worker.ts`, `useGutenbergParserWorker.ts`) offloading chapter regex splitting and pagination spread math.
@@ -162,7 +162,7 @@ Target all pull requests to the **`master`** branch.
 
 ## Pull Request Guidelines
 
-1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), route (`route.ts`), proxy (`src/proxy.ts`), mock harness (`src/mocks/**`), utility (`src/lib/**`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
+1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), App Router module (`src/app/**` routes, pages, layouts, and boundaries), proxy (`src/proxy.ts`), utility (`src/lib/**`, excluding `src/lib/gutenberg/index.ts` and `src/lib/gutenberg/types.ts`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
 2. Adhere to the **Anti-Tautology Protocol**: assert genuine DOM interactions and user flows; never write synthetic tests solely to inflate coverage.
 3. Keep test coverage at or above the tiered thresholds (**Lines $\ge 95\%$**, **Statements $\ge 95\%$**, **Functions $\ge 92\%$**, **Branches $\ge 85\%$**).
 4. Run `npm run verify` locally before opening your PR (all pull requests automatically execute `npm run verify:build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md#35-bookarium-ci-githubworkflowsciyml)).

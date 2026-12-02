@@ -83,7 +83,7 @@ function extractModuleExports(filename) {
           );
           if (comments.length > 0) {
             doc = comments
-              .map((c) => c.value.replace(/^\s*\* ?/gm, '').trim())
+              .map((c) => c.value.replace(/^\s*\* ?/gm, '').replace(/\s*\r?\n\s*/g, ' ').trim())
               .filter(Boolean)
               .join(' ');
           }
@@ -256,7 +256,7 @@ function generateMarkdown() {
         purpose = 'Byte offset window from start of text to search for front-matter Table of Contents';
         break;
       case 'TOC_CLUSTER_BODY_THRESHOLD':
-        purpose = 'Maximum candidate body length (`item.bodyLength < 350`) below which adjacent heading matches form a front-matter TOC cluster';
+        purpose = 'Maximum candidate body length (`item.bodyLength < 25000`) below which adjacent heading matches form a front-matter TOC cluster';
         break;
       case 'ESTIMATED_WORDS_PER_MINUTE':
         purpose = 'Average reading speed used to calculate chapter read times';
@@ -345,9 +345,10 @@ function generateMarkdown() {
     '2. **Front-Matter TOC Items**: Matches items like `I. THE HIRED CAR 1` or `1. Down the Rabbit-Hole ... 1`. Strips dot-leaders (`...`) and trailing page numbers.',
     '3. **Standalone Body Subtitles**: When a book lacks a front-matter TOC (or the TOC entry was wrapped), the parser checks the lines immediately following `CHAPTER [num]` in the body. If a standalone 2–90 character line is followed by a blank line and contains no ending punctuation, it is harvested as the chapter subtitle.',
     '',
-    '### 3. Phantom Chapter Deduplication',
-    'When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies a strict two-stage deduplication guard:',
-    '- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).',
+    '### 3. Phantom Chapter & Analytical TOC Deduplication',
+    'When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies layered deduplication guards:',
+    '- **Duplicate Heading Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).',
+    '- **Analytical Synopsis & TOC Cluster Guards**: `isAnalyticalTocEntry` suppresses plot-synopsis TOC blocks within `TOC_ANALYTICAL_MAX_LENGTH` (`< 2000` bytes) when paired with a matching subsequent section (`bodyLength >= 2000`), and front-matter cluster pruning discards tight TOC clusters below `TOC_CLUSTER_BODY_THRESHOLD` (`< 25000` bytes).',
     '- **Safety**: Legitimate short chapters (e.g. epigrams, author notes) are never dropped because they lack later duplicates.',
     '',
     '### 4. Sentence-Snapped Virtual Pagination (`paginateChapterContent`)',
@@ -362,7 +363,9 @@ function generateMarkdown() {
     '- Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, and strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`.',
     '',
     '### 6. Fallback Literary Division Segmentation & Display Heading Deduplication (`stripDuplicateLeadingChapterHeading`)',
-    '- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.',
+    '- **Strategy 1B (Spelled & Literary Divisions)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.',
+    '- **Strategy 2 (Front-Matter TOC Extraction)**: When Strategy 1A/1B yields `<= 2` matches, parses a front-matter `CONTENTS` / `TABLE OF CONTENTS` / `INDEX` list (`3 <= title.length < 80` with dot-leaders or trailing page numbers inside `TOC_SLICE_BYTES`) and resolves matching prose headings (`>= 2` matches) later in `mainBody`.',
+    '- **Strategy 3 (Whitespace-Isolated Anthology Works)**: When earlier strategies yield `<= 1` match, detects blank-line-isolated uppercase or titled openings (`Introduction`, `Preface`, `Prologue`, `Epilogue`, `Conclusion`, `3 <= length <= 60`, footnote brackets stripped, excluding Gutenberg legal notices and `LETTER` headings) separated by at least `ANTHOLOGY_MIN_DISTANCE_CHARS` (`1000` chars) when `>= 2` candidates qualify.',
     '- **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.',
     '',
     '### 7. Single-Section Colophon & License Preservation (`parseGutenbergChapters`)',

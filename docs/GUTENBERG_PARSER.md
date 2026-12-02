@@ -1,7 +1,7 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-11-29`  
+> **Last Synchronized**: `2026-12-02`  
 > **Target Subsystem**: `src/lib/gutenberg/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
@@ -41,7 +41,7 @@ All limits, thresholds, and window sizes are centralized in `src/lib/gutenberg/t
 | `TOC_MAX_HEADING_LENGTH` | `180` | Maximum character length of a heading candidate before discarding as prose |
 | `TOC_ANALYTICAL_MAX_LENGTH` | `2000` | Safety threshold for analytical TOC entries containing multi-line plot synopses |
 | `TOC_SEARCH_WINDOW_BYTES` | `45000` | Byte offset window from start of text to search for front-matter Table of Contents |
-| `TOC_CLUSTER_BODY_THRESHOLD` | `25000` | Maximum candidate body length (`item.bodyLength < 350`) below which adjacent heading matches form a front-matter TOC cluster |
+| `TOC_CLUSTER_BODY_THRESHOLD` | `25000` | Maximum candidate body length (`item.bodyLength < 25000`) below which adjacent heading matches form a front-matter TOC cluster |
 | `ESTIMATED_WORDS_PER_MINUTE` | `200` | Average reading speed used to calculate chapter read times |
 | `HEADER_SCAN_BYTES` | `5000` | Initial byte window scanned for Project Gutenberg title, author, and language metadata |
 | `PASSAGE_SCAN_BYTES` | `120000` | Baseline character scan window (`120,000`; expands dynamically to `921,600` when `maxPassages > 5`) for quote extraction |
@@ -67,10 +67,7 @@ Slices raw plain-text into ordered, clean `ChapterSection` entities. Normalizes 
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `stripDuplicateLeadingChapterHeading` | `(pageText, chapter)` | Strips the duplicate leading chapter heading line (and any standalone subtitle line already
-absorbed into `chapter.displayTitle`) from the top of a rendered page or scroll section
-when the Reader Surface already renders the `<h2>{chapter.displayTitle}</h2>` banner above it.
-Keeps `chapter.content` unchanged during pagination and search indexing so page boundaries never shift. |
+| `stripDuplicateLeadingChapterHeading` | `(pageText, chapter)` | Strips the duplicate leading chapter heading line (and any standalone subtitle line already absorbed into `chapter.displayTitle`) from the top of a rendered page or scroll section when the Reader Surface already renders the `<h2>{chapter.displayTitle}</h2>` banner above it. Keeps `chapter.content` unchanged during pagination and search indexing so page boundaries never shift. |
 | `parseGutenbergChapters` | `(rawText, options)` | Public subsystem function |
 
 ### `pagination.ts` — Virtual Sentence-Snapped Pagination & Reading Metrics
@@ -82,8 +79,7 @@ Calculates virtual page spreads snapped cleanly to paragraph and sentence bounda
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `clearPaginationCache` | `()` | Public subsystem function |
-| `paginateChapterContent` | `(content, charsPerPage)` | Splits chapter content into clean virtual pages snapped to sentence, paragraph, and word boundaries.
-Guarantees words are NEVER split across page turns. |
+| `paginateChapterContent` | `(content, charsPerPage)` | Splits chapter content into clean virtual pages snapped to sentence, paragraph, and word boundaries. Guarantees words are NEVER split across page turns. |
 | `getCharsPerPage` | `(fontSize (optional))` | Calculate the estimated characters per page for a given font size. |
 | `calculateReadingTime` | `(text)` | Calculate estimated reading time in minutes based on 200 wpm standard. |
 | `calculateVolumePageSpread` | `(chapters, fontSize (optional))` | Calculate the true continuous book-wide pagination across all chapters for a given font size. |
@@ -108,17 +104,9 @@ Unwraps hard 70-character single newlines into fluid paragraphs for responsive r
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `splitGutenbergItalicSegments` | `(text)` | Splits a single paragraph or line into plain vs. genuine Project Gutenberg `_italic_`
-spans while leaving Victorian redacted blanks (`____`), URLs, and `snake_case` untouched. |
-| `formatGutenbergTypography` | `(text, options)` | Normalizes Project Gutenberg plain-text typographic artifacts within a single line or paragraph:
-1. Preserves horizontal dividers, scene breaks, and asterisms (`* * *`, `-----`).
-2. Converts strictly 2-hyphen prose tokens (`--`) into typographic em-dashes (`—`) while
-   leaving `+--+` / `|--|` ASCII table borders, `---` rules, and `-->` arrows untouched.
-3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases (unless
-   `preserveItalicMarkers` is true) while leaving Victorian redacted blanks and `snake_case` untouched. |
-| `reflowGutenbergParagraphs` | `(rawText, options)` | Reflows Project Gutenberg plain-text paragraphs by joining single-newline hard wraps
-into fluid prose blocks while preserving double-spaced paragraph breaks, dialogue,
-scene breaks, and indented or short-line verse/epigraphs. |
+| `splitGutenbergItalicSegments` | `(text)` | Splits a single paragraph or line into plain vs. genuine Project Gutenberg `_italic_` spans while leaving Victorian redacted blanks (`____`), URLs, and `snake_case` untouched. |
+| `formatGutenbergTypography` | `(text, options)` | Normalizes Project Gutenberg plain-text typographic artifacts within a single line or paragraph: 1. Preserves horizontal dividers, scene breaks, and asterisms (`* * *`, `-----`). 2. Converts strictly 2-hyphen prose tokens (`--`) into typographic em-dashes (`—`) while leaving `+--+` / `|--|` ASCII table borders, `---` rules, and `-->` arrows untouched. 3. Strips genuine Gutenberg `_italic_` emphasis underscores around words/phrases (unless `preserveItalicMarkers` is true) while leaving Victorian redacted blanks and `snake_case` untouched. |
+| `reflowGutenbergParagraphs` | `(rawText, options)` | Reflows Project Gutenberg plain-text paragraphs by joining single-newline hard wraps into fluid prose blocks while preserving double-spaced paragraph breaks, dialogue, scene breaks, and indented or short-line verse/epigraphs. |
 
 ### `passages.ts` — Dynamic Literary Passage Extraction & Line-Budget Layout
 
@@ -129,13 +117,8 @@ Scans up to 120,000 characters by default (expanding dynamically up to 921,600 c
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `extractDynamicBookPassages` | `(rawText, book, maxPassages (optional))` | Dynamically extracts authentic passages and literary quotes directly from raw Gutenberg book text. |
-| `formatCleanQuote` | `(text)` | Strips outer straight or curly quotation marks and surrounding whitespace so callers can
-wrap quotes in a single canonical pair of typographic quotes without double-quoting. |
-| `resolveSpreadQuoteLayout` | `(passage, options (optional))` | Deterministically selects and sizes quotes for the Left Page, Right Page, and Closed Front Cover
-of an open 3D book spread based on character lengths and available vertical line budget.
-Guarantees that every rendered quote fits within its page container without premature clipping,
-promotes shorter tertiary candidates when a secondary candidate exceeds remaining space, and
-prevents cross-page duplicate quotes. |
+| `formatCleanQuote` | `(text)` | Strips outer straight or curly quotation marks and surrounding whitespace so callers can wrap quotes in a single canonical pair of typographic quotes without double-quoting. |
+| `resolveSpreadQuoteLayout` | `(passage, options (optional))` | Deterministically selects and sizes quotes for the Left Page, Right Page, and Closed Front Cover of an open 3D book spread based on character lengths and available vertical line budget. Guarantees that every rendered quote fits within its page container without premature clipping, promotes shorter tertiary candidates when a secondary candidate exceeds remaining space, and prevents cross-page duplicate quotes. |
 
 ### `export-shared.ts` — Shared Export XHTML Formatter, Metadata Normalizer & Bookarium Edition Colophon
 
@@ -146,18 +129,13 @@ Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItali
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `SHARED_EXPORT_BODY_CSS` | `constant` | Exported constant / dictionary |
-| `escapeXmlText` | `(input)` | Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`)
-so user or archive strings cannot introduce markup injection or double-escaping. |
+| `escapeXmlText` | `(input)` | Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`) so user or archive strings cannot introduce markup injection or double-escaping. |
 | `buildExportFilename` | `(bookId, title, extension)` | Builds a deterministic, filesystem-safe export filename (`<slug>-pg<bookId>.<ext>`). |
 | `normalizeExportLanguage` | `(languages)` | Normalizes a BCP-47 / ISO language code safely for XML `lang` attributes and OPF `dc:language`. |
-| `formatGutenbergInlineXhtml` | `(text)` | Converts a single reflowed line or paragraph with preserved `_italic_` wrappers
-into strictly XML-escaped XHTML containing `<em>` emphasis spans. |
-| `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas,
-ASCII tables, and scene-break rules) into valid XHTML markup. |
-| `prepareBookExportDocument` | `(rawText, metadata, options)` | Builds the canonical prepared export representation shared across `.html` and `.epub` generators,
-preserving all Project Gutenberg headers (`1.E.1`) and closing `Colophon & License` text. |
-| `renderBookariumColophonXhtml` | `(prepared, formatLabel)` | Renders the conversion-only closing Bookarium edition & source attribution section
-placed strictly after the verbatim Project Gutenberg License section. |
+| `formatGutenbergInlineXhtml` | `(text)` | Converts a single reflowed line or paragraph with preserved `_italic_` wrappers into strictly XML-escaped XHTML containing `<em>` emphasis spans. |
+| `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas, ASCII tables, and scene-break rules) into valid XHTML markup. |
+| `prepareBookExportDocument` | `(rawText, metadata, options)` | Builds the canonical prepared export representation shared across `.html` and `.epub` generators, preserving all Project Gutenberg headers (`1.E.1`) and closing `Colophon & License` text. |
+| `renderBookariumColophonXhtml` | `(prepared, formatLabel)` | Renders the conversion-only closing Bookarium edition & source attribution section placed strictly after the verbatim Project Gutenberg License section. |
 
 ### `export-html.ts` — Standalone UTF-8 HTML5 Archive Exporter
 
@@ -168,9 +146,7 @@ Generates self-contained offline HTML5 editions (`buildBookHtmlDocument`) featur
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `normalizeHtmlExportTheme` | `(theme)` | Public subsystem function |
-| `buildBookHtmlDocument` | `(rawText, metadata, coverAsset, options)` | Generates a standalone UTF-8 HTML document with Bookarium `<head>` metadata,
-linked Table of Contents, optional embedded Base64 cover artwork, formatted chapters,
-intact Project Gutenberg license, and closing Bookarium attribution page. |
+| `buildBookHtmlDocument` | `(rawText, metadata, coverAsset, options)` | Generates a standalone UTF-8 HTML document with Bookarium `<head>` metadata, linked Table of Contents, optional embedded Base64 cover artwork, formatted chapters, intact Project Gutenberg license, and closing Bookarium attribution page. |
 
 ### `export-epub.ts` — Client-Side EPUB 3 (+ EPUB 2 NCX) Package Generator (`fflate`)
 
@@ -180,8 +156,7 @@ Packages standards-compliant `.epub` ZIP archives (`buildBookEpubArchive`) using
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `buildBookEpubArchive` | `(rawText, metadata, coverAsset, options)` | Packages raw Gutenberg text, Bookarium metadata, optional cover bytes, and closing
-Bookarium edition colophon into a valid EPUB 3 (+ EPUB 2 `toc.ncx`) ZIP archive. |
+| `buildBookEpubArchive` | `(rawText, metadata, coverAsset, options)` | Packages raw Gutenberg text, Bookarium metadata, optional cover bytes, and closing Bookarium edition colophon into a valid EPUB 3 (+ EPUB 2 `toc.ncx`) ZIP archive. |
 
 ### `types.ts` — Type Contracts & Centralized Parser Configuration
 
@@ -210,9 +185,10 @@ Subtitles are harvested across two primary vectors:
 2. **Front-Matter TOC Items**: Matches items like `I. THE HIRED CAR 1` or `1. Down the Rabbit-Hole ... 1`. Strips dot-leaders (`...`) and trailing page numbers.
 3. **Standalone Body Subtitles**: When a book lacks a front-matter TOC (or the TOC entry was wrapped), the parser checks the lines immediately following `CHAPTER [num]` in the body. If a standalone 2–90 character line is followed by a blank line and contains no ending punctuation, it is harvested as the chapter subtitle.
 
-### 3. Phantom Chapter Deduplication
-When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies a strict two-stage deduplication guard:
-- **Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).
+### 3. Phantom Chapter & Analytical TOC Deduplication
+When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies layered deduplication guards:
+- **Duplicate Heading Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).
+- **Analytical Synopsis & TOC Cluster Guards**: `isAnalyticalTocEntry` suppresses plot-synopsis TOC blocks within `TOC_ANALYTICAL_MAX_LENGTH` (`< 2000` bytes) when paired with a matching subsequent section (`bodyLength >= 2000`), and front-matter cluster pruning discards tight TOC clusters below `TOC_CLUSTER_BODY_THRESHOLD` (`< 25000` bytes).
 - **Safety**: Legitimate short chapters (e.g. epigrams, author notes) are never dropped because they lack later duplicates.
 
 ### 4. Sentence-Snapped Virtual Pagination (`paginateChapterContent`)
@@ -227,7 +203,9 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 - Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, and strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`.
 
 ### 6. Fallback Literary Division Segmentation & Display Heading Deduplication (`stripDuplicateLeadingChapterHeading`)
-- **Strategy 1B (Fallback-Only)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.
+- **Strategy 1B (Spelled & Literary Divisions)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.
+- **Strategy 2 (Front-Matter TOC Extraction)**: When Strategy 1A/1B yields `<= 2` matches, parses a front-matter `CONTENTS` / `TABLE OF CONTENTS` / `INDEX` list (`3 <= title.length < 80` with dot-leaders or trailing page numbers inside `TOC_SLICE_BYTES`) and resolves matching prose headings (`>= 2` matches) later in `mainBody`.
+- **Strategy 3 (Whitespace-Isolated Anthology Works)**: When earlier strategies yield `<= 1` match, detects blank-line-isolated uppercase or titled openings (`Introduction`, `Preface`, `Prologue`, `Epilogue`, `Conclusion`, `3 <= length <= 60`, footnote brackets stripped, excluding Gutenberg legal notices and `LETTER` headings) separated by at least `ANTHOLOGY_MIN_DISTANCE_CHARS` (`1000` chars) when `>= 2` candidates qualify.
 - **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.
 
 ### 7. Single-Section Colophon & License Preservation (`parseGutenbergChapters`)

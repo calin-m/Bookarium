@@ -1575,8 +1575,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.routeCache.booksLookup.sMaxAge).toBe(604800);
     expect(liveSpec.routeCache.contentCard.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.contentCover.sMaxAge).toBe(2592000);
+    expect(liveSpec.routeCache.profileCardPublic.maxAge).toBe(86400);
     expect(liveSpec.routeCache.profileCardPublic.sMaxAge).toBe(86400);
-    expect(liveSpec.routeCache.profileCardNeutral.sMaxAge).toBe(300);
+    expect(liveSpec.routeCache.profileCardNeutral.maxAge).toBe(3600);
+    expect(liveSpec.routeCache.profileCardNeutral.sMaxAge).toBe(86400);
     expect(liveSpec.cli.r2MinActiveForPrune).toBe(50000);
     expect(liveSpec.cli.wikidataSparqlTimeoutMs).toBe(45000);
     expect(liveSpec.jurisdictionBaselines).toEqual({

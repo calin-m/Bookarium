@@ -1,6 +1,6 @@
 # Bookarium Visual Assets & Social Media Banners
 
-This directory stores visual assets, architecture diagrams, product mockups, and GitHub Open Graph preview cards for **Bookarium**.
+This directory is reserved for visual assets, architecture diagrams, product mockups, and GitHub Open Graph preview cards for **Bookarium** (add files here when creating social preview banners or README demos; none are committed by default).
 
 ---
 

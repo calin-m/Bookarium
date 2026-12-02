@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import PrivacyPage from './page';
 import { ROUTES } from '@/config/routes';
+import { SITE_CONFIG } from '@/config/site-config';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -28,7 +29,7 @@ describe('PrivacyPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders page header and architectural manifesto with solid border-border', () => {
+  it('renders page header, data controller contact, and architectural manifesto with solid border-border', () => {
     const { container } = render(<PrivacyPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: /Privacy & Data Architecture/i })).toBeInTheDocument();
@@ -36,6 +37,12 @@ describe('PrivacyPage', () => {
     expect(
       screen.getByText(/zero advertising networks, zero cross-site behavioral profiling/i)
     ).toBeInTheDocument();
+    expect(screen.getByText(/Data Controller & Privacy Inquiries:/i)).toBeInTheDocument();
+    expect(screen.getByText(/serves as the/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Bookarium Repository$/i })).toHaveAttribute(
+      'href',
+      SITE_CONFIG.GITHUB_REPO
+    );
     expect(container.innerHTML).not.toContain('border-primary/20');
   });
 
@@ -70,6 +77,8 @@ describe('PrivacyPage', () => {
     // Section 3: Local-First Storage
     expect(screen.getByText(/3\. Local-First Browser Storage/i)).toBeInTheDocument();
     expect(screen.getByText(/localStorage & sessionStorage:/i)).toBeInTheDocument();
+    expect(screen.getByText(/12-hour cache/i)).toBeInTheDocument();
+    expect(screen.getByText(/100 books with a 30-day expiry/i)).toBeInTheDocument();
     expect(screen.getByText(/IndexedDB & Service Worker Cache Storage:/i)).toBeInTheDocument();
     expect(screen.getByText(/cover_cache/i)).toBeInTheDocument();
     expect(screen.getByText(/bookarium-app-shell-v7/i)).toBeInTheDocument();
@@ -95,6 +104,11 @@ describe('PrivacyPage', () => {
     expect(
       screen.getByText(/inspect masked network IP and device labels or revoke active sessions/i)
     ).toBeInTheDocument();
+    expect(screen.getByText(/Data Retention Schedule & Criteria \(GDPR Art\. 13\(2\)\(a\)\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/zero soft-delete holding periods or archives/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/platform-enforced rolling security rotation window/i)
+    ).toHaveLength(2);
     expect(
       screen.getByText(/Private vs\. Public Account Modes \(Private by Default on Sign-Up\)/i)
     ).toBeInTheDocument();
@@ -116,7 +130,10 @@ describe('PrivacyPage', () => {
 
     // Section 5: User Rights & Self-Service Erasure
     expect(screen.getByText(/5\. Your Rights & Self-Service Data Erasure/i)).toBeInTheDocument();
-    expect(screen.getByText(/GDPR Articles 15–20/i)).toBeInTheDocument();
+    expect(screen.getByText(/GDPR Articles 15–21/i)).toBeInTheDocument();
+    expect(screen.getByText(/object \(GDPR Article 21\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/lodge a complaint/i)).toBeInTheDocument();
+    expect(screen.getByText(/Information Commissioner's Office \(ICO\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Email-Verified 3-Tier Zero-Retention Erasure Protocol/i)).toBeInTheDocument();
     expect(screen.getByText(/1\. Database Purge/i)).toBeInTheDocument();
     expect(screen.queryByText(/avatar files/i)).not.toBeInTheDocument();
@@ -135,6 +152,10 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/Children's Online Privacy Protection \(COPPA & GDPR Art\. 8\)/i)).toBeInTheDocument();
     expect(screen.getByText(/account registration is strictly limited to individuals aged 13 or older/i)).toBeInTheDocument();
     expect(screen.getByText(/United Kingdom \(UK GDPR\) & International Parity/i)).toBeInTheDocument();
+    expect(screen.getByText(/Quebec Law 25/i)).toBeInTheDocument();
+    expect(screen.getByText(/Switzerland \(FADP\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Brazil \(LGPD\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Australian Privacy Principles — APPs/i)).toBeInTheDocument();
 
     // Section 7: Infrastructure Providers & Open Archives & Date
     expect(screen.getByText(/7\. Infrastructure Providers & Open Archives/i)).toBeInTheDocument();
@@ -146,10 +167,15 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/Cloudflare R2 & Turnstile/i)).toBeInTheDocument();
     expect(screen.getByText(/zero advertising or cross-site tracking cookies/i)).toBeInTheDocument();
     expect(screen.getByText(/Optional Google OAuth & Self-Hosted Typography:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Last Updated: November 2026/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/International Data Transfers & Processor Safeguards \(GDPR Art\. 13\(1\)\(f\)\):/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Data Processing Agreements \(DPA\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Standard Contractual Clauses \(SCCs\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Last Updated: December 2026/i)).toBeInTheDocument();
   });
 
-  it('provides working navigation links to catalog and account settings', () => {
+  it('provides working navigation links to catalog, account settings, and legal contact channels', () => {
     render(<PrivacyPage />);
 
     const backLink = screen.getByRole('link', { name: /Back to Catalog/i });
@@ -157,6 +183,49 @@ describe('PrivacyPage', () => {
 
     const accountLink = screen.getByRole('link', { name: /Execute Self-Service Deletion in Account Security/i });
     expect(accountLink).toHaveAttribute('href', ROUTES.ACCOUNT + '?tab=security');
+
+    if (SITE_CONFIG.LEGAL_CONTACT_FORM) {
+      expect(screen.getByRole('link', { name: /Submit Privacy \/ GDPR Inquiry/i })).toHaveAttribute(
+        'href',
+        SITE_CONFIG.LEGAL_CONTACT_FORM
+      );
+      expect(screen.getByRole('link', { name: /Privacy & Legal Contact Form/i })).toHaveAttribute(
+        'href',
+        SITE_CONFIG.LEGAL_CONTACT_FORM
+      );
+    } else {
+      expect(
+        screen.getByRole('link', { name: /Contact Data Controller \(Maintainer Repository\)/i })
+      ).toHaveAttribute('href', SITE_CONFIG.GITHUB_REPO);
+    }
+  });
+
+  it('surfaces configured external legal contact form links when NEXT_PUBLIC_LEGAL_CONTACT_FORM is active', () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(SITE_CONFIG, 'LEGAL_CONTACT_FORM');
+    Object.defineProperty(SITE_CONFIG, 'LEGAL_CONTACT_FORM', {
+      value: 'https://example.com/privacy-contact',
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      render(<PrivacyPage />);
+      expect(screen.getByRole('link', { name: /Privacy & Legal Contact Form/i })).toHaveAttribute(
+        'href',
+        'https://example.com/privacy-contact'
+      );
+      expect(screen.getByRole('link', { name: /Submit Privacy \/ GDPR Inquiry/i })).toHaveAttribute(
+        'href',
+        'https://example.com/privacy-contact'
+      );
+      expect(
+        screen.queryByRole('link', { name: /Contact Data Controller \(Maintainer Repository\)/i })
+      ).not.toBeInTheDocument();
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(SITE_CONFIG, 'LEGAL_CONTACT_FORM', originalDescriptor);
+      }
+    }
   });
 
   it('handles Navbar view change callback by navigating via router', () => {

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.116] - 2026-12-02
+### *Living Documentation Audit, AST Cache-Control Disambiguation & Governance Synchronization*
+
+### Fixed
+- **AST Cache-Header & Duplicate Package Overrides Remediation (`scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `package.json`, `.env.example`, `src/lib/safe-storage.ts`)**: Disambiguated `/api/profiles/card` public (`max-age=86400`) vs. uniform neutral (`max-age=3600, s-maxage=86400`) header extraction in `extractRuntimeSpecConstants` so zero phantom `s-maxage=300` tokens are emitted, removed the shadowed dead `"overrides"` key from `package.json`, aligned `.env.example` CI secret comments, and updated `safe-storage.ts` JSDoc rationale to Node 24 LTS (`ADR-073`, `ADR-081`).
+- **Upstream Generator Matrices & 27-Doc Parity Sweep (`scripts/generate-{architecture-matrix,roadmap,parser-docs,quality-report}.js`, `docs/DECISIONS.md`, `README.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.agents/AGENTS.md`, `docs/{INFRASTRUCTURE,PIPELINE_GUIDE}.md`, `.github/{pull_request_template.md,assets/README.md}`)**: Removed retired client `.delete()` fallback claims (`ADR-087`), added `authCallbackRateLimiter` and verified `30d`/`300s` Edge TTLs across diagrams and runbooks, refined `QUALITY_AUDIT_REPORT.md` domain buckets into `10` categories, documented `TOC_CLUSTER_BODY_THRESHOLD < 25000` plus Strategies `2`/`3` and single-line JSDoc tables in `GUTENBERG_PARSER.md`, and reconciled evolved ADRs, omitted subsystem notes, and `DECISIONS.md` Ledger entries (`ADR-073`, `ADR-081`, `ADR-087`).
+
+
+## [2.9.115] - 2026-12-02
+### *Global & GDPR Privacy Disclosures, Retention Schedule & GitHub Actions R2 Runbook Alignment*
+
+### Changed
+- **Global & GDPR Privacy Architecture Disclosures (`src/app/privacy/page.tsx`, `src/app/privacy/page.test.tsx`, `scripts/generate-architecture-matrix.js`, `docs/DECISIONS.md`)**: Added explicit Data Controller identity with a deterministic maintainer repository fallback contact link alongside `NEXT_PUBLIC_LEGAL_CONTACT_FORM`, added an explicit GDPR Art. 13(2)(a) retention schedule covering active account tables, `auth.sessions`, bounded `localStorage` caches, and rolling hosting/Auth log criteria, upgraded Section 5 to GDPR Articles 15–21 (Right to Object and local supervisory authority complaint rights), expanded Section 6 global parity (`UK GDPR`, `PIPEDA`/`Law 25`, Swiss `FADP`, Brazil `LGPD`, Australia `APPs`), documented Section 7 `DPA`/`SCC` international data transfer safeguards, and updated the policy date to December 2026 (`ADR-033`).
+
+### Fixed
+- **`docs/GITHUB_ACTIONS.md` & Workflow Matrix R2/Secret Accuracy (`scripts/generate-architecture-matrix.js`, `docs/GITHUB_ACTIONS.md`)**: Moved `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY*` into `Required Secrets` on `catalog-sync.yml` (highlighting the fork-only `exit 0` bypass for both `r2_sync` and R2-only `quotes_sync` vs. live production R2 requirements), removed the misleading unset-skip `*` marker from strict fail-fast `quotes-sync.yml`, added `r2-sync.yml` under Supabase secrets, clarified active `GUTENBERG_CONTACT_EMAIL` consumption in `ingest-translations.js`, and refined Step 8 purge tags and `failed > 0` troubleshooting conditions (`ADR-083`, `ADR-084`).
+
+
 ## [2.9.114] - 2026-12-01
 ### *Node.js 24 LTS Alignment & GitHub Actions v7 Upgrades*
 

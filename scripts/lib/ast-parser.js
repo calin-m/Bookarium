@@ -4536,11 +4536,14 @@ function extractRouteCacheDirectives(rootDirPath) {
     'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000';
   const profileCardCCs = [...profileCardCacheStrings];
   const profileCardPublicCC =
-    profileCardCCs.find((s) => s.includes('s-maxage=86400')) ||
+    profileCardCCs.find(
+      (s) => s.includes('max-age=86400') && s.includes('s-maxage=86400') && s.includes('stale-while-revalidate=')
+    ) ||
+    profileCardCCs.find((s) => s.includes('max-age=86400') && s.includes('s-maxage=86400')) ||
     'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
   const profileCardNeutralCC =
-    profileCardCCs.find((s) => s.includes('s-maxage=300')) ||
-    'public, max-age=300, s-maxage=300, stale-while-revalidate=3600';
+    profileCardCCs.find((s) => s.includes('max-age=3600') && s.includes('s-maxage=86400')) ||
+    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 
   return {
     booksQuotePool: {

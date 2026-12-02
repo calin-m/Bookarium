@@ -1,6 +1,6 @@
 {
   "name": "bookarium",
-  "version": "2.9.114",
+  "version": "2.9.116",
   "private": true,
   "description": "High-performance frontend for discovering, reading, and downloading 100% legal, public domain books.",
   "license": "MIT",
@@ -57,19 +57,6 @@
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.1",
     "zustand": "^5.1.0"
-  },
-  "overrides": {
-    "postcss-selector-parser": "^7.1.6",
-    "fast-glob": "npm:tinyglobby@^0.2.17",
-    "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
-    },
-    "eslint": {
-      "minimatch": "^11.0.1"
-    },
-    "@eslint/config-array": {
-      "minimatch": "^11.0.1"
-    }
   },
   "devDependencies": {
     "@babel/parser": "^8.1.3",
