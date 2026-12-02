@@ -1622,7 +1622,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       return (
         <header className={`mb-12 pb-8 border-b text-center ${activeTheme.border}`}>
           <span className="inline-block text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold mb-3 px-2.5 py-0.5 rounded-full border border-primary-500/30">
-            Project Gutenberg Public Domain Edition
+            Public Domain Edition • Project Gutenberg Source
           </span>
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-inherit mb-3">
             {bookTitle || sectionTitle}

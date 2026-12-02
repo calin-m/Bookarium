@@ -1,12 +1,17 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   buildContentSecurityPolicy,
   CSP_NONCE_HEADER,
   generateCspNonce,
+  resolveSupabaseConnectOrigin,
+  serializeJsonLd,
   shouldAttachDocumentCspNonce,
 } from './csp';
 
 describe('src/lib/csp', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it('generates distinct 128-bit Base64 cryptographic nonces', () => {
     const first = generateCspNonce();
     const second = generateCspNonce();
@@ -80,5 +85,25 @@ describe('src/lib/csp', () => {
     expect(fallbackProdCsp).toContain("script-src 'self' https://challenges.cloudflare.com;");
     expect(fallbackProdCsp).not.toContain("'nonce-");
     expect(fallbackProdCsp).not.toContain("'unsafe-eval'");
+  });
+
+  it('pins Supabase connect-src to the configured project origin and safely serializes JSON-LD payloads', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://myproj.supabase.co/rest/v1');
+    expect(resolveSupabaseConnectOrigin()).toBe('https://myproj.supabase.co');
+    expect(buildContentSecurityPolicy({ isDev: false })).toContain(
+      "connect-src 'self' https://myproj.supabase.co;"
+    );
+
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://placeholder.supabase.co');
+    expect(resolveSupabaseConnectOrigin()).toBe('https://*.supabase.co');
+
+    const serialized = serializeJsonLd({
+      name: '</script><img src=x>&\u2028\u2029',
+    });
+    expect(serialized).not.toContain('<');
+    expect(serialized).not.toContain('>');
+    expect(serialized).not.toContain('&');
+    expect(serialized).toContain('\\u003c/script\\u003e');
+    expect(serialized).toContain('\\u2028\\u2029');
   });
 });

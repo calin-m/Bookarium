@@ -100,7 +100,7 @@ describe('reading-card-export', () => {
         expect.any(Number)
       );
       expect(mockCtx.fillText).toHaveBeenCalledWith(
-        'GUTENBERG #1342',
+        'ARCHIVE #1342',
         expect.any(Number),
         expect.any(Number)
       );
@@ -255,9 +255,9 @@ describe('reading-card-export', () => {
       expect(decodeReadingCardShareToken(1342, tokenSepia)).toEqual({
         theme: 'sepia',
         includeProgress: true,
-        progress: 64,
-        currentSection: 12,
-        totalSections: 61,
+        progress: 65,
+        currentSection: 1,
+        totalSections: 1,
       });
 
       // Cross-book replay must fail signature verification
@@ -267,7 +267,7 @@ describe('reading-card-export', () => {
       const tampered = `${tokenSepia.slice(0, -2)}AA`;
       expect(decodeReadingCardShareToken(1342, tampered)).toBeNull();
 
-      // Dark theme without progress
+      // Dark theme without progress canonicalizes to 0% & 1/1 sections (bounding CDN variants)
       const tokenDark = encodeReadingCardShareToken({
         bookId: 84,
         title: 'Frankenstein',
@@ -279,10 +279,16 @@ describe('reading-card-export', () => {
       expect(decodeReadingCardShareToken(84, tokenDark)).toEqual({
         theme: 'dark',
         includeProgress: false,
-        progress: 80,
+        progress: 0,
         currentSection: 1,
         totalSections: 1,
       });
+
+      // Strict numeric validation rejects non-canonical leading-zero or trailing-garbage tokens
+      const rawNonCanonical = Buffer.from('s.1.042.1.1.00000000').toString('base64url');
+      expect(decodeReadingCardShareToken(1342, rawNonCanonical)).toBeNull();
+      const rawTrailingAlpha = Buffer.from('s.1.42abc.1.1.00000000').toString('base64url');
+      expect(decodeReadingCardShareToken(1342, rawTrailingAlpha)).toBeNull();
 
       // Light theme roundtrip & buildReadingCardShareUrl
       const shareUrl = buildReadingCardShareUrl('https://bookarium.vercel.app/', {

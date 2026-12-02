@@ -66,14 +66,15 @@ jobs:
           GUTENBERG_CONTACT_EMAIL: ${{ secrets.GUTENBERG_CONTACT_EMAIL }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_TARGET_COUNT: ${{ github.event.inputs.target_count }}
           INPUT_IDS: ${{ github.event.inputs.ids }}
           INPUT_FORCE: ${{ github.event.inputs.force_refresh }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
+          set -euo pipefail
           QUOTE_ARGS=("--source=r2")
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             QUOTE_ARGS+=("--dry-run")
@@ -82,7 +83,7 @@ jobs:
             QUOTE_ARGS+=("--force")
           fi
           if [ -n "$INPUT_LIMIT" ]; then
-            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]] || [ "$INPUT_LIMIT" = "0" ]; then
               echo "Error: limit input must be a positive integer." >&2
               exit 1
             fi

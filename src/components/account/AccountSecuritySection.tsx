@@ -191,7 +191,7 @@ export interface AccountSecuritySectionProps {
   onConfirmPasswordChange: (val: string) => void;
   onToggleShowPassword: () => void;
   onGeneratePassword: () => void;
-  onUpdatePassword: (e: React.FormEvent) => void;
+  onUpdatePassword: (e: React.FormEvent, captchaToken?: string) => void | Promise<void>;
   onRequestPasswordReset?: (captchaToken?: string) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenDeleteModal: () => void;
@@ -278,10 +278,16 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
   const turnstileSiteKey = getTurnstileSiteKey();
   const [isResetCaptchaOpen, setIsResetCaptchaOpen] = React.useState(false);
   const [turnstileError, setTurnstileError] = React.useState<string | null>(null);
+  const [passwordCaptchaToken, setPasswordCaptchaToken] = React.useState<string | null>(null);
+  const [passwordTurnstileError, setPasswordTurnstileError] = React.useState<string | null>(null);
   const [pendingConfirmAction, setPendingConfirmAction] =
     React.useState<PendingSecurityConfirmAction | null>(null);
   const turnstileRef = React.useRef<TurnstileWidgetHandle>(null);
+  const passwordTurnstileRef = React.useRef<TurnstileWidgetHandle>(null);
   const isSubmittingResetRef = React.useRef(false);
+  const requiresPasswordTurnstile = Boolean(
+    turnstileSiteKey && !isRecoveryMode && hasPasswordIdentity
+  );
 
   const parsedSessions = React.useMemo(() => {
     return sessions.map((session) => ({
@@ -400,6 +406,26 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
     }
   };
 
+  const handlePasswordFormSubmit = async (e: React.FormEvent) => {
+    if (!requiresPasswordTurnstile) {
+      await onUpdatePassword(e);
+      return;
+    }
+    e.preventDefault();
+    if (!passwordCaptchaToken) {
+      setPasswordTurnstileError('Please complete the security verification check first.');
+      return;
+    }
+    setPasswordTurnstileError(null);
+    const token = passwordCaptchaToken;
+    try {
+      await onUpdatePassword(e, token);
+    } finally {
+      setPasswordCaptchaToken(null);
+      passwordTurnstileRef.current?.reset();
+    }
+  };
+
   return (
     <div className="bg-card border border-border rounded-3xl p-5 sm:p-6 lg:p-8 shadow-xs space-y-6">
       {/* Master Card Header */}
@@ -429,7 +455,7 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
             </span>
           </div>
 
-          <form onSubmit={onUpdatePassword} className="space-y-4">
+          <form onSubmit={(e) => void handlePasswordFormSubmit(e)} className="space-y-4">
             {isRecoveryMode ? (
               <Alert
                 variant="info"
@@ -609,6 +635,33 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
               </div>
             )}
 
+            {requiresPasswordTurnstile && (
+              <div
+                data-testid="password-update-turnstile-panel"
+                className="rounded-xl border border-border bg-muted/40 p-3 space-y-2"
+              >
+                <p className="text-[11px] font-mono text-muted-foreground">
+                  Complete security check to verify your current password
+                </p>
+                <TurnstileWidget
+                  ref={passwordTurnstileRef}
+                  active={requiresPasswordTurnstile}
+                  testId="account-password-turnstile-widget"
+                  onTokenChange={(token) => {
+                    setPasswordCaptchaToken(token);
+                    if (token) setPasswordTurnstileError(null);
+                  }}
+                  onLoadError={setPasswordTurnstileError}
+                  className="flex justify-center"
+                />
+                {passwordTurnstileError && (
+                  <p className="text-[11px] font-mono text-destructive text-center">
+                    {passwordTurnstileError}
+                  </p>
+                )}
+              </div>
+            )}
+
             {passwordError && (
               <p className="text-xs font-mono text-destructive flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -622,7 +675,12 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
                 variant="primary"
                 size="chip"
                 isLoading={isUpdatingPassword}
-                disabled={isOffline || !newPassword || !confirmPassword}
+                disabled={
+                  isOffline ||
+                  !newPassword ||
+                  !confirmPassword ||
+                  Boolean(requiresPasswordTurnstile && !passwordCaptchaToken)
+                }
                 aria-label={hasPasswordIdentity ? 'Update Password' : 'Set Password'}
               >
                 <Check className="w-3.5 h-3.5" />

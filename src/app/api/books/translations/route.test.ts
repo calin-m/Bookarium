@@ -94,7 +94,7 @@ describe('GET /api/books/translations', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toContain('max-age=86400');
     expect(res.headers.get('Cache-Control')).toContain('s-maxage=604800');
-    expect(res.headers.get('Vary')).toBe('x-vercel-ip-country');
+    expect(res.headers.get('Vary')).toBe('x-vercel-ip-country, Accept-Encoding');
     expect(res.headers.get('Vercel-Cache-Tag')).toBe('translations');
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');

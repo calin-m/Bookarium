@@ -51,7 +51,7 @@ export default function CopyrightPage() {
 
         {/* Section Grid */}
         <div className="space-y-6">
-          {/* 1. CC0 & Public Domain Manifesto */}
+          {/* 1. Public Domain Manifesto */}
           <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -59,7 +59,7 @@ export default function CopyrightPage() {
               </div>
               <div>
                 <h2 className="text-lg font-serif font-semibold text-foreground">
-                  1. 100% CC0 &amp; Public Domain Manifesto
+                  1. 100% Public Domain Manifesto
                 </h2>
                 <p className="text-xs font-mono text-muted-foreground">Universal Cultural Heritage &amp; Zero DRM</p>
               </div>
@@ -175,8 +175,8 @@ export default function CopyrightPage() {
                 className="text-foreground font-medium underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-1"
               >
                 Robot Access Policy <ExternalLink className="w-3 h-3 text-muted-foreground" />
-              </a>{' '}
-              and{' '}
+              </a>
+              ,{' '}
               <a
                 href="https://www.gutenberg.org/policy/terms_of_use.html"
                 target="_blank"
@@ -184,6 +184,15 @@ export default function CopyrightPage() {
                 className="text-foreground font-medium underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-1"
               >
                 Terms of Use <ExternalLink className="w-3 h-3 text-muted-foreground" />
+              </a>
+              , and{' '}
+              <a
+                href={SITE_CONFIG.PROJECT_GUTENBERG_LICENSE}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground font-medium underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-1"
+              >
+                Project Gutenberg&trade; License <ExternalLink className="w-3 h-3 text-muted-foreground" />
               </a>:
             </p>
 

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   show_saved_books BOOLEAN NOT NULL DEFAULT true,
   show_custom_shelves BOOLEAN NOT NULL DEFAULT true,
   preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+  deletion_requested_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -56,7 +57,8 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS show_bookshelves BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS show_saved_books BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS show_custom_shelves BOOLEAN NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
+  ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ;
 
 -- Drop redundant case-sensitive UNIQUE constraint superseded by unique_profile_username_lower
 ALTER TABLE public.profiles
@@ -131,6 +133,91 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM anon;
 GRANT EXECUTE ON FUNCTION public.get_own_profile() TO authenticated;
+
+-- Indexed Public Scholar Profile Lookup RPC (uses unique_profile_username_lower B-Tree index; excludes preferences & deletion_requested_at)
+CREATE OR REPLACE FUNCTION public.get_public_profile_by_username(target_username TEXT)
+RETURNS TABLE (
+  id UUID,
+  display_name TEXT,
+  username TEXT,
+  bio TEXT,
+  bio_book_id INTEGER,
+  bio_book_title TEXT,
+  bio_book_author TEXT,
+  is_public BOOLEAN,
+  show_streak BOOLEAN,
+  show_challenge BOOLEAN,
+  show_bookshelves BOOLEAN,
+  show_saved_books BOOLEAN,
+  show_custom_shelves BOOLEAN,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_clean TEXT := lower(btrim(COALESCE(target_username, '')));
+BEGIN
+  IF v_clean !~ '^[a-z0-9_-]{1,40}$' THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    p.id,
+    p.display_name,
+    p.username,
+    p.bio,
+    p.bio_book_id,
+    p.bio_book_title,
+    p.bio_book_author,
+    p.is_public,
+    p.show_streak,
+    p.show_challenge,
+    p.show_bookshelves,
+    p.show_saved_books,
+    p.show_custom_shelves,
+    p.created_at
+  FROM public.profiles p
+  WHERE lower(trim(p.username)) = v_clean
+    AND p.is_public = true
+  LIMIT 1;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_public_profile_by_username(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_profile_by_username(TEXT) TO anon, authenticated;
+
+-- Explicit Server-Side Account Deletion Challenge RPC (binds delete_current_user() amr verification to deletion intent)
+CREATE OR REPLACE FUNCTION public.request_account_deletion_challenge()
+RETURNS TIMESTAMPTZ
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+  v_now TIMESTAMPTZ := NOW();
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  PERFORM set_config('bookarium.allow_deletion_challenge_write', '1', true);
+
+  UPDATE public.profiles
+  SET deletion_requested_at = v_now
+  WHERE id = v_caller;
+
+  RETURN v_now;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM anon;
+GRANT EXECUTE ON FUNCTION public.request_account_deletion_challenge() TO authenticated;
 
 DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 CREATE POLICY "Users can insert their own profile"
@@ -540,6 +627,8 @@ AS $$
 DECLARE
   target_uid UUID := auth.uid();
   v_now_epoch BIGINT := EXTRACT(EPOCH FROM now())::BIGINT;
+  v_deletion_requested_at TIMESTAMPTZ;
+  v_min_amr_epoch BIGINT;
   v_has_fresh_otp BOOLEAN := false;
 BEGIN
   -- Enforce active authenticated session
@@ -547,13 +636,31 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  -- Enforce fresh email OTP/magic-link re-authentication (<= 30 minutes) via signed JWT amr claim
+  -- Require an explicit server-recorded deletion challenge requested within the last 30 minutes
+  SELECT p.deletion_requested_at
+    INTO v_deletion_requested_at
+  FROM public.profiles p
+  WHERE p.id = target_uid
+  LIMIT 1;
+
+  IF v_deletion_requested_at IS NULL
+     OR v_deletion_requested_at < (now() - INTERVAL '30 minutes') THEN
+    RAISE EXCEPTION 'Fresh email link verification is required to delete your account.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_min_amr_epoch := GREATEST(
+    v_now_epoch - 1800,
+    EXTRACT(EPOCH FROM v_deletion_requested_at)::BIGINT - 5
+  );
+
+  -- Enforce fresh email OTP/magic-link re-authentication issued after deletion challenge via signed JWT amr claim
   SELECT EXISTS (
     SELECT 1
     FROM jsonb_array_elements(COALESCE(auth.jwt() -> 'amr', '[]'::jsonb)) AS elem
     WHERE elem ->> 'method' IN ('otp', 'magiclink')
       AND (elem ->> 'timestamp') ~ '^\d+$'
-      AND (elem ->> 'timestamp')::BIGINT >= (v_now_epoch - 1800)
+      AND (elem ->> 'timestamp')::BIGINT >= v_min_amr_epoch
       AND (elem ->> 'timestamp')::BIGINT <= (v_now_epoch + 60)
   ) INTO v_has_fresh_otp;
 
@@ -562,7 +669,8 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- 1. Explicitly purge all shared and personal relational rows across all 11 user tables
+  -- 1. Explicitly purge all shared and personal relational rows across all 12 user tables
+  DELETE FROM public.invite_rate_limit_events WHERE requester_id = target_uid;
   DELETE FROM public.symposium_sessions WHERE host_id = target_uid OR fellow_id = target_uid;
   DELETE FROM public.reader_circles WHERE requester_id = target_uid OR recipient_id = target_uid;
   DELETE FROM public.user_accolades WHERE user_id = target_uid;
@@ -722,11 +830,12 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_show_streak THEN
+  IF v_show_streak AND COALESCE(array_ndims(v_active_dates), 0) <= 1 THEN
     WITH distinct_dates AS (
       SELECT DISTINCT d
       FROM unnest(COALESCE(v_active_dates, '{}'::date[])) AS d
       WHERE d IS NOT NULL
+        AND d <= CURRENT_DATE + 1
     ),
     islands AS (
       SELECT
@@ -1163,7 +1272,21 @@ CREATE POLICY "Fellows can view annotations in active symposiums"
 -- Retire legacy unthrottled private handle lookup RPC (superseded by invite_scholar_by_username + get_fellow_profiles)
 DROP FUNCTION IF EXISTS public.lookup_scholar_by_username(TEXT);
 
--- Privacy-Scoped Fellow Identity Hydration RPC (hides private display_name on outbound pending invites)
+-- Append-Only Invite Rate-Limit Telemetry Table (RLS-locked, zero client access; prevents DELETE-reset throttle bypasses)
+CREATE TABLE IF NOT EXISTS public.invite_rate_limit_events (
+  id BIGSERIAL PRIMARY KEY,
+  requester_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  target_username_norm TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_invite_rate_limit_events_requester_created
+  ON public.invite_rate_limit_events (requester_id, created_at DESC);
+
+ALTER TABLE public.invite_rate_limit_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.invite_rate_limit_events FROM anon, authenticated;
+
+-- Privacy-Scoped Fellow Identity Hydration RPC (rejects 2D UUID arrays; masks private display_name & renamed private handles on outbound pending invites)
 CREATE OR REPLACE FUNCTION public.get_fellow_profiles(target_user_ids UUID[])
 RETURNS TABLE (
   id UUID,
@@ -1183,7 +1306,9 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  IF target_user_ids IS NULL OR COALESCE(array_length(target_user_ids, 1), 0) = 0 THEN
+  IF target_user_ids IS NULL
+     OR COALESCE(array_ndims(target_user_ids), 0) <> 1
+     OR COALESCE(cardinality(target_user_ids), 0) = 0 THEN
     RETURN;
   END IF;
 
@@ -1192,7 +1317,37 @@ BEGIN
   RETURN QUERY
   SELECT
     p.id,
-    p.username,
+    CASE
+      WHEN p.id = v_caller
+        OR p.is_public = true
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'accepted'
+            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
+              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'pending'
+            AND rc.recipient_id = v_caller
+            AND rc.requester_id = p.id
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.symposium_sessions ss
+          WHERE ss.status IN ('active', 'completed')
+            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
+              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'pending'
+            AND rc.requester_id = v_caller
+            AND rc.recipient_id = p.id
+            AND p.updated_at <= rc.created_at + INTERVAL '5 minutes'
+        )
+      THEN p.username
+      ELSE NULL
+    END AS username,
     CASE
       WHEN p.id = v_caller
         OR p.is_public = true
@@ -1240,7 +1395,7 @@ REVOKE EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) FROM anon;
 GRANT EXECUTE ON FUNCTION public.get_fellow_profiles(UUID[]) TO authenticated;
 
--- Rate-Limited Anti-Enumeration Reader Circle Invite RPC (masks private display_name before acceptance)
+-- Rate-Limited Anti-Enumeration Reader Circle Invite RPC (Option A: append-only 10/15m & 3/15m per-target throttle; strips display_name is_public oracle on unaccepted invites)
 CREATE OR REPLACE FUNCTION public.invite_scholar_by_username(target_username TEXT)
 RETURNS TABLE (
   status TEXT,
@@ -1256,11 +1411,11 @@ AS $$
 DECLARE
   v_caller UUID := auth.uid();
   v_clean TEXT := lower(btrim(COALESCE(target_username, '')));
-  v_recent_invites BIGINT := 0;
+  v_recent_attempts BIGINT := 0;
+  v_target_attempts BIGINT := 0;
   v_target_id UUID;
   v_target_username TEXT;
   v_target_display_name TEXT;
-  v_target_is_public BOOLEAN := false;
   v_existing_id UUID;
   v_existing_status TEXT;
   v_inserted_id UUID;
@@ -1276,18 +1431,30 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || v_caller::TEXT));
 
-  SELECT COUNT(*) INTO v_recent_invites
-  FROM public.reader_circles
+  -- Opportunistic 24h TTL cleanup keeps invite_rate_limit_events strictly bounded per user
+  DELETE FROM public.invite_rate_limit_events
   WHERE requester_id = v_caller
-    AND created_at >= NOW() - INTERVAL '10 minutes';
+    AND created_at < NOW() - INTERVAL '24 hours';
 
-  IF v_recent_invites >= 20 THEN
+  SELECT
+    COUNT(*),
+    COUNT(*) FILTER (WHERE target_username_norm = v_clean)
+    INTO v_recent_attempts, v_target_attempts
+  FROM public.invite_rate_limit_events
+  WHERE requester_id = v_caller
+    AND created_at >= NOW() - INTERVAL '15 minutes';
+
+  IF v_recent_attempts >= 10 OR v_target_attempts >= 3 THEN
     RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
     RETURN;
   END IF;
 
-  SELECT p.id, p.username, p.display_name, p.is_public
-    INTO v_target_id, v_target_username, v_target_display_name, v_target_is_public
+  -- Record every valid-format attempt (including 'not_found') so DELETE on reader_circles cannot reset throttle
+  INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+  VALUES (v_caller, v_clean);
+
+  SELECT p.id, p.username, p.display_name
+    INTO v_target_id, v_target_username, v_target_display_name
   FROM public.profiles p
   WHERE lower(trim(p.username)) = v_clean
   LIMIT 1;
@@ -1316,27 +1483,84 @@ BEGIN
       v_existing_id,
       v_target_id,
       v_target_username,
-      CASE WHEN v_target_is_public OR v_existing_status = 'accepted' THEN v_target_display_name ELSE NULL::TEXT END;
+      CASE WHEN v_existing_status = 'accepted' THEN v_target_display_name ELSE NULL::TEXT END;
     RETURN;
   END IF;
+
+  PERFORM set_config('bookarium.invite_rpc_checked', '1', true);
 
   INSERT INTO public.reader_circles (requester_id, recipient_id, status)
   VALUES (v_caller, v_target_id, 'pending')
   RETURNING id INTO v_inserted_id;
 
+  -- Return NULL display_name before acceptance to close is_public privacy-state oracle
   RETURN QUERY
   SELECT
     'invited'::TEXT,
     v_inserted_id,
     v_target_id,
     v_target_username,
-    CASE WHEN v_target_is_public THEN v_target_display_name ELSE NULL::TEXT END;
+    NULL::TEXT;
 END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM anon;
 GRANT EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) TO authenticated;
+
+-- Append-Only Direct INSERT Rate-Limit Trigger on reader_circles (guards direct PostgREST inserts & inviteFellowByProfile)
+CREATE OR REPLACE FUNCTION public.enforce_invite_rate_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_recent_attempts BIGINT := 0;
+  v_target_attempts BIGINT := 0;
+  v_target_key TEXT := 'uid:' || NEW.recipient_id::TEXT;
+BEGIN
+  IF pg_trigger_depth() > 1
+     OR auth.uid() IS NULL
+     OR current_setting('bookarium.invite_rpc_checked', true) = '1' THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || NEW.requester_id::TEXT));
+
+  DELETE FROM public.invite_rate_limit_events
+  WHERE requester_id = NEW.requester_id
+    AND created_at < NOW() - INTERVAL '24 hours';
+
+  SELECT
+    COUNT(*),
+    COUNT(*) FILTER (WHERE target_username_norm = v_target_key)
+    INTO v_recent_attempts, v_target_attempts
+  FROM public.invite_rate_limit_events
+  WHERE requester_id = NEW.requester_id
+    AND created_at >= NOW() - INTERVAL '15 minutes';
+
+  IF v_recent_attempts >= 10 OR v_target_attempts >= 3 THEN
+    RAISE EXCEPTION 'Too many Reader Circle invitations sent recently. Please wait a few minutes and try again.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+  VALUES (NEW.requester_id, v_target_key);
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.enforce_invite_rate_limit() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.enforce_invite_rate_limit() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_invite_rate_limit() FROM authenticated;
+
+DROP TRIGGER IF EXISTS trg_reader_circles_invite_rate_limit ON public.reader_circles;
+CREATE TRIGGER trg_reader_circles_invite_rate_limit
+  BEFORE INSERT ON public.reader_circles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_invite_rate_limit();
 
 -- Retire legacy profile identity cascade trigger (ADR-087 Item 7):
 -- Scholar usernames and display names are hydrated live from public.profiles via companion RLS.
@@ -1368,6 +1592,11 @@ BEGIN
       RAISE EXCEPTION 'Immutable fields in reader_circles cannot be altered.';
     END IF;
 
+    -- Monotonic state machine: accepted reader circle connections cannot be downgraded back to pending
+    IF OLD.status = 'accepted' AND NEW.status <> 'accepted' THEN
+      RAISE EXCEPTION 'Accepted reader circle invitations cannot be reverted to pending.';
+    END IF;
+
     -- Only the recipient can accept a pending invitation
     IF OLD.status = 'pending' AND NEW.status = 'accepted' AND current_user_id <> OLD.recipient_id THEN
       RAISE EXCEPTION 'Only the recipient may accept a reader circle invitation.';
@@ -1377,6 +1606,14 @@ BEGIN
     -- Immutable relational keys
     IF NEW.id <> OLD.id OR NEW.book_id <> OLD.book_id OR NEW.host_id <> OLD.host_id OR NEW.fellow_id <> OLD.fellow_id OR NEW.created_at <> OLD.created_at THEN
       RAISE EXCEPTION 'Immutable fields in symposium_sessions cannot be altered.';
+    END IF;
+
+    -- Monotonic state machine: active/completed symposiums cannot be downgraded to earlier states
+    IF OLD.status IN ('active', 'completed') AND NEW.status = 'pending' THEN
+      RAISE EXCEPTION 'Active or completed symposium sessions cannot be reverted to pending.';
+    END IF;
+    IF OLD.status = 'completed' AND NEW.status <> 'completed' THEN
+      RAISE EXCEPTION 'Completed symposium sessions cannot be downgraded.';
     END IF;
 
     -- Host-scoped permissions
@@ -1474,17 +1711,38 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_profiles_bio_book_author_length') THEN
     ALTER TABLE public.profiles ADD CONSTRAINT chk_profiles_bio_book_author_length CHECK (bio_book_author IS NULL OR char_length(bio_book_author) <= 200);
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_bookshelves_name_length') THEN
-    ALTER TABLE public.bookshelves ADD CONSTRAINT chk_bookshelves_name_length CHECK (char_length(name) <= 100);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_bookshelves_name_length'
+      AND conrelid = 'public.bookshelves'::regclass
+      AND pg_get_constraintdef(oid) LIKE '%btrim%'
+  ) THEN
+    ALTER TABLE public.bookshelves DROP CONSTRAINT IF EXISTS chk_bookshelves_name_length;
+    ALTER TABLE public.bookshelves ADD CONSTRAINT chk_bookshelves_name_length CHECK (char_length(btrim(name)) BETWEEN 1 AND 100) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_reading_progress_bookmark_length') THEN
     ALTER TABLE public.reading_progress ADD CONSTRAINT chk_reading_progress_bookmark_length CHECK (bookmark_text IS NULL OR char_length(bookmark_text) <= 2000);
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_annotations_selected_text_length') THEN
-    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_selected_text_length CHECK (char_length(selected_text) <= 5000);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_user_annotations_selected_text_length'
+      AND conrelid = 'public.user_annotations'::regclass
+      AND pg_get_constraintdef(oid) LIKE '%btrim%'
+  ) THEN
+    ALTER TABLE public.user_annotations DROP CONSTRAINT IF EXISTS chk_user_annotations_selected_text_length;
+    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_selected_text_length CHECK (char_length(btrim(selected_text)) BETWEEN 1 AND 5000) NOT VALID;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_annotations_note_length') THEN
-    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_note_length CHECK (note IS NULL OR char_length(note) <= 10000);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_user_annotations_note_length'
+      AND conrelid = 'public.user_annotations'::regclass
+      AND pg_get_constraintdef(oid) LIKE '%2000%'
+  ) THEN
+    ALTER TABLE public.user_annotations DROP CONSTRAINT IF EXISTS chk_user_annotations_note_length;
+    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_note_length CHECK (note IS NULL OR char_length(note) <= 2000) NOT VALID;
   END IF;
   IF NOT EXISTS (
     SELECT 1
@@ -1504,10 +1762,19 @@ BEGIN
     FROM pg_constraint
     WHERE conname = 'chk_user_reading_habits_active_dates_bound'
       AND conrelid = 'public.user_reading_habits'::regclass
-      AND pg_get_constraintdef(oid) LIKE '%array_length%'
+      AND pg_get_constraintdef(oid) LIKE '%array_ndims%'
+      AND pg_get_constraintdef(oid) LIKE '%cardinality%'
   ) THEN
     ALTER TABLE public.user_reading_habits DROP CONSTRAINT IF EXISTS chk_user_reading_habits_active_dates_bound;
-    ALTER TABLE public.user_reading_habits ADD CONSTRAINT chk_user_reading_habits_active_dates_bound CHECK (COALESCE(array_length(active_dates, 1), 0) <= 5000);
+    ALTER TABLE public.user_reading_habits
+      ADD CONSTRAINT chk_user_reading_habits_active_dates_bound
+      CHECK (COALESCE(array_ndims(active_dates), 0) <= 1 AND cardinality(active_dates) <= 5000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_symposium_sessions_chapter_bounds') THEN
+    ALTER TABLE public.symposium_sessions ADD CONSTRAINT chk_symposium_sessions_chapter_bounds CHECK (host_chapter >= 0 AND fellow_chapter >= 0) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_annotations_position_bounds') THEN
+    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_position_bounds CHECK (chapter_index >= 0 AND chapter_page >= 0) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_profiles_preferences_bound') THEN
     ALTER TABLE public.profiles ADD CONSTRAINT chk_profiles_preferences_bound CHECK (preferences IS NULL OR octet_length(preferences::text) <= 32768) NOT VALID;
@@ -1549,6 +1816,11 @@ BEGIN
 
   IF NEW.id <> OLD.id OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Immutable profile fields (id, created_at) cannot be altered.';
+  END IF;
+
+  IF NEW.deletion_requested_at IS DISTINCT FROM OLD.deletion_requested_at
+     AND current_setting('bookarium.allow_deletion_challenge_write', true) IS DISTINCT FROM '1' THEN
+    RAISE EXCEPTION 'Server-managed profile field (deletion_requested_at) cannot be altered directly.';
   END IF;
 
   RETURN NEW;
@@ -1612,7 +1884,7 @@ BEGIN
     FROM public.user_favorites
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'user_annotations' THEN
-    IF NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.user_annotations WHERE id = NEW.id) THEN
+    IF NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.user_annotations WHERE id = NEW.id AND user_id = NEW.user_id) THEN
       RETURN NEW;
     END IF;
     SELECT COUNT(*) INTO v_current_count
@@ -1717,6 +1989,48 @@ CREATE TRIGGER trg_symposium_sessions_row_quota
   BEFORE INSERT ON public.symposium_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('200');
+
+-- Pinned Accolades Showcase Cap Trigger (enforces max 3 pinned accolades per user server-side, matching client UI cap)
+CREATE OR REPLACE FUNCTION public.enforce_pinned_accolade_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_pinned_count BIGINT := 0;
+BEGIN
+  IF pg_trigger_depth() > 1 OR NEW.is_pinned IS NOT TRUE THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('pinned_accolades:' || NEW.user_id::TEXT));
+
+  SELECT COUNT(*) INTO v_pinned_count
+  FROM public.user_accolades
+  WHERE user_id = NEW.user_id
+    AND is_pinned = true
+    AND id IS DISTINCT FROM NEW.id;
+
+  IF v_pinned_count >= 3 THEN
+    RAISE EXCEPTION 'At most 3 accolades may be pinned on your scholar showcase.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.enforce_pinned_accolade_limit() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.enforce_pinned_accolade_limit() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_pinned_accolade_limit() FROM authenticated;
+
+DROP TRIGGER IF EXISTS trg_user_accolades_pinned_limit ON public.user_accolades;
+CREATE TRIGGER trg_user_accolades_pinned_limit
+  BEFORE INSERT OR UPDATE OF is_pinned ON public.user_accolades
+  FOR EACH ROW
+  WHEN (NEW.is_pinned = true)
+  EXECUTE FUNCTION public.enforce_pinned_accolade_limit();
 
 -- Owner-Scoped Active Device Session Inspector (Account Security)
 CREATE OR REPLACE FUNCTION public.get_active_sessions()

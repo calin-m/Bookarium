@@ -111,7 +111,7 @@ describe('export-shared', () => {
         '',
         '*** END OF THE PROJECT GUTENBERG EBOOK SAMPLE TALE ***',
         '',
-        'Updated editions will replace the previous one.',
+        'Updated editions -- with _verbatim_ legal tokens -- will replace the previous one.',
       ].join('\n');
 
       const subjects = Array.from({ length: 15 }, (_, idx) => `Subject ${idx + 1}`);
@@ -140,7 +140,10 @@ describe('export-shared', () => {
 
       const chapterOne = prepared.chapters.find((ch) => /Chapter I/i.test(ch.displayTitle));
       expect(chapterOne?.bodyXhtml).toContain('<em>unusual</em>');
-      expect(prepared.chapters.some((ch) => ch.isLicenseSection)).toBe(true);
+      const licenseChapter = prepared.chapters.find((ch) => ch.isLicenseSection);
+      expect(licenseChapter).toBeDefined();
+      expect(licenseChapter?.bodyXhtml).toContain('Updated editions -- with _verbatim_ legal tokens -- will replace the previous one.');
+      expect(licenseChapter?.bodyXhtml).not.toContain('<em>verbatim</em>');
 
       const colophon = renderBookariumColophonXhtml(prepared, 'EPUB 3');
       expect(colophon).toContain('About This Bookarium Edition');
@@ -164,6 +167,9 @@ describe('export-shared', () => {
         title: 'Unknown Author Work',
       });
       expect(anonymousPrepared.authorsLabel).toBe('Anonymous');
+
+      // Strips XML 1.0 disallowed control characters while normalizing form-feeds and preserving tab/newline
+      expect(escapeXmlText('Hello\x00\x0B\x1F\uFFFE\f\t\nWorld')).toBe('Hello\n\t\nWorld');
     });
   });
 });

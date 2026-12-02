@@ -12,6 +12,7 @@ import { headers } from 'next/headers';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { isClientSideNavigation } from '@/lib/server-rsc-nav';
+import { serializeJsonLd } from '@/lib/csp';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import { decodeProfileCardShareToken } from '@/lib/profile-card-export';
 import {
@@ -158,7 +159,7 @@ export default async function PublicProfileLayout({
   return (
     <>
       {profileJsonLd && (
-        <script type="application/ld+json">{JSON.stringify(profileJsonLd)}</script>
+        <script type="application/ld+json">{serializeJsonLd(profileJsonLd)}</script>
       )}
       {children}
     </>

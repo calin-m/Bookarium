@@ -203,10 +203,11 @@ describe('isDeletionSessionAmrVerified', () => {
 describe('consumed recovery marker helpers', () => {
   beforeEach(() => {
     clearConsumedRecoveryMarker();
+    window.localStorage.clear();
     window.sessionStorage.clear();
   });
 
-  it('marks, reads, and selectively clears consumed recovery timestamps per user', () => {
+  it('marks, reads across tabs via localStorage with 2h TTL, and selectively clears consumed recovery timestamps per user', () => {
     expect(readConsumedRecoverySentAt(null)).toBeNull();
     expect(readConsumedRecoverySentAt('u1')).toBeNull();
 
@@ -215,12 +216,16 @@ describe('consumed recovery marker helpers', () => {
     expect(readConsumedRecoverySentAt('u1')).toBe('2026-11-14T12:00:00Z');
     expect(readConsumedRecoverySentAt('u2')).toBe('2026-11-14T12:05:00Z');
 
-    // Reads through sessionStorage fallback after clearing in-memory cache via corrupted/valid check
-    window.sessionStorage.setItem(
+    // Reads fresh cross-tab entries written into localStorage and expires stale ones
+    window.localStorage.setItem(
       CONSUMED_RECOVERY_STORAGE_KEY,
-      JSON.stringify({ u3: '2026-11-14T13:00:00Z' })
+      JSON.stringify({
+        u3: { sentAt: '2026-11-14T13:00:00Z', expiresAt: Date.now() + 60_000 },
+        uExpired: { sentAt: '2026-11-14T10:00:00Z', expiresAt: Date.now() - 1_000 },
+      })
     );
     expect(readConsumedRecoverySentAt('u3')).toBe('2026-11-14T13:00:00Z');
+    expect(readConsumedRecoverySentAt('uExpired')).toBeNull();
 
     clearConsumedRecoveryMarker('u1');
     expect(readConsumedRecoverySentAt('u1')).toBeNull();
@@ -228,14 +233,15 @@ describe('consumed recovery marker helpers', () => {
 
     clearConsumedRecoveryMarker();
     expect(readConsumedRecoverySentAt('u2')).toBeNull();
+    expect(window.localStorage.getItem(CONSUMED_RECOVERY_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(CONSUMED_RECOVERY_STORAGE_KEY)).toBeNull();
   });
 
-  it('handles corrupted sessionStorage payloads and storage errors gracefully', () => {
-    window.sessionStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, 'not-json');
+  it('handles corrupted localStorage payloads and storage errors gracefully', () => {
+    window.localStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, 'not-json');
     expect(readConsumedRecoverySentAt('u-corrupt')).toBeNull();
 
-    window.sessionStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(['array']));
+    window.localStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(['array']));
     expect(readConsumedRecoverySentAt('u-array')).toBeNull();
 
     const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

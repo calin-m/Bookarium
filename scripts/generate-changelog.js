@@ -9,6 +9,43 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.121',
+    date: '2026-12-03',
+    title: 'SQL, RLS, RPC & Data-Integrity Security Hardening (Append-Only Invite Throttle, Deletion Challenge Binding & 1D Array Guards)',
+    sections: {
+      Security: [
+        '**Append-Only Fellowship Invite Rate Limiter, Oracle Removal & Indexed Public Profile RPC (`supabase/schema.sql`, `src/types/database.types.ts`, `src/app/u/[username]/{page.tsx,profile-layout-utils.ts}`, `src/stores/useFellowshipStore.ts`)**: Added RLS-locked, zero-client-access `public.invite_rate_limit_events` (`15` total RLS tables) with 24h auto-pruning and `ON DELETE CASCADE` erasure; upgraded `invite_scholar_by_username()` + new `BEFORE INSERT` trigger `enforce_invite_rate_limit()` to enforce `10/15m` global & `3/15m` per-target invite caps unaffected by `reader_circles` `DELETE`, stripped the `display_name` `is_public` oracle on unaccepted invites, and masked renamed private handles in `get_fellow_profiles()`; added index-aligned `public.get_public_profile_by_username(TEXT)` hitting `unique_profile_username_lower` to eliminate unindexed `.ilike()` table scans on `/u/[username]` (`ADR-033`).',
+        '**Explicit Account-Deletion Challenge Binding & Pillar 6 SQL Security Locks (`supabase/schema.sql`, `src/stores/useAuthStore.ts`, `src/app/privacy/page.tsx`, `src/components/account/AccountDeleteModal.tsx`, `scripts/verify-build.js`)**: Added server-locked `public.profiles.deletion_requested_at` + `public.request_account_deletion_challenge()` invoked before OTP dispatch and bound `public.delete_current_user()` (now purging `12` user tables) to require an explicit deletion challenge preceding the JWT `amr` OTP timestamp so routine Magic Link sign-ins cannot satisfy deletion, updated `/privacy` + `AccountDeleteModal` disclosures, and locked all new SQL invariants into `Pass 0.75` Pillar 6 (`ADR-073`).',
+        '**1D Array DoS Guards, Monotonic Fellowship State Machines & DB Payload/Pin Ceilings (`supabase/schema.sql`, `src/app/u/[username]/page.tsx`)**: Upgraded `chk_user_reading_habits_active_dates_bound` to `array_ndims <= 1 AND cardinality <= 5000` (`NOT VALID`), rejected 2D `UUID[]` arrays in `get_fellow_profiles()`, filtered future streak dates (`d <= CURRENT_DATE + 1`) in `get_public_reading_habits()`, enforced monotonic state transitions in `enforce_fellowship_update_guard()`, capped `user_accolades` pinning at `<= 3` via `enforce_pinned_accolade_limit()` + `.limit(3)`, aligned `user_annotations.note <= 2000` & non-blank/non-negative `NOT VALID` checks, and scoped `enforce_user_row_quota()` with `AND user_id = NEW.user_id` (`ADR-087`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.120',
+    date: '2026-12-02',
+    title: 'Zero-SQL Security Audit Remediation (Edge/Auth/Client/CI) & Automated AST/SAST Scanner Hardening',
+    sections: {
+      Security: [
+        '**Edge Proxy, Geo/CDN Anti-Poisoning, Auth Cookies & Origin Pinning (`src/proxy.ts`, `src/lib/{csp,country-resolver,api-utils,redirect-sanitizer,reading-card-export}.ts`, `src/lib/supabase/{client,server,middleware}.ts`, `src/app/auth/callback/route.ts`, `src/app/api/books/{content/asset-renders,translations/route}.ts`, `src/app/api/profiles/card/route.ts`, `next.config.ts`)**: Scrubbed incoming spoofed CSP headers and extended Edge proxy coverage + hotlink blocking to `/covers/*` & `/og/*`; gated `cf-ipcountry`, `x-vercel-forwarded-for`, and `x-forwarded-host` on `VERCEL`, disabled geo-cookie fallback on stateless CDN APIs, and added `Accept-Encoding` to `/api/books/translations` `Vary`; pinned `connect-src` to exact configured Supabase origin and escaped JSON-LD via `serializeJsonLd()`; propagated protocol-aware `secure` auth cookies across browser/SSR/middleware clients with `no-store` + `CORP: same-origin` on all `/auth/callback` redirects; fixed IPv6 `[host%zone]:port`/octal normalization and `isHttpsRequest()` downgrade immunity; quantized reading-card tokens to 5% steps with 64-entry PNG LRU + coalescing (`ADR-022`).',
+        '**Client Auth Isolation, Turnstile, ReDoS/XML Hardening & Bounded Service Worker (`src/stores/{useAuthStore,useFellowshipStore}.ts`, `src/lib/auth-recovery.ts`, `src/components/account/{AccountDeleteModal,AccountSecuritySection}.tsx`, `src/app/auth/confirm-deletion/page.tsx`, `src/hooks/useAccountSecurityActions.ts`, `src/lib/gutenberg/{segmentation,passages,export-shared}.ts`, `src/app/{layout,read/[id]/layout,u/[username]/layout}.tsx`, `public/sw.js`)**: Bound `pendingProfileUpdates` to `{ userId, patch }` to prevent cross-account offline flush leakage, added optional Turnstile `captchaToken` verification on password update & account deletion, persisted consumed recovery markers across tabs in `localStorage` with 2h TTL, purged cached HTML/RSC entries on sign-out, validated `.or()` PostgREST filter IDs via `isSafePostgrestFilterId()`, eliminated `O(N^3)` ReDoS in Gutenberg chapter/passage regexes + stripped XML 1.0 control chars in `escapeXmlText()`, and hardened `public/sw.js` with `credentials: \'omit\'` precaching + 50-entry FIFO dynamic cache eviction (`ADR-022`, `ADR-073`).',
+        '**CI Least-Privilege Split, `rsync` Symlink Defense & Permanent AST/SAST Scanner Upgrades (`.github/workflows/*.yml`, `package.json`, `.env.example`, `scripts/{lib/gutenberg-rsync,lib/r2-sigv4,lib/sast-validators,eslint-rules/bookarium-security,sync-r2-assets,sync-gutenberg-catalog,ingest-translations,ingest-catalog,sync-featured-quotes,scan-r2-content,purge-vercel-cache,open-browser,approval-gate,verify-build}.js`)**: Split `catalog-sync.yml` into `contents: read` `sync` + secret-free `contents: write` `publish-cache`, replaced `service_role` with anon key in `r2-sync.yml`, added optional `R2_READ_*` secrets, `--require-checksum`, `set -euo pipefail`, and `limit=0` validation; enforced `--no-links --no-devices --no-specials`, `realpathSync` containment, JPEG magic-byte checks, decompression/XML byte caps, shell-free `explorer.exe` launch, and `"prepare": "husky"`; and encoded permanent regression guards across `bookarium-security.js`, `sast-validators.js` (`validateProxyAndAuthHardeningAst`, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES`), `approval-gate.js`, and `verify-build.js` (`ADR-073`, `ADR-083`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.119',
+    date: '2026-12-02',
+    title: 'Project Gutenberg License (1.E.1/1.E.5) Parity, Attribution Copy & Fail-Closed Ingestion Rights Guards',
+    sections: {
+      Fixed: [
+        '**Verbatim Project Gutenberg License Reflow, Single-Section `1.E.1` Placement & Reading Card Trademark Separation (`src/lib/gutenberg/{reflow,segmentation,export-shared}.ts`, `src/lib/reading-card-export.ts`, `src/app/api/books/content/asset-renders.ts`, `src/config/{site-config,featured-books}.ts`, `src/components/reader/{GutenbergInfoModal,ReaderSurface}.tsx`, `src/app/copyright/page.tsx`, `README.md`)**: Added `preserveVerbatimTypography` to `reflowGutenbergParagraphs` and verbatim XHTML escaping for `Colophon & License` sections so `--` and `_` punctuation inside Project Gutenberg license matter never mutates across the Web Reader or `.html`/`.epub` exports; prepended verbatim `preBody` (`1.E.1`) to the top of single-section `Complete Volume` books (`id: 0`, preserving `chapterIndex: 0` coordinates); replaced `GUTENBERG #<id>` with neutral `ARCHIVE #<id>` on client Canvas and server `next/og` PNG cards (`1.E.5`); added `SITE_CONFIG.PROJECT_GUTENBERG_LICENSE` links in `GutenbergInfoModal` (`Archive Source:`) and `/copyright`; and fixed stale `CC0` / `"Streaming ... from Project Gutenberg"` / reader badge wording (`ADR-017`, `ADR-036`).',
+      ],
+      Security: [
+        '**Fail-Closed RDF `<dcterms:rights>` Allowlist & Manual `--ids=` Catalog Clearance (`scripts/sync-gutenberg-catalog.js`, `scripts/sync-r2-assets.js`, co-located tests)**: Upgraded `isRdfCopyrightedNotice()` from a `"copyrighted"` blocklist to an explicit public-domain allowlist (conservatively flagging any non-empty rights notice lacking explicit `public domain`/`not copyrighted` wording as `copyright: true`) and hardened `sync-r2-assets.js` so manual `--ids=` runs require verified snapshot/Supabase catalog metadata and skip unverified IDs (`skippedUnverifiedIds`) fail-closed instead of synthesizing `{ copyright: false }` (`ADR-083`).',
+      ],
+    },
+  },
+  {
     version: '2.9.118',
     date: '2026-12-02',
     title: 'Full-Codebase Architecture Matrix, AST Extractor & System Contracts Parity Sweep (135 Protected Modules)',

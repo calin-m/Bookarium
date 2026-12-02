@@ -57,6 +57,7 @@ jobs:
           INPUT_UPDATE_EXISTING: ${{ github.event.inputs.update_existing }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
+          set -euo pipefail
           TRANS_ARGS=()
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             TRANS_ARGS+=("--dry-run")
@@ -65,7 +66,7 @@ jobs:
             TRANS_ARGS+=("--update-existing")
           fi
           if [ -n "$INPUT_LIMIT" ]; then
-            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]] || [ "$INPUT_LIMIT" = "0" ]; then
               echo "Error: limit input must be a positive integer." >&2
               exit 1
             fi

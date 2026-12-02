@@ -38,6 +38,7 @@ export const updateSession = async (request: NextRequest) => {
 
   const supabaseUrl = sanitizeSupabaseUrl(rawUrl);
   const forwardedUserAgent = sanitizeForwardedUserAgent(request.headers.get('user-agent'));
+  const secureCookie = isHttpsRequest(request);
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     ...(forwardedUserAgent
@@ -69,7 +70,10 @@ export const updateSession = async (request: NextRequest) => {
           request,
         });
         cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
+          supabaseResponse.cookies.set(name, value, {
+            ...options,
+            secure: secureCookie || Boolean(options?.secure),
+          })
         );
         if (rotatedAuthCookie) {
           supabaseResponse.cookies.set(STORAGE_KEYS.CLIENT_IP_SYNC, '1', {
@@ -77,7 +81,7 @@ export const updateSession = async (request: NextRequest) => {
             maxAge: 120,
             sameSite: 'lax',
             httpOnly: false,
-            secure: isHttpsRequest(request),
+            secure: secureCookie,
           });
         }
       },

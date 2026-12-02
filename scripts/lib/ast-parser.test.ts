@@ -1304,9 +1304,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
         'scripts/ingest-translations.js',
         'scripts/sync-featured-quotes.js',
         'scripts/sync-gutenberg-catalog.js',
-        'scripts/sync-r2-assets.js',
       ])
     );
+    expect(byName.get('SUPABASE_SERVICE_ROLE_KEY')).not.toContain('scripts/sync-r2-assets.js');
+    expect(byName.get('NEXT_PUBLIC_SUPABASE_ANON_KEY')).toContain('scripts/sync-r2-assets.js');
   });
 
   it('extracts workflow YAML branch triggers across inline brackets, indented block lists, and missing blocks', () => {
@@ -1577,9 +1578,14 @@ describe('ast-parser architectural & SQL verification engine', () => {
     );
     expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(18);
 
-    expect(sqlEntities.userScopedTables.length).toBe(11);
+    expect(sqlEntities.userScopedTables.length).toBe(12);
     expect(sqlEntities.userScopedTables).toEqual(
-      expect.arrayContaining(['symposium_sessions', 'reader_circles', 'profiles'])
+      expect.arrayContaining([
+        'invite_rate_limit_events',
+        'symposium_sessions',
+        'reader_circles',
+        'profiles',
+      ])
     );
     expect(astParser.extractWorkflowTriggerBranches(depReviewYaml)).toEqual([
       'main',

@@ -787,6 +787,9 @@ describe('sync-gutenberg-catalog parser', () => {
       ];
 
       expect(isRdfCopyrightedNotice('Copyrighted. Read the copyright notice inside this book for details.')).toBe(true);
+      expect(isRdfCopyrightedNotice('Copyright 1995 by Author.')).toBe(true);
+      expect(isRdfCopyrightedNotice('Creative Commons Attribution-NonCommercial 4.0')).toBe(true);
+      expect(isRdfCopyrightedNotice('Posted with permission of the copyright holder.')).toBe(true);
       expect(isRdfCopyrightedNotice('Public domain in the USA.')).toBe(false);
       expect(isRdfCopyrightedNotice('Not copyrighted in any territory.')).toBe(false);
       expect(isRdfCopyrightedNotice('')).toBe(false);

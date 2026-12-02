@@ -2,7 +2,7 @@
  * @module src/stores/useFellowshipStore
  * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and offline symposium progress outbox.
  * @invariant Guard `fetchFellowshipData` / `syncWithCloud` behind `verifyActiveCloudSession` and `coalesceInFlightByUser` (honoring caller-supplied `minSyncIntervalMs` / `PASSIVE_SYNC_COOLDOWN_MS` invalidated on membership or symposium mutations), and debounce mid-book online `syncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline outbox entries, `flushPendingSymposiumProgress`, and pre-pull `fetchFellowshipData` immediately.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns) and hydrate live scholar handles from `public.profiles` via `fetchScholarProfilesMap` / `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without leaking private profile PII.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` ahead of PostgREST `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, and hydrate live scholar handles from `public.profiles` via `fetchScholarProfilesMap` / `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without leaking private profile PII.
  * @rationale Pre-sync session validation, per-user promise coalescing, and single-source-of-truth `public.profiles` hydration eliminate multi-row profile cascade triggers while keeping companion progress synchronized offline-first.
  * @adr ADR-055, ADR-069, ADR-080, ADR-087
  */
@@ -31,6 +31,16 @@ import {
   type LegacyOrLeanReaderCircleRow,
   type LegacyOrLeanSymposiumSessionRow,
 } from '@/lib/fellowship-cloud-sync';
+
+const SAFE_POSTGREST_FILTER_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Guards identifiers interpolated into PostgREST `.or(...)` filter expressions so
+ * commas, parentheses, dots, wildcards, or whitespace can never alter filter grammar.
+ */
+function isSafePostgrestFilterId(value: string | null | undefined): value is string {
+  return typeof value === 'string' && SAFE_POSTGREST_FILTER_ID_REGEX.test(value);
+}
 
 function extractSupabaseWriteError(
   result: unknown,
@@ -299,6 +309,10 @@ export const useFellowshipStore = create<FellowshipState>()(
 
             set({ isLoading: true, error: null });
             try {
+              if (!isSafePostgrestFilterId(userId)) {
+                set({ isLoading: false, error: 'Invalid user identifier.' });
+                return;
+              }
               const [circlesRes, symposiumsRes] = await Promise.all([
                 supabase
                   .from('reader_circles')
@@ -539,17 +553,33 @@ export const useFellowshipStore = create<FellowshipState>()(
         let targetScholar: { id: string; username: string; displayName: string } | null = null;
         if (supabase) {
           try {
-            const { data } = await supabase
-              .from('profiles')
-              .select('id, username, display_name')
-              .ilike('username', escapePostgrestIlikePattern(cleaned))
-              .maybeSingle();
+            let resolvedData: { id: string; username: string | null; display_name: string | null } | null = null;
+            let usedPublicRpc = false;
+            if (typeof supabase.rpc === 'function') {
+              const rpcRes = await supabase.rpc('get_public_profile_by_username', {
+                target_username: cleaned,
+              });
+              if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
+                usedPublicRpc = true;
+                resolvedData =
+                  (rpcRes.data[0] as { id: string; username: string | null; display_name: string | null } | undefined) ??
+                  null;
+              }
+            }
+            if (!usedPublicRpc) {
+              const { data } = await supabase
+                .from('profiles')
+                .select('id, username, display_name')
+                .ilike('username', escapePostgrestIlikePattern(cleaned))
+                .maybeSingle();
+              resolvedData = data;
+            }
 
-            if (data && data.username?.toLowerCase() === cleaned) {
+            if (resolvedData && resolvedData.username?.toLowerCase() === cleaned) {
               targetScholar = {
-                id: data.id,
-                username: data.username || cleaned,
-                displayName: data.display_name || cleaned,
+                id: resolvedData.id,
+                username: resolvedData.username || cleaned,
+                displayName: resolvedData.display_name || cleaned,
               };
             }
           } catch {
@@ -625,6 +655,14 @@ export const useFellowshipStore = create<FellowshipState>()(
               })
               .select('*')
               .single();
+
+            if (error && (error.code === 'P0001' || String(error.message || '').toLowerCase().includes('too many reader circle invitations'))) {
+              return {
+                error: new Error(
+                  'Too many Reader Circle invitations sent recently. Please wait a few minutes and try again.'
+                ),
+              };
+            }
 
             if (!error && data) {
               const inviteIdentities = new Map<string, ScholarProfileIdentity>([
@@ -733,7 +771,7 @@ export const useFellowshipStore = create<FellowshipState>()(
             if (circleErr) {
               return { error: circleErr };
             }
-            if (authUserId && fellowId) {
+            if (isSafePostgrestFilterId(authUserId) && isSafePostgrestFilterId(fellowId)) {
               const symRes = await supabase
                 .from('symposium_sessions')
                 .delete()

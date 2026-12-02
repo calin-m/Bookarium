@@ -43,7 +43,7 @@ describe('ReaderSurface', () => {
 
     expect(screen.getByText('Moby Dick')).toBeInTheDocument();
     expect(screen.getByText('by Herman Melville')).toBeInTheDocument();
-    expect(screen.getByText(/Project Gutenberg Public Domain Edition/i)).toBeInTheDocument();
+    expect(screen.getByText(/Public Domain Edition • Project Gutenberg Source/i)).toBeInTheDocument();
 
     // Rerender as Section 2 (Chapter 2)
     rerender(

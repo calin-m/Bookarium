@@ -262,6 +262,18 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         { id: 300, key: 'books/300.txt.gz', reason: 'copyrighted' },
         { id: 300, key: 'covers/300.jpg', reason: 'copyrighted' },
       ]);
+
+      // Manual --ids fails closed for unverified IDs absent from catalog metadata and skips copyrighted IDs
+      const manualPlan = syncR2Assets.buildR2DeltaPlan({
+        books,
+        existingBookIds: new Set(),
+        existingCoverIds: new Set(),
+        syncState: { missingCovers: {}, missingTexts: {} },
+        options: { ids: [205, 300, 999999] },
+      });
+      expect(manualPlan.uploadQueue.map((item: { id: number }) => item.id)).toEqual([205]);
+      expect(manualPlan.skippedCopyrightIds).toEqual([300]);
+      expect(manualPlan.skippedUnverifiedIds).toEqual([999999]);
     });
 
     it('permits withdrawn ID deletion cleanly when full >= 50,000 catalog is verified within prune cap', () => {
@@ -417,6 +429,18 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
           }
         )
       ).rejects.toThrow(/rsync \(or Windows WSL rsync\) is required/);
+
+      await expect(
+        syncR2Assets.runR2AssetSync(
+          { ids: [1342], source: 'rsync' },
+          {
+            env: TEST_R2_ENV,
+            engine: 'rsync',
+            fetchFn: emptyR2Fetch,
+            logger: { log: vi.fn() },
+          }
+        )
+      ).rejects.toThrow(/Cannot resolve verified catalog metadata for copyright clearance/);
 
       const hugeChangedBooks = Array.from({ length: 120 }, (_, i) => ({
         id: i + 1,
@@ -589,11 +613,26 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         return makeTextResponse(404, 'Unhandled');
       });
 
+      const abortSupabaseStub = {
+        from: () => ({
+          select: () => ({
+            in: async () => ({
+              data: [
+                { id: 1342, title: 'Pride and Prejudice', copyright: false, download_count: 55000 },
+                { id: 84, title: 'Frankenstein', copyright: false, download_count: 42000 },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      };
+
       await expect(
         syncR2Assets.runR2AssetSync(
           { ids: [1342, 84], source: 'rsync', maxMinutes: 10 },
           {
             env: TEST_R2_ENV,
+            supabase: abortSupabaseStub,
             fetchFn: batchAbortFetch,
             spawnFn: abortOnSecondBatchSpawn,
             rsyncBatchSize: 1,
@@ -883,6 +922,19 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         return proc;
       });
 
+      const failoverSupabaseStub = {
+        from: () => ({
+          select: () => ({
+            in: async () => ({
+              data: [
+                { id: 1342, title: 'Pride and Prejudice', copyright: false, download_count: 55000 },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      };
+
       const runSummary = await syncR2Assets.runR2AssetSync(
         {
           ids: [1342],
@@ -893,6 +945,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         {
           env: TEST_R2_ENV,
           r2Config: TEST_R2_CONFIG,
+          supabase: failoverSupabaseStub,
           engine: 'rsync',
           fetchFn: mockFetch,
           spawnFn: syncSpawn,

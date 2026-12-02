@@ -49,10 +49,11 @@ export interface UseAccountSecurityActionsParams {
   clearPasswordRecovery?: () => void;
   updatePassword: (
     newPassword: string,
-    currentPassword?: string
+    currentPassword?: string,
+    captchaToken?: string
   ) => Promise<{ error: Error | null }>;
   resetPasswordForEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
-  requestAccountDeletion: () => Promise<{ error: Error | null }>;
+  requestAccountDeletion: (captchaToken?: string) => Promise<{ error: Error | null }>;
   resendVerificationEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
   linkOAuthIdentity?: (provider: 'google' | 'github') => Promise<{ error: Error | null }>;
   unlinkOAuthIdentity?: (provider: 'google' | 'github') => Promise<{ error: Error | null }>;
@@ -227,7 +228,7 @@ export function useAccountSecurityActions({
 
   const strength = evaluatePasswordStrength(newPassword);
 
-  const handleUpdatePassword = async (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent, captchaToken?: string) => {
     e.preventDefault();
     if (!user) return;
 
@@ -258,10 +259,14 @@ export function useAccountSecurityActions({
     setPasswordSuccess(false);
 
     try {
+      const validToken =
+        typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
       const { error } =
         isRecoveryMode || !hasPasswordIdentity
           ? await updatePassword(newPassword)
-          : await updatePassword(newPassword, currentPassword);
+          : validToken
+            ? await updatePassword(newPassword, currentPassword, validToken)
+            : await updatePassword(newPassword, currentPassword);
 
       if (error) {
         setPasswordError(error.message);
@@ -281,14 +286,18 @@ export function useAccountSecurityActions({
     }
   };
 
-  const handleRequestDeletion = async () => {
+  const handleRequestDeletion = async (captchaToken?: string) => {
     if (!user) return;
 
     setIsSendingDeletionEmail(true);
     setDeleteError(null);
 
     try {
-      const { error } = await requestAccountDeletion();
+      const validToken =
+        typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
+      const { error } = validToken
+        ? await requestAccountDeletion(validToken)
+        : await requestAccountDeletion();
 
       if (error) {
         setDeleteError(error.message);

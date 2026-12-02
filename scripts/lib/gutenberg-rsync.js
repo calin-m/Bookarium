@@ -350,6 +350,9 @@ function runRsyncFileDownload({
 
     const rsyncArgs = [
       '-tz',
+      '--no-links',
+      '--no-devices',
+      '--no-specials',
       '--partial',
       '--no-motd',
       '--progress',

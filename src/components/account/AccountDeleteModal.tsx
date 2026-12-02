@@ -4,6 +4,11 @@ import React from 'react';
 import { Mail, AlertTriangle } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import {
+  TurnstileWidget,
+  getTurnstileSiteKey,
+  type TurnstileWidgetHandle,
+} from '@/components/auth/TurnstileWidget';
 
 export interface AccountDeleteModalProps {
   isOpen: boolean;
@@ -12,7 +17,7 @@ export interface AccountDeleteModalProps {
   isSendingDeletionEmail: boolean;
   deletionEmailSent: boolean;
   deleteError: string | null;
-  onRequestDeletion: () => Promise<void>;
+  onRequestDeletion: (captchaToken?: string) => Promise<void>;
 }
 
 export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
@@ -24,10 +29,38 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
   deleteError,
   onRequestDeletion,
 }) => {
+  const turnstileSiteKey = getTurnstileSiteKey();
+  const [captchaToken, setCaptchaToken] = React.useState<string | null>(null);
+  const [turnstileError, setTurnstileError] = React.useState<string | null>(null);
+  const turnstileRef = React.useRef<TurnstileWidgetHandle>(null);
+
+  const handleClose = () => {
+    setCaptchaToken(null);
+    setTurnstileError(null);
+    onClose();
+  };
+
+  const handleConfirmClick = async () => {
+    if (turnstileSiteKey && !captchaToken) {
+      setTurnstileError('Please complete the security verification check first.');
+      return;
+    }
+    setTurnstileError(null);
+    try {
+      if (captchaToken) {
+        await onRequestDeletion(captchaToken);
+      } else {
+        await onRequestDeletion();
+      }
+    } finally {
+      setCaptchaToken(null);
+      turnstileRef.current?.reset();
+    }
+  };
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title={deletionEmailSent ? 'Check Your Email' : 'Request Account Deletion'}
       maxWidth="md"
     >
@@ -73,10 +106,37 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                   For your security, deleting your account requires email confirmation. Clicking below will send a one-time verification link to <strong className="text-foreground">{userEmail}</strong>. Open that link in <strong className="text-foreground">this same browser</strong> to continue — your account will <strong className="text-foreground">remain active</strong> until you confirm on the next screen.
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Confirming deletion permanently erases your account credentials, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads on this device.
+                  Confirming deletion permanently erases your account credentials, deletion challenge &amp; invite throttle telemetry, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads on this device.
                 </p>
               </div>
             </div>
+
+            {turnstileSiteKey && (
+              <div
+                data-testid="delete-account-turnstile-panel"
+                className="rounded-xl border border-border bg-muted/40 p-3 space-y-2"
+              >
+                <p className="text-[11px] font-mono text-muted-foreground text-center">
+                  Complete security check to email your deletion link
+                </p>
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  active={isOpen && !deletionEmailSent}
+                  testId="delete-account-turnstile-widget"
+                  onTokenChange={(token) => {
+                    setCaptchaToken(token);
+                    if (token) setTurnstileError(null);
+                  }}
+                  onLoadError={setTurnstileError}
+                  className="flex justify-center"
+                />
+                {turnstileError && (
+                  <p className="text-[11px] font-mono text-destructive text-center">
+                    {turnstileError}
+                  </p>
+                )}
+              </div>
+            )}
 
             {deleteError && (
               <p className="text-xs font-mono text-destructive flex items-center gap-1.5">
@@ -98,8 +158,9 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                 variant="primary"
                 size="sm"
                 isLoading={isSendingDeletionEmail}
+                disabled={Boolean(turnstileSiteKey && !captchaToken)}
                 className="bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent text-xs font-mono uppercase gap-1.5"
-                onClick={onRequestDeletion}
+                onClick={() => void handleConfirmClick()}
               >
                 <Mail className="w-3.5 h-3.5" />
                 <span>Send Deletion Link</span>

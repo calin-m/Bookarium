@@ -26,6 +26,14 @@ const DEFAULT_CACHE_TAGS = ['catalog', 'quotes', 'translations'];
 const DEFAULT_PURGE_TARGET = 'production';
 const ALLOWED_PURGE_TARGETS = new Set(['production', 'preview']);
 const VALID_TAG_REGEX = /^[a-z0-9][a-z0-9:_-]{0,63}$/i;
+const PURGE_REQUEST_TIMEOUT_MS = 15_000;
+
+function escapeMarkdownCell(val) {
+  return String(val === undefined || val === null ? '' : val)
+    .replace(/[\\|`<>[\]]/g, '\\$&')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+}
 
 /**
  * Parses CLI flags (`--tags=a,b`, `--target=production|preview`, `--dry-run`, `--max-retries=N`).
@@ -109,10 +117,10 @@ function buildStepSummaryMarkdown({ statusLabel, tags, target, details }) {
     '',
     `| Field | Value |`,
     `|---|---|`,
-    `| Status | ${statusLabel} |`,
-    `| Tags | ${tags.map((t) => `\`${t}\``).join(', ')} |`,
-    `| Target | \`${target}\` |`,
-    `| Details | ${details} |`,
+    `| Status | ${escapeMarkdownCell(statusLabel)} |`,
+    `| Tags | ${tags.map((t) => `\`${escapeMarkdownCell(t)}\``).join(', ')} |`,
+    `| Target | \`${escapeMarkdownCell(target)}\` |`,
+    `| Details | ${escapeMarkdownCell(details)} |`,
     '',
   ].join('\n');
 }
@@ -211,7 +219,7 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
   const purgeUrl = buildVercelCachePurgeUrl(projectId, teamId);
 
   if (options.dryRun) {
-    const details = `Dry run enabled — target URL prepared (${purgeUrl}).`;
+    const details = `Dry run enabled — target endpoint verified (${VERCEL_EDGE_CACHE_PURGE_ENDPOINT}; project/team IDs redacted).`;
     logger.log(
       `[Edge Cache Purge] Dry run — would purge tags [${tags.join(', ')}] on target "${target}".`
     );
@@ -248,16 +256,25 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
       ? options.retryDelayMs
       : 1000;
 
+  const timeoutMs =
+    typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+      ? options.timeoutMs
+      : PURGE_REQUEST_TIMEOUT_MS;
+
   let lastError = null;
   let attempts = 0;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     attempts = attempt + 1;
     let response = null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       response = await fetchFn(purgeUrl, {
         method: 'POST',
+        redirect: 'manual',
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
@@ -332,6 +349,8 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
         continue;
       }
       break;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

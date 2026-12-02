@@ -2,13 +2,14 @@
  * @module
  * @scope Plain-text Gutenberg typography normalizer (`formatGutenbergTypography`), italic token splitter (`splitGutenbergItalicSegments`), and hard-wrap paragraph reflow engine (`reflowGutenbergParagraphs`).
  * @invariant Preserve divider rules, `4+`-space indented verse/blockquotes, alternating-indent short poetry (`maxTrimmedLen <= 62`, `avgTrimmedLen <= 52`), and unindented short-line verse (`isShortVerse`: `lines.length >= 3 && maxTrimmedLen < 45`), while unwrapping hard 70-column prose lines into fluid browser paragraphs.
- * @invariant Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, and strip `_italic_` underscores (unless `preserveItalicMarkers` is enabled for XHTML/EPUB export conversion) while keeping redacted `____` blanks and `snake_case` intact.
+ * @invariant Convert prose double-hyphens (`--`) to em-dashes (`—`) without mutating ASCII table borders (`+--+`, `|--|`), `---` rules, or `-->` arrows, strip `_italic_` underscores (unless `preserveItalicMarkers` is enabled for XHTML/EPUB export conversion) while keeping redacted `____` blanks and `snake_case` intact, and bypass `formatGutenbergTypography` entirely when `preserveVerbatimTypography` is enabled so Project Gutenberg license/header notices stay punctuation-verbatim.
  * @rationale Project Gutenberg texts mix hard-wrapped prose, poetry, and tabular illustrations; geometry-aware reflow adapts prose cleanly to responsive columns without mangling verse stanzas or typographic artifacts.
  * @adr ADR-017, ADR-074
  */
 
 export interface ReflowGutenbergOptions {
   preserveItalicMarkers?: boolean;
+  preserveVerbatimTypography?: boolean;
 }
 
 export interface GutenbergTextSegment {
@@ -103,13 +104,16 @@ export function reflowGutenbergParagraphs(
   const normalized = rawText.replace(/\r\n/g, '\n');
   const paragraphs = normalized.split(/\n{2,}/);
 
+  const formatLine = (line: string): string =>
+    options?.preserveVerbatimTypography ? line : formatGutenbergTypography(line, options);
+
   const reflowed = paragraphs.map((para) => {
     if (!para.trim()) return '';
 
     const lines = para.split('\n').filter((l) => l.trim().length > 0);
     if (lines.length === 0) return '';
     if (lines.length === 1) {
-      return formatGutenbergTypography(lines[0].trim(), options);
+      return formatLine(lines[0].trim());
     }
 
     const trimmedLengths = lines.map((l) => l.trim().length);
@@ -136,17 +140,16 @@ export function reflowGutenbergParagraphs(
       return para
         .replace(/^\n+|\n+$/g, '')
         .split('\n')
-        .map((line) => formatGutenbergTypography(line, options))
+        .map((line) => formatLine(line))
         .join('\n');
     }
 
     // Join single newlines with a single space to allow natural browser text wrapping across any column width
-    return formatGutenbergTypography(
+    return formatLine(
       lines
         .map((l) => l.trim())
         .filter(Boolean)
-        .join(' '),
-      options
+        .join(' ')
     );
   });
 

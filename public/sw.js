@@ -5,13 +5,14 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path sanitization (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), cap dynamic HTML/RSC cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080
  */
 
 const CACHE_NAME = 'bookarium-app-shell-v7';
 const MAX_MESSAGE_PRECACHE_URLS = 100;
+const MAX_DYNAMIC_CACHE_ENTRIES = 50;
 
 const SW_PRECACHE_HEADERS = {
   'x-bookarium-sw-precache': '1',
@@ -20,12 +21,15 @@ const SW_PRECACHE_HEADERS = {
 function sanitizePrecacheUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.startsWith('//')) return null;
+  if (!trimmed || trimmed.startsWith('//') || trimmed.includes('..') || trimmed.includes('\\')) {
+    return null;
+  }
 
   try {
     const parsed = new URL(trimmed, self.location.origin);
     if (parsed.origin !== self.location.origin) return null;
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.search || parsed.hash) return null;
     if (
       parsed.pathname.startsWith('/auth/') ||
       parsed.pathname.startsWith('/api/') ||
@@ -34,7 +38,7 @@ function sanitizePrecacheUrl(rawUrl) {
     ) {
       return null;
     }
-    return `${parsed.pathname}${parsed.search}`;
+    return parsed.pathname;
   } catch {
     return null;
   }
@@ -42,7 +46,7 @@ function sanitizePrecacheUrl(rawUrl) {
 
 async function fetchPrecacheAsset(rawUrl) {
   return fetch(rawUrl, {
-    credentials: 'same-origin',
+    credentials: 'omit',
     headers: SW_PRECACHE_HEADERS,
   });
 }
@@ -61,6 +65,35 @@ const STATIC_PRECACHE = [
   '/icons/icon-maskable-192.png',
   '/icons/icon-maskable-512.png',
 ];
+
+const STATIC_PRECACHE_SET = new Set(STATIC_PRECACHE);
+
+function isProtectedStaticCacheUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    return (
+      STATIC_PRECACHE_SET.has(parsed.pathname) ||
+      parsed.pathname.startsWith('/_next/static/') ||
+      parsed.pathname.startsWith('/icons/')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function putDynamicCacheEntry(cache, request, response) {
+  await cache.put(request, response);
+  try {
+    const keys = await cache.keys();
+    const dynamicKeys = keys.filter((key) => !isProtectedStaticCacheUrl(key.url));
+    if (dynamicKeys.length > MAX_DYNAMIC_CACHE_ENTRIES) {
+      const overflow = dynamicKeys.length - MAX_DYNAMIC_CACHE_ENTRIES;
+      await Promise.allSettled(dynamicKeys.slice(0, overflow).map((key) => cache.delete(key)));
+    }
+  } catch {
+    // Non-blocking dynamic cache eviction
+  }
+}
 
 /**
  * Validates that an HTML-extracted Next.js static asset URL stays strictly inside same-origin
@@ -283,7 +316,7 @@ self.addEventListener('fetch', (event) => {
             const copy = response.clone();
             const warmCopy = response.clone();
             caches.open(CACHE_NAME).then(async (cache) => {
-              await cache.put(request, copy);
+              await putDynamicCacheEntry(cache, request, copy);
               await warmStaticAssetsFromHtmlResponse(cache, warmCopy);
             });
           }
@@ -352,7 +385,7 @@ self.addEventListener('fetch', (event) => {
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const copy = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          caches.open(CACHE_NAME).then((cache) => putDynamicCacheEntry(cache, request, copy));
         }
         return networkResponse;
       })

@@ -29,11 +29,38 @@ function resolveBuildGitRepoUrl(): string {
       const content = fs.readFileSync(gitConfigPath, 'utf8');
       const match = content.match(/url\s*=\s*(.+)/);
       if (match && match[1]) {
-        return match[1].trim().replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+        const rawUrl = match[1].trim().replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+        try {
+          const parsed = new URL(rawUrl);
+          parsed.username = '';
+          parsed.password = '';
+          return parsed.toString().replace(/\/$/, '');
+        } catch {
+          return rawUrl.replace(/\/\/[^/@]+@/, '//');
+        }
       }
     }
   } catch {}
   return 'https://github.com/calin-m/Bookarium';
+}
+
+function resolveSupabaseConnectSrc(): string {
+  const raw = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        parsed.hostname &&
+        parsed.hostname !== 'placeholder.supabase.co'
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to wildcard Supabase origin when unconfigured or malformed
+    }
+  }
+  return 'https://*.supabase.co';
 }
 
 const nextConfig: NextConfig = {
@@ -58,7 +85,7 @@ const nextConfig: NextConfig = {
 
     const connectSrc = [
       "'self'",
-      'https://*.supabase.co',
+      resolveSupabaseConnectSrc(),
       ...(isDev
         ? [
             'ws:',

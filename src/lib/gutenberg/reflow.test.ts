@@ -100,6 +100,12 @@ Through caverns measureless to man`;
       })
     ).toBe('Wrapped line one with _italic_ phrase.');
 
+    expect(
+      reflowGutenbergParagraphs('License clause -- keep _verbatim_ punctuation\nacross hard wraps.', {
+        preserveVerbatimTypography: true,
+      })
+    ).toBe('License clause -- keep _verbatim_ punctuation across hard wraps.');
+
     expect(splitGutenbergItalicSegments('Say _hello_ now_please.')).toEqual([
       { text: 'Say ', italic: false },
       { text: 'hello', italic: true },

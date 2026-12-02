@@ -110,13 +110,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           gh release download catalog-cache --repo "$GITHUB_REPOSITORY" -p "gutenberg-catalog-cache.json.gz" --clobber || echo "No catalog-cache snapshot found; script will query Supabase public.books."
           gh release download catalog-cache --repo "$GITHUB_REPOSITORY" -p "gutenberg-catalog-cache.json.gz.sha256" --clobber || echo "No snapshot .sha256 sidecar found."
 
       - name: Run Cloudflare R2 Delta Asset Sync
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           GUTENBERG_CONTACT_EMAIL: ${{ secrets.GUTENBERG_CONTACT_EMAIL }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
@@ -135,6 +136,7 @@ jobs:
           INPUT_CATALOG_SOURCE: ${{ github.event.inputs.catalog_source }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
+          set -euo pipefail
           if [ -z "$R2_ACCOUNT_ID" ] && [ -z "$R2_BUCKET_NAME" ] && [ -z "$R2_ACCESS_KEY_ID" ] && [ -z "$R2_SECRET_ACCESS_KEY" ]; then
             echo "R2_* GitHub Secrets are not configured; skipping Cloudflare R2 sync cleanly."
             exit 0
@@ -145,7 +147,7 @@ jobs:
           fi
           R2_ARGS=("--purge-tags-file=r2-purge-tags.txt")
           if [ -f "gutenberg-catalog-cache.json.gz" ]; then
-            R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz")
+            R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz" "--require-checksum")
           fi
           case "${INPUT_CATALOG_SOURCE:-auto}" in
             auto|snapshot|supabase)
@@ -221,6 +223,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
         run: |
+          set -euo pipefail
           if [ ! -s "r2-purge-tags.txt" ]; then
             echo "No R2 assets were pruned or force-overwritten; skipping Edge CDN purge cleanly."
             exit 0

@@ -86,12 +86,26 @@ function resolveUserAgent(env = loadEnv()) {
   }
   if (!repo) {
     try {
-      const raw = require('child_process').execSync('git config --get remote.origin.url', {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim();
+      const gitResult = require('child_process').spawnSync(
+        'git',
+        ['config', '--get', 'remote.origin.url'],
+        {
+          encoding: 'utf8',
+          shell: false,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }
+      );
+      const raw = gitResult.status === 0 ? String(gitResult.stdout || '').trim() : '';
       if (raw) {
-        repo = raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+        const normalized = raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+        try {
+          const parsed = new URL(normalized);
+          parsed.username = '';
+          parsed.password = '';
+          repo = parsed.toString().replace(/\/$/, '');
+        } catch {
+          repo = normalized.replace(/\/\/[^/@]+@/, '//');
+        }
       }
     } catch {}
   }
@@ -261,12 +275,17 @@ function checkHeuristicWorkMatch(bookA, bookB) {
 
 // 8. Stream Wikidata SPARQL with Fallback Snapshot (Blocker 1 & Defense 3)
 const WIKIDATA_SPARQL_TIMEOUT_MS = 45_000;
+const MAX_WIKIDATA_RESPONSE_BYTES = 32 * 1024 * 1024;
 
 function fetchWikidataTranslations(limit = null, options = {}) {
   const timeoutMs =
     typeof options.timeoutMs === 'number' && options.timeoutMs > 0
       ? options.timeoutMs
       : WIKIDATA_SPARQL_TIMEOUT_MS;
+  const maxBytes =
+    typeof options.maxBytes === 'number' && options.maxBytes > 0
+      ? options.maxBytes
+      : MAX_WIKIDATA_RESPONSE_BYTES;
   const httpsGet = typeof options.httpsGet === 'function' ? options.httpsGet : https.get;
 
   return new Promise((resolve, reject) => {
@@ -299,7 +318,19 @@ function fetchWikidataTranslations(limit = null, options = {}) {
       },
       (res) => {
         let rawData = '';
+        let totalBytes = 0;
         res.on('data', (chunk) => {
+          const chunkBytes = Buffer.isBuffer(chunk) ? chunk.byteLength : Buffer.byteLength(String(chunk), 'utf8');
+          totalBytes += chunkBytes;
+          if (totalBytes > maxBytes) {
+            const overflowErr = new Error(
+              `Wikidata SPARQL response exceeded maximum size (${maxBytes} bytes).`
+            );
+            if (req && typeof req.destroy === 'function') req.destroy(overflowErr);
+            if (typeof res.destroy === 'function') res.destroy(overflowErr);
+            finish(overflowErr);
+            return;
+          }
           rawData += chunk;
         });
         res.on('end', () => {
@@ -496,10 +527,25 @@ function generateAtomicSeedSql(translations = []) {
   sql += `SELECT v.work_id, v.book_id, v.language, v.is_original\n`;
   sql += `FROM (VALUES\n`;
 
-  const rows = translations.map(
-    (t) =>
-      `  ('${t.work_id.replace(/'/g, "''")}', ${t.book_id}, '${t.language.replace(/'/g, "''")}', ${Boolean(t.is_original)})`
-  );
+  const rows = [];
+  for (const t of translations) {
+    const cleanWorkId = String(t?.work_id || '').replace(/[\r\n\0]/g, '').trim();
+    const cleanBookId = Number(t?.book_id);
+    const cleanLang = String(t?.language || '').replace(/[\r\n\0]/g, '').trim().toLowerCase();
+    if (
+      !/^[A-Za-z0-9_-]{1,64}$/.test(cleanWorkId) ||
+      !Number.isInteger(cleanBookId) ||
+      cleanBookId <= 0 ||
+      !/^[a-z]{2,5}(?:-[a-z0-9]{2,8})?$/.test(cleanLang)
+    ) {
+      throw new Error(
+        `Invalid translation seed row detected (work_id="${cleanWorkId}", book_id="${t?.book_id}", language="${cleanLang}").`
+      );
+    }
+    rows.push(
+      `  ('${cleanWorkId.replace(/'/g, "''")}', ${cleanBookId}, '${cleanLang.replace(/'/g, "''")}', ${Boolean(t.is_original)})`
+    );
+  }
 
   sql += rows.join(',\n');
   sql += `\n) AS v(work_id, book_id, language, is_original)\n`;

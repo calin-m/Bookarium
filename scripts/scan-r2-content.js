@@ -202,7 +202,7 @@ function scanTextForTerms(text, terms = DEFAULT_SCAN_TERMS, options = {}) {
   let totalHits = 0;
   let firstMatchIndex = -1;
   let firstNeedleLength = 0;
-  const termCounts = {};
+  const termCounts = Object.create(null);
   const matchedTerms = [];
 
   for (const term of terms) {

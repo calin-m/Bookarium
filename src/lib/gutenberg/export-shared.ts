@@ -1,7 +1,7 @@
 /**
  * @module src/lib/gutenberg/export-shared
  * @scope Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderBookariumColophonXhtml`).
- * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), and preserve verbatim `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer).
+ * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), and preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer).
  * @rationale Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
  * @adr ADR-017, ADR-081, ADR-082
  */
@@ -188,13 +188,19 @@ hr.scene-break {
 }
 `.trim();
 
+const XML_DISALLOWED_CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 /**
  * Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`)
- * so user or archive strings cannot introduce markup injection or double-escaping.
+ * and strips XML 1.0 disallowed control characters so user or archive strings cannot
+ * introduce markup injection, double-escaping, or malformed EPUB/XHTML documents.
  */
 export function escapeXmlText(input: string | undefined | null): string {
   if (!input) return '';
-  return input.replace(/[&<>"']/g, (ch) => XML_ESCAPE_MAP[ch] || ch);
+  return input
+    .replace(/\f/g, '\n')
+    .replace(XML_DISALLOWED_CONTROL_CHARS_REGEX, '')
+    .replace(/[&<>"']/g, (ch) => XML_ESCAPE_MAP[ch] || ch);
 }
 
 /**
@@ -262,10 +268,14 @@ export function formatGutenbergInlineXhtml(text: string | undefined | null): str
  */
 export function renderGutenbergSectionBodyToXhtml(
   rawContent: string,
-  chapter?: Pick<ChapterSection, 'title' | 'displayTitle'> | null
+  chapter?: Pick<ChapterSection, 'title' | 'displayTitle'> | null,
+  options?: { verbatim?: boolean }
 ): string {
   const deduplicated = stripDuplicateLeadingChapterHeading(rawContent, chapter).trim();
   if (!deduplicated) return '';
+
+  const formatInline = (text: string): string =>
+    options?.verbatim ? escapeXmlText(text) : formatGutenbergInlineXhtml(text);
 
   const blocks = deduplicated.split(/\n{2,}/);
   const renderedBlocks: string[] = [];
@@ -274,13 +284,13 @@ export function renderGutenbergSectionBodyToXhtml(
     const trimmed = rawBlock.trim();
     if (!trimmed) continue;
 
-    if (SCENE_BREAK_PATTERN.test(trimmed)) {
+    if (!options?.verbatim && SCENE_BREAK_PATTERN.test(trimmed)) {
       renderedBlocks.push('<hr class="scene-break" />');
       continue;
     }
 
     if (!trimmed.includes('\n')) {
-      renderedBlocks.push(`<p>${formatGutenbergInlineXhtml(trimmed)}</p>`);
+      renderedBlocks.push(`<p>${formatInline(trimmed)}</p>`);
       continue;
     }
 
@@ -299,7 +309,7 @@ export function renderGutenbergSectionBodyToXhtml(
       .map((line) => {
         const isIndented = /^\s{2,}|\t/.test(line);
         const className = isIndented ? 'verse-line verse-indent' : 'verse-line';
-        return `  <p class="${className}">${formatGutenbergInlineXhtml(line.trim())}</p>`;
+        return `  <p class="${className}">${formatInline(line.trim())}</p>`;
       })
       .join('\n');
     renderedBlocks.push(`<blockquote class="verse">\n${lineMarkup}\n</blockquote>`);
@@ -345,7 +355,9 @@ export function prepareBookExportDocument(
     );
     const padded = String(idx + 1).padStart(3, '0');
     const displayTitle = (section.displayTitle || section.title || `Section ${idx + 1}`).trim();
-    const bodyXhtml = renderGutenbergSectionBodyToXhtml(section.content, section);
+    const bodyXhtml = renderGutenbergSectionBodyToXhtml(section.content, section, {
+      verbatim: isLicenseSection,
+    });
 
     return {
       index: idx,

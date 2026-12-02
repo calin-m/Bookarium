@@ -789,12 +789,14 @@ describe('useAuthStore', () => {
     const res1 = await useAuthStore.getState().requestAccountDeletion();
     expect(res1.error?.message).toBe('No active user session found');
 
-    // Logged in success
+    // Logged in success (stamps server-side deletion challenge RPC prior to OTP dispatch)
     useAuthStore.setState({ user: { id: 'u1', email: 'delete@bookarium.test' } as any });
+    mockRpc.mockResolvedValueOnce({ data: '2026-12-03T00:00:00Z', error: null });
     mockSignInWithOtp.mockResolvedValueOnce({ error: null });
 
     const res2 = await useAuthStore.getState().requestAccountDeletion();
     expect(res2.error).toBeNull();
+    expect(mockRpc).toHaveBeenCalledWith('request_account_deletion_challenge');
     expect(mockSignInWithOtp).toHaveBeenCalledWith({
       email: 'delete@bookarium.test',
       options: {
@@ -804,7 +806,13 @@ describe('useAuthStore', () => {
       },
     });
 
-    // Logged in failure
+    // Fails closed if server challenge RPC rejects
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'Challenge denied' } });
+    const resChallengeFail = await useAuthStore.getState().requestAccountDeletion();
+    expect(resChallengeFail.error?.message).toBe('Challenge denied');
+
+    // Logged in OTP failure
+    mockRpc.mockResolvedValueOnce({ data: '2026-12-03T00:00:00Z', error: null });
     mockSignInWithOtp.mockResolvedValueOnce({ error: { message: 'Auth rate limit' } });
     const res3 = await useAuthStore.getState().requestAccountDeletion();
     expect(res3.error?.message).toBe('Auth rate limit');
@@ -1438,16 +1446,17 @@ describe('useAuthStore', () => {
       expect(useAuthStore.getState().profile?.display_name).toBe('Edited Offline');
       expect(useAuthStore.getState().profile?.bio).toBe('Offline biography note');
       expect(useAuthStore.getState().profile?.bio_book_id).toBe(1342);
-      expect(useAuthStore.getState().pendingProfileUpdates).toEqual(
-        expect.objectContaining({
+      expect(useAuthStore.getState().pendingProfileUpdates).toEqual({
+        userId: 'offline-user',
+        patch: expect.objectContaining({
           display_name: 'Edited Offline',
           bio: 'Offline biography note',
           bio_book_id: 1342,
           bio_book_title: 'Pride and Prejudice',
           bio_book_author: 'Jane Austen',
           is_public: true,
-        })
-      );
+        }),
+      });
 
       // Reconnect and syncWithCloud
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
@@ -1510,7 +1519,12 @@ describe('useAuthStore', () => {
         expect(mockSingle).toHaveBeenCalledTimes(2);
 
         // Pending offline updates bypass minSyncIntervalMs cooldown cleanly
-        useAuthStore.setState({ pendingProfileUpdates: { bio: 'Pending flush' } });
+        useAuthStore.setState({
+          pendingProfileUpdates: {
+            userId: 'auth-cooldown-user',
+            patch: { bio: 'Pending flush' },
+          },
+        });
         await useAuthStore.getState().syncWithCloud('auth-cooldown-user', { minSyncIntervalMs: 15_000 });
         expect(mockUpdateEq).toHaveBeenCalledTimes(1);
         expect(mockSingle).toHaveBeenCalledTimes(3);
@@ -2170,7 +2184,7 @@ describe('useAuthStore', () => {
       expect(await useAuthStore.getState().verifyPasswordRecoverySession()).toBe(false);
       expect(useAuthStore.getState().isPasswordRecovery).toBe(false);
 
-      // syncWithCloud flushes pending updates when explicit targetUserId differs from current user
+      // syncWithCloud discards mismatched-user pending updates instead of leaking Account A's patch into Account B
       const eqMock = vi.fn().mockResolvedValue({ error: null });
       const updateMock = vi.fn().mockReturnValue({ eq: eqMock });
       const singleMock = vi.fn().mockResolvedValue({
@@ -2182,19 +2196,22 @@ describe('useAuthStore', () => {
       mockFrom.mockReturnValue({ update: updateMock, select: selectMock });
 
       await useAuthStore.getState().syncWithCloud('other-target-id');
-      expect(updateMock).toHaveBeenCalledWith({ bio: 'Queued offline bio' });
+      expect(updateMock).not.toHaveBeenCalled();
       expect(useAuthStore.getState().pendingProfileUpdates).toBeNull();
 
-      // Strips retired preferred_theme/font_size columns from persisted offline outbox before flushing
+      // Strips retired preferred_theme/font_size columns from same-user persisted offline outbox before flushing
       updateMock.mockClear();
       useAuthStore.setState({
         user,
         pendingProfileUpdates: {
-          preferred_theme: 'dark',
-          font_size: 20,
-          bio: 'Sanitized offline bio',
-          updated_at: '2026-11-28T10:00:00.000Z',
-        } as never,
+          userId: 'user-sync-9',
+          patch: {
+            preferred_theme: 'dark',
+            font_size: 20,
+            bio: 'Sanitized offline bio',
+            updated_at: '2026-11-28T10:00:00.000Z',
+          } as never,
+        },
       });
       await useAuthStore.getState().syncWithCloud('user-sync-9');
       expect(updateMock).toHaveBeenCalledWith({

@@ -13,6 +13,7 @@ const zlib = require('zlib');
 
 const R2_DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
+const MAX_R2_LIST_XML_BYTES = 10 * 1024 * 1024;
 const DEFAULT_R2_PUT_CONCURRENCY = 8;
 const R2_ACCOUNT_ID_REGEX = /^[a-z0-9]{16,64}$/i;
 const R2_BUCKET_NAME_REGEX = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -333,6 +334,8 @@ async function fetchR2WithTimeout({
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let handedOffTimer = false;
+    const clearTimer = () => clearTimeout(timer);
     try {
       const response = await fetchFn(url, {
         method,
@@ -344,7 +347,8 @@ async function fetchR2WithTimeout({
 
       const isRetryable = response.status === 429 || (response.status >= 500 && response.status < 600);
       if (!isRetryable || attempt === maxRetries) {
-        return { response, controller };
+        handedOffTimer = true;
+        return { response, controller, clearTimer };
       }
       const retryAfterSec = parseInt(response.headers?.get?.('retry-after') || '', 10);
       const waitMs =
@@ -359,7 +363,9 @@ async function fetchR2WithTimeout({
       const waitMs = retryDelayMs * Math.pow(2, attempt);
       if (waitMs > 0) await sleepFn(waitMs);
     } finally {
-      clearTimeout(timer);
+      if (!handedOffTimer) {
+        clearTimer();
+      }
     }
   }
 }
@@ -391,7 +397,7 @@ async function listR2PrefixKeys(config, prefix, options = {}) {
       },
     });
     apiCalls++;
-    const { response } = await fetchR2WithTimeout({
+    const { response, controller, clearTimer } = await fetchR2WithTimeout({
       url: signed.url,
       method: 'GET',
       headers: signed.headers,
@@ -399,11 +405,30 @@ async function listR2PrefixKeys(config, prefix, options = {}) {
       timeoutMs,
     });
 
-    if (!response.ok) {
-      throw new Error(`R2 ListObjectsV2 (${prefix}) returned HTTP ${response.status}`);
-    }
+    let xml = '';
+    try {
+      if (!response.ok) {
+        throw new Error(`R2 ListObjectsV2 (${prefix}) returned HTTP ${response.status}`);
+      }
 
-    const xml = await response.text();
+      if (
+        (response.body && typeof response.body.getReader === 'function') ||
+        typeof response.arrayBuffer === 'function'
+      ) {
+        const xmlBuf = await readBoundedBuffer(response, MAX_R2_LIST_XML_BYTES, controller);
+        if (!xmlBuf) {
+          throw new Error(`R2 ListObjectsV2 (${prefix}) returned empty or oversized XML (> ${MAX_R2_LIST_XML_BYTES} bytes).`);
+        }
+        xml = xmlBuf.toString('utf8');
+      } else {
+        xml = await response.text();
+        if (Buffer.byteLength(xml, 'utf8') > MAX_R2_LIST_XML_BYTES) {
+          throw new Error(`R2 ListObjectsV2 (${prefix}) XML exceeded ${MAX_R2_LIST_XML_BYTES} byte limit.`);
+        }
+      }
+    } finally {
+      clearTimer?.();
+    }
     const parsed = parseListObjectsV2Xml(xml);
     for (const obj of parsed.objects) {
       keyCount++;
@@ -473,14 +498,17 @@ async function fetchR2GzippedText(config, key, options = {}) {
     key,
   });
 
+  let clearTimer = null;
   try {
-    const { response, controller } = await fetchR2WithTimeout({
+    const fetchResult = await fetchR2WithTimeout({
       url: signed.url,
       method: 'GET',
       headers: signed.headers,
       fetchFn,
       timeoutMs,
     });
+    const { response, controller } = fetchResult;
+    clearTimer = fetchResult.clearTimer;
 
     if (response.status >= 300 && response.status < 400) {
       return { status: 'error', error: 'Unexpected redirect from R2', httpStatus: response.status };
@@ -522,6 +550,8 @@ async function fetchR2GzippedText(config, key, options = {}) {
     };
   } catch (err) {
     return { status: 'error', error: err.message || 'R2 fetch error' };
+  } finally {
+    clearTimer?.();
   }
 }
 
@@ -566,7 +596,7 @@ async function runWithConcurrency(tasks = [], concurrency = DEFAULT_R2_PUT_CONCU
 
 function escapeMarkdownCell(val) {
   return String(val === undefined || val === null ? '' : val)
-    .replace(/[\\|]/g, '\\$&')
+    .replace(/[\\|`<>[\]]/g, '\\$&')
     .replace(/[\r\n]+/g, ' ')
     .trim();
 }
@@ -580,6 +610,7 @@ function appendStepSummary(stepSummaryPath, reportMarkdown, fsImpl = fs) {
 module.exports = {
   R2_DEFAULT_TIMEOUT_MS,
   MAX_R2_BOOK_BYTES,
+  MAX_R2_LIST_XML_BYTES,
   DEFAULT_R2_PUT_CONCURRENCY,
   R2_ACCOUNT_ID_REGEX,
   R2_BUCKET_NAME_REGEX,

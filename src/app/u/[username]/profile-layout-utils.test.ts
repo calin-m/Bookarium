@@ -215,6 +215,40 @@ describe('profile-layout-utils', () => {
     });
   });
 
+  it('prefers indexed get_public_profile_by_username RPC when available and falls back cleanly on PGRST202', async () => {
+    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+
+    const rpcMock = vi.fn().mockResolvedValueOnce({
+      data: [
+        {
+          display_name: 'Charles Dickens',
+          username: 'charles_dickens',
+          bio: 'It was the best of times.',
+          bio_book_id: 98,
+          bio_book_title: 'A Tale of Two Cities',
+          bio_book_author: 'Charles Dickens',
+          is_public: true,
+        },
+      ],
+      error: null,
+    });
+    const fromMock = vi.fn();
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      rpc: rpcMock,
+      from: fromMock,
+    } as unknown as MockSupabaseClient);
+
+    const res = await fetchPublicScholarProfileSummary('charles_dickens');
+    expect(rpcMock).toHaveBeenCalledWith('get_public_profile_by_username', {
+      target_username: 'charles_dickens',
+    });
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(res).toEqual({
+      status: 'public',
+      profile: expect.objectContaining({ username: 'charles_dickens', display_name: 'Charles Dickens' }),
+    });
+  });
+
   describe('fetchPublicScholarCardPayload', () => {
     it('collapses malformed handles to private_or_missing and returns unavailable when Supabase is disabled', async () => {
       expect(await fetchPublicScholarCardPayload('invalid handle!')).toEqual({

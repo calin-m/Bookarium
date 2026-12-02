@@ -1,6 +1,6 @@
 {
   "name": "bookarium",
-  "version": "2.9.118",
+  "version": "2.9.121",
   "private": true,
   "description": "High-performance frontend for discovering, reading, and downloading 100% legal, public domain books.",
   "license": "MIT",
@@ -9,6 +9,7 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
+    "prepare": "husky",
     "dev": "next dev --webpack",
     "dev:open": "concurrently -n next,browser -c blue,green \"next dev --webpack\" \"node scripts/open-browser.js http://localhost:3000 2500\"",
     "dev:all": "concurrently -n next,test,browser -c blue,magenta,green \"next dev --webpack\" \"vitest\" \"node scripts/open-browser.js http://localhost:3000 3000\"",

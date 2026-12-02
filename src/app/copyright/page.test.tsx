@@ -42,10 +42,11 @@ describe('CopyrightPage', () => {
     expect(backLink).toHaveAttribute('href', ROUTES.HOME);
   });
 
-  it('renders Section 1: 100% CC0 & Public Domain Manifesto', () => {
+  it('renders Section 1: 100% Public Domain Manifesto', () => {
     render(<CopyrightPage />);
 
-    expect(screen.getByText(/1\. 100% CC0 & Public Domain Manifesto/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\. 100% Public Domain Manifesto/i)).toBeInTheDocument();
+    expect(screen.queryByText(/1\. 100% CC0 & Public Domain Manifesto/i)).not.toBeInTheDocument();
     expect(screen.getByText(/copyright=false/i)).toBeInTheDocument();
     expect(screen.getByText(/block copyrighted entries at the API boundary/i)).toBeInTheDocument();
     expect(screen.getByText(/Universal Reading Liberty:/i)).toBeInTheDocument();
@@ -81,6 +82,9 @@ describe('CopyrightPage', () => {
 
     const termsOfUseLink = screen.getByRole('link', { name: /Terms of Use/i });
     expect(termsOfUseLink).toHaveAttribute('href', 'https://www.gutenberg.org/policy/terms_of_use.html');
+
+    const licenseLink = screen.getByRole('link', { name: /Project Gutenberg™ License/i });
+    expect(licenseLink).toHaveAttribute('href', SITE_CONFIG.PROJECT_GUTENBERG_LICENSE);
 
     expect(screen.getByText(/Zero Live Visitor Traffic to Project Gutenberg:/i)).toBeInTheDocument();
     expect(screen.getByText(/client-generated HTML\/EPUB editions/i)).toBeInTheDocument();

@@ -29,10 +29,18 @@ const BANNED_LIFECYCLE_HOOKS = [
   'preinstall',
   'install',
   'postinstall',
+  'preprepare',
+  'postprepare',
   'prepublish',
+  'prepublishOnly',
   'prepack',
   'postpack',
+  'preuninstall',
+  'uninstall',
+  'postuninstall',
 ];
+
+const ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES = new Set(['node_modules/fsevents']);
 
 const BANNED_PACKAGE_LICENSES = [
   'GPL-2.0',
@@ -632,6 +640,14 @@ function validatePackageLockAndLifecycle(lockData, pkgData) {
 
   for (const [pkgKey, pkgMeta] of Object.entries(packagesMap)) {
     if (pkgKey === '' || !pkgMeta || typeof pkgMeta !== 'object') continue;
+    if (
+      pkgMeta.hasInstallScript === true &&
+      !ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES.has(pkgKey)
+    ) {
+      lockViolations.push(
+        `Package "${pkgKey}" declares an unexpected npm install script ("hasInstallScript": true). Audit and allowlist explicitly if required.`
+      );
+    }
     const deniedLicense = findBannedPackageLicense(pkgMeta);
     if (deniedLicense) {
       lockViolations.push(
@@ -671,18 +687,36 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
     const relWf = path.relative(rootDir, wfPath).replace(/\\/g, '/');
     const wfContent = fs.readFileSync(wfPath, 'utf-8');
 
-    if (!/^\s*permissions\s*:/m.test(wfContent)) {
+    if (!/^permissions\s*:/m.test(wfContent)) {
       workflowViolations.push(
         `${relWf}: Missing explicit top-level "permissions:" block (least-privilege GitHub token scope required).`
       );
     }
     if (
       /\bpull_request_target\b/.test(wfContent) &&
-      /(?:contents|pull-requests|security-events):\s*write\b/i.test(wfContent)
+      (/(?:contents|pull-requests|security-events):\s*write\b/i.test(wfContent) ||
+        /\bgithub\.event\.pull_request\.head\b/i.test(wfContent))
     ) {
       workflowViolations.push(
-        `${relWf}: Combining "pull_request_target" with write permissions risks untrusted fork escalation.`
+        `${relWf}: Combining "pull_request_target" with write permissions or PR head checkout risks untrusted fork escalation.`
       );
+    }
+    if (
+      (wfEntry === 'r2-sync.yml' || wfEntry === 'r2-content-scan.yml') &&
+      /\bSUPABASE_SERVICE_ROLE_KEY\b/.test(wfContent)
+    ) {
+      workflowViolations.push(
+        `${relWf}: Least-privilege violation — "${wfEntry}" must not inject SUPABASE_SERVICE_ROLE_KEY (use NEXT_PUBLIC_SUPABASE_ANON_KEY or R2-only credentials).`
+      );
+    }
+    if (wfEntry === 'dependency-review.yml') {
+      for (const requiredSpdx of ['GPL-2.0-only', 'GPL-3.0-only', 'AGPL-3.0-only', 'AGPL-3.0-or-later']) {
+        if (!wfContent.includes(requiredSpdx)) {
+          workflowViolations.push(
+            `${relWf}: deny-licenses must include explicit SPDX identifier "${requiredSpdx}".`
+          );
+        }
+      }
     }
 
     const hasCheckout = /\buses\s*:\s*actions\/checkout@/i.test(wfContent);
@@ -739,7 +773,7 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
     let inRunBlock = false;
     let runIndent = 0;
     const untrustedContextPattern =
-      /\$\{\{\s*(?:inputs\.|github\.(?:event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit|workflow_run|review|release|pages)|head_ref))\b/i;
+      /\$\{\{\s*(?:inputs\.|steps\.[A-Za-z0-9_-]+\.outputs\.|github\.(?:event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit|workflow_run|review|release|pages|client_payload)|head_ref|ref_name))\b/i;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -1113,6 +1147,59 @@ function validateServiceWorkerSecurity(swCode) {
     }
   }
 
+  let hasPrecacheCredentialsOmit = false;
+  let hasUnsafeCredentialsInclude = false;
+  let hasDynamicCacheCap = false;
+  let hasDynamicCacheEviction = false;
+
+  const fetchPrecacheFn = moduleFns.get('fetchPrecacheAsset');
+  if (fetchPrecacheFn) {
+    visitAstNodes(fetchPrecacheFn, (node) => {
+      if (
+        node.type === 'ObjectProperty' &&
+        getAstPropertyName(node.key, Boolean(node.computed)) === 'credentials' &&
+        getAstStringLiteralValue(node.value) === 'omit'
+      ) {
+        hasPrecacheCredentialsOmit = true;
+      }
+    });
+  }
+  visitAstNodes(ast, (node) => {
+    if (
+      node.type === 'ObjectProperty' &&
+      getAstPropertyName(node.key, Boolean(node.computed)) === 'credentials' &&
+      getAstStringLiteralValue(node.value) === 'include'
+    ) {
+      hasUnsafeCredentialsInclude = true;
+    }
+  });
+  if (numericConsts.has('MAX_DYNAMIC_CACHE_ENTRIES') && numericConsts.get('MAX_DYNAMIC_CACHE_ENTRIES') <= 100) {
+    hasDynamicCacheCap = true;
+  }
+  for (const fnNode of reachableFetchNodes) {
+    visitAstNodes(fnNode, (node) => {
+      if (node.type === 'CallExpression' && getCallCalleeParts(node).methodName === 'delete') {
+        hasDynamicCacheEviction = true;
+      }
+    });
+  }
+
+  if (fetchPrecacheFn && !hasPrecacheCredentialsOmit) {
+    swViolations.push(
+      "Service Worker (public/sw.js) fetchPrecacheAsset() must use credentials: 'omit' to prevent caching authenticated responses."
+    );
+  }
+  if (hasUnsafeCredentialsInclude) {
+    swViolations.push(
+      "Service Worker (public/sw.js) must never use credentials: 'include' on cached precache fetches."
+    );
+  }
+  if (fetchHandlers.length > 0 && (!hasDynamicCacheCap || !hasDynamicCacheEviction)) {
+    swViolations.push(
+      'Service Worker (public/sw.js) must enforce bounded MAX_DYNAMIC_CACHE_ENTRIES dynamic cache eviction.'
+    );
+  }
+
   if (hasDangerousPrimitive) {
     swViolations.push('Service Worker (public/sw.js) must never invoke importScripts() or eval().');
   }
@@ -1124,8 +1211,13 @@ const SECRET_NEXT_PUBLIC_ENV_REGEX =
   /^NEXT_PUBLIC_.*(?:SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|PAT|ACCESS_KEY_ID|ACCESS_KEY|R2_ACCOUNT_ID|R2_BUCKET_NAME|R2_ACCESS_KEY|R2_SECRET)(?:_|$)/i;
 const CLIENT_FORBIDDEN_SECRET_ENV_VARS = new Set([
   'SUPABASE_SERVICE_ROLE_KEY',
+  'R2_ACCOUNT_ID',
+  'R2_BUCKET_NAME',
   'R2_ACCESS_KEY_ID',
   'R2_SECRET_ACCESS_KEY',
+  'R2_READ_ACCESS_KEY_ID',
+  'R2_READ_SECRET_ACCESS_KEY',
+  'VERCEL_API_TOKEN',
 ]);
 
 function isProcessEnvMemberExpr(node) {
@@ -1394,9 +1486,18 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
         }
       }
     }
+    if (node.type === 'VariableDeclarator' && node.id && node.id.type === 'Identifier' && node.init) {
+      const initUnwrapped = unwrapTsExpressions(node.init);
+      if (initUnwrapped && initUnwrapped.type === 'CallExpression') {
+        const { methodName } = getCallCalleeParts(initUnwrapped);
+        if (methodName === 'parseInt' || methodName === 'Number') {
+          safeSanitizedIds.add(node.id.name);
+        }
+      }
+    }
     if (node.type === 'CallExpression') {
       const { methodName } = getCallCalleeParts(node);
-      if (methodName === 'isAllowedR2EndpointUrl' || methodName === 'parseInt') {
+      if (methodName === 'isAllowedR2EndpointUrl') {
         for (const arg of node.arguments || []) {
           for (const idName of collectExprIdentifierNames(arg)) {
             safeSanitizedIds.add(idName);
@@ -2410,10 +2511,216 @@ function auditLegalDocumentationParity({
   return violations;
 }
 
+/**
+ * Audits Edge proxy, geo/IP header gating, Supabase SSR cookie security, and `/auth/callback`
+ * redirect cacheability via Babel AST so regressions are caught statically before commit.
+ */
+function validateProxyAndAuthHardeningAst(sources = {}) {
+  const violations = [];
+
+  if (typeof sources.proxyCode === 'string') {
+    const { ast, error } = parseSecurityModuleAst(sources.proxyCode, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(`Failed to parse src/proxy.ts AST: ${error ? error.message : 'Unknown error'}`);
+    } else {
+      let scrubsCsp = false;
+      let scrubsCspReportOnly = false;
+      let coversInContentGuard = false;
+      let matcherPattern = '';
+
+      visitAstNodes(ast, (node) => {
+        if (node.type === 'CallExpression') {
+          const { methodName } = getCallCalleeParts(node);
+          const arg0 = getAstStringLiteralValue(node.arguments && node.arguments[0]);
+          if (methodName === 'delete' && arg0) {
+            const lower = arg0.toLowerCase();
+            if (lower === 'content-security-policy') scrubsCsp = true;
+            if (lower === 'content-security-policy-report-only') scrubsCspReportOnly = true;
+          }
+          if (methodName === 'startsWith' && arg0 === '/covers/') {
+            coversInContentGuard = true;
+          }
+        }
+        if (
+          node.type === 'ObjectProperty' &&
+          getAstPropertyName(node.key, Boolean(node.computed)) === 'matcher' &&
+          node.value &&
+          node.value.type === 'ArrayExpression' &&
+          node.value.elements[0]
+        ) {
+          matcherPattern = getAstStringLiteralValue(node.value.elements[0]) || '';
+        }
+      });
+
+      if (!scrubsCsp || !scrubsCspReportOnly) {
+        violations.push(
+          'src/proxy.ts must scrub incoming "content-security-policy" and "content-security-policy-report-only" request headers.'
+        );
+      }
+      if (!coversInContentGuard) {
+        violations.push(
+          'src/proxy.ts must include "/covers/" routes inside Edge Fetch Metadata protection.'
+        );
+      }
+      if (matcherPattern) {
+        const matcherRegex = new RegExp(`^${matcherPattern}$`);
+        if (!matcherRegex.test('/covers/1342.jpg') || !matcherRegex.test('/og/books/1342.png')) {
+          violations.push(
+            'src/proxy.ts config.matcher must not exclude "/covers/*" or "/og/*" routes from Edge middleware.'
+          );
+        }
+      }
+    }
+  }
+
+  if (typeof sources.countryResolverCode === 'string') {
+    const { ast, error } = parseSecurityModuleAst(sources.countryResolverCode, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(
+        `Failed to parse src/lib/country-resolver.ts AST: ${error ? error.message : 'Unknown error'}`
+      );
+    } else {
+      let hasCfIpCountry = false;
+      let hasVercelGate = false;
+      visitAstNodes(ast, (node) => {
+        if (getAstStringLiteralValue(node) === 'cf-ipcountry') hasCfIpCountry = true;
+        if (
+          node.type === 'MemberExpression' &&
+          isProcessEnvMemberExpr(node.object) &&
+          getMemberPropertyName(node) === 'VERCEL'
+        ) {
+          hasVercelGate = true;
+        }
+      });
+      if (hasCfIpCountry && !hasVercelGate) {
+        violations.push(
+          'src/lib/country-resolver.ts must gate "cf-ipcountry" reads behind process.env.VERCEL !== "1".'
+        );
+      }
+    }
+  }
+
+  if (typeof sources.apiUtilsCode === 'string') {
+    const { ast, error } = parseSecurityModuleAst(sources.apiUtilsCode, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(
+        `Failed to parse src/lib/api-utils.ts AST: ${error ? error.message : 'Unknown error'}`
+      );
+    } else {
+      let hasVercelForwardedFor = false;
+      let hasVercelGate = false;
+      visitAstNodes(ast, (node) => {
+        if (getAstStringLiteralValue(node) === 'x-vercel-forwarded-for') {
+          hasVercelForwardedFor = true;
+        }
+        if (
+          node.type === 'MemberExpression' &&
+          isProcessEnvMemberExpr(node.object) &&
+          getMemberPropertyName(node) === 'VERCEL'
+        ) {
+          hasVercelGate = true;
+        }
+      });
+      if (hasVercelForwardedFor && !hasVercelGate) {
+        violations.push(
+          'src/lib/api-utils.ts must gate "x-vercel-forwarded-for" reads behind process.env.VERCEL === "1".'
+        );
+      }
+    }
+  }
+
+  for (const [label, code] of [
+    ['src/lib/supabase/client.ts', sources.supabaseClientCode],
+    ['src/lib/supabase/server.ts', sources.supabaseServerCode],
+    ['src/lib/supabase/middleware.ts', sources.supabaseMiddlewareCode],
+  ]) {
+    if (typeof code !== 'string') continue;
+    const { ast, error } = parseSecurityModuleAst(code, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(`Failed to parse ${label} AST: ${error ? error.message : 'Unknown error'}`);
+      continue;
+    }
+    let hasSecureOption = false;
+    visitAstNodes(ast, (node) => {
+      if (
+        node.type === 'ObjectProperty' &&
+        getAstPropertyName(node.key, Boolean(node.computed)) === 'secure'
+      ) {
+        hasSecureOption = true;
+      }
+    });
+    if (!hasSecureOption) {
+      violations.push(`${label} must propagate protocol-aware "secure" cookie attributes.`);
+    }
+  }
+
+  if (typeof sources.authCallbackCode === 'string') {
+    const { ast, error } = parseSecurityModuleAst(sources.authCallbackCode, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(
+        `Failed to parse src/app/auth/callback/route.ts AST: ${error ? error.message : 'Unknown error'}`
+      );
+    } else {
+      let hasNoStoreCacheControl = false;
+      let hasBareNextResponseRedirectOutsideHelper = false;
+      const fnMap = collectModuleFunctionsMap(ast);
+      const helperNode = fnMap.get('applyAuthRedirectHeaders') || fnMap.get('createAuthRedirect');
+
+      if (helperNode) {
+        visitAstNodes(helperNode, (sub) => {
+          const val = getAstStringLiteralValue(sub);
+          if (val && val.toLowerCase().includes('no-store')) {
+            hasNoStoreCacheControl = true;
+          }
+        });
+      }
+
+      visitAstNodes(ast, (node) => {
+        if (node === helperNode) {
+          return false;
+        }
+        if (node.type === 'CallExpression') {
+          const { objectName, methodName } = getCallCalleeParts(node);
+          if (methodName === 'applyAuthRedirectHeaders') {
+            return false;
+          }
+          if (objectName === 'NextResponse' && methodName === 'redirect') {
+            hasBareNextResponseRedirectOutsideHelper = true;
+          }
+        }
+      });
+
+      if (!helperNode || !hasNoStoreCacheControl || hasBareNextResponseRedirectOutsideHelper) {
+        violations.push(
+          'src/app/auth/callback/route.ts must wrap all NextResponse.redirect() calls with applyAuthRedirectHeaders() enforcing Cache-Control: no-store.'
+        );
+      }
+    }
+  }
+
+  return violations;
+}
+
 module.exports = {
   REQUIRED_SECURITY_HEADERS,
   BANNED_LIFECYCLE_HOOKS,
   BANNED_PACKAGE_LICENSES,
+  ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES,
   validateNextConfigSecurityHeadersAst,
   validateNextBuildHeaderManifest,
   validatePackageLockAndLifecycle,
@@ -2424,6 +2731,7 @@ module.exports = {
   validateRedirectRoutesAst,
   validatePublicDomainFilterAst,
   validateRule9AuthStoreParityAst,
+  validateProxyAndAuthHardeningAst,
   validateLiveHttpSecurityResponse,
   auditSecurityDocumentationParity,
   auditLegalDocumentationParity,

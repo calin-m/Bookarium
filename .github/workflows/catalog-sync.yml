@@ -40,7 +40,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: gutenberg-catalog-sync
@@ -51,6 +51,8 @@ jobs:
     name: Stream & Sync Gutenberg Catalog, R2 Assets, Translations & Quotes
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      publish_snapshot: ${{ steps.prepare_snapshot.outputs.publish_snapshot }}
 
     steps:
       - name: Checkout Repository
@@ -71,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh release download catalog-cache -p "gutenberg-catalog-cache.json.gz" --clobber || echo "No prior catalog-cache release asset found; starting cold-start sync."
           gh release download catalog-cache -p "gutenberg-catalog-cache.json.gz.sha256" --clobber || echo "No prior snapshot .sha256 sidecar found; continuing with gzip validation until next publish."
 
@@ -84,7 +87,11 @@ jobs:
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_RSYNC_HOST: ${{ github.event.inputs.rsync_host }}
         run: |
+          set -euo pipefail
           CMD_ARGS=("--cache-file=gutenberg-catalog-cache.json.gz" "--diff-output=quote-diff.json")
+          if [ -f "gutenberg-catalog-cache.json.gz" ]; then
+            CMD_ARGS+=("--require-checksum")
+          fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             CMD_ARGS+=("--dry-run")
           fi
@@ -103,7 +110,7 @@ jobs:
               ;;
           esac
           if [ -n "$INPUT_LIMIT" ]; then
-            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]] || [ "$INPUT_LIMIT" = "0" ]; then
               echo "Error: limit input must be a positive integer." >&2
               exit 1
             fi
@@ -111,27 +118,30 @@ jobs:
           fi
           node scripts/sync-gutenberg-catalog.js "${CMD_ARGS[@]}"
 
-      - name: Publish Updated Catalog Snapshot Cache
+      - name: Stage Updated Catalog Snapshot Artifact
+        id: prepare_snapshot
         if: steps.catalog_sync.outcome == 'success'
         env:
-          GH_TOKEN: ${{ github.token }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
-          if [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ]; then
-            UPLOAD_FILES="gutenberg-catalog-cache.json.gz"
-            if [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
-              UPLOAD_FILES="$UPLOAD_FILES gutenberg-catalog-cache.json.gz.sha256"
-            fi
-            if gh release view catalog-cache >/dev/null 2>&1; then
-              gh release upload catalog-cache $UPLOAD_FILES --clobber
-              gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/catalog-cache" -f "sha=${GITHUB_SHA}" -F "force=true"
-            else
-              gh release create catalog-cache $UPLOAD_FILES \
-                --title "Gutenberg Catalog Snapshot Cache" \
-                --notes "Permanent weekly compressed metadata snapshot (gutenberg-catalog-cache.json.gz + .sha256) for zero-egress in-memory catalog diffing."
-            fi
+          set -euo pipefail
+          if [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
+            echo "publish_snapshot=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish_snapshot=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Upload Verified Catalog Snapshot Artifact
+        if: steps.prepare_snapshot.outputs.publish_snapshot == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catalog-snapshot
+          path: |
+            gutenberg-catalog-cache.json.gz
+            gutenberg-catalog-cache.json.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Run Cloudflare R2 Delta Asset Sync
         id: r2_sync
@@ -139,7 +149,7 @@ jobs:
         continue-on-error: true
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           GUTENBERG_CONTACT_EMAIL: ${{ secrets.GUTENBERG_CONTACT_EMAIL }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
@@ -150,6 +160,7 @@ jobs:
           INPUT_SKIP_R2: ${{ github.event.inputs.skip_r2 }}
           INPUT_R2_LIMIT: ${{ github.event.inputs.r2_limit }}
         run: |
+          set -euo pipefail
           if [ "$INPUT_SKIP_R2" = "true" ]; then
             echo "Skipping Cloudflare R2 delta asset sync (skip_r2=true)."
             exit 0
@@ -160,7 +171,7 @@ jobs:
           fi
           R2_ARGS=("--source=rsync" "--rsync-host=auto" "--max-minutes=25" "--purge-tags-file=r2-purge-tags.txt")
           if [ -f "gutenberg-catalog-cache.json.gz" ]; then
-            R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz")
+            R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz" "--require-checksum")
           fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             R2_ARGS+=("--dry-run")
@@ -187,6 +198,7 @@ jobs:
           INPUT_UPDATE_EXISTING: ${{ github.event.inputs.update_existing }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
+          set -euo pipefail
           TRANS_ARGS=()
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             TRANS_ARGS+=("--dry-run")
@@ -195,7 +207,7 @@ jobs:
             TRANS_ARGS+=("--update-existing")
           fi
           if [ -n "$INPUT_LIMIT" ]; then
-            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]] || [ "$INPUT_LIMIT" = "0" ]; then
               echo "Error: limit input must be a positive integer." >&2
               exit 1
             fi
@@ -215,11 +227,12 @@ jobs:
           GUTENBERG_CONTACT_EMAIL: ${{ secrets.GUTENBERG_CONTACT_EMAIL }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
+          set -euo pipefail
           if [ -z "$R2_ACCOUNT_ID" ] && [ -z "$R2_BUCKET_NAME" ] && [ -z "$R2_ACCESS_KEY_ID" ] && [ -z "$R2_SECRET_ACCESS_KEY" ]; then
             echo "R2_* GitHub Secrets are not configured; skipping Featured Quotes Sync cleanly (R2-only)."
             exit 0
@@ -232,7 +245,7 @@ jobs:
             QUOTE_ARGS+=("--dry-run")
           fi
           if [ -n "$INPUT_LIMIT" ]; then
-            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]] || [ "$INPUT_LIMIT" = "0" ]; then
               echo "Error: limit input must be a positive integer." >&2
               exit 1
             fi
@@ -250,6 +263,7 @@ jobs:
           STEP_TRANS_OUTCOME: ${{ steps.trans_sync.outcome }}
           STEP_QUOTES_OUTCOME: ${{ steps.quotes_sync.outcome }}
         run: |
+          set -euo pipefail
           PURGE_TAGS=""
           if [ "${STEP_CATALOG_OUTCOME:-}" = "success" ]; then
             PURGE_TAGS="catalog,quotes"
@@ -276,6 +290,39 @@ jobs:
           STEP_TRANS_OUTCOME: ${{ steps.trans_sync.outcome }}
           STEP_QUOTES_OUTCOME: ${{ steps.quotes_sync.outcome }}
         run: |
+          set -euo pipefail
           echo "::error::One or more fault-isolated downstream steps failed (r2_sync=${STEP_R2_OUTCOME}, trans_sync=${STEP_TRANS_OUTCOME}, quotes_sync=${STEP_QUOTES_OUTCOME}). Upstream catalog snapshot & Edge cache purge were still completed safely." >&2
           exit 1
+
+  publish-cache:
+    name: Publish Verified Catalog Snapshot Cache
+    needs: sync
+    if: always() && needs.sync.outputs.publish_snapshot == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Verified Catalog Snapshot Artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catalog-snapshot
+
+      - name: Verify Snapshot Checksum & Publish to catalog-cache Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c gutenberg-catalog-cache.json.gz.sha256
+          if gh release view catalog-cache --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload catalog-cache gutenberg-catalog-cache.json.gz gutenberg-catalog-cache.json.gz.sha256 --repo "${GITHUB_REPOSITORY}" --clobber
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/catalog-cache" -f "sha=${GITHUB_SHA}" -F "force=true"
+          else
+            gh release create catalog-cache gutenberg-catalog-cache.json.gz gutenberg-catalog-cache.json.gz.sha256 \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Gutenberg Catalog Snapshot Cache" \
+              --notes "Permanent weekly compressed metadata snapshot (gutenberg-catalog-cache.json.gz + .sha256) for zero-egress in-memory catalog diffing."
+          fi
 

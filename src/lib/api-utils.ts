@@ -80,16 +80,21 @@ export function createNoStoreErrorResponse(
 
 /**
  * Extracts the client IP address from proxy headers with anti-spoofing precedence:
- * 1. Vercel platform-set header ('x-vercel-forwarded-for')
+ * 1. Vercel platform-set header ('x-vercel-forwarded-for') strictly when running on Vercel (`VERCEL=1`, rightmost comma token)
  * 2. Cloudflare header ('cf-connecting-ip') when not running on Vercel (prevents header spoofing on Vercel)
  * 3. Reverse-proxy real IP ('x-real-ip')
  * 4. The rightmost (edge gateway appended) IP from 'x-forwarded-for'
  * 5. Safe fallback to '127.0.0.1'
  */
 export function getClientIp(request: Request | { headers: Headers }): string {
-  const vercelIp = request.headers.get('x-vercel-forwarded-for');
-  if (vercelIp && vercelIp.trim()) {
-    return vercelIp.trim();
+  if (process.env.VERCEL === '1') {
+    const vercelIp = request.headers.get('x-vercel-forwarded-for');
+    if (vercelIp && vercelIp.trim()) {
+      const parts = vercelIp.split(',').map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 0) {
+        return parts[parts.length - 1];
+      }
+    }
   }
 
   if (process.env.VERCEL !== '1') {
@@ -179,27 +184,35 @@ export function normalizeRateLimitIp(ip: string): string {
   const raw = String(ip || '').trim();
   if (!raw) return '127.0.0.1';
 
-  const zoneIdx = raw.indexOf('%');
-  let cleaned = zoneIdx === -1 ? raw : raw.slice(0, zoneIdx);
+  let cleaned = raw;
 
+  // Unwrap bracketed IPv6 (`[fe80::1%eth0]:8080`) BEFORE stripping `%zone` so trailing `:port`
+  // or zone suffixes inside brackets cannot leave stray `]` characters.
   if (cleaned.startsWith('[')) {
     const closeIdx = cleaned.indexOf(']');
     if (closeIdx > 1) {
       cleaned = cleaned.slice(1, closeIdx);
     }
-  } else {
-    const firstColon = cleaned.indexOf(':');
-    const lastColon = cleaned.lastIndexOf(':');
-    if (firstColon !== -1 && firstColon === lastColon) {
-      const candidateHost = cleaned.slice(0, firstColon);
-      if (parseIpv4Octets(candidateHost)) {
-        cleaned = candidateHost;
-      }
+  }
+
+  const zoneIdx = cleaned.indexOf('%');
+  if (zoneIdx !== -1) {
+    cleaned = cleaned.slice(0, zoneIdx);
+  }
+
+  const firstColon = cleaned.indexOf(':');
+  const lastColon = cleaned.lastIndexOf(':');
+  if (firstColon !== -1 && firstColon === lastColon) {
+    const candidateHost = cleaned.slice(0, firstColon);
+    const candidateOctets = parseIpv4Octets(candidateHost);
+    if (candidateOctets) {
+      return candidateOctets.join('.');
     }
   }
 
-  if (parseIpv4Octets(cleaned)) {
-    return cleaned;
+  const ipv4Octets = parseIpv4Octets(cleaned);
+  if (ipv4Octets) {
+    return ipv4Octets.join('.');
   }
 
   if (cleaned.includes(':')) {
@@ -221,7 +234,7 @@ export function normalizeRateLimitIp(ip: string): string {
     }
   }
 
-  return cleaned.toLowerCase();
+  return cleaned.toLowerCase().slice(0, 64);
 }
 
 /**
@@ -241,6 +254,16 @@ export function getRateLimitClientKey(request: Request | { headers: Headers }): 
 export function isHttpsRequest(
   request: Request | { url?: string; headers: Pick<Headers, 'get'> }
 ): boolean {
+  if (typeof request.url === 'string' && request.url.trim().length > 0) {
+    try {
+      if (new URL(request.url, 'http://localhost').protocol === 'https:') {
+        return true;
+      }
+    } catch {
+      // Ignore malformed request URL and fall through to proxy protocol headers
+    }
+  }
+
   const forwardedProto = request.headers.get('x-forwarded-proto');
   if (forwardedProto) {
     const hops = forwardedProto
@@ -251,23 +274,15 @@ export function isHttpsRequest(
     if (hops.includes('http')) return false;
   }
 
-  if (typeof request.url === 'string' && request.url.trim().length > 0) {
-    try {
-      return new URL(request.url, 'http://localhost').protocol === 'https:';
-    } catch {
-      return false;
-    }
-  }
-
   return false;
 }
 
 /**
- * Escapes PostgreSQL `ILIKE` / `LIKE` pattern metacharacters (`\`, `%`, `_`) so exact
- * case-insensitive handle lookups cannot match arbitrary wildcard characters.
+ * Escapes PostgreSQL `ILIKE` / `LIKE` and PostgREST wildcard metacharacters (`\`, `%`, `_`, `*`)
+ * so exact case-insensitive handle lookups cannot match arbitrary wildcard characters.
  */
 export function escapePostgrestIlikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  return value.replace(/[\\%_*]/g, (ch) => `\\${ch}`);
 }
 
 const SCANNER_PROBE_SEGMENT_REGEX =
@@ -378,10 +393,12 @@ function parseContentAssetTarget(request: ContentAssetRequestShape): {
   if (hostHeader && hostHeader.trim()) {
     hosts.add(hostHeader.trim().toLowerCase());
   }
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  if (forwardedHost && forwardedHost.trim()) {
-    const firstForwarded = forwardedHost.split(',')[0]?.trim().toLowerCase();
-    if (firstForwarded) hosts.add(firstForwarded);
+  if (process.env.VERCEL === '1') {
+    const forwardedHost = request.headers.get('x-forwarded-host');
+    if (forwardedHost && forwardedHost.trim()) {
+      const firstForwarded = forwardedHost.split(',')[0]?.trim().toLowerCase();
+      if (firstForwarded) hosts.add(firstForwarded);
+    }
   }
 
   return { pathname, contentType, hosts, malformed: false };

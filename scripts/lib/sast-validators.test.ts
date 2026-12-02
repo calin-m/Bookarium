@@ -355,6 +355,7 @@ jobs:
 
       const helperRefactoredSw = `
         const MAX_MESSAGE_PRECACHE_URLS = 50;
+        const MAX_DYNAMIC_CACHE_ENTRIES = 50;
         function isSafePath(raw) {
           const parsed = new URL(raw, self.location.origin);
           if (parsed.origin !== self.location.origin) return null;
@@ -372,7 +373,10 @@ jobs:
           const u = new URL(req.url);
           if (u.origin !== self.location.origin) return;
           if (u.pathname.startsWith('/auth/')) return;
-          ev.respondWith(fetch(req));
+          if (MAX_DYNAMIC_CACHE_ENTRIES > 0) {
+            cache.delete(req);
+            ev.respondWith(fetch(req));
+          }
         });
       `;
       expect(sastValidators.validateServiceWorkerSecurity(helperRefactoredSw)).toEqual([]);
@@ -1033,6 +1037,39 @@ jobs:
       expect(violations.some((v) => v.includes('not officially affiliated'))).toBe(true);
       expect(violations.some((v) => v.includes('same browser'))).toBe(true);
       expect(violations.some((v) => v.includes('offline downloads'))).toBe(true);
+    });
+  });
+
+  describe('validateProxyAndAuthHardeningAst', () => {
+    it('passes against live proxy, country-resolver, api-utils, auth callback, and supabase client modules', () => {
+      expect(
+        sastValidators.validateProxyAndAuthHardeningAst({
+          proxyCode: fs.readFileSync(path.join(ROOT_DIR, 'src/proxy.ts'), 'utf-8'),
+          countryResolverCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/country-resolver.ts'), 'utf-8'),
+          apiUtilsCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/api-utils.ts'), 'utf-8'),
+          authCallbackCode: fs.readFileSync(path.join(ROOT_DIR, 'src/app/auth/callback/route.ts'), 'utf-8'),
+          supabaseClientCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/client.ts'), 'utf-8'),
+          supabaseServerCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/server.ts'), 'utf-8'),
+          supabaseMiddlewareCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/middleware.ts'), 'utf-8'),
+        })
+      ).toEqual([]);
+    });
+
+    it('flags missing CSP header scrub, un-gated cf-ipcountry, missing callback no-store, or missing secure cookie binding', () => {
+      const violations: string[] = sastValidators.validateProxyAndAuthHardeningAst({
+        proxyCode: 'export const config = { matcher: ["/(.*)"] };',
+        countryResolverCode: 'export const f = (h: Headers) => h.get("cf-ipcountry");',
+        apiUtilsCode: 'export const g = (h: Headers) => h.get("x-vercel-forwarded-for");',
+        authCallbackCode: 'export async function GET() { return NextResponse.redirect("/a"); }',
+        supabaseClientCode: 'export const c = () => null;',
+        supabaseServerCode: 'export const s = () => null;',
+        supabaseMiddlewareCode: 'export const m = () => null;',
+      });
+      expect(violations.some((v) => v.includes('content-security-policy'))).toBe(true);
+      expect(violations.some((v) => v.includes('cf-ipcountry'))).toBe(true);
+      expect(violations.some((v) => v.includes('x-vercel-forwarded-for'))).toBe(true);
+      expect(violations.some((v) => v.includes('Cache-Control: no-store'))).toBe(true);
+      expect(violations.some((v) => v.includes('secure'))).toBe(true);
     });
   });
 });

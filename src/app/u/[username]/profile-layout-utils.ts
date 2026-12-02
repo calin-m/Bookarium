@@ -136,13 +136,44 @@ export async function fetchPublicScholarProfileSummary(
 
   try {
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public')
-      .ilike('username', escapePostgrestIlikePattern(normalized))
-      .eq('is_public', true)
-      .abortSignal(AbortSignal.timeout(1500))
-      .maybeSingle();
+    let data: PublicScholarMetadataSummary | null = null;
+    let error: { code?: string; message?: string } | null = null;
+    let usedRpc = false;
+
+    if (typeof supabase.rpc === 'function') {
+      const rpcQuery = supabase.rpc('get_public_profile_by_username', {
+        target_username: normalized,
+      });
+      const rpcRes =
+        rpcQuery && typeof rpcQuery.abortSignal === 'function'
+          ? await rpcQuery.abortSignal(AbortSignal.timeout(1500))
+          : await rpcQuery;
+      const rpcErr = rpcRes?.error ?? null;
+      const isMissingRpc =
+        rpcErr &&
+        (rpcErr.code === 'PGRST202' ||
+          rpcErr.code === '42883' ||
+          String(rpcErr.message || '').toLowerCase().includes('get_public_profile_by_username'));
+      if (rpcErr && !isMissingRpc) {
+        usedRpc = true;
+        error = rpcErr;
+      } else if (!rpcErr && Array.isArray(rpcRes?.data)) {
+        usedRpc = true;
+        data = (rpcRes.data[0] as PublicScholarMetadataSummary | undefined) ?? null;
+      }
+    }
+
+    if (!usedRpc) {
+      const fallbackRes = await supabase
+        .from('profiles')
+        .select('display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public')
+        .ilike('username', escapePostgrestIlikePattern(normalized))
+        .eq('is_public', true)
+        .abortSignal(AbortSignal.timeout(1500))
+        .maybeSingle();
+      data = (fallbackRes.data as PublicScholarMetadataSummary | null) ?? null;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       return { status: 'unavailable' };
@@ -202,15 +233,46 @@ async function fetchPublicScholarCardPayloadUncached(
   normalized: string
 ): Promise<CacheableScholarCardResolution> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from('profiles')
-    .select(
-      'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
-    )
-    .ilike('username', escapePostgrestIlikePattern(normalized))
-    .eq('is_public', true)
-    .abortSignal(AbortSignal.timeout(1500))
-    .maybeSingle();
+  let data: ProfileCardDbRow | null = null;
+  let error: { code?: string; message?: string } | null = null;
+  let usedRpc = false;
+
+  if (typeof supabase.rpc === 'function') {
+    const rpcQuery = supabase.rpc('get_public_profile_by_username', {
+      target_username: normalized,
+    });
+    const rpcRes =
+      rpcQuery && typeof rpcQuery.abortSignal === 'function'
+        ? await rpcQuery.abortSignal(AbortSignal.timeout(1500))
+        : await rpcQuery;
+    const rpcErr = rpcRes?.error ?? null;
+    const isMissingRpc =
+      rpcErr &&
+      (rpcErr.code === 'PGRST202' ||
+        rpcErr.code === '42883' ||
+        String(rpcErr.message || '').toLowerCase().includes('get_public_profile_by_username'));
+    if (rpcErr && !isMissingRpc) {
+      usedRpc = true;
+      error = rpcErr;
+    } else if (!rpcErr && Array.isArray(rpcRes?.data)) {
+      usedRpc = true;
+      data = (rpcRes.data[0] as ProfileCardDbRow | undefined) ?? null;
+    }
+  }
+
+  if (!usedRpc) {
+    const fallbackRes = await supabase
+      .from('profiles')
+      .select(
+        'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
+      )
+      .ilike('username', escapePostgrestIlikePattern(normalized))
+      .eq('is_public', true)
+      .abortSignal(AbortSignal.timeout(1500))
+      .maybeSingle();
+    data = (fallbackRes.data as ProfileCardDbRow | null) ?? null;
+    error = fallbackRes.error;
+  }
 
   if (error) {
     throw new Error('Scholar card profile lookup unavailable');

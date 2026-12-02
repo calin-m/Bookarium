@@ -44,7 +44,18 @@ describe('src/lib/supabase/server', () => {
     capturedCookiesAdapter!.setAll([
       { name: 'sb-refresh', value: 'val-1', options: { path: '/' } },
     ]);
-    expect(mockSet).toHaveBeenCalledWith('sb-refresh', 'val-1', { path: '/' });
+    expect(mockSet).toHaveBeenCalledWith('sb-refresh', 'val-1', { path: '/', secure: false });
+
+    // Explicit secure: true enforces Secure flag on auth cookies over HTTPS
+    vi.mocked(createServerClient).mockImplementationOnce((_url, _key, options) => {
+      capturedCookiesAdapter = options.cookies as never;
+      return { auth: { getUser: vi.fn() } } as never;
+    });
+    await createClient({ secure: true });
+    capturedCookiesAdapter!.setAll([
+      { name: 'sb-refresh', value: 'val-https', options: { path: '/' } },
+    ]);
+    expect(mockSet).toHaveBeenLastCalledWith('sb-refresh', 'val-https', { path: '/', secure: true });
   });
 
   it('gracefully ignores cookieStore.set errors when called from a Server Component', async () => {

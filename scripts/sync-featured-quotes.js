@@ -487,7 +487,12 @@ function mergeDistinctQuoteSpreads(existingQuotes, newSpreads, maxCount = 16) {
  */
 function buildSqlQuoteSeedStatement(bookId, quotesArray) {
   const safeId = Number(bookId);
-  const jsonLiteral = JSON.stringify(quotesArray || []).replace(/'/g, "''");
+  if (!Number.isInteger(safeId) || safeId <= 0) {
+    throw new RangeError(`Invalid book ID for SQL quote seed statement: ${bookId}`);
+  }
+  const jsonLiteral = JSON.stringify(quotesArray || [])
+    .replace(/\0/g, '')
+    .replace(/'/g, "''");
   return `UPDATE public.books SET quotes = '${jsonLiteral}'::jsonb, updated_at = NOW() WHERE id = ${safeId};`;
 }
 
@@ -1343,7 +1348,7 @@ function formatInitialPoolBanner({
 
 function escapeMarkdownCell(value) {
   return String(value === undefined || value === null ? '' : value)
-    .replace(/[\\|]/g, '\\$&')
+    .replace(/[\\|`<>[\]]/g, '\\$&')
     .replace(/[\r\n]+/g, ' ')
     .trim();
 }

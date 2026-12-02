@@ -46,7 +46,8 @@ describe('src/lib/supabase/client', () => {
         expect(client).toBeDefined();
         expect(createBrowserClient).toHaveBeenCalledWith(
           'https://placeholder.supabase.co',
-          'placeholder-anon-key'
+          'placeholder-anon-key',
+          { cookieOptions: { path: '/', sameSite: 'lax', secure: false } }
         );
 
         process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://live.supabase.co/rest/v1';
@@ -55,7 +56,8 @@ describe('src/lib/supabase/client', () => {
         createClient();
         expect(createBrowserClient).toHaveBeenLastCalledWith(
           'https://live.supabase.co',
-          'anon-public-key'
+          'anon-public-key',
+          { cookieOptions: { path: '/', sameSite: 'lax', secure: false } }
         );
       } finally {
         process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
@@ -65,12 +67,12 @@ describe('src/lib/supabase/client', () => {
   });
 
   describe('sanitizeForwardedUserAgent', () => {
-    it('strips CR/LF/tab characters, clamps to 512 chars, and rejects blanks or non-strings', () => {
+    it('strips CR/LF/tab and non-ASCII characters, clamps to 512 chars, and rejects blanks or non-strings', () => {
       expect(sanitizeForwardedUserAgent(null)).toBeUndefined();
       expect(sanitizeForwardedUserAgent(undefined)).toBeUndefined();
       expect(sanitizeForwardedUserAgent('   \r\n\t  ')).toBeUndefined();
 
-      const multiline = sanitizeForwardedUserAgent('  BookariumAgent/1.0\r\nX-Injected: bad  ');
+      const multiline = sanitizeForwardedUserAgent('  BookariumAgent/1.0\r\nX-Injected: bad\u2028é  ');
       expect(multiline).toBe('BookariumAgent/1.0 X-Injected: bad');
 
       const oversized = sanitizeForwardedUserAgent('A'.repeat(600));

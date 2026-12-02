@@ -20,25 +20,30 @@ describe('segmentation subsystem', () => {
     expect(chapters[0].content).toBe(unformatted);
   });
 
-  it('appends Colophon & License at index 1 on single-section books preserving both opening 1.E.1 preamble and closing license without shifting Complete Volume offsets', () => {
+  it('prepends verbatim 1.E.1 preamble to Complete Volume (index 0) and appends verbatim Colophon & License at index 1 on single-section books without shifting Complete Volume index', () => {
     const singleSectionWithLicense = `The Project Gutenberg eBook of Short Treatise
-This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost.
+This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost -- see _license_ terms.
 
 *** START OF THE PROJECT GUTENBERG EBOOK SHORT TREATISE ***
 
-Short standalone treatise with no chapter markers.
+Short standalone treatise -- with _emphatic_ prose and no chapter markers.
 
 *** END OF THE PROJECT GUTENBERG EBOOK SHORT TREATISE ***
 
-Full Project Gutenberg License terms and trademark notice.
+Full Project Gutenberg License terms -- keep _verbatim_ legal text.
 `;
     const chapters = parseGutenbergChapters(singleSectionWithLicense);
     expect(chapters.length).toBe(2);
     expect(chapters[0].title).toBe('Complete Volume');
-    expect(chapters[0].content).toBe('Short standalone treatise with no chapter markers.');
+    expect(chapters[0].content).toContain('This eBook is for the use of anyone anywhere');
+    expect(chapters[0].content).toContain('-- see _license_ terms.');
+    expect(chapters[0].content).toContain('Short standalone treatise — with emphatic prose and no chapter markers.');
+    expect(chapters[0].content.indexOf('This eBook is for the use')).toBeLessThan(
+      chapters[0].content.indexOf('Short standalone treatise')
+    );
     expect(chapters[1].displayTitle).toBe('Colophon & License');
-    expect(chapters[1].content).toContain('Full Project Gutenberg License terms');
-    expect(chapters[1].content).toContain('This eBook is for the use of anyone anywhere');
+    expect(chapters[1].content).toContain('Full Project Gutenberg License terms -- keep _verbatim_ legal text.');
+    expect(chapters[1].content).not.toContain('—');
   });
 
   it('parses structured Project Gutenberg eBook into preamble, chapters, and license colophon', () => {
@@ -660,6 +665,15 @@ ${'The novella continues for many pages after the two short letters. '.repeat(60
     expect(defaultChapters[0].content).toContain('italicized');
     expect(defaultChapters[0].content).not.toContain('_italicized_');
     expect(preservedChapters[0].content).toContain('_italicized_');
+  });
+
+  it('completes segmentation in linear time on adversarial blank-line sequences (ReDoS guard)', () => {
+    const adversarial = `${'\n \t \n'.repeat(3000)}CHAPTER I\n\nSafe body text for linear time verification.\n`;
+    const startedAt = Date.now();
+    const chapters = parseGutenbergChapters(adversarial);
+    const elapsedMs = Date.now() - startedAt;
+    expect(chapters.length).toBeGreaterThanOrEqual(1);
+    expect(elapsedMs).toBeLessThan(1000);
   });
 });
 

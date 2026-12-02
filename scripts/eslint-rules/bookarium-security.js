@@ -45,6 +45,11 @@ const URL_ALLOWLIST_GUARD_FUNCTIONS = new Set([
   'isAllowedR2EndpointUrl',
 ]);
 
+const FILTER_ALLOWLIST_GUARD_FUNCTIONS = new Set([
+  'isSafePostgrestFilterId',
+  'isValidUuid',
+]);
+
 const FETCH_SANITIZER_FUNCTIONS = new Set([
   'sanitizeSupabaseUrl',
   'sanitizeBookFormatUrl',
@@ -315,6 +320,20 @@ function detectDirectTaintSource(node) {
       return 'request cookies.get()';
     }
 
+    // CLI arguments (`process.argv.slice(...)`)
+    if (
+      methodName === 'slice' &&
+      node.callee.type === 'MemberExpression' &&
+      node.callee.object &&
+      node.callee.object.type === 'MemberExpression' &&
+      node.callee.object.object &&
+      node.callee.object.object.type === 'Identifier' &&
+      node.callee.object.object.name === 'process' &&
+      getPropertyName(node.callee.object) === 'argv'
+    ) {
+      return 'CLI process.argv';
+    }
+
     // req.json() / req.formData() / req.text()
     if (
       (objectName === 'req' || objectName === 'request') &&
@@ -434,7 +453,7 @@ function getNodeSanitizedSinks(node, sanitizedVarMap = null, taintedVarMap = nul
       return getNodeSanitizedSinks(node.callee.object, sanitizedVarMap, taintedVarMap);
     }
     if (methodName === 'sanitizeLocalDevUrl') {
-      return new Set(['fetch', 'navigation', 'shell']);
+      return new Set(['fetch', 'navigation']);
     }
     if (methodName && FETCH_SANITIZER_FUNCTIONS.has(methodName)) {
       return new Set(['fetch', 'navigation']);
@@ -606,16 +625,57 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
     }
     case 'CallExpression':
     case 'OptionalCallExpression': {
-      const { methodName } = getCalleeName(node);
-      // String methods like .trim(), .slice(), .match(), .toString() preserve taint unless sanitized
+      const { objectName, methodName } = getCalleeName(node);
+      // String/array transform methods preserve taint unless sanitized
       if (
         methodName &&
-        ['trim', 'toLowerCase', 'toUpperCase', 'slice', 'substring', 'replace', 'match', 'toString'].includes(
-          methodName
-        ) &&
+        [
+          'trim',
+          'toLowerCase',
+          'toUpperCase',
+          'slice',
+          'substring',
+          'replace',
+          'replaceAll',
+          'split',
+          'concat',
+          'join',
+          'padStart',
+          'padEnd',
+          'normalize',
+          'match',
+          'toString',
+        ].includes(methodName) &&
         (node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression')
       ) {
-        return evaluateNodeTaint(node.callee.object, taintedVars, sanitizedVars, targetSink);
+        const objTaint = evaluateNodeTaint(
+          node.callee.object,
+          taintedVars,
+          sanitizedVars,
+          targetSink
+        );
+        if (objTaint) return objTaint;
+        if (methodName === 'concat' || methodName === 'replace' || methodName === 'replaceAll') {
+          for (const arg of node.arguments || []) {
+            const argTaint = evaluateNodeTaint(arg, taintedVars, sanitizedVars, targetSink);
+            if (argTaint) return argTaint;
+          }
+        }
+        return null;
+      }
+      // Global string/URI/path wrappers propagate taint from their arguments
+      if (
+        (objectName === null &&
+          (methodName === 'String' ||
+            methodName === 'decodeURIComponent' ||
+            methodName === 'decodeURI')) ||
+        (objectName === 'path' && (methodName === 'join' || methodName === 'resolve'))
+      ) {
+        for (const arg of node.arguments || []) {
+          const argTaint = evaluateNodeTaint(arg, taintedVars, sanitizedVars, targetSink);
+          if (argTaint) return argTaint;
+        }
+        return null;
       }
       // If calling a known sanitizer that is not valid for this targetSink, check its arguments
       if (methodName && ALL_KNOWN_SANITIZERS.has(methodName)) {
@@ -682,10 +742,20 @@ function extractUrlValidatorGuardedVars(testNode) {
     if (n.type === 'CallExpression') {
       const { methodName } = getCalleeName(n);
       const isUrlAllowlistGuard = URL_ALLOWLIST_GUARD_FUNCTIONS.has(methodName);
-      if (isUrlAllowlistGuard || methodName === 'isInteger' || methodName === 'isFinite') {
+      const isFilterAllowlistGuard = FILTER_ALLOWLIST_GUARD_FUNCTIONS.has(methodName);
+      if (
+        isUrlAllowlistGuard ||
+        isFilterAllowlistGuard ||
+        methodName === 'isInteger' ||
+        methodName === 'isFinite'
+      ) {
         const arg0 = n.arguments && n.arguments[0];
         if (arg0 && arg0.type === 'Identifier') {
-          const sinks = isUrlAllowlistGuard ? new Set(['fetch', 'navigation']) : new Set(['*']);
+          const sinks = isUrlAllowlistGuard
+            ? new Set(['fetch', 'navigation'])
+            : isFilterAllowlistGuard
+              ? new Set(['filter', 'db', 'query'])
+              : new Set(['*']);
           if (negated) {
             negativeGuarded.push({ name: arg0.name, sinks });
           } else {
@@ -1053,14 +1123,57 @@ const rules = {
 
       const nestedQuantifierRedosRegex =
         /\((?:\?:)?(?:\\.|[^()\\])*(?:\+|\*|\{\d+,\d*\})\)(?:\+|\*|\{\d+,\d*\})/;
+      const overlappingNewlineWhitespaceRedosRegex = /\\n\\s\*\\n\)?\\s\*/;
+      const shellInterpreterBins = new Set([
+        'cmd',
+        'cmd.exe',
+        'sh',
+        '/bin/sh',
+        'bash',
+        '/bin/bash',
+        'powershell',
+        'powershell.exe',
+        'pwsh',
+      ]);
+      const allowedDevRunnerExecScripts = new Set([
+        'scripts/verify-build.js',
+        'scripts/generate-quality-report.js',
+      ]);
+      const isAllowedDevRunnerExecFile =
+        allowedDevRunnerExecScripts.has(filename) ||
+        filename.endsWith('/scripts/verify-build.js') ||
+        filename.endsWith('/scripts/generate-quality-report.js');
 
       function checkRegexPattern(node, pattern) {
-        if (typeof pattern === 'string' && nestedQuantifierRedosRegex.test(pattern)) {
+        if (typeof pattern !== 'string') return;
+        if (nestedQuantifierRedosRegex.test(pattern)) {
           context.report({
             node,
             message: `Catastrophic backtracking ReDoS pattern (CWE-1333): nested repeating quantifier detected in /${pattern}/. Rewrite using non-overlapping linear quantifiers.`,
           });
+          return;
         }
+        if (overlappingNewlineWhitespaceRedosRegex.test(pattern)) {
+          context.report({
+            node,
+            message: `Catastrophic backtracking ReDoS pattern (CWE-1333): overlapping \\n\\s*\\n\\s* quantifier detected in /${pattern}/. Use disjoint horizontal whitespace (\\n[ \\t]*\\n)[ \\t]*.`,
+          });
+        }
+      }
+
+      function extractArrayLiteralStrings(arrNode) {
+        if (!arrNode || arrNode.type !== 'ArrayExpression') return [];
+        const out = [];
+        for (const el of arrNode.elements || []) {
+          if (
+            el &&
+            (el.type === 'Literal' || el.type === 'StringLiteral') &&
+            typeof el.value === 'string'
+          ) {
+            out.push(el.value);
+          }
+        }
+        return out;
       }
 
       function getStaticRegexString(argNode) {
@@ -1076,6 +1189,37 @@ const rules = {
       }
 
       return {
+        ArrayExpression(node) {
+          if (!/(?:^|\/)scripts\//.test(filename)) return;
+          const items = extractArrayLiteralStrings(node);
+          if (items.length === 0) return;
+          const looksLikeRsyncFlags = items.some(
+            (s) =>
+              s === '--no-motd' ||
+              s === '--ignore-missing-args' ||
+              s.startsWith('--contimeout=') ||
+              s.startsWith('--files-from=') ||
+              s === 'rsync'
+          );
+          if (!looksLikeRsyncFlags) return;
+          const hasUnsafeLinkFlag = items.some(
+            (s) =>
+              s === '-l' ||
+              s === '--links' ||
+              s === '-a' ||
+              s === '-az' ||
+              s === '-avz' ||
+              /^-[a-zA-Z]*l[a-zA-Z]*$/.test(s)
+          );
+          const hasNoLinksFlag = items.includes('--no-links');
+          if (hasUnsafeLinkFlag && !hasNoLinksFlag) {
+            context.report({
+              node,
+              message:
+                'Unsafe rsync symlink flag (-l/-rltz/-a/--links) without "--no-links" risks symlink file exfiltration (CWE-59). Use "-tz" with "--no-links", "--no-devices", "--no-specials".',
+            });
+          }
+        },
         Literal(node) {
           if (node.regex && typeof node.regex.pattern === 'string') {
             checkRegexPattern(node, node.regex.pattern);
@@ -1157,12 +1301,39 @@ const rules = {
                 message: `Shell execution primitive "${methodName}()" is forbidden inside application source code.`,
               });
             } else {
+              if ((methodName === 'exec' || methodName === 'execSync') && !isAllowedDevRunnerExecFile) {
+                context.report({
+                  node,
+                  message: `Shell-invoking "${methodName}()" is forbidden in scripts/ (Command Injection risk). Use spawn/spawnSync/execFileSync with argument arrays and { shell: false }.`,
+                });
+              }
+              const firstArg = node.arguments && node.arguments[0];
+              const cmdLiteral =
+                firstArg &&
+                (firstArg.type === 'Literal' || firstArg.type === 'StringLiteral') &&
+                typeof firstArg.value === 'string'
+                  ? firstArg.value.trim().toLowerCase()
+                  : '';
+              const secondArgStrings = extractArrayLiteralStrings(node.arguments && node.arguments[1]);
+              if (
+                cmdLiteral &&
+                shellInterpreterBins.has(cmdLiteral) &&
+                (secondArgStrings.includes('/c') ||
+                  secondArgStrings.includes('-c') ||
+                  cmdLiteral.includes('powershell') ||
+                  cmdLiteral === 'pwsh')
+              ) {
+                context.report({
+                  node,
+                  message: `Spawning shell interpreter "${cmdLiteral}" via "${methodName}()" is forbidden in scripts/ (Command Injection risk). Invoke the target executable directly with { shell: false }.`,
+                });
+              }
               for (const arg of node.arguments || []) {
                 if (arg && arg.type === 'ObjectExpression') {
                   for (const prop of arg.properties || []) {
                     if (
                       prop &&
-                      prop.type === 'ObjectProperty' &&
+                      (prop.type === 'Property' || prop.type === 'ObjectProperty') &&
                       prop.key &&
                       (prop.key.name || prop.key.value) === 'shell' &&
                       prop.value &&
@@ -1400,7 +1571,20 @@ const rules = {
             });
             return;
           }
-          if (attrName === 'href' || attrName === 'src') {
+          if (attrName === 'srcDoc' || attrName === 'srcdoc') {
+            context.report({
+              node,
+              message:
+                'DOM XSS sink "srcDoc" on JSX elements is forbidden. Render structured React elements instead.',
+            });
+            return;
+          }
+          if (
+            attrName === 'href' ||
+            attrName === 'src' ||
+            attrName === 'action' ||
+            attrName === 'formAction'
+          ) {
             const candidates = getJsxAttrCandidateStrings(node);
             for (const rawVal of candidates) {
               if (
@@ -1965,12 +2149,33 @@ const rules = {
 
           // 4. SINK: Shell commands (exec, execSync, spawn, etc.)
           if (isShellExecCall(node)) {
+            const isDirectNoShellSpawn =
+              (methodName === 'spawn' ||
+                methodName === 'spawnSync' ||
+                methodName === 'execFile' ||
+                methodName === 'execFileSync') &&
+              (node.arguments || []).some(
+                (arg) =>
+                  arg &&
+                  arg.type === 'ObjectExpression' &&
+                  (arg.properties || []).some(
+                    (p) =>
+                      p &&
+                      (p.type === 'Property' || p.type === 'ObjectProperty') &&
+                      p.key &&
+                      (p.key.name || p.key.value) === 'shell' &&
+                      p.value &&
+                      (p.value.type === 'BooleanLiteral' || p.value.type === 'Literal') &&
+                      p.value.value === false
+                  )
+              );
+            const sinkKind = isDirectNoShellSpawn ? 'navigation' : 'shell';
             for (const arg of node.arguments || []) {
               const taint = evaluateNodeTaint(
                 arg,
                 scope.taintedVars,
                 scope.sanitizedVars,
-                'shell'
+                sinkKind
               );
               if (taint) {
                 context.report({
@@ -2090,6 +2295,19 @@ const rules = {
                   node: arg,
                   message: `Tainted data from ${taint} reaches PostgREST .${methodName}() filter string without sanitization (PostgREST Filter Injection CWE-943). Sanitize via parseCatalogQuery() or numeric validation first.`,
                 });
+                continue;
+              }
+              if (methodName === 'or' && arg && arg.type === 'TemplateLiteral') {
+                for (const expr of arg.expressions || []) {
+                  if (!isSanitizedNode(expr, 'filter', scope.sanitizedVars, null)) {
+                    context.report({
+                      node: expr,
+                      message:
+                        'Unvalidated interpolation inside PostgREST .or() filter template (PostgREST Filter Injection CWE-943). Validate identifiers with isSafePostgrestFilterId() or isValidUuid() first.',
+                    });
+                    break;
+                  }
+                }
               }
             }
             return;
@@ -2168,10 +2386,22 @@ const rules = {
       if (isTestOrMockFile(filename)) return {};
 
       const isPublicApiRoute = isApiRouteFile(filename);
-      let hasHttpHandlerExport = false;
-      let hasRateLimiterCheck = false;
-      let hasApiSecurityHeaders = false;
-      let exportedHandlerNode = null;
+      const httpHandlerNodes = new Map();
+      const handlerStack = [];
+      const helperHasHeaders = new Set();
+      let hasFileApiSecurityHeaders = false;
+      const handlerStats = new Map();
+
+      function enterPossibleHandler(node) {
+        if (httpHandlerNodes.has(node)) {
+          handlerStack.push(node);
+        }
+      }
+      function exitPossibleHandler(node) {
+        if (handlerStack.length > 0 && handlerStack[handlerStack.length - 1] === node) {
+          handlerStack.pop();
+        }
+      }
 
       return {
         ExportNamedDeclaration(node) {
@@ -2183,8 +2413,12 @@ const rules = {
               node.declaration.id.name
             )
           ) {
-            hasHttpHandlerExport = true;
-            exportedHandlerNode = node.declaration;
+            httpHandlerNodes.set(node.declaration, node.declaration.id.name);
+            handlerStats.set(node.declaration, {
+              name: node.declaration.id.name,
+              hasRateLimiterCheck: false,
+              hasApiSecurityHeaders: false,
+            });
           } else if (node.declaration.type === 'VariableDeclaration') {
             for (const decl of node.declaration.declarations || []) {
               if (
@@ -2196,12 +2430,22 @@ const rules = {
                 (decl.init.type === 'ArrowFunctionExpression' ||
                   decl.init.type === 'FunctionExpression')
               ) {
-                hasHttpHandlerExport = true;
-                exportedHandlerNode = decl;
+                httpHandlerNodes.set(decl.init, decl.id.name);
+                handlerStats.set(decl.init, {
+                  name: decl.id.name,
+                  hasRateLimiterCheck: false,
+                  hasApiSecurityHeaders: false,
+                });
               }
             }
           }
         },
+        FunctionDeclaration: enterPossibleHandler,
+        'FunctionDeclaration:exit': exitPossibleHandler,
+        FunctionExpression: enterPossibleHandler,
+        'FunctionExpression:exit': exitPossibleHandler,
+        ArrowFunctionExpression: enterPossibleHandler,
+        'ArrowFunctionExpression:exit': exitPossibleHandler,
 
         MemberExpression(node) {
           if (!isProcessEnvObject(node.object)) return;
@@ -2229,22 +2473,30 @@ const rules = {
         CallExpression(node) {
           const { objectName, methodName } = getCalleeName(node);
 
-          // Track RateLimiter.check() & buildApiSecurityHeaders() in public API routes
+          // Track RateLimiter.check() & buildApiSecurityHeaders() per exported HTTP handler
+          const activeHandler = handlerStack.length > 0 ? handlerStack[handlerStack.length - 1] : null;
+          const activeStats = activeHandler ? handlerStats.get(activeHandler) : null;
           if (
             isPublicApiRoute &&
             methodName === 'check' &&
             objectName &&
             objectName.toLowerCase().includes('ratelimiter')
           ) {
-            hasRateLimiterCheck = true;
+            if (activeStats) {
+              activeStats.hasRateLimiterCheck = true;
+            }
           }
           if (
             isPublicApiRoute &&
             (methodName === 'buildApiSecurityHeaders' ||
               methodName === 'createNoStoreErrorResponse' ||
-              methodName === 'createRateLimitErrorResponse')
+              methodName === 'createRateLimitErrorResponse' ||
+              helperHasHeaders.has(methodName))
           ) {
-            hasApiSecurityHeaders = true;
+            hasFileApiSecurityHeaders = true;
+            if (activeStats) {
+              activeStats.hasApiSecurityHeaders = true;
+            }
           }
 
           // Project Rule 5c: Enforce explicit sameSite and protocol-aware secure flags on response cookie writes
@@ -2277,23 +2529,39 @@ const rules = {
               } else if (args[2] && args[2].type === 'ObjectExpression') {
                 const props = args[2].properties || [];
                 const hasSpread = props.some((p) => p.type === 'SpreadElement');
-                if (!hasSpread) {
-                  const keyNames = new Set(
-                    props
-                      .map((p) =>
-                        p && p.type !== 'SpreadElement' && p.key
-                          ? String(p.key.name || p.key.value || '').toLowerCase()
-                          : ''
-                      )
-                      .filter(Boolean)
-                  );
-                  if (!keyNames.has('samesite') || !keyNames.has('secure')) {
+                const propMap = new Map();
+                for (const p of props) {
+                  if (p && p.type !== 'SpreadElement' && p.key) {
+                    const keyLower = String(p.key.name || p.key.value || '').toLowerCase();
+                    if (keyLower) propMap.set(keyLower, p);
+                  }
+                }
+                const secureProp = propMap.get('secure');
+                if (
+                  secureProp &&
+                  secureProp.value &&
+                  (secureProp.value.type === 'BooleanLiteral' || secureProp.value.type === 'Literal') &&
+                  secureProp.value.value === false
+                ) {
+                  context.report({
+                    node: secureProp,
+                    message:
+                      'Response cookies.set() must not hardcode "secure: false". Derive protocol-aware secure flag via isHttpsRequest(request).',
+                  });
+                } else if (hasSpread) {
+                  if (!propMap.has('secure')) {
                     context.report({
                       node: args[2],
                       message:
-                        'Response cookies.set() options must declare explicit "sameSite" and protocol-aware "secure" attributes.',
+                        'Response cookies.set() with object spread options must explicitly enforce a protocol-aware "secure" attribute.',
                     });
                   }
+                } else if (!propMap.has('samesite') || !propMap.has('secure')) {
+                  context.report({
+                    node: args[2],
+                    message:
+                      'Response cookies.set() options must declare explicit "sameSite" and protocol-aware "secure" attributes.',
+                  });
                 }
               }
             }
@@ -2339,19 +2607,20 @@ const rules = {
         },
 
         'Program:exit'() {
-          if (isPublicApiRoute && hasHttpHandlerExport && !hasRateLimiterCheck) {
-            context.report({
-              node: exportedHandlerNode,
-              message:
-                'Public API route handler must enforce rate limiting via RateLimiter.check() before processing requests.',
-            });
-          }
-          if (isPublicApiRoute && hasHttpHandlerExport && !hasApiSecurityHeaders) {
-            context.report({
-              node: exportedHandlerNode,
-              message:
-                'Public API route handler must enforce buildApiSecurityHeaders() (X-Content-Type-Options & Cross-Origin-Resource-Policy).',
-            });
+          if (!isPublicApiRoute) return;
+          for (const [handlerNode, stats] of handlerStats.entries()) {
+            if (!stats.hasRateLimiterCheck) {
+              context.report({
+                node: handlerNode,
+                message: `Public API route handler "${stats.name}" must enforce rate limiting via RateLimiter.check() before processing requests.`,
+              });
+            }
+            if (!stats.hasApiSecurityHeaders && !hasFileApiSecurityHeaders) {
+              context.report({
+                node: handlerNode,
+                message: `Public API route handler "${stats.name}" must enforce buildApiSecurityHeaders() (X-Content-Type-Options & Cross-Origin-Resource-Policy).`,
+              });
+            }
           }
         },
       };

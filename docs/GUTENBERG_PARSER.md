@@ -129,11 +129,11 @@ Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItali
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `SHARED_EXPORT_BODY_CSS` | `constant` | Exported constant / dictionary |
-| `escapeXmlText` | `(input)` | Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`) so user or archive strings cannot introduce markup injection or double-escaping. |
+| `escapeXmlText` | `(input)` | Escapes XML/XHTML special characters in a single pass (`&`, `<`, `>`, `"`, `'`) and strips XML 1.0 disallowed control characters so user or archive strings cannot introduce markup injection, double-escaping, or malformed EPUB/XHTML documents. |
 | `buildExportFilename` | `(bookId, title, extension)` | Builds a deterministic, filesystem-safe export filename (`<slug>-pg<bookId>.<ext>`). |
 | `normalizeExportLanguage` | `(languages)` | Normalizes a BCP-47 / ISO language code safely for XML `lang` attributes and OPF `dc:language`. |
 | `formatGutenbergInlineXhtml` | `(text)` | Converts a single reflowed line or paragraph with preserved `_italic_` wrappers into strictly XML-escaped XHTML containing `<em>` emphasis spans. |
-| `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas, ASCII tables, and scene-break rules) into valid XHTML markup. |
+| `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter, options)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas, ASCII tables, and scene-break rules) into valid XHTML markup. |
 | `prepareBookExportDocument` | `(rawText, metadata, options)` | Builds the canonical prepared export representation shared across `.html` and `.epub` generators, preserving all Project Gutenberg headers (`1.E.1`) and closing `Colophon & License` text. |
 | `renderBookariumColophonXhtml` | `(prepared, formatLabel)` | Renders the conversion-only closing Bookarium edition & source attribution section placed strictly after the verbatim Project Gutenberg License section. |
 
@@ -200,7 +200,7 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 ### 5. Paragraph Reflow & Typographic Polish (`reflowGutenbergParagraphs` & `formatGutenbergTypography`)
 - Joins single hard newlines (70–75 chars) with a single space for responsive fluid reading across any device viewport.
 - Preserves poetry, alternating-indent verse (`2+` spaces on continuation lines with `maxTrimmedLen <= 62` & `avgTrimmedLen <= 52` so 70-column dramatic prose speeches still unwrap), unindented short-line verse (`isShortVerse`: `lines.length >= 3 && maxTrimmedLen < 45`), and blockquotes (`4+` spaces on all lines).
-- Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, and strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`.
+- Converts 2-hyphen prose tokens (`--`) to typographic em-dashes (`—`) while preserving `+--+` / `|--|` ASCII tables and `---` dividers, strips Gutenberg `_italic_` wrappers while preserving Victorian redacted blanks (`Captain ____ of the ____ Regiment`, `17__`) and `snake_case`, and supports opt-in `preserveVerbatimTypography: true` to unwrap hard lines while leaving Project Gutenberg license/header punctuation (`--`, `_`) 100% verbatim.
 
 ### 6. Fallback Literary Division Segmentation & Display Heading Deduplication (`stripDuplicateLeadingChapterHeading`)
 - **Strategy 1B (Spelled & Literary Divisions)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.
@@ -208,9 +208,9 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 - **Strategy 3 (Whitespace-Isolated Anthology Works)**: When earlier strategies yield `<= 1` match, detects blank-line-isolated uppercase or titled openings (`Introduction`, `Preface`, `Prologue`, `Epilogue`, `Conclusion`, `3 <= length <= 60`, footnote brackets stripped, excluding Gutenberg legal notices and `LETTER` headings) separated by at least `ANTHOLOGY_MIN_DISTANCE_CHARS` (`1000` chars) when `>= 2` candidates qualify.
 - **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.
 
-### 7. Single-Section Colophon & License Preservation (`parseGutenbergChapters`)
-- When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (leaving body offsets unshifted for saved bookmarks/highlights), the parser inspects both `postBody` extracted after `*** END OF THE PROJECT GUTENBERG EBOOK ... ***` and any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`).
-- Whenever either `postBody` or start-marker-bounded `preBody` text is present, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended containing `[postBody.trim(), startMatch ? preBody.trim() : ''].filter(Boolean)` to guarantee 100% Project Gutenberg trademark and license compliance on single-section monographs, essays, and plays.
+### 7. Single-Section Colophon & Verbatim License Preservation (`parseGutenbergChapters`)
+- When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (preserving `chapterIndex: 0` bookmark/highlight section coordinates), any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`) is prepended verbatim (`preserveVerbatimTypography: true`) at the top of `Complete Volume` ahead of the reflowed `mainBody`.
+- Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and escaped strictly verbatim inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.
 
 ---
 

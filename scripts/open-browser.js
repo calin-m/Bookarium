@@ -4,6 +4,7 @@ const https = require('https');
 
 const DEFAULT_DEV_URL = ['http:', '', 'localhost:3000'].join('/');
 const ALLOWED_LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const SAFE_DEV_PATH_REGEX = /^\/[A-Za-z0-9/_.-]*$/;
 
 function sanitizeLocalDevUrl(rawUrl, fallback = DEFAULT_DEV_URL) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
@@ -13,9 +14,16 @@ function sanitizeLocalDevUrl(rawUrl, fallback = DEFAULT_DEV_URL) {
     const parsed = new URL(rawUrl.trim());
     if (
       (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      ALLOWED_LOCAL_HOSTS.has(parsed.hostname.toLowerCase())
+      ALLOWED_LOCAL_HOSTS.has(parsed.hostname.toLowerCase()) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash
     ) {
-      return parsed.toString();
+      if (parsed.pathname === '/' || !SAFE_DEV_PATH_REGEX.test(parsed.pathname)) {
+        return parsed.origin;
+      }
+      return `${parsed.origin}${parsed.pathname}`;
     }
   } catch {
     // Reject invalid URL strings and fall back safely to loopback dev URL
@@ -40,12 +48,9 @@ function launchBrowser() {
     process.platform === 'darwin'
       ? 'open'
       : process.platform === 'win32'
-        ? 'cmd.exe'
+        ? 'explorer.exe'
         : 'xdg-open';
-  const args =
-    process.platform === 'win32'
-      ? ['/c', 'start', '', targetUrl]
-      : [targetUrl];
+  const args = [targetUrl];
 
   try {
     const child = spawn(cmd, args, {

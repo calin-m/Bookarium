@@ -807,6 +807,42 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       );
       expect(unanchoredRegexViolations.length).toBeGreaterThanOrEqual(1);
     });
+
+    it('flags execSync, shell interpreter spawning, unsafe rsync -rltz, ReDoS newline regexes, unvalidated .or() templates, and secure:false cookies', () => {
+      const execViolations = runRuleOnCode(
+        'no-dangerous-execution',
+        `const { execSync, spawn } = require('child_process');
+         execSync('git status');
+         spawn('cmd.exe', ['/c', 'start', 'http://localhost:3000'], { shell: false });
+         const rsyncArgs = ['-rltz', '--no-motd', 'src/', 'dst/'];
+         const badRe = /(?:^|\\n\\s*\\n)\\s*CHAPTER/g;`,
+        'scripts/example-cli.js'
+      );
+      expect(execViolations.some((v: { message: string }) => v.message.includes('execSync'))).toBe(true);
+      expect(execViolations.some((v: { message: string }) => v.message.includes('shell interpreter'))).toBe(true);
+      expect(execViolations.some((v: { message: string }) => v.message.includes('Unsafe rsync symlink flag'))).toBe(true);
+      expect(execViolations.some((v: { message: string }) => v.message.includes('ReDoS'))).toBe(true);
+
+      const orTemplateViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function load(userId: string) {
+          return supabase.from('friendships').select('*').or(\`requester_id.eq.\${userId}\`);
+        }`,
+        'src/stores/example.ts'
+      );
+      expect(orTemplateViolations.some((v: { message: string }) => v.message.includes('PostgREST .or()'))).toBe(true);
+
+      const insecureCookieViolations = runRuleOnCode(
+        'no-secret-env-or-public-route-leak',
+        `export async function GET() {
+          const res = NextResponse.json({ ok: true });
+          res.cookies.set('bookarium-geo', 'US', { sameSite: 'lax', secure: false });
+          return res;
+        }`,
+        'src/app/api/example/route.ts'
+      );
+      expect(insecureCookieViolations.some((v: { message: string }) => v.message.includes('secure: false'))).toBe(true);
+    });
   });
 
   describe('Full Codebase Standalone AST Security Audit', () => {

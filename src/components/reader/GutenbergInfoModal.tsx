@@ -101,25 +101,38 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
           </span>
         </div>
         <div className="flex justify-between items-center py-1">
-          <span className={activeTheme.textMuted}>Archive Host:</span>
+          <span className={activeTheme.textMuted}>Archive Source:</span>
           <span className="text-inherit">Project Gutenberg</span>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 pt-1">
-        {bookId && (
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3">
+          {bookId && (
+            <a
+              href={SITE_CONFIG.GUTENBERG_EBOOK(bookId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex items-center gap-1.5 text-xs font-mono hover:underline ${
+                theme === 'sepia' ? 'text-amber-500' : 'text-primary'
+              }`}
+            >
+              <span>View on Gutenberg.org</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
           <a
-            href={SITE_CONFIG.GUTENBERG_EBOOK(bookId)}
+            href={SITE_CONFIG.PROJECT_GUTENBERG_LICENSE}
             target="_blank"
             rel="noopener noreferrer"
             className={`inline-flex items-center gap-1.5 text-xs font-mono hover:underline ${
               theme === 'sepia' ? 'text-amber-500' : 'text-primary'
             }`}
           >
-            <span>View on Gutenberg.org</span>
+            <span>Project Gutenberg™ License</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
-        )}
+        </div>
         <button
           type="button"
           onClick={onClose}

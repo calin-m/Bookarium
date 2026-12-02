@@ -32,6 +32,7 @@ const {
   validateRedirectRoutesAst,
   validatePublicDomainFilterAst,
   validateRule9AuthStoreParityAst,
+  validateProxyAndAuthHardeningAst,
   validateLiveHttpSecurityResponse,
 } = require('./lib/sast-validators');
 
@@ -364,6 +365,7 @@ function pass05SecretScanner() {
     const serverOnlyTargets = new Set([
       'src/lib/supabase/server.ts',
       'src/lib/supabase/middleware.ts',
+      'src/lib/server-rsc-nav.ts',
       'src/lib/r2-client.ts',
     ]);
     const forbiddenExternalServerPackages = new Set([
@@ -377,7 +379,19 @@ function pass05SecretScanner() {
       'zlib',
       'node:zlib',
       'net',
+      'node:net',
       'tls',
+      'node:tls',
+      'http',
+      'node:http',
+      'https',
+      'node:https',
+      'dns',
+      'node:dns',
+      'dgram',
+      'node:dgram',
+      'worker_threads',
+      'node:worker_threads',
     ]);
 
     for (const [entryFile] of graph.entries()) {
@@ -801,7 +815,10 @@ function pass075SecurityAndSastAudit() {
             }
           }
         } else if (isSecurityDefiner) {
-          const publicAnonReadOnlyRpcs = new Set(['get_public_reading_habits']);
+          const publicAnonReadOnlyRpcs = new Set([
+            'get_public_reading_habits',
+            'get_public_profile_by_username',
+          ]);
           const requiredRevokeRoles = publicAnonReadOnlyRpcs.has(fnName)
             ? ['public']
             : ['public', 'anon'];
@@ -918,11 +935,13 @@ function pass075SecurityAndSastAudit() {
       'trg_user_book_curation_row_quota',
       'trg_reader_circles_row_quota',
       'trg_symposium_sessions_row_quota',
+      'trg_reader_circles_invite_rate_limit',
+      'trg_user_accolades_pinned_limit',
     ];
     for (const triggerName of mandatoryQuotaTriggers) {
       if (!schemaSql.includes(triggerName)) {
         rlsViolations.push(
-          `Missing per-user storage quota trigger "${triggerName}" in supabase/schema.sql.`
+          `Missing per-user storage quota or rate-limit trigger "${triggerName}" in supabase/schema.sql.`
         );
       }
     }
@@ -938,8 +957,10 @@ function pass075SecurityAndSastAudit() {
       'chk_user_accolades_id_length',
       'chk_reading_progress_bounds',
       'chk_symposium_sessions_title_length',
+      'chk_symposium_sessions_chapter_bounds',
       'chk_user_annotations_note_length',
       'chk_user_annotations_selected_text_length',
+      'chk_user_annotations_position_bounds',
       'chk_user_reading_habits_active_dates_bound',
       'chk_user_reading_habits_bounds',
     ];
@@ -949,6 +970,26 @@ function pass075SecurityAndSastAudit() {
           `Missing payload/array ceiling constraint "${constraint}" in supabase/schema.sql.`
         );
       }
+    }
+    if (!/array_ndims\s*\(\s*active_dates\s*\)/i.test(schemaSql) || !/cardinality\s*\(\s*active_dates\s*\)/i.test(schemaSql)) {
+      rlsViolations.push(
+        'chk_user_reading_habits_active_dates_bound must enforce array_ndims(active_dates) <= 1 AND cardinality(active_dates) <= 5000 (H-3 2D array DoS guard).'
+      );
+    }
+    if (!schemaSql.includes('public.request_account_deletion_challenge') || !/deletion_requested_at/i.test(deleteUserFnBody)) {
+      rlsViolations.push(
+        'Account deletion must enforce server-side request_account_deletion_challenge() and deletion_requested_at binding inside public.delete_current_user() (M-7).'
+      );
+    }
+    if (!schemaSql.includes('public.get_public_profile_by_username')) {
+      rlsViolations.push(
+        'Missing indexed public profile lookup RPC public.get_public_profile_by_username(TEXT) in supabase/schema.sql (M-11).'
+      );
+    }
+    if (!/WHERE\s+id\s*=\s*NEW\.id\s+AND\s+user_id\s*=\s*NEW\.user_id/i.test(schemaSql)) {
+      rlsViolations.push(
+        'enforce_user_row_quota() must scope user_annotations existence check with AND user_id = NEW.user_id (INFO-3).'
+      );
     }
 
     // Rule 9 Account Deletion & Local Store Teardown Parity (Babel AST verified across useAuthStore.ts)
@@ -1002,6 +1043,22 @@ function pass075SecurityAndSastAudit() {
       const swCode = fs.readFileSync(swPath, 'utf-8');
       headerViolations.push(...validateServiceWorkerSecurity(swCode));
     }
+
+    const readIfExists = (rel) => {
+      const full = path.join(rootDir, rel);
+      return fs.existsSync(full) ? fs.readFileSync(full, 'utf-8') : undefined;
+    };
+    headerViolations.push(
+      ...validateProxyAndAuthHardeningAst({
+        proxyCode: readIfExists('src/proxy.ts'),
+        countryResolverCode: readIfExists('src/lib/country-resolver.ts'),
+        apiUtilsCode: readIfExists('src/lib/api-utils.ts'),
+        supabaseClientCode: readIfExists('src/lib/supabase/client.ts'),
+        supabaseServerCode: readIfExists('src/lib/supabase/server.ts'),
+        supabaseMiddlewareCode: readIfExists('src/lib/supabase/middleware.ts'),
+        authCallbackCode: readIfExists('src/app/auth/callback/route.ts'),
+      })
+    );
 
     if (headerViolations.length > 0) {
       logFail('Next.js HTTP security header or Service Worker configuration violation(s):');
@@ -2996,6 +3053,32 @@ async function probeCompiledNextServer(rootDirPath) {
       },
       {
         spec: {
+          path: '/covers/1342.jpg (Edge Sec-Fetch-Site: cross-site hotlink reject)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
+          'Sec-Fetch-Dest': 'image',
+          'Sec-Fetch-Mode': 'no-cors',
+          'Sec-Fetch-Site': 'cross-site',
+        }),
+      },
+      {
+        spec: {
+          path: '/og/books/1342.png (Spoofed x-bookarium-country scrub)',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'cross-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/og/books/1342.png', 5000, {
+          'x-bookarium-country': 'ZZ',
+        }),
+      },
+      {
+        spec: {
           path: '/api/books/content?url=https://evil.example/secret.txt',
           expectedStatus: 400,
           expectNoStoreCache: true,
@@ -3012,6 +3095,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/auth/callback?next=https://evil.example/phish',
           allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
           forbiddenRedirectHosts: ['evil.example'],
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
         },
         response: await sendLoopbackHttpProbe(
           port,

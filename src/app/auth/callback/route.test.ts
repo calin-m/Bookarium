@@ -329,7 +329,12 @@ describe('GET /auth/callback', () => {
         headers: { 'user-agent': 'BookariumBrowser/2.0' },
       })
     );
-    expect(createClient).toHaveBeenCalledWith({ userAgent: 'BookariumBrowser/2.0' });
+    expect(createClient).toHaveBeenCalledWith({
+      userAgent: 'BookariumBrowser/2.0',
+      secure: false,
+    });
+    expect(pkceLoginRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(pkceLoginRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(pkceLoginRes.cookies.get('bookarium-client-ip-sync')?.value).toBe('1');
 
     // Non-recovery OTP verification via POST
@@ -351,7 +356,12 @@ describe('GET /auth/callback', () => {
         body: signupBody,
       })
     );
-    expect(createClient).toHaveBeenCalledWith({ userAgent: 'BookariumSignup/1.0' });
+    expect(createClient).toHaveBeenCalledWith({
+      userAgent: 'BookariumSignup/1.0',
+      secure: false,
+    });
+    expect(otpLoginRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(otpLoginRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(otpLoginRes.cookies.get('bookarium-client-ip-sync')?.value).toBe('1');
 
     // Recovery OTP flow must omit client-ip-sync cookie

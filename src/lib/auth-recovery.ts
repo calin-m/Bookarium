@@ -11,6 +11,7 @@ export const RECOVERY_LINK_TTL_SECONDS = 3600;
 export const DELETION_REAUTH_TTL_SECONDS = 1800;
 export const DEFAULT_RECOVERY_CLOCK_SKEW_SECONDS = 10;
 export const CONSUMED_RECOVERY_STORAGE_KEY = 'bookarium-consumed-recovery';
+export const CONSUMED_RECOVERY_TTL_MS = 2 * 60 * 60 * 1000;
 
 export interface AmrMethodEntry {
   method?: string;
@@ -27,7 +28,12 @@ export interface RecoveryAmrVerificationParams {
   clockSkewSeconds?: number;
 }
 
-const memoryConsumedRecoveryMap = new Map<string, string>();
+interface StoredConsumedRecoveryEntry {
+  sentAt: string;
+  expiresAt: number;
+}
+
+const memoryConsumedRecoveryMap = new Map<string, StoredConsumedRecoveryEntry>();
 
 /**
  * Verifies whether the current Supabase session's signed JWT `amr` claim
@@ -153,21 +159,63 @@ export function isDeletionSessionAmrVerified({
   return false;
 }
 
-function readStorageRecord(): Record<string, string> {
-  if (typeof window === 'undefined' || !window.sessionStorage) {
+function getPersistentRecoveryStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (window.localStorage) return window.localStorage;
+  } catch {
+    // Fall back to sessionStorage when localStorage is unavailable
+  }
+  try {
+    if (window.sessionStorage) return window.sessionStorage;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function readStorageRecord(nowMs: number = Date.now()): Record<string, StoredConsumedRecoveryEntry> {
+  const storage = getPersistentRecoveryStorage();
+  if (!storage) {
     return {};
   }
   try {
-    const raw = window.sessionStorage.getItem(CONSUMED_RECOVERY_STORAGE_KEY);
+    const raw = storage.getItem(CONSUMED_RECOVERY_STORAGE_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {};
     }
-    const clean: Record<string, string> = {};
+    const clean: Record<string, StoredConsumedRecoveryEntry> = {};
+    let pruned = false;
     for (const [k, v] of Object.entries(parsed)) {
       if (typeof v === 'string' && v.length > 0) {
-        clean[k] = v;
+        clean[k] = { sentAt: v, expiresAt: nowMs + CONSUMED_RECOVERY_TTL_MS };
+        pruned = true;
+      } else if (
+        v &&
+        typeof v === 'object' &&
+        !Array.isArray(v) &&
+        typeof (v as { sentAt?: unknown }).sentAt === 'string' &&
+        (v as { sentAt: string }).sentAt.length > 0 &&
+        typeof (v as { expiresAt?: unknown }).expiresAt === 'number' &&
+        Number.isFinite((v as { expiresAt: number }).expiresAt)
+      ) {
+        const entry = v as StoredConsumedRecoveryEntry;
+        if (entry.expiresAt > nowMs) {
+          clean[k] = entry;
+        } else {
+          pruned = true;
+        }
+      } else {
+        pruned = true;
+      }
+    }
+    if (pruned) {
+      if (Object.keys(clean).length === 0) {
+        storage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
+      } else {
+        storage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(clean));
       }
     }
     return clean;
@@ -176,26 +224,43 @@ function readStorageRecord(): Record<string, string> {
   }
 }
 
-export function readConsumedRecoverySentAt(userId?: string | null): string | null {
+export function readConsumedRecoverySentAt(
+  userId?: string | null,
+  nowMs: number = Date.now()
+): string | null {
   if (!userId) return null;
-  const memValue = memoryConsumedRecoveryMap.get(userId);
-  if (memValue) return memValue;
-  const stored = readStorageRecord()[userId];
-  if (stored) {
+  const memEntry = memoryConsumedRecoveryMap.get(userId);
+  if (memEntry) {
+    if (memEntry.expiresAt > nowMs) {
+      return memEntry.sentAt;
+    }
+    memoryConsumedRecoveryMap.delete(userId);
+  }
+  const stored = readStorageRecord(nowMs)[userId];
+  if (stored && stored.expiresAt > nowMs) {
     memoryConsumedRecoveryMap.set(userId, stored);
-    return stored;
+    return stored.sentAt;
   }
   return null;
 }
 
-export function markRecoveryConsumed(userId?: string | null, recoverySentAt?: string | null): void {
+export function markRecoveryConsumed(
+  userId?: string | null,
+  recoverySentAt?: string | null,
+  nowMs: number = Date.now()
+): void {
   if (!userId || !recoverySentAt) return;
-  memoryConsumedRecoveryMap.set(userId, recoverySentAt);
-  if (typeof window !== 'undefined' && window.sessionStorage) {
+  const entry: StoredConsumedRecoveryEntry = {
+    sentAt: recoverySentAt,
+    expiresAt: nowMs + CONSUMED_RECOVERY_TTL_MS,
+  };
+  memoryConsumedRecoveryMap.set(userId, entry);
+  const storage = getPersistentRecoveryStorage();
+  if (storage) {
     try {
-      const current = readStorageRecord();
-      current[userId] = recoverySentAt;
-      window.sessionStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(current));
+      const current = readStorageRecord(nowMs);
+      current[userId] = entry;
+      storage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(current));
     } catch {
       // Ignore storage failures in private browsing modes
     }
@@ -203,30 +268,40 @@ export function markRecoveryConsumed(userId?: string | null, recoverySentAt?: st
 }
 
 export function clearConsumedRecoveryMarker(userId?: string | null): void {
-  if (!userId) {
-    memoryConsumedRecoveryMap.clear();
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        window.sessionStorage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
-      } catch {
-        // Ignore storage failures
-      }
-    }
-    return;
-  }
-
-  memoryConsumedRecoveryMap.delete(userId);
-  if (typeof window !== 'undefined' && window.sessionStorage) {
+  const clearFrom = (storage: Storage | null | undefined) => {
+    if (!storage) return;
     try {
-      const current = readStorageRecord();
-      delete current[userId];
-      if (Object.keys(current).length === 0) {
-        window.sessionStorage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
+      if (!userId) {
+        storage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
+        return;
+      }
+      const raw = storage.getItem(CONSUMED_RECOVERY_STORAGE_KEY);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        storage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
+        return;
+      }
+      const next = { ...(parsed as Record<string, unknown>) };
+      delete next[userId];
+      if (Object.keys(next).length === 0) {
+        storage.removeItem(CONSUMED_RECOVERY_STORAGE_KEY);
       } else {
-        window.sessionStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(current));
+        storage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, JSON.stringify(next));
       }
     } catch {
       // Ignore storage failures
     }
+  };
+
+  if (!userId) {
+    memoryConsumedRecoveryMap.clear();
+  } else {
+    memoryConsumedRecoveryMap.delete(userId);
+  }
+
+  if (typeof window !== 'undefined') {
+    clearFrom(window.localStorage);
+    clearFrom(window.sessionStorage);
   }
 }

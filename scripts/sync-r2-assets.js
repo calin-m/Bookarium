@@ -1,7 +1,7 @@
 /**
  * @module scripts/sync-r2-assets
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, `covers/<id>.jpg`, and missing-asset cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
- * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads, enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs (bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
+ * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs (bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
  * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
  * @adr ADR-083, ADR-085
  */
@@ -51,6 +51,40 @@ const {
 
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 const MAX_R2_STATE_BYTES = 8 * 1024 * 1024;
+const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+
+function isValidJpegBuffer(buf) {
+  return (
+    Buffer.isBuffer(buf) &&
+    buf.byteLength >= 3 &&
+    buf[0] === 0xff &&
+    buf[1] === 0xd8 &&
+    buf[2] === 0xff
+  );
+}
+
+function readVerifiedLocalBatchFile(batchDir, targetPath, fsImpl = fs) {
+  if (!targetPath || !fsImpl.existsSync(targetPath)) {
+    return null;
+  }
+  if (typeof fsImpl.lstatSync === 'function') {
+    const stat = fsImpl.lstatSync(targetPath);
+    if (!stat || (typeof stat.isSymbolicLink === 'function' && stat.isSymbolicLink())) {
+      return null;
+    }
+    if (typeof stat.isFile === 'function' && !stat.isFile()) {
+      return null;
+    }
+  }
+  if (typeof fsImpl.realpathSync === 'function') {
+    const realBase = fsImpl.realpathSync(batchDir);
+    const realTarget = fsImpl.realpathSync(targetPath);
+    if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${path.sep}`)) {
+      return null;
+    }
+  }
+  return fsImpl.readFileSync(targetPath);
+}
 const DEFAULT_MISSING_RECHECK_DAYS = 90;
 const RSYNC_BATCH_SIZE = 200;
 const R2_MIN_ATTEMPTS_FOR_RATIO_FAIL = 5;
@@ -136,7 +170,7 @@ const SYNC_STATE_OBJECT_KEY = '_meta/r2-sync-state.json.gz';
 
 function pruneExpiredStateEntries(entries, nowMs, recheckDays = DEFAULT_MISSING_RECHECK_DAYS) {
   const ttlMs = Math.max(1, recheckDays) * 86_400_000;
-  const next = {};
+  const next = Object.create(null);
   let pruned = 0;
   for (const [id, iso] of Object.entries(entries || {})) {
     const ts = Date.parse(iso);
@@ -343,6 +377,8 @@ function parseCliArgs(argv = []) {
       options.pruneWithdrawn = false;
     } else if (arg === '--force-prune') {
       options.forcePrune = true;
+    } else if (arg === '--require-checksum') {
+      options.requireChecksum = true;
     } else if (arg === '--books-only') {
       options.syncBooks = true;
       options.syncCovers = false;
@@ -425,7 +461,7 @@ function parseCliArgs(argv = []) {
   return options;
 }
 
-function readCatalogSnapshotFile(cacheFilePath, fsImpl = fs, logger = console) {
+function readCatalogSnapshotFile(cacheFilePath, fsImpl = fs, logger = console, options = {}) {
   if (!cacheFilePath || !fsImpl.existsSync(cacheFilePath)) {
     return null;
   }
@@ -447,10 +483,19 @@ function readCatalogSnapshotFile(cacheFilePath, fsImpl = fs, logger = console) {
       }
       return null;
     }
+  } else if (options.requireChecksum) {
+    if (logger) {
+      logger.warn(
+        `  ⚠ Security Warning: Missing mandatory .sha256 sidecar (${shaPath}); refusing unverified snapshot cache.`
+      );
+    }
+    return null;
   }
 
   const jsonStr = cacheFilePath.endsWith('.gz')
-    ? zlib.gunzipSync(rawBuf).toString('utf8')
+    ? zlib
+        .gunzipSync(rawBuf, { maxOutputLength: MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES })
+        .toString('utf8')
     : rawBuf.toString('utf8');
   const parsed = JSON.parse(jsonStr);
   const rawBooks = Array.isArray(parsed)
@@ -552,6 +597,7 @@ function buildR2DeltaPlan({
   }
 
   let skippedCopyrightIds = [];
+  let skippedUnverifiedIds = [];
   let orderedCandidates = [];
 
   if (Array.isArray(options.ids) && options.ids.length > 0) {
@@ -561,14 +607,13 @@ function buildR2DeltaPlan({
         skippedCopyrightIds.push(reqId);
         continue;
       }
-      orderedCandidates.push(
-        byId.get(reqId) || {
-          id: reqId,
-          title: `Gutenberg #${reqId}`,
-          copyright: false,
-          download_count: 0,
-        }
-      );
+      const verifiedBook = byId.get(reqId);
+      if (!verifiedBook) {
+        // Fail closed: never synthesize copyright=false for IDs absent from verified catalog metadata
+        skippedUnverifiedIds.push(reqId);
+        continue;
+      }
+      orderedCandidates.push(verifiedBook);
     }
   } else {
     orderedCandidates = [...eligibleBooks].sort((a, b) => {
@@ -654,6 +699,7 @@ function buildR2DeltaPlan({
     cooldownSkippedTexts,
     cooldownSkippedCovers,
     skippedCopyrightIds,
+    skippedUnverifiedIds,
     uploadQueue: targetedQueue,
     totalQueuedBeforeLimit: uploadQueue.length,
     copyrightedDeleteCount: copyrightedDeleteKeys.length,
@@ -672,7 +718,11 @@ function runRsyncCommand({
 }) {
   return new Promise((resolve, reject) => {
     const rsyncArgs = [
-      '-rltz',
+      '-tz',
+      '--no-links',
+      '--no-devices',
+      '--no-specials',
+      '--no-perms',
       '--ignore-missing-args',
       '--contimeout=20',
       '--timeout=45',
@@ -930,6 +980,11 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     };
   }
 
+  const rsyncHostOrder = resolveRsyncHostOrder(options.rsyncHost);
+  const engine =
+    deps.engine ||
+    resolveTransferEngine(options.source, deps.platform || process.platform, spawnSyncFn);
+
   let catalogSource = 'none';
   let books = [];
   let isFullCatalog = false;
@@ -940,7 +995,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
         `Catalog source set to "snapshot", but cache file "${options.cacheFile || ''}" was not found.`
       );
     }
-    const snapBooks = readCatalogSnapshotFile(options.cacheFile, fsImpl, logger);
+    const snapBooks = readCatalogSnapshotFile(options.cacheFile, fsImpl, logger, {
+      requireChecksum: Boolean(options.requireChecksum),
+    });
     if (!snapBooks || snapBooks.length === 0) {
       throw new Error(
         `Catalog snapshot "${options.cacheFile}" is missing, corrupt, or empty.`
@@ -950,7 +1007,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     catalogSource = options.cacheFile;
     isFullCatalog = snapBooks.length >= MIN_ACTIVE_CATALOG_FOR_PRUNE;
   } else if (options.catalogSource !== 'supabase' && options.cacheFile && fsImpl.existsSync(options.cacheFile)) {
-    const snapBooks = readCatalogSnapshotFile(options.cacheFile, fsImpl, logger);
+    const snapBooks = readCatalogSnapshotFile(options.cacheFile, fsImpl, logger, {
+      requireChecksum: Boolean(options.requireChecksum),
+    });
     if (snapBooks && snapBooks.length > 0) {
       books = snapBooks;
       catalogSource = options.cacheFile;
@@ -961,12 +1020,10 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
   if (books.length === 0) {
     const supabase =
       deps.supabase ||
-      (env.NEXT_PUBLIC_SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-        ? createClient(
-            env.NEXT_PUBLIC_SUPABASE_URL,
-            env.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-            { auth: { persistSession: false, autoRefreshToken: false } }
-          )
+      (env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+        ? createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
         : null);
 
     if (options.catalogSource === 'supabase') {
@@ -982,18 +1039,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
       books = await fetchCatalogFromSupabase(supabase, options);
       catalogSource = 'supabase';
       isFullCatalog = !options.ids && books.length >= MIN_ACTIVE_CATALOG_FOR_PRUNE;
-    } else if (Array.isArray(options.ids) && options.ids.length > 0) {
-      books = options.ids.map((id) => ({
-        id,
-        title: `Gutenberg #${id}`,
-        copyright: false,
-        media_type: 'Text',
-        download_count: 0,
-      }));
-      catalogSource = 'cli-ids';
     } else {
       throw new Error(
-        'Cannot resolve catalog list: provide --cache-file=gutenberg-catalog-cache.json.gz or configure NEXT_PUBLIC_SUPABASE_URL.'
+        'Cannot resolve verified catalog metadata for copyright clearance: provide --cache-file=gutenberg-catalog-cache.json.gz or configure NEXT_PUBLIC_SUPABASE_URL.'
       );
     }
   }
@@ -1053,8 +1101,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     isFullCatalog,
   });
 
-  const rsyncHostOrder = resolveRsyncHostOrder(options.rsyncHost);
-  const engine = deps.engine || resolveTransferEngine(options.source, process.platform, spawnSyncFn);
+  if (plan.skippedUnverifiedIds.length > 0) {
+    const warnFn = typeof logger?.warn === 'function' ? logger.warn.bind(logger) : logger.log.bind(logger);
+    warnFn(
+      `  ⚠ Fail-closed copyright guard: skipped ${plan.skippedUnverifiedIds.length} unverified --ids not found in catalog metadata (${plan.skippedUnverifiedIds.slice(0, 10).join(', ')}).`
+    );
+  }
+
   logger.log(
     formatR2CoverageBanner(plan, {
       dryRun: options.dryRun,
@@ -1076,6 +1129,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     deletedCopyrightedCount: 0,
     deletedWithdrawnCount: 0,
     skippedCopyrightCount: plan.skippedCopyrightIds.length,
+    skippedUnverifiedCount: plan.skippedUnverifiedIds.length,
     knownMissingTextsCount: Object.keys(syncState.missingTexts).length,
     knownMissingCoversCount: Object.keys(syncState.missingCovers).length,
     failedCount: 0,
@@ -1226,12 +1280,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               const idKey = String(item.id);
               if (item.needsCover) {
                 const localCover = path.join(batchDir, idKey, `pg${item.id}.cover.medium.jpg`);
-                if (fsImpl.existsSync(localCover)) {
+                const rawCover = readVerifiedLocalBatchFile(batchDir, localCover, fsImpl);
+                if (rawCover) {
                   anyEpubFileFound = true;
-                  const rawCover = fsImpl.readFileSync(localCover);
                   if (
                     rawCover.byteLength > 0 &&
                     rawCover.byteLength <= MAX_R2_COVER_BYTES &&
+                    isValidJpegBuffer(rawCover) &&
                     !isHtmlPayload(null, rawCover.subarray(0, 256).toString('utf8'))
                   ) {
                     epubUploadTasks.push(async () => {
@@ -1246,7 +1301,11 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                         coverResults[idx] = { ok: false, error: err.message };
                       }
                     });
-                  } else if (rawCover.byteLength === 0 || rawCover.byteLength > MAX_R2_COVER_BYTES) {
+                  } else if (
+                    rawCover.byteLength === 0 ||
+                    rawCover.byteLength > MAX_R2_COVER_BYTES ||
+                    !isValidJpegBuffer(rawCover)
+                  ) {
                     missingCoverIdxs.add(idx);
                   }
                 } else {
@@ -1257,10 +1316,11 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               if (item.needsText) {
                 const utf8Txt = path.join(batchDir, idKey, `pg${item.id}.txt.utf8`);
                 const plainTxt = path.join(batchDir, idKey, `pg${item.id}.txt`);
-                const resolvedTxt = fsImpl.existsSync(utf8Txt) ? utf8Txt : fsImpl.existsSync(plainTxt) ? plainTxt : null;
-                if (resolvedTxt) {
+                const rawTxt =
+                  readVerifiedLocalBatchFile(batchDir, utf8Txt, fsImpl) ||
+                  readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
+                if (rawTxt) {
                   anyEpubFileFound = true;
-                  const rawTxt = fsImpl.readFileSync(resolvedTxt);
                   if (
                     rawTxt.byteLength > 0 &&
                     rawTxt.byteLength <= MAX_R2_BOOK_BYTES &&
@@ -1391,10 +1451,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   path.join(batchDir, dir, `${item.id}.txt`),
                   path.join(batchDir, dir, `${item.id}-8.txt`),
                 ];
-                const foundPath = candidatePaths.find((p) => fsImpl.existsSync(p));
-                if (foundPath) {
+                let rawTxt = null;
+                for (const candidatePath of candidatePaths) {
+                  rawTxt = readVerifiedLocalBatchFile(batchDir, candidatePath, fsImpl);
+                  if (rawTxt) break;
+                }
+                if (rawTxt) {
                   anyMainFileFound = true;
-                  const rawTxt = fsImpl.readFileSync(foundPath);
                   if (
                     rawTxt.byteLength > 0 &&
                     rawTxt.byteLength <= MAX_R2_BOOK_BYTES &&

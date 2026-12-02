@@ -128,6 +128,7 @@ export const SITE_CONFIG = {
 
   // Public Domain Partners & Upstream Archives
   PROJECT_GUTENBERG: 'https://www.gutenberg.org',
+  PROJECT_GUTENBERG_LICENSE: 'https://www.gutenberg.org/policy/license.html',
   WIKIDATA: 'https://www.wikidata.org',
 
   // Design Attribution & UI Foundation

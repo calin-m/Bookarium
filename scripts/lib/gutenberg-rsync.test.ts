@@ -147,6 +147,9 @@ describe('scripts/lib/gutenberg-rsync', () => {
       args: [
         'rsync',
         '-tz',
+        '--no-links',
+        '--no-devices',
+        '--no-specials',
         '--partial',
         '--no-motd',
         '--progress',

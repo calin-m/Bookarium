@@ -1,9 +1,9 @@
 /**
  * @module src/stores/useAuthStore
  * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, active session verification, session revocation RPCs, fresh `amr` account-deletion re-auth, atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
- * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books` and pruning `/account` + `_rsc` entries from `bookarium-app-shell-*` Cache Storage; `deleteAccount` must invoke atomic `supabase.rpc('delete_current_user')` first and fail closed on any server error before invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
- * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, and sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (stripping `identities`, `phone`, `factors`, `recovery_sent_at`, and raw OAuth metadata).
- * @invariant Verify `verifyActiveCloudSession` strictly read-only/coalesced across tabs, hydrate owner profiles via `get_own_profile()` RPC (including private `preferences`), validate account deletion links via `verifyDeletionSession()` (`isDeletionSessionAmrVerified`), honor optional `minSyncIntervalMs` cooldown in `syncWithCloud`, and strip retired `preferred_theme`/`font_size` keys via `sanitizeProfileUpdatePayload` on persistence rehydration and prior to every `profiles.update` flush.
+ * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books` and pruning HTML/RSC (`/`, `/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries from `bookarium-app-shell-*` Cache Storage; `deleteAccount` must invoke atomic `supabase.rpc('delete_current_user')` first and fail closed on any server error before invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
+ * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, and sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (stripping `identities`, `phone`, `factors`, `recovery_sent_at`, and raw OAuth metadata).
+ * @invariant Verify `verifyActiveCloudSession` strictly read-only/coalesced across tabs, hydrate owner profiles via `get_own_profile()` RPC (including private `preferences`), stamp server-side `request_account_deletion_challenge()` prior to deletion OTP dispatch, validate account deletion links via `verifyDeletionSession()` (`isDeletionSessionAmrVerified`), forward optional Turnstile `captchaToken` on password re-auth and account deletion, honor optional `minSyncIntervalMs` cooldown in `syncWithCloud`, and strip retired/server-managed keys (`preferred_theme`, `font_size`, `deletion_requested_at`) via `sanitizeProfileUpdatePayload` on persistence rehydration and prior to every `profiles.update` flush.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, minimizing `localStorage` user payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -331,10 +331,15 @@ export function validateUsername(username: string): UsernameValidationResult {
   return { isValid: true, error: null };
 }
 
+export interface PendingProfileUpdateEntry {
+  userId: string;
+  patch: Partial<Profile>;
+}
+
 export interface AuthState {
   user: User | null;
   profile: Profile | null;
-  pendingProfileUpdates: Partial<Profile> | null;
+  pendingProfileUpdates: PendingProfileUpdateEntry | null;
   isLoading: boolean;
   isAuthModalOpen: boolean;
   authModalView: AuthModalView;
@@ -392,13 +397,21 @@ export interface AuthState {
     show_custom_shelves?: boolean;
   }) => Promise<{ error: Error | null }>;
   resetPasswordForEmail: (email: string, captchaToken?: string) => Promise<{ error: AuthError | null }>;
-  updatePassword: (newPassword: string, currentPassword?: string) => Promise<{ error: AuthError | null }>;
-  requestAccountDeletion: () => Promise<{ error: AuthError | null }>;
+  updatePassword: (
+    newPassword: string,
+    currentPassword?: string,
+    captchaToken?: string
+  ) => Promise<{ error: AuthError | null }>;
+  requestAccountDeletion: (captchaToken?: string) => Promise<{ error: AuthError | null }>;
   deleteAccount: () => Promise<{ error: Error | null }>;
   clearGuestDeviceData: () => Promise<void>;
 }
 
-const RETIRED_PROFILE_COLUMNS = new Set(['preferred_theme', 'font_size']);
+const NON_WRITABLE_PROFILE_COLUMNS = new Set([
+  'preferred_theme',
+  'font_size',
+  'deletion_requested_at',
+]);
 
 function sanitizeProfileUpdatePayload(
   raw: Record<string, unknown> | null | undefined
@@ -406,7 +419,7 @@ function sanitizeProfileUpdatePayload(
   if (!raw || typeof raw !== 'object') return null;
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!RETIRED_PROFILE_COLUMNS.has(key) && value !== undefined) {
+    if (!NON_WRITABLE_PROFILE_COLUMNS.has(key) && value !== undefined) {
       cleaned[key] = value;
     }
   }
@@ -415,6 +428,47 @@ function sanitizeProfileUpdatePayload(
     return null;
   }
   return cleaned as Partial<Profile>;
+}
+
+function extractPendingProfileEntry(
+  raw: unknown,
+  expectedUserId?: string | null
+): PendingProfileUpdateEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const candidate = raw as { userId?: unknown; patch?: unknown };
+  if (
+    typeof candidate.userId !== 'string' ||
+    candidate.userId.trim().length === 0 ||
+    !candidate.patch ||
+    typeof candidate.patch !== 'object' ||
+    Array.isArray(candidate.patch)
+  ) {
+    return null;
+  }
+  if (expectedUserId && candidate.userId !== expectedUserId) {
+    return null;
+  }
+  const sanitizedPatch = sanitizeProfileUpdatePayload(candidate.patch as Record<string, unknown>);
+  if (!sanitizedPatch) {
+    return null;
+  }
+  return {
+    userId: candidate.userId,
+    patch: sanitizedPatch,
+  };
+}
+
+function isInvalidPasswordCredentialsError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toLowerCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === 'invalid_credentials' ||
+    msg.includes('invalid login credentials') ||
+    msg.includes('invalid credentials')
+  );
 }
 
 const SIGNED_OUT_AUTH_STATE = {
@@ -494,20 +548,40 @@ async function clearServiceWorkerAppShellCaches(wipeAll: boolean): Promise<void>
         const cache = await caches.open(cacheKey);
         const requests = await cache.keys();
         await Promise.allSettled(
-          requests
-            .filter((req) => {
-              try {
-                const parsed = new URL(req.url);
-                return (
-                  parsed.pathname === '/account' ||
-                  parsed.pathname.startsWith('/account/') ||
-                  parsed.searchParams.has('_rsc')
-                );
-              } catch {
-                return false;
+          requests.map(async (req) => {
+            try {
+              const parsed = new URL(req.url);
+              const isStaticBundle =
+                parsed.pathname.startsWith('/_next/static/') ||
+                parsed.pathname.startsWith('/icons/') ||
+                parsed.pathname === '/favicon.ico' ||
+                parsed.pathname === '/icon.svg' ||
+                parsed.pathname === '/manifest.webmanifest';
+              if (isStaticBundle) {
+                return;
               }
-            })
-            .map((req) => cache.delete(req))
+              const isSensitiveRoute =
+                parsed.pathname === '/account' ||
+                parsed.pathname.startsWith('/account/') ||
+                parsed.pathname.startsWith('/u/') ||
+                parsed.searchParams.has('_rsc') ||
+                req.headers?.get?.('RSC') === '1';
+              if (isSensitiveRoute) {
+                await cache.delete(req);
+                return;
+              }
+              const matched = typeof cache.match === 'function' ? await cache.match(req) : null;
+              const contentType = (matched?.headers?.get?.('content-type') || '').toLowerCase();
+              if (
+                contentType.includes('text/html') ||
+                contentType.includes('text/x-component')
+              ) {
+                await cache.delete(req);
+              }
+            } catch {
+              // Ignore malformed cache keys
+            }
+          })
         );
       })
     );
@@ -727,7 +801,7 @@ export const useAuthStore = create<AuthState>()(
             if (!sessionUser && (!get().user || !isOffline)) {
               await cleanPreviousUserStoresIfSwitched(null);
               syncAuthCookieHint(false);
-              set({ user: null, profile: null, isLoading: false });
+              set({ user: null, profile: null, pendingProfileUpdates: null, isLoading: false });
               return;
             }
           }
@@ -756,6 +830,9 @@ export const useAuthStore = create<AuthState>()(
               ? state.profile?.id === resolvedUser.id
                 ? state.profile
                 : null
+              : null,
+            pendingProfileUpdates: resolvedUser
+              ? extractPendingProfileEntry(state.pendingProfileUpdates, resolvedUser.id)
               : null,
             isLoading: false,
           }));
@@ -818,6 +895,7 @@ export const useAuthStore = create<AuthState>()(
         set((state) => ({
           user: null,
           profile: null,
+          pendingProfileUpdates: null,
           isLoading: Boolean(user),
           isPasswordRecovery:
             event === 'PASSWORD_RECOVERY'
@@ -858,7 +936,7 @@ export const useAuthStore = create<AuthState>()(
           );
         }
       } else {
-        set({ profile: null });
+        set({ profile: null, pendingProfileUpdates: null });
       }
     });
 
@@ -1075,7 +1153,15 @@ export const useAuthStore = create<AuthState>()(
       set({ error: error.message });
       return { error };
     }
-    set({ user: data.user, isAuthModalOpen: false, statusMessage: null });
+    set((state) => ({
+      user: data.user,
+      isAuthModalOpen: false,
+      statusMessage: null,
+      pendingProfileUpdates: extractPendingProfileEntry(
+        state.pendingProfileUpdates,
+        data.user?.id ?? null
+      ),
+    }));
     get().fetchProfile();
     return { error: null, user: data.user };
   },
@@ -1103,7 +1189,15 @@ export const useAuthStore = create<AuthState>()(
 
     const hasSession = !!data.session;
     if (hasSession) {
-      set({ user: data.user, isAuthModalOpen: false, statusMessage: null });
+      set((state) => ({
+        user: data.user,
+        isAuthModalOpen: false,
+        statusMessage: null,
+        pendingProfileUpdates: extractPendingProfileEntry(
+          state.pendingProfileUpdates,
+          data.user?.id ?? null
+        ),
+      }));
       get().fetchProfile();
     }
     return {
@@ -1405,12 +1499,8 @@ export const useAuthStore = create<AuthState>()(
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
 
     const targetUserId = currentUser.id;
-    const pendingBeforeJoin = get().pendingProfileUpdates;
-    if (
-      inFlightProfileFetchByUser.has(targetUserId) &&
-      pendingBeforeJoin &&
-      Object.keys(pendingBeforeJoin).length > 0
-    ) {
+    const pendingBeforeJoin = extractPendingProfileEntry(get().pendingProfileUpdates, targetUserId);
+    if (inFlightProfileFetchByUser.has(targetUserId) && pendingBeforeJoin) {
       dirtyProfileSyncUsers.add(targetUserId);
     }
 
@@ -1425,11 +1515,10 @@ export const useAuthStore = create<AuthState>()(
         try {
           const supabase = createClient();
 
-          if (pendingProfileUpdates && Object.keys(pendingProfileUpdates).length > 0) {
-            const sanitizedPending = sanitizeProfileUpdatePayload(
-              pendingProfileUpdates as Record<string, unknown>
-            );
-            if (!sanitizedPending) {
+          if (pendingProfileUpdates) {
+            const validEntry = extractPendingProfileEntry(pendingProfileUpdates, user.id);
+            if (!validEntry) {
+              // Discard untagged legacy or cross-account pending profile updates immediately
               set((s) =>
                 s.pendingProfileUpdates === pendingProfileUpdates
                   ? { pendingProfileUpdates: null }
@@ -1438,7 +1527,7 @@ export const useAuthStore = create<AuthState>()(
             } else {
               const { error: flushErr } = await supabase
                 .from('profiles')
-                .update(sanitizedPending)
+                .update(validEntry.patch)
                 .eq('id', user.id);
               if (!flushErr) {
                 set((s) =>
@@ -1511,8 +1600,13 @@ export const useAuthStore = create<AuthState>()(
 
     try {
       const pending = get().pendingProfileUpdates;
-      const hasPending = Boolean(pending && Object.keys(pending).length > 0);
+      const validPending = extractPendingProfileEntry(pending, targetUserId);
+      const hasPending = Boolean(validPending);
       const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
+
+      if (pending && !validPending) {
+        set((s) => (s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}));
+      }
 
       if (minSyncIntervalMs > 0 && !hasPending && !dirtyProfileSyncUsers.has(targetUserId)) {
         const lastSyncAt = lastProfileSyncByUser.get(targetUserId);
@@ -1521,26 +1615,17 @@ export const useAuthStore = create<AuthState>()(
         }
       }
 
-      if (hasPending && pending && targetUserId !== get().user?.id) {
+      if (validPending && targetUserId !== get().user?.id) {
         lastProfileSyncByUser.delete(targetUserId);
-        const sanitizedPending = sanitizeProfileUpdatePayload(
-          pending as Record<string, unknown>
-        );
-        if (!sanitizedPending) {
+        const supabase = createClient();
+        const { error } = await supabase
+          .from('profiles')
+          .update(validPending.patch)
+          .eq('id', targetUserId);
+        if (!error) {
           set((s) =>
             s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
           );
-        } else {
-          const supabase = createClient();
-          const { error } = await supabase
-            .from('profiles')
-            .update(sanitizedPending)
-            .eq('id', targetUserId);
-          if (!error) {
-            set((s) =>
-              s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
-            );
-          }
         }
       }
       if (hasPending) {
@@ -1584,14 +1669,23 @@ export const useAuthStore = create<AuthState>()(
       ({ ...(current || { id: user.id }), ...payload }) as Profile;
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      set((state) => ({
-        profile: mergeProfile(state.profile),
-        pendingProfileUpdates: {
-          ...(state.pendingProfileUpdates || {}),
-          ...payload,
-        },
-        error: null,
-      }));
+      set((state) => {
+        const existingPatch =
+          state.pendingProfileUpdates?.userId === user.id
+            ? state.pendingProfileUpdates.patch
+            : {};
+        return {
+          profile: mergeProfile(state.profile),
+          pendingProfileUpdates: {
+            userId: user.id,
+            patch: {
+              ...existingPatch,
+              ...payload,
+            },
+          },
+          error: null,
+        };
+      });
       lastProfileSyncByUser.delete(user.id);
       if (inFlightProfileFetchByUser.has(user.id)) {
         dirtyProfileSyncUsers.add(user.id);
@@ -1651,7 +1745,7 @@ export const useAuthStore = create<AuthState>()(
     return { error: null };
   },
 
-  updatePassword: async (newPassword, currentPassword) => {
+  updatePassword: async (newPassword, currentPassword, captchaToken) => {
     set({ error: null });
     const supabase = createClient();
     const wasPasswordRecovery = get().isPasswordRecovery;
@@ -1673,14 +1767,17 @@ export const useAuthStore = create<AuthState>()(
       const { error: verifyError } = await supabase.auth.signInWithPassword({
         email,
         password: currentPassword,
+        ...(captchaToken ? { options: { captchaToken } } : {}),
       });
       if (verifyError) {
-        const invalidCurrentError = {
-          ...verifyError,
-          message: 'Current password is incorrect.',
-        } as AuthError;
-        set({ error: invalidCurrentError.message });
-        return { error: invalidCurrentError };
+        const resolvedError = isInvalidPasswordCredentialsError(verifyError)
+          ? ({
+              ...verifyError,
+              message: 'Current password is incorrect.',
+            } as AuthError)
+          : verifyError;
+        set({ error: resolvedError.message });
+        return { error: resolvedError };
       }
     }
 
@@ -1720,7 +1817,7 @@ export const useAuthStore = create<AuthState>()(
     return { error: null };
   },
 
-  requestAccountDeletion: async () => {
+  requestAccountDeletion: async (captchaToken) => {
     const { user } = get();
     if (!user?.email) return { error: { message: 'No active user session found' } as AuthError };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1732,6 +1829,24 @@ export const useAuthStore = create<AuthState>()(
 
     set({ error: null });
     const supabase = createClient();
+
+    // Stamp server-side deletion challenge timestamp so routine Magic Link logins cannot satisfy delete_current_user()
+    if (typeof supabase.rpc === 'function') {
+      const challengeRes = await supabase.rpc('request_account_deletion_challenge');
+      const challengeErr = extractSupabaseError(challengeRes);
+      if (challengeErr) {
+        const isMissingChallengeRpc =
+          challengeErr.code === 'PGRST202' ||
+          challengeErr.code === '42883' ||
+          String(challengeErr.message || '').toLowerCase().includes('request_account_deletion_challenge');
+        if (!isMissingChallengeRpc) {
+          const msg = challengeErr.message || 'Unable to initiate account deletion verification.';
+          set({ error: msg });
+          return { error: { message: msg } as AuthError };
+        }
+      }
+    }
+
     const redirectTo = buildAuthRedirectUrl(
       `/auth/callback?next=${encodeURIComponent('/auth/confirm-deletion')}`
     );
@@ -1739,6 +1854,7 @@ export const useAuthStore = create<AuthState>()(
       email: user.email,
       options: {
         emailRedirectTo: redirectTo,
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
 
@@ -1814,15 +1930,10 @@ export const useAuthStore = create<AuthState>()(
           syncAuthCookieHint(true);
         }
         if (state?.pendingProfileUpdates) {
-          const cleaned = sanitizeProfileUpdatePayload(
-            state.pendingProfileUpdates as Record<string, unknown>
+          state.pendingProfileUpdates = extractPendingProfileEntry(
+            state.pendingProfileUpdates,
+            state.user?.id ?? null
           );
-          if (
-            cleaned === null ||
-            Object.keys(cleaned).length !== Object.keys(state.pendingProfileUpdates).length
-          ) {
-            state.pendingProfileUpdates = cleaned;
-          }
         }
       },
       partialize: (state) => ({

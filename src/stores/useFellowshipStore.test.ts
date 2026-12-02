@@ -1316,6 +1316,29 @@ describe('useFellowshipStore', () => {
 
       const leaveRes = await useFellowshipStore.getState().leaveSymposium('s1');
       expect(leaveRes.error?.message).toBe('Symposium delete denied');
+
+      // Surfaces server-side BEFORE INSERT append-only invite rate-limit trigger errors cleanly
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'reader_circles') {
+          return {
+            insert: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: { code: 'P0001', message: 'Too many Reader Circle invitations sent recently.' },
+                }),
+              }),
+            }),
+          };
+        }
+        return { select: vi.fn().mockReturnThis() };
+      });
+      const rateLimitRes = await useFellowshipStore.getState().inviteFellowByProfile({
+        id: 'user-target-rl',
+        username: 'target_rl',
+        displayName: 'Target Scholar',
+      });
+      expect(rateLimitRes.error?.message).toContain('Too many Reader Circle invitations');
     });
 
     it('debounces rapid mid-book syncSymposiumProgress ticks, flushes 100% completion & fetchFellowshipData immediately, and cancels timers on clearFellowshipState', async () => {

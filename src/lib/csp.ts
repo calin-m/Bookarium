@@ -63,6 +63,44 @@ export function shouldAttachDocumentCspNonce(pathname: string, requestHeaders: H
   return true;
 }
 
+/**
+ * Derives the exact Supabase project origin for CSP `connect-src` when configured,
+ * falling back to `https://*.supabase.co` only when unconfigured or using the build placeholder.
+ */
+export function resolveSupabaseConnectOrigin(
+  rawUrl: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL
+): string {
+  const cleaned = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (cleaned) {
+    try {
+      const parsed = new URL(cleaned);
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        parsed.hostname &&
+        parsed.hostname !== 'placeholder.supabase.co'
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to wildcard origin when URL is malformed
+    }
+  }
+  return 'https://*.supabase.co';
+}
+
+/**
+ * Serializes JSON-LD payloads safely for inline `<script type="application/ld+json">` tags
+ * by escaping `<`, `>`, `&`, and Unicode line/paragraph separators (`\u2028`, `\u2029`).
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 export interface BuildCspOptions {
   isDev: boolean;
   nonce?: string | null;
@@ -87,7 +125,7 @@ export function buildContentSecurityPolicy({ isDev, nonce }: BuildCspOptions): s
 
   const connectSrcParts = [
     "'self'",
-    'https://*.supabase.co',
+    resolveSupabaseConnectOrigin(),
     ...(isDev
       ? [
           'ws:',

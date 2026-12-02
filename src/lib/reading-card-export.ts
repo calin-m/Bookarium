@@ -1,7 +1,7 @@
 /**
  * @module src/lib/reading-card-export
  * @scope Client-side `1200x630` HTML5 Canvas reading card exporter, book-bound FNV-1a `?s=` share token codec (`encodeReadingCardShareToken`, `decodeReadingCardShareToken`, `buildReadingCardShareUrl`), and literary share copy builder.
- * @invariant Bind every `?s=` share token signature (`computeShareTokenSignature`) to the target `bookId` via `computeSaltedShareSignature` so forged or mismatched tokens reject cleanly during `decodeReadingCardShareToken`, render Canvas bookplates using `SITE_CONFIG.SITE_HOST` in the footer, and emit canonical relative/origin-validated URLs via `buildReadingCardShareUrl`.
+ * @invariant Bind every `?s=` share token signature (`computeShareTokenSignature`) to the target `bookId` via `computeSaltedShareSignature` so forged or mismatched tokens reject cleanly during `decodeReadingCardShareToken`, render Canvas bookplates using neutral `ARCHIVE #<bookId>` badges (avoiding unlinked Project Gutenberg trademark stamps on standalone quote PNGs per `1.E.5`) and `SITE_CONFIG.SITE_HOST` in the footer, and emit canonical relative/origin-validated URLs via `buildReadingCardShareUrl`.
  * @rationale Signing visual-only `?s=` reading card tokens to `bookId` prevents arbitrary OpenGraph spoofing across volumes while keeping share previews 100% stateless and cacheable.
  * @adr ADR-080
  */
@@ -88,7 +88,7 @@ export function renderReadingCardToCanvas(
   ctx.fillStyle = palette.mutedInk;
   ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`GUTENBERG #${String(config.bookId)}`, width - contentX, headerY);
+  ctx.fillText(`ARCHIVE #${String(config.bookId)}`, width - contentX, headerY);
 
   ctx.strokeStyle = palette.innerBorder;
   ctx.lineWidth = 1;
@@ -189,6 +189,15 @@ export function buildReadingShareText(config: ReadingCardConfig): string {
 }
 
 const SHARE_TOKEN_SALT = 'bookarium-card-sig-v1';
+const CANONICAL_TOKEN_INT_REGEX = /^(?:0|[1-9]\d{0,3})$/;
+
+/**
+ * Quantizes reading progress into 5% steps (`0, 5, 10, ..., 100`) to cap server OG card cache cardinality.
+ */
+export function quantizeShareCardProgress(progress: number | undefined): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(progress ?? 0)));
+  return Math.max(0, Math.min(100, Math.round(clamped / 5) * 5));
+}
 
 /**
  * Computes a deterministic 32-bit FNV-1a integrity signature bound to bookId and payload.
@@ -199,13 +208,16 @@ export function computeShareTokenSignature(bookId: string | number, payload: str
 
 /**
  * Encodes reading card state into a compact, book-bound FNV-1a checksummed Base64URL token (`?s=<token>`).
+ * Newly minted tokens quantize progress to 5% buckets and emit canonical `1.1` section placeholders
+ * (`0.1.1` when progress is hidden) to bound Edge CDN / Satori card variants to <= 66 per book.
  */
 export function encodeReadingCardShareToken(config: ReadingCardConfig): string {
   const themeCode = encodeThemeCode(config.theme);
-  const incCode = config.includeProgress !== false ? '1' : '0';
-  const progress = Math.max(0, Math.min(100, Math.round(config.progress ?? 0)));
-  const currentSec = Math.max(1, Math.min(9999, Math.round(config.currentSection ?? 1)));
-  const totalSec = Math.max(currentSec, Math.min(9999, Math.round(config.totalSections ?? 1)));
+  const includeProgress = config.includeProgress !== false;
+  const incCode = includeProgress ? '1' : '0';
+  const progress = includeProgress ? quantizeShareCardProgress(config.progress) : 0;
+  const currentSec = 1;
+  const totalSec = 1;
 
   const payload = `${themeCode}.${incCode}.${progress}.${currentSec}.${totalSec}`;
   const sig = computeShareTokenSignature(config.bookId, payload);
@@ -214,7 +226,7 @@ export function encodeReadingCardShareToken(config: ReadingCardConfig): string {
 
 /**
  * Verifies and decodes a signed reading card share token (`?s=<token>`).
- * Returns null if tampered, malformed, or replayed across a different bookId.
+ * Returns null if tampered, malformed, non-canonical, or replayed across a different bookId.
  */
 export function decodeReadingCardShareToken(
   bookId: string | number,
@@ -235,6 +247,16 @@ export function decodeReadingCardShareToken(
   const theme = decodeThemeCode(themeCode);
   if (!theme) return null;
   if (incCode !== '0' && incCode !== '1') return null;
+  if (
+    !CANONICAL_TOKEN_INT_REGEX.test(progStr) ||
+    !CANONICAL_TOKEN_INT_REGEX.test(secStr) ||
+    !CANONICAL_TOKEN_INT_REGEX.test(totStr)
+  ) {
+    return null;
+  }
+  if (incCode === '0' && (progStr !== '0' || secStr !== '1' || totStr !== '1')) {
+    return null;
+  }
 
   const progress = Number.parseInt(progStr, 10);
   const currentSection = Number.parseInt(secStr, 10);

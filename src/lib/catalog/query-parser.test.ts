@@ -199,14 +199,14 @@ describe('parseCatalogQuery', () => {
     });
     expect(parseCatalogQuery(proxyReq).country).toBe('IT');
 
-    // 4. Cookie fallback
+    // 4. Geo cookie fallback is intentionally disabled on stateless Edge catalog API to prevent CDN cache poisoning
+    vi.stubEnv('NODE_ENV', 'production');
     const cookieReq = new NextRequest('http://localhost:3000/api/books', {
       headers: { cookie: `${GEO_COOKIE_NAME}=GB` },
     });
-    expect(parseCatalogQuery(cookieReq).country).toBe('GB');
+    expect(parseCatalogQuery(cookieReq).country).toBe('US');
 
     // 5. Default fallback in production
-    vi.stubEnv('NODE_ENV', 'production');
     const defaultReq = new NextRequest('http://localhost:3000/api/books');
     expect(parseCatalogQuery(defaultReq).country).toBe('US');
     vi.unstubAllEnvs();

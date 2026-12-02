@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/content/asset-renders
  * @scope Shared server-side R2 cover response helper, stateless `1200x630` OpenGraph reading card renderer (`next/og`), and `HTTP 451` card jurisdiction gate shared across `/api/books/content`, `/covers/[file]`, and `/og/books/[file]`.
- * @invariant Enforce unified `HTTP 451` US + international copyright blocking (`503` fail-closed for non-US metadata outages) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), serve binary covers strictly from private Cloudflare R2 (`404 no-store` on miss/unconfigured, `502 no-store` on R2 error), and avoid caching errors via Edge CDN tags.
+ * @invariant Enforce unified `HTTP 451` US + international copyright blocking (`503` fail-closed for non-US metadata outages) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), render neutral `ARCHIVE #<bookId>` / `Public Domain Volume #<bookId>` labels on standalone PNG cards without unlinked Project Gutenberg trademark stamps (`1.E.5`), serve binary covers strictly from private Cloudflare R2 (`404 no-store` on miss/unconfigured, `502 no-store` on R2 error), and avoid caching errors via Edge CDN tags.
  * @rationale Centralizing cover streaming and reading card rendering avoids duplicating `ImageResponse` layout JSX and R2 error-handling logic across internal API and crawler-accessible clean image routes.
  * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-084
  */
@@ -15,12 +15,13 @@ import {
   createNoStoreErrorResponse,
 } from '@/lib/api-utils';
 import { isBookPublicDomainInJurisdiction, type GenericBookInput } from '@/lib/copyright-engine';
-import { resolveClientCountry } from '@/lib/country-resolver';
+import { resolveClientCountryWithSource } from '@/lib/country-resolver';
 import { formatAuthorName } from '@/lib/utils';
 import {
   CARD_DIMENSIONS,
   CARD_PALETTES,
   decodeReadingCardShareToken,
+  quantizeShareCardProgress,
 } from '@/lib/reading-card-export';
 import { fetchR2CoverBytes } from '@/lib/r2-client';
 import { resolveBookMetadata } from './metadata-cache';
@@ -31,19 +32,73 @@ export const CONTENT_COVER_CACHE_CONTROL =
 export const CONTENT_CARD_CACHE_CONTROL =
   'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
 
+const MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64;
+
+const globalForBookCardCache = globalThis as typeof globalThis & {
+  __bookariumBookCardPngLru?: Map<string, ArrayBuffer>;
+  __bookariumBookCardInFlight?: Map<string, Promise<ArrayBuffer | null>>;
+};
+
+function getBookCardPngLru(): Map<string, ArrayBuffer> {
+  if (!globalForBookCardCache.__bookariumBookCardPngLru) {
+    globalForBookCardCache.__bookariumBookCardPngLru = new Map();
+  }
+  return globalForBookCardCache.__bookariumBookCardPngLru;
+}
+
+function getBookCardInFlight(): Map<string, Promise<ArrayBuffer | null>> {
+  if (!globalForBookCardCache.__bookariumBookCardInFlight) {
+    globalForBookCardCache.__bookariumBookCardInFlight = new Map();
+  }
+  return globalForBookCardCache.__bookariumBookCardInFlight;
+}
+
+function readCachedBookCardPng(cacheKey: string): ArrayBuffer | null {
+  const lru = getBookCardPngLru();
+  const cached = lru.get(cacheKey);
+  if (!cached) return null;
+  lru.delete(cacheKey);
+  lru.set(cacheKey, cached);
+  return cached;
+}
+
+function writeCachedBookCardPng(cacheKey: string, bytes: ArrayBuffer): void {
+  const lru = getBookCardPngLru();
+  if (lru.has(cacheKey)) {
+    lru.delete(cacheKey);
+  } else if (lru.size >= MAX_BOOK_CARD_PNG_CACHE_ENTRIES) {
+    const oldestKey = lru.keys().next().value;
+    if (oldestKey !== undefined) {
+      lru.delete(oldestKey);
+    }
+  }
+  lru.set(cacheKey, bytes);
+}
+
+/**
+ * Clears the isolate-local OpenGraph reading card PNG LRU cache (for deterministic tests).
+ */
+export function clearBookCardPngCache(): void {
+  globalForBookCardCache.__bookariumBookCardPngLru?.clear();
+  globalForBookCardCache.__bookariumBookCardInFlight?.clear();
+}
+
 export type CardJurisdictionResult =
   | { allowed: true; metadata: GenericBookInput | null }
   | { allowed: false; response: NextResponse };
 
 /**
  * Evaluates US and international public domain clearance ahead of card PNG generation.
+ * Disables cookie-based country fallback so CDN-cached responses cannot be poisoned by cookies.
  */
 export async function enforceBookAssetJurisdictionGate(
   bookId: number,
   request: NextRequest,
   searchParams: URLSearchParams
 ): Promise<CardJurisdictionResult> {
-  const country = resolveClientCountry(request, searchParams);
+  const { country, source } = resolveClientCountryWithSource(request, searchParams, {
+    allowCookieFallback: false,
+  });
   const resolvedMetadata = await resolveBookMetadata(bookId);
 
   if (country !== 'US' && !resolvedMetadata) {
@@ -81,7 +136,8 @@ export async function enforceBookAssetJurisdictionGate(
             headers: {
               'Content-Type': 'application/json',
               Vary: 'x-vercel-ip-country, Accept-Encoding',
-              'Cache-Control': 'public, s-maxage=86400',
+              'Cache-Control':
+                source === 'geo-cookie' ? 'private, no-store' : 'public, s-maxage=86400',
               ...buildApiSecurityHeaders('same-origin'),
             },
           }
@@ -93,16 +149,25 @@ export async function enforceBookAssetJurisdictionGate(
   return { allowed: true, metadata: resolvedMetadata };
 }
 
+const BOOK_CARD_PNG_HEADERS = {
+  'Content-Type': 'image/png',
+  'Cache-Control': CONTENT_CARD_CACHE_CONTROL,
+  Vary: 'x-vercel-ip-country, Accept-Encoding',
+  ...buildApiSecurityHeaders('cross-origin'),
+};
+
 /**
- * Renders the canonical stateless 1200x630 OpenGraph reading card PNG via `next/og`.
+ * Renders the canonical stateless 1200x630 OpenGraph reading card PNG via `next/og`
+ * backed by a bounded 64-entry isolate LRU cache and in-flight coalescing keyed on
+ * `(bookId, theme, includeProgress, quantizedProgress)`.
  */
-export function renderBookCardAssetResponse(options: {
+export async function renderBookCardAssetResponse(options: {
   bookId: number;
   metadata: GenericBookInput | null;
   shareToken: string | null;
-}): ImageResponse {
+}): Promise<NextResponse | ImageResponse> {
   const { bookId, metadata, shareToken } = options;
-  const rawTitle = metadata?.title || `Project Gutenberg Volume #${bookId}`;
+  const rawTitle = metadata?.title || `Public Domain Volume #${bookId}`;
   const firstAuthor = metadata?.authors?.[0];
   const rawAuthor = firstAuthor
     ? typeof firstAuthor === 'string'
@@ -118,6 +183,31 @@ export function renderBookCardAssetResponse(options: {
     currentSection: 1,
     totalSections: 1,
   };
+  const quantizedProgress = decoded.includeProgress
+    ? quantizeShareCardProgress(decoded.progress)
+    : 0;
+  const cacheKey = `${bookId}:${decoded.theme}:${decoded.includeProgress ? 1 : 0}:${quantizedProgress}:${rawTitle}:${displayAuthor}`;
+
+  const cachedBytes = readCachedBookCardPng(cacheKey);
+  if (cachedBytes) {
+    return new NextResponse(cachedBytes.slice(0), {
+      status: 200,
+      headers: BOOK_CARD_PNG_HEADERS,
+    });
+  }
+
+  const inFlightMap = getBookCardInFlight();
+  const pendingRender = inFlightMap.get(cacheKey);
+  if (pendingRender) {
+    const sharedBytes = await pendingRender;
+    if (sharedBytes) {
+      return new NextResponse(sharedBytes.slice(0), {
+        status: 200,
+        headers: BOOK_CARD_PNG_HEADERS,
+      });
+    }
+  }
+
   const palette = CARD_PALETTES[decoded.theme];
 
   const cardElement = React.createElement(
@@ -175,7 +265,7 @@ export function renderBookCardAssetResponse(options: {
             fontFamily: 'sans-serif',
           },
         },
-        `GUTENBERG #${bookId}`
+        `ARCHIVE #${bookId}`
       )
     ),
     React.createElement(
@@ -252,12 +342,12 @@ export function renderBookCardAssetResponse(options: {
               React.createElement(
                 'span',
                 null,
-                `Section ${decoded.currentSection} of ${decoded.totalSections}`
+                'Reading Progress'
               ),
               React.createElement(
                 'span',
                 { style: { color: palette.accent, fontWeight: 700 } },
-                `${decoded.progress}% Completed`
+                `${quantizedProgress}% Completed`
               )
             ),
             React.createElement(
@@ -275,7 +365,7 @@ export function renderBookCardAssetResponse(options: {
               React.createElement('div', {
                 style: {
                   display: 'flex',
-                  width: `${Math.max(2, decoded.progress)}%`,
+                  width: `${Math.max(2, quantizedProgress)}%`,
                   height: '100%',
                   borderRadius: '999px',
                   backgroundColor: palette.accent,
@@ -343,7 +433,7 @@ export function renderBookCardAssetResponse(options: {
     )
   );
 
-  return new ImageResponse(cardElement, {
+  const rendered = new ImageResponse(cardElement, {
     width: CARD_DIMENSIONS.width,
     height: CARD_DIMENSIONS.height,
     headers: {
@@ -352,6 +442,34 @@ export function renderBookCardAssetResponse(options: {
       ...buildApiSecurityHeaders('cross-origin'),
     },
   });
+
+  if (typeof rendered.clone === 'function' && typeof rendered.arrayBuffer === 'function') {
+    const renderPromise = rendered
+      .clone()
+      .arrayBuffer()
+      .then((buffer) => {
+        if (buffer.byteLength > 0) {
+          writeCachedBookCardPng(cacheKey, buffer);
+          return buffer;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        inFlightMap.delete(cacheKey);
+      });
+    inFlightMap.set(cacheKey, renderPromise);
+
+    const bytes = await renderPromise;
+    if (bytes) {
+      return new NextResponse(bytes.slice(0), {
+        status: 200,
+        headers: BOOK_CARD_PNG_HEADERS,
+      });
+    }
+  }
+
+  return rendered;
 }
 
 /**

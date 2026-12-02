@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
@@ -5,6 +6,7 @@ import {
   CONTENT_CARD_CACHE_CONTROL,
   enforceBookAssetJurisdictionGate,
   renderBookCardAssetResponse,
+  clearBookCardPngCache,
   fetchR2CoverAssetResponse,
 } from './asset-renders';
 import * as metadataCache from './metadata-cache';
@@ -14,6 +16,7 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    clearBookCardPngCache();
   });
 
   afterEach(() => {
@@ -66,7 +69,8 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
   });
 
   it('renders 1200x630 PNG cards with CORP cross-origin and maps R2 cover states accurately', async () => {
-    const cardRes = renderBookCardAssetResponse({
+    const createElementSpy = vi.spyOn(React, 'createElement');
+    const cardRes = await renderBookCardAssetResponse({
       bookId: 1342,
       metadata: {
         id: 1342,
@@ -78,6 +82,20 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
     });
     expect(cardRes.headers.get('Cache-Control')).toBe(CONTENT_CARD_CACHE_CONTROL);
     expect(cardRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    const cardChildren = createElementSpy.mock.calls.flatMap((args) => args.slice(2));
+    expect(cardChildren).toContain('ARCHIVE #1342');
+    expect(cardChildren).not.toContain('GUTENBERG #1342');
+
+    createElementSpy.mockClear();
+    await renderBookCardAssetResponse({
+      bookId: 777,
+      metadata: null,
+      shareToken: null,
+    });
+    const fallbackChildren = createElementSpy.mock.calls.flatMap((args) => args.slice(2));
+    expect(fallbackChildren).toContain('ARCHIVE #777');
+    expect(fallbackChildren).toContain('Public Domain Volume #777');
+    createElementSpy.mockRestore();
 
     const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     vi.spyOn(r2Client, 'fetchR2CoverBytes')

@@ -26,6 +26,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+            echo "Error: catalog-cache tag sync may only run from refs/heads/master (got '${GITHUB_REF}')." >&2
+            exit 1
+          fi
           if ! RELEASE_ERR="$(gh release view catalog-cache --repo "${GITHUB_REPOSITORY}" 2>&1 >/dev/null)"; then
             if printf '%s' "$RELEASE_ERR" | grep -qiE 'release not found|HTTP 404'; then
               echo "catalog-cache release does not exist yet; skipping tag advancement."

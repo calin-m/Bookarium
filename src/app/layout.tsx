@@ -12,7 +12,7 @@ import { cookies, headers } from 'next/headers';
 import { Providers } from './providers';
 import { SITE_CONFIG, STORAGE_KEYS, resolveGoogleSiteVerification } from '@/config/site-config';
 import { GEO_COOKIE_NAME } from '@/proxy';
-import { CSP_NONCE_HEADER } from '@/lib/csp';
+import { CSP_NONCE_HEADER, serializeJsonLd } from '@/lib/csp';
 import { normalizeCountryCode } from '@/lib/copyright-engine';
 import type { AppTheme } from '@/stores/useThemeStore';
 import { Analytics } from '@vercel/analytics/react';
@@ -178,7 +178,7 @@ export default async function RootLayout({
     }
     const edgeHeaderCountry =
       headerStore.get('x-vercel-ip-country') ||
-      headerStore.get('cf-ipcountry') ||
+      (process.env.VERCEL !== '1' ? headerStore.get('cf-ipcountry') : null) ||
       headerStore.get('x-bookarium-country');
     if (edgeHeaderCountry) {
       initialCountry = normalizeCountryCode(edgeHeaderCountry);
@@ -222,7 +222,7 @@ export default async function RootLayout({
         <script
           type="application/ld+json"
         >
-          {JSON.stringify(rootStructuredData)}
+          {serializeJsonLd(rootStructuredData)}
         </script>
       </head>
       <body

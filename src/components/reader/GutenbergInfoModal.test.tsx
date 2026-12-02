@@ -34,6 +34,10 @@ describe('GutenbergInfoModal', () => {
     expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
     expect(screen.getByText('#1342')).toBeInTheDocument();
     expect(screen.getByText('Public Domain (Zero Copyright)')).toBeInTheDocument();
+    expect(screen.getByText('Archive Source:')).toBeInTheDocument();
+    expect(screen.queryByText('Archive Host:')).not.toBeInTheDocument();
+    const licenseLink = screen.getByRole('link', { name: /Project Gutenberg™ License/i });
+    expect(licenseLink).toHaveAttribute('href', 'https://www.gutenberg.org/policy/license.html');
 
     const closeBtn = screen.getByLabelText('Close Information Modal');
     fireEvent.click(closeBtn);

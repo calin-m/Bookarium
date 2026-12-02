@@ -8,7 +8,7 @@
  *
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`) into `public.books`.
- * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract both `<pgterms:downloads>` and `<dcterms:rights>` (`copyright: true` for copyrighted PG entries), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
+ * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>` and evaluate `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
  * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`) and emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync.
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, and eliminates retired column writes from PostgREST upserts and cache snapshots.
@@ -272,10 +272,10 @@ function isRdfCopyrightedNotice(rawRightsText) {
   if (!rawRightsText || typeof rawRightsText !== 'string') return false;
   const normalized = rawRightsText.replace(/\s+/g, ' ').trim();
   if (!normalized) return false;
-  if (/\b(?:public domain|not copyrighted)\b/i.test(normalized)) {
-    return false;
-  }
-  return /\bcopyrighted\b/i.test(normalized);
+  // Fail-closed allowlist: only explicit public-domain / non-copyrighted notices clear as copyright=false;
+  // any other non-empty rights statement (e.g. "Copyrighted...", "Copyright 19...", CC, or permission notices)
+  // is conservatively treated as copyright=true.
+  return !/\b(?:public domain|not copyrighted)\b/i.test(normalized);
 }
 
 function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
@@ -553,6 +553,9 @@ function parseRdfArchiveFile(rdfFilePath, options = {}) {
   });
 }
 
+const MAX_CSV_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
+const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+
 async function parseCsvArchiveFile(csvFilePath, onRecord, options = {}) {
   if (!fs.existsSync(csvFilePath) || fs.statSync(csvFilePath).size === 0) {
     throw new Error('CSV catalog archive file is empty or missing');
@@ -561,8 +564,23 @@ async function parseCsvArchiveFile(csvFilePath, onRecord, options = {}) {
     throw new Error('CSV catalog archive file contains HTML outage markup instead of gzip data');
   }
   const downloadedBytes = fs.statSync(csvFilePath).size;
+  const maxUncompressedBytes =
+    typeof options.maxUncompressedBytes === 'number' && options.maxUncompressedBytes > 0
+      ? options.maxUncompressedBytes
+      : MAX_CSV_UNCOMPRESSED_BYTES;
   const fileStream = fs.createReadStream(csvFilePath);
   const gunzip = zlib.createGunzip();
+  let decompressedBytes = 0;
+  gunzip.on('data', (chunk) => {
+    decompressedBytes += chunk.byteLength;
+    if (decompressedBytes > maxUncompressedBytes) {
+      const bombErr = new Error(
+        `CSV archive exceeded maximum uncompressed size (${maxUncompressedBytes} bytes).`
+      );
+      fileStream.destroy(bombErr);
+      gunzip.destroy(bombErr);
+    }
+  });
   fileStream.once('error', (err) => gunzip.destroy(err));
   fileStream.pipe(gunzip);
 
@@ -1578,7 +1596,9 @@ function loadCatalogSnapshotCache(cacheFilePath, options = {}) {
     }
 
     const jsonStr = cacheFilePath.endsWith('.gz')
-      ? zlib.gunzipSync(rawBuf).toString('utf8')
+      ? zlib
+          .gunzipSync(rawBuf, { maxOutputLength: MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES })
+          .toString('utf8')
       : rawBuf.toString('utf8');
     const parsed = JSON.parse(jsonStr);
     const rawBooks = Array.isArray(parsed)
@@ -1797,6 +1817,7 @@ async function main() {
   const noPrune = args.includes('--no-prune');
   const forcePrune = args.includes('--force-prune');
   const noRdf = args.includes('--no-rdf');
+  const requireChecksum = args.includes('--require-checksum');
   const limitArg = args.find((a) => a.startsWith('--limit='));
   const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : null;
   const languagesArg = args.find((a) => a.startsWith('--languages='));
@@ -1890,7 +1911,7 @@ Options:
   }
 
   const cachedSnapshot = cacheFilePath
-    ? loadCatalogSnapshotCache(cacheFilePath, { logger: console })
+    ? loadCatalogSnapshotCache(cacheFilePath, { logger: console, requireChecksum })
     : { loaded: false, booksById: new Map(), candidatePoolIds: new Set() };
 
   let rdfSignals = { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };

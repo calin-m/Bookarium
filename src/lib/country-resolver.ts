@@ -3,7 +3,7 @@
  * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`) mapping Edge Geo-IP headers,
  *        proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
  * @invariant Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
- * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`).
+ * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [non-Vercel only] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`).
  * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` prevents HTTP 451 copyright circumvention in production while allowing zero-network local jurisdiction testing.
  * @adr ADR-036, ADR-042
  */
@@ -134,27 +134,39 @@ export function getCountryFromTimezone(timezone?: string | null): string | null 
   return TIMEZONE_COUNTRY_MAP[clean] || null;
 }
 
+export type CountryResolutionSource =
+  | 'dev-query'
+  | 'dev-env'
+  | 'edge-header'
+  | 'dev-cookie'
+  | 'dev-timezone'
+  | 'proxy-header'
+  | 'geo-cookie'
+  | 'default';
+
+export interface ResolveCountryOptions {
+  /**
+   * When `false`, skips the client-controlled `bookarium-geo-country` cookie fallback so
+   * stateless CDN-cached routes never vary or poison shared Edge cache entries on cookies.
+   */
+  allowCookieFallback?: boolean;
+}
+
+export interface ResolvedClientCountry {
+  country: string;
+  source: CountryResolutionSource;
+}
+
 /**
- * Resolves the client country through a deterministic priority cascade:
- *
- * In Development (`process.env.NODE_ENV === 'development'`):
- *   1. Explicit URL Query Override (`?country=XX`)
- *   2. Explicit Environment Override (`process.env.DEV_COUNTRY`)
- *   3. Stored Dev Override Cookie (`bookarium-dev-country-override`)
- *   4. System Timezone Inference (`Europe/Bucharest` -> `RO`)
- *   5. Fallback (`US`)
- *
- * In Production (`process.env.NODE_ENV === 'production'`):
- *   1. Edge IP Headers (`x-vercel-ip-country`, `cf-ipcountry`, `request.geo?.country`)
- *   2. Downstream Proxy Stamp Header (`x-bookarium-country`)
- *   3. Session Cookie (`bookarium-geo-country`)
- *   4. Fallback (`US`)
+ * Resolves the client country and its provenance tier through a deterministic priority cascade.
  */
-export function resolveClientCountry(
+export function resolveClientCountryWithSource(
   request: NextRequest,
-  searchParams?: URLSearchParams
-): string {
+  searchParams?: URLSearchParams,
+  options?: ResolveCountryOptions
+): ResolvedClientCountry {
   const isDev = process.env.NODE_ENV === 'development';
+  const allowCookieFallback = options?.allowCookieFallback !== false;
 
   // --- Tier 1: Development URL Query Override (?country=XX) ---
   if (isDev) {
@@ -174,7 +186,7 @@ export function resolveClientCountry(
     if (queryCountry && queryCountry.trim()) {
       const cleanOverride = queryCountry.trim().toUpperCase().slice(0, 2);
       if (/^[A-Z]{2}$/.test(cleanOverride)) {
-        return cleanOverride;
+        return { country: cleanOverride, source: 'dev-query' };
       }
     }
   }
@@ -183,25 +195,31 @@ export function resolveClientCountry(
   if (isDev && process.env.DEV_COUNTRY && process.env.DEV_COUNTRY.trim()) {
     const envCountry = process.env.DEV_COUNTRY.trim().toUpperCase().slice(0, 2);
     if (/^[A-Z]{2}$/.test(envCountry)) {
-      return envCountry;
+      return { country: envCountry, source: 'dev-env' };
     }
   }
 
-  // --- Tier 3: Platform Edge IP Country Headers (Vercel, Cloudflare, Next.js Edge geo) ---
+  // --- Tier 3: Platform Edge IP Country Headers (Vercel, Cloudflare [non-Vercel], Next.js Edge geo) ---
+  // On Vercel (`VERCEL=1`), clients can supply arbitrary `cf-ipcountry` headers; ignore it so
+  // spoofed Cloudflare headers cannot poison CDN caches or bypass territorial copyright gates.
+  const cfCountry =
+    process.env.VERCEL !== '1'
+      ? request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2)
+      : undefined;
   const edgeCountry =
     request.headers.get('x-vercel-ip-country')?.trim().toUpperCase().slice(0, 2) ||
-    request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2) ||
+    cfCountry ||
     ((request as unknown as { geo?: { country?: string } }).geo?.country?.trim().toUpperCase().slice(0, 2));
 
   if (edgeCountry && /^[A-Z]{2}$/.test(edgeCountry)) {
-    return edgeCountry;
+    return { country: edgeCountry, source: 'edge-header' };
   }
 
   // --- Tier 4: Development Stored Query Override Cookie ---
   if (isDev) {
     const devOverrideCookie = request.cookies.get(DEV_OVERRIDE_COOKIE_NAME)?.value?.trim().toUpperCase().slice(0, 2);
     if (devOverrideCookie && /^[A-Z]{2}$/.test(devOverrideCookie)) {
-      return devOverrideCookie;
+      return { country: devOverrideCookie, source: 'dev-cookie' };
     }
   }
 
@@ -212,7 +230,7 @@ export function resolveClientCountry(
       const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const tzCountry = getCountryFromTimezone(systemTimezone);
       if (tzCountry) {
-        return tzCountry;
+        return { country: tzCountry, source: 'dev-timezone' };
       }
     } catch {
       // Gracefully continue to downstream tiers
@@ -222,15 +240,41 @@ export function resolveClientCountry(
   // --- Tier 6: Downstream Proxy Stamp Header (Production & Internal Route Handoff) ---
   const proxyHeader = request.headers.get('x-bookarium-country')?.trim().toUpperCase().slice(0, 2);
   if (proxyHeader && /^[A-Z]{2}$/.test(proxyHeader)) {
-    return proxyHeader;
+    return { country: proxyHeader, source: 'proxy-header' };
   }
 
   // --- Tier 7: Session Cookie (Active/Stored Client Jurisdiction) ---
-  const cookieCountry = request.cookies.get(GEO_COOKIE_NAME)?.value?.trim().toUpperCase().slice(0, 2);
-  if (cookieCountry && /^[A-Z]{2}$/.test(cookieCountry)) {
-    return cookieCountry;
+  if (allowCookieFallback) {
+    const cookieCountry = request.cookies.get(GEO_COOKIE_NAME)?.value?.trim().toUpperCase().slice(0, 2);
+    if (cookieCountry && /^[A-Z]{2}$/.test(cookieCountry)) {
+      return { country: cookieCountry, source: 'geo-cookie' };
+    }
   }
 
   // --- Tier 8: Safe Default Fallback ---
-  return 'US';
+  return { country: 'US', source: 'default' };
+}
+
+/**
+ * Resolves the client country through a deterministic priority cascade:
+ *
+ * In Development (`process.env.NODE_ENV === 'development'`):
+ *   1. Explicit URL Query Override (`?country=XX`)
+ *   2. Explicit Environment Override (`process.env.DEV_COUNTRY`)
+ *   3. Stored Dev Override Cookie (`bookarium-dev-country-override`)
+ *   4. System Timezone Inference (`Europe/Bucharest` -> `RO`)
+ *   5. Fallback (`US`)
+ *
+ * In Production (`process.env.NODE_ENV === 'production'`):
+ *   1. Edge IP Headers (`x-vercel-ip-country`, `cf-ipcountry` [non-Vercel], `request.geo?.country`)
+ *   2. Downstream Proxy Stamp Header (`x-bookarium-country`)
+ *   3. Session Cookie (`bookarium-geo-country`, unless `allowCookieFallback === false`)
+ *   4. Fallback (`US`)
+ */
+export function resolveClientCountry(
+  request: NextRequest,
+  searchParams?: URLSearchParams,
+  options?: ResolveCountryOptions
+): string {
+  return resolveClientCountryWithSource(request, searchParams, options).country;
 }

@@ -22,14 +22,19 @@ describe('api-utils', () => {
     vi.unstubAllEnvs();
   });
   describe('getClientIp', () => {
-    it('prioritizes x-vercel-forwarded-for when present', () => {
+    it('prioritizes x-vercel-forwarded-for only when running on Vercel and extracts rightmost hop', () => {
       const headers = new Headers();
-      headers.set('x-vercel-forwarded-for', '198.51.100.1');
+      headers.set('x-vercel-forwarded-for', '203.0.113.5, 198.51.100.1');
       headers.set('x-forwarded-for', '203.0.113.195, 70.41.3.18');
       headers.set('x-real-ip', '198.51.100.99');
 
-      const ip = getClientIp({ headers });
-      expect(ip).toBe('198.51.100.1');
+      // Outside Vercel, x-vercel-forwarded-for is ignored as untrusted/spoofable
+      vi.stubEnv('VERCEL', '');
+      expect(getClientIp({ headers })).toBe('198.51.100.99');
+
+      // On Vercel, x-vercel-forwarded-for is trusted and rightmost hop wins
+      vi.stubEnv('VERCEL', '1');
+      expect(getClientIp({ headers })).toBe('198.51.100.1');
     });
 
     it('prioritizes cf-connecting-ip when vercel header is missing', () => {
@@ -178,9 +183,18 @@ describe('api-utils', () => {
         })
       ).toBe(true);
 
+      // Spoofed x-forwarded-proto: http must NOT downgrade an already-HTTPS request URL
       expect(
         isHttpsRequest({
           url: 'https://bookarium.vercel.app/account',
+          headers: new Headers({ 'x-forwarded-proto': 'http' }),
+        })
+      ).toBe(true);
+
+      // Plain HTTP URL with explicit x-forwarded-proto: http remains non-HTTPS
+      expect(
+        isHttpsRequest({
+          url: 'http://internal-edge:3000/account',
           headers: new Headers({ 'x-forwarded-proto': 'http' }),
         })
       ).toBe(false);
@@ -401,12 +415,16 @@ describe('api-utils', () => {
 
     it('normalizes IPv6 hosts to canonical /64 prefixes, unwraps IPv4-mapped IPv6, and strips ports/zones', () => {
       expect(normalizeRateLimitIp('198.51.100.42:54321')).toBe('198.51.100.42');
+      expect(normalizeRateLimitIp('01.02.03.04')).toBe('1.2.3.4');
       expect(normalizeRateLimitIp('[2001:db8:1:2::1]:443')).toBe('2001:0db8:0001:0002::/64');
+      expect(normalizeRateLimitIp('[fe80::1%eth0]:8080')).toBe('fe80:0000:0000:0000::/64');
       expect(normalizeRateLimitIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd%eth0')).toBe(
         '2001:0db8:0001:0002::/64'
       );
       expect(normalizeRateLimitIp('::ffff:198.51.100.9')).toBe('198.51.100.9');
       expect(normalizeRateLimitIp('2001:db8::198.51.100.1')).toBe('2001:0db8:0000:0000::/64');
+      expect(normalizeRateLimitIp('x'.repeat(120)).length).toBeLessThanOrEqual(64);
+      vi.stubEnv('VERCEL', '1');
       expect(
         getRateLimitClientKey({
           headers: new Headers({ 'x-vercel-forwarded-for': '2001:db8:cafe:1234::9999' }),
@@ -416,9 +434,9 @@ describe('api-utils', () => {
   });
 
   describe('escapePostgrestIlikePattern & isScannerProbePathname', () => {
-    it('escapes PostgreSQL ILIKE wildcards and backslashes cleanly', () => {
+    it('escapes PostgreSQL ILIKE wildcards, asterisks, and backslashes cleanly', () => {
       expect(escapePostgrestIlikePattern('alice_1')).toBe('alice\\_1');
-      expect(escapePostgrestIlikePattern('a%b_c\\d')).toBe('a\\%b\\_c\\\\d');
+      expect(escapePostgrestIlikePattern('a%b_c\\d*e')).toBe('a\\%b\\_c\\\\d\\*e');
       expect(escapePostgrestIlikePattern('jane-austen')).toBe('jane-austen');
     });
 

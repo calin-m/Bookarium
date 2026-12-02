@@ -3,7 +3,7 @@
  * @scope Stateless API route handler (`GET /api/books/translations`) serving FRBR-linked alternate language
  *        editions filtered by resolved client copyright jurisdiction.
  * @invariant Enforce IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
- * @invariant Emit `Cache-Control` with `Vary: x-vercel-ip-country` and `Vercel-Cache-Tag: translations` on `200` responses, and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`500` errors.
+ * @invariant Emit `Cache-Control` with `Vary: x-vercel-ip-country, Accept-Encoding` and `Vercel-Cache-Tag: translations` on `200` responses (disabling cookie-based jurisdiction fallback so cookies never poison Edge caches), and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`500` errors.
  * @rationale Varying Edge caches strictly by Geo-IP country prevents cross-jurisdiction public-domain leakage while pinning error responses to `no-store` prevents Edge caching transient failures.
  * @adr ADR-010, ADR-016, ADR-022
  */
@@ -18,7 +18,7 @@ import {
   createNoStoreErrorResponse,
 } from '@/lib/api-utils';
 import { supabaseCatalogProvider } from '@/lib/catalog/supabase-provider';
-import { resolveClientCountry } from '@/lib/country-resolver';
+import { resolveClientCountryWithSource } from '@/lib/country-resolver';
 
 const ALLOWED_TRANSLATIONS_QUERY_KEYS = new Set(['id']);
 const DEV_ONLY_TRANSLATIONS_QUERY_KEYS = new Set(['country']);
@@ -61,7 +61,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const clientCountry = resolveClientCountry(request);
+    const { country: clientCountry, source: countrySource } = resolveClientCountryWithSource(
+      request,
+      undefined,
+      { allowCookieFallback: false }
+    );
     const translations = await supabaseCatalogProvider.getBookTranslations(bookId, clientCountry);
 
     return NextResponse.json(
@@ -69,8 +73,11 @@ export async function GET(request: NextRequest) {
       {
         status: 200,
         headers: {
-          'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000',
-          'Vary': 'x-vercel-ip-country',
+          'Cache-Control':
+            countrySource === 'geo-cookie'
+              ? 'private, no-store'
+              : 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000',
+          'Vary': 'x-vercel-ip-country, Accept-Encoding',
           'Vercel-Cache-Tag': 'translations',
           ...buildApiSecurityHeaders('same-origin'),
         },

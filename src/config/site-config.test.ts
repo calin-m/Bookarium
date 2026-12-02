@@ -38,6 +38,7 @@ describe('SITE_CONFIG & STORAGE_KEYS', () => {
       /^Bookarium-PublicDomain-Reader\/1\.0 \(\+https:\/\/[^;)]+\)$/
     );
     expect(SITE_CONFIG.PROJECT_GUTENBERG).toBe('https://www.gutenberg.org');
+    expect(SITE_CONFIG.PROJECT_GUTENBERG_LICENSE).toBe('https://www.gutenberg.org/policy/license.html');
   });
 
   it('normalizes site origins and resolves canonical SITE_URL / SITE_HOST fallback chain', () => {

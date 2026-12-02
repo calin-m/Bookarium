@@ -1,7 +1,7 @@
 /**
  * @module
  * @scope Project Gutenberg structural chapter parser (`parseGutenbergChapters`) and duplicate heading suppression (`stripDuplicateLeadingChapterHeading`).
- * @invariant Preserve the Project Gutenberg `Colophon & License` section on parsed books (including both `preBody` `1.E.1` header notice and `postBody` license footer across single-section `Complete Volume` books without shifting `chapterIndex: 0`) and suppress front-matter TOC false chapter splits.
+ * @invariant Preserve Project Gutenberg `preBody` (`1.E.1` opening header) and `postBody` (`Colophon & License` closing notice) with `preserveVerbatimTypography: true` (preventing `--` or `_` mutations inside legal text) — keeping `preBody` prominently at the start of Section `0` (`Title & Preamble` on segmented books and `Complete Volume` on single-section books without shifting `chapterIndex: 0`) and `postBody` in `Colophon & License` — while suppressing front-matter TOC false chapter splits.
  * @invariant Keep `chapter.content` unmodified while stripping duplicate top headings inside `stripDuplicateLeadingChapterHeading` so virtual page boundaries and canonical text offsets never shift.
  * @rationale Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping prevents redundant stacked chapter banners without invalidating saved page coordinates or annotations.
  * @adr ADR-017, ADR-028, ADR-069
@@ -107,6 +107,10 @@ export function parseGutenbergChapters(
   const reflowOptions = options?.preserveItalicMarkers
     ? { preserveItalicMarkers: true }
     : undefined;
+  const verbatimLicenseReflowOptions = {
+    ...(reflowOptions ?? {}),
+    preserveVerbatimTypography: true,
+  };
 
   // 1. Separate Gutenberg Start and End markers if present
   const startMarkerRegex = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
@@ -127,7 +131,7 @@ export function parseGutenbergChapters(
   // 1. Explicit CHAPTER / BOOK / ACT / SCENE / CANTO / PART / STORY / TALE / SECTION + Roman/Arabic number/title
   // 2. Special literary sections (ETYMOLOGY, EXTRACTS, PREFACE, PROLOGUE, EPILOGUE, INTRODUCTION, etc.)
   // 3. Standalone or dotted Roman numerals optionally followed by a single-line subtitle (e.g. "\n\n  IV  \n\n" or "\n\n  I.\n  Introduction\n\n" as in The Time Machine, The Great Gatsby, Dorian Gray, etc.)
-  const headingRegex = /(?:^|\n\s*\n)\s*(?:(?:(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section)\s+([IVXLCDM\d]+[^\n]*))|(?:(?:ETYMOLOGY|EXTRACTS|PREFACE|PROLOGUE|EPILOGUE|INTRODUCTION)\b[^\n]*)|(?:([IVXLCDM]{1,8})\.?(?:(?=\n\s*\n)|\n[ \t]*([A-Za-z][^\n]{1,60})(?=\n\s*\n))))/g;
+  const headingRegex = /(?:^[ \t\n]*|\n[ \t]*\n)[ \t]*(?:(?:(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section)\s+([IVXLCDM\d]+[^\n]*))|(?:(?:ETYMOLOGY|EXTRACTS|PREFACE|PROLOGUE|EPILOGUE|INTRODUCTION)\b[^\n]*)|(?:([IVXLCDM]{1,8})\.?(?:(?=\n[ \t]*\n)|\n[ \t]*([A-Za-z][^\n]{1,60})(?=\n[ \t]*\n))))/g;
   const tocMatch = /(?:^|\n\n)(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b/i.exec(mainBody);
 
   const rawMatches: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
@@ -215,7 +219,7 @@ export function parseGutenbergChapters(
 
     // Pattern 2: Front-matter TOC item: "I. THE HIRED CAR 1" or "1. Down the Rabbit-Hole ... 1"
     const tocItemMatch = clean.match(
-      /^[ \t]*([IVXLCDM]{1,8}|\d{1,4})[\.\-\s]+([A-Za-z][^\n]+?)\s*(?:\.{2,}|\d+)?$/i
+      /^[ \t]*([IVXLCDM]{1,8}|\d{1,4})(?:\.[ \t]*|[ \t]*-[ \t]*|[ \t]+)([A-Za-z][^\n]{1,160}?)(?:[ \t]+(?:\.{2,}|\d+))?$/i
     );
     if (tocItemMatch && tocItemMatch[2]?.trim()) {
       const norm = normalizeHeadingId(clean);
@@ -306,7 +310,7 @@ export function parseGutenbergChapters(
   // all volumes already segmented by Strategy 1A.
   if (validMatches.length <= 1) {
     const fallbackHeadingRegex = new RegExp(
-      `(?:^|\\n\\s*\\n)\\s*(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`,
+      `(?:^[ \\t\\n]*|\\n[ \\t]*\\n)[ \\t]*(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`,
       'g'
     );
     const fallbackRaw: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
@@ -440,7 +444,7 @@ export function parseGutenbergChapters(
       if (!prevBlank || !nextBlank) continue;
 
       // Clean footnote brackets: [11], [21], [Footnote ...]
-      const cleaned = trimmed.replace(/\[\s*\d+\s*\]|\[\s*Footnote.*?\]/gi, '').trim();
+      const cleaned = trimmed.replace(/\[\s*\d+\s*\]|\[\s*Footnote[^\]\n]*\]/gi, '').trim();
       if (!cleaned || cleaned.length < 3 || cleaned.length > 60) continue;
 
       // Ignore lines that start with quotes or have comma-separated lists
@@ -502,21 +506,26 @@ export function parseGutenbergChapters(
   if (validMatches.length === 0) {
     // Single un-segmented document
     if (text.trim().length > 0) {
+      const verbatimPreBody = startMatch && preBody.trim()
+        ? reflowGutenbergParagraphs(preBody.trim(), verbatimLicenseReflowOptions)
+        : '';
+      const reflowedMainBody = reflowGutenbergParagraphs(mainBody.trim() || text.trim(), reflowOptions);
+      const completeVolumeContent = [verbatimPreBody, reflowedMainBody].filter(Boolean).join('\n\n');
+
       sections.push({
         id: 0,
         title: 'Complete Volume',
         displayTitle: 'Complete Volume',
-        content: reflowGutenbergParagraphs(mainBody.trim() || text.trim(), reflowOptions),
+        content: completeVolumeContent,
         startPageNumber: 1,
         pageCount: 1,
       });
-      const licenseParts = [postBody.trim(), startMatch ? preBody.trim() : ''].filter(Boolean);
-      if (licenseParts.length > 0) {
+      if (postBody.trim().length > 0) {
         sections.push({
           id: 1,
           title: 'Project Gutenberg License & Colophon',
           displayTitle: 'Colophon & License',
-          content: reflowGutenbergParagraphs(licenseParts.join('\n\n'), reflowOptions),
+          content: reflowGutenbergParagraphs(postBody.trim(), verbatimLicenseReflowOptions),
           startPageNumber: 1,
           pageCount: 1,
         });
@@ -525,15 +534,21 @@ export function parseGutenbergChapters(
     return sections;
   }
 
-  // Preamble / Front Matter section
+  // Preamble / Front Matter section (preserve PG 1.E.1 header verbatim ahead of reflowed front matter)
   const firstChapterIndex = validMatches[0].index;
-  const preambleContent = (preBody + mainBody.slice(0, firstChapterIndex)).trim();
+  const verbatimPreBody = preBody.trim()
+    ? reflowGutenbergParagraphs(preBody.trim(), verbatimLicenseReflowOptions)
+    : '';
+  const reflowedFrontMatter = mainBody.slice(0, firstChapterIndex).trim()
+    ? reflowGutenbergParagraphs(mainBody.slice(0, firstChapterIndex).trim(), reflowOptions)
+    : '';
+  const preambleContent = [verbatimPreBody, reflowedFrontMatter].filter(Boolean).join('\n\n');
   if (preambleContent.length > 0) {
     sections.push({
       id: 0,
       title: 'Title & Preamble',
       displayTitle: 'Title & Preamble',
-      content: reflowGutenbergParagraphs(preambleContent, reflowOptions),
+      content: preambleContent,
       startPageNumber: 1,
       pageCount: 1,
     });
@@ -620,7 +635,7 @@ export function parseGutenbergChapters(
       id: sections.length,
       title: 'Project Gutenberg License & Colophon',
       displayTitle: 'Colophon & License',
-      content: reflowGutenbergParagraphs(postBody.trim(), reflowOptions),
+      content: reflowGutenbergParagraphs(postBody.trim(), verbatimLicenseReflowOptions),
       startPageNumber: 1,
       pageCount: 1,
     });

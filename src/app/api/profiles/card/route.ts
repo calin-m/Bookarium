@@ -35,6 +35,7 @@ const VALID_CARD_HANDLE_REGEX = /^[a-z0-9_-]{1,40}$/;
 
 const globalForNeutralCard = globalThis as typeof globalThis & {
   __bookariumNeutralScholarCardBytes?: ArrayBuffer;
+  __bookariumNeutralScholarCardInFlight?: Promise<ArrayBuffer | null>;
 };
 
 const NEUTRAL_CARD_HEADERS = {
@@ -50,6 +51,16 @@ async function renderNeutralScholarCardResponse(): Promise<NextResponse | ImageR
       status: 200,
       headers: NEUTRAL_CARD_HEADERS,
     });
+  }
+
+  if (globalForNeutralCard.__bookariumNeutralScholarCardInFlight) {
+    const coalesced = await globalForNeutralCard.__bookariumNeutralScholarCardInFlight;
+    if (coalesced) {
+      return new NextResponse(coalesced.slice(0), {
+        status: 200,
+        headers: NEUTRAL_CARD_HEADERS,
+      });
+    }
   }
 
   const palette = CARD_PALETTES.light;
@@ -200,17 +211,28 @@ async function renderNeutralScholarCardResponse(): Promise<NextResponse | ImageR
   });
 
   if (typeof rendered.clone === 'function' && typeof rendered.arrayBuffer === 'function') {
-    try {
-      const buffer = await rendered.clone().arrayBuffer();
-      if (buffer.byteLength > 0) {
-        globalForNeutralCard.__bookariumNeutralScholarCardBytes = buffer;
-        return new NextResponse(buffer.slice(0), {
-          status: 200,
-          headers: NEUTRAL_CARD_HEADERS,
-        });
-      }
-    } catch {
-      // Fall back to streaming the ImageResponse directly if eager rasterization fails (e.g. test DOM realms)
+    const renderPromise = rendered
+      .clone()
+      .arrayBuffer()
+      .then((buffer) => {
+        if (buffer.byteLength > 0) {
+          globalForNeutralCard.__bookariumNeutralScholarCardBytes = buffer;
+          return buffer;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        globalForNeutralCard.__bookariumNeutralScholarCardInFlight = undefined;
+      });
+    globalForNeutralCard.__bookariumNeutralScholarCardInFlight = renderPromise;
+
+    const buffer = await renderPromise;
+    if (buffer) {
+      return new NextResponse(buffer.slice(0), {
+        status: 200,
+        headers: NEUTRAL_CARD_HEADERS,
+      });
     }
   }
 

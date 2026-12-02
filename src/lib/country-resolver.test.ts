@@ -166,6 +166,24 @@ describe('country-resolver', () => {
       const req = new NextRequest('https://bookarium.vercel.app/catalog');
       expect(resolveClientCountry(req)).toBe('US');
     });
+
+    it('ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false', () => {
+      vi.stubEnv('VERCEL', '1');
+      const vercelReq = new NextRequest('https://bookarium.vercel.app/catalog', {
+        headers: {
+          'cf-ipcountry': 'DE',
+        },
+      });
+      expect(resolveClientCountry(vercelReq)).toBe('US');
+
+      const cookieOnlyReq = new NextRequest('https://bookarium.vercel.app/api/books', {
+        headers: {
+          cookie: `${GEO_COOKIE_NAME}=GB`,
+        },
+      });
+      expect(resolveClientCountry(cookieOnlyReq, undefined, { allowCookieFallback: false })).toBe('US');
+      expect(resolveClientCountry(cookieOnlyReq, undefined, { allowCookieFallback: true })).toBe('GB');
+    });
   });
 });
 

@@ -139,8 +139,8 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
   const hasQuotes = searchParams.get('has_quotes') === 'true';
   const includeRestrictedMetadata = searchParams.get('include_restricted_metadata') === 'true';
 
-  // Resolve user country through deterministic priority cascade
-  const country = resolveClientCountry(request, searchParams);
+  // Resolve user country through deterministic priority cascade (disable cookie fallback on stateless CDN API)
+  const country = resolveClientCountry(request, searchParams, { allowCookieFallback: false });
 
   return {
     search: promotedIdSearch?.isPureIdQuery

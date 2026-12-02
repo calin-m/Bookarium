@@ -89,6 +89,8 @@ describe('featured-books configuration & passage selectors', () => {
       expect(withMetadata[0].secondaryQuote).toContain('Galileo Galilei');
       expect(withMetadata[0].commentary).toContain('#77777');
       expect(withMetadata[0].quoteExcerpt).toContain('Extracting authentic passages');
+      expect(withMetadata[0].quoteExcerpt).toContain('Loading unabridged public-domain text from the archive');
+      expect(withMetadata[0].quoteExcerpt).not.toContain('Streaming unabridged text from Project Gutenberg');
 
       const withoutMetadata = getBookPassages({
         id: 88888,

@@ -519,7 +519,7 @@ export function getBookPassages(book: {
       chapterLabel: 'Volume Information • Project Gutenberg Archive',
       openingLine: `“${book.title}” is an authentic public domain volume preserved in the Project Gutenberg archive (ID #${book.id}).`,
       secondaryQuote: author !== 'the author' ? `Preserved work by ${author}.` : undefined,
-      quoteExcerpt: `Extracting authentic passages from this volume… Streaming unabridged text from Project Gutenberg touching upon ${subject.toLowerCase()} to parse narrative chapters, dialogue, and notable quotes.`,
+      quoteExcerpt: `Extracting authentic passages from this volume… Loading unabridged public-domain text from the archive touching upon ${subject.toLowerCase()} to parse narrative chapters, dialogue, and notable quotes.`,
       commentary: `Preserved within the worldwide public domain archive as Gutenberg ID #${book.id}.`,
     },
   ];

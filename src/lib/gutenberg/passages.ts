@@ -112,7 +112,8 @@ export function extractDynamicBookPassages(
 
   const safeCleanQuote = (text: string, maxLen: number): string => {
     const cleaned = text
-      .replace(/^[“"'\s*\-_~=\.#\/\\|:;+]+|[”"'\s*\-_~=\.#\/\\|:;+]+$/g, '')
+      .replace(/^[“"'\s*\-_~=.#/\\|:;+]+/, '')
+      .replace(/[”"'\s*\-_~=.#/\\|:;+]+$/, '')
       .trim();
     if (!cleaned) return '';
 
@@ -317,7 +318,10 @@ export function extractDynamicBookPassages(
  * wrap quotes in a single canonical pair of typographic quotes without double-quoting.
  */
 export function formatCleanQuote(text?: string): string {
-  return (text || '').replace(/^[“"'\s]+|[”"'\s]+$/g, '').trim();
+  return (text || '')
+    .replace(/^[“"'\s]+/, '')
+    .replace(/[”"'\s]+$/, '')
+    .trim();
 }
 
 export interface SpreadQuoteLayoutOptions {

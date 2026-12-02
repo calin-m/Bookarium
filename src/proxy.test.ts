@@ -363,6 +363,28 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(prefetchReq.headers.get('x-nonce')).toBeNull();
     expect(prefetchRes.headers.get('content-security-policy')).toBeNull();
 
+    // Scrubs incoming spoofed CSP headers and blocks cross-site hotlinks to /covers/*
+    const spoofedCspReq = new NextRequest('https://bookarium.vercel.app/catalog', {
+      headers: {
+        'content-security-policy': "default-src * 'unsafe-inline'",
+        'content-security-policy-report-only': "default-src *",
+      },
+    });
+    const spoofedCspRes = await proxy(spoofedCspReq);
+    expect(spoofedCspReq.headers.get('content-security-policy')).not.toContain('default-src *');
+    expect(spoofedCspReq.headers.get('content-security-policy')).toContain("default-src 'self';");
+    expect(spoofedCspReq.headers.get('content-security-policy-report-only')).toBeNull();
+    expect(spoofedCspRes.headers.get('content-security-policy')).toContain("default-src 'self';");
+
+    const hotlinkCoverReq = new NextRequest('https://bookarium.vercel.app/covers/1342.jpg', {
+      headers: {
+        'sec-fetch-site': 'cross-site',
+        'sec-fetch-dest': 'image',
+      },
+    });
+    const hotlinkCoverRes = await proxy(hotlinkCoverReq);
+    expect(hotlinkCoverRes.status).toBe(403);
+
     vi.unstubAllEnvs();
   });
 });

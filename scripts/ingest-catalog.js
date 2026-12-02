@@ -65,12 +65,26 @@ function resolveRepositoryOrSiteUrl() {
     return `https://github.com/${process.env.VERCEL_GIT_REPO_OWNER.trim()}/${process.env.VERCEL_GIT_REPO_SLUG.trim()}`;
   }
   try {
-    const raw = require('child_process').execSync('git config --get remote.origin.url', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+    const gitResult = require('child_process').spawnSync(
+      'git',
+      ['config', '--get', 'remote.origin.url'],
+      {
+        encoding: 'utf8',
+        shell: false,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }
+    );
+    const raw = gitResult.status === 0 ? String(gitResult.stdout || '').trim() : '';
     if (raw) {
-      return raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+      const normalized = raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
+      try {
+        const parsed = new URL(normalized);
+        parsed.username = '';
+        parsed.password = '';
+        return parsed.toString().replace(/\/$/, '');
+      } catch {
+        return normalized.replace(/\/\/[^/@]+@/, '//');
+      }
     }
   } catch {}
   return resolveSiteOriginFallback(process.env);
@@ -303,22 +317,39 @@ function generateSql(books) {
     ') VALUES',
   ];
 
+  const sanitizeSqlString = (val) =>
+    String(val ?? '')
+      .replace(/[\0\r\n]+/g, ' ')
+      .replace(/'/g, "''");
+
   const values = books.map((b) => {
-    const escapedTitle = b.title.replace(/'/g, "''");
-    const authorsJson = JSON.stringify(b.authors || []).replace(/'/g, "''");
-    const translatorsJson = JSON.stringify(b.translators || []).replace(/'/g, "''");
+    const bookId = Number(b.id);
+    if (!Number.isInteger(bookId) || bookId <= 0) {
+      throw new Error(`Invalid book ID in SQL seed generator: ${b.id}`);
+    }
+    const escapedTitle = sanitizeSqlString(b.title);
+    const commentTitle = String(b.title ?? '').replace(/[\0\r\n]+/g, ' ').trim();
+    const authorsJson = sanitizeSqlString(JSON.stringify(b.authors || []));
+    const translatorsJson = sanitizeSqlString(JSON.stringify(b.translators || []));
 
     // Format text[] literals
-    const subjectsArray = `ARRAY[${(b.subjects || []).map((s) => `'${s.replace(/'/g, "''")}'`).join(', ')}]::text[]`;
-    const bookshelvesArray = `ARRAY[${(b.bookshelves || []).map((s) => `'${s.replace(/'/g, "''")}'`).join(', ')}]::text[]`;
-    const languagesArray = `ARRAY[${(b.languages || ['en']).map((l) => `'${l.replace(/'/g, "''")}'`).join(', ')}]::text[]`;
+    const subjectsArray = `ARRAY[${(b.subjects || []).map((s) => `'${sanitizeSqlString(s)}'`).join(', ')}]::text[]`;
+    const bookshelvesArray = `ARRAY[${(b.bookshelves || []).map((s) => `'${sanitizeSqlString(s)}'`).join(', ')}]::text[]`;
+    const languagesArray = `ARRAY[${(b.languages || ['en']).map((l) => `'${sanitizeSqlString(l)}'`).join(', ')}]::text[]`;
 
-    const maxDeath = b.max_author_death_year !== null && b.max_author_death_year !== undefined ? b.max_author_death_year : 'NULL';
-    const minBirth = b.min_author_birth_year !== null && b.min_author_birth_year !== undefined ? b.min_author_birth_year : 'NULL';
+    const downloadCount = Number.isInteger(b.download_count) && b.download_count >= 0 ? b.download_count : 0;
+    const maxDeath =
+      typeof b.max_author_death_year === 'number' && Number.isInteger(b.max_author_death_year)
+        ? b.max_author_death_year
+        : 'NULL';
+    const minBirth =
+      typeof b.min_author_birth_year === 'number' && Number.isInteger(b.min_author_birth_year)
+        ? b.min_author_birth_year
+        : 'NULL';
 
-    return `  -- Volume #${b.id}: ${escapedTitle}
+    return `  -- Volume #${bookId}: ${commentTitle}
   (
-    ${b.id},
+    ${bookId},
     '${escapedTitle}',
     '${authorsJson}'::jsonb,
     '${translatorsJson}'::jsonb,
@@ -326,7 +357,7 @@ function generateSql(books) {
     ${bookshelvesArray},
     ${languagesArray},
     ${Boolean(b.copyright)},
-    ${b.download_count || 0},
+    ${downloadCount},
     ${maxDeath},
     ${minBirth}
   )`;

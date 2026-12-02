@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Wed, 02 Dec 2026 18:55:16 GMT  
+**Last Generated**: Wed, 02 Dec 2026 23:04:33 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 287 passed  
-**Total Verified Tests**: 3013 passed  
+**Total Verified Tests**: 3020 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (3013 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **287/287 test suites passed** (3020 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 135 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.01%** (19663/20269) — *Target: $\ge$ 95%*
-- **Statements**: **95.63%** (21110/22074) — *Target: $\ge$ 95%*
-- **Functions**: **94.84%** (3995/4212) — *Target: $\ge$ 92%*
-- **Branches**: **88.12%** (19833/22506) — *Target: $\ge$ 85%*
+- **Lines**: **96.6%** (19876/20575) — *Target: $\ge$ 95%*
+- **Statements**: **95.24%** (21328/22393) — *Target: $\ge$ 95%*
+- **Functions**: **94.72%** (4023/4247) — *Target: $\ge$ 92%*
+- **Branches**: **87.64%** (20049/22874) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (287 Suites / 3013 Tests)
+## 🧪 Comprehensive Test Suite Catalog (287 Suites / 3020 Tests)
 
-### 🚀 App Routes & Pages (36 Suites · 307 Tests)
+### 🚀 App Routes & Pages (36 Suites · 308 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -260,7 +260,7 @@
 <summary><b><code>src/app/copyright/page.test.tsx</code></b> (11 tests)</summary>
 
 - ✔ `renders page header, badge, and back link to catalog`
-- ✔ `renders Section 1: 100% CC0 & Public Domain Manifesto`
+- ✔ `renders Section 1: 100% Public Domain Manifesto`
 - ✔ `renders Section 2: Multi-Jurisdiction Legal Matrix with Berne Convention rules`
 - ✔ `renders Section 3: Project Gutenberg Compliance and policy links`
 - ✔ `displays the email-free PUBLIC_USER_AGENT dynamically derived from SITE_CONFIG without stale legacy strings`
@@ -546,7 +546,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/u/[username]/profile-layout-utils.test.ts</code></b> (10 tests)</summary>
+<summary><b><code>src/app/u/[username]/profile-layout-utils.test.ts</code></b> (11 tests)</summary>
 
 - ✔ `normalizes URL-encoded scholar handles safely`
 - ✔ `collapses malformed handles directly to private_or_missing without querying Supabase`
@@ -556,6 +556,7 @@
 - ✔ `returns unavailable without caching when query errors or throws`
 - ✔ `anchors serverProfileCache on globalThis for warm serverless reuse`
 - ✔ `preserves attributed highlight metadata on public scholar profile summaries`
+- ✔ `prefers indexed get_public_profile_by_username RPC when available and falls back cleanly on PGRST202`
 - ✔ `collapses malformed handles to private_or_missing and returns unavailable when Supabase is disabled`
 - ✔ `resolves server-verified identity, attribution, and privacy-gated summary counts for public scholars`
 
@@ -2121,7 +2122,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (11 Suites · 162 Tests)
+### 🔐 Authentication, Security, Policy & SAST (11 Suites · 166 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (27 tests)</summary>
@@ -2185,8 +2186,8 @@
 - ✔ `rejects malformed entries and already-consumed recovery_sent_at markers`
 - ✔ `authorizes fresh otp and magiclink amr entries within DELETION_REAUTH_TTL_SECONDS`
 - ✔ `rejects expired otp, ambient password/oauth, string-only, or future-dated entries`
-- ✔ `marks, reads, and selectively clears consumed recovery timestamps per user`
-- ✔ `handles corrupted sessionStorage payloads and storage errors gracefully`
+- ✔ `marks, reads across tabs via localStorage with 2h TTL, and selectively clears consumed recovery timestamps per user`
+- ✔ `handles corrupted localStorage payloads and storage errors gracefully`
 
 </details>
 
@@ -2231,12 +2232,13 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/csp.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/lib/csp.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `generates distinct 128-bit Base64 cryptographic nonces`
 - ✔ `gates document CSP nonces strictly to HTML routes while skipping API, asset, prefetch, and RSC requests`
 - ✔ `builds strict production CSP with per-request nonce, strict-dynamic, worker-src, and zero unsafe-inline/eval in script-src`
 - ✔ `gates unsafe-eval and loopback connect-src strictly to development and ignores malformed nonces`
+- ✔ `pins Supabase connect-src to the configured project origin and safely serializes JSON-LD payloads`
 
 </details>
 
@@ -2291,7 +2293,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/eslint-rules/bookarium-security.test.ts</code></b> (31 tests)</summary>
+<summary><b><code>scripts/eslint-rules/bookarium-security.test.ts</code></b> (32 tests)</summary>
 
 - ✔ `flags unencrypted http:// URLs and direct untrusted searchParams in fetch()`
 - ✔ `permits HTTPS and relative internal API fetch() calls`
@@ -2323,12 +2325,13 @@
 - ✔ `flags 78k-row index violations (Rule 10): chaining .order("id") onto .order("download_count") or combining .neq("quotes") with .order("download_count") without .in("id")`
 - ✔ `flags external gutendex.com runtime URLs in production code while permitting DTO types and test fixtures (ADR-080)`
 - ✔ `restores positive if-guard sanitization on block exit and rejects unanchored regex .match() sanitizers`
+- ✔ `flags execSync, shell interpreter spawning, unsafe rsync -rltz, ReDoS newline regexes, unvalidated .or() templates, and secure:false cookies`
 - ✔ `verifies zero AST, parse, or taint violations across src/, scripts/, public/sw.js, and next.config.ts`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `passes the repository next.config.ts without header or CSP violations`
 - ✔ `flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, production script-src unsafe-inline, missing worker-src/object-src, missing (!isDev) HSTS guard, and syntax errors`
@@ -2348,6 +2351,8 @@
 - ✔ `flags missing markers, newly added undocumented ESLint rules or SAST exports, table-count drift, and missing feed integrity tokens`
 - ✔ `passes against live privacy/page.tsx, copyright/page.tsx, and AccountDeleteModal.tsx specs`
 - ✔ `detects SW/cache/cookie/CDN TTL drift, stale claims, implied PG partnership phrasing, and missing AccountDeleteModal warnings`
+- ✔ `passes against live proxy, country-resolver, api-utils, auth callback, and supabase client modules`
+- ✔ `flags missing CSP header scrub, un-gated cf-ipcountry, missing callback no-store, or missing secure cookie binding`
 
 </details>
 
@@ -2431,7 +2436,7 @@
 - ✔ `returns placeholder URL when input is undefined, empty, or only slashes`
 - ✔ `strips trailing /rest/v1 suffixes and trailing slashes`
 - ✔ `initializes createBrowserClient with sanitized URL and anon key fallback`
-- ✔ `strips CR/LF/tab characters, clamps to 512 chars, and rejects blanks or non-strings`
+- ✔ `strips CR/LF/tab and non-ASCII characters, clamps to 512 chars, and rejects blanks or non-strings`
 
 </details>
 
@@ -2791,7 +2796,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (39 Suites · 480 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (39 Suites · 482 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -2847,7 +2852,7 @@
 <details>
 <summary><b><code>src/lib/api-utils.test.ts</code></b> (20 tests)</summary>
 
-- ✔ `prioritizes x-vercel-forwarded-for when present`
+- ✔ `prioritizes x-vercel-forwarded-for only when running on Vercel and extracts rightmost hop`
 - ✔ `prioritizes cf-connecting-ip when vercel header is missing`
 - ✔ `prioritizes x-real-ip when cloud provider headers are missing`
 - ✔ `extracts rightmost edge client IP from x-forwarded-for to prevent client spoofing`
@@ -2865,7 +2870,7 @@
 - ✔ `returns false safely on malformed request URLs without throwing`
 - ✔ `ignores spoofed cf-connecting-ip when running on Vercel without x-vercel-forwarded-for`
 - ✔ `normalizes IPv6 hosts to canonical /64 prefixes, unwraps IPv4-mapped IPv6, and strips ports/zones`
-- ✔ `escapes PostgreSQL ILIKE wildcards and backslashes cleanly`
+- ✔ `escapes PostgreSQL ILIKE wildcards, asterisks, and backslashes cleanly`
 - ✔ `identifies CMS/webshell/secret scanner paths while sparing normal Bookarium routes`
 
 </details>
@@ -3021,7 +3026,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/country-resolver.test.ts</code></b> (16 tests)</summary>
+<summary><b><code>src/lib/country-resolver.test.ts</code></b> (17 tests)</summary>
 
 - ✔ `resolves European capitals to correct ISO country codes`
 - ✔ `resolves American and Asian timezones`
@@ -3039,6 +3044,7 @@
 - ✔ `supports downstream x-bookarium-country header`
 - ✔ `falls back to cookie if no edge IP headers exist in production`
 - ✔ `defaults to US when zero signals exist in production`
+- ✔ `ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false`
 
 </details>
 
@@ -3126,11 +3132,11 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/gutenberg/segmentation.test.ts</code></b> (19 tests)</summary>
+<summary><b><code>src/lib/gutenberg/segmentation.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `returns empty array on null or undefined input`
 - ✔ `falls back cleanly to Complete Volume for unformatted single-block text`
-- ✔ `appends Colophon & License at index 1 on single-section books preserving both opening 1.E.1 preamble and closing license without shifting Complete Volume offsets`
+- ✔ `prepends verbatim 1.E.1 preamble to Complete Volume (index 0) and appends verbatim Colophon & License at index 1 on single-section books without shifting Complete Volume index`
 - ✔ `parses structured Project Gutenberg eBook into preamble, chapters, and license colophon`
 - ✔ `suppresses front-matter Table of Contents cluster lines from becoming empty duplicate chapters`
 - ✔ `parses short story anthologies with front-matter CONTENTS lists into individual story sections`
@@ -3147,6 +3153,7 @@
 - ✔ `segments books with spelled-out chapter numbers or Stave/Letter divisions via Strategy 1B while ignoring isolated mid-book letters`
 - ✔ `strips duplicate leading chapter headings and absorbed subtitles for display while preserving non-duplicate opening lines`
 - ✔ `strips underscore italic markers by default while preserving them when preserveItalicMarkers is enabled`
+- ✔ `completes segmentation in linear time on adversarial blank-line sequences (ReDoS guard)`
 
 </details>
 

@@ -11,6 +11,7 @@ import { headers } from 'next/headers';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { formatReaderDocumentTitle, resolveBookMetadata } from '@/lib/book-metadata';
+import { serializeJsonLd } from '@/lib/csp';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
@@ -170,11 +171,11 @@ export async function generateMetadata({
 
 export default async function BookReaderLayout({ children, params }: ReaderLayoutProps) {
   const { id } = await params;
-  const bookId = parseInt(id, 10);
+  const bookId = parseStrictReaderBookId(id);
   let bookJsonLd: Record<string, unknown> | null = null;
   let breadcrumbJsonLd: Record<string, unknown> | null = null;
 
-  if (bookId && !isNaN(bookId) && bookId > 0) {
+  if (bookId) {
     // For client-side transitions, avoid blocking layout rendering on remote metadata lookups
     const isClientTransition = await isClientSideNavigation();
     const bookData = (!isClientTransition || serverMetadataCache.has(bookId))
@@ -313,7 +314,7 @@ export default async function BookReaderLayout({ children, params }: ReaderLayou
         <script
           type="application/ld+json"
         >
-          {JSON.stringify(bookJsonLd)}
+          {serializeJsonLd(bookJsonLd)}
         </script>
       )}
       {breadcrumbJsonLd && (
@@ -321,7 +322,7 @@ export default async function BookReaderLayout({ children, params }: ReaderLayou
           type="application/ld+json"
           id="reader-breadcrumb-jsonld"
         >
-          {JSON.stringify(breadcrumbJsonLd)}
+          {serializeJsonLd(breadcrumbJsonLd)}
         </script>
       )}
       {children}

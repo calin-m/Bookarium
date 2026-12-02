@@ -8,7 +8,7 @@
  * @adr ADR-033, ADR-072, ADR-080
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Trash2, ArrowLeft, ShieldAlert, CheckCircle2, Mail } from 'lucide-react';
@@ -17,6 +17,11 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { Navbar } from '@/components/presentation/Navbar';
 import { Footer } from '@/components/presentation/Footer';
 import { Button } from '@/components/ui/Button';
+import {
+  TurnstileWidget,
+  getTurnstileSiteKey,
+  type TurnstileWidgetHandle,
+} from '@/components/auth/TurnstileWidget';
 import { ROUTES } from '@/config/routes';
 
 export default function ConfirmDeletionPage() {
@@ -40,6 +45,10 @@ export default function ConfirmDeletionPage() {
   });
   const [isSendingLink, setIsSendingLink] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const turnstileSiteKey = getTurnstileSiteKey();
+  const [resendCaptchaToken, setResendCaptchaToken] = useState<string | null>(null);
+  const [turnstileError, setTurnstileError] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
 
   const currentUserId = user?.id ?? null;
 
@@ -87,11 +96,18 @@ export default function ConfirmDeletionPage() {
   };
 
   const handleSendFreshLink = async () => {
+    if (turnstileSiteKey && !resendCaptchaToken) {
+      setTurnstileError('Please complete the security verification check first.');
+      return;
+    }
     setIsSendingLink(true);
     setResendMessage(null);
     setDeleteError(null);
+    setTurnstileError(null);
     try {
-      const { error } = await requestAccountDeletion();
+      const { error } = resendCaptchaToken
+        ? await requestAccountDeletion(resendCaptchaToken)
+        : await requestAccountDeletion();
       if (error) {
         setDeleteError(error.message);
       } else {
@@ -101,6 +117,8 @@ export default function ConfirmDeletionPage() {
       }
     } finally {
       setIsSendingLink(false);
+      setResendCaptchaToken(null);
+      turnstileRef.current?.reset();
     }
   };
 
@@ -194,11 +212,39 @@ export default function ConfirmDeletionPage() {
               </p>
             )}
 
+            {turnstileSiteKey && (
+              <div
+                data-testid="confirm-deletion-turnstile-panel"
+                className="rounded-xl border border-border bg-muted/40 p-3 space-y-2"
+              >
+                <p className="text-[11px] font-mono text-muted-foreground text-center">
+                  Complete security check to send a fresh verification email
+                </p>
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  active={!showLoading && !isSuccess && Boolean(user) && !isReauthVerified}
+                  testId="confirm-deletion-turnstile-widget"
+                  onTokenChange={(token) => {
+                    setResendCaptchaToken(token);
+                    if (token) setTurnstileError(null);
+                  }}
+                  onLoadError={setTurnstileError}
+                  className="flex justify-center"
+                />
+                {turnstileError && (
+                  <p className="text-[11px] font-mono text-destructive text-center">
+                    {turnstileError}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <Button
                 variant="primary"
                 size="md"
                 isLoading={isSendingLink}
+                disabled={Boolean(turnstileSiteKey && !resendCaptchaToken)}
                 onClick={handleSendFreshLink}
                 className="w-full sm:w-auto font-mono text-xs uppercase gap-1.5"
               >

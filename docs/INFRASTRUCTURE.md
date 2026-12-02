@@ -43,7 +43,7 @@ flowchart TD
 
     subgraph OriginServices ["3. Persistent Origins, Database & Bot Protection"]
         R2Bucket[("☁️ Private Cloudflare R2 Bucket (Standard)\ncovers/{id}.jpg • books/{id}.txt.gz\nFree <= 10 GB-month • $0 Egress Forever")]
-        SupaCloud[("🗄️ Supabase Cloud (PostgreSQL + Auth + RLS)\n14 RLS Tables • 500 MB Free / 8 GB Pro • anon 3s / auth 8s Timeout")]
+        SupaCloud[("🗄️ Supabase Cloud (PostgreSQL + Auth + RLS)\n15 RLS Tables • 500 MB Free / 8 GB Pro • anon 3s / auth 8s Timeout")]
         Turnstile["🛡️ Cloudflare Turnstile (Optional)\n(challenges.cloudflare.com • Free Unlimited Checks)"]
     end
 

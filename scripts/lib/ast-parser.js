@@ -1667,6 +1667,16 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
       fallback: 'Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured.',
       purpose: 'HMAC-SHA256 secret signing AWS Signature V4 requests to private Cloudflare R2 storage inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, `scripts/scan-r2-content.js`, and `scripts/sync-featured-quotes.js`.',
     },
+    R2_READ_ACCESS_KEY_ID: {
+      scope: 'Optional Read-Only CI Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `quotes_sync`)',
+      fallback: 'Falls back to `R2_ACCESS_KEY_ID` when unset.',
+      purpose: 'Optional bucket-scoped Object Read-only S3 access key preferred by read-only R2 workflows (`quotes-sync.yml`, `r2-content-scan.yml`, `catalog-sync.yml` quotes step) to isolate read-only jobs from write-capable R2 tokens.',
+    },
+    R2_READ_SECRET_ACCESS_KEY: {
+      scope: 'Optional Read-Only CI Signing Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `quotes_sync`)',
+      fallback: 'Falls back to `R2_SECRET_ACCESS_KEY` when unset.',
+      purpose: 'Optional HMAC-SHA256 signing secret paired with `R2_READ_ACCESS_KEY_ID` for read-only CI R2 workflows, falling back to `R2_SECRET_ACCESS_KEY` when unset.',
+    },
     NODE_ENV: {
       scope: 'Framework & Build-Time Runtime Constant',
       fallback: 'Set automatically by Next.js / Node.js (`development`, `production`, `test`).',

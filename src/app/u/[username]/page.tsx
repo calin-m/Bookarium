@@ -77,13 +77,32 @@ export default function PublicScholarProfilePage() {
       try {
         const supabase = createClient();
 
-        // 1. Fetch public scholar profile
-        const { data: profileRow, error: _profileErr } = await supabase
-          .from('profiles')
-          .select('id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at')
-          .ilike('username', escapePostgrestIlikePattern(normalizedUsername))
-          .eq('is_public', true)
-          .maybeSingle();
+        // 1. Fetch public scholar profile via index-aligned RPC (fallback to direct query if unmigrated/mocked)
+        let profileRow: PublicScholarProfile | null = null;
+        let usedProfileRpc = false;
+        if (typeof supabase.rpc === 'function') {
+          try {
+            const rpcRes = await supabase.rpc('get_public_profile_by_username', {
+              target_username: encodeURIComponent(normalizedUsername),
+            });
+            if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
+              usedProfileRpc = true;
+              profileRow = (rpcRes.data[0] as PublicScholarProfile | undefined) ?? null;
+            }
+          } catch {
+            // Fall through to legacy table query
+          }
+        }
+
+        if (!usedProfileRpc) {
+          const { data: fallbackRow } = await supabase
+            .from('profiles')
+            .select('id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at')
+            .ilike('username', escapePostgrestIlikePattern(normalizedUsername))
+            .eq('is_public', true)
+            .maybeSingle();
+          profileRow = (fallbackRow as PublicScholarProfile | null) ?? null;
+        }
 
         const matchedProfileRow =
           profileRow && (profileRow as PublicScholarProfile).username?.toLowerCase() === normalizedUsername
@@ -197,13 +216,19 @@ export default function PublicScholarProfilePage() {
           return { data: (legacyRes?.data as HabitTelemetryRow | null) ?? null };
         };
 
-        // 2–4. Concurrently fetch pinned accolades, reading habits, and public bookshelves
+        // 2–4. Concurrently fetch pinned accolades (bounded to max 3), reading habits, and public bookshelves
+        const accoladesQuery = supabase
+          .from('user_accolades')
+          .select('accolade_id, unlocked_at, is_pinned')
+          .eq('user_id', resolvedProfile.id)
+          .eq('is_pinned', true);
+        const boundedAccoladesPromise =
+          accoladesQuery && typeof (accoladesQuery as { limit?: unknown }).limit === 'function'
+            ? (accoladesQuery as { limit: (n: number) => typeof accoladesQuery }).limit(3)
+            : accoladesQuery;
+
         const [accoladesRes, habitsRes, shelvesRes] = await Promise.all([
-          supabase
-            .from('user_accolades')
-            .select('accolade_id, unlocked_at, is_pinned')
-            .eq('user_id', resolvedProfile.id)
-            .eq('is_pinned', true),
+          boundedAccoladesPromise,
           fetchHabitsTelemetry(),
           shouldFetchShelves
             ? supabase

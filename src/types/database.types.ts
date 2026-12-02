@@ -33,6 +33,7 @@ export interface Database {
           show_saved_books?: boolean;
           show_custom_shelves?: boolean;
           preferences?: Json;
+          deletion_requested_at?: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -51,6 +52,7 @@ export interface Database {
           show_saved_books?: boolean;
           show_custom_shelves?: boolean;
           preferences?: Json;
+          deletion_requested_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -69,6 +71,7 @@ export interface Database {
           show_saved_books?: boolean;
           show_custom_shelves?: boolean;
           preferences?: Json;
+          deletion_requested_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -463,6 +466,27 @@ export interface Database {
         };
         Relationships: [];
       };
+      invite_rate_limit_events: {
+        Row: {
+          id: number;
+          requester_id: string;
+          target_username_norm: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          requester_id: string;
+          target_username_norm: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          requester_id?: string;
+          target_username_norm?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -497,6 +521,27 @@ export interface Database {
         Args: Record<string, never>;
         Returns: Database['public']['Tables']['profiles']['Row'][];
       };
+      get_public_profile_by_username: {
+        Args: {
+          target_username: string;
+        };
+        Returns: {
+          id: string;
+          display_name: string | null;
+          username: string | null;
+          bio: string | null;
+          bio_book_id: number | null;
+          bio_book_title: string | null;
+          bio_book_author: string | null;
+          is_public: boolean;
+          show_streak: boolean;
+          show_challenge: boolean;
+          show_bookshelves: boolean;
+          show_saved_books: boolean;
+          show_custom_shelves: boolean;
+          created_at: string;
+        }[];
+      };
       get_public_reading_habits: {
         Args: {
           target_user_id: string;
@@ -520,6 +565,10 @@ export interface Database {
           username: string | null;
           display_name: string | null;
         }[];
+      };
+      request_account_deletion_challenge: {
+        Args: Record<string, never>;
+        Returns: string;
       };
       revoke_user_session: {
         Args: {
