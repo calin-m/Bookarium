@@ -5,6 +5,7 @@ import { GET } from './route';
 import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache';
 import {
   bookContentRateLimiter,
+  bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
@@ -27,6 +28,7 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
     vi.stubEnv('R2_ACCESS_KEY_ID', '');
     vi.stubEnv('R2_SECRET_ACCESS_KEY', '');
     bookContentRateLimiter.reset();
+    bookContentUnverifiedRateLimiter.reset();
     bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
@@ -59,6 +61,7 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
       ];
 
       for (const url of maliciousUrls) {
+        bookContentUnverifiedRateLimiter.reset();
         const req = new NextRequest(`http://localhost:3000/api/books/content?url=${encodeURIComponent(url)}`);
         const res = await GET(req);
         expect(res.status).toBe(400);
@@ -127,18 +130,34 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
 
   describe('DoS & Rate Limit Abuse Protection', () => {
     it('protects backend from request flooding by enforcing 429 response', async () => {
-      for (let i = 0; i < 30; i++) {
+      // 1. Verified same-origin reader traffic enforces bookContentRateLimiter (25/min)
+      for (let i = 0; i < 25; i++) {
         bookContentRateLimiter.check('198.51.100.42');
       }
 
       const blockedReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
-        headers: { 'x-forwarded-for': '198.51.100.42' },
+        headers: {
+          'x-forwarded-for': '198.51.100.42',
+          'sec-fetch-site': 'same-origin',
+        },
       });
       const blockedRes = await GET(blockedReq);
 
       expect(blockedRes.status).toBe(429);
+      expect(blockedRes.headers.get('X-RateLimit-Limit')).toBe('25');
       const json = await blockedRes.json();
       expect(json.error).toMatch(/too many requests/i);
+
+      // 2. Contextless plain-text probes enforce tighter bookContentUnverifiedRateLimiter (8/min)
+      for (let i = 0; i < 8; i++) {
+        bookContentUnverifiedRateLimiter.check('198.51.100.43');
+      }
+      const unverifiedBlockedReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+        headers: { 'x-forwarded-for': '198.51.100.43' },
+      });
+      const unverifiedBlockedRes = await GET(unverifiedBlockedReq);
+      expect(unverifiedBlockedRes.status).toBe(429);
+      expect(unverifiedBlockedRes.headers.get('X-RateLimit-Limit')).toBe('8');
     });
 
     it('isolates ImageResponse CPU flood protection at 20 req/min/IP and blocks arbitrary query param injection', async () => {

@@ -1,3 +1,11 @@
+/**
+ * @module src/lib/reading-card-export
+ * @scope Client-side `1200x630` HTML5 Canvas reading card exporter, book-bound FNV-1a `?s=` share token codec (`encodeReadingCardShareToken`, `decodeReadingCardShareToken`, `buildReadingCardShareUrl`), and literary share copy builder.
+ * @invariant Bind every `?s=` share token signature (`computeShareTokenSignature`) to the target `bookId` via `computeSaltedShareSignature` so forged or mismatched tokens reject cleanly during `decodeReadingCardShareToken`, render Canvas bookplates using `SITE_CONFIG.SITE_HOST` in the footer, and emit canonical relative/origin-validated URLs via `buildReadingCardShareUrl`.
+ * @rationale Signing visual-only `?s=` reading card tokens to `bookId` prevents arbitrary OpenGraph spoofing across volumes while keeping share previews 100% stateless and cacheable.
+ * @adr ADR-080
+ */
+
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { SITE_CONFIG } from '@/config/site-config';
 import {

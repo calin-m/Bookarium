@@ -17,7 +17,7 @@ import {
   buildApiSecurityHeaders,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
-  getClientIp,
+  getRateLimitClientKey,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
@@ -33,7 +33,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ file: string }> }
 ) {
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = bookCardRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(rateLimit);

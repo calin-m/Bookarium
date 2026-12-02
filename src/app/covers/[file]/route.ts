@@ -12,7 +12,7 @@ import {
   buildApiSecurityHeaders,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
-  getClientIp,
+  getRateLimitClientKey,
   guardContentAssetRequest,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
@@ -33,7 +33,7 @@ export async function GET(
     return blockedAssetResponse;
   }
 
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = bookCoverRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(rateLimit);

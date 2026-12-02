@@ -1760,6 +1760,177 @@ describe('SupabaseCatalogProvider', () => {
       expect(offlineHydrated.get(1342)?.title).toBe('Pride and Prejudice');
       expect(offlineHydrated.has(999999)).toBe(false);
     });
+
+    it('normalizes mixed-case search, topic, and sort keys in L4 catalog query cache', async () => {
+      let queryCalls = 0;
+      const chainResult = {
+        data: [
+          {
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            subjects: ['Fiction'],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            download_count: 65000,
+          },
+        ],
+        count: 1,
+        error: null,
+      };
+      const queryBuilder = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
+        overlaps: vi.fn().mockReturnThis(),
+        textSearch: vi.fn().mockReturnThis(),
+        ilike: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        lte: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
+        not: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockImplementation(async () => {
+          queryCalls += 1;
+          return chainResult;
+        }),
+        limit: vi.fn().mockResolvedValue({ data: [{ id: 1342 }], error: null }),
+        abortSignal: vi.fn().mockReturnThis(),
+      };
+      const caseProvider = new SupabaseCatalogProvider({
+        from: vi.fn(() => queryBuilder),
+      } as never);
+
+      await caseProvider.searchBooks({
+        page: 1,
+        limit: 32,
+        search: 'Pride',
+        topic: 'Fiction',
+        country: 'US',
+      });
+      await caseProvider.searchBooks({
+        page: 1,
+        limit: 32,
+        search: 'pride',
+        topic: 'fiction',
+        country: 'US',
+      });
+
+      expect(queryCalls).toBe(1);
+    });
+  });
+
+  describe('fetchCatalogBooksByIdsEdgeFirst', () => {
+    it('resolves localMap hits, queries sorted 100-ID chunks via /api/books Edge CDN, caches for 10m, and falls back to direct Supabase on Edge failure', async () => {
+      const { fetchCatalogBooksByIdsEdgeFirst, clearClientCatalogHydrationCache } = await import(
+        './supabase-provider'
+      );
+      clearClientCatalogHydrationCache();
+
+      const localBook = {
+        id: 11,
+        title: 'Local Alice',
+        authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 100,
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              id: 84,
+              title: 'Edge Frankenstein',
+              authors: [{ name: 'Shelley, Mary', birth_year: 1797, death_year: 1851 }],
+              translators: [],
+              subjects: ['Gothic'],
+              bookshelves: [],
+              languages: ['en'],
+              copyright: false,
+              media_type: 'Text',
+              formats: {},
+              download_count: 4200,
+            },
+            {
+              id: 2701,
+              title: 'Edge Moby Dick',
+              authors: [{ name: 'Melville, Herman', birth_year: 1819, death_year: 1891 }],
+              translators: [],
+              subjects: ['Sea'],
+              bookshelves: [],
+              languages: ['en'],
+              copyright: false,
+              media_type: 'Text',
+              formats: {},
+              download_count: 3000,
+            },
+          ],
+        }),
+      } as Response);
+
+      const directInSpy = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 5555,
+            title: 'Fallback Classic',
+            authors: [{ name: 'Direct Author', birth_year: 1800, death_year: 1860 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            download_count: 50,
+          },
+        ],
+        error: null,
+      });
+      const mockSupabase = {
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({ in: directInSpy })),
+        })),
+      } as any;
+
+      try {
+        // 1. Local hit (11) skips network; remaining IDs (2701, 84) sorted ascending -> 84,2701
+        const firstMap = await fetchCatalogBooksByIdsEdgeFirst(mockSupabase, [2701, 11, 84, 84], {
+          localBookMap: new Map([[11, localBook]]),
+        });
+        expect(firstMap.get(11)?.title).toBe('Local Alice');
+        expect(firstMap.get(84)?.title).toBe('Edge Frankenstein');
+        expect(firstMap.get(2701)?.title).toBe('Edge Moby Dick');
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/books?ids=84,2701&include_restricted_metadata=true'
+        );
+        expect(directInSpy).not.toHaveBeenCalled();
+
+        // 2. Immediate repeat hits 10m client cache with 0 network calls
+        const cachedMap = await fetchCatalogBooksByIdsEdgeFirst(mockSupabase, [84, 2701]);
+        expect(cachedMap.get(84)?.title).toBe('Edge Frankenstein');
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(directInSpy).not.toHaveBeenCalled();
+
+        // 3. Edge 503 failure falls back seamlessly to direct fetchCatalogBooksByIds
+        fetchSpy.mockResolvedValueOnce({ ok: false, status: 503 } as Response);
+        const fallbackMap = await fetchCatalogBooksByIdsEdgeFirst(mockSupabase, [5555]);
+        expect(fallbackMap.get(5555)?.title).toBe('Fallback Classic');
+        expect(directInSpy).toHaveBeenCalledWith('id', [5555]);
+      } finally {
+        fetchSpy.mockRestore();
+        clearClientCatalogHydrationCache();
+      }
+    });
   });
 });
 

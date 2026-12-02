@@ -137,7 +137,7 @@ export function getCountryFromTimezone(timezone?: string | null): string | null 
 /**
  * Resolves the client country through a deterministic priority cascade:
  *
- * In Development (`process.env.NODE_ENV !== 'production'`):
+ * In Development (`process.env.NODE_ENV === 'development'`):
  *   1. Explicit URL Query Override (`?country=XX`)
  *   2. Explicit Environment Override (`process.env.DEV_COUNTRY`)
  *   3. Stored Dev Override Cookie (`bookarium-dev-country-override`)

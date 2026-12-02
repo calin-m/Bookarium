@@ -2,7 +2,7 @@
  * @module src/stores/useAnnotationStore
  * @scope Personal Commonplace highlights/notes, Fellow Marginalia feed, chapter Spoiler Shield state, and queued annotation outbox sync.
  * @invariant Prune flushed deletion `tombstones` after cloud delete confirmation while advancing `lastAnnotationSyncAt` so stale local tombstones never block restored annotations or resurrect remotely deleted highlights.
- * @invariant Exclude internal `upsertError` retries from marking `dirty*Users` retry loops, enforce `MAX_ANNOTATION_TEXT_LENGTH` / `MAX_ANNOTATION_NOTE_LENGTH` bounds (plus `MIN_ANNOTATION_TEXT_LENGTH` `>= 2` and no-op parity on `updateAnnotationSelection`), and coalesce reads via `coalesceInFlightByUser` (`15,000ms` passive cooldowns).
+ * @invariant Exclude internal `upsertError` retries from marking `dirty*Users` retry loops, enforce `MAX_ANNOTATION_TEXT_LENGTH` / `MAX_ANNOTATION_NOTE_LENGTH` bounds (plus `>= 2`-char trimmed selection minimum and no-op parity on `updateAnnotationSelection`), coalesce reads via `coalesceInFlightByUser` honoring caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`), and gate trailing `fetchAllFellowAnnotations` calls inside `syncWithCloud` behind `skipFellowAnnotations` / `hasReadableSymposiums` while forwarding passive cooldowns cleanly.
  * @rationale Separating persisted LWW `lastAnnotationSyncAt` anchors from ephemeral passive cooldowns prevents multi-device highlight count divergence without re-fetching unchanged marginalia on drawer switches.
  * @adr ADR-019, ADR-055, ADR-059, ADR-080
  */
@@ -23,6 +23,8 @@ import {
   useFellowshipStore,
   isPlaceholderUsername,
   fetchScholarProfilesMap,
+  hasReadableSymposiums,
+  hasSyncedFellowshipForUser,
 } from '@/stores/useFellowshipStore';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { cleanBookTitle, isPlaceholderTitle, isPlaceholderAuthor } from '@/lib/book-metadata';
@@ -69,7 +71,8 @@ export interface AnnotationState {
   setSpoilerShieldEnabled: (enabled: boolean) => void;
   fetchAllFellowAnnotations: (
     currentUserId?: string,
-    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>
+    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>,
+    options?: { minSyncIntervalMs?: number }
   ) => Promise<FellowAnnotation[]>;
   fetchFellowAnnotationsForBook: (
     bookId: number,
@@ -120,7 +123,10 @@ export interface AnnotationState {
   getAnnotationsForBook: (bookId: number) => Annotation[];
   getAnnotationsForPage: (bookId: number, chapterIndex: number, chapterPage: number) => Annotation[];
 
-  syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) => Promise<void>;
+  syncWithCloud: (
+    userId: string,
+    options?: { minSyncIntervalMs?: number; skipFellowAnnotations?: boolean }
+  ) => Promise<void>;
   updateBookMetadata: (bookId: number, title: string, author?: string) => void;
   clearAllAnnotations: () => void;
 }
@@ -130,8 +136,10 @@ function generateId(): string {
 }
 
 const inFlightAnnotationSyncs = new Map<string, Promise<void>>();
+const inFlightAllFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
 const dirtyAnnotationSyncUsers = new Set<string>();
 const lastPassiveAnnotationSyncByUser = new Map<string, number>();
+const lastAllFellowSyncByUser = new Map<string, number>();
 const lastFellowBookSyncByKey = new Map<string, number>();
 
 /**
@@ -141,6 +149,7 @@ const lastFellowBookSyncByKey = new Map<string, number>();
 export function invalidateAnnotationSyncCooldown(userId?: string): void {
   if (userId) {
     lastPassiveAnnotationSyncByUser.delete(userId);
+    lastAllFellowSyncByUser.delete(userId);
     const prefix = `${userId}:`;
     lastFellowBookSyncByKey.forEach((_ts, key) => {
       if (key.startsWith(prefix)) {
@@ -149,6 +158,7 @@ export function invalidateAnnotationSyncCooldown(userId?: string): void {
     });
   } else {
     lastPassiveAnnotationSyncByUser.clear();
+    lastAllFellowSyncByUser.clear();
     lastFellowBookSyncByKey.clear();
   }
 }
@@ -345,49 +355,77 @@ export const useAnnotationStore = create<AnnotationState>()(
         }
       },
 
-      fetchAllFellowAnnotations: async (currentUserId, fellowScholarsMap) => {
-        if (!currentUserId) return [];
-        try {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from('user_annotations')
-            .select('*')
-            .neq('user_id', currentUserId)
-            .order('created_at', { ascending: false });
-
-          if (error) throw error;
-
-          const rows = (data || []) as Record<string, unknown>[];
-          const resolvedMap = await resolveFellowIdentityMap(
-            rows,
-            currentUserId,
-            fellowScholarsMap,
-            supabase
-          );
-
-          const currentFellow = get().fellowAnnotations;
-          const currentOwn = get().annotations;
-          const bookMetaMap = new Map<number, { title?: string; author?: string }>();
-          for (const a of currentOwn) {
-            if (a.bookTitle || a.bookAuthor) {
-              bookMetaMap.set(a.bookId, { title: a.bookTitle, author: a.bookAuthor });
-            }
+      fetchAllFellowAnnotations: (currentUserId, fellowScholarsMap, options) => {
+        if (!currentUserId) return Promise.resolve([]);
+        const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
+        if (minSyncIntervalMs > 0 && !inFlightAllFellowAnnotationSyncs.has(currentUserId)) {
+          const now = Date.now();
+          const lastUserSyncAt = lastPassiveAnnotationSyncByUser.get(currentUserId);
+          const lastAllFellowAt = lastAllFellowSyncByUser.get(currentUserId);
+          if (
+            (lastUserSyncAt !== undefined && now - lastUserSyncAt < minSyncIntervalMs) ||
+            (lastAllFellowAt !== undefined && now - lastAllFellowAt < minSyncIntervalMs)
+          ) {
+            return Promise.resolve(get().fellowAnnotations);
           }
-          for (const fa of currentFellow) {
-            if ((fa.bookTitle || fa.bookAuthor) && !bookMetaMap.has(fa.bookId)) {
-              bookMetaMap.set(fa.bookId, { title: fa.bookTitle, author: fa.bookAuthor });
-            }
-          }
-
-          const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
-            mapRowToFellowAnnotation(row, resolvedMap, bookMetaMap.get(Number(row.book_id)))
-          );
-
-          set({ fellowAnnotations: mapped });
-          return mapped;
-        } catch {
-          return get().fellowAnnotations;
         }
+
+        const existingInFlight = inFlightAllFellowAnnotationSyncs.get(currentUserId);
+        if (existingInFlight) {
+          return existingInFlight;
+        }
+
+        const requestPromise = (async (): Promise<FellowAnnotation[]> => {
+          try {
+            const supabase = createClient();
+            const { data, error } = await supabase
+              .from('user_annotations')
+              .select('*')
+              .neq('user_id', currentUserId)
+              .order('created_at', { ascending: false });
+
+            if (error) throw error;
+
+            const rows = (data || []) as Record<string, unknown>[];
+            const resolvedMap = await resolveFellowIdentityMap(
+              rows,
+              currentUserId,
+              fellowScholarsMap,
+              supabase
+            );
+
+            const currentFellow = get().fellowAnnotations;
+            const currentOwn = get().annotations;
+            const bookMetaMap = new Map<number, { title?: string; author?: string }>();
+            for (const a of currentOwn) {
+              if (a.bookTitle || a.bookAuthor) {
+                bookMetaMap.set(a.bookId, { title: a.bookTitle, author: a.bookAuthor });
+              }
+            }
+            for (const fa of currentFellow) {
+              if ((fa.bookTitle || fa.bookAuthor) && !bookMetaMap.has(fa.bookId)) {
+                bookMetaMap.set(fa.bookId, { title: fa.bookTitle, author: fa.bookAuthor });
+              }
+            }
+
+            const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
+              mapRowToFellowAnnotation(row, resolvedMap, bookMetaMap.get(Number(row.book_id)))
+            );
+
+            lastAllFellowSyncByUser.set(currentUserId, Date.now());
+            set({ fellowAnnotations: mapped });
+            return mapped;
+          } catch {
+            return get().fellowAnnotations;
+          }
+        })().finally(() => {
+          if (inFlightAllFellowAnnotationSyncs.get(currentUserId) === requestPromise) {
+            inFlightAllFellowAnnotationSyncs.delete(currentUserId);
+          }
+        });
+
+        inFlightAllFellowAnnotationSyncs.set(currentUserId, requestPromise);
+        return requestPromise;
       },
 
       fetchFellowAnnotationsForBook: async (bookId, currentUserId, fellowScholarsMap, options) => {
@@ -925,8 +963,19 @@ export const useAnnotationStore = create<AnnotationState>()(
                 }
               }
 
-              // Automatically fetch all Fellow annotations across active symposiums
-              await get().fetchAllFellowAnnotations(userId);
+              // Automatically fetch all Fellow annotations across active/completed symposiums unless
+              // caller orchestrates fellow marginalia explicitly or synced fellowship confirmed none exist
+              if (!options?.skipFellowAnnotations) {
+                const fellowshipSynced = hasSyncedFellowshipForUser(userId);
+                const canReadFellowMarginalia =
+                  !fellowshipSynced ||
+                  hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId);
+                if (canReadFellowMarginalia) {
+                  await get().fetchAllFellowAnnotations(userId, undefined, options);
+                } else if (get().fellowAnnotations.length > 0) {
+                  set({ fellowAnnotations: [] });
+                }
+              }
               lastPassiveAnnotationSyncByUser.set(userId, Date.now());
             } catch {
               // Graceful non-blocking fallback for offline or unmigrated instances
@@ -940,6 +989,7 @@ export const useAnnotationStore = create<AnnotationState>()(
 
       clearAllAnnotations: () => {
         lastPassiveAnnotationSyncByUser.clear();
+        lastAllFellowSyncByUser.clear();
         lastFellowBookSyncByKey.clear();
         set({
           annotations: [],

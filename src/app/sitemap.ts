@@ -1,3 +1,11 @@
+/**
+ * @module src/app/sitemap
+ * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
+ * @invariant Query strictly US public-domain volumes (`copyright = false`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+ * @rationale Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans while guaranteeing zero copyright-restricted URLs enter the index.
+ * @adr ADR-016, ADR-036, ADR-080
+ */
+
 import type { MetadataRoute } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';

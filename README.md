@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%202992%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-287%20Suites%20%7C%203013%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.1%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.01%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 2992 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3013 tests across 287 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`120` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`135` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -116,10 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.116)
+## 🛠️ Latest Improvements (v2.9.118)
 
-- **AST Cache-Header & Duplicate Package Overrides Remediation (`scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `package.json`, `.env.example`, `src/lib/safe-storage.ts`)**: Disambiguated `/api/profiles/card` public (`max-age=86400`) vs. uniform neutral (`max-age=3600, s-maxage=86400`) header extraction in `extractRuntimeSpecConstants` so zero phantom `s-maxage=300` tokens are emitted, removed the shadowed dead `"overrides"` key from `package.json`, aligned `.env.example` CI secret comments, and updated `safe-storage.ts` JSDoc rationale to Node 24 LTS (`ADR-073`, `ADR-081`).
-- **Upstream Generator Matrices & 27-Doc Parity Sweep (`scripts/generate-{architecture-matrix,roadmap,parser-docs,quality-report}.js`, `docs/DECISIONS.md`, `README.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.agents/AGENTS.md`, `docs/{INFRASTRUCTURE,PIPELINE_GUIDE}.md`, `.github/{pull_request_template.md,assets/README.md}`)**: Removed retired client `.delete()` fallback claims (`ADR-087`), added `authCallbackRateLimiter` and verified `30d`/`300s` Edge TTLs across diagrams and runbooks, refined `QUALITY_AUDIT_REPORT.md` domain buckets into `10` categories, documented `TOC_CLUSTER_BODY_THRESHOLD < 25000` plus Strategies `2`/`3` and single-line JSDoc tables in `GUTENBERG_PARSER.md`, and reconciled evolved ADRs, omitted subsystem notes, and `DECISIONS.md` Ledger entries (`ADR-073`, `ADR-081`, `ADR-087`).
+- **Protected System Contracts Expansion (`120 -> 135`, `scripts/lib/ast-parser.js`, `src/lib/reading-card-export.ts`, `src/app/auth/confirm-deletion/page.tsx`, `src/app/{robots,sitemap}.ts`, `src/app/{read/[id],u/[username]}/layout.tsx`, `src/hooks/{usePerformanceTier,useReadingTimer}.ts`, `src/hooks/reader/{useGutenbergParserWorker,useReaderHabitTelemetry}.ts`)**: Registered `5` previously contracted auth/reader/account modules and authored verified pure-JSDoc `@scope`/`@invariant`/`@rationale`/`@adr` contracts for `10` high-impact security, SEO, and core runtime modules across Tiers 2–4 (`TIER_1: 20`, `TIER_2: 26`, `TIER_3: 40`, `TIER_4: 49`), keeping zero runtime overhead (`ADR-081`).
+- **Architecture Matrix, AST Extractor & Contract Generator Drift Sweep (`scripts/generate-architecture-matrix.js`, `scripts/generate-contracts-docs.js`, `scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `src/{lib/api-utils,proxy,app/api/books/route,app/api/books/content/route,stores/useAnnotationStore,stores/useAuthStore}.ts`)**: Reconciled Web Worker IPC (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`, synchronous `useMemo` fallback), `/api/books` `7d` vs. `24h` CDN TTLs, `/covers/[file]` & `/og/books/[file]` `400` invalid-ID status codes, `auth-token-refreshed` cooldowns, `0.45` viewport focus ratio, `usePerformanceTier` reduced-motion semantics, Account Erasure Matrix & utility/hook symbol names, and 6 drifted JSDoc contracts; fixed `classifyContractLayer` for `src/app/api/**` helpers, unattached `@scope` merging, multi-`@adr` validation, structural non-tautological `extractRouteCacheDirectives`, `next.config.ts` env-var coupling, neutral fallback prose, and test pluralization (`ADR-073`, `ADR-081`, `ADR-086`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -288,7 +288,7 @@ flowchart TD
 
     subgraph ServerLayer ["Next.js Root Proxy & Edge Routing Layer"]
         RootProxy["Next.js 16 Root Proxy (src/proxy.ts)\n(Edge Geo-IP: x-vercel-ip-country, Dev ?country=XX, Fetch Metadata Guard & Public RSC Bypass)"]
-        ProxyBooks["GET /api/books\n(Edge CDN: 12h Quote Pool • 24h Catalog • 7d Quote/Meta IDs • Vercel-Cache-Tag, Rate Limit, Seam Controller)"]
+        ProxyBooks["GET /api/books\n(Edge CDN: 12h Quote Pool • 24h Catalog • 7d Restricted-Meta IDs • Vercel-Cache-Tag, Rate Limit, Seam Controller)"]
         CatalogSeam["Catalog Seam & Bundled Fallback (src/lib/catalog/)\n(supabase-provider.ts • curated-fallback.ts)"]
         ProxyContent["GET /api/books/content, /covers/[file], /og/books/[file]\n(24h Text [book-content] & OG Card • 30d R2 Cover Proxy [covers] • Strict Private R2)"]
         ProxyBookTranslations["GET /api/books/translations\n(7d Edge SWR Cache • s-maxage=604800 • Vary: x-vercel-ip-country • Vercel-Cache-Tag: translations • FRBR Work Mapping)"]
@@ -332,7 +332,8 @@ flowchart TD
     LayoutServer -->|"SSR Catalog/Hero Lookup (React.cache)"| SupabaseCloud
     ProfileLayoutServer -->|"Zero-PII Public Handle Check"| SupabaseCloud
     ProfileLayoutServer --> ProfilePage
-    ProfilePage -.->|"SSR/Client Public Profile Query"| SupabaseCloud
+    ProfilePage -.->|"Client Public Profile & Shelves Query"| SupabaseCloud
+    ProfilePage -.->|"Edge-CDN-First Shelf Book IDs"| ProxyBooks
     StaticSeoRoutes --> PrivacyView
     StaticSeoRoutes --> CopyrightView
     RootProxy --> CountryResolver

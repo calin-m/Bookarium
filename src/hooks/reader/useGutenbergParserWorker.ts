@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useGutenbergParserWorker
+ * @scope Reader AST segmentation and pagination hook offloading `gutenberg.worker.ts` parsing off the main thread with automatic synchronous fallback.
+ * @invariant Dispatch `{ id, contentText, fontSize }` payloads to `gutenberg.worker.ts`, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via `useMemo` (`parseGutenbergChapters` + `calculateVolumePageSpread`) whenever Web Workers are unsupported or fail to initialize.
+ * @rationale Request-ID gating and synchronous fallback ensure rapid font-size or chapter changes never apply stale pagination spreads and keep the Focus Reader 100% functional in restricted/jsdom environments.
+ * @adr ADR-014, ADR-017
+ */
+
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   parseGutenbergChapters,

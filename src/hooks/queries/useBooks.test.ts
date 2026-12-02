@@ -131,9 +131,14 @@ describe('useBooks hook', () => {
       })
     );
 
-    await expect(fetchBooks({ search: 'Pride' })).rejects.toThrow('Failed to fetch books: Service Unavailable');
+    await expect(fetchBooks({ search: 'Pride', topic: 'Classic Fiction' })).rejects.toThrow(
+      'Failed to fetch books: Service Unavailable'
+    );
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/books?');
+    const outgoingUrl = String(fetchSpy.mock.calls[0][0]);
+    expect(outgoingUrl).toContain('/api/books?');
+    expect(outgoingUrl).toContain('search=pride');
+    expect(outgoingUrl).toContain('topic=classic+fiction');
     fetchSpy.mockRestore();
   });
 

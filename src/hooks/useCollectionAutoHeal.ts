@@ -2,7 +2,7 @@
  * @module
  * @scope Background metadata recovery hook (`useCollectionAutoHeal`) healing missing author lifespans
  *        and titles across Bookshelf, Favorites, Reading Positions, Annotations, and IndexedDB offline books.
- * @invariant Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete IDs (including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single deduplicated `/api/books?ids=...` request gated by `hasMounted` and `!isOffline`.
+ * @invariant Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete IDs (including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single canonical ascending-sorted `/api/books?ids=...` request (bounded to `MAX_AUTO_HEAL_IDS_BATCH`) gated by `hasMounted` and `!isOffline`.
  * @invariant Record queried book IDs inside `sessionStorage` (`bookarium_auto_heal_attempted`) and guard store/offline patching behind `patchOfflineBookAuthors` so un-annotated works never trigger infinite refetch loops or metadata regressions.
  * @rationale Older localStorage snapshots or sparse mobile sync records may omit author lifespan bounds needed for non-US copyright evaluation or lose titles/authors on direct client navigation; session-bounded batch healing repairs them silently without UI blocking or redundant DB reads.
  * @adr ADR-070, ADR-071
@@ -30,6 +30,8 @@ import {
 import { patchOfflineBookAuthors } from '@/lib/offline-storage';
 import { formatAuthorNames } from '@/lib/utils';
 import type { CatalogBook } from '@/types/book.types';
+
+const MAX_AUTO_HEAL_IDS_BATCH = 100;
 
 export interface CollectionAutoHealResult {
   isHealing: boolean;
@@ -267,13 +269,16 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
     hasMounted,
   ]);
 
-  // 3. Combine and deduplicate all IDs requiring fresh upstream metadata
+  // 3. Combine, deduplicate, and canonically sort all IDs requiring fresh upstream metadata for Edge CDN key alignment
   const combinedMissingIds = useMemo(() => {
     const set = new Set<number>([...missingFavoriteIds, ...incompleteSavedIds]);
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => a - b);
   }, [missingFavoriteIds, incompleteSavedIds]);
 
-  const missingIdsParam = combinedMissingIds.length > 0 ? combinedMissingIds.join(',') : undefined;
+  const missingIdsParam =
+    combinedMissingIds.length > 0
+      ? combinedMissingIds.slice(0, MAX_AUTO_HEAL_IDS_BATCH).join(',')
+      : undefined;
 
   // 4. Single batched query to /api/books?ids=... (dormant when combinedMissingIds is empty or offline)
   const { data: missingBooksData, isLoading: isHealing } = useBooks(

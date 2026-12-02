@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GET, POST } from './route';
 import { createClient } from '@/lib/supabase/server';
+import { authCallbackRateLimiter } from '@/lib/rate-limiter';
 
 const mockExchangeCodeForSession = vi.fn();
 const mockVerifyOtp = vi.fn();
@@ -17,6 +18,7 @@ vi.mock('@/lib/supabase/server', () => ({
 describe('GET /auth/callback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authCallbackRateLimiter.reset();
   });
 
   it('exchanges PKCE code for session and redirects to sanitized next path on localhost', async () => {

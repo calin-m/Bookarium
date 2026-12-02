@@ -152,7 +152,12 @@ function buildModuleContextIndex() {
   }
   for (const envEntry of envVars) {
     for (const consumer of envEntry.consumers) {
-      if (consumer.startsWith('src/') || consumer.startsWith('scripts/')) {
+      if (
+        consumer.startsWith('src/') ||
+        consumer.startsWith('scripts/') ||
+        consumer === 'next.config.ts' ||
+        consumer === 'public/sw.js'
+      ) {
         ensureCtx(consumer).envVars.add(envEntry.name);
       }
     }
@@ -375,15 +380,16 @@ function generateContractsMarkdown() {
 
       const touchpoints = formatTouchpointsList(ctx, mod.file);
       lines.push(
-        `- **Cross-Boundary Coupling**: ${touchpoints.length > 0 ? touchpoints.join(' · ') : 'Self-contained / pure domain computation'}`
+        `- **Cross-Boundary Coupling**: ${touchpoints.length > 0 ? touchpoints.join(' · ') : 'No direct cross-boundary I/O (delegated or pure)'}`
       );
 
       if (testMetrics.primaryTest) {
         const secPart = testMetrics.securityTest
           ? ` + [\`${testMetrics.securityTest}\`](../${testMetrics.securityTest}) (${testMetrics.securityCount})`
           : '';
+        const primaryTestLabel = testMetrics.primaryCount === 1 ? 'test' : 'tests';
         lines.push(
-          `- **Test Contract**: [\`${testMetrics.primaryTest}\`](../${testMetrics.primaryTest}) (${testMetrics.primaryCount} tests)${secPart}`
+          `- **Test Contract**: [\`${testMetrics.primaryTest}\`](../${testMetrics.primaryTest}) (${testMetrics.primaryCount} ${primaryTestLabel})${secPart}`
         );
       } else {
         lines.push('- **Test Contract**: _Covered via runtime/verification harness_');

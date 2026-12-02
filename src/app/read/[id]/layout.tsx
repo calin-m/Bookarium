@@ -1,3 +1,11 @@
+/**
+ * @module src/app/read/[id]/layout
+ * @scope Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
+ * @invariant Skip DB and R2 cover probes on client-side App Router transitions (`isClientSideNavigation`), gate `checkBookCoverAvailable` strictly on `Boolean(!isClientTransition && bookData)` so missing-ID `notFound()` paths never trigger R2 `HEAD` egress, validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
+ * @rationale Sharing `React.cache(fetchBookData)` with `page.tsx` and gating R2 `HEAD` checks on confirmed books delivers rich social/SERP cards with zero duplicate DB queries or scanner-driven R2 probe bursts.
+ * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086
+ */
+
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { SITE_CONFIG } from '@/config/site-config';
@@ -77,7 +85,9 @@ export async function generateMetadata({
 
   const readerTitle = formatReaderDocumentTitle(meta.title, meta.displayAuthor);
   const seo = buildReaderSeoMetadataPayload(meta, bookId, bookData?.formats, bookData);
-  const hasVerifiedCover = !isClientTransition ? await checkBookCoverAvailable(bookId) : false;
+  const hasVerifiedCover = !isClientTransition && bookData
+    ? await checkBookCoverAvailable(bookId)
+    : false;
 
   let validShareToken: string | null = null;
   try {
@@ -177,7 +187,9 @@ export default async function BookReaderLayout({ children, params }: ReaderLayou
     });
 
     const seo = buildReaderSeoMetadataPayload(meta, bookId, bookData?.formats, bookData);
-    const hasVerifiedCover = !isClientTransition ? await checkBookCoverAvailable(bookId) : false;
+    const hasVerifiedCover = !isClientTransition && bookData
+    ? await checkBookCoverAvailable(bookId)
+    : false;
     const verifiedCoverUrl = hasVerifiedCover
       ? `${SITE_CONFIG.SITE_URL}${ROUTES.COVER_ASSET(bookId)}`
       : null;

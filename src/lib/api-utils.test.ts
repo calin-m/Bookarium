@@ -1,11 +1,16 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   getClientIp,
+  normalizeRateLimitIp,
+  getRateLimitClientKey,
   createRateLimitErrorResponse,
   buildApiSecurityHeaders,
   hasUnexpectedQueryParams,
   createNoStoreErrorResponse,
   isHttpsRequest,
+  isRawTextContentAssetRequest,
+  isDisallowedRawTextBotUserAgent,
+  hasVerifiedSameOriginRequestContext,
   isBlockedContentAssetRequest,
   guardContentAssetRequest,
   escapePostgrestIlikePattern,
@@ -274,6 +279,103 @@ describe('api-utils', () => {
           headers: new Headers(),
         })
       ).toBeNull();
+
+      // Headerless legitimate crawlers, legacy Safari, and /covers/* image assets remain allowed
+      expect(
+        guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/covers/1342.jpg',
+          headers: new Headers({
+            'user-agent': 'Googlebot-Image/1.0 (+http://www.google.com/bot.html)',
+            'sec-fetch-dest': 'image',
+            'sec-fetch-mode': 'no-cors',
+            'sec-fetch-site': 'same-origin',
+          }),
+        })
+      ).toBeNull();
+
+      expect(
+        guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/covers/1342.jpg',
+          headers: new Headers({ 'user-agent': 'OAI-SearchBot/1.0' }),
+        })
+      ).toBeNull();
+
+      expect(
+        guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({
+            'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_7 like Mac OS X) AppleWebKit/605.1.15',
+            origin: 'https://bookarium.vercel.app',
+          }),
+        })
+      ).toBeNull();
+    });
+
+    it('blocks explicit raw-text CLI scrapers, bulk AI-training bots, and non-empty raw-text destinations while sparing /covers/* and legitimate bots', async () => {
+      expect(
+        isRawTextContentAssetRequest({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers(),
+        })
+      ).toBe(true);
+      expect(
+        isRawTextContentAssetRequest({
+          url: 'https://bookarium.vercel.app/covers/1342.jpg',
+          headers: new Headers(),
+        })
+      ).toBe(false);
+
+      for (const ua of ['curl/8.4.0', 'python-requests/2.31.0', 'GPTBot/1.0', 'Bytespider', 'CCBot/2.0', 'AhrefsBot/7.0']) {
+        expect(isDisallowedRawTextBotUserAgent(ua)).toBe(true);
+        const res = guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ 'user-agent': ua }),
+        });
+        expect(res?.status).toBe(403);
+      }
+
+      // Raw text should not be embedded via <img>/<script> tags, whereas <img src="/covers/1342.jpg"> is allowed
+      expect(
+        guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({
+            'sec-fetch-dest': 'image',
+            'sec-fetch-mode': 'no-cors',
+            'sec-fetch-site': 'same-origin',
+          }),
+        })?.status
+      ).toBe(403);
+
+      // Cover & Search/AI-Search User-Agents stay unblocked
+      expect(isDisallowedRawTextBotUserAgent('Googlebot/2.1')).toBe(false);
+      expect(isDisallowedRawTextBotUserAgent('OAI-SearchBot/1.0')).toBe(false);
+      expect(isDisallowedRawTextBotUserAgent('PerplexityBot/1.0')).toBe(false);
+      expect(isDisallowedRawTextBotUserAgent('undici')).toBe(false);
+
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ 'sec-fetch-site': 'same-origin' }),
+        })
+      ).toBe(true);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ origin: 'https://bookarium.vercel.app' }),
+        })
+      ).toBe(true);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ origin: 'https://evil.example' }),
+        })
+      ).toBe(false);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers(),
+        })
+      ).toBe(false);
     });
 
     it('returns false safely on malformed request URLs without throwing', () => {
@@ -286,7 +388,7 @@ describe('api-utils', () => {
     });
   });
 
-  describe('getClientIp Vercel cf-connecting-ip spoofing protection', () => {
+  describe('getClientIp Vercel cf-connecting-ip spoofing protection & IPv6 /64 normalization', () => {
     it('ignores spoofed cf-connecting-ip when running on Vercel without x-vercel-forwarded-for', () => {
       vi.stubEnv('VERCEL', '1');
       const headers = new Headers({
@@ -295,6 +397,21 @@ describe('api-utils', () => {
       });
       expect(getClientIp({ headers })).toBe('198.51.100.77');
       vi.unstubAllEnvs();
+    });
+
+    it('normalizes IPv6 hosts to canonical /64 prefixes, unwraps IPv4-mapped IPv6, and strips ports/zones', () => {
+      expect(normalizeRateLimitIp('198.51.100.42:54321')).toBe('198.51.100.42');
+      expect(normalizeRateLimitIp('[2001:db8:1:2::1]:443')).toBe('2001:0db8:0001:0002::/64');
+      expect(normalizeRateLimitIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd%eth0')).toBe(
+        '2001:0db8:0001:0002::/64'
+      );
+      expect(normalizeRateLimitIp('::ffff:198.51.100.9')).toBe('198.51.100.9');
+      expect(normalizeRateLimitIp('2001:db8::198.51.100.1')).toBe('2001:0db8:0000:0000::/64');
+      expect(
+        getRateLimitClientKey({
+          headers: new Headers({ 'x-vercel-forwarded-for': '2001:db8:cafe:1234::9999' }),
+        })
+      ).toBe('2001:0db8:cafe:1234::/64');
     });
   });
 
@@ -315,7 +432,16 @@ describe('api-utils', () => {
       expect(isScannerProbePathname('/.env.production')).toBe(true);
       expect(isScannerProbePathname('/.git/config')).toBe(true);
       expect(isScannerProbePathname('/phpmyadmin/index.php')).toBe(true);
+      expect(isScannerProbePathname('/.svn/entries')).toBe(true);
+      expect(isScannerProbePathname('/.hg/hgrc')).toBe(true);
+      expect(isScannerProbePathname('/.DS_Store')).toBe(true);
+      expect(isScannerProbePathname('/.aws/credentials')).toBe(true);
+      expect(isScannerProbePathname('/actuator/env')).toBe(true);
+      expect(isScannerProbePathname('/server-status')).toBe(true);
+      expect(isScannerProbePathname('/vendor/phpunit/phpunit/Util/PHP/eval-stdin.php')).toBe(true);
+      expect(isScannerProbePathname('/.vscode/settings.json')).toBe(true);
 
+      expect(isScannerProbePathname('/.well-known/security.txt')).toBe(false);
       expect(isScannerProbePathname('/')).toBe(false);
       expect(isScannerProbePathname('/read/1342')).toBe(false);
       expect(isScannerProbePathname('/u/jane_austen')).toBe(false);

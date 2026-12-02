@@ -222,4 +222,43 @@ describe('useReadingTimer', () => {
     expect(useHabitsStore.getState().activeDates).toEqual(['2026-11-16']);
     expect(useHabitsStore.getState().getStreakStats().hasReadToday).toBe(true);
   });
+
+  it('defaults to 60s periodic flush, skips flushing on visibilitychange hidden, and flushes immediately on pagehide', () => {
+    const { unmount } = renderHook(() =>
+      useReadingTimer({
+        enabled: true,
+        bookId: 555,
+      })
+    );
+
+    // After 20s (< default 60s interval), active seconds remain buffered in memory
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(0);
+
+    // Switching tabs (visibilitychange hidden) pauses without firing a cloud flush
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', writable: true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(0);
+
+    // Leaving/closing the page (pagehide) flushes buffered seconds immediately
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(20);
+
+    // Re-focus tab and advance 60s (flush timer runs at t=60s -> flushes 39 active seconds = 59 total; remaining 20s flush on unmount)
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(59);
+
+    unmount();
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(80);
+  });
 });

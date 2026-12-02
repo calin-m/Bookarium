@@ -114,10 +114,10 @@ export async function fetchBooks(params: UseBooksParams = {}): Promise<CatalogRe
     searchParams.set('ids', String(params.ids).trim());
   }
   if (params.search?.trim()) {
-    searchParams.set('search', params.search.trim());
+    searchParams.set('search', params.search.trim().toLowerCase());
   }
   if (params.topic?.trim()) {
-    searchParams.set('topic', params.topic.trim());
+    searchParams.set('topic', params.topic.trim().toLowerCase());
   }
   if (params.languages?.trim()) {
     searchParams.set('languages', params.languages.trim());

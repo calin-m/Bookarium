@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import React from 'react';
-import { Providers, useAuthHint } from './providers';
+import { Providers, useAuthHint, VISIBILITY_SYNC_COOLDOWN_MS } from './providers';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -97,9 +97,9 @@ describe('Providers component', () => {
     });
     vi.mocked(syncAllStoresWithCloud).mockClear();
 
-    // Advance time beyond cooldown (15s)
+    // Advance time beyond visibility sync cooldown (60s)
     act(() => {
-      vi.advanceTimersByTime(20000);
+      vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS + 1000);
     });
 
     // Mock document.visibilityState to 'visible'
@@ -249,9 +249,10 @@ describe('Providers component', () => {
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
   });
 
-  it('suppresses duplicate visibilitychange sync within 15s cooldown but keeps auth-token-refreshed unthrottled', () => {
+  it('suppresses duplicate visibilitychange sync within 60s cooldown, syncs again past 60s, and keeps auth-token-refreshed unthrottled', () => {
     vi.useFakeTimers();
     try {
+      expect(VISIBILITY_SYNC_COOLDOWN_MS).toBe(60_000);
       useAuthStore.setState({
         user: { id: 'user-sleep-1', email: 'sleep@example.com' } as unknown as ReturnType<
           typeof useAuthStore.getState
@@ -271,9 +272,9 @@ describe('Providers component', () => {
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();
 
-      // Advance only 5s (< 15s cooldown): visibilitychange should stay suppressed
+      // Advance 30s (< 60s visibility cooldown): visibilitychange stays suppressed
       act(() => {
-        vi.advanceTimersByTime(5000);
+        vi.advanceTimersByTime(30_000);
       });
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -294,6 +295,15 @@ describe('Providers component', () => {
       expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1', {
         authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
       });
+      vi.mocked(syncAllStoresWithCloud).mockClear();
+
+      // Past 60s visibility cooldown, returning to tab fires cloud sync again
+      act(() => {
+        vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS);
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(syncAllStoresWithCloud).toHaveBeenCalledTimes(1);
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1');
     } finally {
       vi.useRealTimers();
     }

@@ -67,7 +67,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   const isCuratable = activeView === 'bookshelf' || activeView === 'favorites';
 
   const hasInlineBookQuotes = Boolean(book?.quotes && book.quotes.length >= 3);
-  const { data: featuredQuotesMap } = useFeaturedQuotes(
+  const { data: featuredQuotesMap, isLoading: isFeaturedQuotesLoading } = useFeaturedQuotes(
     book?.id ? [book.id] : [],
     { enabled: isOpen && !isUnavailableOffline && !hasInlineBookQuotes }
   );
@@ -92,6 +92,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     subjects: book?.subjects ?? [],
     supabaseQuotes,
     enabled: isOpen && !isUnavailableOffline && !isRestricted,
+    deferContentFallback: !hasInlineBookQuotes && isFeaturedQuotesLoading,
   });
 
   // FLIP Origin Rect calculation with 1:1 Pixel-Perfect Dimensions & Continuous 450ms Fluid Landing Curve

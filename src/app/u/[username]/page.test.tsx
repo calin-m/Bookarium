@@ -775,13 +775,151 @@ describe('PublicScholarProfilePage (/u/[username])', () => {
       return { select: vi.fn() };
     });
 
-    render(<PublicScholarProfilePage />);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            id: 84,
+            title: 'Frankenstein',
+            authors: [{ name: 'Mary Shelley', birth_year: 1797, death_year: 1851 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: { 'image/jpeg': '/api/books/content?id=84&type=cover' },
+            download_count: 5000,
+          },
+        ],
+      }),
+    } as Response);
 
-    await waitFor(() => {
-      expect(screen.getByText('Frankenstein')).toBeInTheDocument();
+    const { clearClientCatalogHydrationCache } = await import('@/lib/catalog/supabase-provider');
+    clearClientCatalogHydrationCache();
+
+    try {
+      render(<PublicScholarProfilePage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Frankenstein')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Volume #999999')).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/books?ids=84,999999&include_restricted_metadata=true'
+      );
+      expect(booksInSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      clearClientCatalogHydrationCache();
+    }
+  });
+
+  it('falls back to direct public.books hydration when Edge /api/books fails and uses local books for own profile', async () => {
+    const { clearClientCatalogHydrationCache } = await import('@/lib/catalog/supabase-provider');
+    clearClientCatalogHydrationCache();
+
+    mockParams = { username: 'reader_fallback' };
+    const booksInSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 84,
+          title: 'Frankenstein Fallback',
+          authors: [{ name: 'Mary Shelley', birth_year: 1797, death_year: 1851 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          download_count: 5000,
+        },
+      ],
+      error: null,
     });
-    expect(screen.getByText('Volume #999999')).toBeInTheDocument();
-    expect(booksInSpy).toHaveBeenCalledWith('id', [84, 999999]);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'u-fallback-1',
+                    display_name: 'Fallback Reader',
+                    username: 'reader_fallback',
+                    is_public: true,
+                    show_streak: false,
+                    show_challenge: false,
+                    show_bookshelves: true,
+                    show_saved_books: true,
+                    show_custom_shelves: true,
+                    created_at: '2025-01-01T00:00:00.000Z',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_accolades') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelves') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [{ id: 'shelf-fb-1', name: 'Gothic Classics', is_default: false, is_public: true }],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({
+              data: [{ bookshelf_id: 'shelf-fb-1', book_id: 84 }],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === 'books') {
+        return {
+          select: vi.fn().mockReturnValue({
+            in: booksInSpy,
+          }),
+        };
+      }
+      return { select: vi.fn() };
+    });
+
+    const failingFetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 503 } as Response);
+
+    try {
+      render(<PublicScholarProfilePage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Frankenstein Fallback')).toBeInTheDocument();
+      });
+      expect(booksInSpy).toHaveBeenCalledWith('id', [84]);
+    } finally {
+      failingFetchSpy.mockRestore();
+      clearClientCatalogHydrationCache();
+    }
   });
 });
 

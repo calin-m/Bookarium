@@ -423,6 +423,41 @@ describe('BookReaderLayout and generateMetadata', () => {
     render(layoutJsx);
     expect(screen.getByTestId('fallback-child')).toBeInTheDocument();
   });
+
+  it('skips R2 HEAD cover verification completely when bookData is null on missing IDs', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+    vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+    vi.stubEnv('R2_ACCESS_KEY_ID', 'r2-key');
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'r2-secret');
+
+    const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    const mockAbortSignal = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+    const mockEq = vi.fn().mockReturnValue({ abortSignal: mockAbortSignal });
+    const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+    const mockFrom = vi.fn().mockReturnValue({ select: mockSelect });
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: mockFrom,
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const r2Module = await import('@/lib/r2-client');
+    const headSpy = vi.spyOn(r2Module, 'headR2CoverExists');
+
+    const meta = await generateMetadata({
+      params: Promise.resolve({ id: '999997' }),
+    });
+    expect(meta.robots).toEqual({ index: false, follow: true });
+    expect(headSpy).not.toHaveBeenCalled();
+
+    const layoutJsx = await BookReaderLayout({
+      params: Promise.resolve({ id: '999997' }),
+      children: <div data-testid="missing-book-child">Fallback Child</div>,
+    });
+    render(layoutJsx);
+    expect(headSpy).not.toHaveBeenCalled();
+  });
 });
 
 

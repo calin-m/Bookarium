@@ -150,5 +150,25 @@ describe('fellowship-cloud-sync', () => {
       myDisplayName: 'Self Scholar',
     });
   });
+
+  it('hasReadableSymposiums mirrors active/completed RLS visibility across users and optional bookId', async () => {
+    const { hasReadableSymposiums } = await import('./fellowship-cloud-sync');
+    const sessions = [
+      { book_id: 1342, host_id: 'u1', fellow_id: 'u2', status: 'pending' as const },
+      { book_id: 11, host_id: 'u3', fellow_id: 'u4', status: 'active' as const },
+    ];
+    expect(hasReadableSymposiums(sessions, 'u1')).toBe(false);
+    expect(hasReadableSymposiums(sessions, '')).toBe(false);
+
+    const activeSessions = [
+      ...sessions,
+      { book_id: 1342, host_id: 'u2', fellow_id: 'u1', status: 'active' as const },
+      { book_id: 2701, host_id: 'u1', fellow_id: 'u2', status: 'completed' as const },
+    ];
+    expect(hasReadableSymposiums(activeSessions, 'u1')).toBe(true);
+    expect(hasReadableSymposiums(activeSessions, 'u1', 1342)).toBe(true);
+    expect(hasReadableSymposiums(activeSessions, 'u1', 2701)).toBe(true);
+    expect(hasReadableSymposiums(activeSessions, 'u1', 9999)).toBe(false);
+  });
 });
 

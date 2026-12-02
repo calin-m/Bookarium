@@ -3,9 +3,9 @@
  * Protects upstream public domain APIs without requiring external services or API keys.
  *
  * @module src/lib/rate-limiter
- * @scope Route-mode-scoped sliding-window rate limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) anchored on `globalThis`.
- * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity and periodic `pruneStaleRecords` eviction to prevent unbounded memory growth.
- * @invariant Keep `bookContentRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `booksApiRateLimiter`, `profileCardRateLimiter`, and `authCallbackRateLimiter` buckets isolated so cover, card, or auth-callback bursts never starve reader text requests.
+ * @scope Route-mode-scoped sliding-window rate limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) anchored on `globalThis`.
+ * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity, MRU retention for active keys, and periodic `pruneStaleRecords` eviction to prevent unbounded memory growth.
+ * @invariant Keep `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `booksApiRateLimiter`, `profileCardRateLimiter`, and `authCallbackRateLimiter` buckets isolated so cover, card, contextless probe, or auth-callback bursts never starve verified reader text requests.
  * @rationale Zero-dependency `globalThis` persistence preserves quota tracking across hot reloads and warm serverless invocations without requiring external Redis infrastructure.
  * @adr ADR-016, ADR-022, ADR-033, ADR-080
  */
@@ -59,6 +59,10 @@ export class InMemoryRateLimiter {
         }
       }
       record = { timestamps: [] };
+      this.records.set(key, record);
+    } else {
+      // Refresh active keys to MRU tail so rotating-IP floods cannot evict throttled abusers early.
+      this.records.delete(key);
       this.records.set(key, record);
     }
 
@@ -119,6 +123,7 @@ export class InMemoryRateLimiter {
 const globalForRateLimiters = globalThis as typeof globalThis & {
   __bookariumBooksApiRateLimiter?: InMemoryRateLimiter;
   __bookariumBookContentRateLimiter?: InMemoryRateLimiter;
+  __bookariumBookContentUnverifiedRateLimiter?: InMemoryRateLimiter;
   __bookariumBookCardRateLimiter?: InMemoryRateLimiter;
   __bookariumBookCoverRateLimiter?: InMemoryRateLimiter;
   __bookariumProfileCardRateLimiter?: InMemoryRateLimiter;
@@ -136,7 +141,14 @@ export const bookContentRateLimiter =
   globalForRateLimiters.__bookariumBookContentRateLimiter ??
   (globalForRateLimiters.__bookariumBookContentRateLimiter = new InMemoryRateLimiter({
     windowMs: 60_000,
-    maxRequests: 30, // 30 full-text requests/minute
+    maxRequests: 25, // 25 verified browser full-text requests/minute
+  }));
+
+export const bookContentUnverifiedRateLimiter =
+  globalForRateLimiters.__bookariumBookContentUnverifiedRateLimiter ??
+  (globalForRateLimiters.__bookariumBookContentUnverifiedRateLimiter = new InMemoryRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 8, // 8 contextless headerless plain-text requests/minute
   }));
 
 export const bookCardRateLimiter =
@@ -150,7 +162,7 @@ export const bookCoverRateLimiter =
   globalForRateLimiters.__bookariumBookCoverRateLimiter ??
   (globalForRateLimiters.__bookariumBookCoverRateLimiter = new InMemoryRateLimiter({
     windowMs: 60_000,
-    maxRequests: 60, // 60 cover thumbnail fetches/minute
+    maxRequests: 90, // 90 cover thumbnail fetches/minute (covers multi-page cold browsing)
   }));
 
 export const profileCardRateLimiter =
@@ -164,6 +176,6 @@ export const authCallbackRateLimiter =
   globalForRateLimiters.__bookariumAuthCallbackRateLimiter ??
   (globalForRateLimiters.__bookariumAuthCallbackRateLimiter = new InMemoryRateLimiter({
     windowMs: 60_000,
-    maxRequests: 30, // 30 OAuth/OTP callback exchanges/minute per IP
+    maxRequests: 15, // 15 OAuth/OTP callback exchanges/minute per IP/subnet
   }));
 

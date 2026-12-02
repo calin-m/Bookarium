@@ -1,8 +1,8 @@
 /**
  * @module src/app/api/books/content/route
  * @scope Multi-purpose book asset endpoint streaming plain-text volumes (`type=''`), R2-backed cover JPEGs (`type=cover`), and stateless `1200x630` OpenGraph reading cards (`type=card`).
- * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`), enforce defense-in-depth Fetch Metadata anti-deeplink & cross-site isolation (`guardContentAssetRequest` returning `403 no-store` outside `type=card` and headerless crawlers), enforce mode-scoped rate limiters, reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text / `MAX_R2_COVER_BYTES` cover).
- * @invariant Enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=card` requests, fail closed with `503` for non-US requests when metadata is unavailable, and bypass `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `200` `type=card` PNGs.
+ * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`), enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for both plain text and `type=cover`, plus disallowed bot UAs and non-`empty` destinations strictly on plain text, while exempting `type=card` and headerless crawlers/Node probes), enforce mode-scoped and context-scoped rate limiters (`bookContentRateLimiter` for verified browser text requests, `bookContentUnverifiedRateLimiter` for contextless plain-text probes, `bookCoverRateLimiter`, `bookCardRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text / `MAX_R2_COVER_BYTES` cover).
+ * @invariant Canonicalize invalid `type=card` `?s=` share tokens via Edge-cached `307` redirects (`CORP: cross-origin`) before DB/Satori work, enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=card` requests, fail closed with `503` for non-US requests when metadata is unavailable, and bypass `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `type=card` (`200` PNGs and `307` canonical redirects).
  * @invariant Serve `type=cover` and plain text strictly from private Cloudflare R2 (`404` on R2 miss, `503` when R2 is unconfigured for plain text / `404` for covers, zero Project Gutenberg or external mirror fallback), coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches`, cache resolved text in `bookContentLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text responses) while keeping `no-store` errors untagged.
  * @rationale Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, ensuring 100% ToS compliance while routing online text directly from private Cloudflare R2 (`bookContentLruCache` -> R2) with zero redundant Supabase `books.content` queries and full IndexedDB offline reading.
  * @adr ADR-016, ADR-022, ADR-039, ADR-080, ADR-082, ADR-084, ADR-087
@@ -16,16 +16,18 @@ import {
 } from '@/lib/redirect-sanitizer';
 import {
   bookContentRateLimiter,
+  bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
 import {
-  getClientIp,
+  getRateLimitClientKey,
   createRateLimitErrorResponse,
   buildApiSecurityHeaders,
   hasUnexpectedQueryParams,
   createNoStoreErrorResponse,
   guardContentAssetRequest,
+  hasVerifiedSameOriginRequestContext,
 } from '@/lib/api-utils';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest) {
     return blockedAssetResponse;
   }
 
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const { searchParams } = new URL(request.url);
   const typeParam = (searchParams.get('type') || '').trim();
 
@@ -63,7 +65,9 @@ export async function GET(request: NextRequest) {
       ? bookCardRateLimiter
       : typeParam === 'cover'
       ? bookCoverRateLimiter
-      : bookContentRateLimiter;
+      : hasVerifiedSameOriginRequestContext(request)
+      ? bookContentRateLimiter
+      : bookContentUnverifiedRateLimiter;
 
   const rateLimit = activeRateLimiter.check(clientIp);
   if (!rateLimit.success) {

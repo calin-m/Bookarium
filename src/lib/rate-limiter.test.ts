@@ -3,6 +3,7 @@ import {
   InMemoryRateLimiter,
   booksApiRateLimiter,
   bookContentRateLimiter,
+  bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
   bookCoverRateLimiter,
   profileCardRateLimiter,
@@ -135,22 +136,41 @@ describe('InMemoryRateLimiter', () => {
     expect(boundedLimiter.check('client-a').success).toBe(true);
   });
 
+  it('retains recently active throttled keys at the MRU tail ahead of idle keys under maxKeys pressure', () => {
+    const mruLimiter = new InMemoryRateLimiter({
+      windowMs: 60_000,
+      maxRequests: 1,
+      maxKeys: 2,
+    });
+
+    expect(mruLimiter.check('abuser').success).toBe(true);
+    expect(mruLimiter.check('idle-client').success).toBe(true);
+    // Re-checking 'abuser' moves it past 'idle-client' in MRU order while still returning 429
+    expect(mruLimiter.check('abuser').success).toBe(false);
+
+    // Adding 'third-client' evicts 'idle-client' while keeping 'abuser' blocked
+    expect(mruLimiter.check('third-client').success).toBe(true);
+    expect(mruLimiter.check('abuser').success).toBe(false);
+  });
+
   it('exports mode-scoped global singletons with calibrated thresholds', () => {
     booksApiRateLimiter.reset();
     bookContentRateLimiter.reset();
+    bookContentUnverifiedRateLimiter.reset();
     bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     profileCardRateLimiter.reset();
     authCallbackRateLimiter.reset();
 
     expect(booksApiRateLimiter.check('ip-1').limit).toBe(60);
-    expect(bookContentRateLimiter.check('ip-1').limit).toBe(30);
+    expect(bookContentRateLimiter.check('ip-1').limit).toBe(25);
+    expect(bookContentUnverifiedRateLimiter.check('ip-1').limit).toBe(8);
     expect(bookCardRateLimiter.check('ip-1').limit).toBe(20);
-    expect(bookCoverRateLimiter.check('ip-1').limit).toBe(60);
+    expect(bookCoverRateLimiter.check('ip-1').limit).toBe(90);
     expect(profileCardRateLimiter.check('ip-1').limit).toBe(20);
-    expect(authCallbackRateLimiter.check('ip-1').limit).toBe(30);
+    expect(authCallbackRateLimiter.check('ip-1').limit).toBe(15);
 
-    // Exhausting bookCardRateLimiter (20/min) does not starve bookCoverRateLimiter, profileCardRateLimiter, or authCallbackRateLimiter
+    // Exhausting bookCardRateLimiter (20/min) or bookContentUnverifiedRateLimiter (8/min) does not starve verified readers or other buckets
     for (let i = 1; i < 20; i++) {
       expect(bookCardRateLimiter.check('ip-1').success).toBe(true);
     }
@@ -158,6 +178,7 @@ describe('InMemoryRateLimiter', () => {
     expect(bookCoverRateLimiter.check('ip-1').success).toBe(true);
     expect(profileCardRateLimiter.check('ip-1').success).toBe(true);
     expect(authCallbackRateLimiter.check('ip-1').success).toBe(true);
+    expect(bookContentRateLimiter.check('ip-1').success).toBe(true);
   });
 });
 

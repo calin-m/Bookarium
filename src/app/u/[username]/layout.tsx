@@ -1,3 +1,11 @@
+/**
+ * @module src/app/u/[username]/layout
+ * @scope Server layout generating opt-in public Scholar Sanctuary metadata, dynamic `/api/profiles/card` OpenGraph cards, and `ProfilePage` JSON-LD with strict anti-enumeration collapsing.
+ * @invariant Short-circuit uncached DB queries on client-side App Router transitions (`isClientSideNavigation` + `!hasCachedScholarProfile`), verify visual-only `?s=` overrides via `decodeProfileCardShareToken`, emit `ProfilePage` JSON-LD strictly for `is_public = true` scholars, and collapse private, invalid, and nonexistent handles onto identical `noindex` fallback metadata with zero profile images or PII (`ADR-033`).
+ * @rationale Uniform fallback metadata across private and missing handles prevents username enumeration via OpenGraph scrapers while eliminating redundant SSR lookups on in-app profile navigations.
+ * @adr ADR-033, ADR-053, ADR-080, ADR-086
+ */
+
 import { cache } from 'react';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';

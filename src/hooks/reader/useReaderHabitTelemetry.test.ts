@@ -400,4 +400,71 @@ describe('useReaderHabitTelemetry', () => {
       bookAuthors: ['Archival Essayist'],
     });
   });
+
+  it('flushes pending debounced symposium progress on pagehide and unmount when an active symposium is open', async () => {
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const flushSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'flushPendingSymposiumProgress')
+      .mockResolvedValue(undefined);
+
+    const { unmount } = renderHook(() =>
+      useReaderHabitTelemetry({
+        numericId: 1342,
+        userId: 'user-flush-1',
+        isContentLoading: false,
+        isContentError: false,
+        contentText: 'Chapter 1 text',
+        isPlayingTTS: false,
+        isAtEnd: false,
+        readingStatus: 'currently_reading',
+        setReadingStatus: vi.fn(),
+        symposiums: [
+          {
+            id: 'sym-flush-1',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'user-flush-1',
+            host_username: 'host_u',
+            host_display_name: 'Host',
+            fellow_id: 'fellow-2',
+            fellow_username: 'fellow_u',
+            fellow_display_name: 'Fellow',
+            status: 'active',
+            host_chapter: 1,
+            host_progress: 25,
+            fellow_chapter: 1,
+            fellow_progress: 30,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+        activeChapterIndex: 1,
+        volumeProgress: 25,
+        syncSymposiumProgress: vi.fn(),
+        resolvedIdentity: {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          author: 'Jane Austen',
+          displayAuthor: 'Jane Austen',
+          authors: [],
+          translators: [],
+          primarySubject: 'Fiction',
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          isPublicDomain: true,
+        },
+        refetch: vi.fn(),
+        updateBookMetadata: vi.fn(),
+      })
+    );
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(flushSpy).toHaveBeenCalledWith('user-flush-1');
+
+    flushSpy.mockClear();
+    unmount();
+    expect(flushSpy).toHaveBeenCalledWith('user-flush-1');
+    flushSpy.mockRestore();
+  });
 });

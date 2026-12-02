@@ -1,3 +1,11 @@
+/**
+ * @module src/hooks/usePerformanceTier
+ * @scope Client hardware-capability and reduced-motion detection hook (`usePerformanceTier`) powering adaptive animation complexity and prefetching budgets.
+ * @invariant Return referentially stable frozen `PerformanceInfo` snapshots (`defaultServerInfo` during SSR, `snapshotCache` on client) classifying `tier: 'low'` strictly on hardware capability (`cores <= 2 || memory <= 2`), while `prefers-reduced-motion: reduce` disables `allowHeavyMotion` without downgrading hardware `tier` or `enablePrefetching`.
+ * @rationale Keeping SSR and client snapshots referentially stable satisfies `useSyncExternalStore` without hydration loops while separating accessibility motion preferences from device CPU/RAM prefetch capabilities.
+ * @adr ADR-080
+ */
+
 import { useSyncExternalStore } from 'react';
 
 export type PerformanceTier = 'high' | 'medium' | 'low';

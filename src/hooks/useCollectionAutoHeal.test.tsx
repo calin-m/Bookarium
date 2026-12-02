@@ -661,5 +661,23 @@ describe('useCollectionAutoHeal', () => {
       );
     });
   });
+
+  it('sorts combined missing book IDs ascending for canonical Edge CDN cache keys', () => {
+    useBookshelfStore.setState({
+      favoriteBookIds: [5002, 2001, 8801],
+      favoriteBooks: [],
+      savedBooks: [],
+      recentBooks: [],
+    });
+
+    renderHook(() => useCollectionAutoHeal(), {
+      wrapper: createWrapper(),
+    });
+
+    expect(mockUseBooks).toHaveBeenCalledWith(
+      { ids: '2001,5002,8801', includeRestrictedMetadata: true },
+      { enabled: true }
+    );
+  });
 });
 

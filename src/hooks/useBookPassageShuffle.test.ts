@@ -271,4 +271,28 @@ describe('useBookPassageShuffle', () => {
     ) as Record<string, unknown>;
     expect(Object.keys(rawCache).length).toBeLessThanOrEqual(100);
   });
+
+  it('defers full-text useBookContent download while deferContentFallback is true and fetches once settled', () => {
+    const contentSpy = vi.spyOn(useBookContentModule, 'useBookContent');
+    const { rerender } = renderHook(
+      ({ defer }: { defer: boolean }) =>
+        useBookPassageShuffle({
+          id: 90909,
+          title: 'Deferred Uncached Book',
+          authors: [{ name: 'Author Name' }],
+          enabled: true,
+          deferContentFallback: defer,
+        }),
+      {
+        initialProps: { defer: true },
+        wrapper: createWrapper(),
+      }
+    );
+
+    expect(contentSpy).toHaveBeenLastCalledWith(undefined, undefined);
+
+    rerender({ defer: false });
+    expect(contentSpy).toHaveBeenLastCalledWith(undefined, 90909);
+    contentSpy.mockRestore();
+  });
 });

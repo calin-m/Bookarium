@@ -2,7 +2,7 @@
  * @module src/lib/fellowship-cloud-sync
  * @scope Privacy-safe scholar identity resolution, handle formatting, and authoritative `public.get_fellow_profiles()` hydration for normalized Reader Circles and Symposiums.
  * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`) and prefer authoritative live `public.get_fellow_profiles()` usernames/display names during `healProfileIdentity` while falling back cleanly to cached local identities offline.
- * @invariant Hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` (returning strictly `(id, username, display_name)` with private outbound pending `display_name` masked as `NULL`) and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without storing duplicated identity columns in PostgreSQL.
+ * @invariant Hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` (returning strictly `(id, username, display_name)` with private outbound pending `display_name` masked as `NULL`) and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without storing duplicated identity columns in PostgreSQL, and gate fellow marginalia queries via `hasReadableSymposiums` matching PostgreSQL RLS (`status IN ('active', 'completed')`).
  * @rationale Keeping `public.profiles` as the single source of truth behind privacy-scoped RPCs eliminates multi-row profile cascade triggers while protecting `profiles.preferences` and private real names before invite acceptance.
  * @adr ADR-033, ADR-055, ADR-059, ADR-068, ADR-087
  */
@@ -212,6 +212,27 @@ export async function fetchScholarProfilesMap(
   }
 
   return profileMap;
+}
+
+/**
+ * Returns true when `userId` participates in at least one `active` or `completed`
+ * Literary Symposium session (optionally narrowed to a specific `bookId`),
+ * mirroring the PostgreSQL `user_annotations` Fellow RLS visibility predicate.
+ */
+export function hasReadableSymposiums(
+  symposiums: ReadonlyArray<
+    Pick<SymposiumSessionRow, 'book_id' | 'host_id' | 'fellow_id' | 'status'>
+  >,
+  userId?: string | null,
+  bookId?: number
+): boolean {
+  if (!userId) return false;
+  return symposiums.some(
+    (s) =>
+      (s.status === 'active' || s.status === 'completed') &&
+      (s.host_id === userId || s.fellow_id === userId) &&
+      (bookId === undefined || s.book_id === bookId)
+  );
 }
 
 export async function resolveSelfScholarIdentity(

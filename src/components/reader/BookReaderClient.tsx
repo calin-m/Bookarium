@@ -67,7 +67,11 @@ import {
   schedulePreferencesCloudSync,
 } from '@/lib/preferences-sync';
 import { useHydratedAnnotations } from '@/stores/useAnnotationStore';
-import { useHydratedFellowship } from '@/stores/useFellowshipStore';
+import {
+  useFellowshipStore,
+  useHydratedFellowship,
+  hasReadableSymposiums,
+} from '@/stores/useFellowshipStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore, useBookRating, useReadingStatus } from '@/stores/useBookshelfStore';
 import { ROUTES } from '@/config/routes';
@@ -229,11 +233,14 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   // Sync annotations and fellowship symposium state on load if authenticated and online
   useEffect(() => {
     if (user?.id && !isOffline) {
-      syncWithCloud(user.id, { minSyncIntervalMs: 15_000 });
+      syncWithCloud(user.id, { minSyncIntervalMs: 15_000, skipFellowAnnotations: true });
       void useReaderStore.getState().syncWithCloud(user.id, { minSyncIntervalMs: 15_000 });
       const syncFellowshipAndMarginalia = async () => {
         await fetchFellowshipData(user.id, { minSyncIntervalMs: 15_000 });
-        if (numericId > 0) {
+        if (
+          numericId > 0 &&
+          hasReadableSymposiums(useFellowshipStore.getState().symposiums, user.id, numericId)
+        ) {
           await fetchFellowAnnotationsForBook(numericId, user.id, undefined, { minSyncIntervalMs: 15_000 });
         }
         enrichFellowAnnotations();
@@ -260,8 +267,11 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   // Re-fetch latest own annotations & fellow annotations when opening annotations drawer
   useEffect(() => {
     if (isAnnotationsOpen && user?.id && !isOffline) {
-      void syncWithCloud(user.id, { minSyncIntervalMs: 15_000 });
-      if (numericId > 0) {
+      void syncWithCloud(user.id, { minSyncIntervalMs: 15_000, skipFellowAnnotations: true });
+      if (
+        numericId > 0 &&
+        hasReadableSymposiums(useFellowshipStore.getState().symposiums, user.id, numericId)
+      ) {
         void fetchFellowAnnotationsForBook(numericId, user.id, undefined, { minSyncIntervalMs: 15_000 });
       }
     }

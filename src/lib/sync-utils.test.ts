@@ -40,7 +40,7 @@ describe('syncAllStoresWithCloud', () => {
 
     expect(authMock).toHaveBeenCalledWith('user-456');
     expect(bookshelfMock).toHaveBeenCalledWith('user-456');
-    expect(annotationMock).toHaveBeenCalledWith('user-456');
+    expect(annotationMock).toHaveBeenCalledWith('user-456', { skipFellowAnnotations: true });
     expect(readerMock).toHaveBeenCalledWith('user-456');
     expect(habitsMock).toHaveBeenCalledWith('user-456');
     expect(accoladesMock).toHaveBeenCalledWith('user-456');
@@ -78,7 +78,7 @@ describe('syncAllStoresWithCloud', () => {
     await expect(syncAllStoresWithCloud('user-789')).resolves.toBeUndefined();
 
     expect(bookshelfMock).toHaveBeenCalledWith('user-789');
-    expect(annotationMock).toHaveBeenCalledWith('user-789');
+    expect(annotationMock).toHaveBeenCalledWith('user-789', { skipFellowAnnotations: true });
     expect(readerMock).toHaveBeenCalledWith('user-789');
     expect(habitsMock).toHaveBeenCalledWith('user-789');
     expect(accoladesMock).toHaveBeenCalledWith('user-789');
@@ -280,6 +280,78 @@ describe('syncAllStoresWithCloud', () => {
     expect(bookshelfMock).toHaveBeenCalledWith('user-concurrent-1');
     expect(readerMock).toHaveBeenCalledWith('user-concurrent-1');
 
+    createClientSpy.mockRestore();
+  });
+
+  it('gates post-settlement fetchAllFellowAnnotations strictly on active or completed symposiums', async () => {
+    const mockGetSession = vi.fn().mockResolvedValue({
+      data: { session: { access_token: 'tok-sym', user: { id: 'user-sym-1' } } },
+      error: null,
+    });
+    const createClientSpy = vi
+      .spyOn(supabaseClientModule, 'createClient')
+      .mockReturnValue({
+        auth: { getSession: mockGetSession },
+      } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const annotationSyncMock = vi.fn().mockResolvedValue(undefined);
+    const fetchAllFellowMock = vi.fn().mockResolvedValue([]);
+    const noop = vi.fn().mockResolvedValue(undefined);
+
+    useAuthStore.setState({ syncWithCloud: noop });
+    useBookshelfStore.setState({ syncWithCloud: noop });
+    useReaderStore.setState({ syncWithCloud: noop });
+    useHabitsStore.setState({ syncWithCloud: noop });
+    useAccoladesStore.setState({ syncWithCloud: noop });
+    useAnnotationStore.setState({
+      syncWithCloud: annotationSyncMock,
+      fetchAllFellowAnnotations: fetchAllFellowMock,
+    });
+
+    // 1. No active/completed symposiums -> skips fetchAllFellowAnnotations completely
+    useFellowshipStore.setState({
+      symposiums: [],
+      fetchFellowshipData: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await syncAllStoresWithCloud('user-sym-1', { minSyncIntervalMs: 15_000 });
+    expect(annotationSyncMock).toHaveBeenCalledWith('user-sym-1', {
+      minSyncIntervalMs: 15_000,
+      skipFellowAnnotations: true,
+    });
+    expect(fetchAllFellowMock).not.toHaveBeenCalled();
+
+    // 2. Active symposium present after fellowship settles -> dispatches fetchAllFellowAnnotations with storeOptions
+    useFellowshipStore.setState({
+      symposiums: [
+        {
+          id: 'sym-1',
+          book_id: 1342,
+          book_title: 'Pride and Prejudice',
+          host_id: 'user-sym-1',
+          host_username: 'host_u',
+          host_display_name: 'Host',
+          fellow_id: 'fellow-2',
+          fellow_username: 'fellow_u',
+          fellow_display_name: 'Fellow',
+          status: 'active',
+          host_chapter: 0,
+          host_progress: 10,
+          fellow_chapter: 0,
+          fellow_progress: 15,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      fetchFellowshipData: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await syncAllStoresWithCloud('user-sym-1', { minSyncIntervalMs: 15_000 });
+    expect(fetchAllFellowMock).toHaveBeenCalledWith('user-sym-1', undefined, {
+      minSyncIntervalMs: 15_000,
+    });
+
+    useFellowshipStore.setState({ symposiums: [] });
     createClientSpy.mockRestore();
   });
 });

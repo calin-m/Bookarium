@@ -11,7 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { booksApiRateLimiter } from '@/lib/rate-limiter';
 import {
-  getClientIp,
+  getRateLimitClientKey,
   createRateLimitErrorResponse,
   buildApiSecurityHeaders,
   hasUnexpectedQueryParams,
@@ -27,7 +27,7 @@ const MAX_BOOK_ID = 10_000_000;
 export const maxDuration = 15; // seconds
 
 export async function GET(request: NextRequest) {
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = booksApiRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(

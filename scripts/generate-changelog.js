@@ -9,6 +9,33 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.118',
+    date: '2026-12-02',
+    title: 'Full-Codebase Architecture Matrix, AST Extractor & System Contracts Parity Sweep (135 Protected Modules)',
+    sections: {
+      Fixed: [
+        '**Architecture Matrix, AST Extractor & Contract Generator Drift Sweep (`scripts/generate-architecture-matrix.js`, `scripts/generate-contracts-docs.js`, `scripts/lib/ast-parser.js`, `scripts/lib/ast-parser.test.ts`, `src/{lib/api-utils,proxy,app/api/books/route,app/api/books/content/route,stores/useAnnotationStore,stores/useAuthStore}.ts`)**: Reconciled Web Worker IPC (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`, synchronous `useMemo` fallback), `/api/books` `7d` vs. `24h` CDN TTLs, `/covers/[file]` & `/og/books/[file]` `400` invalid-ID status codes, `auth-token-refreshed` cooldowns, `0.45` viewport focus ratio, `usePerformanceTier` reduced-motion semantics, Account Erasure Matrix & utility/hook symbol names, and 6 drifted JSDoc contracts; fixed `classifyContractLayer` for `src/app/api/**` helpers, unattached `@scope` merging, multi-`@adr` validation, structural non-tautological `extractRouteCacheDirectives`, `next.config.ts` env-var coupling, neutral fallback prose, and test pluralization (`ADR-073`, `ADR-081`, `ADR-086`).',
+      ],
+      Changed: [
+        '**Protected System Contracts Expansion (`120 -> 135`, `scripts/lib/ast-parser.js`, `src/lib/reading-card-export.ts`, `src/app/auth/confirm-deletion/page.tsx`, `src/app/{robots,sitemap}.ts`, `src/app/{read/[id],u/[username]}/layout.tsx`, `src/hooks/{usePerformanceTier,useReadingTimer}.ts`, `src/hooks/reader/{useGutenbergParserWorker,useReaderHabitTelemetry}.ts`)**: Registered `5` previously contracted auth/reader/account modules and authored verified pure-JSDoc `@scope`/`@invariant`/`@rationale`/`@adr` contracts for `10` high-impact security, SEO, and core runtime modules across Tiers 2–4 (`TIER_1: 20`, `TIER_2: 26`, `TIER_3: 40`, `TIER_4: 49`), keeping zero runtime overhead (`ADR-081`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.117',
+    date: '2026-12-02',
+    title: 'Non-Breaking Anti-Scraper Hardening, IPv6 /64 Rate Keys & Egress Optimization',
+    sections: {
+      Security: [
+        '**IPv6 `/64` Rate-Limit Masking, MRU Eviction & Raw-Text Scraper Shield (`src/lib/{api-utils,rate-limiter}.ts`, `src/proxy.ts`, `src/app/api/books/content/route.ts`, API & auth route callers, `scripts/verify-build.js`)**: Normalized IPv6 rate-limit partition keys to canonical `/64` prefixes (`normalizeRateLimitIp` / `getRateLimitClientKey`), refreshed active limiter buckets to MRU tail, tuned thresholds (`bookContentRateLimiter: 25/min`, `authCallbackRateLimiter: 15/min`, `bookCoverRateLimiter: 90/min`, plus `bookContentUnverifiedRateLimiter: 8/min` for contextless plain-text probes), blocked raw CLI/AI-trainer UAs and invalid non-`empty` destinations strictly on `/api/books/content` (`type=text`, leaving `/covers/*`, `type=cover`, `type=card`, Node probes, older browsers, and Search/AI-Search crawlers unblocked), and expanded `isScannerProbePathname()` (`ADR-022`).',
+      ],
+      Changed: [
+        '**AI-Training vs. AI-Search `robots.ts` Split, Case-Folded Catalog Keys & Non-Breaking Egress Cuts (`src/app/robots.ts`, `src/app/read/[id]/layout.tsx`, `src/components/presentation/BookPreviewModal.tsx`, `src/hooks/{useBookPassageShuffle,useReadingTimer}.ts`, `src/hooks/queries/useBooks.ts`, `src/lib/catalog/supabase-provider.ts`, `src/app/providers.tsx`, `src/stores/useAnnotationStore.ts`)**: Disallowed bulk AI pre-training and SEO-harvester bots (`GPTBot`, `CCBot`, `ClaudeBot`, `Bytespider`, `AhrefsBot`, etc.) while keeping Search Engines, social unfurlers, and AI Search assistants (`OAI-SearchBot`, `ChatGPT-User`, `PerplexityBot`, `Claude-SearchBot`) allowed; gated R2 cover `HEAD` on `bookData` presence; deferred preview `useBookContent` download until `useFeaturedQuotes` (`isLoading`) settles; lowercased search/topic query keys; raised `flushIntervalMs` (`60s`) + `pagehide` flush and `VISIBILITY_SYNC_COOLDOWN_MS` (`60s`); and coalesced `fetchAllFellowAnnotations` (`ADR-016`, `ADR-086`).',
+        '**Non-Breaking Database Call Reductions & Reusable Hydration Helpers (`src/lib/catalog/supabase-provider.ts`, `src/app/u/[username]/page.tsx`, `src/hooks/useCollectionAutoHeal.ts`, `src/lib/{fellowship-cloud-sync,sync-utils,bookshelf-cloud-sync}.ts`, `src/stores/{useFellowshipStore,useAnnotationStore}.ts`, `src/components/reader/BookReaderClient.tsx`, `src/hooks/reader/useReaderHabitTelemetry.ts`)**: Offloaded `/u/[username]` public shelf book hydration to reusable `fetchCatalogBooksByIdsEdgeFirst` (canonical ascending `100`-ID Edge CDN chunks, own-profile local-store fast-path, `500`-entry/`10m` cache, direct Supabase fallback) and sorted `useCollectionAutoHeal` IDs ascending; gated `user_annotations` fellow scans via shared `hasReadableSymposiums` + `skipFellowAnnotations` to skip zero-symposium users and eliminate `/read/[id]` double scans; debounced mid-book `syncSymposiumProgress` writes (`5s`, immediate `100%`/offline, `pagehide`/unmount/`fetchFellowshipData` flush); and merged initial `bookshelf_items` uploads into single-roundtrip `.upsert(...).select()` (`ADR-086`).',
+      ],
+    },
+  },
+  {
     version: '2.9.116',
     date: '2026-12-02',
     title: 'Living Documentation Audit, AST Cache-Control Disambiguation & Governance Synchronization',

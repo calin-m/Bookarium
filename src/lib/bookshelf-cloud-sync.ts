@@ -6,7 +6,7 @@
  *
  * @module src/lib/bookshelf-cloud-sync
  * @scope Supabase bi-directional synchronization and offline outbox engine for `bookshelves`, `bookshelf_items`, `user_favorites`, and `user_book_curation`.
- * @invariant Coalesce outbox flushes via `coalesceInFlightByUser` with dirty tracking (`dirtyOutboxFlushUsers`), strip retired bibliographic columns from persisted `INSERT_BOOK` / `UPSERT_FAVORITE` outbox actions (`sanitizeBookshelfOutboxAction`) prior to `.upsert()`, guard reads/writes behind `verifyActiveCloudSession`, and respect `15,000ms` passive mount cooldowns unless dirty outboxes exist.
+ * @invariant Coalesce outbox flushes via `coalesceInFlightByUser` with dirty tracking (`dirtyOutboxFlushUsers`), strip retired bibliographic columns from persisted `INSERT_BOOK` / `UPSERT_FAVORITE` outbox actions (`sanitizeBookshelfOutboxAction`) prior to `.upsert()`, guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
  * @invariant Hydrate missing or placeholder-titled (`isPlaceholderTitle`) cold-device book metadata from `public.books` in one batched primary-key query (`fetchCatalogBooksByIds`) while preserving authentic local `CatalogBook` titles, lifespans, and subjects non-regressively on warm syncs (`mergeCloudBookWithLocal`, `sanitizeCatalogBookCover`), delete tombstoned shelf items via composite `(bookshelf_id, book_id)` keys, and enforce tombstone filtering (`deletedBookIds`, `deletedFavoriteBookIds`) before committing multi-shelf deduplicated state.
  * @rationale Single-commit atomic state reconciliation, batched `public.books` hydration, and sanitized lean outbox queues eliminate duplicated shelf/favorite metadata columns without breaking returning offline PWAs or withdrawn volume IDs.
  * @adr ADR-005, ADR-069, ADR-071, ADR-080, ADR-087
@@ -220,6 +220,54 @@ const OUTBOX_DISPATCHERS: Record<OutboxAction['type'], OutboxDispatcher> = {
       .eq('user_id', String(p.user_id));
   },
 };
+
+async function upsertBookshelfItemsAndReconcile(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  inserts: Array<Database['public']['Tables']['bookshelf_items']['Insert']>,
+  existingCloudItems: BookshelfItem[]
+): Promise<BookshelfItem[] | null> {
+  const upsertQuery = supabase.from('bookshelf_items').upsert(inserts, {
+    onConflict: 'bookshelf_id,book_id',
+  });
+
+  if (
+    upsertQuery &&
+    typeof (upsertQuery as unknown as { select?: unknown }).select === 'function'
+  ) {
+    const { data: returnedItems, error } = await (
+      upsertQuery as unknown as {
+        select: () => Promise<{ data?: BookshelfItem[] | null; error?: unknown }>;
+      }
+    ).select();
+
+    if (!error && Array.isArray(returnedItems)) {
+      const mergedByKey = new Map<string, BookshelfItem>();
+      for (const item of existingCloudItems) {
+        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+      }
+      for (const item of returnedItems) {
+        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+      }
+      return Array.from(mergedByKey.values()).sort((a, b) => {
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        if (timeB !== timeA) return timeB - timeA;
+        return a.book_id - b.book_id;
+      });
+    }
+  } else {
+    await upsertQuery;
+  }
+
+  const { data: updatedItems } = await safeSelectByUser<BookshelfItem>(
+    supabase,
+    'bookshelf_items',
+    userId,
+    'deterministic_items'
+  );
+  return updatedItems;
+}
 
 /**
  * Defensively applies primary created_at ordering and deterministic secondary book_id tie-breaking.
@@ -667,15 +715,11 @@ export async function executeBookshelfCloudSync(
                 toCloudBookInsert(b, userId, currentDefaultShelf!.id)
               );
 
-              await supabase.from('bookshelf_items').upsert(inserts, {
-                onConflict: 'bookshelf_id,book_id',
-              });
-
-              const { data: updatedItems } = await safeSelectByUser<BookshelfItem>(
+              const updatedItems = await upsertBookshelfItemsAndReconcile(
                 supabase,
-                'bookshelf_items',
                 userId,
-                'deterministic_items'
+                inserts,
+                nextState.cloudBookshelfItems ?? []
               );
               if (updatedItems) {
                 nextState.cloudBookshelfItems = updatedItems;
@@ -718,15 +762,11 @@ export async function executeBookshelfCloudSync(
                 toCloudBookInsert(b, userId, currentDefaultShelf!.id)
               );
 
-              await supabase.from('bookshelf_items').upsert(inserts, {
-                onConflict: 'bookshelf_id,book_id',
-              });
-
-              const { data: updatedItems } = await safeSelectByUser<BookshelfItem>(
+              const updatedItems = await upsertBookshelfItemsAndReconcile(
                 supabase,
-                'bookshelf_items',
                 userId,
-                'deterministic_items'
+                inserts,
+                nextState.cloudBookshelfItems ?? []
               );
               if (updatedItems) {
                 nextState.cloudBookshelfItems = updatedItems;

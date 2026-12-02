@@ -38,10 +38,43 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/*?*page=*');
     expect(disallowed).toContain('/*?*size=*');
     expect(disallowed).toContain('/*?*view=*');
+    expect(disallowed).toContain('/*?*ids=*');
+    expect(disallowed).toContain('/*?*has_quotes=*');
+    expect(disallowed).toContain('/*?*pool=*');
+    expect(disallowed).toContain('/*?*author_year_start=*');
+    expect(disallowed).toContain('/*?*author_year_end=*');
+    expect(disallowed).toContain('/*?*country=*');
     expect(disallowed).not.toContain('/*?*s=*');
     expect(disallowed).toContain('/api/*');
     expect(disallowed).toContain('/auth/*');
     expect(disallowed).toContain('/account');
+  });
+
+  it('disallows bulk AI model-training and aggressive SEO bots while leaving Search and AI-Search bots allowed', () => {
+    const config = robots();
+    const rulesList = Array.isArray(config.rules) ? config.rules : [config.rules];
+    expect(rulesList.length).toBeGreaterThanOrEqual(2);
+
+    const crawlerBanRule = rulesList[1];
+    const blockedAgents = Array.isArray(crawlerBanRule.userAgent)
+      ? crawlerBanRule.userAgent
+      : [crawlerBanRule.userAgent];
+
+    expect(crawlerBanRule.disallow).toBe('/');
+    expect(blockedAgents).toContain('GPTBot');
+    expect(blockedAgents).toContain('CCBot');
+    expect(blockedAgents).toContain('ClaudeBot');
+    expect(blockedAgents).toContain('Bytespider');
+    expect(blockedAgents).toContain('AhrefsBot');
+    expect(blockedAgents).toContain('SemrushBot');
+
+    // Real-time AI search / user-citation bots & Search Engines remain governed by rules[0] allowlist
+    expect(blockedAgents).not.toContain('OAI-SearchBot');
+    expect(blockedAgents).not.toContain('ChatGPT-User');
+    expect(blockedAgents).not.toContain('PerplexityBot');
+    expect(blockedAgents).not.toContain('Claude-SearchBot');
+    expect(blockedAgents).not.toContain('Googlebot');
+    expect(blockedAgents).not.toContain('Bingbot');
   });
 });
 

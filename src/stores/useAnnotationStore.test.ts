@@ -1694,7 +1694,7 @@ describe('useAnnotationStore', () => {
       await useAnnotationStore.getState().syncWithCloud('user-cooldown-1');
       expect(mockSelect).toHaveBeenCalledTimes(4);
 
-      // 4. Queued outbox item bypasses passive cooldown immediately
+      // 4. Queued outbox item bypasses own passive cooldown while fellow fetch stays gated by minSyncIntervalMs
       useAnnotationStore.setState({
         outbox: [
           {
@@ -1708,33 +1708,33 @@ describe('useAnnotationStore', () => {
       await useAnnotationStore.getState().syncWithCloud('user-cooldown-1', {
         minSyncIntervalMs: 15_000,
       });
-      expect(mockSelect).toHaveBeenCalledTimes(6);
+      expect(mockSelect).toHaveBeenCalledTimes(5);
       useAnnotationStore.setState({ outbox: [] });
 
-      // 5. Pending tombstone bypasses passive cooldown immediately
+      // 5. Pending tombstone bypasses own passive cooldown while fellow fetch remains within 15s window
       useAnnotationStore.setState({ tombstones: ['tomb-1'] });
       await useAnnotationStore.getState().syncWithCloud('user-cooldown-1', {
         minSyncIntervalMs: 15_000,
       });
-      expect(mockSelect).toHaveBeenCalledTimes(8);
+      expect(mockSelect).toHaveBeenCalledTimes(6);
       useAnnotationStore.setState({ tombstones: [] });
 
-      // 6. invalidateAnnotationSyncCooldown resets passive cooldown without clearing persisted lastAnnotationSyncAt
+      // 6. invalidateAnnotationSyncCooldown resets both own and fellow passive cooldowns without clearing lastAnnotationSyncAt
       const preservedWatermark = useAnnotationStore.getState().lastAnnotationSyncAt;
       invalidateAnnotationSyncCooldown('user-cooldown-1');
       await useAnnotationStore.getState().syncWithCloud('user-cooldown-1', {
         minSyncIntervalMs: 15_000,
       });
-      expect(mockSelect).toHaveBeenCalledTimes(10);
+      expect(mockSelect).toHaveBeenCalledTimes(8);
       expect(useAnnotationStore.getState().lastAnnotationSyncAt).toBeTruthy();
       expect(preservedWatermark).toBeTruthy();
 
-      // 7. Advancing past 15s runs passive sync again
+      // 7. Advancing past 15s runs passive sync (own + fellow) again
       vi.advanceTimersByTime(15_001);
       await useAnnotationStore.getState().syncWithCloud('user-cooldown-1', {
         minSyncIntervalMs: 15_000,
       });
-      expect(mockSelect).toHaveBeenCalledTimes(12);
+      expect(mockSelect).toHaveBeenCalledTimes(10);
 
       // 8. fetchFellowAnnotationsForBook shares passive cooldown window cleanly
       mockSelect.mockClear();
@@ -1860,6 +1860,132 @@ describe('useAnnotationStore', () => {
         }),
       ])
     );
+  });
+
+  it('coalesces concurrent fetchAllFellowAnnotations calls and respects passive minSyncIntervalMs cooldown without truncating rows', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+      invalidateAnnotationSyncCooldown();
+
+      let resolveFetch: ((val: { data: Record<string, unknown>[]; error: null }) => void) | null = null;
+      const pendingOrder = vi.fn().mockImplementation(
+        () =>
+          new Promise<{ data: Record<string, unknown>[]; error: null }>((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+      mockSelect.mockImplementation(() => ({
+        neq: vi.fn().mockReturnValue({ order: pendingOrder }),
+      }));
+
+      const p1 = useAnnotationStore.getState().fetchAllFellowAnnotations('user-coalesce');
+      const p2 = useAnnotationStore.getState().fetchAllFellowAnnotations('user-coalesce');
+      expect(p1).toBe(p2);
+      expect(pendingOrder).toHaveBeenCalledTimes(1);
+
+      resolveFetch!({
+        data: [
+          {
+            id: 'fa-coalesce-1',
+            user_id: 'fellow-user-1',
+            book_id: 1342,
+            chapter_index: 0,
+            chapter_page: 1,
+            selected_text: 'Pride and Prejudice quote',
+            color: 'amber',
+            note: 'Shared note',
+            created_at: '2026-12-01T09:00:00Z',
+            updated_at: '2026-12-01T09:00:00Z',
+          },
+        ],
+        error: null,
+      });
+      await Promise.all([p1, p2]);
+
+      // Within 15s passive cooldown, fetchAllFellowAnnotations returns existing state with 0 extra queries
+      vi.advanceTimersByTime(5_000);
+      await useAnnotationStore
+        .getState()
+        .fetchAllFellowAnnotations('user-coalesce', undefined, { minSyncIntervalMs: 15_000 });
+      expect(pendingOrder).toHaveBeenCalledTimes(1);
+
+      // Invalidating cooldown allows a fresh fetch immediately
+      invalidateAnnotationSyncCooldown('user-coalesce');
+      mockSelect.mockImplementation(() => ({
+        neq: vi.fn().mockReturnValue({
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      }));
+      await useAnnotationStore
+        .getState()
+        .fetchAllFellowAnnotations('user-coalesce', undefined, { minSyncIntervalMs: 15_000 });
+      expect(mockSelect).toHaveBeenCalled();
+    } finally {
+      mockSelect.mockReset();
+      mockSelect.mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      });
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips trailing fetchAllFellowAnnotations when skipFellowAnnotations is true or synced fellowship has zero readable symposiums', async () => {
+    const fellowSelectSpy = vi.fn().mockResolvedValue({ data: [], error: null });
+    mockSelect.mockImplementation(() => ({
+      eq: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }),
+      neq: vi.fn().mockReturnValue({
+        order: fellowSelectSpy,
+      }),
+    }));
+
+    // 1. Explicit skipFellowAnnotations: true skips the fellow query completely
+    await useAnnotationStore
+      .getState()
+      .syncWithCloud('user-skip-fellow', { skipFellowAnnotations: true });
+    expect(fellowSelectSpy).not.toHaveBeenCalled();
+
+    // 2. When fellowship has synced for this user with 0 readable symposiums, skips fellow query and clears stale fellowAnnotations
+    const fellowshipModule = await import('@/stores/useFellowshipStore');
+    const syncedSpy = vi
+      .spyOn(fellowshipModule, 'hasSyncedFellowshipForUser')
+      .mockReturnValue(true);
+    fellowshipModule.useFellowshipStore.setState({ symposiums: [] });
+    useAnnotationStore.setState({
+      fellowAnnotations: [
+        {
+          id: 'stale-fa-1',
+          bookId: 1342,
+          chapterIndex: 0,
+          chapterPage: 1,
+          selectedText: 'Stale',
+          color: 'yellow',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          userId: 'other-user',
+          fellowUsername: 'other',
+          isFellow: true,
+        },
+      ],
+    });
+
+    try {
+      await useAnnotationStore.getState().syncWithCloud('user-skip-fellow');
+      expect(fellowSelectSpy).not.toHaveBeenCalled();
+      expect(useAnnotationStore.getState().fellowAnnotations).toEqual([]);
+    } finally {
+      syncedSpy.mockRestore();
+      mockSelect.mockReset();
+      mockSelect.mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      });
+    }
   });
 });
 

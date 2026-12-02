@@ -119,7 +119,15 @@ interface RuntimeSpecConstants {
     };
   };
   featuredHeroBookCount: number;
-  rateLimits: { booksApi: number; bookContent: number; bookCard: number; bookCover: number; profileCard: number };
+  rateLimits: {
+    booksApi: number;
+    bookContent: number;
+    bookContentUnverified: number;
+    bookCard: number;
+    bookCover: number;
+    profileCard: number;
+    authCallback: number;
+  };
   queryLimits: {
     defaultQuotePoolLimit: number;
     maxCatalogPage: number;
@@ -174,10 +182,12 @@ interface RuntimeSpecConstants {
   hooks: {
     quotePoolSettleTimeoutMs: number;
     readingIdleTimeoutMs: number;
+    readingFlushIntervalMs: number;
     dockIdleTimeoutMs: number;
     mobileFocusBandRatio: number;
     tooltipDelayMs: number;
     passiveSyncCooldownMs: number;
+    visibilitySyncCooldownMs: number;
   };
   cli: {
     catalogMinActiveForPrune: number;
@@ -913,15 +923,17 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(20);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(23);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(34);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(43);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(120);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(26);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(40);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(49);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(135);
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));
     expect(byFile.get('src/app/auth/callback/route.ts')?.layer).toBe('Edge Proxy & API Routes');
     expect(byFile.get('src/app/covers/[file]/route.ts')?.layer).toBe('Edge Proxy & API Routes');
     expect(byFile.get('src/app/og/books/[file]/route.ts')?.layer).toBe('Edge Proxy & API Routes');
+    expect(byFile.get('src/app/api/books/content/asset-renders.ts')?.layer).toBe('Edge Proxy & API Routes');
+    expect(byFile.get('src/app/api/books/content/metadata-cache.ts')?.layer).toBe('Edge Proxy & API Routes');
     expect(byFile.get('next.config.ts')?.isTier1Protected).toBe(true);
     expect(byFile.get('public/sw.js')?.isTier1Protected).toBe(true);
     const tier1Set = new Set(astParser.TIER_1_CONTRACTED_MODULES);
@@ -954,6 +966,33 @@ describe('ast-parser architectural & SQL verification engine', () => {
 
     expect(astParser.findOrphanedGeneratorLookupKeys(repoRoot, repoSrc)).toEqual([]);
   }, 45_000);
+
+  it('merges unattached JSDoc @scope blocks and flags empty secondary @adr tags cleanly', () => {
+    const { rootDir, srcDir } = createTempProject({
+      'src/lib/unattached.ts': [
+        '/**',
+        ' * @module src/lib/unattached',
+        ' * @invariant First invariant.',
+        ' * @adr ADR-080',
+        ' * @adr',
+        ' */',
+        'export const alpha = 1;',
+        '/**',
+        ' * @scope Appended unattached scope summary.',
+        ' * @invariant Second invariant.',
+        ' */',
+        '',
+      ].join('\n'),
+    });
+
+    const catalog = astParser.extractBehavioralContractsCatalog(srcDir, rootDir);
+    const mod = catalog.modules.find((m) => m.file === 'src/lib/unattached.ts');
+    expect(mod?.moduleContract?.scope).toBe('Appended unattached scope summary.');
+    expect(mod?.moduleContract?.invariants).toEqual(['First invariant.', 'Second invariant.']);
+    expect(
+      catalog.validationIssues.some((issue) => issue.message.includes('Empty or invalid @adr tag'))
+    ).toBe(true);
+  });
 
   it('detects orphaned lookup keys across all generator registries when modules, deps, workflows, SQL entities, signals, workers, or env vars are removed', () => {
     const { rootDir, srcDir } = createTempProject({
@@ -1307,6 +1346,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'src/lib/rate-limiter.ts': `
         export const booksApiRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 120 });
         export const bookContentRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 45 });
+        export const bookContentUnverifiedRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 12 });
         export const bookCardRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 15 });
         export const bookCoverRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 90 });
         export const profileCardRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 25 });
@@ -1363,6 +1403,12 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'src/lib/sync-utils.ts': `
         export const PASSIVE_SYNC_COOLDOWN_MS = 22_500;
       `,
+      'src/app/providers.tsx': `
+        export const VISIBILITY_SYNC_COOLDOWN_MS = 75_000;
+      `,
+      'src/hooks/useReadingTimer.ts': `
+        export function useReadingTimer({ idleTimeoutMs = 90000, flushIntervalMs = 45000 } = {}) { return { idleTimeoutMs, flushIntervalMs }; }
+      `,
       'src/lib/copyright-engine.ts': `
         export const JURISDICTION_BASELINE_COUNTS: Record<string, number> = {
           US_PUBLIC_DOMAIN: 80000,
@@ -1386,6 +1432,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.rateLimits).toEqual({
       booksApi: 120,
       bookContent: 45,
+      bookContentUnverified: 12,
       bookCard: 15,
       bookCover: 90,
       profileCard: 25,
@@ -1408,6 +1455,8 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.stores).toEqual({ maxPinnedAccolades: 5, preferencesKeyCount: 3 });
     expect(spec.hooks.tooltipDelayMs).toBe(420);
     expect(spec.hooks.passiveSyncCooldownMs).toBe(22500);
+    expect(spec.hooks.visibilitySyncCooldownMs).toBe(75000);
+    expect(spec.hooks.readingFlushIntervalMs).toBe(45000);
     expect(spec.r2.maxBookMb).toBe(20);
     expect(spec.r2.maxCoverMb).toBe(4);
     expect(spec.r2.defaultTimeoutMs).toBe(12000);
@@ -1548,12 +1597,15 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.featuredHeroBookCount).toBe(27);
     expect(liveSpec.rateLimits).toEqual({
       booksApi: 60,
-      bookContent: 30,
+      bookContent: 25,
+      bookContentUnverified: 8,
       bookCard: 20,
-      bookCover: 60,
+      bookCover: 90,
       profileCard: 20,
-      authCallback: 30,
+      authCallback: 15,
     });
+    expect(liveSpec.hooks.readingFlushIntervalMs).toBe(60000);
+    expect(liveSpec.hooks.visibilitySyncCooldownMs).toBe(60000);
     expect(liveSpec.performanceTier).toEqual({
       lowMaxCores: 2,
       lowMaxMemoryGb: 2,

@@ -2,7 +2,7 @@
  * @module src/lib/sync-utils
  * @scope Cross-store Supabase cloud synchronization coordinator and session-validity re-export hub.
  * @invariant Reject empty `userId` and coalesce overlapping sync calls per `userId` via `coalesceInFlightByUser` so concurrent mount/focus events share one Promise identity (`p1 === p2`).
- * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` before dispatching PostgREST queries across the 7 syncable stores, executing all stores under `Promise.allSettled` for partial-failure isolation and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
+ * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` before dispatching PostgREST queries across the 7 syncable stores, executing all stores under `Promise.allSettled` for partial-failure isolation, gating post-settlement `fetchAllFellowAnnotations` on `hasReadableSymposiums` (`skipFellowAnnotations: true` during the parallel wave), and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
  * @rationale Without pre-sync token verification, stale tabs whose `sb-*-auth-token` cookies were cleared emit bursts of PostgreSQL `42501` RLS write violations and overwrite state with false empty `SELECT` arrays; opt-in `authMinSyncIntervalMs` deduplicates redundant profile fetches immediately after bootstrap or token refreshes without delaying collection store recovery.
  * @adr ADR-005, ADR-035, ADR-069, ADR-080, ADR-086
  */
@@ -21,7 +21,11 @@ import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
-import { useFellowshipStore } from '@/stores/useFellowshipStore';
+import {
+  useFellowshipStore,
+  hasReadableSymposiums,
+  hasSyncedFellowshipForUser,
+} from '@/stores/useFellowshipStore';
 
 export {
   coalesceInFlightByUser,
@@ -75,6 +79,10 @@ export function syncAllStoresWithCloud(
         ? { minSyncIntervalMs: options.minSyncIntervalMs }
         : undefined;
 
+    const annotationSyncOptions = storeOptions
+      ? { ...storeOptions, skipFellowAnnotations: true }
+      : { skipFellowAnnotations: true };
+
     await Promise.allSettled([
       authOptions
         ? useAuthStore.getState().syncWithCloud(userId, authOptions)
@@ -82,9 +90,7 @@ export function syncAllStoresWithCloud(
       storeOptions
         ? useBookshelfStore.getState().syncWithCloud(userId, storeOptions)
         : useBookshelfStore.getState().syncWithCloud(userId),
-      storeOptions
-        ? useAnnotationStore.getState().syncWithCloud(userId, storeOptions)
-        : useAnnotationStore.getState().syncWithCloud(userId),
+      useAnnotationStore.getState().syncWithCloud(userId, annotationSyncOptions),
       storeOptions
         ? useReaderStore.getState().syncWithCloud(userId, storeOptions)
         : useReaderStore.getState().syncWithCloud(userId),
@@ -98,6 +104,22 @@ export function syncAllStoresWithCloud(
         ? useFellowshipStore.getState().fetchFellowshipData(userId, storeOptions)
         : useFellowshipStore.getState().fetchFellowshipData(userId),
     ]);
+
+    const settledSymposiums = useFellowshipStore.getState().symposiums;
+    if (hasReadableSymposiums(settledSymposiums, userId)) {
+      try {
+        await useAnnotationStore
+          .getState()
+          .fetchAllFellowAnnotations(userId, undefined, storeOptions);
+      } catch {
+        // Non-blocking partial-failure isolation
+      }
+    } else if (
+      hasSyncedFellowshipForUser(userId) &&
+      useAnnotationStore.getState().fellowAnnotations.length > 0
+    ) {
+      useAnnotationStore.setState({ fellowAnnotations: [] });
+    }
   });
 }
 

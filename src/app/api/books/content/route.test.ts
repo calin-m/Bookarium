@@ -8,6 +8,7 @@ import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache'
 import { sampleBookText } from '@/mocks/handlers';
 import {
   bookContentRateLimiter,
+  bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
@@ -48,6 +49,7 @@ describe('GET /api/books/content', () => {
     vi.stubEnv('R2_ACCESS_KEY_ID', '');
     vi.stubEnv('R2_SECRET_ACCESS_KEY', '');
     bookContentRateLimiter.reset();
+    bookContentUnverifiedRateLimiter.reset();
     bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
@@ -66,7 +68,9 @@ describe('GET /api/books/content', () => {
       resetMs: 30000,
     });
 
-    const blockedReq = new NextRequest('http://localhost:3000/api/books/content?id=1342');
+    const blockedReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
     const blockedRes = await GET(blockedReq);
     expect(blockedRes.status).toBe(429);
     const json = await blockedRes.json();
@@ -513,7 +517,10 @@ describe('GET /api/books/content', () => {
 
       // First request from US populates server-side LRU cache from R2
       const usReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
-        headers: { 'x-vercel-ip-country': 'US' },
+        headers: {
+          'x-vercel-ip-country': 'US',
+          'sec-fetch-site': 'same-origin',
+        },
       });
       const usRes = await GET(usReq);
       expect(usRes.status).toBe(200);
@@ -521,7 +528,10 @@ describe('GET /api/books/content', () => {
 
       // Second request from DE verifies copyright clearance locally via Tier 3 curated fixture and serves text from in-memory LRU
       const deReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
-        headers: { 'x-vercel-ip-country': 'DE' },
+        headers: {
+          'x-vercel-ip-country': 'DE',
+          'sec-fetch-site': 'same-origin',
+        },
       });
       const deRes = await GET(deReq);
       expect(deRes.status).toBe(200);
@@ -536,13 +546,19 @@ describe('GET /api/books/content', () => {
         })
       );
       for (let id = 2001; id <= 2021; id++) {
-        const fillReq = new NextRequest(`http://localhost:3000/api/books/content?id=${id}`);
+        const fillReq = new NextRequest(`http://localhost:3000/api/books/content?id=${id}`, {
+          headers: { 'sec-fetch-site': 'same-origin' },
+        });
         const fillRes = await GET(fillReq);
         expect(fillRes.status).toBe(200);
       }
 
       const callsAfterEvict = fetchSpy.mock.calls.length;
-      const reFetchRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
+      const reFetchRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'sec-fetch-site': 'same-origin' },
+        })
+      );
       expect(reFetchRes.status).toBe(200);
       expect(fetchSpy.mock.calls.length).toBe(callsAfterEvict + 1);
 
@@ -955,6 +971,48 @@ describe('GET /api/books/content', () => {
       const cardRes = await GET(crossSiteCardReq);
       expect(cardRes.status).toBe(200);
       expect(cardRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    });
+
+    it('blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations', async () => {
+      const { setCachedBookContent } = await import('./metadata-cache');
+      setCachedBookContent(1342, sampleBookText, 'r2');
+
+      const cliRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'user-agent': 'python-requests/2.31.0' },
+        })
+      );
+      expect(cliRes.status).toBe(403);
+
+      // Contextless plain-text requests from rotating host bits within the same /64 IPv6 subnet share the 8/min unverified cap
+      for (let i = 1; i <= 8; i++) {
+        const okRes = await GET(
+          new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+            headers: { 'x-vercel-forwarded-for': `2001:db8:abcd:0001::${i}` },
+          })
+        );
+        expect(okRes.status).toBe(200);
+      }
+
+      const ninthContextless = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'x-vercel-forwarded-for': '2001:db8:abcd:0001::9' },
+        })
+      );
+      expect(ninthContextless.status).toBe(429);
+
+      // Same-origin browser requests still use their own verified 25/min quota unaffected by unverified bucket exhaustion
+      const verifiedRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: {
+            'x-vercel-forwarded-for': '2001:db8:abcd:0001::9',
+            'sec-fetch-site': 'same-origin',
+            'sec-fetch-mode': 'cors',
+            'sec-fetch-dest': 'empty',
+          },
+        })
+      );
+      expect(verifiedRes.status).toBe(200);
     });
   });
 });

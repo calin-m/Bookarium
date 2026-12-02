@@ -1,8 +1,8 @@
 /**
  * @module src/lib/api-utils
- * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata isolation (`guardContentAssetRequest`), `nosniff`/`CORP` response headers, HTTPS proxy detection, and rightmost-hop client IP extraction.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks and cross-site subresource hotlinks on `/api/books/content*` (`isBlockedContentAssetRequest`, returning `403 no-store` while keeping `type=card` and headerless crawlers intact), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
- * @rationale Centralizing Fetch Metadata, proxy header precedence (`x-vercel-forwarded-for`, rightmost `x-forwarded-for`), and `no-store` error headers prevents security-header drift or cache poisoning across API route handlers.
+ * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`), `nosniff`/`CORP` response headers, HTTPS proxy detection, and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and explicit programmatic/AI-trainer User-Agents strictly on plain-text `/api/books/content`, normalize IPv6 addresses to `/64` prefixes for rate-limiting (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @rationale Centralizing Fetch Metadata, proxy header precedence (`x-vercel-forwarded-for`, rightmost `x-forwarded-for`), IPv6 `/64` subnet normalization, and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API route handlers.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082
  */
 
@@ -115,6 +115,122 @@ export function getClientIp(request: Request | { headers: Headers }): string {
   return '127.0.0.1';
 }
 
+function parseIpv4Octets(value: string): number[] | null {
+  const parts = value.split('.');
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const num = Number(part);
+    if (!Number.isInteger(num) || num < 0 || num > 255) return null;
+    octets.push(num);
+  }
+  return octets;
+}
+
+function expandIpv6Groups(rawIpv6: string): string[] | null {
+  const doubleColonParts = rawIpv6.split('::');
+  if (doubleColonParts.length > 2) return null;
+
+  const parseSide = (side: string): string[] | null => {
+    if (!side) return [];
+    const tokens = side.split(':');
+    const out: string[] = [];
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const token = tokens[idx];
+      if (!token) return null;
+      if (token.includes('.')) {
+        if (idx !== tokens.length - 1 || doubleColonParts.length === 2 && side === doubleColonParts[0]) {
+          return null;
+        }
+        const octets = parseIpv4Octets(token);
+        if (!octets) return null;
+        out.push(
+          ((octets[0] << 8) | octets[1]).toString(16).padStart(4, '0'),
+          ((octets[2] << 8) | octets[3]).toString(16).padStart(4, '0')
+        );
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(token)) return null;
+        out.push(token.toLowerCase().padStart(4, '0'));
+      }
+    }
+    return out;
+  };
+
+  if (doubleColonParts.length === 1) {
+    const groups = parseSide(doubleColonParts[0]);
+    return groups && groups.length === 8 ? groups : null;
+  }
+
+  const head = parseSide(doubleColonParts[0]);
+  const tail = parseSide(doubleColonParts[1]);
+  if (!head || !tail) return null;
+  const missing = 8 - (head.length + tail.length);
+  if (missing < 1) return null;
+  return [...head, ...Array<string>(missing).fill('0000'), ...tail];
+}
+
+/**
+ * Normalizes a client IP string for rate-limit bucketing by stripping port/bracket/zone metadata,
+ * unwrapping IPv4-mapped IPv6 (`::ffff:x.x.x.x`), and masking IPv6 addresses to their canonical
+ * `/64` network prefix so rotating interface IDs inside a single host allocation cannot bypass quotas.
+ */
+export function normalizeRateLimitIp(ip: string): string {
+  const raw = String(ip || '').trim();
+  if (!raw) return '127.0.0.1';
+
+  const zoneIdx = raw.indexOf('%');
+  let cleaned = zoneIdx === -1 ? raw : raw.slice(0, zoneIdx);
+
+  if (cleaned.startsWith('[')) {
+    const closeIdx = cleaned.indexOf(']');
+    if (closeIdx > 1) {
+      cleaned = cleaned.slice(1, closeIdx);
+    }
+  } else {
+    const firstColon = cleaned.indexOf(':');
+    const lastColon = cleaned.lastIndexOf(':');
+    if (firstColon !== -1 && firstColon === lastColon) {
+      const candidateHost = cleaned.slice(0, firstColon);
+      if (parseIpv4Octets(candidateHost)) {
+        cleaned = candidateHost;
+      }
+    }
+  }
+
+  if (parseIpv4Octets(cleaned)) {
+    return cleaned;
+  }
+
+  if (cleaned.includes(':')) {
+    const groups = expandIpv6Groups(cleaned);
+    if (groups) {
+      if (
+        groups[0] === '0000' &&
+        groups[1] === '0000' &&
+        groups[2] === '0000' &&
+        groups[3] === '0000' &&
+        groups[4] === '0000' &&
+        groups[5] === 'ffff'
+      ) {
+        const g6 = parseInt(groups[6], 16);
+        const g7 = parseInt(groups[7], 16);
+        return `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
+      }
+      return `${groups.slice(0, 4).join(':')}::/64`;
+    }
+  }
+
+  return cleaned.toLowerCase();
+}
+
+/**
+ * Resolves the canonical rate-limiter partition key (`IPv4` or `/64`-masked `IPv6`) for an HTTP request.
+ */
+export function getRateLimitClientKey(request: Request | { headers: Headers }): string {
+  return normalizeRateLimitIp(getClientIp(request));
+}
+
 /**
  * Determines whether the incoming request arrived over HTTPS (either via `x-forwarded-proto`
  * proxy headers or directly via `request.url`) so cookie writers set `Secure` on HTTPS
@@ -155,7 +271,7 @@ export function escapePostgrestIlikePattern(value: string): string {
 }
 
 const SCANNER_PROBE_SEGMENT_REGEX =
-  /(?:^|\/)(?:wp-admin|wp-login|wp-content|wp-includes|wp-json|xmlrpc\.php|phpmyadmin|pma|cgi-bin|\.env(?:\.[^/]+)?|\.git(?:\/|$))/i;
+  /(?:^|\/)(?:wp-admin|wp-login|wp-content|wp-includes|wp-json|xmlrpc\.php|phpmyadmin|pma|cgi-bin|\.env(?:\.[^/]+)?|\.git(?:\/|$)|\.svn(?:\/|$)|\.hg(?:\/|$)|\.aws(?:\/|$)|\.vscode(?:\/|$)|\.ds_store|server-status|actuator(?:\/|$)|vendor\/phpunit)/i;
 const SCANNER_PROBE_EXTENSION_REGEX = /\.(?:php[0-9]?|phtml|asp|aspx|jsp|cgi|sql|bak)$/i;
 
 /**
@@ -180,32 +296,188 @@ const BLOCKED_CONTENT_FETCH_DESTS = new Set([
   'fencedframe',
 ]);
 
-/**
- * Evaluates W3C Fetch Metadata headers (`Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`)
- * on `/api/books/content` requests to reject direct browser tab deeplinks, iframe/object
- * embeds, and cross-site subresource hotlinks while leaving first-party `<img>`/`fetch()` calls,
- * `type=card` OpenGraph social images, shared `s-maxage` CDN keys, and headerless bots intact.
- */
-export function isBlockedContentAssetRequest(request: {
+const RAW_TEXT_DISALLOWED_FETCH_DESTS = new Set([
+  'image',
+  'script',
+  'style',
+  'audio',
+  'video',
+  'font',
+]);
+
+const DISALLOWED_RAW_TEXT_UA_TOKENS = [
+  'curl/',
+  'wget/',
+  'python-requests/',
+  'python-urllib/',
+  'aiohttp/',
+  'httpx/',
+  'scrapy/',
+  'go-http-client/',
+  'libwww-perl',
+  'axios/',
+  'node-fetch',
+  'postmanruntime/',
+  'insomnia/',
+  'gptbot',
+  'ccbot',
+  'claudebot',
+  'anthropic-ai',
+  'bytespider',
+  'meta-externalagent',
+  'ahrefsbot',
+  'semrushbot',
+  'mj12bot',
+  'dotbot',
+  'blexbot',
+  'dataforseobot',
+];
+
+interface ContentAssetRequestShape {
   url?: string;
-  nextUrl?: { searchParams?: Pick<URLSearchParams, 'get'> };
+  nextUrl?: { pathname?: string; host?: string; searchParams?: Pick<URLSearchParams, 'get'> };
   headers: Pick<Headers, 'get'>;
-}): boolean {
+}
+
+function parseContentAssetTarget(request: ContentAssetRequestShape): {
+  pathname: string;
+  contentType: string;
+  hosts: Set<string>;
+  malformed: boolean;
+} {
+  let pathname = '';
   let contentType = '';
+  const hosts = new Set<string>();
+
   if (typeof request.nextUrl?.searchParams?.get === 'function') {
     contentType = (request.nextUrl.searchParams.get('type') || '').trim().toLowerCase();
-  } else if (typeof request.url === 'string' && request.url.trim().length > 0) {
+    pathname = String(request.nextUrl.pathname || '').trim().toLowerCase();
+    if (request.nextUrl.host) {
+      hosts.add(request.nextUrl.host.trim().toLowerCase());
+    }
+  }
+
+  if (typeof request.url === 'string' && request.url.trim().length > 0) {
     try {
       const parsedUrl = new URL(request.url, 'http://localhost');
-      contentType = (parsedUrl.searchParams.get('type') || '').trim().toLowerCase();
+      if (!pathname) {
+        pathname = parsedUrl.pathname.toLowerCase();
+      }
+      if (!contentType) {
+        contentType = (parsedUrl.searchParams.get('type') || '').trim().toLowerCase();
+      }
+      if (parsedUrl.host) {
+        hosts.add(parsedUrl.host.toLowerCase());
+      }
     } catch {
-      return false;
+      return { pathname: '', contentType: '', hosts, malformed: true };
     }
+  }
+
+  const hostHeader = request.headers.get('host');
+  if (hostHeader && hostHeader.trim()) {
+    hosts.add(hostHeader.trim().toLowerCase());
+  }
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  if (forwardedHost && forwardedHost.trim()) {
+    const firstForwarded = forwardedHost.split(',')[0]?.trim().toLowerCase();
+    if (firstForwarded) hosts.add(firstForwarded);
+  }
+
+  return { pathname, contentType, hosts, malformed: false };
+}
+
+/**
+ * Returns `true` strictly for raw plain-text `/api/books/content` requests (never matching
+ * `type=cover`, `type=card`, `/covers/[file]`, or `/og/books/[file]`).
+ */
+export function isRawTextContentAssetRequest(request: ContentAssetRequestShape): boolean {
+  const { pathname, contentType, malformed } = parseContentAssetTarget(request);
+  if (malformed) return false;
+  return (
+    pathname.endsWith('/api/books/content') &&
+    (contentType === '' || contentType === 'text')
+  );
+}
+
+/**
+ * Detects explicit non-browser CLI HTTP libraries and bulk AI-training / SEO-scraping User-Agents
+ * attempting to harvest raw book texts from `/api/books/content` (`Disallow: /api/*`), while
+ * leaving browsers, Node probes, search engines, social unfurlers, and AI search bots unblocked.
+ */
+export function isDisallowedRawTextBotUserAgent(userAgent: string | null | undefined): boolean {
+  const normalized = String(userAgent || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return DISALLOWED_RAW_TEXT_UA_TOKENS.some((token) => normalized.includes(token));
+}
+
+/**
+ * Checks whether an incoming `/api/books/content` request carries first-party browser context
+ * (`Sec-Fetch-*` or same-origin `Origin`/`Referer`) so contextless probes can receive a tighter
+ * rate-limit bucket without breaking Safari `< 16.4` or privacy proxies.
+ */
+export function hasVerifiedSameOriginRequestContext(request: ContentAssetRequestShape): boolean {
+  const dest = (request.headers.get('sec-fetch-dest') || '').trim().toLowerCase();
+  const mode = (request.headers.get('sec-fetch-mode') || '').trim().toLowerCase();
+  const site = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase();
+
+  if (site === 'same-origin' || site === 'same-site') {
+    return true;
+  }
+  if (dest === 'empty' && mode !== 'navigate' && site !== 'cross-site') {
+    return true;
+  }
+
+  const { hosts } = parseContentAssetTarget(request);
+  const originHeader = (request.headers.get('origin') || '').trim();
+  if (originHeader && originHeader !== 'null') {
+    try {
+      if (hosts.has(new URL(originHeader).host.toLowerCase())) {
+        return true;
+      }
+    } catch {
+      // ignore malformed origin header
+    }
+  }
+
+  const refererHeader = (request.headers.get('referer') || '').trim();
+  if (refererHeader) {
+    try {
+      if (hosts.has(new URL(refererHeader).host.toLowerCase())) {
+        return true;
+      }
+    } catch {
+      // ignore malformed referer header
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Evaluates W3C Fetch Metadata headers (`Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`)
+ * and raw-text programmatic scraper rules on `/api/books/content` and `/covers/[file]` requests
+ * to reject browser deeplinks, cross-site hotlinks, and raw-text scraper bots while leaving
+ * first-party `<img>`/`fetch()` calls, `/covers/*`, `type=cover`, `type=card`, legacy browsers,
+ * empty Node probes, and legitimate crawlers intact.
+ */
+export function isBlockedContentAssetRequest(request: ContentAssetRequestShape): boolean {
+  const { pathname, contentType, malformed } = parseContentAssetTarget(request);
+  if (malformed) {
+    return false;
   }
 
   // Social reading card PNGs (`type=card`) explicitly allow cross-origin embedding (`CORP: cross-origin`).
   if (contentType === 'card') {
     return false;
+  }
+
+  const isRawText =
+    pathname.endsWith('/api/books/content') &&
+    (contentType === '' || contentType === 'text');
+
+  if (isRawText && isDisallowedRawTextBotUserAgent(request.headers.get('user-agent'))) {
+    return true;
   }
 
   const dest = (request.headers.get('sec-fetch-dest') || '').trim().toLowerCase();
@@ -217,6 +489,10 @@ export function isBlockedContentAssetRequest(request: {
     return false;
   }
 
+  if (isRawText && RAW_TEXT_DISALLOWED_FETCH_DESTS.has(dest)) {
+    return true;
+  }
+
   return (
     BLOCKED_CONTENT_FETCH_DESTS.has(dest) ||
     mode === 'navigate' ||
@@ -226,13 +502,9 @@ export function isBlockedContentAssetRequest(request: {
 
 /**
  * Returns a standardized `403 no-store` `same-origin` response when a `/api/books/content`
- * request triggers Fetch Metadata anti-deeplink or cross-site asset isolation rules, or `null` when allowed.
+ * or `/covers/[file]` request triggers Fetch Metadata or raw-text anti-scraper rules, or `null` when allowed.
  */
-export function guardContentAssetRequest(request: {
-  url?: string;
-  nextUrl?: { searchParams?: Pick<URLSearchParams, 'get'> };
-  headers: Pick<Headers, 'get'>;
-}): NextResponse | null {
+export function guardContentAssetRequest(request: ContentAssetRequestShape): NextResponse | null {
   if (!isBlockedContentAssetRequest(request)) {
     return null;
   }

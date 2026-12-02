@@ -730,11 +730,15 @@ describe('useFellowshipStore', () => {
       // Test online syncSymposiumProgress when update returns an error -> queues pendingSymposiumProgress,
       // followed by successful online syncSymposiumProgress -> clears pendingSymposiumProgress
       mockUpdateEq.mockResolvedValueOnce({ error: new Error('Update failed') });
-      await useFellowshipStore.getState().syncSymposiumProgress(1342, 6, 75);
+      await useFellowshipStore
+        .getState()
+        .syncSymposiumProgress(1342, 6, 75, { immediate: true });
       expect(useFellowshipStore.getState().pendingSymposiumProgress['sym-offline-1']).toBeDefined();
 
       mockUpdateEq.mockResolvedValueOnce({ error: null });
-      await useFellowshipStore.getState().syncSymposiumProgress(1342, 7, 85);
+      await useFellowshipStore
+        .getState()
+        .syncSymposiumProgress(1342, 7, 85, { immediate: true });
       expect(useFellowshipStore.getState().pendingSymposiumProgress['sym-offline-1']).toBeUndefined();
 
       // Test fellow (isHost: false) pendingSymposiumProgress flush when flushErr occurs and when offline fetchFellowshipData aborts
@@ -1312,6 +1316,133 @@ describe('useFellowshipStore', () => {
 
       const leaveRes = await useFellowshipStore.getState().leaveSymposium('s1');
       expect(leaveRes.error?.message).toBe('Symposium delete denied');
+    });
+
+    it('debounces rapid mid-book syncSymposiumProgress ticks, flushes 100% completion & fetchFellowshipData immediately, and cancels timers on clearFellowshipState', async () => {
+      vi.useFakeTimers();
+      const { SYMPOSIUM_PROGRESS_DEBOUNCE_MS, hasSyncedFellowshipForUser } = await import(
+        './useFellowshipStore'
+      );
+
+      useAuthStore.setState({
+        user: { id: 'user-debounce', email: 'deb@test.com' } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['user'],
+      });
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'symposium_sessions') {
+          return {
+            update: mockUpdate,
+            select: vi.fn().mockReturnThis(),
+            or: vi.fn().mockReturnThis(),
+            order: vi.fn().mockResolvedValue({ data: [], error: null }),
+          };
+        }
+        return {
+          select: vi.fn().mockReturnThis(),
+          or: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      });
+
+      useFellowshipStore.setState({
+        symposiums: [
+          {
+            id: 'sym-deb-1',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'user-debounce',
+            host_username: 'deb_host',
+            host_display_name: 'Deb Host',
+            fellow_id: 'fellow-2',
+            fellow_username: 'fellow_two',
+            fellow_display_name: 'Fellow Two',
+            status: 'active',
+            host_chapter: 0,
+            host_progress: 0,
+            fellow_chapter: 0,
+            fellow_progress: 100,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      });
+
+      try {
+        // 1. Rapid mid-book ticks update local store synchronously without firing immediate DB writes
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 1, 15);
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 1, 25);
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 2, 40);
+        expect(useFellowshipStore.getState().symposiums[0].host_progress).toBe(40);
+        expect(mockUpdate).not.toHaveBeenCalled();
+
+        // Advancing past SYMPOSIUM_PROGRESS_DEBOUNCE_MS coalesces all 3 ticks into 1 DB UPDATE
+        await vi.advanceTimersByTimeAsync(SYMPOSIUM_PROGRESS_DEBOUNCE_MS);
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(mockUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            host_chapter: 2,
+            host_progress: 40,
+            status: 'active',
+          })
+        );
+
+        // 2. Pending debounced update is flushed ahead of fetchFellowshipData remote pull
+        mockUpdate.mockClear();
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 3, 60);
+        expect(mockUpdate).not.toHaveBeenCalled();
+        await useFellowshipStore.getState().fetchFellowshipData('user-debounce');
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(mockUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ host_chapter: 3, host_progress: 60 })
+        );
+        expect(hasSyncedFellowshipForUser('user-debounce')).toBe(true);
+
+        // 3. Reaching 100% completion flushes immediately (0ms) without waiting for debounce timer
+        useFellowshipStore.setState({
+          symposiums: [
+            {
+              id: 'sym-deb-1',
+              book_id: 1342,
+              book_title: 'Pride and Prejudice',
+              host_id: 'user-debounce',
+              host_username: 'deb_host',
+              host_display_name: 'Deb Host',
+              fellow_id: 'fellow-2',
+              fellow_username: 'fellow_two',
+              fellow_display_name: 'Fellow Two',
+              status: 'active',
+              host_chapter: 3,
+              host_progress: 60,
+              fellow_chapter: 10,
+              fellow_progress: 100,
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        });
+        mockUpdate.mockClear();
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 10, 100);
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(mockUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ host_progress: 100, status: 'completed' })
+        );
+
+        // 4. clearFellowshipState cancels pending debounce timers cleanly
+        mockUpdate.mockClear();
+        await useFellowshipStore.getState().syncSymposiumProgress(1342, 9, 90);
+        useFellowshipStore.getState().clearFellowshipState();
+        await vi.advanceTimersByTimeAsync(SYMPOSIUM_PROGRESS_DEBOUNCE_MS);
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(hasSyncedFellowshipForUser('user-debounce')).toBe(false);
+      } finally {
+        useFellowshipStore.getState().clearFellowshipState();
+        vi.useRealTimers();
+      }
     });
   });
 });

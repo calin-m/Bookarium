@@ -1062,6 +1062,28 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       useAuthStore.setState({
         user: { id: 'scholar-1', email: 'scholar@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
       });
+      useFellowshipStore.setState({
+        symposiums: [
+          {
+            id: 'sym-reader-1',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'scholar-1',
+            host_username: 'scholar_one',
+            host_display_name: 'Scholar One',
+            fellow_id: 'fellow-2',
+            fellow_username: 'fellow_two',
+            fellow_display_name: 'Fellow Two',
+            status: 'active',
+            host_chapter: 0,
+            host_progress: 5,
+            fellow_chapter: 0,
+            fellow_progress: 10,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      });
     });
 
     await useAnnotationStore.getState().addAnnotation({
@@ -1077,7 +1099,10 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     render(<BookReaderPage />);
 
     await waitFor(() => {
-      expect(syncSpy).toHaveBeenCalledWith('scholar-1', { minSyncIntervalMs: 15_000 });
+      expect(syncSpy).toHaveBeenCalledWith('scholar-1', {
+        minSyncIntervalMs: 15_000,
+        skipFellowAnnotations: true,
+      });
       expect(fetchFellowshipSpy).toHaveBeenCalledWith('scholar-1', { minSyncIntervalMs: 15_000 });
       expect(fetchFellowAnnSpy).toHaveBeenCalledWith(1342, 'scholar-1', undefined, { minSyncIntervalMs: 15_000 });
     });

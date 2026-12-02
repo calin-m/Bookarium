@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/profiles/card/route
  * @scope Stateless Next.js GET route rendering 1200x630 OpenGraph PNG scholar profile cards via `ImageResponse` with strict ADR-033 anti-enumeration fallback, pre-DB `?s=` canonical `307` redirect, and isolate-cached neutral fallback bytes.
- * @invariant Enforce `profileCardRateLimiter` via `getClientIp`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`), validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects on invalid tokens to preserve ADR-033 parity with zero DB/Satori cost), reuse a single isolate-cached neutral PNG for private/missing/malformed/unavailable handles, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+ * @invariant Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`), validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects on invalid tokens to preserve ADR-033 parity with zero DB/Satori cost), reuse a single isolate-cached neutral PNG for private/missing/malformed/unavailable handles, and emit `Cross-Origin-Resource-Policy: cross-origin`.
  * @rationale Rendering Scholar Sanctuary cards from live `is_public = true` Supabase rows while canonicalizing invalid `?s=` probes ahead of DB I/O and caching neutral fallback bytes prevents Satori CPU amplification and guarantees zero profile enumeration across social crawler requests.
  * @adr ADR-022, ADR-033, ADR-080
  */
@@ -20,7 +20,7 @@ import {
   buildApiSecurityHeaders,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
-  getClientIp,
+  getRateLimitClientKey,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
 import { CARD_DIMENSIONS, CARD_PALETTES } from '@/lib/share-card-primitives';
@@ -218,7 +218,7 @@ async function renderNeutralScholarCardResponse(): Promise<NextResponse | ImageR
 }
 
 export async function GET(request: NextRequest) {
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = profileCardRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(rateLimit);

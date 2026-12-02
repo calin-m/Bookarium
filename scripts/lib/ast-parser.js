@@ -1081,7 +1081,7 @@ function extractWorkerCatalog(srcDir) {
     workers.push({
       name: 'sw',
       file: 'public/sw.js',
-      role: `Progressive Web App (PWA) Service Worker (\`${swMeta.cacheName}\`) providing offline App Shell caching (\`/\` + \`/account\` + \`/read/1342\`), bounded same-origin \`CACHE_URLS\` sanitization (\`<= 100\`, excluding \`/auth/\` and \`/api/\`), HTML-embedded \`/_next/static/\` chunk extraction, \`_rsc\` Flight isolation, cross-origin pass-through, and \`/read/*\` navigation fallback for 100% offline reading.`,
+      role: `Progressive Web App (PWA) Service Worker (\`${swMeta.cacheName}\`) providing offline App Shell caching (\`/\` + \`/account\` + \`/read/1342\`), bounded same-origin \`CACHE_URLS\` sanitization (\`<= 100\`, excluding \`/auth/\`, \`/api/\`, \`/covers/\`, and \`/og/\`), HTML-embedded \`/_next/static/\` chunk extraction, \`_rsc\` Flight isolation, cross-origin pass-through, and \`/read/*\` navigation fallback for 100% offline reading.`,
     });
   }
 
@@ -1368,7 +1368,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       layer: 'Background Web Worker & Edge Reverse Proxy',
       scope: '`src/workers/*.test.ts` & `src/proxy.test.ts`',
       match: (f) => f.startsWith('src/workers/') || f === 'src/proxy.test.ts',
-      strategy: 'Off-thread Web Worker message lifecycle (`PARSE_BOOK`) and Edge Geo-IP / cookie / Supabase session refresh proxy tests.',
+      strategy: 'Off-thread Web Worker message lifecycle (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`) and Edge Geo-IP / cookie / Supabase session refresh proxy tests.',
     },
     {
       id: 'mocks',
@@ -2574,6 +2574,8 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/app/layout.tsx',
   'src/app/providers.tsx',
   'src/app/u/[username]/page.tsx',
+  'src/app/auth/verify/page.tsx',
+  'src/app/auth/confirm-deletion/page.tsx',
   'src/components/auth/TurnstileWidget.tsx',
   'src/stores/useBookshelfStore.ts',
   'src/stores/useFellowshipStore.ts',
@@ -2594,6 +2596,7 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/rate-limiter.ts',
   'src/lib/share-card-primitives.ts',
   'src/lib/profile-card-export.ts',
+  'src/lib/reading-card-export.ts',
 ];
 
 const TIER_3_CONTRACTED_MODULES = [
@@ -2606,12 +2609,18 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/hooks/useBookPassageShuffle.ts',
   'src/hooks/useCollectionAutoHeal.ts',
   'src/hooks/useOfflineCoverImage.ts',
+  'src/hooks/usePerformanceTier.ts',
+  'src/hooks/useReadingTimer.ts',
   'src/lib/supabase/client.ts',
   'src/lib/supabase/server.ts',
   'src/lib/supabase/middleware.ts',
   'src/lib/server-rsc-nav.ts',
   'src/lib/password.ts',
   'src/lib/session-device-parser.ts',
+  'src/app/robots.ts',
+  'src/app/sitemap.ts',
+  'src/app/read/[id]/layout.tsx',
+  'src/app/u/[username]/layout.tsx',
   'src/app/auth/callback/route.ts',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
@@ -2647,6 +2656,12 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/lib/reader-bookmark-geometry.ts',
   'src/hooks/reader/useReaderSession.ts',
   'src/hooks/reader/useContinueReadingLedger.ts',
+  'src/hooks/reader/useReaderGestures.ts',
+  'src/hooks/reader/useGutenbergParserWorker.ts',
+  'src/hooks/reader/useReaderHabitTelemetry.ts',
+  'src/components/reader/ReaderSurface.tsx',
+  'src/components/reader/ReaderPageCurlOverlay.tsx',
+  'src/components/account/AccountTypographySubPanel.tsx',
   'src/types/book.types.ts',
   'src/types/database.types.ts',
   'src/config/featured-books.ts',
@@ -2705,7 +2720,11 @@ function classifyContractLayer(relPath) {
   if (relPath.startsWith('scripts/')) return 'CLI Pipelines & Governance';
   if (relPath === 'public/sw.js' || relPath.startsWith('src/workers/')) return 'Web Workers';
   if (relPath === 'next.config.ts') return 'Config & Type Contracts';
-  if (relPath === 'src/proxy.ts' || /^src\/app\/(?:.*\/)?route\.[jt]sx?$/.test(relPath)) {
+  if (
+    relPath === 'src/proxy.ts' ||
+    relPath.startsWith('src/app/api/') ||
+    /^src\/app\/(?:.*\/)?route\.[jt]sx?$/.test(relPath)
+  ) {
     return 'Edge Proxy & API Routes';
   }
   if (relPath.startsWith('src/app/')) return 'App Router Pages & Layouts';
@@ -2751,7 +2770,7 @@ function parseJsDocContractTags(commentValue) {
       if (!val || PLACEHOLDER_CONTRACT_VALUE_RE.test(val)) {
         emptyTagIssues.push('Empty or placeholder @rationale/@why tag');
       }
-    } else if (activeTag === 'adr' && adrs.length === 0) {
+    } else if (activeTag === 'adr') {
       emptyTagIssues.push('Empty or invalid @adr tag (expected ADR-XXX)');
     }
   };
@@ -3157,6 +3176,11 @@ function parseSingleFileContract(relPath, absPath) {
           adrs: [...parsed.adrs],
         };
       } else {
+        if (parsed.scope) {
+          moduleContract.scope = moduleContract.scope
+            ? `${moduleContract.scope} ${parsed.scope}`
+            : parsed.scope;
+        }
         moduleContract.invariants.push(...parsed.invariants);
         moduleContract.rationales.push(...parsed.rationales);
         moduleContract.adrs = Array.from(new Set([...moduleContract.adrs, ...parsed.adrs]));
@@ -4448,23 +4472,56 @@ function extractRouteCacheDirectives(rootDirPath) {
     path.join(rootDirPath, 'src', 'app', 'api', 'profiles', 'card', 'route.ts')
   );
 
-  const booksCacheStrings = new Set();
+  const booksModes = { quotePool: null, lookup: null, search: null };
   if (booksRouteAst) {
     traverse(booksRouteAst, {
-      StringLiteral({ node }) {
-        if (/s-maxage=\d+/.test(node.value)) {
-          booksCacheStrings.add(node.value);
+      ConditionalExpression({ node }) {
+        if (node.test?.type === 'Identifier' && node.test.name === 'isQuotePool') {
+          if (node.consequent?.type === 'StringLiteral' && /s-maxage=\d+/.test(node.consequent.value)) {
+            booksModes.quotePool = node.consequent.value;
+          }
+        } else if (
+          node.test?.type === 'Identifier' &&
+          node.test.name === 'isJurisdictionIndependentLookup'
+        ) {
+          if (node.consequent?.type === 'StringLiteral' && /s-maxage=\d+/.test(node.consequent.value)) {
+            booksModes.lookup = node.consequent.value;
+          }
+          if (node.alternate?.type === 'StringLiteral' && /s-maxage=\d+/.test(node.alternate.value)) {
+            booksModes.search = node.alternate.value;
+          }
         }
       },
     });
   }
 
-  const profileCardCacheStrings = new Set();
+  const profileCardModes = { neutral: null, public: null };
   if (profileCardRouteAst) {
     traverse(profileCardRouteAst, {
-      StringLiteral({ node }) {
-        if (/s-maxage=\d+/.test(node.value)) {
-          profileCardCacheStrings.add(node.value);
+      VariableDeclarator({ node }) {
+        if (
+          node.id?.type === 'Identifier' &&
+          node.id.name === 'NEUTRAL_CARD_HEADERS' &&
+          node.init?.type === 'ObjectExpression'
+        ) {
+          const fields = extractObjectScalarFields(node.init);
+          if (fields && fields['Cache-Control'] && /s-maxage=\d+/.test(fields['Cache-Control'])) {
+            profileCardModes.neutral = fields['Cache-Control'];
+          }
+        }
+      },
+      ObjectProperty({ node }) {
+        const keyName =
+          node.key?.type === 'Identifier'
+            ? node.key.name
+            : node.key?.type === 'StringLiteral'
+              ? node.key.value
+              : null;
+        if (keyName === 'headers' && node.value?.type === 'ObjectExpression') {
+          const fields = extractObjectScalarFields(node.value);
+          if (fields && fields['Cache-Control'] && /s-maxage=\d+/.test(fields['Cache-Control'])) {
+            profileCardModes.public = fields['Cache-Control'];
+          }
         }
       },
     });
@@ -4510,15 +4567,14 @@ function extractRouteCacheDirectives(rootDirPath) {
     return m ? Number(m[1]) : null;
   };
 
-  const booksCCs = [...booksCacheStrings];
   const quotePoolCC =
-    booksCCs.find((s) => s.includes('s-maxage=43200') || s.includes('max-age=3600')) ||
+    booksModes.quotePool ||
     'public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800';
   const lookupCC =
-    booksCCs.find((s) => s.includes('s-maxage=604800') && s.includes('max-age=86400')) ||
+    booksModes.lookup ||
     'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000';
   const searchCC =
-    booksCCs.find((s) => s.includes('s-maxage=86400') && s.includes('max-age=300')) ||
+    booksModes.search ||
     'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800';
 
   const contentTextCC =
@@ -4534,15 +4590,11 @@ function extractRouteCacheDirectives(rootDirPath) {
   const translationsCC =
     translationsHeaders?.['Cache-Control'] ||
     'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000';
-  const profileCardCCs = [...profileCardCacheStrings];
   const profileCardPublicCC =
-    profileCardCCs.find(
-      (s) => s.includes('max-age=86400') && s.includes('s-maxage=86400') && s.includes('stale-while-revalidate=')
-    ) ||
-    profileCardCCs.find((s) => s.includes('max-age=86400') && s.includes('s-maxage=86400')) ||
+    profileCardModes.public ||
     'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
   const profileCardNeutralCC =
-    profileCardCCs.find((s) => s.includes('max-age=3600') && s.includes('s-maxage=86400')) ||
+    profileCardModes.neutral ||
     'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 
   return {
@@ -4639,6 +4691,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
     [
       'booksApiRateLimiter',
       'bookContentRateLimiter',
+      'bookContentUnverifiedRateLimiter',
       'bookCardRateLimiter',
       'bookCoverRateLimiter',
       'profileCardRateLimiter',
@@ -4742,6 +4795,10 @@ function extractRuntimeSpecConstants(rootDirPath) {
     path.join(rootDirPath, 'src', 'lib', 'sync-utils.ts'),
     ['PASSIVE_SYNC_COOLDOWN_MS']
   );
+  const providersDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'app', 'providers.tsx'),
+    ['VISIBILITY_SYNC_COOLDOWN_MS']
+  );
   const copyrightEngineDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'lib', 'copyright-engine.ts'),
     ['JURISDICTION_BASELINE_COUNTS']
@@ -4797,7 +4854,6 @@ function extractRuntimeSpecConstants(rootDirPath) {
       'DEFAULT_POPULAR_POOL_SIZE',
       'DEFAULT_RECENT_POOL_SIZE',
       'DEFAULT_MAX_PRUNE_PER_RUN',
-      'MIRROR_SHORTCUT_MAP',
     ]
   );
   const ingestTransDecl = collectDeclaredAstValues(
@@ -4822,11 +4878,13 @@ function extractRuntimeSpecConstants(rootDirPath) {
     featuredHeroBookCount: featuredDecl.arrayLengths.get('FEATURED_HERO_BOOKS') ?? 27,
     rateLimits: {
       booksApi: rateLimitDecl.rateLimiterRequests.get('booksApiRateLimiter') ?? 60,
-      bookContent: rateLimitDecl.rateLimiterRequests.get('bookContentRateLimiter') ?? 30,
+      bookContent: rateLimitDecl.rateLimiterRequests.get('bookContentRateLimiter') ?? 25,
+      bookContentUnverified:
+        rateLimitDecl.rateLimiterRequests.get('bookContentUnverifiedRateLimiter') ?? 8,
       bookCard: rateLimitDecl.rateLimiterRequests.get('bookCardRateLimiter') ?? 20,
-      bookCover: rateLimitDecl.rateLimiterRequests.get('bookCoverRateLimiter') ?? 60,
+      bookCover: rateLimitDecl.rateLimiterRequests.get('bookCoverRateLimiter') ?? 90,
       profileCard: rateLimitDecl.rateLimiterRequests.get('profileCardRateLimiter') ?? 20,
-      authCallback: rateLimitDecl.rateLimiterRequests.get('authCallbackRateLimiter') ?? 30,
+      authCallback: rateLimitDecl.rateLimiterRequests.get('authCallbackRateLimiter') ?? 15,
     },
     queryLimits: {
       defaultQuotePoolLimit: queryParserDecl.scalars.get('DEFAULT_QUOTE_POOL_LIMIT') ?? 48,
@@ -4882,10 +4940,13 @@ function extractRuntimeSpecConstants(rootDirPath) {
     hooks: {
       quotePoolSettleTimeoutMs: useBooksDecl.scalars.get('QUOTE_POOL_SETTLE_TIMEOUT_MS') ?? 1500,
       readingIdleTimeoutMs: timerParams.get('idleTimeoutMs') ?? 120000,
+      readingFlushIntervalMs: timerParams.get('flushIntervalMs') ?? 60000,
       dockIdleTimeoutMs: dockParams.get('idleTimeoutMs') ?? 1600,
       mobileFocusBandRatio: focusParams.get('focusBandRatio') ?? 0.45,
       tooltipDelayMs: tooltipDecl.scalars.get('DEFAULT_TOOLTIP_DELAY_MS') ?? 300,
       passiveSyncCooldownMs: syncUtilsDecl.scalars.get('PASSIVE_SYNC_COOLDOWN_MS') ?? 15000,
+      visibilitySyncCooldownMs:
+        providersDecl.scalars.get('VISIBILITY_SYNC_COOLDOWN_MS') ?? 60000,
     },
     cli: {
       catalogMinActiveForPrune: syncCatalogDecl.scalars.get('MIN_ACTIVE_CATALOG_FOR_PRUNE') ?? 50000,

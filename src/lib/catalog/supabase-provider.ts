@@ -1,6 +1,6 @@
 /**
  * @module src/lib/catalog/supabase-provider
- * @scope Authoritative Supabase PostgreSQL catalog provider with GIN full-text search, pre-computed lifespan filtering, 9-column metadata projection, deterministic R2 format & media_type synthesis, batched primary-key metadata hydration (`fetchCatalogBooksByIds`), 2-spread quote projections, planner-safe counts, bounded L4 LRU caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`), and per-key in-flight request coalescing.
+ * @scope Authoritative Supabase PostgreSQL catalog provider with GIN full-text search, pre-computed lifespan filtering, 9-column metadata projection, deterministic R2 format & media_type synthesis, batched primary-key metadata hydration (`fetchCatalogBooksByIds`, Edge-CDN-first `fetchCatalogBooksByIdsEdgeFirst`), 2-spread quote projections, planner-safe counts, bounded L4 LRU caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`), and per-key in-flight request coalescing.
  * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS.
  * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 keys by `jurisdictionRule` (cloning caller `clientCountry` without caching `getBookTranslations` DB errors), and coalesce concurrent cold misses per key cleanly.
  * @invariant Use `{ count: 'planned' }` on multi-predicate filtered initial queries (`search`/`topic`/`languages`/`era`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`160_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters.
@@ -298,6 +298,156 @@ export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
 }
 
 const BOOK_HYDRATION_CHUNK_SIZE = 100;
+const MAX_CLIENT_HYDRATION_CACHE_ENTRIES = 500;
+const CLIENT_HYDRATION_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface ClientHydrationCacheEntry {
+  book: CatalogBook;
+  expiresAt: number;
+}
+
+const clientBookHydrationCache = new Map<number, ClientHydrationCacheEntry>();
+
+function readClientHydrationCache(id: number, now: number): CatalogBook | null {
+  const entry = clientBookHydrationCache.get(id);
+  if (!entry) return null;
+  if (entry.expiresAt <= now) {
+    clientBookHydrationCache.delete(id);
+    return null;
+  }
+  clientBookHydrationCache.delete(id);
+  clientBookHydrationCache.set(id, entry);
+  return entry.book;
+}
+
+function writeClientHydrationCache(book: CatalogBook, now: number): void {
+  if (clientBookHydrationCache.has(book.id)) {
+    clientBookHydrationCache.delete(book.id);
+  } else if (clientBookHydrationCache.size >= MAX_CLIENT_HYDRATION_CACHE_ENTRIES) {
+    const oldestKey = clientBookHydrationCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clientBookHydrationCache.delete(oldestKey);
+    }
+  }
+  clientBookHydrationCache.set(book.id, {
+    book,
+    expiresAt: now + CLIENT_HYDRATION_CACHE_TTL_MS,
+  });
+}
+
+/**
+ * Clears the bounded client-side in-memory catalog hydration cache.
+ * Intended for deterministic test isolation and manual resets.
+ */
+export function clearClientCatalogHydrationCache(): void {
+  clientBookHydrationCache.clear();
+}
+
+export interface EdgeFirstBookHydrationOptions {
+  localBookMap?: ReadonlyMap<number, CatalogBook>;
+  skipEdge?: boolean;
+}
+
+/**
+ * Reusable client-side Edge-CDN-first batch book metadata hydrator.
+ * Resolves IDs from optional local store maps and a bounded 10-minute/500-entry
+ * in-memory cache first, then queries canonical ascending-sorted 100-ID chunks via
+ * `/api/books?ids=...&include_restricted_metadata=true` (`s-maxage=604800`,
+ * `Vary: Accept-Encoding`), falling back automatically to direct `fetchCatalogBooksByIds`
+ * and bundled `FEATURED_HERO_BOOKS` if any Edge chunk fails or runs outside the browser.
+ */
+export async function fetchCatalogBooksByIdsEdgeFirst(
+  supabase: ReturnType<typeof createClient>,
+  bookIds: Iterable<number>,
+  options?: EdgeFirstBookHydrationOptions
+): Promise<Map<number, CatalogBook>> {
+  const uniqueIds = Array.from(
+    new Set(
+      Array.from(bookIds).filter((id): id is number => Number.isInteger(id) && id > 0)
+    )
+  ).sort((a, b) => a - b);
+
+  const result = new Map<number, CatalogBook>();
+  if (uniqueIds.length === 0) return result;
+
+  const now = Date.now();
+  const missingIds: number[] = [];
+
+  for (const id of uniqueIds) {
+    const localBook = options?.localBookMap?.get(id);
+    if (localBook) {
+      result.set(id, localBook);
+      continue;
+    }
+    const cachedBook = readClientHydrationCache(id, now);
+    if (cachedBook) {
+      result.set(id, cachedBook);
+      continue;
+    }
+    missingIds.push(id);
+  }
+
+  if (missingIds.length === 0) return result;
+
+  const canUseEdgeFetch =
+    !options?.skipEdge &&
+    typeof window !== 'undefined' &&
+    typeof fetch === 'function';
+
+  const fallbackIds: number[] = [];
+
+  if (canUseEdgeFetch) {
+    for (let i = 0; i < missingIds.length; i += BOOK_HYDRATION_CHUNK_SIZE) {
+      const chunk = missingIds.slice(i, i + BOOK_HYDRATION_CHUNK_SIZE);
+      try {
+        const res = await fetch(
+          `/api/books?ids=${chunk.join(',')}&include_restricted_metadata=true`
+        );
+        if (!res.ok) {
+          fallbackIds.push(...chunk);
+          continue;
+        }
+        const payload = (await res.json()) as { results?: unknown };
+        if (!payload || !Array.isArray(payload.results)) {
+          fallbackIds.push(...chunk);
+          continue;
+        }
+        const fetchNow = Date.now();
+        for (const item of payload.results) {
+          if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
+            const book = item as CatalogBook;
+            result.set(book.id, book);
+            writeClientHydrationCache(book, fetchNow);
+          }
+        }
+      } catch {
+        fallbackIds.push(...chunk);
+      }
+    }
+  } else {
+    fallbackIds.push(...missingIds);
+  }
+
+  if (fallbackIds.length > 0) {
+    const directMap = await fetchCatalogBooksByIds(supabase, fallbackIds);
+    const fallbackNow = Date.now();
+    directMap.forEach((book, id) => {
+      result.set(id, book);
+      writeClientHydrationCache(book, fallbackNow);
+    });
+  }
+
+  for (const id of uniqueIds) {
+    if (!result.has(id)) {
+      const hero = FEATURED_HERO_BOOKS.find((h) => h.id === id);
+      if (hero) {
+        result.set(id, featuredHeroToCatalogBook(hero));
+      }
+    }
+  }
+
+  return result;
+}
 
 /**
  * Batch-hydrates authoritative `CatalogBook` metadata from `public.books` via primary-key
@@ -878,10 +1028,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
 
     const searchCacheKey = JSON.stringify({
       mode: 'search',
-      search: options.search || '',
-      topic: options.topic || '',
+      search: options.search ? options.search.trim().toLowerCase() : '',
+      topic: options.topic ? options.topic.trim().toLowerCase() : '',
       languages: Array.isArray(options.languages) ? [...options.languages].sort().join(',') : '',
-      sort: options.sort || 'popular',
+      sort: options.sort ? options.sort.trim().toLowerCase() : 'popular',
       page,
       limit,
       mimeType: options.mimeType || '',

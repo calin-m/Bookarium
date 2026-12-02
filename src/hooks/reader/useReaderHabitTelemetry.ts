@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderHabitTelemetry
+ * @scope Focus Reader lifecycle telemetry hook coordinating book identity healing, canonical tab titles, reading status transitions, symposium progress sync, and immersion timing.
+ * @invariant Self-heal sparse `readingPositions` unconditionally on metadata arrival (`enrichReadingPositions`), format client tab titles via `formatReaderDocumentTitle`, promote volumes to `'currently_reading'` only on genuine engagement (`>= page 3`, `chapter > 0`, bookmark, or saved position) and to `'finished'` on `isAtEnd`, flush pending debounced symposium progress via `flushPendingSymposiumProgress` on `pagehide` and unmount, and delegate immersion tracking to `useReadingTimer`.
+ * @rationale Centralizing reader side-effects prevents phantom page-1 `'currently_reading'` pollution and ensures debounced symposium coordinates persist cleanly when leaving a volume.
+ * @adr ADR-027, ADR-055, ADR-080, ADR-086
+ */
+
 import { useState, useEffect, useMemo, useRef } from 'react';
 import type { CatalogBook, CatalogResponse, ReadingStatus } from '@/types/book.types';
 import {
@@ -13,6 +21,7 @@ import {
   hasAuthenticPositionAuthors,
 } from '@/lib/reader-cloud-sync';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import type { SymposiumSessionRow } from '@/types/database.types';
 import { useReadingTimer } from '@/hooks/useReadingTimer';
@@ -219,6 +228,22 @@ export function useReaderHabitTelemetry({
     activeChapterIndex,
     syncSymposiumProgress,
   ]);
+
+  // Flush any debounced symposium progress write on tab exit or reader unmount
+  const activeSymposiumId = activeSymposium?.status === 'active' ? activeSymposium.id : undefined;
+  useEffect(() => {
+    if (!activeSymposiumId || numericId <= 0) return;
+
+    const flushSymposium = () => {
+      void useFellowshipStore.getState().flushPendingSymposiumProgress(userId);
+    };
+
+    window.addEventListener('pagehide', flushSymposium);
+    return () => {
+      window.removeEventListener('pagehide', flushSymposium);
+      flushSymposium();
+    };
+  }, [activeSymposiumId, numericId, userId]);
 
   const [isCompletionDismissed, setIsCompletionDismissed] = useState(false);
   const isCompletionModalOpen = isAtEnd && !isCompletionDismissed;

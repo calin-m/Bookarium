@@ -2973,6 +2973,29 @@ async function probeCompiledNextServer(rootDirPath) {
       },
       {
         spec: {
+          path: '/api/books/content?id=1342 (Programmatic curl UA raw-text reject)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342', 5000, {
+          'User-Agent': 'curl/8.0.0',
+        }),
+      },
+      {
+        spec: {
+          path: '/covers/1342.jpg (Googlebot-Image crawler parity)',
+          expectedStatuses: [200, 404],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
+          'User-Agent': 'Googlebot-Image/1.0 (+http://www.google.com/bot.html)',
+        }),
+      },
+      {
+        spec: {
           path: '/api/books/content?url=https://evil.example/secret.txt',
           expectedStatus: 400,
           expectNoStoreCache: true,

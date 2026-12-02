@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-02`  
-> **Topology Health**: `278` Modules Analyzed • `1261` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `278` Modules Analyzed • `1264` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -29,7 +29,7 @@ flowchart LR
 
     subgraph ParsingEngine ["Gutenberg Typography & Segmentation AST"]
         RawText["Raw Plain Text Stream"]
-        WorkerPool["Persistent Web Worker Thread\n(useGutenbergParserWorker)\n• Kept alive across font/spacing tweaks\n• Chunked async main-thread fallback"]
+        WorkerPool["Persistent Web Worker Thread\n(useGutenbergParserWorker)\n• Kept alive across font/spacing tweaks\n• Synchronous useMemo main-thread fallback"]
         Reflow["reflowGutenbergParagraphs\n(Normalizes 70-col hard wraps)"]
         TOCFilter["Front-Matter TOC Suppressor"]
         Segmentation["Chapter Section Segmentation"]
@@ -290,7 +290,7 @@ Auto-extracted dynamically from **123 Production UI Components** using Babel AST
 
 ## ⚡ State Management & Store Architecture
 
-Zustand client-side state stores programmatically verified across **10 Persistent Modules**:
+Zustand client-side state stores programmatically verified across **10 State Modules** (`9` persisted + `1` session-only):
 
 ### 1. `useAccoladesStore` ([`src/stores/useAccoladesStore.ts`](../../src/stores/useAccoladesStore.ts))
 * **Storage Key**: `STORAGE_KEYS.ACCOLADES` (localStorage)
@@ -298,7 +298,7 @@ Zustand client-side state stores programmatically verified across **10 Persisten
 
 ### 2. `useAnnotationStore` ([`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts))
 * **Storage Key**: `STORAGE_KEYS.ANNOTATIONS` (localStorage)
-* **Role & State**: Scholar marginalia, categorical archival highlights across 7 colors (Yellow, Amber, Mint, Rose, Sky, Lavender, Indigo), Save-gated boundary resizing (`updateAnnotationSelection` with `localStorage` + `user_annotations` outbox sync), co-reader Fellow Marginalia (`fellowAnnotations`), cross-volume global fellow marginalia sync (`fetchAllFellowAnnotations`), companion profile enrichment & placeholder protection (`enrichFellowAnnotations`, `resolveStaleFellowProfiles`), page-and-high-water Spoiler Shield (`spoilerShieldEnabled` synced with `useReaderSession.furthestReadPosition` across `ReaderSurface` and `ReaderAnnotationsDrawer`), per-user coalesced (`coalesceInFlightByUser`) cloud outbox synchronization with retry-loop-safe dirty tracking, and opt-in `15,000ms` passive mount/drawer cooldowns (`lastPassiveAnnotationSyncByUser`, `lastFellowBookSyncByKey`, `invalidateAnnotationSyncCooldown`) decoupled from persisted `lastAnnotationSyncAt` LWW tracking.
+* **Role & State**: Scholar marginalia, categorical archival highlights across 7 colors (Yellow, Amber, Mint, Rose, Sky, Lavender, Indigo), Save-gated boundary resizing (`updateAnnotationSelection` with `localStorage` + `user_annotations` outbox sync), co-reader Fellow Marginalia (`fellowAnnotations`), per-user coalesced cross-volume global fellow marginalia sync (`fetchAllFellowAnnotations` via `inFlightAllFellowAnnotationSyncs` + forwarded `minSyncIntervalMs` cooldowns without row truncation, gated behind `skipFellowAnnotations` and `hasReadableSymposiums` / `hasSyncedFellowshipForUser` inside `syncWithCloud`), companion profile enrichment & placeholder protection (`enrichFellowAnnotations`, `resolveStaleFellowProfiles`), page-and-high-water Spoiler Shield (`spoilerShieldEnabled` synced with `useReaderSession.furthestReadPosition` across `ReaderSurface` and `ReaderAnnotationsDrawer`), per-user coalesced (`coalesceInFlightByUser`) cloud outbox synchronization with retry-loop-safe dirty tracking, and opt-in `15,000ms` passive mount/drawer cooldowns (`lastPassiveAnnotationSyncByUser`, `lastFellowBookSyncByKey`, `invalidateAnnotationSyncCooldown`) decoupled from persisted `lastAnnotationSyncAt` LWW tracking.
 
 ### 3. `useAuthStore` ([`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts))
 * **Storage Key**: `bookarium-auth-profile` (localStorage)
@@ -310,7 +310,7 @@ Zustand client-side state stores programmatically verified across **10 Persisten
 
 ### 5. `useFellowshipStore` ([`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts))
 * **Storage Key**: `bookarium-fellowship-storage` (localStorage)
-* **Role & State**: Opt-in 1-on-1 Reader Circle fellowships, per-volume Literary Symposium sessions backed by live batched `public.profiles` hydration (`fetchScholarProfilesMap`, `hydrateReaderCircleRow`, `hydrateSymposiumSessionRow`), companion progress coordinates, offline symposium progress outbox (`pendingSymposiumProgress`), scholar handle formatting (`formatFellowScholarLabel`, `isPlaceholderUsername`), pending invitation badges, `verifyActiveCloudSession` session guard + per-user coalesced (`coalesceInFlightByUser`) Supabase cloud synchronization, and opt-in `15,000ms` passive mount cooldowns (`lastFellowshipSyncByUser`) automatically invalidated across membership/symposium mutations.
+* **Role & State**: Opt-in 1-on-1 Reader Circle fellowships, per-volume Literary Symposium sessions backed by live batched `public.profiles` hydration (`fetchScholarProfilesMap`, `hydrateReaderCircleRow`, `hydrateSymposiumSessionRow`), companion progress coordinates with `5,000ms` debounced mid-book writes (`SYMPOSIUM_PROGRESS_DEBOUNCE_MS`, immediate `>= 100%` completion and offline outbox queuing, plus `flushPendingSymposiumProgress` ahead of `fetchFellowshipData` pulls and on reader exit), offline symposium progress outbox (`pendingSymposiumProgress`), scholar handle formatting (`formatFellowScholarLabel`, `isPlaceholderUsername`), pending invitation badges, `hasSyncedFellowshipForUser` / `hasReadableSymposiums` fellow-marginalia gating, `verifyActiveCloudSession` session guard + per-user coalesced (`coalesceInFlightByUser`) Supabase cloud synchronization, and opt-in `15,000ms` passive mount cooldowns (`lastFellowshipSyncByUser`) automatically invalidated across membership/symposium mutations.
 
 ### 6. `useHabitsStore` ([`src/stores/useHabitsStore.ts`](../../src/stores/useHabitsStore.ts))
 * **Storage Key**: `STORAGE_KEYS.HABITS` (localStorage)

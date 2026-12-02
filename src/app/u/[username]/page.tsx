@@ -3,7 +3,7 @@
 /**
  * @module src/app/u/[username]/page
  * @scope Client UI page rendering opt-in public Scholar Sanctuaries (`is_public = true`), non-PII shelves, pinned accolades, and reading habit summaries.
- * @invariant Validate normalized handles strictly (`^[a-z0-9_-]{1,40}$`), verify exact normalized username equality after `.ilike()` lookups to neutralize `_` wildcards, enforce `.eq('is_public', true)`, and render `PrivateProfileNotice` uniformly for both missing and private accounts (`Scholar Sanctuary Not Found`).
+ * @invariant Validate normalized handles strictly (`^[a-z0-9_-]{1,40}$`), verify exact normalized username equality after `.ilike()` lookups to neutralize `_` wildcards, enforce `.eq('is_public', true)`, hydrate public shelf catalog metadata Edge-CDN-first (`fetchCatalogBooksByIdsEdgeFirst` with own-profile local store fast-path), and render `PrivateProfileNotice` uniformly for both missing and private accounts (`Scholar Sanctuary Not Found`).
  * @rationale Collapsing private, invalid, and nonexistent handles onto a single zero-PII fallback UI enforces ADR-033 anti-enumeration and prevents exposure of private reader activity.
  * @adr ADR-033, ADR-053
  */
@@ -12,7 +12,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { escapePostgrestIlikePattern } from '@/lib/api-utils';
-import { fetchCatalogBooksByIds } from '@/lib/catalog/supabase-provider';
+import { fetchCatalogBooksByIdsEdgeFirst } from '@/lib/catalog/supabase-provider';
+import { isPlaceholderAuthor, isPlaceholderTitle } from '@/lib/book-metadata';
+import type { CatalogBook } from '@/types/book.types';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -292,9 +294,28 @@ export default function PublicScholarProfilePage() {
               const idsNeedingHydration = rawItems
                 .filter((item) => !item.book_title?.trim())
                 .map((item) => item.book_id);
+              const localBookMap = new Map<number, CatalogBook>();
+              if (isOwnProfile && idsNeedingHydration.length > 0) {
+                const localStore = useBookshelfStore.getState();
+                for (const b of [
+                  ...localStore.recentBooks,
+                  ...localStore.favoriteBooks,
+                  ...localStore.savedBooks,
+                ]) {
+                  if (
+                    b &&
+                    !isPlaceholderTitle(b.title) &&
+                    b.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name))
+                  ) {
+                    localBookMap.set(b.id, b);
+                  }
+                }
+              }
               const catalogBooksMap =
                 idsNeedingHydration.length > 0
-                  ? await fetchCatalogBooksByIds(supabase, idsNeedingHydration)
+                  ? await fetchCatalogBooksByIdsEdgeFirst(supabase, idsNeedingHydration, {
+                      localBookMap: localBookMap.size > 0 ? localBookMap : undefined,
+                    })
                   : new Map();
 
               const itemsMap: Record<string, PublicBookshelfItem[]> = {};

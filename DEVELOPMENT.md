@@ -140,3 +140,17 @@ Bookarium proxies book covers (`covers/<id>.jpg`) and gzipped plain-text books (
    - Hosting the complete 78,000+ catalog text + cover corpus exceeds Cloudflare R2's `10 GB` free storage quota (`~12–25+ GB` — see [**`docs/INFRASTRUCTURE.md`**](docs/INFRASTRUCTURE.md) for Mode `0`–`2` tiers and Free vs. Paid provider bounds).
    - Run `npm run catalog:sync -- --cache-file=gutenberg-catalog-cache.json.gz` followed by `npm run r2:sync -- --cache-file=gutenberg-catalog-cache.json.gz --source=rsync --rsync-host=auto` (`ftp.ibiblio.org` primary $\rightarrow$ `aleph.gutenberg.org` failover; add `--source=wsl-rsync` on Windows, or `--rsync-host=aleph` to reverse host order) to populate initial volumes before going live.
 
+---
+
+## 🛡️ Edge Firewall & Bot Protection Checklist (Vercel, Turnstile & Supabase)
+
+Repository middleware (`src/proxy.ts`) and per-isolate sliding-window rate limiters (`src/lib/rate-limiter.ts`) protect origin misses cleanly, while SaaS dashboard controls must stay aligned for warm CDN hits and authentication endpoints:
+
+1. **Vercel Dashboard $\to$ Project $\to$ Security $\to$ Firewall** *(Documented in [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md#guardrail-4--r2-class-ab-budgets-github-runner-ceilings--custom-waf-warnings))*:
+   - **Rule 1 (`Deny 403`)**: Path matches regex `(\.php|^/(wp-|xmlrpc|\.env|\.git))` (**Active**) to drop automated CMS/webshell probes before Edge Middleware execution.
+   - **Rule 2 (`Rate Limit 429`, Fixed Window)**: Path matches regex `^(/api/books|/og/books/|/api/profiles/card)` (**Active**) using a shared-NAT- and crawler-safe threshold (recommended **`120–150` requests / `60s` per IP**).
+   - Keep **Attack Challenge Mode** **OFF** so PWA Service Worker updates, browser JSON `fetch()` calls, social card unfurlers, and legitimate Search / AI-Search bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `PerplexityBot`) remain unblocked.
+2. **Cloudflare Turnstile & Supabase Dashboard Parity**:
+   - When configuring `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in **Vercel Project Settings**, simultaneously enable **Captcha protection (Turnstile)** with its matching Secret Key under **Supabase Dashboard $\to$ Authentication $\to$ Attack Protection** (if leaving `NEXT_PUBLIC_TURNSTILE_SITE_KEY` blank for Mode 0 keyless local dev, keep Supabase Captcha protection **OFF** so users are not locked out).
+   - Keep built-in **Supabase Authentication $\to$ Rate Limits** active with multi-tab-safe refresh allowances.
+

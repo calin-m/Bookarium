@@ -14,7 +14,7 @@ import { STORAGE_KEYS } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { authCallbackRateLimiter } from '@/lib/rate-limiter';
 import {
-  getClientIp,
+  getRateLimitClientKey,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   isHttpsRequest,
@@ -74,7 +74,7 @@ function applyClientIpSyncCookie(
 }
 
 export async function GET(request: Request) {
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = authCallbackRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(
@@ -206,7 +206,7 @@ function isSameOriginPostRequest(request: Request, targetOrigin: string, request
 }
 
 export async function POST(request: Request) {
-  const clientIp = getClientIp(request);
+  const clientIp = getRateLimitClientKey(request);
   const rateLimit = authCallbackRateLimiter.check(clientIp);
   if (!rateLimit.success) {
     return createRateLimitErrorResponse(

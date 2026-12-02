@@ -1277,4 +1277,97 @@ describe('bookshelf-cloud-sync', () => {
     expect(state.savedBooks[0]?.title).toBe('The Recovered Classic');
     expect(state.favoriteBooks[0]?.title).toBe('The Recovered Classic');
   });
+
+  it('reconciles initial guest bookshelf_items upload in a single .upsert().select() roundtrip without a duplicate SELECT', async () => {
+    state.savedBooks = [
+      {
+        id: 42,
+        title: 'Guest Volume',
+        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        translators: [],
+        subjects: ['Fiction'],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 100,
+      },
+    ];
+    state.lastBookshelfSyncAt = null;
+
+    let itemsSelectCalls = 0;
+    const upsertSelectSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          bookshelf_id: 'shelf-def-1',
+          user_id: 'u-single-rt',
+          book_id: 42,
+          created_at: '2026-12-02T10:00:00Z',
+        },
+      ],
+      error: null,
+    });
+    const upsertSpy = vi.fn().mockReturnValue({ select: upsertSelectSpy });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 'shelf-def-1', user_id: 'u-single-rt', name: 'General', is_default: true, is_public: false }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => {
+            itemsSelectCalls += 1;
+            return {
+              eq: () => ({
+                order: () =>
+                  Promise.resolve({
+                    data: [
+                      {
+                        bookshelf_id: 'shelf-def-1',
+                        user_id: 'u-single-rt',
+                        book_id: 1342,
+                        created_at: '2026-12-01T10:00:00Z',
+                      },
+                    ],
+                    error: null,
+                  }),
+              }),
+            };
+          },
+          upsert: upsertSpy,
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-single-rt', get, set);
+
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(upsertSelectSpy).toHaveBeenCalledTimes(1);
+    expect(itemsSelectCalls).toBe(1);
+    expect(state.cloudBookshelfItems.map((i) => i.book_id)).toEqual([42, 1342]);
+  });
 });

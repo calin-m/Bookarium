@@ -643,6 +643,59 @@ describe('BookPreviewModal component', () => {
       screen.getByText(/Marianne Dashwood was born of an impetuous and eager mind/i)
     ).toBeInTheDocument();
   });
+
+  it('defers full-text passage download while useFeaturedQuotes is loading to prevent premature R2 fetches', async () => {
+    vi.useRealTimers();
+    const useBooksModule = await import('@/hooks/queries/useBooks');
+    const shuffleModule = await import('@/hooks/useBookPassageShuffle');
+
+    const featuredQuotesSpy = vi.spyOn(useBooksModule, 'useFeaturedQuotes').mockReturnValue({
+      data: undefined,
+      isLoading: true,
+    } as unknown as ReturnType<typeof useBooksModule.useFeaturedQuotes>);
+    const shuffleSpy = vi.spyOn(shuffleModule, 'useBookPassageShuffle');
+
+    const unquotedBook = {
+      ...defaultBook,
+      id: 91234,
+      title: 'Uncached Quote Book',
+      quotes: undefined,
+    };
+
+    const { rerender } = render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <BookPreviewModal book={unquotedBook} isOpen={true} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+
+    expect(shuffleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 91234,
+        deferContentFallback: true,
+      })
+    );
+
+    featuredQuotesSpy.mockReturnValue({
+      data: { 91234: [] },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useBooksModule.useFeaturedQuotes>);
+
+    rerender(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <BookPreviewModal book={unquotedBook} isOpen={true} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+
+    expect(shuffleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 91234,
+        deferContentFallback: false,
+      })
+    );
+
+    featuredQuotesSpy.mockRestore();
+    shuffleSpy.mockRestore();
+  });
 });
 
 

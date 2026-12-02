@@ -1,3 +1,11 @@
+/**
+ * @module src/hooks/useReadingTimer
+ * @scope Idle-aware visual reading and hands-free Web Speech TTS immersion timer feeding daily streak and habit telemetry (`useHabitsStore`).
+ * @invariant Enforce the `idleTimeoutMs` (`120_000ms`) visual inactivity cutoff (bypassed while `isPlayingTTS` is true), batch cloud-synced duration flushes on `flushIntervalMs` (`60_000ms`) plus `pagehide` and unmount cleanup, and treat `visibilitychange` (hidden) as pause-only for visual reading without emitting tab-switch DB write bursts.
+ * @rationale Separating visual pause events from periodic `60s` + exit flushes preserves exact reading streak accuracy while cutting `user_reading_habits` write amplification across frequent tab switches.
+ * @adr ADR-027, ADR-029, ADR-086
+ */
+
 import { useEffect, useRef } from 'react';
 import { useHabitsStore } from '@/stores/useHabitsStore';
 
@@ -6,7 +14,7 @@ export interface UseReadingTimerOptions {
   enabled?: boolean;
   userId?: string;
   idleTimeoutMs?: number; // default: 120,000 (2 minutes)
-  flushIntervalMs?: number; // default: 15,000 (15 seconds)
+  flushIntervalMs?: number; // default: 60,000 (60 seconds)
   isPlayingTTS?: boolean; // whether Text-to-Speech audio narration is active
 }
 
@@ -22,7 +30,7 @@ export function useReadingTimer({
   enabled = true,
   userId,
   idleTimeoutMs = 120000,
-  flushIntervalMs = 15000,
+  flushIntervalMs = 60000,
   isPlayingTTS = false,
 }: UseReadingTimerOptions = {}) {
   const accumulatedReadingSecondsRef = useRef<number>(0);
@@ -73,11 +81,14 @@ export function useReadingTimer({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         isTabVisibleRef.current = false;
-        flush();
       } else {
         isTabVisibleRef.current = true;
         lastInteractionTimeRef.current = Date.now();
       }
+    };
+
+    const handlePageHide = () => {
+      flush();
     };
 
     // Listen to user reading gestures
@@ -85,6 +96,7 @@ export function useReadingTimer({
     window.addEventListener('scroll', handleInteraction, { passive: true });
     window.addEventListener('pointerdown', handleInteraction, { passive: true });
     window.addEventListener('touchstart', handleInteraction, { passive: true });
+    window.addEventListener('pagehide', handlePageHide);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // 1-second ticker accumulating active reading or listening time
@@ -116,6 +128,7 @@ export function useReadingTimer({
       window.removeEventListener('scroll', handleInteraction);
       window.removeEventListener('pointerdown', handleInteraction);
       window.removeEventListener('touchstart', handleInteraction);
+      window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
 
       clearInterval(tickInterval);

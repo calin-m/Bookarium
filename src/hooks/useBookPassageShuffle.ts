@@ -121,6 +121,7 @@ export interface UseBookPassageShuffleParams {
   contentUrl?: string;
   supabaseQuotes?: BookPassage[];
   enabled?: boolean;
+  deferContentFallback?: boolean;
 }
 
 /**
@@ -135,6 +136,7 @@ export function useBookPassageShuffle({
   contentUrl,
   supabaseQuotes,
   enabled = true,
+  deferContentFallback = false,
 }: UseBookPassageShuffleParams) {
   const [activePassageIndex, setActivePassageIndex] = useState(0);
   const [prevPassageIndex, setPrevPassageIndex] = useState(0);
@@ -161,12 +163,14 @@ export function useBookPassageShuffle({
   );
   const hasCachedPassages = Array.isArray(cachedPassages) && cachedPassages.length >= 2;
 
-  const targetBookId =
-    enabled && !hasMultiSpreadSupabaseQuotes && !hasCachedPassages && id > 0 ? id : undefined;
-  const targetContentUrl =
-    enabled && !hasMultiSpreadSupabaseQuotes && !hasCachedPassages && id > 0
-      ? contentUrl
-      : undefined;
+  const shouldFetchFullContent =
+    enabled &&
+    !deferContentFallback &&
+    !hasMultiSpreadSupabaseQuotes &&
+    !hasCachedPassages &&
+    id > 0;
+  const targetBookId = shouldFetchFullContent ? id : undefined;
+  const targetContentUrl = shouldFetchFullContent ? contentUrl : undefined;
   const { data: rawBookText, isFetching } = useBookContent(targetContentUrl, targetBookId);
 
   const curatedPassages = useMemo(() => {
