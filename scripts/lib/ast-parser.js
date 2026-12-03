@@ -449,7 +449,7 @@ function detectLayerViolations(graph) {
   const forbiddenUiTargets = [
     /^src\/stores\//,
     /^src\/app\//,
-    /^src\/components\/(?:presentation|reader|account|auth|symposium|profile|accolades)\//,
+    /^src\/components\/(?:presentation|reader|account|auth|symposium|profile|accolades|share|pwa|bookshelf)\//,
   ];
   const forbiddenLibTargets = [/^src\/components\//, /^src\/hooks\//, /^src\/app\//];
 
@@ -1106,6 +1106,7 @@ function extractTestsFromSourceAst(content) {
       CallExpression({ node }) {
         const callee = node.callee;
         let isTestCall = false;
+        let repeatCount = 1;
         if (callee && callee.type === 'Identifier' && testCallNames.has(callee.name)) {
           isTestCall = true;
         } else if (
@@ -1119,16 +1120,56 @@ function extractTestsFromSourceAst(content) {
           testModifiers.has(callee.property.name)
         ) {
           isTestCall = true;
+        } else if (
+          callee &&
+          callee.type === 'CallExpression' &&
+          callee.callee &&
+          callee.callee.type === 'MemberExpression' &&
+          callee.callee.property &&
+          callee.callee.property.type === 'Identifier' &&
+          callee.callee.property.name === 'each'
+        ) {
+          const eachTarget = callee.callee.object;
+          if (eachTarget && eachTarget.type === 'Identifier' && testCallNames.has(eachTarget.name)) {
+            isTestCall = true;
+          } else if (
+            eachTarget &&
+            eachTarget.type === 'MemberExpression' &&
+            eachTarget.object &&
+            eachTarget.object.type === 'Identifier' &&
+            testCallNames.has(eachTarget.object.name) &&
+            eachTarget.property &&
+            eachTarget.property.type === 'Identifier' &&
+            testModifiers.has(eachTarget.property.name)
+          ) {
+            isTestCall = true;
+          }
+          if (
+            isTestCall &&
+            Array.isArray(callee.arguments) &&
+            callee.arguments[0] &&
+            callee.arguments[0].type === 'ArrayExpression' &&
+            Array.isArray(callee.arguments[0].elements) &&
+            callee.arguments[0].elements.length > 0
+          ) {
+            repeatCount = callee.arguments[0].elements.length;
+          }
         }
         if (!isTestCall) return;
 
         const firstArg = node.arguments && node.arguments[0];
         if (!firstArg) return;
+        let extractedTitle = null;
         if (firstArg.type === 'StringLiteral' && firstArg.value) {
-          titles.push(firstArg.value);
+          extractedTitle = firstArg.value;
         } else if (firstArg.type === 'TemplateLiteral' && Array.isArray(firstArg.quasis)) {
           const rawTitle = firstArg.quasis.map((q) => q.value && q.value.raw).join('${...}');
-          if (rawTitle) titles.push(rawTitle);
+          if (rawTitle) extractedTitle = rawTitle;
+        }
+        if (extractedTitle) {
+          for (let r = 0; r < repeatCount; r++) {
+            titles.push(extractedTitle);
+          }
         }
       },
     });
@@ -1184,7 +1225,7 @@ function extractSqlSchemaEntities(schemaSql) {
   const triggers = [];
   const triggersByFunction = new Map();
   const triggerRegex =
-    /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]*?ON\s+([\w.]+)\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+public\.(\w+)\s*\([^)]*\)\s*;/gi;
+    /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]*?ON\s+([\w.]+)\s+FOR\s+EACH\s+ROW(?:\s+WHEN\s*\([\s\S]*?\))?\s+EXECUTE\s+FUNCTION\s+public\.(\w+)\s*\([^)]*\)\s*;/gi;
   let trgMatch;
   while ((trgMatch = triggerRegex.exec(content)) !== null) {
     const trgName = trgMatch[1];
@@ -1331,7 +1372,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     {
       id: 'components',
       layer: 'React 19 UI & Presentation Components',
-      scope: '`src/components/**/*.test.tsx`',
+      scope: '`src/components/**/*.test.{ts,tsx}`',
       match: (f) => f.startsWith('src/components/'),
       strategy: '`@testing-library/react` + `userEvent` accessible role assertions (`getByRole`), WCAG 2.2 focus trapping, confirmation modals, and viewport interaction parity.',
     },
@@ -1386,11 +1427,37 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     },
   ];
 
+  let resultsMtimeMs = 0;
+  const liveSuiteCounts = new Map();
+  const testResultsPath = path.join(rootDir, 'coverage', 'test-results.json');
+  if (fs.existsSync(testResultsPath)) {
+    try {
+      resultsMtimeMs = fs.statSync(testResultsPath).mtimeMs;
+      const parsedResults = JSON.parse(fs.readFileSync(testResultsPath, 'utf-8'));
+      for (const tr of parsedResults?.testResults || []) {
+        if (!tr?.name || !Array.isArray(tr.assertionResults)) continue;
+        const relName = path.relative(rootDir, tr.name).replace(/\\/g, '/');
+        liveSuiteCounts.set(relName, tr.assertionResults.length);
+      }
+    } catch {
+      liveSuiteCounts.clear();
+    }
+  }
+
   const layerBreakdown = layerDefs.map((def) => {
     const matchedFiles = testSuites.filter(def.match);
     let testCount = 0;
     for (const rel of matchedFiles) {
       const fullPath = path.join(rootDir, rel);
+      const liveCount = liveSuiteCounts.get(rel);
+      if (
+        typeof liveCount === 'number' &&
+        liveCount > 0 &&
+        resultsMtimeMs >= fs.statSync(fullPath).mtimeMs
+      ) {
+        testCount += liveCount;
+        continue;
+      }
       const content = fs.readFileSync(fullPath, 'utf-8');
       testCount += extractTestsFromSourceAst(content).length;
     }
@@ -1590,12 +1657,12 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
       fallback: 'Offline-First Guest Preview & Tests: Cloud sync and auth modals gracefully disable live network calls when unconfigured.',
-      purpose: 'Public anonymous JWT key scoped strictly by PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` across all 14 tables).',
+      purpose: 'Public anonymous JWT key scoped strictly by PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` across all 15 tables: 14 `public.*` + `supabase_migrations.schema_migrations`).',
     },
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
-      fallback: 'Optional: `TurnstileWidget` renders nothing (zero external scripts or UI) and `AuthModal`, `EmailSentView`, and `/account` recovery/verification flows submit directly when unconfigured in local development or offline setups.',
-      purpose: 'Public Cloudflare Turnstile site key mounting a shared Managed bot-protection widget (`TurnstileWidget.tsx`) across `AuthModal`, `EmailSentView` resends, and reveal-on-click `/account` password reset & verification resend flows, forwarding single-use `captchaToken` verification to Supabase Auth.',
+      fallback: 'Optional: `TurnstileWidget` renders nothing (zero external scripts or UI) and `AuthModal`, `EmailSentView`, `/account` recovery/verification, `AccountDeleteModal`, and `/auth/confirm-deletion` flows submit directly when unconfigured in local development or offline setups.',
+      purpose: 'Public Cloudflare Turnstile site key mounting a shared Managed bot-protection widget (`TurnstileWidget.tsx`) across `AuthModal`, `EmailSentView` resends, reveal-on-click `/account` password reset & verification resend flows, `AccountDeleteModal`, and `/auth/confirm-deletion`, forwarding single-use `captchaToken` verification to Supabase Auth.',
     },
     NEXT_PUBLIC_LEGAL_CONTACT_FORM: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
@@ -1615,11 +1682,11 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     SUPABASE_SERVICE_ROLE_KEY: {
       scope: 'CLI & CI Secret Only (`Client-Forbidden` via Pass 0.5 & AST Rule)',
       fallback: 'CLI ingestion scripts fall back to `NEXT_PUBLIC_SUPABASE_ANON_KEY` or emit offline SQL seed artifacts (`supabase/seed_*.sql`).',
-      purpose: 'Privileged service-role credential used exclusively by offline Node.js CLI pipelines (`catalog:sync`, `r2:sync`, `translations:sync`, `quotes:sync`) for bulk catalog/translation/quote upserts and state reads.',
+      purpose: 'Privileged service-role credential used exclusively by offline Node.js CLI pipelines (`catalog:sync`, `translations:sync`, `quotes:sync`) for bulk catalog/translation/quote upserts and state reads.',
     },
     DEV_COUNTRY: {
       scope: 'Edge Proxy & Server Route Development Override',
-      fallback: 'Production uses Vercel Edge `x-vercel-ip-country` header -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default.',
+      fallback: 'Production uses Vercel Edge `x-vercel-ip-country` header (or `cf-ipcountry` when `VERCEL !== "1"`) -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default.',
       purpose: 'ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`).',
     },
     GUTENBERG_CONTACT_EMAIL: {
@@ -1680,7 +1747,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     NODE_ENV: {
       scope: 'Framework & Build-Time Runtime Constant',
       fallback: 'Set automatically by Next.js / Node.js (`development`, `production`, `test`).',
-      purpose: 'Strips `unsafe-eval` from production Content-Security-Policy (`next.config.ts`, `src/lib/csp.ts`, `src/proxy.ts`), enables `Strict-Transport-Security`, activates `public/sw.js` registration, and gates dev overrides.',
+      purpose: 'Strips `unsafe-eval` from production Content-Security-Policy (`next.config.ts`, `src/proxy.ts`), enables `Strict-Transport-Security`, activates `public/sw.js` registration, and gates dev overrides.',
     },
   };
 
@@ -2578,6 +2645,10 @@ const TIER_1_CONTRACTED_MODULES = [
   'scripts/sync-r2-assets.js',
   'scripts/lib/r2-sigv4.js',
   'scripts/sync-featured-quotes.js',
+  'src/lib/bounded-lru.ts',
+  'src/lib/sync-primitives.ts',
+  'src/lib/catalog/supabase-query-builder.ts',
+  'src/lib/catalog/catalog-mappers.ts',
 ];
 
 const TIER_2_CONTRACTED_MODULES = [
@@ -2607,6 +2678,18 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/share-card-primitives.ts',
   'src/lib/profile-card-export.ts',
   'src/lib/reading-card-export.ts',
+  'src/lib/auth-payload-utils.ts',
+  'src/lib/auth-profile-sync.ts',
+  'src/lib/auth-credentials-actions.ts',
+  'src/lib/bookshelf-outbox.ts',
+  'src/lib/bookshelf-shelf-crud.ts',
+  'src/lib/fellow-marginalia-sync.ts',
+  'src/lib/public-profile-queries.ts',
+  'src/components/pwa/ServiceWorkerRegister.tsx',
+  'src/app/privacy/page.tsx',
+  'src/app/copyright/page.tsx',
+  'src/components/account/AccountDeleteModal.tsx',
+  'src/lib/content-advisory.ts',
 ];
 
 const TIER_3_CONTRACTED_MODULES = [
@@ -2650,6 +2733,19 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/lib/reading-analytics.ts',
   'src/hooks/useHasMounted.ts',
   'src/hooks/useBookCopyright.ts',
+  'src/app/api/profiles/card/profile-card-render.ts',
+  'src/lib/og-card-renderer.ts',
+  'src/lib/catalog/book-hydrator.ts',
+  'src/hooks/usePublicScholarProfile.ts',
+  'src/components/auth/TurnstileChallengePanel.tsx',
+  'src/lib/accolades-engine.ts',
+  'src/lib/gutenberg/metadata.ts',
+  'src/lib/book-tags.ts',
+  'src/lib/speech-utils.ts',
+  'src/lib/catalog/curated-fallback.ts',
+  'src/lib/in-book-search.ts',
+  'src/lib/notebook-sorting.ts',
+  'src/components/reader/BookReaderClient.tsx',
 ];
 
 const TIER_4_CONTRACTED_MODULES = [
@@ -2702,6 +2798,16 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/lib/cli-progress.js',
   'scripts/lib/gutenberg-rsync.js',
   'scripts/lib/sast-validators.js',
+  'src/lib/tab-scrubber.ts',
+  'src/hooks/useOfflineToggleConfirm.ts',
+  'src/hooks/reader/useReaderCloudSync.ts',
+  'src/hooks/useDialogFocusTrap.ts',
+  'src/hooks/useCopyFeedback.ts',
+  'src/components/ui/ThemeIcon.tsx',
+  'src/components/ui/SegmentedControl.tsx',
+  'src/components/reader/ReaderDrawerShell.tsx',
+  'src/components/presentation/DownloadDrawer.tsx',
+  'src/config/api-endpoints.ts',
 ];
 
 const PROTECTED_CONTRACTED_MODULES = [
@@ -4557,8 +4663,25 @@ function extractRouteCacheDirectives(rootDirPath) {
     traverse(translationsRouteAst, {
       ObjectExpression({ node }) {
         const fields = extractObjectScalarFields(node);
-        if (fields && fields['Cache-Control'] && fields['Vercel-Cache-Tag'] === 'translations') {
-          translationsHeaders = fields;
+        if (fields && fields['Vercel-Cache-Tag'] === 'translations') {
+          let cc = fields['Cache-Control'] || null;
+          if (!cc && Array.isArray(node.properties)) {
+            for (const prop of node.properties) {
+              if (
+                prop.type === 'ObjectProperty' &&
+                ((prop.key?.type === 'StringLiteral' && prop.key.value === 'Cache-Control') ||
+                  (prop.key?.type === 'Identifier' && prop.key.name === 'Cache-Control')) &&
+                prop.value?.type === 'ConditionalExpression' &&
+                prop.value.alternate?.type === 'StringLiteral'
+              ) {
+                cc = prop.value.alternate.value;
+              }
+            }
+          }
+          translationsHeaders = {
+            ...fields,
+            ...(cc ? { 'Cache-Control': cc } : {}),
+          };
         }
       },
     });
@@ -4661,7 +4784,7 @@ function extractRouteCacheDirectives(rootDirPath) {
       maxAge: extractMaxAge(translationsCC),
       sMaxAge: extractSMaxAge(translationsCC),
       swr: extractSwr(translationsCC),
-      vary: translationsHeaders?.Vary || 'x-vercel-ip-country',
+      vary: translationsHeaders?.Vary || 'x-vercel-ip-country, Accept-Encoding',
     },
   };
 }
@@ -4734,7 +4857,11 @@ function extractRuntimeSpecConstants(rootDirPath) {
   );
   const metadataCacheDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'app', 'api', 'books', 'content', 'metadata-cache.ts'),
-    ['CACHE_TTL_MS', 'MAX_METADATA_CACHE_ENTRIES', 'MAX_CACHED_BOOKS', 'MAX_CACHEABLE_BOOK_CHARS']
+    ['CACHE_TTL_MS', 'MAX_CACHED_BOOKS', 'MAX_CACHEABLE_BOOK_CHARS']
+  );
+  const boundedLruDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'lib', 'bounded-lru.ts'),
+    ['MAX_SHARED_BOOK_METADATA_ENTRIES']
   );
   const r2ClientDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'lib', 'r2-client.ts'),
@@ -4877,7 +5004,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   const preferencesKeyCount =
     preferencesSyncDecl.objectKeyCounts.get('FACTORY_PREFERENCES') ||
     Object.keys(factoryPrefObj).length ||
-    14;
+    15;
 
   return {
     engines: pkgEngines,
@@ -4915,7 +5042,8 @@ function extractRuntimeSpecConstants(rootDirPath) {
     },
     caches: {
       metadataCacheTtlMs: metadataCacheDecl.scalars.get('CACHE_TTL_MS') ?? 86400000,
-      maxMetadataCacheEntries: metadataCacheDecl.scalars.get('MAX_METADATA_CACHE_ENTRIES') ?? 1000,
+      maxMetadataCacheEntries:
+        boundedLruDecl.scalars.get('MAX_SHARED_BOOK_METADATA_ENTRIES') ?? 1000,
       maxCachedBooks: metadataCacheDecl.scalars.get('MAX_CACHED_BOOKS') ?? 20,
       maxCacheableBookChars: metadataCacheDecl.scalars.get('MAX_CACHEABLE_BOOK_CHARS') ?? 1800000,
       maxCachedCovers: offlineStorageDecl.scalars.get('MAX_CACHED_COVERS') ?? 300,
@@ -5090,6 +5218,7 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
   let concurrencyGroup = null;
   let concurrencyCancelInProgress = null;
   let timeoutMinutes = null;
+  const jobTimeouts = [];
   let nodeVersion = null;
   let usesNpmCache = false;
   let usesNpmCi = false;
@@ -5119,7 +5248,11 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
       }
     } else if (trimmed.startsWith('timeout-minutes:')) {
       const tm = trimmed.match(/^timeout-minutes:\s*(\d+)/);
-      if (tm && timeoutMinutes === null) timeoutMinutes = Number(tm[1]);
+      if (tm) {
+        const mins = Number(tm[1]);
+        jobTimeouts.push(mins);
+        if (timeoutMinutes === null) timeoutMinutes = mins;
+      }
     } else if (trimmed.startsWith('node-version:')) {
       const nvm = trimmed.match(/^node-version:\s*['"]?([0-9.]+)['"]?/);
       if (nvm && nodeVersion === null) nodeVersion = nvm[1];
@@ -5140,8 +5273,10 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
       }
     }
 
-    for (const sm of raw.matchAll(/\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g)) {
-      secretsSet.add(sm[1]);
+    for (const exprMatch of raw.matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
+      for (const sm of exprMatch[1].matchAll(/\bsecrets\.([A-Z0-9_]+)\b/g)) {
+        secretsSet.add(sm[1]);
+      }
     }
   }
 
@@ -5160,6 +5295,7 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
     concurrencyGroup,
     concurrencyCancelInProgress,
     timeoutMinutes,
+    jobTimeouts,
     nodeVersion,
     usesNpmCache,
     usesNpmCi,

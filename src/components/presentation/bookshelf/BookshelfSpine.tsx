@@ -9,6 +9,7 @@ import {
   CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { BookOpen, Download, Library, Heart, Sparkles, HardDriveDownload, Star, AlertTriangle, Loader2, Trash2, WifiOff } from 'lucide-react';
+import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
 import type { CatalogBook } from '@/types/book.types';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -377,61 +378,32 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
             </button>
           )}
 
-          {isRestricted ? (
-            <button
-              type="button"
-              disabled
-              className="p-1 rounded-lg border border-border text-muted-foreground/50 opacity-50 cursor-not-allowed flex items-center justify-center"
-              title={`Offline storage unavailable for protected titles in ${country}`}
-              aria-label={`Offline storage unavailable for ${book.title}`}
-            >
-              <HardDriveDownload className="w-3 h-3" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isDownloadingOffline || isUnavailableOffline}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleOffline?.(book);
-              }}
-              onMouseEnter={() => {
-                setHoveredAction('offline');
-                setShowTooltip(true);
-              }}
-              onMouseLeave={() => {
-                setShowTooltip(false);
-                setHoveredAction(null);
-              }}
-              className={`p-1 rounded-lg border transition-colors flex items-center justify-center ${
-                isDownloadingOffline
-                  ? 'border-primary/40 bg-primary/10 text-primary cursor-wait'
-                  : isUnavailableOffline
-                  ? 'border-border text-muted-foreground/50 opacity-50 cursor-not-allowed'
-                  : isOffline
-                  ? 'group/offline-btn border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive cursor-pointer'
-                  : 'border-border text-muted-foreground hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer'
-              }`}
-              aria-label={
-                isDownloadingOffline
-                  ? `Downloading ${book.title} for offline reading`
-                  : isOffline
+          <OfflineToggleIconButton
+            variant="spine"
+            isOffline={isOffline}
+            isDownloading={isDownloadingOffline}
+            isUnavailableOffline={isUnavailableOffline}
+            isRestricted={isRestricted}
+            restrictedTitle={`Offline storage unavailable for protected titles in ${country}`}
+            restrictedAriaLabel={`Offline storage unavailable for ${book.title}`}
+            stopPropagation={true}
+            onClick={() => onToggleOffline?.(book)}
+            onMouseEnter={() => {
+              setHoveredAction('offline');
+              setShowTooltip(true);
+            }}
+            onMouseLeave={() => {
+              setShowTooltip(false);
+              setHoveredAction(null);
+            }}
+            ariaLabel={
+              isDownloadingOffline
+                ? `Downloading ${book.title} for offline reading`
+                : isOffline
                   ? `Remove offline copy of ${book.title}`
                   : `Download ${book.title} for offline reading`
-              }
-            >
-              {isDownloadingOffline ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : isOffline ? (
-                <>
-                  <HardDriveDownload className="w-3 h-3 group-hover/offline-btn:hidden" />
-                  <Trash2 className="w-3 h-3 hidden group-hover/offline-btn:block" />
-                </>
-              ) : (
-                <HardDriveDownload className="w-3 h-3" />
-              )}
-            </button>
-          )}
+            }
+          />
 
           <button
             type="button"

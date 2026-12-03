@@ -3,17 +3,19 @@
  * Allows storing full text of classic literature beyond localStorage's 5MB quota.
  *
  * @module src/lib/offline-storage
- * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` + bounded `cover_cache` LRU), `coverObjectUrlCache` reuse, background cover warming, and non-regressive author metadata healing.
+ * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` + bounded `cover_cache` LRU), `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors`.
- * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation on eviction/removal/clear, clear both stores in `clearAllOfflineBooks`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
- * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes behind `/api/books/content?type=cover` (Cloudflare R2) while reverting offline authors to `"Anonymous"` would cause false `HTTP 451` copyright blocks outside US jurisdictions.
+ * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086
  */
 
 import type { Author, CatalogBook } from '@/types/book.types';
-import { isPlaceholderAuthor } from '@/lib/book-metadata';
-import { parseLifespansFromName } from '@/lib/copyright-engine';
-import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import {
+  isPlaceholderAuthor,
+  normalizeAuthorWithLifespans,
+  resolveBestAuthorListFromPools,
+} from '@/lib/book-metadata';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import { buildR2BookFormats, buildR2CoverUrl } from '@/lib/utils';
 
@@ -89,12 +91,51 @@ function revokeAllCachedCoverObjectUrls(): void {
 
 export const OFFLINE_BOOKS_UPDATED_EVENT = 'bookarium:offline-updated';
 
+const offlineCacheResetListeners = new Set<() => void>();
+let offlineNotificationBatchDepth = 0;
+let offlineNotificationPendingInBatch = false;
+
+/**
+ * Registers an in-memory snapshot reset callback executed whenever `clearAllOfflineBooks()` runs
+ * (ensuring Rule 9 account deletion and guest device wipes clear module-level hook caches even when unmounted).
+ */
+export function registerOfflineCacheResetListener(listener: () => void): () => void {
+  offlineCacheResetListeners.add(listener);
+  return () => {
+    offlineCacheResetListeners.delete(listener);
+  };
+}
+
 /**
  * Broadcasts an update event so all mounted useOfflineBooks() hooks re-synchronize.
+ * Coalesces into a single event when executed inside `withBatchedOfflineStorageNotifications()`.
  */
 export function notifyOfflineStorageChanged(): void {
+  if (offlineNotificationBatchDepth > 0) {
+    offlineNotificationPendingInBatch = true;
+    return;
+  }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent(OFFLINE_BOOKS_UPDATED_EVENT));
+  }
+}
+
+/**
+ * Executes a batch of offline storage mutations while coalescing all `OFFLINE_BOOKS_UPDATED_EVENT`
+ * broadcasts into a single trailing dispatch once the outermost batch completes.
+ */
+export async function withBatchedOfflineStorageNotifications<T>(
+  work: () => Promise<T>
+): Promise<T> {
+  offlineNotificationBatchDepth++;
+  try {
+    return await work();
+  } finally {
+    offlineNotificationBatchDepth = Math.max(0, offlineNotificationBatchDepth - 1);
+    if (offlineNotificationBatchDepth === 0 && offlineNotificationPendingInBatch) {
+      offlineNotificationPendingInBatch = false;
+      notifyOfflineStorageChanged();
+    }
   }
 }
 
@@ -575,10 +616,12 @@ export async function patchOfflineBookCover(bookId: number, coverBlob: Blob): Pr
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
+      const prevCoverBytes = existing.coverBlob?.size || 0;
+      const nextCoverBytes = coverBlob?.size || 0;
       const updated: OfflineBookRecord = {
         ...existing,
         coverBlob,
-        byteSize: existing.byteSize + (coverBlob?.size || 0),
+        byteSize: Math.max(0, existing.byteSize - prevCoverBytes) + nextCoverBytes,
       };
       const request = store.put(updated);
       request.onsuccess = () => {
@@ -711,49 +754,32 @@ export async function getAllOfflineBooks(): Promise<OfflineBookMetadata[]> {
 async function resolveLocalAuthorsForBook(bookId: number): Promise<Author[] | null> {
   if (typeof window === 'undefined') return null;
 
+  let bookPools: ReadonlyArray<CatalogBook>[] = [];
   try {
     const { useBookshelfStore } = await import('@/stores/useBookshelfStore');
     const shelfState = useBookshelfStore.getState();
-    const match =
-      shelfState.savedBooks?.find((b) => b.id === bookId) ||
-      shelfState.favoriteBooks?.find((b) => b.id === bookId) ||
-      shelfState.recentBooks?.find((b) => b.id === bookId);
-    if (match?.authors && match.authors.length > 0) {
-      const hasAuth = match.authors.some((a) => a.name && !isPlaceholderAuthor(a.name));
-      if (hasAuth) return match.authors;
-    }
+    bookPools = [
+      shelfState.savedBooks || [],
+      shelfState.favoriteBooks || [],
+      shelfState.recentBooks || [],
+    ];
   } catch {}
 
+  let positionAuthors: string[] | undefined;
   try {
     const { useReaderStore } = await import('@/stores/useReaderStore');
-    const pos = useReaderStore.getState().readingPositions?.[bookId];
-    if (pos?.bookAuthors && pos.bookAuthors.length > 0) {
-      const valid = pos.bookAuthors.filter((name) => name && !isPlaceholderAuthor(name));
-      if (valid.length > 0) {
-        return valid.map((name) => {
-          const parsed = parseLifespansFromName(name);
-          return {
-            name,
-            birth_year: parsed.birthYear,
-            death_year: parsed.deathYear,
-          };
-        });
-      }
-    }
+    positionAuthors = useReaderStore.getState().readingPositions?.[bookId]?.bookAuthors;
   } catch {}
 
-  const hero = FEATURED_HERO_BOOKS.find((h) => h.id === bookId);
-  if (hero && hero.author && !isPlaceholderAuthor(hero.author)) {
-    return [
-      {
-        name: hero.author,
-        birth_year: hero.authorBirthYear ?? null,
-        death_year: hero.authorDeathYear ?? null,
-      },
-    ];
-  }
+  const resolved = resolveBestAuthorListFromPools({
+    bookId,
+    bookPools,
+    positionAuthors,
+    includeFeaturedFallback: true,
+    requireLifespans: false,
+  });
 
-  return null;
+  return resolved ? resolved.map(normalizeAuthorWithLifespans) : null;
 }
 
 export async function patchOfflineBookAuthors(bookId: number, authors: Author[]): Promise<void> {
@@ -809,19 +835,10 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
 
     const r2Formats = buildR2BookFormats(rec.bookId);
     let coverUrl = buildR2CoverUrl(rec.bookId) || '';
-    if (rec.coverBlob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-      const cached = coverObjectUrlCache.get(rec.bookId);
-      if (cached && cached.size === rec.coverBlob.size) {
-        coverUrl = cached.url;
-      } else {
-        if (cached) {
-          revokeCachedCoverObjectUrl(rec.bookId);
-        }
-        coverUrl = URL.createObjectURL(rec.coverBlob);
-        coverObjectUrlCache.set(rec.bookId, {
-          size: rec.coverBlob.size,
-          url: coverUrl,
-        });
+    if (rec.coverBlob) {
+      const memoryCoverUrl = getOrCreateMemoryCoverUrl(rec.bookId, rec.coverBlob);
+      if (memoryCoverUrl) {
+        coverUrl = memoryCoverUrl;
       }
     }
 
@@ -855,6 +872,13 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
 export async function clearAllOfflineBooks(): Promise<void> {
   resetCoverWarmState();
   revokeAllCachedCoverObjectUrls();
+  offlineCacheResetListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Non-blocking listener isolation
+    }
+  });
   try {
     const db = await openDB();
     await new Promise<void>((resolve, reject) => {

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/presentation/Navbar';
 import { HeroSearch } from '@/components/presentation/HeroSearch';
@@ -9,20 +8,7 @@ import { StickyCatalogToolbar, type ActiveFilterChip } from '@/components/presen
 import { BookGrid } from '@/components/presentation/BookGrid';
 import { EditorialQuoteSection } from '@/components/presentation/EditorialQuoteSection';
 import { LiteraryQuotes } from '@/components/presentation/LiteraryQuotes';
-import { BookshelfMobileModal } from '@/components/presentation/bookshelf/BookshelfMobileModal';
 
-const AdvancedFilterDrawer = dynamic(
-  () => import('@/components/presentation/AdvancedFilterDrawer').then((mod) => mod.AdvancedFilterDrawer),
-  { ssr: false }
-);
-const DownloadDrawer = dynamic(
-  () => import('@/components/presentation/DownloadDrawer').then((mod) => mod.DownloadDrawer),
-  { ssr: false }
-);
-const BookPreviewModal = dynamic(
-  () => import('@/components/presentation/BookPreviewModal').then((mod) => mod.BookPreviewModal),
-  { ssr: false }
-);
 const loadBookReaderPage = () =>
   import('@/components/reader/BookReaderClient').then((mod) => ({
     default: mod.BookReaderClient,
@@ -31,21 +17,19 @@ const BookReaderPage = React.lazy(loadBookReaderPage);
 import { NotebookView } from '@/components/presentation/NotebookView';
 import { BookmarksView } from '@/components/presentation/BookmarksView';
 import { CatalogOfflineView } from '@/components/presentation/CatalogOfflineView';
-import { CollectionBottomDock } from '@/components/presentation/CollectionBottomDock';
-import { CollectionFloatingSearch } from '@/components/presentation/CollectionFloatingSearch';
-import { CollectionFilterDrawer } from '@/components/presentation/CollectionFilterDrawer';
-import { CollectionClearConfirmModal } from '@/components/presentation/CollectionClearConfirmModal';
-import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
+import { HomeOverlays } from '@/components/presentation/HomeOverlays';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Footer } from '@/components/presentation/Footer';
 import { useBooks, usePrefetchNextPage } from '@/hooks/queries/useBooks';
 import { useCatalogFilters, type CatalogView, extractReaderBookIdFromPath } from '@/hooks/useCatalogFilters';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
+import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
+import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCatalogFallback } from '@/hooks/useOfflineCatalogFallback';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useCollectionAutoHeal } from '@/hooks/useCollectionAutoHeal';
@@ -56,18 +40,11 @@ import { Trash2, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CollectionToolbar } from '@/components/presentation/CollectionToolbar';
 import { Pagination } from '@/components/ui/Pagination';
-import { smartScrollToContent, runPreservingScrollPosition } from '@/lib/scroll-utils';
-import {
-  BOOKSHELF_BASE_SORT_OPTIONS,
-  BOOKSHELF_DRAWER_SORT_OPTIONS,
-  FAVORITES_BASE_SORT_OPTIONS,
-  resolveBookSortKey,
-  type FavoritesSortOption,
-} from '@/lib/book-sorting';
+import { smartScrollToContent } from '@/lib/scroll-utils';
 import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
-import { NAVBAR_VIEW_CONFIG, VIEW_CONTENT_CONFIG, CATALOG_SEARCH_TYPEWRITER } from '@/config/views.config';
+import { NAVBAR_VIEW_CONFIG, VIEW_CONTENT_CONFIG } from '@/config/views.config';
 
 const NAVBAR_TRANSITION_ORDER: readonly CatalogView[] = [
   'catalog',
@@ -105,14 +82,16 @@ function HomeContent() {
     offlineBookIds,
     offlineBooks = EMPTY_OFFLINE_BOOKS,
   } = useOfflineBooks();
-  const [bookToRemoveOffline, setBookToRemoveOffline] = useState<CatalogBook | null>(null);
-  const handleToggleOffline = async (book: CatalogBook) => {
-    if (isBookOffline(book.id)) {
-      setBookToRemoveOffline(book);
-    } else {
-      await downloadBook(book);
-    }
-  };
+  const {
+    bookToRemoveOffline,
+    handleToggleOfflineBook: handleToggleOffline,
+    closeRemoveOfflineModal,
+    confirmRemoveOfflineBook,
+  } = useOfflineToggleConfirm<CatalogBook>({
+    removeBook,
+    isBookOffline,
+    downloadBook,
+  });
 
   // Proactively warm Reader JS chunks into the Service Worker cache if offline books exist
   useEffect(() => {
@@ -199,14 +178,8 @@ function HomeContent() {
   // Personal Collections Controller (Bookshelf & Favorites sorting, filtering, pagination & clear state)
   const {
     savedBooks,
-    setActiveBookshelfId,
     collectionSearchQuery,
     setCollectionSearchQuery,
-    setShelfSortBy,
-    setShelfFavoritesOnly,
-    isShelfFavoritesActive,
-    shelfFavoritesCount,
-    setFavoritesSortBy,
     setShelfPage,
     setFavoritesPage,
     isCollectionSearchOpen,
@@ -215,36 +188,10 @@ function HomeContent() {
     setIsCollectionFilterDrawerOpen,
     confirmClearType,
     setConfirmClearType,
-    activeShelf,
-    isViewingDownloaded,
-    isViewingGeneral,
     resolvedOfflineBooks,
-    currentDrawerShelfId,
-    bookshelfDrawerShelves,
-    bookshelfActiveFilterCount,
-    favoritesActiveFilterCount,
-    shelfSortDir,
-    drawerShelfSortBase,
-    isDrawerShelfDirDisabled,
-    toolbarShelfSortBase,
-    isToolbarShelfDirDisabled,
-    favoritesSortBase,
-    favoritesSortDir,
-    isFavoritesDirDisabled,
-    handleCollectionDirectionToggle,
-    handleToolbarShelfSortChange,
-    handleDrawerShelfSortChange,
-    handleDrawerShelfDirectionChange,
-    handleDrawerFavoritesToggle,
+    isShelfFavoritesActive,
     clearShelfFavoritesFilter,
-    handleDrawerSelectShelf,
-    bookshelfPageSize,
-    favoritesPageSize,
-    totalShelfPages,
-    safeShelfPage,
     paginatedSavedBooks,
-    totalFavoritesPages,
-    safeFavoritesPage,
     paginatedFavoriteBooks,
     isShelf,
     isFavorites,
@@ -254,6 +201,7 @@ function HomeContent() {
     emptyStateCopy,
     clearModalCopy,
     handleConfirmClearCollection,
+    activeCollectionView,
   } = usePersonalCollectionsController({
     hasMounted,
     activeView,
@@ -274,28 +222,20 @@ function HomeContent() {
     bookToRemoveOffline
   );
 
-  const [swipeDirection, setSwipeDirection] = useState<'forward' | 'backward' | null>(initialSwipeDir);
-  const [isTransitioning, setIsTransitioning] = useState(true);
-  const [prevViewForTransition, setPrevViewForTransition] = useState(activeView);
-  const [prevDirParam, setPrevDirParam] = useState<string | null>(dirParam);
-
-  if (prevViewForTransition !== activeView) {
-    setPrevViewForTransition(activeView);
-    if (activeView === 'catalog') {
-      setIsTransitioning(false);
-      setSwipeDirection(null);
-    } else {
-      setIsTransitioning(true);
-    }
-  }
-
-  if (dirParam !== prevDirParam) {
-    setPrevDirParam(dirParam);
-    if (dirParam === 'forward' || dirParam === 'backward') {
-      setSwipeDirection(dirParam);
-      setIsTransitioning(true);
-    }
-  }
+  const {
+    setSwipeDirection,
+    transitionClassName,
+    clearTransition,
+    triggerOrderedTransition,
+    handleTransitionAnimationEnd,
+  } = useViewSwipeTransition<CatalogView>({
+    initialDirection: initialSwipeDir,
+    dirParam,
+    activeView,
+    instantViews: ['catalog'],
+    initialTransitioning: true,
+    idleTransitionClassName: 'animate-page-turn',
+  });
 
   const isTouchDevice = useTouchDevice();
   const isSwipeEnabled = (isMobile || isTouchDevice) && !isAnyModalActive;
@@ -307,8 +247,7 @@ function HomeContent() {
         const dir = activeView === 'catalog' ? 'backward' : 'forward';
         router.push(`${ROUTES.ACCOUNT}?dir=${dir}`);
       } else if (view === 'catalog') {
-        setSwipeDirection(null);
-        setIsTransitioning(false);
+        clearTransition();
         setActiveView('catalog');
       } else {
         setActiveView(view as CatalogView);
@@ -535,15 +474,10 @@ function HomeContent() {
 
           if (view === 'catalog') {
             // Asymmetric policy: Returning to catalog is instant with zero animation for maximum speed
-            setSwipeDirection(null);
-            setIsTransitioning(false);
+            clearTransition();
           } else {
             // Navigating to Bookshelf or between collections: Directional slide
-            const currentIndex = NAVBAR_TRANSITION_ORDER.indexOf(activeView);
-            const targetIndex = NAVBAR_TRANSITION_ORDER.indexOf(view);
-            const direction = targetIndex >= currentIndex ? 'forward' : 'backward';
-            setSwipeDirection(direction);
-            setIsTransitioning(true);
+            triggerOrderedTransition(NAVBAR_TRANSITION_ORDER, activeView, view);
             if (typeof window !== 'undefined') {
               window.scrollTo({ top: 0, behavior: 'instant' });
             }
@@ -650,39 +584,20 @@ function HomeContent() {
         <div
           key={`view-transition-${activeView}`}
           data-view-transition-stage="true"
-          className={
-            isTransitioning
-              ? swipeDirection === 'forward'
-                ? 'animate-view-slide-left'
-                : swipeDirection === 'backward'
-                ? 'animate-view-slide-right'
-                : 'animate-page-turn'
-              : ''
-          }
-          onAnimationEnd={(e) => {
-            if (e.target !== e.currentTarget) return;
-            setIsTransitioning(false);
-            setSwipeDirection(null);
-            if (typeof window !== 'undefined' && searchParams.has('dir')) {
-              const url = new URL(window.location.href);
-              url.searchParams.delete('dir');
-              window.history.replaceState(null, '', url.toString());
-            }
-          }}
+          className={transitionClassName}
+          onAnimationEnd={handleTransitionAnimationEnd}
         >
           {activeView === 'notebook' ? (
             <NotebookView
               onBrowseCatalog={() => {
-                setSwipeDirection(null);
-                setIsTransitioning(false);
+                clearTransition();
                 setActiveView('catalog');
               }}
             />
           ) : activeView === 'bookmarks' ? (
             <BookmarksView
               onBrowseCatalog={() => {
-                setSwipeDirection(null);
-                setIsTransitioning(false);
+                clearTransition();
                 setActiveView('catalog');
               }}
             />
@@ -690,14 +605,9 @@ function HomeContent() {
             <CatalogOfflineView
               onNavigateView={(view) => {
                 if (view === 'catalog') {
-                  setSwipeDirection(null);
-                  setIsTransitioning(false);
+                  clearTransition();
                 } else {
-                  const currentIndex = NAVBAR_TRANSITION_ORDER.indexOf(activeView);
-                  const targetIndex = NAVBAR_TRANSITION_ORDER.indexOf(view);
-                  const direction = targetIndex >= currentIndex ? 'forward' : 'backward';
-                  setSwipeDirection(direction);
-                  setIsTransitioning(true);
+                  triggerOrderedTransition(NAVBAR_TRANSITION_ORDER, activeView, view);
                 }
                 setActiveView(view);
               }}
@@ -749,18 +659,12 @@ function HomeContent() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={isShelf ? collectionCount === 0 : false}
+                      disabled={activeCollectionView.isClearButtonDisabled}
                       onClick={() => setConfirmClearType(viewConfig.clearType!)}
                       className="text-destructive border-border hover:border-destructive hover:bg-destructive/10 gap-1.5 text-xs font-mono uppercase disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      {isShelf
-                        ? isViewingDownloaded
-                          ? 'Clear Downloaded Shelf'
-                          : !isViewingGeneral && activeShelf && !activeShelf.is_default
-                          ? `Clear "${activeShelf.name}" Shelf`
-                          : viewConfig.clearButtonText
-                        : viewConfig.clearButtonText}
+                      {activeCollectionView.clearButtonText}
                     </Button>
                   </div>
                 )}
@@ -777,20 +681,7 @@ function HomeContent() {
                   clearAriaLabel={`Clear ${viewConfig.collectionName} search`}
                   totalCount={collectionCount}
                   filteredCount={filteredCollectionBooks.length}
-                  sortValue={isShelf ? toolbarShelfSortBase : favoritesSortBase}
-                  onSortChange={(newBase) => {
-                    if (isShelf) {
-                      handleToolbarShelfSortChange(newBase);
-                    } else {
-                      const defaultDir = newBase === 'title' || newBase === 'author' ? 'asc' : 'desc';
-                      setFavoritesSortBy(resolveBookSortKey(newBase, defaultDir) as FavoritesSortOption);
-                    }
-                  }}
-                  sortOptions={isShelf ? BOOKSHELF_BASE_SORT_OPTIONS : FAVORITES_BASE_SORT_OPTIONS}
-                  sortAriaLabel={isShelf ? 'Sort bookshelf' : 'Sort favorites'}
-                  sortDirection={isShelf ? shelfSortDir : favoritesSortDir}
-                  onDirectionToggle={handleCollectionDirectionToggle}
-                  isDirectionDisabled={isShelf ? isToolbarShelfDirDisabled : isFavoritesDirDisabled}
+                  {...activeCollectionView.toolbarProps}
                   singleRowOnMobile={true}
                   hiddenOnMobile={true}
                   className="mb-4 sm:mb-6"
@@ -819,8 +710,7 @@ function HomeContent() {
                 onViewModeChange={handleViewModeChange}
                 showViewToggle={false} // Managed by StickyToolbar
                 onBrowseCatalog={() => {
-                  setSwipeDirection(null);
-                  setIsTransitioning(false);
+                  clearTransition();
                   setActiveView('catalog');
                 }}
                 searchQuery={collectionSearchQuery}
@@ -832,8 +722,7 @@ function HomeContent() {
                 onTopicClick={(topicName) => {
                   handleTopicChange(topicName);
                   if (activeView !== 'catalog') {
-                    setSwipeDirection(null);
-                    setIsTransitioning(false);
+                    clearTransition();
                     setActiveView('catalog');
                   }
                 }}
@@ -844,18 +733,14 @@ function HomeContent() {
               {/* Pagination for Bookshelf & Favorites (Threshold-based, hides when <= 12 items on mobile or <= 24 on PC) */}
               {(isShelf || isFavorites) && (
                 <Pagination
-                  currentPage={isShelf ? safeShelfPage : safeFavoritesPage}
-                  totalPages={isShelf ? totalShelfPages : totalFavoritesPages}
+                  currentPage={activeCollectionView.paginationProps.currentPage}
+                  totalPages={activeCollectionView.paginationProps.totalPages}
                   onPageChange={(newPage) => {
-                    if (isShelf) {
-                      setShelfPage(newPage);
-                    } else {
-                      setFavoritesPage(newPage);
-                    }
+                    activeCollectionView.paginationProps.setCollectionPage(newPage);
                     scrollToCollectionContent();
                   }}
                   totalItems={filteredCollectionBooks.length}
-                  pageSize={isShelf ? bookshelfPageSize : favoritesPageSize}
+                  pageSize={activeCollectionView.paginationProps.pageSize}
                   className="mt-8"
                 />
               )}
@@ -870,12 +755,7 @@ function HomeContent() {
         {activeView === 'catalog' && !isOffline && <LiteraryQuotes />}
       </main>
 
-      {/* Desktop 3D Open Book Preview Spread Modal (>= 1024px) & Mobile Sheet (< 1024px) */}
       {(() => {
-        const isPreviewOffline = Boolean(selectedPreviewBook && isBookOffline(selectedPreviewBook.id));
-        const isPreviewDownloading = Boolean(
-          selectedPreviewBook && downloadingBookId === selectedPreviewBook.id
-        );
         const closePreview = () => {
           setSelectedPreviewBook(null);
           setActivePreviewBookId(null);
@@ -887,195 +767,73 @@ function HomeContent() {
           router.push(ROUTES.READ(book.id));
         };
         return (
-          <>
-            <div className="hidden lg:contents">
-              <BookPreviewModal
-                book={selectedPreviewBook}
-                originRect={previewOriginRect}
-                isOpen={Boolean(selectedPreviewBook)}
-                activeView={activeView}
-                isOffline={isPreviewOffline}
-                isDownloadingOffline={isPreviewDownloading}
-                onToggleOffline={handleToggleOffline}
-                onWillClose={() => setActivePreviewBookId(null)}
-                onClose={closePreview}
-                onReadBook={readPreviewBook}
-              />
-            </div>
-
-            <BookshelfMobileModal
-              className="lg:hidden"
-              selectedMobileBook={selectedPreviewBook}
-              onClose={closePreview}
-              activeView={activeView}
-              onBookClick={readPreviewBook}
-              onDownloadClick={(book) => {
-                closePreview();
-                setSelectedDownloadBook(book);
-              }}
-              isOffline={isPreviewOffline}
-              isDownloadingOffline={isPreviewDownloading}
-              onToggleOffline={handleToggleOffline}
-            />
-          </>
+          <HomeOverlays
+            activeView={activeView}
+            selectedPreviewBook={selectedPreviewBook}
+            previewOriginRect={previewOriginRect}
+            isPreviewOffline={Boolean(selectedPreviewBook && isBookOffline(selectedPreviewBook.id))}
+            isPreviewDownloading={Boolean(
+              selectedPreviewBook && downloadingBookId === selectedPreviewBook.id
+            )}
+            onTogglePreviewOffline={handleToggleOffline}
+            onWillClosePreview={() => setActivePreviewBookId(null)}
+            onClosePreview={closePreview}
+            onReadPreviewBook={readPreviewBook}
+            onDownloadFromMobileSheet={(book) => {
+              closePreview();
+              setSelectedDownloadBook(book);
+            }}
+            selectedDownloadBook={selectedDownloadBook}
+            onCloseDownloadDrawer={() => setSelectedDownloadBook(null)}
+            isFilterDrawerOpen={isFilterDrawerOpen}
+            onCloseFilterDrawer={() => setIsFilterDrawerOpen(false)}
+            era={era}
+            onEraChange={handleEraChange}
+            sort={sort}
+            onSortChange={handleSortChange}
+            topic={topic}
+            onTopicChange={handleTopicChange}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            format={format}
+            onFormatChange={handleFormatChange}
+            onApplyFilters={handleApplyFiltersWithScroll}
+            onResetAllFilters={handleResetAllFiltersWithScroll}
+            catalogFilterCount={toolbarChips.length}
+            isCatalogSearchOpen={isCatalogSearchOpen}
+            onCloseCatalogSearch={() => setIsCatalogSearchOpen(false)}
+            catalogSearchQuery={search}
+            onCatalogSearchChange={handleSearchChange}
+            onSubmitCatalogSearch={(query) => {
+              if (query) {
+                scrollToCatalogSection();
+              }
+            }}
+            isCollectionViewActive={activeCollectionView.isActive}
+            collectionSearchQuery={collectionSearchQuery}
+            onCollectionSearchChange={setCollectionSearchQuery}
+            isCollectionSearchOpen={isCollectionSearchOpen}
+            onToggleCollectionSearch={() => setIsCollectionSearchOpen((prev) => !prev)}
+            onCloseCollectionSearch={() => setIsCollectionSearchOpen(false)}
+            isCollectionFilterDrawerOpen={isCollectionFilterDrawerOpen}
+            onToggleCollectionFilterDrawer={() =>
+              setIsCollectionFilterDrawerOpen((prev) => !prev)
+            }
+            onCloseCollectionFilterDrawer={() => setIsCollectionFilterDrawerOpen(false)}
+            collectionViewConfig={viewConfig}
+            totalCollectionCount={totalCollectionCount}
+            collectionDrawerProps={activeCollectionView.drawerProps}
+            collectionBottomDockProps={activeCollectionView.bottomDockProps}
+            confirmClearType={confirmClearType}
+            clearModalCopy={clearModalCopy}
+            onCloseClearModal={() => setConfirmClearType(null)}
+            onConfirmClearCollection={handleConfirmClearCollection}
+            bookToRemoveOffline={bookToRemoveOffline}
+            onCloseRemoveOfflineModal={closeRemoveOfflineModal}
+            onConfirmRemoveOfflineBook={confirmRemoveOfflineBook}
+          />
         );
       })()}
-
-      {/* Download Hub Drawer */}
-      <DownloadDrawer
-        book={selectedDownloadBook}
-        isOpen={Boolean(selectedDownloadBook)}
-        onClose={() => setSelectedDownloadBook(null)}
-      />
-
-      {/* Advanced Filter Drawer */}
-      <AdvancedFilterDrawer
-        isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
-        selectedEra={era}
-        onEraChange={handleEraChange}
-        selectedSort={sort}
-        onSortChange={handleSortChange}
-        selectedTopic={topic}
-        onTopicChange={handleTopicChange}
-        selectedLanguage={language}
-        onLanguageChange={handleLanguageChange}
-        selectedFormat={format}
-        onFormatChange={handleFormatChange}
-        onApplyFilters={handleApplyFiltersWithScroll}
-        onResetAll={handleResetAllFiltersWithScroll}
-        activeFilterCount={toolbarChips.length}
-      />
-
-      {/* Floating Search for Catalog */}
-      {activeView === 'catalog' && (
-        <CollectionFloatingSearch
-          isOpen={isCatalogSearchOpen}
-          onClose={() => setIsCatalogSearchOpen(false)}
-          searchQuery={search}
-          onSearchChange={handleSearchChange}
-          submitOnEnter={true}
-          contentAnchorId="catalog-section"
-          onSubmit={(query) => {
-            if (query) {
-              scrollToCatalogSection();
-            }
-          }}
-          searchPlaceholder="Search 78,000+ books by title, author, or #ID..."
-          searchTypewriter={CATALOG_SEARCH_TYPEWRITER}
-          searchAriaLabel="Search catalog"
-          clearAriaLabel="Clear catalog search"
-        />
-      )}
-
-      {/* Mobile Floating Search for Bookshelf & Favorites */}
-      {(activeView === 'bookshelf' || activeView === 'favorites') && (
-        <CollectionFloatingSearch
-          isOpen={isCollectionSearchOpen}
-          onClose={() => setIsCollectionSearchOpen(false)}
-          searchQuery={collectionSearchQuery}
-          onSearchChange={setCollectionSearchQuery}
-          contentAnchorId="catalog-section"
-          searchPlaceholder={viewConfig.searchPlaceholder || 'Search collection...'}
-          searchTypewriter={viewConfig.searchTypewriter}
-          searchAriaLabel={`Search ${viewConfig.collectionName}`}
-          clearAriaLabel={`Clear ${viewConfig.collectionName} search`}
-        />
-      )}
-
-      {/* Mobile Filter & Sort Drawer for Bookshelf & Favorites */}
-      {(activeView === 'bookshelf' || activeView === 'favorites') && (
-        <CollectionFilterDrawer
-          isOpen={isCollectionFilterDrawerOpen}
-          onClose={() => setIsCollectionFilterDrawerOpen(false)}
-          title={isShelf ? 'Bookshelf Filters & Sort' : 'Favorites Filters & Sort'}
-          subtitle={
-            (isShelf ? bookshelfActiveFilterCount : favoritesActiveFilterCount) > 0
-              ? `${isShelf ? bookshelfActiveFilterCount : favoritesActiveFilterCount} active filters`
-              : 'Customize shelf view'
-          }
-          activeFilterCount={isShelf ? bookshelfActiveFilterCount : favoritesActiveFilterCount}
-          shelfOptions={isShelf ? bookshelfDrawerShelves : undefined}
-          selectedShelfId={isShelf ? currentDrawerShelfId : undefined}
-          onSelectShelf={isShelf ? handleDrawerSelectShelf : undefined}
-          shelfSectionTitle="Bookshelves"
-          favoritesOnly={isShelf ? isShelfFavoritesActive : undefined}
-          onFavoritesOnlyChange={isShelf ? handleDrawerFavoritesToggle : undefined}
-          favoritesOnlyCount={isShelf ? shelfFavoritesCount : undefined}
-          sortOptions={isShelf ? BOOKSHELF_DRAWER_SORT_OPTIONS : FAVORITES_BASE_SORT_OPTIONS}
-          selectedSort={isShelf ? drawerShelfSortBase : favoritesSortBase}
-          onSortChange={(newBase) => {
-            if (isShelf) {
-              handleDrawerShelfSortChange(newBase);
-            } else {
-              const defaultDir = newBase === 'title' || newBase === 'author' ? 'asc' : 'desc';
-              setFavoritesSortBy(resolveBookSortKey(newBase, defaultDir) as FavoritesSortOption);
-            }
-          }}
-          sortSectionTitle="Sort By"
-          sortDirection={isShelf ? shelfSortDir : favoritesSortDir}
-          onDirectionToggle={handleCollectionDirectionToggle}
-          onDirectionChange={(newDir) => {
-            if (isShelf) {
-              handleDrawerShelfDirectionChange(newDir);
-            } else {
-              runPreservingScrollPosition(() => {
-                setFavoritesSortBy(resolveBookSortKey(favoritesSortBase, newDir) as FavoritesSortOption);
-              });
-            }
-          }}
-          isDirectionDisabled={isShelf ? isDrawerShelfDirDisabled : isFavoritesDirDisabled}
-          onResetAll={() => {
-            setCollectionSearchQuery('');
-            if (isShelf) {
-              setActiveBookshelfId(null);
-              setShelfSortBy('recent');
-              setShelfFavoritesOnly(false);
-            } else {
-              setFavoritesSortBy('recent');
-            }
-          }}
-        />
-      )}
-
-      {/* Mobile Capsule Bottom Dock for Bookshelf & Favorites */}
-      {(activeView === 'bookshelf' || activeView === 'favorites') && totalCollectionCount > 0 && (
-        <CollectionBottomDock
-          searchQuery={collectionSearchQuery}
-          isSearchOpen={isCollectionSearchOpen}
-          onSearchToggle={() => setIsCollectionSearchOpen((prev) => !prev)}
-          activeFilterCount={isShelf ? bookshelfActiveFilterCount : favoritesActiveFilterCount}
-          isFiltersOpen={isCollectionFilterDrawerOpen}
-          onOpenFilters={() => setIsCollectionFilterDrawerOpen((prev) => !prev)}
-          modeType="direction"
-          sortDirection={isShelf ? shelfSortDir : favoritesSortDir}
-          onDirectionToggle={handleCollectionDirectionToggle}
-          isDirectionDisabled={isShelf ? isToolbarShelfDirDisabled : isFavoritesDirDisabled}
-        />
-      )}
-
-      {/* Clear Shelf / Favorites Confirmation Modal */}
-      <CollectionClearConfirmModal
-        isOpen={confirmClearType !== null}
-        title={clearModalCopy.title}
-        heading={clearModalCopy.heading}
-        description={clearModalCopy.description}
-        confirmLabel={clearModalCopy.confirmLabel}
-        onClose={() => setConfirmClearType(null)}
-        onConfirm={handleConfirmClearCollection}
-      />
-
-      <RemoveOfflineBookModal
-        isOpen={Boolean(bookToRemoveOffline)}
-        bookTitle={bookToRemoveOffline?.title}
-        onClose={() => setBookToRemoveOffline(null)}
-        onConfirm={async () => {
-          if (bookToRemoveOffline) {
-            await removeBook(bookToRemoveOffline.id);
-            setBookToRemoveOffline(null);
-          }
-        }}
-      />
 
       <Footer />
     </div>

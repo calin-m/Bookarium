@@ -4,7 +4,8 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BookOpen, Download, Library, Heart, Sparkles, X, CheckCircle2, HardDriveDownload, AlertTriangle, Loader2, Trash2, WifiOff } from 'lucide-react';
+import { BookOpen, Download, Library, Heart, Sparkles, X, CheckCircle2, AlertTriangle, Trash2, WifiOff } from 'lucide-react';
+import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
 import type { CatalogBook } from '@/types/book.types';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -22,6 +23,7 @@ import {
   CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { formatAuthorNames } from '@/lib/utils';
 import { ROUTES } from '@/config/routes';
@@ -118,19 +120,14 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
     setPendingRemoval(null);
   }
 
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && selectedMobileBook && !pendingRemoval) {
-        onClose();
-      }
-    };
-    if (selectedMobileBook) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [selectedMobileBook, onClose, pendingRemoval]);
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+
+  useDialogFocusTrap({
+    isOpen: Boolean(selectedMobileBook) && !pendingRemoval,
+    containerRef: dialogRef,
+    onClose,
+    autoFocus: false,
+  });
 
   if (!hasMounted) return null;
 
@@ -156,6 +153,8 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
           >
             {/* Centered Floating Action Card with Fluid Scale In/Out Transition */}
             <motion.div
+              ref={dialogRef}
+              data-no-swipe="true"
               initial={{ opacity: 0, scale: 0.95, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
@@ -304,59 +303,32 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                   </Button>
                 )}
 
-                {isRestricted ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="p-2.5 rounded-xl border border-border text-muted-foreground/50 opacity-50 cursor-not-allowed"
-                    title={`Offline storage unavailable for protected titles in ${country}`}
-                    aria-label={`Offline storage unavailable for ${selectedMobileBook.title}`}
-                  >
-                    <HardDriveDownload className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={isDownloadingOffline || isUnavailableOffline}
-                    onClick={() => onToggleOffline?.(selectedMobileBook)}
-                    className={`p-2.5 rounded-xl border transition-colors shrink-0 ${
-                      isDownloadingOffline
-                        ? 'border-primary/40 bg-primary/10 text-primary cursor-wait'
-                        : isUnavailableOffline
-                        ? 'border-border text-muted-foreground/50 opacity-50 cursor-not-allowed'
-                        : isOffline
-                        ? 'group/offline-btn border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive cursor-pointer'
-                        : 'border-border text-foreground hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer'
-                    }`}
-                    aria-label={
-                      isDownloadingOffline
-                        ? 'Downloading for offline reading'
-                        : isOffline
+                <OfflineToggleIconButton
+                  variant="mobile-sheet"
+                  isOffline={isOffline}
+                  isDownloading={isDownloadingOffline}
+                  isUnavailableOffline={isUnavailableOffline}
+                  isRestricted={isRestricted}
+                  restrictedTitle={`Offline storage unavailable for protected titles in ${country}`}
+                  restrictedAriaLabel={`Offline storage unavailable for ${selectedMobileBook.title}`}
+                  onClick={() => onToggleOffline?.(selectedMobileBook)}
+                  ariaLabel={
+                    isDownloadingOffline
+                      ? 'Downloading for offline reading'
+                      : isOffline
                         ? 'Remove offline copy'
                         : 'Save for offline reading'
-                    }
-                    title={
-                      isDownloadingOffline
-                        ? 'Saving for offline reading...'
-                        : isUnavailableOffline
+                  }
+                  title={
+                    isDownloadingOffline
+                      ? 'Saving for offline reading...'
+                      : isUnavailableOffline
                         ? 'Connect to the internet to save for offline reading'
                         : isOffline
-                        ? 'Offline copy ready (Click to remove)'
-                        : 'Save for offline reading'
-                    }
-                  >
-                    {isDownloadingOffline ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : isOffline ? (
-                      <>
-                        <HardDriveDownload className="w-4 h-4 group-hover/offline-btn:hidden" />
-                        <Trash2 className="w-4 h-4 hidden group-hover/offline-btn:inline" />
-                      </>
-                    ) : (
-                      <HardDriveDownload className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
+                          ? 'Offline copy ready (Click to remove)'
+                          : 'Save for offline reading'
+                  }
+                />
 
                 <button
                   type="button"

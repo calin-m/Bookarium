@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   parseGutenbergChapters,
   stripDuplicateLeadingChapterHeading,
+  formatReaderDisplayContent,
 } from './segmentation';
 
 describe('segmentation subsystem', () => {
@@ -674,6 +675,28 @@ ${'The novella continues for many pages after the two short letters. '.repeat(60
     const elapsedMs = Date.now() - startedAt;
     expect(chapters.length).toBeGreaterThanOrEqual(1);
     expect(elapsedMs).toBeLessThan(1000);
+  });
+
+  it('formats display slices by stripping leading chapter headings only when a banner is active', () => {
+    const ch1 = { title: 'CHAPTER I', displayTitle: 'Chapter I: Loomings' };
+
+    // Section 0 with frontispiece banner preserves raw body text untouched
+    expect(
+      formatReaderDisplayContent('CHAPTER I\n\nOpening line.', ch1, 0, 1, 'paginated', true)
+    ).toBe('CHAPTER I\n\nOpening line.');
+
+    // Section > 0 page 1 strips duplicate chapter heading when banner renders
+    expect(
+      formatReaderDisplayContent('CHAPTER I\n\nOpening line.', ch1, 1, 1, 'paginated', true)
+    ).toBe('Opening line.');
+
+    // Paginated page >= 2 keeps text verbatim, while scroll mode strips heading when banner renders
+    expect(
+      formatReaderDisplayContent('CHAPTER I\n\nSecond slice.', ch1, 1, 2, 'paginated', true)
+    ).toBe('CHAPTER I\n\nSecond slice.');
+    expect(
+      formatReaderDisplayContent('CHAPTER I\n\nScroll body.', ch1, 1, 2, 'scroll', false)
+    ).toBe('Scroll body.');
   });
 });
 

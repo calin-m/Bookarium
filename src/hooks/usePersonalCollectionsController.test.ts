@@ -391,4 +391,60 @@ describe('usePersonalCollectionsController', () => {
     );
     expect(secondResult.current.paginatedFavoriteBooks[0].title).toBe('Pride and Prejudice');
   });
+
+  it('exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across Bookshelf and Favorites', () => {
+    const { result, rerender } = renderHook(
+      ({ activeView }) =>
+        usePersonalCollectionsController({
+          hasMounted: true,
+          activeView,
+          isMobile: false,
+          isOffline: false,
+          isBookOffline: (id) => id === 1342,
+          offlineBooks: [sampleBooks[0]],
+          catalogResults: sampleBooks,
+        }),
+      { initialProps: { activeView: 'bookshelf' as 'bookshelf' | 'favorites' | 'catalog' } }
+    );
+
+    expect(result.current.activeCollectionView.isActive).toBe(true);
+    expect(result.current.activeCollectionView.drawerProps.title).toBe('Bookshelf Filters & Sort');
+    expect(result.current.activeCollectionView.clearButtonText).toBe('Clear Shelf');
+
+    act(() => {
+      result.current.activeCollectionView.toolbarProps.onSortChange('title');
+    });
+    expect(result.current.shelfSortBy).toBe('title_asc');
+
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onSortChange('author');
+    });
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onDirectionChange('desc');
+    });
+    expect(result.current.shelfSortBy).toBe('author_desc');
+
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onResetAll();
+    });
+    expect(result.current.shelfSortBy).toBe('recent');
+
+    rerender({ activeView: 'favorites' });
+    expect(result.current.activeCollectionView.drawerProps.title).toBe('Favorites Filters & Sort');
+    act(() => {
+      result.current.activeCollectionView.toolbarProps.onSortChange('title');
+    });
+    expect(result.current.favoritesSortBy).toBe('title_asc');
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onDirectionChange('desc');
+    });
+    expect(result.current.favoritesSortBy).toBe('title_desc');
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onResetAll();
+    });
+    expect(result.current.favoritesSortBy).toBe('recent');
+
+    rerender({ activeView: 'catalog' });
+    expect(result.current.activeCollectionView.isActive).toBe(false);
+  });
 });

@@ -538,4 +538,41 @@ describe('useHabitsStore', () => {
       { onConflict: 'user_id' }
     );
   });
+
+  it('flushPendingSync short-circuits when clean or offline and flushes pending immersion debounce timers immediately', async () => {
+    vi.useFakeTimers();
+    try {
+      // 1. Clean state emits zero Supabase calls
+      await useHabitsStore.getState().flushPendingSync('user-habits-flush');
+      expect(mockMaybeSingle).not.toHaveBeenCalled();
+      expect(mockUpsert).not.toHaveBeenCalled();
+
+      // 2. Both reading & listening immersion helpers update shared daily totals and schedule one debounce timer
+      useHabitsStore.getState().addReadingDuration(180, 'user-habits-flush');
+      useHabitsStore.getState().addListeningDuration(150, 'user-habits-flush');
+      expect(useHabitsStore.getState().totalReadingSeconds).toBe(180);
+      expect(useHabitsStore.getState().totalListeningSeconds).toBe(150);
+      expect(useHabitsStore.getState().getTodayImmersionSeconds()).toBe(330);
+      expect(useHabitsStore.getState().activeDates).toHaveLength(1);
+      expect(mockMaybeSingle).not.toHaveBeenCalled();
+
+      // 3. Offline skips flush cleanly
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+      await useHabitsStore.getState().flushPendingSync('user-habits-flush');
+      expect(mockMaybeSingle).not.toHaveBeenCalled();
+
+      // 4. Online flush immediately cancels debounce timer and executes syncWithCloud
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+      await useHabitsStore.getState().flushPendingSync('user-habits-flush');
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+      expect(mockUpsert).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+      useHabitsStore.getState().resetHabits();
+      vi.useRealTimers();
+    }
+  });
 });

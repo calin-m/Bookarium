@@ -16,12 +16,10 @@ import {
   Sliders,
   Headphones,
   Highlighter,
-  Sun,
-  Moon,
-  Coffee,
   Globe,
   GripHorizontal,
 } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme, NEXT_READER_THEME } from '@/config/reader-themes';
 import { BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
@@ -481,13 +479,7 @@ export const ReaderFloatingToolsPod: React.FC<
                       title={`Current theme: ${theme}. Click to switch theme.`}
                       className={`p-2 rounded-xl border shrink-0 transition-all cursor-pointer active:scale-95 ${activeTheme.button}`}
                     >
-                      {theme === 'light' ? (
-                        <Sun className="w-4 h-4 text-amber-500" />
-                      ) : theme === 'sepia' ? (
-                        <Coffee className="w-4 h-4 text-amber-500" />
-                      ) : (
-                        <Moon className="w-4 h-4 text-indigo-400" />
-                      )}
+                      <ThemeIcon theme={theme} className="w-4 h-4" tone="cycle" />
                     </button>
                   )}
 

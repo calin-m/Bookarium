@@ -97,7 +97,7 @@ This runs all automated quality gateways:
 1. **Pass 0.5**: Secret, Boundary, Tracked `.env*`, `.env.example` Parity & Transitive AST Graph Scanner
 2. **Pass 0.75**: 7-Pillar SAST & OWASP Security Suite (Dependency CVEs, Lockfile SRI, Offline `GPL`/`AGPL` Copyleft Ban, Workflow Guard, Rate Limiting & Mirror SSRF, DOM XSS, Open Redirects, Public Domain Policy, PostgreSQL Idempotent RLS, `search_path` & Account Deletion Parity, OWASP HTTP Headers, `scripts/lib/sast-validators.js` AST Validators, and 9-Rule `bookarium-security` AST & Request-Taint Engine across `src/`, `scripts/`, `public/sw.js`, & `next.config.ts`)
 3. **Pass 1**: TypeScript Strict Typecheck (`tsc --noEmit`)
-4. **Pass 2 & 3**: Vitest MSW & UI Test Suites (`95/95/92/85` tiered coverage floor across `287` suites)
+4. **Pass 2 & 3**: Vitest MSW & UI Test Suites (`95/95/92/85` tiered coverage floor across `332` suites)
 5. **Pass 4**: Living Documentation AST Re-Compilation (`npm run docs:sync`, including `SECURITY.md` `<!-- BEGIN:security-architecture -->`)
 6. **Pass 5**: ADR Decision Ledger, 19-File Governance, Circular `SECURITY.md` Parity, 1:1 SQL$\leftrightarrow$TS Schema Parity, 0 Circular/Parse-Error/Layer-Violation/Orphan Modules & 100% 1:1 Co-Located Test Parity
 7. **Pass 6**: ESLint (`--max-warnings 0`) & Knip Quality Audit
@@ -165,6 +165,6 @@ Target all pull requests to the **`master`** branch.
 1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), App Router module (`src/app/**` routes, pages, layouts, and boundaries), proxy (`src/proxy.ts`), utility (`src/lib/**`, excluding `src/lib/gutenberg/index.ts` and `src/lib/gutenberg/types.ts`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
 2. Adhere to the **Anti-Tautology Protocol**: assert genuine DOM interactions and user flows; never write synthetic tests solely to inflate coverage.
 3. Keep test coverage at or above the tiered thresholds (**Lines $\ge 95\%$**, **Statements $\ge 95\%$**, **Functions $\ge 92\%$**, **Branches $\ge 85\%$**).
-4. Run `npm run verify` locally before opening your PR (all pull requests automatically execute `npm run verify:build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md#35-bookarium-ci-githubworkflowsciyml)).
+4. Run `npm run verify` locally before opening your PR (all pull requests automatically execute `npm run verify:build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md#35-ci-pipeline-githubworkflowsciyml)).
 5. Fill out the [Pull Request Template](.github/pull_request_template.md) completely.
 

@@ -974,4 +974,158 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       expect(runSummary.report).toContain('ftp.ibiblio.org -> aleph.gutenberg.org');
     });
   });
+
+  describe('normalizeTextBufferToUtf8 & canonical pg<id>.txt manifest cleanup', () => {
+    it('passes valid UTF-8 (including ASCII, multi-byte, and UTF-8 BOM) through untouched', () => {
+      const asciiBuf = Buffer.from('Plain ASCII text.', 'utf8');
+      const utf8Buf = Buffer.from('\uFEFFLes Misérables — “Chapter I”', 'utf8');
+      const emptyBuf = Buffer.alloc(0);
+
+      const asciiRes = syncR2Assets.normalizeTextBufferToUtf8(asciiBuf);
+      expect(asciiRes.transcodedFrom).toBeNull();
+      expect(asciiRes.buffer).toBe(asciiBuf);
+
+      const utf8Res = syncR2Assets.normalizeTextBufferToUtf8(utf8Buf);
+      expect(utf8Res.transcodedFrom).toBeNull();
+      expect(utf8Res.buffer).toBe(utf8Buf);
+
+      const emptyRes = syncR2Assets.normalizeTextBufferToUtf8(emptyBuf);
+      expect(emptyRes.transcodedFrom).toBeNull();
+      expect(emptyRes.buffer).toBe(emptyBuf);
+    });
+
+    it('transcodes legacy ISO-8859-1 and Windows-1252 bytes cleanly to UTF-8 without replacement chars', () => {
+      // "Café “crème” — résumé" encoded as Windows-1252 (0xE9 = é, 0x93/0x94 = “/”, 0xE8 = è, 0x97 = —)
+      const legacyBuf = Buffer.from([
+        0x43, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x63, 0x72, 0xe8, 0x6d, 0x65, 0x94, 0x20, 0x97, 0x20,
+        0x72, 0xe9, 0x73, 0x75, 0x6d, 0xe9,
+      ]);
+
+      const res = syncR2Assets.normalizeTextBufferToUtf8(legacyBuf);
+      expect(res.transcodedFrom).toBe('windows-1252');
+      const decoded = res.buffer.toString('utf8');
+      expect(decoded).toBe('Café “crème” — résumé');
+      expect(decoded).not.toContain('\uFFFD');
+    });
+
+    it('omits retired pg<id>.txt.utf8 from ::gutenberg-epub manifests, transcodes legacy -8.txt fallbacks, and enforces MAX_R2_BOOK_BYTES post-transcode', async () => {
+      const capturedManifests: Record<string, string> = {};
+      const uploadedBodies = new Map<string, Buffer>();
+      const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+        const pathname = new URL(url).pathname;
+        if (init?.method === 'PUT') {
+          uploadedBodies.set(pathname, Buffer.from(init.body as Uint8Array));
+          return makeTextResponse(200, '');
+        }
+        if (url.includes('list-type=2')) {
+          return makeTextResponse(
+            200,
+            '<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>'
+          );
+        }
+        return makeTextResponse(404, '');
+      });
+
+      const syncSpawn = vi.fn((_cmd: string, args: string[], spawnOpts: { cwd: string }) => {
+        const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter };
+        proc.stderr = new EventEmitter();
+        const remoteSource = args[args.length - 2];
+        const filesFromArg = args.find((a) => a.startsWith('--files-from='));
+        const manifestName = filesFromArg ? filesFromArg.slice('--files-from='.length) : '';
+        if (manifestName) {
+          capturedManifests[manifestName] = fs.readFileSync(path.join(spawnOpts.cwd, manifestName), 'utf8');
+        }
+        queueMicrotask(() => {
+          if (remoteSource === syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE) {
+            // Return cover only for 1342 and nothing for 84 so both fall through to ::gutenberg main pass
+            const bookDir = path.join(spawnOpts.cwd, '1342');
+            fs.mkdirSync(bookDir, { recursive: true });
+            fs.writeFileSync(path.join(bookDir, 'pg1342.cover.medium.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+            proc.emit('close', 0);
+            return;
+          }
+          // ::gutenberg main fallback pass:
+          // 1342 -> legacy Windows-1252 -8.txt file
+          const mainDir1342 = path.join(spawnOpts.cwd, '1', '3', '4', '1342');
+          fs.mkdirSync(mainDir1342, { recursive: true });
+          fs.writeFileSync(
+            path.join(mainDir1342, '1342-8.txt'),
+            Buffer.from([
+              0x43, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x63, 0x72, 0xe8, 0x6d, 0x65, 0x94, 0x20, 0x97, 0x20,
+              0x63, 0x6c, 0x61, 0x73, 0x73, 0x69, 0x63,
+            ])
+          );
+          // 84 -> 12 MiB of 0xE9 (<= 20 MiB raw, expands to 24 MiB > MAX_R2_BOOK_BYTES in UTF-8)
+          const mainDir84 = path.join(spawnOpts.cwd, '8', '84');
+          fs.mkdirSync(mainDir84, { recursive: true });
+          fs.writeFileSync(
+            path.join(mainDir84, '84-8.txt'),
+            Buffer.alloc(12 * 1024 * 1024, 0xe9)
+          );
+          proc.emit('close', 0);
+        });
+        return proc;
+      });
+
+      const supabaseStub = {
+        from: () => ({
+          select: () => ({
+            in: async () => ({
+              data: [
+                { id: 1342, title: 'Pride and Prejudice', copyright: false, download_count: 55000 },
+                { id: 84, title: 'Frankenstein', copyright: false, download_count: 42000 },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      };
+
+      const runSummary = await syncR2Assets.runR2AssetSync(
+        {
+          ids: [1342, 84],
+          source: 'rsync',
+          rsyncHost: 'auto',
+          maxMinutes: 10,
+        },
+        {
+          env: TEST_R2_ENV,
+          r2Config: TEST_R2_CONFIG,
+          supabase: supabaseStub,
+          engine: 'rsync',
+          fetchFn: mockFetch,
+          spawnFn: syncSpawn,
+          rsyncBatchSize: 5,
+          rsyncRetries: 1,
+          rsyncRetryDelayMs: 0,
+          sleepFn: async () => {},
+          logger: { log: vi.fn(), warn: vi.fn() },
+        }
+      );
+
+      // Verify ::gutenberg-epub manifest drops dead pg<id>.txt.utf8
+      expect(capturedManifests['manifest.txt']).toContain('1342/pg1342.txt');
+      expect(capturedManifests['manifest.txt']).toContain('1342/pg1342.cover.medium.jpg');
+      expect(capturedManifests['manifest.txt']).not.toContain('.txt.utf8');
+
+      // Verify 1342-8.txt was transcoded cleanly to UTF-8 before gzipping and uploading
+      const uploaded1342Gz = uploadedBodies.get('/bookarium-test-bucket/books/1342.txt.gz');
+      expect(uploaded1342Gz).toBeDefined();
+      const uploaded1342Text = zlib.gunzipSync(uploaded1342Gz!).toString('utf8');
+      expect(uploaded1342Text).toBe('Café “crème” — classic');
+      expect(uploaded1342Text).not.toContain('\uFFFD');
+
+      // Verify 84-8.txt was rejected after UTF-8 expansion exceeded MAX_R2_BOOK_BYTES
+      expect(uploadedBodies.has('/bookarium-test-bucket/books/84.txt.gz')).toBe(false);
+
+      expect(runSummary.textsUploaded).toBe(1);
+      expect(runSummary.textsTranscoded).toBe(1);
+      expect(runSummary.coversUploaded).toBe(1);
+      expect(runSummary.failedCount).toBe(0);
+      const changed1342 = runSummary.changedBooks.find((b: { id: number }) => b.id === 1342);
+      expect(changed1342?.note).toBe('transcoded windows-1252 -> utf-8');
+      const changed84 = runSummary.changedBooks.find((b: { id: number }) => b.id === 84);
+      expect(changed84?.textOutcome).toBe('⏭ skipped (oversized/invalid)');
+    });
+  });
 });

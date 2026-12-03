@@ -7,14 +7,12 @@ import {
   List,
   Search,
   Sliders,
-  Sun,
-  Moon,
-  Coffee,
   Share2,
   Headphones,
   Highlighter,
   type LucideIcon,
 } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 
 interface ReaderHeaderToolAction {
   id: string;
@@ -358,13 +356,7 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
                 title={`Current theme: ${theme === 'light' ? 'Light' : theme === 'sepia' ? 'Sepia' : 'Dark'}. Click to cycle theme.`}
                 className={`p-2 rounded-lg border shrink-0 transition-colors cursor-pointer active:scale-95 shadow-2xs ${activeTheme.button}`}
               >
-                {theme === 'light' ? (
-                  <Sun className="w-4 h-4 text-amber-500" />
-                ) : theme === 'sepia' ? (
-                  <Coffee className="w-4 h-4 text-amber-500" />
-                ) : (
-                  <Moon className="w-4 h-4 text-indigo-400" />
-                )}
+                <ThemeIcon theme={theme} className="w-4 h-4" tone="cycle" />
               </button>
             )}
 

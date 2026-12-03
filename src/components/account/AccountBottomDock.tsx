@@ -7,21 +7,19 @@ import {
   ArrowUp,
   Award,
   Check,
-  Coffee,
   Filter,
   Flame,
   Headphones,
   Lock,
-  Moon,
   RefreshCw,
   ShieldCheck,
   Sliders,
-  Sun,
   Trophy,
   User as UserIcon,
   Users,
   AlertTriangle,
 } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { ACCOLADES_CATALOG, ACCOLADE_CATEGORIES } from '@/config/accolades-config';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import type { AppTheme } from '@/stores/useThemeStore';
@@ -369,13 +367,7 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
                 title={`Theme: ${theme} (tap for ${nextThemeLabel})`}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold bg-muted/60 hover:bg-muted text-foreground transition-colors cursor-pointer whitespace-nowrap"
               >
-                {theme === 'light' ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                ) : theme === 'sepia' ? (
-                  <Coffee className="w-3.5 h-3.5 text-amber-700 dark:text-amber-500 shrink-0" />
-                ) : (
-                  <Moon className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                )}
+                <ThemeIcon theme={theme} className="w-3.5 h-3.5 shrink-0" tone="surface" />
                 <span className="capitalize">{theme}</span>
               </button>
             )}

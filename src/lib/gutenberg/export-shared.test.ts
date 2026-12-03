@@ -7,6 +7,9 @@ import {
   prepareBookExportDocument,
   renderBookariumColophonXhtml,
   renderGutenbergSectionBodyToXhtml,
+  isValidExportCoverAsset,
+  renderExportChapterHeaderXhtml,
+  renderBookTitlePageXhtml,
 } from './export-shared';
 
 describe('export-shared', () => {
@@ -170,6 +173,48 @@ describe('export-shared', () => {
 
       // Strips XML 1.0 disallowed control characters while normalizing form-feeds and preserving tab/newline
       expect(escapeXmlText('Hello\x00\x0B\x1F\uFFFE\f\t\nWorld')).toBe('Hello\n\t\nWorld');
+    });
+
+    it('validates binary export cover assets and renders standardized XHTML title page and chapter headers', () => {
+      expect(isValidExportCoverAsset(null)).toBe(false);
+      expect(isValidExportCoverAsset({ bytes: new Uint8Array(), mimeType: 'image/jpeg' })).toBe(
+        false
+      );
+      expect(
+        isValidExportCoverAsset({ bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' })
+      ).toBe(true);
+
+      const prepared = prepareBookExportDocument('Chapter body.', {
+        id: 2701,
+        title: 'Moby-Dick <Illustrated>',
+        authors: [{ name: 'Herman Melville' }],
+        translators: [{ name: 'Translator One' }],
+      });
+      const titlePage = renderBookTitlePageXhtml(prepared, {
+        editionLabel: 'Archive Edition',
+        coverSrc: 'cover.jpg',
+        wrapperTag: 'header',
+      });
+      expect(titlePage).toContain('<header class="title-page">');
+      expect(titlePage).toContain('Moby-Dick &lt;Illustrated&gt;');
+      expect(titlePage).toContain('Translated by Translator One');
+      expect(titlePage).toContain('PG #2701');
+
+      const chapterHeader = renderExportChapterHeaderXhtml(
+        { displayTitle: 'Chapter I & II', isLicenseSection: false },
+        0,
+        5,
+        '  '
+      );
+      expect(chapterHeader).toContain('Section 1 of 5');
+      expect(chapterHeader).toContain('<h2>Chapter I &amp; II</h2>');
+
+      const licenseHeader = renderExportChapterHeaderXhtml(
+        { displayTitle: 'Project Gutenberg License', isLicenseSection: true },
+        4,
+        5
+      );
+      expect(licenseHeader).toContain('License &amp; Distribution Notice');
     });
   });
 });

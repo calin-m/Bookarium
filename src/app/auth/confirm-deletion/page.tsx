@@ -18,10 +18,10 @@ import { Navbar } from '@/components/presentation/Navbar';
 import { Footer } from '@/components/presentation/Footer';
 import { Button } from '@/components/ui/Button';
 import {
-  TurnstileWidget,
   getTurnstileSiteKey,
   type TurnstileWidgetHandle,
 } from '@/components/auth/TurnstileWidget';
+import { TurnstileChallengePanel } from '@/components/auth/TurnstileChallengePanel';
 import { ROUTES } from '@/config/routes';
 
 export default function ConfirmDeletionPage() {
@@ -212,32 +212,22 @@ export default function ConfirmDeletionPage() {
               </p>
             )}
 
-            {turnstileSiteKey && (
-              <div
-                data-testid="confirm-deletion-turnstile-panel"
-                className="rounded-xl border border-border bg-muted/40 p-3 space-y-2"
-              >
-                <p className="text-[11px] font-mono text-muted-foreground text-center">
-                  Complete security check to send a fresh verification email
-                </p>
-                <TurnstileWidget
-                  ref={turnstileRef}
-                  active={!showLoading && !isSuccess && Boolean(user) && !isReauthVerified}
-                  testId="confirm-deletion-turnstile-widget"
-                  onTokenChange={(token) => {
-                    setResendCaptchaToken(token);
-                    if (token) setTurnstileError(null);
-                  }}
-                  onLoadError={setTurnstileError}
-                  className="flex justify-center"
-                />
-                {turnstileError && (
-                  <p className="text-[11px] font-mono text-destructive text-center">
-                    {turnstileError}
-                  </p>
-                )}
-              </div>
-            )}
+            <TurnstileChallengePanel
+              siteKey={turnstileSiteKey}
+              panelTestId="confirm-deletion-turnstile-panel"
+              widgetTestId="confirm-deletion-turnstile-widget"
+              variant="gated"
+              promptText="Complete security check to send a fresh verification email"
+              promptCentered={true}
+              errorMessage={turnstileError}
+              widgetActive={!showLoading && !isSuccess && Boolean(user) && !isReauthVerified}
+              widgetRef={turnstileRef}
+              onToken={(token) => {
+                setResendCaptchaToken(token);
+                if (token) setTurnstileError(null);
+              }}
+              onError={setTurnstileError}
+            />
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <Button

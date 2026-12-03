@@ -11,11 +11,11 @@
  * 7. Longevity Heuristic: Conservative maximum human lifespan (100 years) for unlisted author death years.
  *
  * @module src/lib/copyright-engine
- * @scope Authoritative pure-domain evaluator computing regional public domain eligibility across US, Life+70, Life+80, and Life+100 statutes.
- * @invariant US jurisdictions allow works published `<= 1930` or cleared with `copyright === false`; non-US jurisdictions apply strict post-mortem terms from the last surviving contributor (`max_author_death_year` across authors + translators).
+ * @scope Authoritative pure-domain evaluator (`getJurisdictionTermYears`, `isBookPublicDomainInJurisdiction`) computing regional public domain eligibility across US, Life+70, Life+80, and Life+100 statutes.
+ * @invariant US jurisdictions allow works published `<= 1930` or cleared with `copyright === false`; non-US jurisdictions apply strict post-mortem terms resolved via `getJurisdictionTermYears(rule)` from the last surviving contributor (`max_author_death_year` across authors + translators).
  * @invariant Missing author death years apply a conservative 100-year longevity heuristic rather than defaulting to allowed; placeholder names (`"Anonymous"`) must never overwrite authentic lifespans upstream.
- * @rationale Centralizing legal rules in a pure zero-network module guarantees SSR, Edge routes, catalog queries, and Reader `HTTP 451` checks produce identical deterministic decisions.
- * @adr ADR-002, ADR-036, ADR-044, ADR-070
+ * @rationale Centralizing legal rules and term-year lookups (`getJurisdictionTermYears` shared with SQL query cutoff builders) in a pure zero-network module guarantees SSR, Edge routes, catalog queries, and Reader `HTTP 451` checks produce identical deterministic decisions.
+ * @adr ADR-002, ADR-036, ADR-044, ADR-070, ADR-086
  */
 
 import type { Author, CatalogBook } from '@/types/book.types';
@@ -64,6 +64,19 @@ export const LIFE_80_COUNTRIES = new Set([
 export const US_JURISDICTIONS = new Set([
   'US', 'PR', 'VI', 'GU', 'AS', 'MP',
 ]);
+
+/**
+ * Resolves the statutory post-mortem protection term in years for a copyright jurisdiction rule.
+ */
+export function getJurisdictionTermYears(rule: JurisdictionRule): number {
+  if (rule === 'LIFE_100') {
+    return 100;
+  }
+  if (rule === 'LIFE_80') {
+    return 80;
+  }
+  return 70;
+}
 
 /**
  * Normalizes an ISO country code string (2-letter uppercase).
@@ -342,12 +355,7 @@ export function isBookPublicDomainInJurisdiction(
   }
 
   // International Jurisdictions: Determine term in years
-  let termYears = 70;
-  if (rule === 'LIFE_100') {
-    termYears = 100;
-  } else if (rule === 'LIFE_80') {
-    termYears = 80;
-  }
+  const termYears = getJurisdictionTermYears(rule);
 
   const authors = extractAuthorObjects(book);
   const translators = Array.isArray(book.translators) ? book.translators : [];

@@ -24,6 +24,7 @@ import { BookshelfMobileModal } from './bookshelf/BookshelfMobileModal';
 import { BookshelfManageModals } from './bookshelf/BookshelfManageModals';
 import { CollectionEmptyState, COLLECTION_EMPTY_ACTION_CLASS } from './CollectionEmptyState';
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
+import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { ROUTES } from '@/config/routes';
 
 export const DOWNLOADED_SHELF_ID = '__downloaded__';
@@ -101,15 +102,16 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const isTouchDevice = useTouchDevice();
 
-  const [bookToRemoveOffline, setBookToRemoveOffline] = useState<CatalogBook | null>(null);
-
-  const handleToggleOffline = async (book: CatalogBook) => {
-    if (isBookOffline(book.id)) {
-      setBookToRemoveOffline(book);
-    } else {
-      await downloadBook(book);
-    }
-  };
+  const {
+    bookToRemoveOffline,
+    handleToggleOfflineBook: handleToggleOffline,
+    closeRemoveOfflineModal,
+    confirmRemoveOfflineBook,
+  } = useOfflineToggleConfirm<CatalogBook>({
+    removeBook,
+    isBookOffline,
+    downloadBook,
+  });
 
   const [isCreatingShelf, setIsCreatingShelf] = useState(false);
   const [newShelfName, setNewShelfName] = useState('');
@@ -692,13 +694,8 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
       <RemoveOfflineBookModal
         isOpen={Boolean(bookToRemoveOffline)}
         bookTitle={bookToRemoveOffline?.title}
-        onClose={() => setBookToRemoveOffline(null)}
-        onConfirm={async () => {
-          if (bookToRemoveOffline) {
-            await removeBook(bookToRemoveOffline.id);
-            setBookToRemoveOffline(null);
-          }
-        }}
+        onClose={closeRemoveOfflineModal}
+        onConfirm={confirmRemoveOfflineBook}
       />
     </div>
   );

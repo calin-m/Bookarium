@@ -359,7 +359,14 @@ jobs:
         function isSafePath(raw) {
           const parsed = new URL(raw, self.location.origin);
           if (parsed.origin !== self.location.origin) return null;
-          if (parsed.pathname.startsWith('/auth/') || parsed.pathname.startsWith('/api/')) return null;
+          if (
+            parsed.pathname.startsWith('/auth/') ||
+            parsed.pathname.startsWith('/api/') ||
+            parsed.pathname.startsWith('/covers/') ||
+            parsed.pathname.startsWith('/og/')
+          ) {
+            return null;
+          }
           return parsed.pathname;
         }
         self.addEventListener('message', (e) => {
@@ -373,6 +380,7 @@ jobs:
           const u = new URL(req.url);
           if (u.origin !== self.location.origin) return;
           if (u.pathname.startsWith('/auth/')) return;
+          if (u.pathname.startsWith('/covers/') || u.pathname.startsWith('/og/')) return;
           if (MAX_DYNAMIC_CACHE_ENTRIES > 0) {
             cache.delete(req);
             ev.respondWith(fetch(req));
@@ -380,6 +388,10 @@ jobs:
         });
       `;
       expect(sastValidators.validateServiceWorkerSecurity(helperRefactoredSw)).toEqual([]);
+
+      const missingCoverExclusionSw = helperRefactoredSw.replace("startsWith('/covers/')", "startsWith('/other/')");
+      const coverViolations: string[] = sastValidators.validateServiceWorkerSecurity(missingCoverExclusionSw);
+      expect(coverViolations.some((v) => v.includes('/covers/') && v.includes('/og/'))).toBe(true);
 
       const parseErr = sastValidators.validateServiceWorkerSecurity('self.addEventListener(');
       expect(parseErr.some((v: string) => v.includes('Failed to parse Service Worker'))).toBe(true);
@@ -498,11 +510,34 @@ jobs:
         'src/app/api/books/route.ts',
         'src/app/api/books/translations/route.ts',
         'src/app/api/books/content/route.ts',
+        'src/app/api/profiles/card/route.ts',
+        'src/app/auth/callback/route.ts',
+        'src/app/covers/[file]/route.ts',
+        'src/app/og/books/[file]/route.ts',
       ];
       for (const relRoute of apiFiles) {
         const code = fs.readFileSync(path.join(ROOT_DIR, relRoute), 'utf-8');
         expect(sastValidators.validateApiRoutesSecurityAst(code, relRoute)).toEqual([]);
       }
+
+      const mixedMethodRoute = `
+        import { NextResponse } from 'next/server';
+        import { booksApiRateLimiter } from '@/lib/rate-limiter';
+        export async function GET() {
+          booksApiRateLimiter.check('127.0.0.1');
+          return NextResponse.json({ ok: true });
+        }
+        export async function POST() {
+          return NextResponse.json({ ok: false });
+        }
+      `;
+      const mixedViolations: Array<{ issue: string }> = sastValidators.validateApiRoutesSecurityAst(
+        mixedMethodRoute,
+        'src/app/api/mixed/route.ts'
+      );
+      expect(
+        mixedViolations.some((v) => v.issue.includes('(POST)') && v.issue.includes('RateLimiter.check()'))
+      ).toBe(true);
 
       const unsafeArrowRoute = `
         import { NextRequest, NextResponse } from 'next/server';
@@ -1070,6 +1105,49 @@ jobs:
       expect(violations.some((v) => v.includes('x-vercel-forwarded-for'))).toBe(true);
       expect(violations.some((v) => v.includes('Cache-Control: no-store'))).toBe(true);
       expect(violations.some((v) => v.includes('secure'))).toBe(true);
+    });
+  });
+
+  describe('validateCspBuilderAst', () => {
+    it('passes live src/lib/csp.ts and rejects missing nonce bypasses, unsafe-inline scripts, ungated eval, or raw JSON-LD', () => {
+      const liveCsp = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/csp.ts'), 'utf-8');
+      expect(sastValidators.validateCspBuilderAst(liveCsp)).toEqual([]);
+
+      const badCsp = `
+        export function generateCspNonce() { return 'static'; }
+        export function shouldAttachDocumentCspNonce(pathname: string) { return !pathname.startsWith('/api/'); }
+        export function buildContentSecurityPolicy() {
+          return "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+        }
+        export function serializeJsonLd(data: unknown) { return JSON.stringify(data); }
+      `;
+      const cspViolations: string[] = sastValidators.validateCspBuilderAst(badCsp);
+      expect(cspViolations.some((v) => v.includes('getRandomValues'))).toBe(true);
+      expect(cspViolations.some((v) => v.includes('/covers/'))).toBe(true);
+      expect(cspViolations.some((v) => v.includes('/og/'))).toBe(true);
+      expect(cspViolations.some((v) => v.includes("worker-src 'self' blob:"))).toBe(true);
+      expect(cspViolations.some((v) => v.includes("'unsafe-inline'"))).toBe(true);
+      expect(cspViolations.some((v) => v.includes("'unsafe-eval'"))).toBe(true);
+      expect(cspViolations.some((v) => v.includes('serializeJsonLd'))).toBe(true);
+    });
+  });
+
+  describe('validateR2ClientSecurityAst', () => {
+    it('passes live src/lib/r2-client.ts and rejects missing redirect:manual, PG host fallbacks, or missing caps', () => {
+      const liveR2 = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/r2-client.ts'), 'utf-8');
+      expect(sastValidators.validateR2ClientSecurityAst(liveR2)).toEqual([]);
+
+      const badR2 = `
+        export async function fetchR2BookText(id: number) {
+          await fetch(\`https://\${id}.r2.cloudflarestorage.com/key\`);
+          return fetch('https://www.gutenberg.org/files/1/1-0.txt');
+        }
+      `;
+      const r2Violations: string[] = sastValidators.validateR2ClientSecurityAst(badR2);
+      expect(r2Violations.some((v) => v.includes('bucket traversal'))).toBe(true);
+      expect(r2Violations.some((v) => v.includes('MAX_R2_BOOK_BYTES'))).toBe(true);
+      expect(r2Violations.some((v) => v.includes('redirect: "manual"'))).toBe(true);
+      expect(r2Violations.some((v) => v.includes('Project Gutenberg'))).toBe(true);
     });
   });
 });

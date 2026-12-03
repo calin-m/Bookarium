@@ -92,14 +92,11 @@ export function AccountAccoladesCard({
     [symposiums]
   );
 
-  // Evaluate accolades deterministically when habits, bookshelf, annotations, or symposiums change
-  useEffect(() => {
-    if (!isHydrated) return;
-
+  const accoladeContext = useMemo(() => {
     const streakStats = habits.getStreakStats();
     const annualProgress = habits.getAnnualProgress(completedBooksCount);
 
-    const context = buildAccoladeContext({
+    return buildAccoladeContext({
       habits: {
         currentStreak: streakStats.currentStreak,
         longestStreak: streakStats.longestStreak,
@@ -115,24 +112,22 @@ export function AccountAccoladesCard({
       completedSymposiumsCount,
       existingUnlockedIds: Object.keys(unlockedAccolades),
     });
-
-    evaluateAndUnlock(context, userId);
   }, [
-    isHydrated,
-    userId,
-    habits.totalReadingSeconds,
-    habits.totalListeningSeconds,
-    habits.activeDates,
+    habits,
     bookshelf.savedBooks,
     bookshelf.bookStatuses,
     readingProgress,
     completedBooksCount,
     annotations,
     completedSymposiumsCount,
-    evaluateAndUnlock,
-    habits,
     unlockedAccolades,
   ]);
+
+  // Evaluate accolades deterministically when habits, bookshelf, annotations, or symposiums change
+  useEffect(() => {
+    if (!isHydrated) return;
+    evaluateAndUnlock(accoladeContext, userId);
+  }, [isHydrated, userId, accoladeContext, evaluateAndUnlock]);
 
   // Sync with cloud on initial mount for authenticated users
   useEffect(() => {
@@ -143,28 +138,8 @@ export function AccountAccoladesCard({
 
   // Compute live progress map for all catalog items
   const progressMap = useMemo(() => {
-    const streakStats = habits.getStreakStats();
-    const annualProgress = habits.getAnnualProgress(completedBooksCount);
-
-    const context = buildAccoladeContext({
-      habits: {
-        currentStreak: streakStats.currentStreak,
-        longestStreak: streakStats.longestStreak,
-        totalReadingSeconds: habits.totalReadingSeconds,
-        totalListeningSeconds: habits.totalListeningSeconds,
-        activeDates: habits.activeDates,
-        annualGoalPercent: annualProgress.percent,
-      },
-      savedBooks: bookshelf.savedBooks,
-      bookStatuses: bookshelf.bookStatuses,
-      readingProgress,
-      annotations,
-      completedSymposiumsCount,
-      existingUnlockedIds: Object.keys(unlockedAccolades),
-    });
-
-    return evaluateAccolades(context, ACCOLADES_CATALOG, unlockedAccolades).progressMap;
-  }, [habits, bookshelf, readingProgress, completedBooksCount, annotations, completedSymposiumsCount, unlockedAccolades]);
+    return evaluateAccolades(accoladeContext, ACCOLADES_CATALOG, unlockedAccolades).progressMap;
+  }, [accoladeContext, unlockedAccolades]);
 
   // Pinned definitions for the showcase
   const pinnedDefinitions = useMemo(() => {

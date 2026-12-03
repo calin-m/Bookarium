@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/ui/ConfirmActionModal
- * @scope Shared destructive/warning confirmation dialog (`ConfirmActionModal`) built atop `<Modal>` for irreversible collection, session, and account actions.
- * @invariant Compose `<Modal>` with transparent backdrop override (`bg-transparent backdrop-blur-none`), keep Cancel and destructive Confirm `<Button>` actions explicitly typed (`type="button"`), and forward caller `buttonSize` and explicit `modalTestId`/`dialogTestId`/`confirmTestId`/`cancelTestId` selectors cleanly.
- * @rationale Centralizing confirmation typography, spacing, and backdrop pass-through prevents duplicate warning modal markup while layering cleanly over secondary drawers and sheets.
- * @adr ADR-075, ADR-080
+ * @scope Shared warning/primary confirmation dialog (`ConfirmActionModal`) built atop `<Modal>` for collection removals, session revocations, offline deletes, and account confirmations.
+ * @invariant Compose `<Modal>` with transparent backdrop override (`bg-transparent backdrop-blur-none`), support optional semantic `heading` banners, `tone?: 'destructive' | 'primary'` styling, and async `isLoading` lockstates (disabling Cancel and displaying spinner feedback on Confirm) while keeping buttons explicitly typed (`type="button"`) with caller `buttonSize` and explicit test IDs.
+ * @rationale Centralizing warning/primary confirmation typography, async loading locks, and backdrop pass-through prevents duplicate confirmation modal markup across cards, drawers, and account dialogs.
+ * @adr ADR-075, ADR-080, ADR-086
  */
 
 import React from 'react';
@@ -18,7 +18,7 @@ export interface ConfirmActionModalProps {
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  heading: string;
+  heading?: string;
   description: React.ReactNode;
   confirmLabel: React.ReactNode;
   cancelLabel?: string;
@@ -26,6 +26,8 @@ export interface ConfirmActionModalProps {
   children?: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '4xl' | 'full';
   buttonSize?: 'sm' | 'chip' | 'md';
+  tone?: 'destructive' | 'primary';
+  isLoading?: boolean;
   modalTestId?: string;
   dialogTestId?: string;
   confirmTestId?: string;
@@ -50,11 +52,21 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
   children,
   maxWidth = 'sm',
   buttonSize = 'chip',
+  tone = 'destructive',
+  isLoading = false,
   modalTestId,
   dialogTestId,
   confirmTestId,
   cancelTestId,
 }) => {
+  const isPrimaryTone = tone === 'primary';
+  const iconBadgeClass = isPrimaryTone
+    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400'
+    : 'bg-destructive/10 text-destructive';
+  const confirmToneClass = isPrimaryTone
+    ? ''
+    : 'bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent';
+
   return (
     <Modal
       isOpen={isOpen}
@@ -66,11 +78,13 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
     >
       <div className="p-6 space-y-4" data-testid={dialogTestId}>
         <div className="flex items-start gap-3.5">
-          <div className="p-2.5 rounded-xl bg-destructive/10 text-destructive shrink-0">
+          <div className={`p-2.5 rounded-xl shrink-0 ${iconBadgeClass}`}>
             {icon ?? <AlertTriangle className="w-5 h-5" />}
           </div>
           <div className="space-y-1.5 min-w-0 flex-1">
-            <p className="font-semibold text-foreground text-sm sm:text-base">{heading}</p>
+            {heading && (
+              <p className="font-semibold text-foreground text-sm sm:text-base">{heading}</p>
+            )}
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">{description}</p>
             {children}
           </div>
@@ -81,6 +95,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             type="button"
             variant="outline"
             size={buttonSize}
+            disabled={isLoading}
             data-testid={cancelTestId}
             onClick={onClose}
             className={buttonSize === 'sm' ? 'text-xs font-mono uppercase' : undefined}
@@ -91,11 +106,12 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             type="button"
             variant="primary"
             size={buttonSize}
+            isLoading={isLoading}
             data-testid={confirmTestId}
             onClick={onConfirm}
-            className={`bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent ${
+            className={`${confirmToneClass} ${
               buttonSize === 'sm' ? 'text-xs font-mono uppercase gap-1.5' : ''
-            }`}
+            }`.trim()}
           >
             {confirmLabel}
           </Button>

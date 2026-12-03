@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Trash2, Bookmark as BookmarkIcon, RotateCcw, Lock, AlertTriangle, Handshake, HardDriveDownload, Loader2, WifiOff, Heart, Library, Download } from 'lucide-react';
+import { BookOpen, Trash2, Bookmark as BookmarkIcon, RotateCcw, Lock, AlertTriangle, Handshake, WifiOff, Heart, Library, Download } from 'lucide-react';
+import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
 import type { ActiveReadingVolume, LedgerItemStatus, CatalogBook, Book } from '@/types/book.types';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -459,48 +460,30 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
         )}
 
         {!isRestricted && onToggleOffline && (
-          <button
-            type="button"
-            disabled={isDownloadingOffline || isUnavailableOffline}
+          <OfflineToggleIconButton
+            variant="bookmark-card"
+            isOffline={Boolean(isOffline)}
+            isDownloading={Boolean(isDownloadingOffline)}
+            isUnavailableOffline={Boolean(isUnavailableOffline)}
             onClick={() => onToggleOffline(book)}
-            data-testid="bookmark-card-offline-toggle-btn"
-            aria-label={
+            dataTestId="bookmark-card-offline-toggle-btn"
+            ariaLabel={
               isDownloadingOffline
                 ? `Downloading ${book.title} for offline reading`
                 : isOffline
-                ? `Remove offline copy of ${book.title}`
-                : `Save ${book.title} for offline reading`
+                  ? `Remove offline copy of ${book.title}`
+                  : `Save ${book.title} for offline reading`
             }
             title={
               isDownloadingOffline
                 ? 'Saving for offline reading...'
                 : isUnavailableOffline
-                ? 'Connect to the internet to save for offline reading'
-                : isOffline
-                ? 'Offline copy ready (Click to remove)'
-                : 'Save for offline reading'
+                  ? 'Connect to the internet to save for offline reading'
+                  : isOffline
+                    ? 'Offline copy ready (Click to remove)'
+                    : 'Save for offline reading'
             }
-            className={`h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded border transition-colors shrink-0 ${
-              isDownloadingOffline
-                ? 'border-primary/40 bg-primary/10 text-primary cursor-wait'
-                : isUnavailableOffline
-                ? 'border-border bg-background text-muted-foreground/50 opacity-50 cursor-not-allowed'
-                : isOffline
-                ? 'group/offline-btn border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive cursor-pointer'
-                : 'border-border bg-background text-muted-foreground hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer'
-            }`}
-          >
-            {isDownloadingOffline ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : isOffline ? (
-              <>
-                <HardDriveDownload className="w-3.5 h-3.5 group-hover/offline-btn:hidden" />
-                <Trash2 className="w-3.5 h-3.5 hidden group-hover/offline-btn:inline" />
-              </>
-            ) : (
-              <HardDriveDownload className="w-3.5 h-3.5" />
-            )}
-          </button>
+          />
         )}
 
         {!isRestricted && (

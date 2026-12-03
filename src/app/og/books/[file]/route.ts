@@ -6,20 +6,16 @@
  * @adr ADR-016, ADR-036, ADR-080
  */
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { ROUTES } from '@/config/routes';
-import {
-  resolveCanonicalAuthOrigin,
-  sanitizeRedirectPath,
-} from '@/lib/redirect-sanitizer';
 import { bookCardRateLimiter } from '@/lib/rate-limiter';
 import {
-  buildApiSecurityHeaders,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   getRateLimitClientKey,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
+import { createCanonicalShareCardRedirect } from '@/lib/og-card-renderer';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
   enforceBookAssetJurisdictionGate,
@@ -59,16 +55,7 @@ export async function GET(
 
   const rawShareToken = searchParams.get('s');
   if (searchParams.has('s') && decodeReadingCardShareToken(bookId, rawShareToken) === null) {
-    const canonicalOrigin = resolveCanonicalAuthOrigin(new URL(request.url).origin);
-    const canonicalPath = sanitizeRedirectPath(ROUTES.OG_BOOK_CARD(bookId));
-    return NextResponse.redirect(new URL(canonicalPath, canonicalOrigin), {
-      status: 307,
-      headers: {
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
-        Vary: 'Accept-Encoding',
-        ...buildApiSecurityHeaders('cross-origin'),
-      },
-    });
+    return createCanonicalShareCardRedirect(request, ROUTES.OG_BOOK_CARD(bookId));
   }
 
   const gate = await enforceBookAssetJurisdictionGate(bookId, request, searchParams);

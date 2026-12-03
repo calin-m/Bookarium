@@ -1,7 +1,9 @@
 /**
- * Centralized Internal API Endpoints for Bookarium
- * Provides a single source of truth for internal Next.js proxy routes
- * (all book texts and covers stream strictly from private Cloudflare R2 via /api/books/content).
+ * @module src/config/api-endpoints
+ * @scope Single-source internal Next.js App Router API route path registry (`API_ENDPOINTS`).
+ * @invariant Expose immutable `as const` relative `/api/*` endpoint paths (`INTERNAL_API_BOOKS`, `INTERNAL_API_CONTENT`) with zero external Project Gutenberg or third-party host URLs.
+ * @rationale Centralizing internal API proxy paths guarantees consistent client fetches and strictly routes text/cover delivery through self-hosted `/api/books/content` Cloudflare R2 handlers.
+ * @adr ADR-007, ADR-082, ADR-084
  */
 
 export const API_ENDPOINTS = {

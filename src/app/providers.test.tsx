@@ -293,6 +293,7 @@ describe('Providers component', () => {
       });
       expect(syncAllStoresWithCloud).toHaveBeenCalledTimes(1);
       expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1', {
+        minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
         authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();

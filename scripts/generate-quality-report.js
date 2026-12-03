@@ -75,7 +75,7 @@ if (fs.existsSync(covSummaryPath)) {
 }
 
 // 2. Live ADR Count
-let adrCount = 85;
+let adrCount = 88;
 if (fs.existsSync(adrPath)) {
   const adrContent = fs.readFileSync(adrPath, 'utf-8');
   const adrMatches = adrContent.match(/## ADR-\d+:/g);
@@ -239,19 +239,21 @@ function indexTestSuites() {
       relPath.startsWith('src/components/bookshelf') ||
       relPath.startsWith('src/components/profile') ||
       relPath.startsWith('src/components/pwa') ||
-      relPath.startsWith('src/components/share')
+      relPath.startsWith('src/components/share') ||
+      relPath.startsWith('src/components/symposium')
     ) {
       domainMap['🏛️ Account, Bookshelf, Profile & Social UI'].push(suiteInfo);
     } else if (
+      relPath === 'src/proxy.test.ts' ||
       relPath.startsWith('src/components/auth') ||
-      /^src\/lib\/(?:auth-recovery|copyright-engine|csp|password|rate-limiter|redirect-sanitizer)/.test(relPath) ||
+      /^src\/lib\/(?:auth-credentials-actions|auth-payload-utils|auth-recovery|copyright-engine|csp|password|rate-limiter|redirect-sanitizer)/.test(relPath) ||
       relPath.startsWith('scripts/eslint-rules/') ||
       relPath.startsWith('scripts/lib/sast-validators')
     ) {
       domainMap['🔐 Authentication, Security, Policy & SAST'].push(suiteInfo);
     } else if (
       relPath.startsWith('src/stores') ||
-      /^src\/lib\/(?:.*-cloud-sync|sync-utils|preferences-sync)/.test(relPath) ||
+      /^src\/lib\/(?:.*-cloud-sync|auth-profile-sync|bookshelf-outbox|bookshelf-shelf-crud|fellow-marginalia-sync|preferences-sync|sync-primitives|sync-utils)/.test(relPath) ||
       relPath.startsWith('src/lib/supabase/')
     ) {
       domainMap['⚡ Zustand State Stores & Sync Engines'].push(suiteInfo);

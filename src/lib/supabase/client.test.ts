@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createBrowserClient } from '@supabase/ssr';
-import { createClient, sanitizeSupabaseUrl, sanitizeForwardedUserAgent } from './client';
+import {
+  createClient,
+  isSupabaseConfigured,
+  SUPABASE_AUTH_COOKIE_PATTERN,
+  sanitizeSupabaseUrl,
+  sanitizeForwardedUserAgent,
+} from './client';
 
 vi.mock('@supabase/ssr', () => ({
   createBrowserClient: vi.fn(() => ({
@@ -77,6 +83,37 @@ describe('src/lib/supabase/client', () => {
 
       const oversized = sanitizeForwardedUserAgent('A'.repeat(600));
       expect(oversized).toHaveLength(512);
+    });
+  });
+
+  describe('isSupabaseConfigured & SUPABASE_AUTH_COOKIE_PATTERN', () => {
+    it('rejects unset or placeholder credentials and accepts real URL + anon key pairs', () => {
+      const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+      try {
+        delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+        delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        expect(isSupabaseConfigured()).toBe(false);
+
+        process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://placeholder.supabase.co';
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+        expect(isSupabaseConfigured()).toBe(false);
+
+        process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://real-project.supabase.co';
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon-key';
+        expect(isSupabaseConfigured()).toBe(false);
+
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'real-anon-key';
+        expect(isSupabaseConfigured()).toBe(true);
+      } finally {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+      }
+
+      expect(SUPABASE_AUTH_COOKIE_PATTERN.test('sb-proj-auth-token')).toBe(true);
+      expect(SUPABASE_AUTH_COOKIE_PATTERN.test('sb-proj-auth-token.0')).toBe(true);
+      expect(SUPABASE_AUTH_COOKIE_PATTERN.test('other-cookie')).toBe(false);
     });
   });
 });

@@ -1,6 +1,6 @@
 /**
  * @module src/app/read/[id]/reader-layout-utils
- * @scope Server-side Reader volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), `quote0` excerpt projection, cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema builder for `/read/[id]`.
+ * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), `quote0` excerpt projection, cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema builder for `/read/[id]`.
  * @invariant Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
  * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
  * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087
@@ -11,14 +11,19 @@ import type { BookPassage, CatalogBook } from '@/types/book.types';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import {
-  isSupabaseConfigured,
   mapDatabaseBookToCatalogBook,
   CATALOG_METADATA_COLUMNS,
-} from '@/lib/catalog/supabase-provider';
-import { createClient } from '@/lib/supabase/client';
+} from '@/lib/catalog/catalog-mappers';
+import {
+  addBoundedSetEntry,
+  BoundedLruCache,
+  getAnchoredSet,
+} from '@/lib/bounded-lru';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   featuredHeroToCatalogBook,
   isPlaceholderAuthor,
+  resolveBookMetadata,
   resolveBookOpeningSnippet,
   truncateTextAtWordBoundary,
   type ResolvedBookIdentity,
@@ -35,31 +40,32 @@ export { isClientSideNavigation };
 
 export const MAX_SERVER_METADATA_CACHE_ENTRIES = 500;
 export const MAX_SERP_DESCRIPTION_LENGTH = 158;
+export const MAX_READER_BOOK_ID = 10_000_000;
 const SERVER_READER_SELECT_COLUMNS = `${CATALOG_METADATA_COLUMNS}, quote0:quotes->0`;
 
-const globalForReaderMetadata = globalThis as typeof globalThis & {
-  __bookariumServerMetadataCache?: Map<number, CatalogBook>;
-  __bookariumConfirmedNotFoundIds?: Set<number>;
-};
+export function parseStrictReaderBookId(rawId: string): number | null {
+  const trimmed = rawId.trim();
+  if (!/^\d{1,8}$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_READER_BOOK_ID) {
+    return null;
+  }
+  return parsed;
+}
 
-export const serverMetadataCache =
-  globalForReaderMetadata.__bookariumServerMetadataCache ??
-  (globalForReaderMetadata.__bookariumServerMetadataCache = new Map<number, CatalogBook>());
+const serverMetadataLru = new BoundedLruCache<number, CatalogBook>({
+  maxEntries: MAX_SERVER_METADATA_CACHE_ENTRIES,
+  globalKey: '__bookariumServerMetadataCache',
+});
 
-const confirmedNotFoundIds =
-  globalForReaderMetadata.__bookariumConfirmedNotFoundIds ??
-  (globalForReaderMetadata.__bookariumConfirmedNotFoundIds = new Set<number>());
+export const serverMetadataCache = serverMetadataLru.map;
+
+const confirmedNotFoundIds = getAnchoredSet<number>('__bookariumConfirmedNotFoundIds');
 
 function markConfirmedNotFound(bookId: number): void {
-  if (confirmedNotFoundIds.has(bookId)) {
-    confirmedNotFoundIds.delete(bookId);
-  } else if (confirmedNotFoundIds.size >= MAX_SERVER_METADATA_CACHE_ENTRIES) {
-    const oldestKey = confirmedNotFoundIds.keys().next().value;
-    if (typeof oldestKey === 'number') {
-      confirmedNotFoundIds.delete(oldestKey);
-    }
-  }
-  confirmedNotFoundIds.add(bookId);
+  addBoundedSetEntry(confirmedNotFoundIds, bookId, MAX_SERVER_METADATA_CACHE_ENTRIES);
 }
 
 export function isConfirmedMissingBook(bookId: number): boolean {
@@ -72,19 +78,11 @@ export function clearConfirmedNotFoundCache(): void {
 
 export function setServerMetadataCache(bookId: number, book: CatalogBook): void {
   confirmedNotFoundIds.delete(bookId);
-  if (serverMetadataCache.has(bookId)) {
-    serverMetadataCache.delete(bookId);
-  } else if (serverMetadataCache.size >= MAX_SERVER_METADATA_CACHE_ENTRIES) {
-    const oldestKey = serverMetadataCache.keys().next().value;
-    if (typeof oldestKey === 'number') {
-      serverMetadataCache.delete(oldestKey);
-    }
-  }
-  serverMetadataCache.set(bookId, book);
+  serverMetadataLru.set(bookId, book);
 }
 
 export function clearServerMetadataCache(): void {
-  serverMetadataCache.clear();
+  serverMetadataLru.clear();
   confirmedNotFoundIds.clear();
 }
 
@@ -379,3 +377,54 @@ export function buildReaderSeoMetadataPayload(
     availableFormats: extractAvailableEncodingFormats(formats),
   };
 }
+
+export interface ReaderRequestBookContext {
+  isClientTransition: boolean;
+  bookData: CatalogBook | null;
+}
+
+export interface ReaderLayoutContext extends ReaderRequestBookContext {
+  meta: ResolvedBookIdentity;
+  seo: ReaderSeoMetadataPayload;
+  hasVerifiedCover: boolean;
+}
+
+/**
+ * Request-scoped `React.cache` resolver fetching only the base navigation mode and catalog volume
+ * payload shared across `page.tsx` and `resolveReaderLayoutContext` without running R2 cover or SEO builders.
+ */
+export const resolveReaderRequestBook = cache(
+  async (bookId: number): Promise<ReaderRequestBookContext> => {
+    const isClientTransition = await isClientSideNavigation();
+    const bookData =
+      !isClientTransition || serverMetadataCache.has(bookId)
+        ? await fetchBookData(bookId)
+        : null;
+    return { isClientTransition, bookData };
+  }
+);
+
+/**
+ * Request-scoped `React.cache` bundle computing metadata, SEO descriptions/JSON-LD, and R2 cover
+ * verification once per SSR pass across both `generateMetadata` and `BookReaderLayout`.
+ */
+export const resolveReaderLayoutContext = cache(
+  async (bookId: number): Promise<ReaderLayoutContext> => {
+    const { isClientTransition, bookData } = await resolveReaderRequestBook(bookId);
+    const meta = resolveBookMetadata({
+      id: bookId,
+      booksData: bookData ? { count: 1, next: null, previous: null, results: [bookData] } : null,
+    });
+    const seo = buildReaderSeoMetadataPayload(meta, bookId, bookData?.formats, bookData);
+    const hasVerifiedCover =
+      !isClientTransition && bookData ? await checkBookCoverAvailable(bookId) : false;
+
+    return {
+      isClientTransition,
+      bookData,
+      meta,
+      seo,
+      hasVerifiedCover,
+    };
+  }
+);

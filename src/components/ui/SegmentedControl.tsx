@@ -1,3 +1,11 @@
+/**
+ * @module src/components/ui/SegmentedControl
+ * @scope Generic typed segmented toggle button bar (`SegmentedControl`) shared across catalog toolbars, preferences, share modals, and reader controls.
+ * @invariant Expose `role` (defaulting to `'group'` when `ariaLabel` is supplied) and optional `aria-pressed` selection state on every option `<button>`, delegating custom fuzzy equality via `isSelected` without owning hidden selection state.
+ * @rationale Centralizing pill-group accessibility attributes and selection class dispatch eliminates diverging button-group implementations across interactive surfaces.
+ * @adr ADR-048, ADR-058
+ */
+
 import React from 'react';
 import { cn } from '@/lib/utils';
 

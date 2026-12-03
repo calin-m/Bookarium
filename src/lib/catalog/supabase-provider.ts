@@ -1,10 +1,10 @@
 /**
  * @module src/lib/catalog/supabase-provider
- * @scope Authoritative Supabase PostgreSQL catalog provider with GIN full-text search, pre-computed lifespan filtering, 9-column metadata projection, deterministic R2 format & media_type synthesis, batched primary-key metadata hydration (`fetchCatalogBooksByIds`, Edge-CDN-first `fetchCatalogBooksByIdsEdgeFirst`), 2-spread quote projections, planner-safe counts, bounded L4 LRU caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`), and per-key in-flight request coalescing.
- * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS.
- * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 keys by `jurisdictionRule` (cloning caller `clientCountry` without caching `getBookTranslations` DB errors), and coalesce concurrent cold misses per key cleanly.
- * @invariant Use `{ count: 'planned' }` on multi-predicate filtered initial queries (`search`/`topic`/`languages`/`era`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`160_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters.
- * @rationale Single-column `idx_books_download_count` has `77,500+` tied zero-download rows, while PostgREST `count: 'estimated'` executes a duplicate `LIMIT 1001` scan (`pgrst_source_count`) whenever fewer than 1,001 rows match selective filters; omitting the retired `formats` and constant `media_type` columns from `CATALOG_METADATA_COLUMNS` and short-circuiting unsupported MIME filters before DB queries prevents backfill amplification and cuts Supabase catalog egress cleanly.
+ * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), and query builders (`supabase-query-builder.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`) and `coalesceInFlightWithLeader` cold-miss coalescing.
+ * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS via `catalog-mappers.ts`.
+ * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (cloning caller `clientCountry` without caching `getBookTranslations` DB errors), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` (`bounded-lru.ts`).
+ * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`languages`/`era`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`160_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
+ * @rationale Keeping SQL query builders, mappers, and hydrators modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
  * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087
  */
 
@@ -15,9 +15,9 @@ import type {
   CatalogQueryResult,
 } from '@/types/catalog.types';
 import { CatalogProviderError } from '@/types/catalog.types';
-import type { CatalogBook, Author, BookPassage } from '@/types/book.types';
+import type { CatalogBook, Author } from '@/types/book.types';
 import type { Database, DatabaseBook } from '@/types/database.types';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { buildR2BookFormats } from '@/lib/utils';
 import {
   isBookPublicDomainInJurisdiction,
@@ -26,45 +26,49 @@ import {
 } from '@/lib/copyright-engine';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { LITERARY_QUOTES } from '@/config/literary-quotes';
-import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
+import {
+  BoundedLruCache,
+  coalesceInFlightWithLeader,
+} from '@/lib/bounded-lru';
+import {
+  CATALOG_METADATA_COLUMNS,
+  CATALOG_WITH_QUOTES_COLUMNS,
+  QUOTE_POOL_COLUMNS,
+  DEFAULT_QUOTE_POOL_LIMIT,
+  isSupportedR2MimeTypeFilter,
+  isStatementTimeoutError,
+  filterValidBookPassages,
+  mapDatabaseBookToCatalogBook,
+  selectRotatingQuotePoolCandidateIds,
+  sortQuoteEnrichedBooksDeterministically,
+} from './catalog-mappers';
+import {
+  warmBookMetadataCache,
+  clearClientCatalogHydrationCache,
+  fetchCatalogBooksByIdsEdgeFirst,
+  fetchCatalogBooksByIds,
+  type EdgeFirstBookHydrationOptions,
+} from './book-hydrator';
+import { buildCatalogSearchQuery, filterCatalogBatch } from './supabase-query-builder';
 
-/**
- * Columns explicitly selected for catalog search to prevent transferring unrendered quote arrays,
- * retired template format/constant media_type columns, or internal indexing/timestamp columns.
- */
-export const CATALOG_METADATA_COLUMNS =
-  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count' as const;
+export {
+  isSupabaseConfigured,
+  CATALOG_METADATA_COLUMNS,
+  CATALOG_WITH_QUOTES_COLUMNS,
+  QUOTE_POOL_COLUMNS,
+  DEFAULT_QUOTE_POOL_LIMIT,
+  isSupportedR2MimeTypeFilter,
+  isStatementTimeoutError,
+  filterValidBookPassages,
+  mapDatabaseBookToCatalogBook,
+  selectRotatingQuotePoolCandidateIds,
+  sortQuoteEnrichedBooksDeterministically,
+  clearClientCatalogHydrationCache,
+  fetchCatalogBooksByIdsEdgeFirst,
+  fetchCatalogBooksByIds,
+  type EdgeFirstBookHydrationOptions,
+};
 
-/**
- * Checks whether any requested comma-delimited MIME type matches Bookarium's active R2 assets
- * (`text/plain` volumes or `image/jpeg` covers) so unsupported formats short-circuit with zero DB load.
- */
-export function isSupportedR2MimeTypeFilter(mimeType?: string): boolean {
-  if (!mimeType || !mimeType.trim()) return true;
-  const tokens = mimeType
-    .split(',')
-    .map((m) => m.split(';')[0].trim().toLowerCase())
-    .filter(Boolean);
-  if (tokens.length === 0) return true;
-  return tokens.some((baseMime) => baseMime === 'text/plain' || baseMime === 'image/jpeg');
-}
-
-/**
- * Extended catalog columns including full quote passages when specifically requested by options.hasQuotes.
- */
-export const CATALOG_WITH_QUOTES_COLUMNS =
-  `${CATALOG_METADATA_COLUMNS}, quotes` as const;
-
-/**
- * 2-spread quota-sliced columns for high-efficiency Quote Pool discovery via PostgREST native JSON array element projection.
- */
-export const QUOTE_POOL_COLUMNS =
-  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count, quote0:quotes->0, quote1:quotes->1' as const;
-
-/**
- * Default number of quote-enriched books transferred per Quote Pool batch (~22 KB).
- */
-export const DEFAULT_QUOTE_POOL_LIMIT = 48;
 export const MAX_CATALOG_OFFSET = 160_000;
 
 /**
@@ -75,8 +79,6 @@ export const QUOTE_POOL_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_CATALOG_CACHE_ENTRIES = 64;
-const METADATA_WARM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const MAX_SHARED_METADATA_ENTRIES = 1000;
 
 interface CatalogQueryCacheEntry {
   result: CatalogQueryResult;
@@ -88,422 +90,17 @@ interface TranslationQueryCacheEntry {
   expiresAt: number;
 }
 
-interface SharedBookMetadataEntry {
-  book: {
-    id: number;
-    title: string;
-    authors?: Author[];
-    translators?: Author[];
-    copyright?: boolean | null;
-  };
-  expiresAt: number;
-}
+const catalogQueryCache = new BoundedLruCache<string, CatalogQueryCacheEntry>({
+  maxEntries: MAX_CATALOG_CACHE_ENTRIES,
+  globalKey: '__bookariumCatalogQueryCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
 
-const globalForCatalogCache = globalThis as typeof globalThis & {
-  __bookariumCatalogQueryCache?: Map<string, CatalogQueryCacheEntry>;
-  __bookariumTranslationCache?: Map<string, TranslationQueryCacheEntry>;
-  __bookariumMetadataCache?: Map<number, SharedBookMetadataEntry>;
-};
-
-const catalogQueryCache =
-  globalForCatalogCache.__bookariumCatalogQueryCache ??
-  (globalForCatalogCache.__bookariumCatalogQueryCache = new Map<string, CatalogQueryCacheEntry>());
-
-const translationQueryCache =
-  globalForCatalogCache.__bookariumTranslationCache ??
-  (globalForCatalogCache.__bookariumTranslationCache = new Map<string, TranslationQueryCacheEntry>());
-
-function warmBookMetadataCache(books: CatalogBook[]): void {
-  if (!books || books.length === 0) return;
-  const metadataCache =
-    globalForCatalogCache.__bookariumMetadataCache ??
-    (globalForCatalogCache.__bookariumMetadataCache = new Map<number, SharedBookMetadataEntry>());
-  const expiresAt = Date.now() + METADATA_WARM_TTL_MS;
-
-  for (const book of books) {
-    if (!book || typeof book.id !== 'number') continue;
-    if (metadataCache.has(book.id)) {
-      metadataCache.delete(book.id);
-    } else if (metadataCache.size >= MAX_SHARED_METADATA_ENTRIES) {
-      const oldestKey = metadataCache.keys().next().value;
-      if (typeof oldestKey === 'number') {
-        metadataCache.delete(oldestKey);
-      }
-    }
-    metadataCache.set(book.id, {
-      book: {
-        id: book.id,
-        title: book.title,
-        authors: book.authors,
-        translators: book.translators,
-        copyright: book.copyright,
-      },
-      expiresAt,
-    });
-  }
-}
-
-const FEATURED_HERO_ORDER_MAP = new Map<number, number>(
-  FEATURED_HERO_BOOKS.map((b, idx) => [b.id, idx])
-);
-
-/**
- * Deterministically slices a candidate ID pool for a 12-hour cache window when the total candidate
- * set exceeds `limit`. Preserves a rotating 12-book window of `FEATURED_HERO_BOOKS` for SSR hydration
- * parity and fills the remaining slots by striding through the dynamic candidate IDs (`500` top + `64` recent)
- * so 100% of the weekly Sunday-to-Sunday batch is showcased across the 14 weekly 12-hour windows.
- */
-export function selectRotatingQuotePoolCandidateIds(
-  allCandidateIds: number[],
-  limit: number = DEFAULT_QUOTE_POOL_LIMIT,
-  timestampMs: number = Date.now()
-): number[] {
-  const boundedLimit = Math.max(1, Math.min(DEFAULT_QUOTE_POOL_LIMIT, limit));
-  const uniqueIds = Array.from(
-    new Set(allCandidateIds.filter((id) => Number.isInteger(id) && id > 0))
-  );
-  if (uniqueIds.length <= boundedLimit) {
-    return uniqueIds;
-  }
-
-  const windowIndex = Math.max(0, Math.floor(timestampMs / QUOTE_POOL_CACHE_TTL_MS));
-  const heroIdsInPool = uniqueIds.filter((id) => FEATURED_HERO_ORDER_MAP.has(id));
-  const dynamicIds = uniqueIds.filter((id) => !FEATURED_HERO_ORDER_MAP.has(id));
-
-  const heroQuota = Math.min(heroIdsInPool.length, Math.min(12, Math.ceil(boundedLimit / 4)));
-  const selectedIds: number[] = [];
-
-  if (heroIdsInPool.length > 0 && heroQuota > 0) {
-    const heroStart = (windowIndex * heroQuota) % heroIdsInPool.length;
-    for (let i = 0; i < heroQuota; i++) {
-      selectedIds.push(heroIdsInPool[(heroStart + i) % heroIdsInPool.length]);
-    }
-  }
-
-  const dynamicQuota = Math.min(dynamicIds.length, boundedLimit - selectedIds.length);
-  if (dynamicIds.length > 0 && dynamicQuota > 0) {
-    const dynamicStart = (windowIndex * dynamicQuota) % dynamicIds.length;
-    for (let i = 0; i < dynamicQuota; i++) {
-      selectedIds.push(dynamicIds[(dynamicStart + i) % dynamicIds.length]);
-    }
-  }
-
-  if (selectedIds.length < boundedLimit) {
-    const chosenSet = new Set(selectedIds);
-    for (const id of uniqueIds) {
-      if (selectedIds.length >= boundedLimit) break;
-      if (!chosenSet.has(id)) {
-        selectedIds.push(id);
-        chosenSet.add(id);
-      }
-    }
-  }
-
-  return selectedIds;
-}
-
-export function filterValidBookPassages(rawQuotes: unknown): BookPassage[] {
-  if (!Array.isArray(rawQuotes)) return [];
-  return rawQuotes.filter(
-    (item): item is BookPassage =>
-      Boolean(
-        item &&
-          typeof item === 'object' &&
-          typeof (item as BookPassage).openingLine === 'string' &&
-          typeof (item as BookPassage).quoteExcerpt === 'string' &&
-          !String((item as BookPassage).commentary || '').startsWith(
-            'Bibliographic sentinel record'
-          )
-      )
-  );
-}
-
-export function sortQuoteEnrichedBooksDeterministically(books: CatalogBook[]): CatalogBook[] {
-  return [...books].sort((a, b) => {
-    const idxA = FEATURED_HERO_ORDER_MAP.get(a.id);
-    const idxB = FEATURED_HERO_ORDER_MAP.get(b.id);
-    if (idxA !== undefined && idxB !== undefined) {
-      return idxA - idxB;
-    }
-    if (idxA !== undefined) return -1;
-    if (idxB !== undefined) return 1;
-    return (b.download_count ?? 0) - (a.download_count ?? 0) || a.id - b.id;
-  });
-}
-
-/**
- * Checks if Supabase credentials are genuinely configured (non-empty, non-placeholder).
- */
-export function isSupabaseConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !key) return false;
-  if (url.includes('placeholder.supabase.co') || key.includes('placeholder-anon-key')) {
-    return false;
-  }
-  return true;
-}
-
-/**
- * Detects PostgreSQL `SQLSTATE 57014` (`canceling statement due to statement timeout`) errors
- * so catalog callers fail fast (`HTTP 504`) instead of doubling timeout latency with blind retries.
- */
-export function isStatementTimeoutError(err: unknown): boolean {
-  if (!err) return false;
-  const candidate = err as { code?: unknown; statusCode?: unknown; message?: unknown };
-  if (typeof candidate.code === 'string' && candidate.code.trim() === '57014') {
-    return true;
-  }
-  if (candidate.statusCode === 504) {
-    return true;
-  }
-  const message =
-    typeof candidate.message === 'string'
-      ? candidate.message
-      : err instanceof Error
-        ? err.message
-        : String(err);
-  return /canceling statement due to statement timeout|statement timeout/i.test(message);
-}
-
-/**
- * Maps a database row from `public.books` to standard CatalogBook format.
- */
-export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
-  const mapped: CatalogBook = {
-    id: row.id,
-    title: row.title,
-    authors: (Array.isArray(row.authors) ? (row.authors as unknown as Author[]) : []),
-    translators: (Array.isArray(row.translators) ? (row.translators as unknown as Author[]) : []),
-    subjects: Array.isArray(row.subjects) ? row.subjects : [],
-    bookshelves: Array.isArray(row.bookshelves) ? row.bookshelves : [],
-    languages: Array.isArray(row.languages) ? row.languages : [],
-    copyright: row.copyright,
-    media_type: 'Text',
-    formats: buildR2BookFormats(row.id),
-    download_count: row.download_count ?? 0,
-  };
-  if (Array.isArray(row.quotes) && row.quotes.length > 0) {
-    const validQuotes = (row.quotes as unknown as BookPassage[]).filter(
-      (q) =>
-        q &&
-        typeof q === 'object' &&
-        !String(q.commentary || '').startsWith('Bibliographic sentinel record')
-    );
-    if (validQuotes.length > 0) {
-      mapped.quotes = validQuotes;
-    }
-  }
-  return mapped;
-}
-
-const BOOK_HYDRATION_CHUNK_SIZE = 100;
-const MAX_CLIENT_HYDRATION_CACHE_ENTRIES = 500;
-const CLIENT_HYDRATION_CACHE_TTL_MS = 10 * 60 * 1000;
-
-interface ClientHydrationCacheEntry {
-  book: CatalogBook;
-  expiresAt: number;
-}
-
-const clientBookHydrationCache = new Map<number, ClientHydrationCacheEntry>();
-
-function readClientHydrationCache(id: number, now: number): CatalogBook | null {
-  const entry = clientBookHydrationCache.get(id);
-  if (!entry) return null;
-  if (entry.expiresAt <= now) {
-    clientBookHydrationCache.delete(id);
-    return null;
-  }
-  clientBookHydrationCache.delete(id);
-  clientBookHydrationCache.set(id, entry);
-  return entry.book;
-}
-
-function writeClientHydrationCache(book: CatalogBook, now: number): void {
-  if (clientBookHydrationCache.has(book.id)) {
-    clientBookHydrationCache.delete(book.id);
-  } else if (clientBookHydrationCache.size >= MAX_CLIENT_HYDRATION_CACHE_ENTRIES) {
-    const oldestKey = clientBookHydrationCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      clientBookHydrationCache.delete(oldestKey);
-    }
-  }
-  clientBookHydrationCache.set(book.id, {
-    book,
-    expiresAt: now + CLIENT_HYDRATION_CACHE_TTL_MS,
-  });
-}
-
-/**
- * Clears the bounded client-side in-memory catalog hydration cache.
- * Intended for deterministic test isolation and manual resets.
- */
-export function clearClientCatalogHydrationCache(): void {
-  clientBookHydrationCache.clear();
-}
-
-export interface EdgeFirstBookHydrationOptions {
-  localBookMap?: ReadonlyMap<number, CatalogBook>;
-  skipEdge?: boolean;
-}
-
-/**
- * Reusable client-side Edge-CDN-first batch book metadata hydrator.
- * Resolves IDs from optional local store maps and a bounded 10-minute/500-entry
- * in-memory cache first, then queries canonical ascending-sorted 100-ID chunks via
- * `/api/books?ids=...&include_restricted_metadata=true` (`s-maxage=604800`,
- * `Vary: Accept-Encoding`), falling back automatically to direct `fetchCatalogBooksByIds`
- * and bundled `FEATURED_HERO_BOOKS` if any Edge chunk fails or runs outside the browser.
- */
-export async function fetchCatalogBooksByIdsEdgeFirst(
-  supabase: ReturnType<typeof createClient>,
-  bookIds: Iterable<number>,
-  options?: EdgeFirstBookHydrationOptions
-): Promise<Map<number, CatalogBook>> {
-  const uniqueIds = Array.from(
-    new Set(
-      Array.from(bookIds).filter((id): id is number => Number.isInteger(id) && id > 0)
-    )
-  ).sort((a, b) => a - b);
-
-  const result = new Map<number, CatalogBook>();
-  if (uniqueIds.length === 0) return result;
-
-  const now = Date.now();
-  const missingIds: number[] = [];
-
-  for (const id of uniqueIds) {
-    const localBook = options?.localBookMap?.get(id);
-    if (localBook) {
-      result.set(id, localBook);
-      continue;
-    }
-    const cachedBook = readClientHydrationCache(id, now);
-    if (cachedBook) {
-      result.set(id, cachedBook);
-      continue;
-    }
-    missingIds.push(id);
-  }
-
-  if (missingIds.length === 0) return result;
-
-  const canUseEdgeFetch =
-    !options?.skipEdge &&
-    typeof window !== 'undefined' &&
-    typeof fetch === 'function';
-
-  const fallbackIds: number[] = [];
-
-  if (canUseEdgeFetch) {
-    for (let i = 0; i < missingIds.length; i += BOOK_HYDRATION_CHUNK_SIZE) {
-      const chunk = missingIds.slice(i, i + BOOK_HYDRATION_CHUNK_SIZE);
-      try {
-        const res = await fetch(
-          `/api/books?ids=${chunk.join(',')}&include_restricted_metadata=true`
-        );
-        if (!res.ok) {
-          fallbackIds.push(...chunk);
-          continue;
-        }
-        const payload = (await res.json()) as { results?: unknown };
-        if (!payload || !Array.isArray(payload.results)) {
-          fallbackIds.push(...chunk);
-          continue;
-        }
-        const fetchNow = Date.now();
-        for (const item of payload.results) {
-          if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
-            const book = item as CatalogBook;
-            result.set(book.id, book);
-            writeClientHydrationCache(book, fetchNow);
-          }
-        }
-      } catch {
-        fallbackIds.push(...chunk);
-      }
-    }
-  } else {
-    fallbackIds.push(...missingIds);
-  }
-
-  if (fallbackIds.length > 0) {
-    const directMap = await fetchCatalogBooksByIds(supabase, fallbackIds);
-    const fallbackNow = Date.now();
-    directMap.forEach((book, id) => {
-      result.set(id, book);
-      writeClientHydrationCache(book, fallbackNow);
-    });
-  }
-
-  for (const id of uniqueIds) {
-    if (!result.has(id)) {
-      const hero = FEATURED_HERO_BOOKS.find((h) => h.id === id);
-      if (hero) {
-        result.set(id, featuredHeroToCatalogBook(hero));
-      }
-    }
-  }
-
-  return result;
-}
-
-/**
- * Batch-hydrates authoritative `CatalogBook` metadata from `public.books` via primary-key
- * `.in('id', chunk)` lookups (`100` IDs/chunk), warming the shared metadata cache and
- * falling back gracefully to bundled `FEATURED_HERO_BOOKS` when offline or unmocked.
- */
-export async function fetchCatalogBooksByIds(
-  supabase: ReturnType<typeof createClient>,
-  bookIds: Iterable<number>
-): Promise<Map<number, CatalogBook>> {
-  const uniqueIds = Array.from(
-    new Set(
-      Array.from(bookIds).filter((id): id is number => Number.isInteger(id) && id > 0)
-    )
-  );
-  const result = new Map<number, CatalogBook>();
-  if (uniqueIds.length === 0) return result;
-
-  try {
-    const booksTable = supabase?.from?.('books');
-    if (booksTable && typeof booksTable.select === 'function') {
-      for (let i = 0; i < uniqueIds.length; i += BOOK_HYDRATION_CHUNK_SIZE) {
-        const chunk = uniqueIds.slice(i, i + BOOK_HYDRATION_CHUNK_SIZE);
-        const selectQuery = booksTable.select(CATALOG_METADATA_COLUMNS);
-        if (!selectQuery || typeof selectQuery.in !== 'function') break;
-        const { data, error } = await selectQuery.in('id', chunk);
-        if (!error && Array.isArray(data)) {
-          const mappedChunk: CatalogBook[] = [];
-          for (const rawRow of data) {
-            if (rawRow && typeof rawRow.id === 'number') {
-              const mapped = mapDatabaseBookToCatalogBook(rawRow as DatabaseBook);
-              result.set(mapped.id, mapped);
-              mappedChunk.push(mapped);
-            }
-          }
-          if (mappedChunk.length > 0) {
-            warmBookMetadataCache(mappedChunk);
-          }
-        }
-      }
-    }
-  } catch {
-    // Fail open: offline or unmocked clients fall back cleanly to local/featured metadata
-  }
-
-  for (const id of uniqueIds) {
-    if (!result.has(id)) {
-      const hero = FEATURED_HERO_BOOKS.find((h) => h.id === id);
-      if (hero) {
-        result.set(id, featuredHeroToCatalogBook(hero));
-      }
-    }
-  }
-
-  return result;
-}
+const translationQueryCache = new BoundedLruCache<string, TranslationQueryCacheEntry>({
+  maxEntries: MAX_CATALOG_CACHE_ENTRIES,
+  globalKey: '__bookariumTranslationCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
 
 /**
  * Supabase PostgreSQL Catalog Provider
@@ -514,8 +111,14 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
   public readonly name = 'supabase' as const;
   private client: SupabaseClient<Database> | null;
   private readonly hasInjectedClient: boolean;
-  private instanceQueryCache = new Map<string, CatalogQueryCacheEntry>();
-  private instanceTranslationCache = new Map<string, TranslationQueryCacheEntry>();
+  private instanceQueryCache = new BoundedLruCache<string, CatalogQueryCacheEntry>({
+    maxEntries: MAX_CATALOG_CACHE_ENTRIES,
+    isExpired: (entry, now) => entry.expiresAt <= now,
+  });
+  private instanceTranslationCache = new BoundedLruCache<string, TranslationQueryCacheEntry>({
+    maxEntries: MAX_CATALOG_CACHE_ENTRIES,
+    isExpired: (entry, now) => entry.expiresAt <= now,
+  });
   private inFlightCatalogQueries = new Map<string, Promise<CatalogQueryResult>>();
   private inFlightTranslationQueries = new Map<string, Promise<RelationalTranslationOption[]>>();
   private lastHealthCheckTime = 0;
@@ -540,40 +143,12 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     }
   }
 
-  private getQueryCache(): Map<string, CatalogQueryCacheEntry> {
+  private getQueryCache(): BoundedLruCache<string, CatalogQueryCacheEntry> {
     return this.hasInjectedClient ? this.instanceQueryCache : catalogQueryCache;
   }
 
-  private getTranslationCache(): Map<string, TranslationQueryCacheEntry> {
+  private getTranslationCache(): BoundedLruCache<string, TranslationQueryCacheEntry> {
     return this.hasInjectedClient ? this.instanceTranslationCache : translationQueryCache;
-  }
-
-  private readLruCacheEntry<T extends { expiresAt: number }>(
-    cache: Map<string, T>,
-    cacheKey: string,
-    now: number
-  ): T | undefined {
-    const cached = cache.get(cacheKey);
-    if (!cached) return undefined;
-    if (cached.expiresAt <= now) {
-      cache.delete(cacheKey);
-      return undefined;
-    }
-    cache.delete(cacheKey);
-    cache.set(cacheKey, cached);
-    return cached;
-  }
-
-  private writeLruCacheEntry<T>(cache: Map<string, T>, cacheKey: string, entry: T): void {
-    if (cache.has(cacheKey)) {
-      cache.delete(cacheKey);
-    } else if (cache.size >= MAX_CATALOG_CACHE_ENTRIES) {
-      const oldestKey = cache.keys().next().value;
-      if (typeof oldestKey === 'string') {
-        cache.delete(oldestKey);
-      }
-    }
-    cache.set(cacheKey, entry);
   }
 
   private cloneCatalogResult(
@@ -595,7 +170,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     cacheKey: string,
     now: number
   ): CatalogQueryResult | undefined {
-    const cached = this.readLruCacheEntry(this.getQueryCache(), cacheKey, now);
+    const cached = this.getQueryCache().get(cacheKey, now);
     if (!cached) return undefined;
     return {
       ...cached.result,
@@ -609,29 +184,11 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     result: CatalogQueryResult,
     now: number
   ): void {
-    this.writeLruCacheEntry(this.getQueryCache(), cacheKey, {
+    this.getQueryCache().set(cacheKey, {
       result,
       expiresAt: now + CATALOG_CACHE_TTL_MS,
     });
     warmBookMetadataCache(result.results);
-  }
-
-  private coalesceInFlight<T>(
-    inFlightMap: Map<string, Promise<T>>,
-    cacheKey: string,
-    factory: () => Promise<T>
-  ): { promise: Promise<T>; isLeader: boolean } {
-    const existing = inFlightMap.get(cacheKey);
-    if (existing) {
-      return { promise: existing, isLeader: false };
-    }
-    const promise = factory().finally(() => {
-      if (inFlightMap.get(cacheKey) === promise) {
-        inFlightMap.delete(cacheKey);
-      }
-    });
-    inFlightMap.set(cacheKey, promise);
-    return { promise, isLeader: true };
   }
 
   private getSupabase(): SupabaseClient<Database> {
@@ -662,7 +219,9 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
         .from('books')
         .select('id', { count: 'estimated', head: true });
 
-      const abortableQuery = query as typeof query & { abortSignal?: (signal: AbortSignal) => typeof query };
+      const abortableQuery = query as typeof query & {
+        abortSignal?: (signal: AbortSignal) => typeof query;
+      };
       if (typeof abortableQuery.abortSignal === 'function') {
         query = abortableQuery.abortSignal(AbortSignal.timeout(2500));
       }
@@ -681,159 +240,6 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
       this.lastHealthCheckTime = now;
       return false;
     }
-  }
-
-  /**
-   * Filters and verifies a raw database batch against copyright jurisdiction and formats.
-   */
-  private filterBatch(
-    rawRows: DatabaseBook[],
-    options: CatalogQueryOptions,
-    country: string,
-    currentYear: number
-  ): {
-    validBooks: CatalogBook[];
-    restrictedCount: number;
-    sentinelCount: number;
-  } {
-    const catalogBooks = rawRows.map(mapDatabaseBookToCatalogBook);
-    const filteredResults = options.includeRestrictedMetadata
-      ? catalogBooks
-      : catalogBooks.filter((b) => {
-          const evalResult = isBookPublicDomainInJurisdiction(b, country, currentYear);
-          return evalResult.isAllowed;
-        });
-
-    const restrictedCount = catalogBooks.length - filteredResults.length;
-
-    const mimeTypes = options.mimeType
-      ? options.mimeType.split(',').map((m) => m.trim()).filter(Boolean)
-      : [];
-    const mimeFilteredResults = mimeTypes.length > 0
-      ? filteredResults.filter((b) =>
-          mimeTypes.some((fmt) => {
-            const baseMime = fmt.split(';')[0].trim();
-            return Object.keys(b.formats || {}).some(
-              (key) => key === fmt || key.startsWith(baseMime)
-            );
-          })
-        )
-      : filteredResults;
-
-    const finalResults = options.hasQuotes
-      ? mimeFilteredResults.filter((b) => Array.isArray(b.quotes) && b.quotes.length > 0)
-      : mimeFilteredResults;
-
-    const sentinelCount = mimeFilteredResults.length - finalResults.length;
-
-    return {
-      validBooks: finalResults,
-      restrictedCount,
-      sentinelCount,
-    };
-  }
-
-  /**
-   * Constructs the base Supabase query with all filters and ordering applied (without range).
-   */
-  private buildSearchQuery(
-    supabase: SupabaseClient<Database>,
-    options: CatalogQueryOptions,
-    jurisdictionRule: string,
-    currentYear: number,
-    queryConfig?: { includeCount?: boolean }
-  ) {
-    const selectedColumns = options.hasQuotes
-      ? CATALOG_WITH_QUOTES_COLUMNS
-      : CATALOG_METADATA_COLUMNS;
-
-    // Full-text search and topic filtering on GIN search_vector (title + subjects)
-    const cleanSearch =
-      options.search && options.search.trim().length >= 2 ? options.search.trim() : null;
-    const cleanTopic =
-      options.topic && options.topic.trim().length > 0 ? options.topic.trim() : null;
-    const topicList = cleanTopic
-      ? cleanTopic.split(',').map((t) => t.trim()).filter(Boolean)
-      : [];
-    const searchVectorQuery = [cleanSearch, topicList.join(' or ')].filter(Boolean).join(' ');
-
-    const hasSelectiveFilters = Boolean(
-      searchVectorQuery ||
-        (options.languages && options.languages.length > 0) ||
-        options.authorYearStart !== undefined ||
-        options.authorYearEnd !== undefined
-    );
-
-    const table = supabase.from('books');
-    let query =
-      queryConfig?.includeCount === false
-        ? table.select(selectedColumns as string)
-        : table.select(selectedColumns as string, {
-            count: hasSelectiveFilters ? 'planned' : 'estimated',
-          });
-
-    // Enforce zero-copyright
-    query = query.eq('copyright', false);
-
-    // IDs filter (comma-delimited)
-    if (options.ids) {
-      const idList = options.ids
-        .split(',')
-        .map((id) => parseInt(id.trim(), 10))
-        .filter((id) => !isNaN(id));
-      if (idList.length > 0) {
-        query = query.in('id', idList);
-      }
-    }
-
-    if (searchVectorQuery) {
-      query = query.textSearch('search_vector', searchVectorQuery, {
-        type: !cleanSearch && topicList.length === 1 ? 'plain' : 'websearch',
-        config: 'english',
-      });
-    }
-
-    // Languages filter (array overlap)
-    if (options.languages && options.languages.length > 0) {
-      query = query.overlaps('languages', options.languages);
-    }
-
-    // Quote-enriched volumes filter (uses partial index idx_books_with_quotes_popular)
-    if (options.hasQuotes) {
-      query = query.neq('quotes', '[]');
-    }
-
-    // Author era bounds
-    if (options.authorYearStart !== undefined) {
-      query = query.gte('max_author_death_year', options.authorYearStart);
-    }
-    if (options.authorYearEnd !== undefined) {
-      query = query.lte('min_author_birth_year', options.authorYearEnd);
-    }
-
-    // Jurisdictional copyright filtering at query level (indexed B-Tree bounds)
-    if (!options.includeRestrictedMetadata && jurisdictionRule !== 'US_PUBLIC_DOMAIN') {
-      let termYears = 70;
-      if (jurisdictionRule === 'LIFE_100') {
-        termYears = 100;
-      } else if (jurisdictionRule === 'LIFE_80') {
-        termYears = 80;
-      }
-      const cutoffYear = currentYear - termYears - 1;
-      query = query.lte('max_author_death_year', cutoffYear);
-    }
-
-    // Sorting
-    if (options.sort === 'descending') {
-      query = query.order('id', { ascending: false });
-    } else if (options.sort === 'ascending') {
-      query = query.order('id', { ascending: true });
-    } else {
-      // Default / 'popular' (aligned 1:1 with single-column idx_books_download_count)
-      query = query.order('download_count', { ascending: false });
-    }
-
-    return query;
   }
 
   /**
@@ -860,7 +266,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
       return this.cloneCatalogResult(cachedQuotePool, options.country, jurisdictionRule, 0);
     }
 
-    const { promise, isLeader } = this.coalesceInFlight(
+    const { promise, isLeader } = coalesceInFlightWithLeader(
       this.inFlightCatalogQueries,
       quoteCacheKey,
       async (): Promise<CatalogQueryResult> => {
@@ -1048,7 +454,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
       return this.cloneCatalogResult(cachedSearch, country, jurisdictionRule, 0);
     }
 
-    const { promise, isLeader } = this.coalesceInFlight(
+    const { promise, isLeader } = coalesceInFlightWithLeader(
       this.inFlightCatalogQueries,
       searchCacheKey,
       async (): Promise<CatalogQueryResult> => {
@@ -1056,8 +462,12 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
 
         try {
           const executeInitialProbe = async () => {
-            const res = await this.buildSearchQuery(supabase, options, jurisdictionRule, currentYear)
-              .range(from, from + limit);
+            const res = await buildCatalogSearchQuery(
+              supabase,
+              options,
+              jurisdictionRule,
+              currentYear
+            ).range(from, from + limit);
             if (res.error) {
               const isTimeout = isStatementTimeoutError(res.error);
               throw new CatalogProviderError(
@@ -1086,7 +496,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           this.lastHealthCheckResult = true;
 
           const rawRows: DatabaseBook[] = (data || []) as unknown as DatabaseBook[];
-          const initialBatch = this.filterBatch(rawRows, options, country, currentYear);
+          const initialBatch = filterCatalogBatch(rawRows, options, country, currentYear);
           const finalResults = [...initialBatch.validBooks];
           let totalFiltered = initialBatch.restrictedCount;
           let totalSentinelFiltered = initialBatch.sentinelCount;
@@ -1110,7 +520,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               iterations++;
               const deficit = targetValidCount - finalResults.length;
               const fetchBatch = Math.max(deficit * 2, 32);
-              const backfillQuery = this.buildSearchQuery(
+              const backfillQuery = buildCatalogSearchQuery(
                 supabase,
                 options,
                 jurisdictionRule,
@@ -1128,7 +538,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               }
 
               const rawBackfill = backfillData as unknown as DatabaseBook[];
-              const backfillBatch = this.filterBatch(rawBackfill, options, country, currentYear);
+              const backfillBatch = filterCatalogBatch(rawBackfill, options, country, currentYear);
               totalFiltered += backfillBatch.restrictedCount;
               totalSentinelFiltered += backfillBatch.sentinelCount;
 
@@ -1221,12 +631,12 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     const now = Date.now();
     const jurisdictionRule = getJurisdictionRule(country);
     const cacheKey = `${bookId}:${jurisdictionRule}`;
-    const cached = this.readLruCacheEntry(this.getTranslationCache(), cacheKey, now);
+    const cached = this.getTranslationCache().get(cacheKey, now);
     if (cached) {
       return [...cached.results];
     }
 
-    const { promise } = this.coalesceInFlight(
+    const { promise } = coalesceInFlightWithLeader(
       this.inFlightTranslationQueries,
       cacheKey,
       async (): Promise<RelationalTranslationOption[]> => {
@@ -1243,7 +653,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             return [];
           }
           if (!workMappings || workMappings.length === 0) {
-            this.writeLruCacheEntry(this.getTranslationCache(), cacheKey, {
+            this.getTranslationCache().set(cacheKey, {
               results: [],
               expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
             });
@@ -1262,14 +672,18 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             return [];
           }
           if (!clusterEditions || clusterEditions.length === 0) {
-            this.writeLruCacheEntry(this.getTranslationCache(), cacheKey, {
+            this.getTranslationCache().set(cacheKey, {
               results: [],
               expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
             });
             return [];
           }
 
-          const editions = clusterEditions as { book_id: number; language: string; is_original: boolean }[];
+          const editions = clusterEditions as {
+            book_id: number;
+            language: string;
+            is_original: boolean;
+          }[];
           const editionBookIds = editions.map((e) => e.book_id);
 
           // 3. Fetch title, download_count, copyright, and creator lifespans for discovered books
@@ -1299,7 +713,9 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
                 id: b.id,
                 title: b.title,
                 authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
-                translators: Array.isArray(b.translators) ? (b.translators as unknown as Author[]) : [],
+                translators: Array.isArray(b.translators)
+                  ? (b.translators as unknown as Author[])
+                  : [],
                 copyright: b.copyright ?? false,
               },
               country
@@ -1332,7 +748,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             return countB - countA;
           });
 
-          this.writeLruCacheEntry(this.getTranslationCache(), cacheKey, {
+          this.getTranslationCache().set(cacheKey, {
             results: sorted,
             expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
           });

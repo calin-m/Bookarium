@@ -14,6 +14,8 @@ import {
   resetReaderAppearanceToDefaults,
   buildProfilePreferencesPayload,
   cancelPendingPreferencesCloudSync,
+  schedulePreferencesCloudSync,
+  flushPendingPreferencesCloudSync,
   reconcileCloudPreferencesWithLocal,
 } from './preferences-sync';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -424,6 +426,42 @@ describe('preferences-sync', () => {
           active: expect.objectContaining({ theme: 'sepia' }),
         }),
       });
+    });
+
+    it('flushPendingPreferencesCloudSync short-circuits when clean or offline and flushes scheduled updates immediately', async () => {
+      const mockUpdateProfile = vi.fn().mockResolvedValue({ error: null });
+      useAuthStore.setState({
+        user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
+        updateProfile: mockUpdateProfile,
+      });
+
+      // 1. Clean state triggers zero updateProfile calls
+      await flushPendingPreferencesCloudSync();
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
+
+      // 2. Schedule debounced update, verify offline skips updateProfile cleanly
+      vi.useFakeTimers();
+      try {
+        schedulePreferencesCloudSync(500);
+        expect(mockUpdateProfile).not.toHaveBeenCalled();
+
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+        await flushPendingPreferencesCloudSync();
+        expect(mockUpdateProfile).not.toHaveBeenCalled();
+
+        // 3. Re-schedule while online and flush immediately before timer fires
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+        schedulePreferencesCloudSync(500);
+        await flushPendingPreferencesCloudSync();
+        expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(600);
+        expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+        cancelPendingPreferencesCloudSync();
+        vi.useRealTimers();
+      }
     });
   });
 });

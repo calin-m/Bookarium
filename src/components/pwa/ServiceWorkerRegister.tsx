@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/components/pwa/ServiceWorkerRegister
+ * @scope Production client Service Worker registration and dynamic bundle pre-warmer for `/sw.js`.
+ * @invariant Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), keep `registration.update()` non-blocking, and message bounded same-origin `/_next/static/` URLs via `CACHE_URLS` (`collectLoadedStaticAssetUrls`).
+ * @rationale Warming core routes and dynamic Reader/Account/Preview chunks right after registration prevents offline `ChunkLoadError` failures without polling `/sw.js` in dev or test JSDOM environments.
+ * @adr ADR-020, ADR-073
+ */
+
 import { useEffect } from 'react';
 
 function collectLoadedStaticAssetUrls(): string[] {

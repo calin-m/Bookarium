@@ -2,9 +2,9 @@
  * @module
  * @scope Canonical bibliographic identity normalization, placeholder guard predicates (`isPlaceholderAuthor`,
  *        `isPlaceholderTitle`), canonical SERP title/excerpt formatters (`formatReaderDocumentTitle`,
- *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), and multi-source book metadata resolution utilities.
+ *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), and centralized multi-pool book & author-lifespan resolution utilities.
  * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
- * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`).
+ * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), and prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`.
  * @rationale Consistent placeholder detection across Reader, Bookshelf, Cloud Sync, and IndexedDB is foundational to preventing both metadata loss and false non-US `HTTP 451` copyright blocks.
  * @adr ADR-016, ADR-070, ADR-074
  */
@@ -131,6 +131,233 @@ export function hasAuthorLifespans(
     }
     return false;
   });
+}
+
+/**
+ * Parses string authors or lifespan-less structured `Author` entries into full lifespan-bearing `Author` objects.
+ */
+export function normalizeAuthorWithLifespans(author: string | Author): Author {
+  if (typeof author === 'string') {
+    const parsed = parseLifespansFromName(author);
+    return {
+      name: author,
+      birth_year: parsed.birthYear,
+      death_year: parsed.deathYear,
+    };
+  }
+  if (author.birth_year == null && author.death_year == null && author.name) {
+    const parsed = parseLifespansFromName(author.name);
+    return {
+      ...author,
+      birth_year: parsed.birthYear,
+      death_year: parsed.deathYear,
+    };
+  }
+  return author;
+}
+
+/**
+ * Searches ordered collection pools for the first book matching `bookId` and an optional predicate.
+ */
+export function findBookInPools<T extends { id: number }>(
+  bookId: number,
+  pools: ReadonlyArray<ReadonlyArray<T> | null | undefined>,
+  predicate?: (book: T) => boolean
+): T | undefined {
+  for (const pool of pools) {
+    if (!pool || pool.length === 0) continue;
+    const match = pool.find((b) => b && b.id === bookId && (!predicate || predicate(b)));
+    if (match) return match;
+  }
+  return undefined;
+}
+
+/**
+ * Selects the richer `CatalogBook` between two records sharing an ID, prioritizing
+ * non-placeholder titles, contributor lifespans, and authentic non-placeholder authors.
+ */
+export function selectRicherCatalogBook(
+  existing: CatalogBook,
+  candidate: CatalogBook
+): CatalogBook {
+  const existingHasTitle = !isPlaceholderTitle(existing.title);
+  const candidateHasTitle = !isPlaceholderTitle(candidate.title);
+  if (existingHasTitle && !candidateHasTitle) {
+    return existing;
+  }
+  if (!existingHasTitle && candidateHasTitle) {
+    return {
+      ...existing,
+      ...candidate,
+      authors:
+        hasAuthorLifespans(candidate.authors) || !hasAuthorLifespans(existing.authors)
+          ? candidate.authors
+          : existing.authors,
+    };
+  }
+  const existingHasLifespans = hasAuthorLifespans(existing.authors);
+  const candidateHasLifespans = hasAuthorLifespans(candidate.authors);
+  if (existingHasLifespans && !candidateHasLifespans) {
+    return existing;
+  }
+  const existingHasAuthors = hasAuthenticAuthors(existing.authors);
+  const candidateHasAuthors = hasAuthenticAuthors(candidate.authors);
+  if (existingHasAuthors && !candidateHasAuthors) {
+    return existing;
+  }
+  return candidate;
+}
+
+/**
+ * Resolves the highest-fidelity `CatalogBook` for `bookId` across ordered pools, preferring
+ * lifespan-bearing entries and optionally falling back to bundled `FEATURED_HERO_BOOKS`.
+ */
+export function findBestBookInPools(
+  bookId: number,
+  pools: ReadonlyArray<ReadonlyArray<CatalogBook> | null | undefined>,
+  options?: {
+    includeFeaturedFallback?: boolean;
+    requireAuthenticMeta?: boolean;
+  }
+): CatalogBook | undefined {
+  if (!Number.isInteger(bookId) || bookId <= 0) return undefined;
+  const requireAuthenticMeta = Boolean(options?.requireAuthenticMeta);
+  const isEligible = (book: CatalogBook | undefined): book is CatalogBook => {
+    if (!book) return false;
+    if (!requireAuthenticMeta) return true;
+    return !isPlaceholderTitle(book.title) && hasAuthenticAuthors(book.authors);
+  };
+
+  let bestMatch: CatalogBook | undefined;
+  for (const pool of pools) {
+    if (!pool || pool.length === 0) continue;
+    const match = pool.find((b) => b && b.id === bookId);
+    if (!isEligible(match)) continue;
+    bestMatch = bestMatch ? selectRicherCatalogBook(bestMatch, match) : match;
+    if (!isPlaceholderTitle(bestMatch.title) && hasAuthorLifespans(bestMatch.authors)) {
+      return bestMatch;
+    }
+  }
+
+  if (options?.includeFeaturedFallback) {
+    const hero = FEATURED_HERO_BOOKS.find((h) => h.id === bookId);
+    if (hero) {
+      const heroBook = featuredHeroToCatalogBook(hero);
+      return bestMatch ? selectRicherCatalogBook(bestMatch, heroBook) : heroBook;
+    }
+  }
+
+  return bestMatch;
+}
+
+/**
+ * Deduplicates ordered `CatalogBook` pools by book ID while retaining the highest-fidelity entry per volume.
+ */
+export function deduplicateRichestBooksById(
+  pools: ReadonlyArray<ReadonlyArray<CatalogBook> | null | undefined>
+): CatalogBook[] {
+  const bestById = new Map<number, CatalogBook>();
+  for (const pool of pools) {
+    if (!pool || pool.length === 0) continue;
+    for (const candidate of pool) {
+      if (!candidate || typeof candidate.id !== 'number') continue;
+      const existing = bestById.get(candidate.id);
+      bestById.set(
+        candidate.id,
+        existing ? selectRicherCatalogBook(existing, candidate) : candidate
+      );
+    }
+  }
+  return Array.from(bestById.values());
+}
+
+/**
+ * Resolves the best author array for `bookId` across ordered primary candidates, `CatalogBook` pools,
+ * position author strings, and `FEATURED_HERO_BOOKS`, enforcing either lifespan presence or non-placeholder identity.
+ */
+export function resolveBestAuthorListFromPools(params: {
+  bookId: number;
+  primaryCandidates?: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined>;
+  bookPools?: ReadonlyArray<
+    ReadonlyArray<{ id: number; authors?: ReadonlyArray<Author | string> }> | null | undefined
+  >;
+  positionAuthors?: ReadonlyArray<string> | null;
+  includeFeaturedFallback?: boolean;
+  requireLifespans?: boolean;
+}): (Author | string)[] | undefined {
+  const {
+    bookId,
+    primaryCandidates,
+    bookPools,
+    positionAuthors,
+    includeFeaturedFallback = false,
+    requireLifespans = false,
+  } = params;
+
+  const isAcceptable = (
+    list: ReadonlyArray<Author | string> | null | undefined
+  ): list is (Author | string)[] => {
+    if (!Array.isArray(list) || list.length === 0) return false;
+    return requireLifespans ? hasAuthorLifespans(list as (Author | string)[]) : hasAuthenticAuthors(list as (Author | string)[]);
+  };
+
+  if (primaryCandidates) {
+    for (const candidate of primaryCandidates) {
+      if (isAcceptable(candidate)) {
+        return [...candidate];
+      }
+    }
+  }
+
+  if (bookPools) {
+    for (const pool of bookPools) {
+      if (!pool || pool.length === 0) continue;
+      const match = pool.find((b) => b && b.id === bookId);
+      if (match && isAcceptable(match.authors)) {
+        return [...match.authors];
+      }
+    }
+  }
+
+  if (positionAuthors && positionAuthors.length > 0) {
+    if (requireLifespans) {
+      if (hasAuthorLifespans(positionAuthors as string[])) {
+        return [...positionAuthors];
+      }
+    } else {
+      const valid = positionAuthors.filter((name) => name && !isPlaceholderAuthor(name));
+      if (valid.length > 0) {
+        return valid;
+      }
+    }
+  }
+
+  if (includeFeaturedFallback) {
+    const hero = FEATURED_HERO_BOOKS.find((h) => h.id === bookId);
+    if (hero) {
+      if (requireLifespans) {
+        if (hero.authorBirthYear != null || hero.authorDeathYear != null) {
+          return [
+            {
+              name: hero.author,
+              birth_year: hero.authorBirthYear ?? null,
+              death_year: hero.authorDeathYear ?? null,
+            },
+          ];
+        }
+      } else if (hero.author && !isPlaceholderAuthor(hero.author)) {
+        return [
+          {
+            name: hero.author,
+            birth_year: hero.authorBirthYear ?? null,
+            death_year: hero.authorDeathYear ?? null,
+          },
+        ];
+      }
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -296,25 +523,7 @@ export function resolveBookMetadata({
   let resolvedAuthors: Author[] = [];
   let resolvedTranslators: Author[] = [];
 
-  const toAuthorWithParsedLifespans = (a: string | Author): Author => {
-    if (typeof a === 'string') {
-      const parsed = parseLifespansFromName(a);
-      return {
-        name: a,
-        birth_year: parsed.birthYear,
-        death_year: parsed.deathYear,
-      };
-    }
-    if (a.birth_year == null && a.death_year == null && a.name) {
-      const parsed = parseLifespansFromName(a.name);
-      return {
-        ...a,
-        birth_year: parsed.birthYear,
-        death_year: parsed.deathYear,
-      };
-    }
-    return a;
-  };
+  const toAuthorWithParsedLifespans = normalizeAuthorWithLifespans;
 
   const extractNormalizedBookAuthors = (book?: CatalogBook | Book | null): Author[] | undefined => {
     if (!book) return undefined;

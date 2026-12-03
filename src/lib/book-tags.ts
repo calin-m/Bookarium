@@ -1,10 +1,9 @@
 /**
- * Book Tag Semantic Normalizer & Ranking Engine
- *
- * Normalizes Project Gutenberg Library of Congress Subject Headings (LCSH)
- * and curated bookshelves into concise, human-readable canonical genre tags.
- * Enforces a zero-truncation guarantee (tags never exceed 14 characters on card badges)
- * and provides responsive allocation for mobile (1 tag + +N) vs desktop (2 tags + +N).
+ * @module src/lib/book-tags
+ * @scope Library of Congress Subject Heading and Gutenberg bookshelf semantic normalizer (`resolveBookTags`).
+ * @invariant Prioritize curated bookshelves ahead of raw subjects, filter administrative `NOISE_PATTERNS`, normalize card badges via canonical mappings with `'Classics'` fallback, and cap card badge slots (`1` mobile / `2` desktop) without truncation while exposing deduplicated `allTags` and overflow counts.
+ * @rationale Raw bibliographic headings contain long library subdivisions and noise tokens that overflow compact catalog cards unless mapped deterministically into concise genre pills.
+ * @adr ADR-053
  */
 
 export interface BookTagSet {

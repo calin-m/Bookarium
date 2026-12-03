@@ -4,40 +4,11 @@ import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { motionTokens } from '@/components/motion/motion-config';
-import {
-  Flame,
-  Calendar,
-  Sparkles,
-  BookOpen,
-  Headphones,
-  Scroll,
-  Compass,
-  Feather,
-  Palette,
-  Crown,
-  Award,
-  Library,
-  X,
-  Check,
-} from 'lucide-react';
+import { Sparkles, Award, X, Check } from 'lucide-react';
 import { AccoladeDefinition } from '@/types/accolades.types';
 import { ACCOLADE_TIER_CONFIG } from '@/config/accolades-config';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
-
-const ICON_MAP: Record<string, React.ElementType> = {
-  Flame,
-  Calendar,
-  Sparkles,
-  BookOpen,
-  Headphones,
-  Scroll,
-  Compass,
-  Feather,
-  Palette,
-  Crown,
-  Award,
-  Library,
-};
+import { ACCOLADE_ICON_MAP } from './accolade-icons';
 
 export interface AccoladeCelebrationModalProps {
   accolade?: AccoladeDefinition | null;
@@ -74,7 +45,7 @@ export function AccoladeCelebrationModal({
   }, [activeAccolade]);
 
   const tierConfig = activeAccolade ? ACCOLADE_TIER_CONFIG[activeAccolade.tier] : null;
-  const IconComponent = activeAccolade ? (ICON_MAP[activeAccolade.iconName] || Award) : Award;
+  const IconComponent = activeAccolade ? (ACCOLADE_ICON_MAP[activeAccolade.iconName] || Award) : Award;
 
   return (
     <AnimatePresence>

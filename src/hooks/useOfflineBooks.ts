@@ -3,11 +3,11 @@
 /**
  * @module src/hooks/useOfflineBooks
  * @scope Client hook orchestrating IndexedDB offline book downloads, storage quota reporting,
- *        background idle cover backfill, and cross-component custom event synchronization.
- * @invariant Normalize offline authors via `isPlaceholderAuthor`, Zustand Bookshelf state, and `FEATURED_HERO_BOOKS` before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks.
- * @invariant Maintain a shared module-level warm snapshot cache (`offlineSnapshotCache`, with `resetOfflineBooksCache()` for deterministic isolation and stale `metasResult` pruning against `idsResult` on mount) across `useOfflineBooks` instances so view switches and drawer opens paint offline status synchronously on Frame 1 while still re-validating against IndexedDB asynchronously; pre-warm dynamic Reader/Preview/Download JS bundles after persisting an offline download and broadcast `OFFLINE_BOOKS_UPDATED_EVENT` / `OFFLINE_DOWNLOADING_EVENT` so sibling hooks stay synchronized.
- * @rationale Static pre-warming avoids `ChunkLoadError` when opening a downloaded volume offline, a module-level warm cache prevents Frame-1 pill/shelf flicker across client view transitions, and `syncEpochRef` + signature diffs prevent stale IndexedDB snapshots from overwriting newer updates.
- * @adr ADR-020, ADR-069, ADR-070, ADR-080
+ *        background idle cover backfill, Rule-9 cache teardown (`registerOfflineCacheResetListener`), and cross-component custom event synchronization.
+ * @invariant Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks, and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets unmounted module-level snapshots cleanly.
+ * @invariant Maintain a shared module-level warm snapshot cache (`offlineSnapshotCache`, with stale `metasResult` pruning against `idsResult` on mount) across `useOfflineBooks` instances so view switches and drawer opens paint offline status synchronously on Frame 1 while still re-validating against IndexedDB asynchronously; pre-warm dynamic Reader/Preview/Download JS bundles after persisting an offline download, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and broadcast `OFFLINE_BOOKS_UPDATED_EVENT` / `OFFLINE_DOWNLOADING_EVENT` cleanly.
+ * @rationale Static pre-warming avoids `ChunkLoadError` when opening a downloaded volume offline, a module-level warm cache prevents Frame-1 pill/shelf flicker across client view transitions, module-level reset registration closes unmounted Rule-9 teardown gaps, and `syncEpochRef` + signature diffs prevent stale snapshots from overwriting newer updates.
+ * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-086
  */
 
 import { useState, useEffect, useCallback, useRef, useContext } from 'react';
@@ -21,15 +21,20 @@ import {
   fetchAndPatchOfflineCover,
   removeOfflineBook,
   getStorageQuota,
+  registerOfflineCacheResetListener,
+  withBatchedOfflineStorageNotifications,
+  OFFLINE_BOOKS_UPDATED_EVENT as STORAGE_OFFLINE_BOOKS_UPDATED_EVENT,
   type StorageQuotaInfo,
 } from '@/lib/offline-storage';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
-import { parseLifespansFromName } from '@/lib/copyright-engine';
-import { isPlaceholderAuthor } from '@/lib/book-metadata';
-import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import {
+  normalizeAuthorWithLifespans,
+  resolveBestAuthorListFromPools,
+} from '@/lib/book-metadata';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 
-export const OFFLINE_BOOKS_UPDATED_EVENT = 'bookarium:offline-updated';
+export const OFFLINE_BOOKS_UPDATED_EVENT =
+  STORAGE_OFFLINE_BOOKS_UPDATED_EVENT || 'bookarium:offline-updated';
 export const OFFLINE_DOWNLOADING_EVENT = 'bookarium:offline-downloading';
 
 interface OfflineSnapshotCache {
@@ -53,10 +58,8 @@ export function resetOfflineBooksCache(): void {
   offlineSnapshotCache.isLoaded = false;
 }
 
-function broadcastOfflineUpdated(): void {
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    window.dispatchEvent(new CustomEvent(OFFLINE_BOOKS_UPDATED_EVENT));
-  }
+if (typeof registerOfflineCacheResetListener === 'function') {
+  registerOfflineCacheResetListener(resetOfflineBooksCache);
 }
 
 function broadcastDownloadingBookId(bookId: number | null): void {
@@ -66,62 +69,33 @@ function broadcastDownloadingBookId(bookId: number | null): void {
 }
 
 function normalizeOfflineAuthors(book: CatalogBook | Book): Author[] {
-  let rawList: (Author | string)[] =
+  const rawList: (Author | string)[] =
     'authorDetails' in book && Array.isArray(book.authorDetails) && book.authorDetails.length > 0
       ? book.authorDetails
       : book.authors || [];
 
-  const hasAuthentic = rawList.some((a) => {
-    const name = typeof a === 'string' ? a : a?.name;
-    return Boolean(name && !isPlaceholderAuthor(name));
-  });
-
-  if (!hasAuthentic && typeof window !== 'undefined') {
+  let bookPools: ReadonlyArray<ReadonlyArray<CatalogBook>> = [];
+  if (typeof window !== 'undefined') {
     try {
       const shelfState = useBookshelfStore.getState();
-      const match =
-        shelfState.savedBooks?.find((b) => b.id === book.id) ||
-        shelfState.favoriteBooks?.find((b) => b.id === book.id) ||
-        shelfState.recentBooks?.find((b) => b.id === book.id);
-      if (match?.authors && match.authors.length > 0) {
-        const matchAuthentic = match.authors.some((a) => a.name && !isPlaceholderAuthor(a.name));
-        if (matchAuthentic) rawList = match.authors;
-      }
+      bookPools = [
+        shelfState.savedBooks || [],
+        shelfState.favoriteBooks || [],
+        shelfState.recentBooks || [],
+      ];
     } catch {}
   }
 
-  if (!hasAuthentic && (!rawList.length || rawList.every((a) => isPlaceholderAuthor(typeof a === 'string' ? a : a?.name)))) {
-    const hero = FEATURED_HERO_BOOKS.find((h) => h.id === book.id);
-    if (hero && hero.author && !isPlaceholderAuthor(hero.author)) {
-      rawList = [
-        {
-          name: hero.author,
-          birth_year: hero.authorBirthYear ?? null,
-          death_year: hero.authorDeathYear ?? null,
-        },
-      ];
-    }
-  }
+  const resolved =
+    resolveBestAuthorListFromPools({
+      bookId: book.id,
+      primaryCandidates: [rawList],
+      bookPools,
+      includeFeaturedFallback: true,
+      requireLifespans: false,
+    }) ?? rawList;
 
-  return rawList.map((a) => {
-    if (typeof a === 'string') {
-      const parsed = parseLifespansFromName(a);
-      return {
-        name: a,
-        birth_year: parsed.birthYear,
-        death_year: parsed.deathYear,
-      };
-    }
-    if (a.birth_year == null && a.death_year == null && a.name) {
-      const parsed = parseLifespansFromName(a.name);
-      return {
-        ...a,
-        birth_year: parsed.birthYear,
-        death_year: parsed.deathYear,
-      };
-    }
-    return a;
-  });
+  return resolved.map(normalizeAuthorWithLifespans);
 }
 
 function areIdArraysEqual(a: number[], b: number[]): boolean {
@@ -372,7 +346,6 @@ export function useOfflineBooks() {
           await saveOfflineBook(book.id, book.title, text, normalizedAuthors);
         }
         await refreshOfflineIds();
-        broadcastOfflineUpdated();
 
         try {
           const store = useBookshelfStore.getState();
@@ -426,7 +399,6 @@ export function useOfflineBooks() {
     async (bookId: number): Promise<void> => {
       await removeOfflineBook(bookId);
       await refreshOfflineIds();
-      broadcastOfflineUpdated();
     },
     [refreshOfflineIds]
   );
@@ -434,11 +406,17 @@ export function useOfflineBooks() {
   const removeAll = useCallback(
     async (books: CatalogBook[]): Promise<void> => {
       if (books.length === 0) return;
-      for (const book of books) {
-        await removeOfflineBook(book.id);
+      const runRemovals = async () => {
+        for (const book of books) {
+          await removeOfflineBook(book.id);
+        }
+      };
+      if (typeof withBatchedOfflineStorageNotifications === 'function') {
+        await withBatchedOfflineStorageNotifications(runRemovals);
+      } else {
+        await runRemovals();
       }
       await refreshOfflineIds();
-      broadcastOfflineUpdated();
     },
     [refreshOfflineIds]
   );

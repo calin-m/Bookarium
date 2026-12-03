@@ -17,13 +17,17 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-vi.mock('@/lib/offline-storage', () => ({
-  getOfflineBookIds: vi.fn().mockResolvedValue([]),
-  getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
-  saveOfflineBook: vi.fn().mockResolvedValue(undefined),
-  removeOfflineBook: vi.fn().mockResolvedValue(undefined),
-  getStorageQuota: vi.fn().mockResolvedValue(null),
-}));
+vi.mock('@/lib/offline-storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
+  return {
+    ...actual,
+    getOfflineBookIds: vi.fn().mockResolvedValue([]),
+    getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
+    saveOfflineBook: vi.fn().mockResolvedValue(undefined),
+    removeOfflineBook: vi.fn().mockResolvedValue(undefined),
+    getStorageQuota: vi.fn().mockResolvedValue(null),
+  };
+});
 
 describe('BookshelfRack Component', () => {
   beforeEach(() => {
@@ -307,7 +311,7 @@ describe('BookshelfRack Component', () => {
     expect(screen.getByText('Delete Bookshelf')).toBeInTheDocument();
 
     // Cancel delete modal
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Delete Bookshelf')).not.toBeInTheDocument();
 
     // Reopen and confirm deletion

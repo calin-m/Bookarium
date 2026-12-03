@@ -305,5 +305,26 @@ describe('useAccoladesStore', () => {
       vi.useRealTimers();
     }
   });
+
+  it('flushPendingPinUpdates short-circuits when clean or offline and flushes dirty pin updates cleanly', async () => {
+    // 1. Clean state triggers zero Supabase calls
+    await useAccoladesStore.getState().flushPendingPinUpdates('user-pin-flush');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockEq).not.toHaveBeenCalled();
+
+    // 2. Offline skips flush while keeping pendingPinUpdates
+    useAccoladesStore.setState({ pendingPinUpdates: { 'seven-day-sage': true } });
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await useAccoladesStore.getState().flushPendingPinUpdates('user-pin-flush');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(useAccoladesStore.getState().pendingPinUpdates).toEqual({ 'seven-day-sage': true });
+
+    // 3. Online flushes pending pin updates and clears map
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    mockEq.mockReturnValueOnce({ eq: vi.fn().mockResolvedValue({ error: null }) });
+    await useAccoladesStore.getState().flushPendingPinUpdates('user-pin-flush');
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ is_pinned: true }));
+    expect(useAccoladesStore.getState().pendingPinUpdates).toEqual({});
+  });
 });
 

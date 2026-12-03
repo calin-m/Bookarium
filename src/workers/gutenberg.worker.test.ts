@@ -68,5 +68,24 @@ describe('gutenberg.worker Web Worker message handler', () => {
 
     expect(postSpy).not.toHaveBeenCalled();
   });
+
+  it('caches parsed rawChapters across fontSize updates for identical contentText', () => {
+    const postSpy = vi.spyOn(self, 'postMessage').mockImplementation(() => {});
+    const parseSpy = vi.spyOn(gutenbergParser, 'parseGutenbergChapters');
+    const spreadSpy = vi.spyOn(gutenbergParser, 'calculateVolumePageSpread');
+
+    const bookText = 'CHAPTER I.\n\nCached text body for font resize.\n\nCHAPTER II.\n\nSecond chapter.';
+
+    self.onmessage?.({
+      data: { id: 'req-1', contentText: bookText, fontSize: 18 },
+    } as MessageEvent<GutenbergWorkerInput>);
+    self.onmessage?.({
+      data: { id: 'req-2', contentText: bookText, fontSize: 22 },
+    } as MessageEvent<GutenbergWorkerInput>);
+
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(spreadSpy).toHaveBeenCalledTimes(2);
+    expect(postSpy).toHaveBeenCalledTimes(2);
+  });
 });
 

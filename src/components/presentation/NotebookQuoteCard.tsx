@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import {
   isFellowAnnotation,
   computeSharedQuoteSegments,
@@ -89,7 +90,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
 }) => {
   const [editNoteText, setEditNoteText] = useState(ann.note || '');
   const [editColor, setEditColor] = useState<HighlightColor>(ann.color);
-  const [isCopied, setIsCopied] = useState(false);
+  const { copiedKey, triggerCopied } = useCopyFeedback<'citation'>(2000);
+  const isCopied = copiedKey === 'citation';
   const [isAddingOwnNote, setIsAddingOwnNote] = useState(false);
   const [ownNoteDraft, setOwnNoteDraft] = useState('');
 
@@ -109,10 +111,9 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
     const citation = `"${ann.selectedText}"\n— ${bookAuthor}, ${bookTitle} (Section ${ann.chapterIndex + 1}, Page ${ann.chapterPage})`;
 
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(citation).catch(() => {});
+      Promise.resolve(navigator.clipboard.writeText(citation)).catch(() => {});
     }
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    triggerCopied('citation');
   };
 
   const handleStartEditInternal = () => {

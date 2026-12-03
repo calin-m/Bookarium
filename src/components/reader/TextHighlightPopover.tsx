@@ -7,6 +7,8 @@ import { MessageSquare, Copy, Trash2, Check, X, Feather, Pencil, Crop } from 'lu
 import type { HighlightColor, FellowAnnotation } from '@/stores/useAnnotationStore';
 import { isPlaceholderUsername } from '@/stores/useFellowshipStore';
 import type { ReaderTheme } from '@/stores/useReaderStore';
+import { getReaderTheme } from '@/config/reader-themes';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
 import { Textarea } from '@/components/ui/Textarea';
@@ -67,7 +69,8 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const [isNoteExpanded, setIsNoteExpanded] = useState(Boolean(existingNote));
   const [isEditingNote, setIsEditingNote] = useState(!existingNote);
   const [noteText, setNoteText] = useState(existingNote);
-  const [copied, setCopied] = useState(false);
+  const { copiedKey, triggerCopied } = useCopyFeedback<'quote'>(1500);
+  const copied = copiedKey === 'quote';
   const [activeSourceTab, setActiveSourceTab] = useState<'mine' | 'fellow'>(isFellowOnly ? 'fellow' : 'mine');
   const [measuredSize, setMeasuredSize] = useState<{ width: number; height: number } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -140,8 +143,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
     } else if (navigator.clipboard) {
       navigator.clipboard.writeText(selectedText);
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    triggerCopied('quote');
   };
 
   const handleSaveNote = () => {
@@ -198,12 +200,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
         ? '4.75rem'
         : '6rem';
 
-  const themeBg =
-    theme === 'dark'
-      ? 'bg-stone-900 border-stone-700 text-stone-100 shadow-2xl'
-      : theme === 'sepia'
-      ? 'bg-[#f4ebd9] border-[#d8caa8] text-[#433422] shadow-xl'
-      : 'bg-white border-stone-200 text-stone-900 shadow-xl';
+  const themeBg = getReaderTheme(theme).popoverBg;
 
   return createPortal(
     <AnimatePresence>

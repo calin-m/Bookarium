@@ -6,8 +6,8 @@
  * fixtures inside Vitest without circular execution of the 7-Gateway runner.
  *
  * @module scripts/lib/sast-validators
- * @scope Stateless Babel AST header, compiled Next routes manifest, npm lockfile/lifecycle/license SCA, GitHub Actions YAML security, Service Worker, env/privilege boundary, API route, redirect, public-domain filter, 4-layer Rule 9 auth-store/guest-wipe parity, circular `SECURITY.md` parity, dynamic legal/privacy/deletion disclosure parity, and live HTTP response validators.
- * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives with `worker-src 'self' blob:`, zero production `'unsafe-inline'` in `script-src`, and no ungated `unsafe-eval`), immutable 40-char commit-SHA `uses:` pinning and zero-checkout `gh` `--repo`/`GH_REPO` scoping (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response & per-request CSP nonce contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity`, `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst`, `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
+ * @scope Stateless Babel AST header, CSP builder (`validateCspBuilderAst`), R2 SigV4 client (`validateR2ClientSecurityAst`), compiled Next routes manifest, npm lockfile/lifecycle/license SCA, GitHub Actions YAML security, Service Worker, env/privilege boundary, API route, redirect, public-domain filter, 4-layer Rule 9 auth-store/guest-wipe parity, circular `SECURITY.md` parity, dynamic legal/privacy/deletion disclosure parity, and live HTTP response validators.
+ * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives with `worker-src 'self' blob:`, zero production `'unsafe-inline'` in `script-src`, and no ungated `unsafe-eval` across both `next.config.ts` and `src/lib/csp.ts` via `validateCspBuilderAst`), private Cloudflare R2 host allowlisting + `redirect: 'manual'` + zero PG host fallback via `validateR2ClientSecurityAst`, immutable 40-char commit-SHA `uses:` pinning and zero-checkout `gh` `--repo`/`GH_REPO` scoping (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response & per-request CSP nonce contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity` (`/auth/`, `/api/`, `/covers/`, `/og/` isolation), `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst` (per-method rate-limit checks), `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
  * @rationale Isolating pure validators away from top-level CLI runners allows direct unit testing against intentionally vulnerable fixtures while keeping `Pass 0.75` and `Pass 7` fast and deterministic.
  * @adr ADR-073, ADR-080, ADR-081, ADR-082, ADR-084
  */
@@ -823,6 +823,34 @@ function statementContainsEarlyReturn(stmt) {
   return hasReturn && !hasRespondWith;
 }
 
+function statementBypassesAppShellCache(stmt) {
+  let hasReturn = false;
+  let hasCacheAccess = false;
+  const cacheCallNames = new Set([
+    'open',
+    'put',
+    'add',
+    'addAll',
+    'match',
+    'putDynamicCacheEntry',
+    'warmStaticAssetsFromHtmlResponse',
+  ]);
+  visitAstNodes(stmt, (node) => {
+    if (node.type === 'ReturnStatement') {
+      hasReturn = true;
+    } else if (node.type === 'CallExpression') {
+      const { objectName, methodName } = getCallCalleeParts(node);
+      if (
+        objectName === 'caches' ||
+        ((objectName === 'cache' || objectName === null) && cacheCallNames.has(methodName))
+      ) {
+        hasCacheAccess = true;
+      }
+    }
+  });
+  return hasReturn && !hasCacheAccess;
+}
+
 function expressionContainsSubnode(expr, predicate) {
   let matched = false;
   visitAstNodes(expr, (node) => {
@@ -984,6 +1012,8 @@ function validateServiceWorkerSecurity(swCode) {
   let hasGetBypassGuard = false;
   let hasCrossOriginBypassGuard = false;
   let hasAuthPathBypassGuard = false;
+  let hasCoversBypassGuard = false;
+  let hasOgBypassGuard = false;
 
   for (const fnNode of reachableFetchNodes) {
     visitAstNodes(fnNode, (node) => {
@@ -996,6 +1026,14 @@ function validateServiceWorkerSecurity(swCode) {
         }
         if (isPathnameStartsWithTest(node.test, '/auth/')) {
           hasAuthPathBypassGuard = true;
+        }
+      }
+      if (node.type === 'IfStatement' && statementBypassesAppShellCache(node.consequent)) {
+        if (isPathnameStartsWithTest(node.test, '/covers/')) {
+          hasCoversBypassGuard = true;
+        }
+        if (isPathnameStartsWithTest(node.test, '/og/')) {
+          hasOgBypassGuard = true;
         }
       }
     });
@@ -1026,6 +1064,8 @@ function validateServiceWorkerSecurity(swCode) {
   let hasMessageOriginGuard = false;
   let hasMessageAuthExclude = false;
   let hasMessageApiExclude = false;
+  let hasMessageCoversExclude = false;
+  let hasMessageOgExclude = false;
 
   for (const fnNode of reachableMessageNodes) {
     visitAstNodes(fnNode, (node) => {
@@ -1064,6 +1104,12 @@ function validateServiceWorkerSecurity(swCode) {
       }
       if (isPathnameStartsWithTest(node, '/api/')) {
         hasMessageApiExclude = true;
+      }
+      if (isPathnameStartsWithTest(node, '/covers/')) {
+        hasMessageCoversExclude = true;
+      }
+      if (isPathnameStartsWithTest(node, '/og/')) {
+        hasMessageOgExclude = true;
       }
     });
   }
@@ -1109,15 +1155,22 @@ function validateServiceWorkerSecurity(swCode) {
       'Service Worker (public/sw.js) must enforce strict cross-origin pass-through (url.origin !== self.location.origin).'
     );
   }
+  if (fetchHandlers.length > 0 && (!hasCoversBypassGuard || !hasOgBypassGuard)) {
+    swViolations.push(
+      'Service Worker (public/sw.js) fetch handler must bypass /covers/ and /og/ routes.'
+    );
+  }
   if (
     !hasCacheUrlsTypeBranch ||
     !hasBoundedMessageSlice ||
     !hasMessageOriginGuard ||
     !hasMessageAuthExclude ||
-    !hasMessageApiExclude
+    !hasMessageApiExclude ||
+    !hasMessageCoversExclude ||
+    !hasMessageOgExclude
   ) {
     swViolations.push(
-      'Service Worker (public/sw.js) CACHE_URLS handler must sanitize URLs to bounded same-origin non-/auth/ non-/api/ paths.'
+      'Service Worker (public/sw.js) CACHE_URLS handler must sanitize URLs to bounded same-origin non-/auth/, non-/api/, non-/covers/, non-/og/ paths.'
     );
   }
   // Verify HTML-extracted static asset warmups reject `..` traversal and stay within `/_next/static/`
@@ -1476,12 +1529,12 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
       const decl = node.declaration;
       const httpMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']);
       if (decl.type === 'FunctionDeclaration' && decl.id && httpMethods.has(decl.id.name)) {
-        httpHandlers.push(decl);
+        httpHandlers.push({ name: decl.id.name, node: decl });
       } else if (decl.type === 'VariableDeclaration') {
         for (const d of decl.declarations || []) {
           if (d.id && d.id.type === 'Identifier' && httpMethods.has(d.id.name)) {
             const init = unwrapTsExpressions(d.init);
-            if (isAstFunctionNode(init)) httpHandlers.push(init);
+            if (isAstFunctionNode(init)) httpHandlers.push({ name: d.id.name, node: init });
           }
         }
       }
@@ -1539,9 +1592,42 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
   });
 
   const targetInspectionNodes =
-    httpHandlers.length > 0 ? collectReachableFunctionNodes(httpHandlers, moduleFns) : [ast];
+    httpHandlers.length > 0
+      ? collectReachableFunctionNodes(
+          httpHandlers.map((h) => h.node),
+          moduleFns
+        )
+      : [ast];
 
+  const missingRateLimitMethods = [];
   let hasRateLimiterCheck = false;
+  if (httpHandlers.length > 0) {
+    for (const handler of httpHandlers) {
+      let methodHasLimiter = false;
+      const methodNodes = collectReachableFunctionNodes([handler.node], moduleFns);
+      for (const fnNode of methodNodes) {
+        visitAstNodes(fnNode, (node) => {
+          if (node.type === 'CallExpression') {
+            const { objectNode, objectName, methodName } = getCallCalleeParts(node);
+            if (methodName === 'check') {
+              const objIds = collectExprIdentifierNames(objectNode);
+              if (
+                (objectName && (rateLimiterNames.has(objectName) || /rateLimiter/i.test(objectName))) ||
+                objIds.some((id) => rateLimiterNames.has(id) || /rateLimiter/i.test(id))
+              ) {
+                methodHasLimiter = true;
+              }
+            }
+          }
+        });
+      }
+      if (methodHasLimiter) {
+        hasRateLimiterCheck = true;
+      } else {
+        missingRateLimitMethods.push(handler.name);
+      }
+    }
+  }
   let hasTaintedFetch = false;
   let hasDirectFetchCall = false;
   let hasManualRedirectViolation = false;
@@ -1654,7 +1740,14 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
       issue: 'Tainted user parameter passed to fetch() without strict constant anchoring.',
     });
   }
-  if (!hasRateLimiterCheck) {
+  if (httpHandlers.length > 0) {
+    for (const methodName of missingRateLimitMethods) {
+      violations.push({
+        file: normalizedRoute,
+        issue: `Public API route handler (${methodName}) is missing mandatory RateLimiter.check() protection.`,
+      });
+    }
+  } else if (!hasRateLimiterCheck) {
     violations.push({
       file: normalizedRoute,
       issue: 'Public API route handler is missing mandatory RateLimiter.check() protection.',
@@ -2716,6 +2809,258 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
   return violations;
 }
 
+/**
+ * Audits `src/lib/csp.ts` via Babel AST for CSPRNG nonce generation, `/api/`, `/covers/`, `/og/`
+ * nonce exclusion, strict production CSP directives (`worker-src 'self' blob:`, `object-src 'none'`,
+ * `frame-ancestors 'none'`, zero `'unsafe-inline'` in `script-src`, dev-gated `'unsafe-eval'`),
+ * and HTML script-breakout escaping inside `serializeJsonLd()`.
+ */
+function validateCspBuilderAst(cspCode) {
+  const violations = [];
+  if (typeof cspCode !== 'string' || cspCode.trim().length === 0) {
+    return ['Missing or empty src/lib/csp.ts source for CSP builder SAST validation.'];
+  }
+
+  const { ast, error } = parseSecurityModuleAst(cspCode, {
+    sourceType: 'module',
+    plugins: ['typescript'],
+  });
+  if (error || !ast) {
+    return [
+      `Failed to parse src/lib/csp.ts AST: ${error ? error.message : 'Unknown error'}`,
+    ];
+  }
+
+  const fnMap = collectModuleFunctionsMap(ast);
+  const nonceFn = fnMap.get('generateCspNonce');
+  let usesCsprng = false;
+  if (nonceFn) {
+    visitAstNodes(nonceFn, (node) => {
+      if (node.type === 'CallExpression' && getCallCalleeParts(node).methodName === 'getRandomValues') {
+        usesCsprng = true;
+      }
+    });
+  }
+  if (!nonceFn || !usesCsprng) {
+    violations.push('src/lib/csp.ts generateCspNonce() must derive 128-bit nonces from crypto.getRandomValues().');
+  }
+
+  const gateFn = fnMap.get('shouldAttachDocumentCspNonce');
+  const skippedPrefixes = new Set();
+  if (gateFn) {
+    visitAstNodes(gateFn, (node) => {
+      if (node.type === 'CallExpression' && getCallCalleeParts(node).methodName === 'startsWith') {
+        const arg = getAstStringLiteralValue(node.arguments && node.arguments[0]);
+        if (arg) skippedPrefixes.add(arg);
+      }
+    });
+  }
+  for (const requiredSkip of ['/api/', '/covers/', '/og/']) {
+    if (!skippedPrefixes.has(requiredSkip)) {
+      violations.push(
+        `src/lib/csp.ts shouldAttachDocumentCspNonce() must bypass nonce minting for "${requiredSkip}" endpoints.`
+      );
+    }
+  }
+
+  const builderFn = fnMap.get('buildContentSecurityPolicy');
+  let hasWorkerSrc = false;
+  let hasObjectSrcNone = false;
+  let hasFrameAncestorsNone = false;
+  let hasDefaultSrcSelf = false;
+  let hasBaseUriSelf = false;
+  let hasFormActionSelf = false;
+  let hasScriptUnsafeInline = false;
+  let hasUngatedUnsafeEval = false;
+
+  if (builderFn) {
+    visitAstNodes(builderFn, (node, parent) => {
+      const literalVal =
+        node.type === 'StringLiteral' || node.type === 'Literal'
+          ? String(node.value || '')
+          : node.type === 'TemplateLiteral'
+            ? node.quasis.map((q) => String(q.value.cooked ?? q.value.raw ?? '')).join(' ')
+            : '';
+
+      if (literalVal) {
+        if (literalVal.includes("worker-src 'self' blob:")) hasWorkerSrc = true;
+        if (literalVal.includes("object-src 'none'")) hasObjectSrcNone = true;
+        if (literalVal.includes("frame-ancestors 'none'")) hasFrameAncestorsNone = true;
+        if (literalVal.includes("default-src 'self'")) hasDefaultSrcSelf = true;
+        if (literalVal.includes("base-uri 'self'")) hasBaseUriSelf = true;
+        if (literalVal.includes("form-action 'self'")) hasFormActionSelf = true;
+        if (literalVal.includes("'unsafe-inline'") && !literalVal.trim().startsWith('style-src')) {
+          hasScriptUnsafeInline = true;
+        }
+        if (literalVal.includes("'unsafe-eval'")) {
+          const isDevGatedTernary =
+            parent &&
+            parent.type === 'ArrayExpression' &&
+            Boolean(
+              fnMap.get('buildContentSecurityPolicy') &&
+                (() => {
+                  let devGated = false;
+                  visitAstNodes(builderFn, (inner) => {
+                    if (
+                      inner.type === 'ConditionalExpression' &&
+                      inner.test &&
+                      inner.test.type === 'Identifier' &&
+                      inner.test.name === 'isDev' &&
+                      expressionContainsSubnode(inner.consequent, (sub) => sub === node) &&
+                      !expressionContainsSubnode(inner.alternate, (sub) => sub === node)
+                    ) {
+                      devGated = true;
+                    }
+                  });
+                  return devGated;
+                })()
+            );
+          const inDevGatedDirectCond =
+            parent &&
+            parent.type === 'ConditionalExpression' &&
+            parent.test &&
+            parent.test.type === 'Identifier' &&
+            parent.test.name === 'isDev';
+          if (!isDevGatedTernary && !inDevGatedDirectCond) {
+            hasUngatedUnsafeEval = true;
+          }
+        }
+      }
+    });
+  }
+
+  if (
+    !builderFn ||
+    !hasWorkerSrc ||
+    !hasObjectSrcNone ||
+    !hasFrameAncestorsNone ||
+    !hasDefaultSrcSelf ||
+    !hasBaseUriSelf ||
+    !hasFormActionSelf
+  ) {
+    violations.push(
+      "src/lib/csp.ts buildContentSecurityPolicy() must emit default-src 'self', base-uri 'self', form-action 'self', object-src 'none', frame-ancestors 'none', and worker-src 'self' blob:."
+    );
+  }
+  if (hasScriptUnsafeInline) {
+    violations.push("src/lib/csp.ts buildContentSecurityPolicy() must never include 'unsafe-inline' in script-src.");
+  }
+  if (hasUngatedUnsafeEval) {
+    violations.push("src/lib/csp.ts buildContentSecurityPolicy() must gate 'unsafe-eval' strictly behind isDev.");
+  }
+
+  const jsonLdFn = fnMap.get('serializeJsonLd');
+  let escapesJsonLdChars = false;
+  if (jsonLdFn) {
+    let seenLtEscape = false;
+    let seenLineSepEscape = false;
+    visitAstNodes(jsonLdFn, (node) => {
+      const lit = getAstStringLiteralValue(node);
+      if (lit === '\\u003c') seenLtEscape = true;
+      if (lit === '\\u2028' || lit === '\\u2029') seenLineSepEscape = true;
+    });
+    escapesJsonLdChars = seenLtEscape && seenLineSepEscape;
+  }
+  if (!jsonLdFn || !escapesJsonLdChars) {
+    violations.push('src/lib/csp.ts serializeJsonLd() must escape HTML breakout chars (<, \\u2028, \\u2029).');
+  }
+
+  return violations;
+}
+
+/**
+ * Audits `src/lib/r2-client.ts` via Babel AST for strict Cloudflare R2 host allowlisting,
+ * `redirect: 'manual'` on all outbound fetches, bounded gzip/cover byte caps, and zero
+ * runtime Project Gutenberg / mirror host fallback literals.
+ */
+function validateR2ClientSecurityAst(r2ClientCode) {
+  const violations = [];
+  if (typeof r2ClientCode !== 'string' || r2ClientCode.trim().length === 0) {
+    return ['Missing or empty src/lib/r2-client.ts source for R2 client SAST validation.'];
+  }
+
+  const { ast, error } = parseSecurityModuleAst(r2ClientCode, {
+    sourceType: 'module',
+    plugins: ['typescript'],
+  });
+  if (error || !ast) {
+    return [
+      `Failed to parse src/lib/r2-client.ts AST: ${error ? error.message : 'Unknown error'}`,
+    ];
+  }
+
+  let hasR2HostTemplate = false;
+  let hasDotDotReject = false;
+  let hasMaxBookBytes = false;
+  let hasMaxCoverBytes = false;
+  let hasFetchWithoutManualRedirect = false;
+  let hasForbiddenPgHost = false;
+
+  visitAstNodes(ast, (node) => {
+    if (node.type === 'VariableDeclarator' && node.id && node.id.type === 'Identifier') {
+      if (node.id.name === 'MAX_R2_BOOK_BYTES' && node.init) hasMaxBookBytes = true;
+      if (node.id.name === 'MAX_R2_COVER_BYTES' && node.init) hasMaxCoverBytes = true;
+    }
+
+    const strVal = getAstStringLiteralValue(node);
+    if (strVal) {
+      if (strVal === '..') hasDotDotReject = true;
+      if (/^https?:\/\/(?:[a-z0-9-]+\.)?(?:gutenberg\.org|pglaf\.org|readingroo\.ms)\b/i.test(strVal)) {
+        hasForbiddenPgHost = true;
+      }
+    }
+
+    if (node.type === 'TemplateLiteral') {
+      const joined = node.quasis.map((q) => String(q.value.cooked ?? q.value.raw ?? '')).join('${...}');
+      if (joined.includes('.r2.cloudflarestorage.com')) {
+        hasR2HostTemplate = true;
+      }
+      if (/gutenberg\.org|pglaf\.org|readingroo\.ms/i.test(joined)) {
+        hasForbiddenPgHost = true;
+      }
+    }
+
+    if (node.type === 'CallExpression') {
+      const { objectName, methodName } = getCallCalleeParts(node);
+      if (methodName === 'fetch' && objectName === null) {
+        const opts = unwrapTsExpressions(node.arguments && node.arguments[1]);
+        let hasManualRedirect = false;
+        if (opts && opts.type === 'ObjectExpression') {
+          for (const prop of opts.properties || []) {
+            if (
+              prop.type === 'ObjectProperty' &&
+              getAstPropertyName(prop.key, Boolean(prop.computed)) === 'redirect' &&
+              getAstStringLiteralValue(prop.value) === 'manual'
+            ) {
+              hasManualRedirect = true;
+            }
+          }
+        }
+        if (!hasManualRedirect) {
+          hasFetchWithoutManualRedirect = true;
+        }
+      }
+    }
+  });
+
+  if (!hasR2HostTemplate || !hasDotDotReject) {
+    violations.push(
+      'src/lib/r2-client.ts must anchor upstream URLs to ".r2.cloudflarestorage.com" and reject ".." bucket traversal.'
+    );
+  }
+  if (!hasMaxBookBytes || !hasMaxCoverBytes) {
+    violations.push('src/lib/r2-client.ts must define explicit MAX_R2_BOOK_BYTES and MAX_R2_COVER_BYTES payload ceilings.');
+  }
+  if (hasFetchWithoutManualRedirect) {
+    violations.push('src/lib/r2-client.ts must pass redirect: "manual" on every outbound R2 fetch() call.');
+  }
+  if (hasForbiddenPgHost) {
+    violations.push('src/lib/r2-client.ts must contain zero runtime Project Gutenberg / mirror host URLs.');
+  }
+
+  return violations;
+}
+
 module.exports = {
   REQUIRED_SECURITY_HEADERS,
   BANNED_LIFECYCLE_HOOKS,
@@ -2732,6 +3077,8 @@ module.exports = {
   validatePublicDomainFilterAst,
   validateRule9AuthStoreParityAst,
   validateProxyAndAuthHardeningAst,
+  validateCspBuilderAst,
+  validateR2ClientSecurityAst,
   validateLiveHttpSecurityResponse,
   auditSecurityDocumentationParity,
   auditLegalDocumentationParity,

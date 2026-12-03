@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/useDialogFocusTrap
+ * @scope Accessible modal/drawer focus containment and keyboard dismissal hook (`useDialogFocusTrap`).
+ * @invariant When `isOpen` becomes true, optionally move focus to the first enabled tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
+ * @rationale Enforces WCAG 2.2 AA dialog focus management cleanly without re-binding keyboard listeners across parent re-renders.
+ * @adr ADR-058
+ */
+
 import { useEffect, useRef, type RefObject } from 'react';
 
 const TABBABLE_SELECTOR =

@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/components/presentation/DownloadDrawer
+ * @scope Jurisdictional-gated book export and IndexedDB offline-bundle management modal (`DownloadDrawer`) supporting `.txt`, `.html`, and `.epub` downloads.
+ * @invariant Enforce `useBookCopyright` clearance before exposing export formats, check offline IndexedDB text/cover caches before network requests to `API_ENDPOINTS.INTERNAL_API_CONTENT` (bounded by `MAX_EXPORT_COVER_BYTES` and `COVER_FETCH_TIMEOUT_MS`), render `ContentAdvisoryBanner` non-blockingly, and confirm offline eviction via `RemoveOfflineBookModal`.
+ * @rationale Unifying browser exports and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches and accidental local library deletion.
+ * @adr ADR-020, ADR-069, ADR-084
+ */
+
 import React from 'react';
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, HardDriveDownload, CheckCircle2, Loader2, Trash2, WifiOff } from 'lucide-react';
@@ -22,6 +30,7 @@ import {
 } from '@/components/ui/CursorTooltip';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
+import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { CopyrightNoticeBanner } from '@/components/presentation/CopyrightNoticeBanner';
@@ -215,7 +224,12 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
   const { isBookOffline, downloadBook, removeBook, downloadingBookId } = useOfflineBooks();
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const activeTheme = useThemeStore((state) => state.theme);
-  const [isRemoveOfflineModalOpen, setIsRemoveOfflineModalOpen] = React.useState(false);
+  const {
+    isRemoveOfflineModalOpen,
+    requestRemoveOfflineBook,
+    closeRemoveOfflineModal,
+    confirmRemoveOfflineBook,
+  } = useOfflineToggleConfirm<CatalogBook>({ removeBook });
   const [downloadingExport, setDownloadingExport] = React.useState<{
     bookId: number;
     extension: DownloadableExportExtension;
@@ -507,7 +521,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setIsRemoveOfflineModalOpen(true)}
+                      onClick={() => requestRemoveOfflineBook(book)}
                       className="text-xs font-mono gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/40 hover:bg-destructive/10"
                       aria-label={`Remove offline copy of ${book.title}`}
                     >
@@ -673,11 +687,8 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
       <RemoveOfflineBookModal
         isOpen={isRemoveOfflineModalOpen}
         bookTitle={book.title}
-        onClose={() => setIsRemoveOfflineModalOpen(false)}
-        onConfirm={async () => {
-          await removeBook(book.id);
-          setIsRemoveOfflineModalOpen(false);
-        }}
+        onClose={closeRemoveOfflineModal}
+        onConfirm={confirmRemoveOfflineBook}
       />
     </Modal>
   );

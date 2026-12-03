@@ -14,7 +14,7 @@ body:
     attributes:
       label: Bookarium Version / Release
       description: What version or release of Bookarium are you using?
-      placeholder: "e.g. v2.9.121, latest master, or your deployed URL"
+      placeholder: "e.g. v2.9.129, latest master, or your deployed URL"
     validations:
       required: true
 
@@ -124,7 +124,7 @@ body:
     attributes:
       label: Bug Description
       description: A clear and concise description of what the problem is.
-      placeholder: "When opening chapter 3 of book #1342 in Bilingual mode..."
+      placeholder: "When opening chapter 3 of book #1342 or switching Language Editions..."
     validations:
       required: true
 

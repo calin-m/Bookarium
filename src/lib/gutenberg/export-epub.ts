@@ -10,8 +10,11 @@ import { strToU8, zipSync, type Zippable } from 'fflate';
 import {
   buildExportFilename,
   escapeXmlText,
+  isValidExportCoverAsset,
   prepareBookExportDocument,
+  renderBookTitlePageXhtml,
   renderBookariumColophonXhtml,
+  renderExportChapterHeaderXhtml,
   SHARED_EXPORT_BODY_CSS,
   type ExportBookMetadata,
   type ExportCoverAsset,
@@ -71,43 +74,30 @@ export function buildBookEpubArchive(
   const filename = buildExportFilename(prepared.bookId, prepared.title, '.epub');
   const uniqueId = `urn:bookarium:pg:${prepared.bookId}`;
 
-  const hasValidCover = Boolean(
-    coverAsset &&
-      coverAsset.bytes &&
-      coverAsset.bytes.length > 0 &&
-      (coverAsset.mimeType === 'image/jpeg' || coverAsset.mimeType === 'image/png')
-  );
+  const hasValidCover = isValidExportCoverAsset(coverAsset);
   const coverFilename =
-    hasValidCover && coverAsset?.mimeType === 'image/png' ? 'cover.png' : 'cover.jpg';
-  const coverMediaType = hasValidCover && coverAsset ? coverAsset.mimeType : 'image/jpeg';
+    hasValidCover && coverAsset.mimeType === 'image/png' ? 'cover.png' : 'cover.jpg';
+  const coverMediaType = hasValidCover ? coverAsset.mimeType : 'image/jpeg';
 
   // 1. Title Page XHTML (plus optional cover image)
-  const coverImageHtml = hasValidCover
-    ? `\n  <div class="cover-art-wrap">\n    <img src="${coverFilename}" alt="Cover of ${escapeXmlText(prepared.title)}" class="cover-art" />\n  </div>`
-    : '';
   const titlePageXhtml = wrapXhtmlPage(
     prepared.language,
     prepared.title,
-    `<div class="title-page">${coverImageHtml}
-  <span class="edition-badge">${escapeXmlText(prepared.siteName)} EPUB Edition · PG #${prepared.bookId}</span>
-  <h1>${escapeXmlText(prepared.title)}</h1>
-  <p class="edition-author">by ${escapeXmlText(prepared.authorsLabel)}</p>${
-      prepared.translatorsLabel
-        ? `\n  <p class="edition-author">Translated by ${escapeXmlText(prepared.translatorsLabel)}</p>`
-        : ''
-    }
-</div>`
+    renderBookTitlePageXhtml(prepared, {
+      editionLabel: 'EPUB Edition',
+      coverSrc: hasValidCover ? coverFilename : null,
+      wrapperTag: 'div',
+    })
   );
 
   // 2. Per-Chapter XHTML Pages + Final Bookarium Colophon Page
   const chapterEntries = prepared.chapters.map((chapter, idx) => {
-    const kicker = chapter.isLicenseSection
-      ? 'License &amp; Distribution Notice'
-      : `Section ${idx + 1} of ${prepared.chapters.length}`;
-    const body = `<header class="chapter-header">
-  <span class="chapter-kicker">${kicker}</span>
-  <h2>${escapeXmlText(chapter.displayTitle)}</h2>
-</header>
+    const headerXhtml = renderExportChapterHeaderXhtml(
+      chapter,
+      idx,
+      prepared.chapters.length
+    );
+    const body = `${headerXhtml}
 ${chapter.bodyXhtml}`;
 
     return {

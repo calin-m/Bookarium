@@ -1,0 +1,100 @@
+'use client';
+
+import { useCallback, useEffect } from 'react';
+
+export interface UseReaderTextSelectionParams {
+  containerRef: React.RefObject<HTMLElement | null>;
+  enabled: boolean;
+  onTextSelected?: (selection: {
+    text: string;
+    position: { top: number; left: number; bottom?: number };
+  }) => void;
+}
+
+/**
+ * Resolves native mouse and touch text selections inside the reader viewport, strips embedded fellow
+ * handle badges before capturing the quote, and positions selection popovers cleanly across wrapped lines.
+ */
+export function useReaderTextSelection({
+  containerRef,
+  enabled,
+  onTextSelected,
+}: UseReaderTextSelectionParams) {
+  const handleSelection = useCallback(() => {
+    if (typeof window === 'undefined' || !onTextSelected || !enabled) return;
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return;
+
+    let text = selection.toString().trim();
+    if (text.length < 2) return;
+
+    // Verify anchor or focus node belongs to reader surface when available
+    const anchor = selection.anchorNode;
+    if (anchor) {
+      const targetElement =
+        anchor.nodeType === Node.ELEMENT_NODE ? (anchor as Element) : anchor.parentElement;
+      if (targetElement && !containerRef.current?.contains(targetElement)) return;
+    }
+
+    try {
+      const range = selection.getRangeAt(0);
+      // Strip any inline fellow username badges (@username) that may have been captured inside <mark>
+      if (typeof range.cloneContents === 'function') {
+        const cloned = range.cloneContents();
+        const badges = cloned.querySelectorAll?.('[data-testid="fellow-highlight-badge"]');
+        if (badges && badges.length > 0) {
+          badges.forEach((b) => b.remove());
+          const cleanedText = cloned.textContent?.trim();
+          if (cleanedText && cleanedText.length >= 2) {
+            text = cleanedText;
+          }
+        }
+      }
+      // Safety strip for trailing @fellow_username badge text
+      text = text.replace(/@[a-zA-Z0-9_-]+$/, '').trim();
+      if (text.length < 2) return;
+
+      const clientRects =
+        typeof range.getClientRects === 'function'
+          ? Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+          : [];
+      const rect = range.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const hasMultiLineRects = clientRects.length > 1;
+        const firstRect = hasMultiLineRects ? clientRects[0] : rect;
+        const lastRect = hasMultiLineRects ? clientRects[clientRects.length - 1] : rect;
+        onTextSelected({
+          text,
+          position: {
+            top: hasMultiLineRects ? firstRect.top : rect.top,
+            bottom: hasMultiLineRects ? lastRect.bottom : rect.bottom,
+            left: hasMultiLineRects ? lastRect.left + lastRect.width / 2 : rect.left + rect.width / 2,
+          },
+        });
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }, [containerRef, enabled, onTextSelected]);
+
+  // Listen to standard selectionchange event (essential for mobile & tactile touch selection handles)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !onTextSelected) return;
+
+    let timer: NodeJS.Timeout;
+    const handleSelectionChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        handleSelection();
+      }, 250);
+    };
+
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('selectionchange', handleSelectionChange);
+    };
+  }, [onTextSelected, handleSelection]);
+
+  return { handleSelection };
+}

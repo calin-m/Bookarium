@@ -1,10 +1,10 @@
 /**
  * @module src/stores/useAccoladesStore
- * @scope Literary accolades unlock ledger, pending celebration queue, personal Ex-Libris showcase pinning (`MAX_PINNED_ACCOLADES = 3`), and offline pin outbox sync.
- * @invariant Cap showcased bookplates strictly at `MAX_PINNED_ACCOLADES` (`3`), preserve pending offline pin mutations (`pendingPinUpdates`) until cloud flush succeeds, and coalesce sync via `coalesceInFlightByUser`.
- * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown (`lastAccoladesSyncByUser`) on explicit unlocks/pins (`invalidateAccoladesSyncCooldown`).
- * @rationale Coalescing sync flights and isolating `pendingPinUpdates` prevents celebration loops or un-pinned showcase regressions when reconnecting after offline milestones.
- * @adr ADR-027, ADR-030, ADR-032, ADR-080
+ * @scope Literary accolades unlock ledger, pending celebration queue, personal Ex-Libris showcase pinning (`MAX_PINNED_ACCOLADES = 3`), offline pin outbox sync, and write-only pre-sign-out flushing (`flushPendingPinUpdates`).
+ * @invariant Cap showcased bookplates strictly at `MAX_PINNED_ACCOLADES` (`3`), preserve pending offline pin mutations (`pendingPinUpdates`) until cloud flush succeeds (flushing pending pin diffs cleanly on voluntary sign-out via `flushPendingPinUpdates(userId)`), and coalesce sync via `accoladesSyncController` (`createUserSyncController`).
+ * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `accoladesSyncController` on explicit unlocks/pins (`invalidateAccoladesSyncCooldown`).
+ * @rationale Coalescing sync flights via `accoladesSyncController` and flushing `pendingPinUpdates` before sign-out prevents celebration loops or un-pinned showcase regressions when switching devices after offline milestones.
+ * @adr ADR-027, ADR-030, ADR-032, ADR-080, ADR-086
  */
 
 import { create } from 'zustand';
@@ -14,10 +14,10 @@ import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import { createClient } from '@/lib/supabase/client';
 import {
-  coalesceInFlightByUser,
   shouldVerifyCloudSession,
   verifyActiveCloudSession,
 } from './useAuthStore';
+import { createUserSyncController } from '@/lib/sync-primitives';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import {
   AccoladeId,
@@ -32,16 +32,10 @@ import type { Json } from '@/types/database.types';
 
 export const MAX_PINNED_ACCOLADES = 3;
 
-const inFlightAccoladesSyncs = new Map<string, Promise<void>>();
-const dirtyAccoladesSyncUsers = new Set<string>();
-const lastAccoladesSyncByUser = new Map<string, number>();
+const accoladesSyncController = createUserSyncController();
 
 function invalidateAccoladesSyncCooldown(userId?: string): void {
-  if (userId) {
-    lastAccoladesSyncByUser.delete(userId);
-  } else {
-    lastAccoladesSyncByUser.clear();
-  }
+  accoladesSyncController.invalidateCooldown(userId);
 }
 
 export interface AccoladesState {
@@ -61,12 +55,48 @@ export interface AccoladesState {
   dismissCelebration: () => void;
   togglePin: (id: AccoladeId, userId?: string) => Promise<boolean>;
   syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) => Promise<void>;
+  flushPendingPinUpdates: (userId: string) => Promise<void>;
   resetAccolades: () => void;
 
   // Selectors
   isPinned: (id: AccoladeId) => boolean;
   isUnlocked: (id: AccoladeId) => boolean;
   getPinnedAccolades: () => AccoladeDefinition[];
+}
+
+async function flushPendingAccoladePinEntries(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  get: () => AccoladesState,
+  set: (partial: Partial<AccoladesState> | ((state: AccoladesState) => Partial<AccoladesState>)) => void
+): Promise<Record<string, boolean>> {
+  const pendingPins = { ...get().pendingPinUpdates };
+  const pendingEntries = Object.entries(pendingPins);
+  if (pendingEntries.length === 0) return pendingPins;
+
+  const flushedPins = new Map<string, boolean>();
+  for (const [accId, isPinnedVal] of pendingEntries) {
+    const res = await supabase
+      .from('user_accolades')
+      .update({ is_pinned: isPinnedVal, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('accolade_id', accId);
+    if (!res?.error) {
+      flushedPins.set(accId, isPinnedVal);
+    }
+  }
+  if (flushedPins.size > 0) {
+    set((state) => {
+      const nextPending = { ...state.pendingPinUpdates };
+      flushedPins.forEach((val, accId) => {
+        if (nextPending[accId] === val) {
+          delete nextPending[accId];
+        }
+      });
+      return { pendingPinUpdates: nextPending };
+    });
+  }
+  return pendingPins;
 }
 
 export const useAccoladesStore = create<AccoladesState>()(
@@ -150,8 +180,8 @@ export const useAccoladesStore = create<AccoladesState>()(
             set((s) => ({
               pendingPinUpdates: { ...s.pendingPinUpdates, [id]: isPinnedValue },
             }));
-            if (inFlightAccoladesSyncs.has(userId)) {
-              dirtyAccoladesSyncUsers.add(userId);
+            if (accoladesSyncController.isInFlight(userId)) {
+              accoladesSyncController.markDirty(userId);
             }
           };
 
@@ -213,32 +243,15 @@ export const useAccoladesStore = create<AccoladesState>()(
       },
 
       syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) => {
-        if (!userId) return Promise.resolve();
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
+        const hasPendingWork = Object.keys(get().pendingPinUpdates).length > 0;
 
-        const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
-        if (
-          minSyncIntervalMs > 0 &&
-          !inFlightAccoladesSyncs.has(userId) &&
-          !dirtyAccoladesSyncUsers.has(userId) &&
-          Object.keys(get().pendingPinUpdates).length === 0
-        ) {
-          const lastSyncAt = lastAccoladesSyncByUser.get(userId);
-          if (lastSyncAt !== undefined && Date.now() - lastSyncAt < minSyncIntervalMs) {
-            return Promise.resolve();
-          }
-        }
-
-        if (
-          inFlightAccoladesSyncs.has(userId) &&
-          Object.keys(get().pendingPinUpdates).length > 0
-        ) {
-          dirtyAccoladesSyncUsers.add(userId);
-        }
-
-        return coalesceInFlightByUser(
-          inFlightAccoladesSyncs,
+        return accoladesSyncController.run(
           userId,
+          {
+            minSyncIntervalMs: options?.minSyncIntervalMs,
+            hasPendingWork,
+            checkOnline: true,
+          },
           async () => {
             if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
@@ -252,32 +265,7 @@ export const useAccoladesStore = create<AccoladesState>()(
                 return;
               }
 
-              const pendingPins = { ...get().pendingPinUpdates };
-              const pendingEntries = Object.entries(pendingPins);
-              if (pendingEntries.length > 0) {
-                const flushedPins = new Map<string, boolean>();
-                for (const [accId, isPinnedVal] of pendingEntries) {
-                  const res = await supabase
-                    .from('user_accolades')
-                    .update({ is_pinned: isPinnedVal, updated_at: new Date().toISOString() })
-                    .eq('user_id', userId)
-                    .eq('accolade_id', accId);
-                  if (!res?.error) {
-                    flushedPins.set(accId, isPinnedVal);
-                  }
-                }
-                if (flushedPins.size > 0) {
-                  set((state) => {
-                    const nextPending = { ...state.pendingPinUpdates };
-                    flushedPins.forEach((val, accId) => {
-                      if (nextPending[accId] === val) {
-                        delete nextPending[accId];
-                      }
-                    });
-                    return { pendingPinUpdates: nextPending };
-                  });
-                }
-              }
+              const pendingPins = await flushPendingAccoladePinEntries(supabase, userId, get, set);
 
               const { data, error } = await supabase
                 .from('user_accolades')
@@ -349,15 +337,27 @@ export const useAccoladesStore = create<AccoladesState>()(
                   lastSyncAt: new Date().toISOString(),
                 };
               });
-              lastAccoladesSyncByUser.set(userId, Date.now());
+              accoladesSyncController.markSynced(userId);
             } catch {
               // Non-blocking fallback
             } finally {
               set({ isSyncing: false });
             }
-          },
-          dirtyAccoladesSyncUsers
+          }
         );
+      },
+
+      flushPendingPinUpdates: async (userId: string) => {
+        if (!userId) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (Object.keys(get().pendingPinUpdates).length === 0) return;
+
+        try {
+          const supabase = createClient();
+          await flushPendingAccoladePinEntries(supabase, userId, get, set);
+        } catch {
+          // Non-blocking fallback
+        }
       },
 
       resetAccolades: () => {

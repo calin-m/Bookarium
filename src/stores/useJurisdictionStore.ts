@@ -9,8 +9,7 @@
 
 import { create } from 'zustand';
 import { getJurisdictionRule, type JurisdictionRule, normalizeCountryCode } from '@/lib/copyright-engine';
-import { getCountryFromTimezone } from '@/lib/country-resolver';
-import { GEO_COOKIE_NAME } from '@/proxy';
+import { GEO_COOKIE_NAME, getCountryFromTimezone } from '@/lib/country-resolver';
 
 export interface JurisdictionState {
   country: string;

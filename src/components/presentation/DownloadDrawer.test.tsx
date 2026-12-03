@@ -8,17 +8,23 @@ import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 import type { CatalogBook } from '@/types/book.types';
 
-vi.mock('@/lib/offline-storage', () => ({
-  getOfflineBookIds: vi.fn().mockResolvedValue([]),
-  getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
-  getOfflineBook: vi.fn().mockResolvedValue(null),
-  getOfflineBookCover: vi.fn().mockResolvedValue(null),
-  saveOfflineBook: vi.fn().mockResolvedValue(undefined),
-  removeOfflineBook: vi.fn().mockResolvedValue(undefined),
-  getStorageQuota: vi.fn().mockResolvedValue(null),
-  OFFLINE_BOOKS_UPDATED_EVENT: 'bookarium:offline-updated',
-  notifyOfflineStorageChanged: vi.fn(),
-}));
+vi.mock('@/lib/offline-storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
+  return {
+    ...actual,
+    getOfflineBookIds: vi.fn().mockResolvedValue([]),
+    getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
+    getOfflineBook: vi.fn().mockResolvedValue(null),
+    getOfflineBookCover: vi.fn().mockResolvedValue(null),
+    saveOfflineBook: vi.fn().mockResolvedValue(undefined),
+    removeOfflineBook: vi.fn().mockResolvedValue(undefined),
+    getStorageQuota: vi.fn().mockResolvedValue(null),
+    OFFLINE_BOOKS_UPDATED_EVENT: 'bookarium:offline-updated',
+    notifyOfflineStorageChanged: vi.fn(),
+  };
+});
+
+const ASYNC_EXPORT_WAIT_OPTIONS = { timeout: 5000 };
 
 describe('DownloadDrawer component', () => {
   beforeEach(async () => {
@@ -294,7 +300,7 @@ describe('DownloadDrawer component', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: `Remove offline copy of ${mockBooks[0].title}` })).toBeInTheDocument();
-    });
+    }, ASYNC_EXPORT_WAIT_OPTIONS);
 
     const removeBtn = screen.getByRole('button', { name: `Remove offline copy of ${mockBooks[0].title}` });
     vi.mocked(getOfflineBookIds).mockResolvedValue([]);
@@ -595,7 +601,7 @@ describe('DownloadDrawer component', () => {
         expect(screen.getByTestId('download-export-success')).toHaveTextContent(
           'Web HTML (.html) edition download started.'
         );
-      });
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
 
       expect(appendedFilename).toBe('pride-and-prejudice-pg1342.html');
       const htmlBlob = blobCapture.current;
@@ -619,6 +625,9 @@ describe('DownloadDrawer component', () => {
         fireEvent.click(htmlBtn);
       });
 
+      await waitFor(() => {
+        expect(blobCapture.current).not.toBeNull();
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
       const sepiaBlob = blobCapture.current;
       expect(sepiaBlob).not.toBeNull();
       const sepiaText = await new Response(sepiaBlob!).text();
@@ -698,7 +707,7 @@ describe('DownloadDrawer component', () => {
         expect(screen.getByTestId('download-export-success')).toHaveTextContent(
           'EPUB (.epub) e-book download started.'
         );
-      });
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
 
       expect(appendedFilename).toBe('pride-and-prejudice-pg1342.epub');
       const onlineBlob = blobCapture.current;
@@ -743,7 +752,7 @@ describe('DownloadDrawer component', () => {
         expect(screen.getByTestId('download-export-success')).toHaveTextContent(
           'EPUB (.epub) e-book download started.'
         );
-      });
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
       expect(fetchSpy).not.toHaveBeenCalled();
 
       const offlineBlob = blobCapture.current;

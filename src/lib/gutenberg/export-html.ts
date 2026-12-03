@@ -9,8 +9,11 @@
 import {
   buildExportFilename,
   escapeXmlText,
+  isValidExportCoverAsset,
   prepareBookExportDocument,
+  renderBookTitlePageXhtml,
   renderBookariumColophonXhtml,
+  renderExportChapterHeaderXhtml,
   SHARED_EXPORT_BODY_CSS,
   type ExportBookMetadata,
   type ExportCoverAsset,
@@ -24,6 +27,9 @@ export interface BuiltHtmlExportResult {
   mimeType: 'text/html;charset=utf-8';
 }
 
+/**
+ * Normalizes an arbitrary theme string to `'light' | 'sepia' | 'dark'`, defaulting to `'light'`.
+ */
 export function normalizeHtmlExportTheme(theme?: string | null): HtmlExportTheme {
   if (theme === 'sepia' || theme === 'dark' || theme === 'light') {
     return theme;
@@ -207,10 +213,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 function buildInlineCoverDataUri(coverAsset?: ExportCoverAsset | null): string | null {
-  if (!coverAsset || !coverAsset.bytes || coverAsset.bytes.length === 0) {
-    return null;
-  }
-  if (coverAsset.mimeType !== 'image/jpeg' && coverAsset.mimeType !== 'image/png') {
+  if (!isValidExportCoverAsset(coverAsset)) {
     return null;
   }
   const b64 = uint8ArrayToBase64(coverAsset.bytes);
@@ -249,24 +252,26 @@ export function buildBookHtmlDocument(
     '        <li><a href="#bookarium-edition">About This Bookarium Edition</a></li>',
   ].join('\n');
 
-  const coverMarkup = coverDataUri
-    ? `\n    <div class="cover-art-wrap">\n      <img src="${coverDataUri}" alt="Cover of ${escapeXmlText(prepared.title)}" class="cover-art" />\n    </div>`
-    : '';
-
   const chaptersMarkup = prepared.chapters
     .map((chapter, idx) => {
-      const kicker = chapter.isLicenseSection
-        ? 'License &amp; Distribution Notice'
-        : `Section ${idx + 1} of ${prepared.chapters.length}`;
+      const headerXhtml = renderExportChapterHeaderXhtml(
+        chapter,
+        idx,
+        prepared.chapters.length,
+        '    '
+      );
       return `  <section id="${chapter.anchorId}" class="chapter-section">
-    <header class="chapter-header">
-      <span class="chapter-kicker">${kicker}</span>
-      <h2>${escapeXmlText(chapter.displayTitle)}</h2>
-    </header>
+${headerXhtml}
     ${chapter.bodyXhtml}
   </section>`;
     })
     .join('\n\n');
+
+  const titlePageHeader = renderBookTitlePageXhtml(prepared, {
+    editionLabel: 'Web Edition',
+    coverSrc: coverDataUri,
+    wrapperTag: 'header',
+  });
 
   const closingColophon = renderBookariumColophonXhtml(prepared, 'Web HTML');
 
@@ -301,15 +306,7 @@ ${STANDALONE_HTML_CSS}
       </div>
     </div>
     <main class="bookarium-shell">
-      <header class="title-page">${coverMarkup}
-        <span class="edition-badge">${escapeXmlText(prepared.siteName)} Web Edition · PG #${prepared.bookId}</span>
-        <h1>${escapeXmlText(prepared.title)}</h1>
-        <p class="edition-author">by ${escapeXmlText(prepared.authorsLabel)}</p>${
-          prepared.translatorsLabel
-            ? `\n        <p class="edition-author">Translated by ${escapeXmlText(prepared.translatorsLabel)}</p>`
-            : ''
-        }
-      </header>
+      ${titlePageHeader}
 
       <nav class="toc-nav" aria-label="Table of Contents">
         <h2>Table of Contents</h2>

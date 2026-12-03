@@ -7,7 +7,7 @@ import {
   resolveInitialCountry,
   initializeJurisdiction,
 } from './useJurisdictionStore';
-import { GEO_COOKIE_NAME } from '@/proxy';
+import { GEO_COOKIE_NAME } from '@/lib/country-resolver';
 
 describe('useJurisdictionStore', () => {
   beforeEach(() => {

@@ -1,0 +1,220 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { User, UserIdentity } from '@supabase/supabase-js';
+import { createAuthCredentialsActions } from './auth-credentials-actions';
+import type { AuthState } from '@/stores/useAuthStore';
+import {
+  clearConsumedRecoveryMarker,
+  readConsumedRecoverySentAt,
+} from '@/lib/auth-recovery';
+
+const {
+  mockSignInWithPassword,
+  mockSignUp,
+  mockResend,
+  mockSignInWithOtp,
+  mockSignInWithOAuth,
+  mockLinkIdentity,
+  mockUnlinkIdentity,
+  mockGetUserIdentities,
+  mockSignOut,
+  mockGetUser,
+  mockResetPasswordForEmail,
+  mockUpdateUser,
+  mockRpc,
+} = vi.hoisted(() => ({
+  mockSignInWithPassword: vi.fn(),
+  mockSignUp: vi.fn(),
+  mockResend: vi.fn(),
+  mockSignInWithOtp: vi.fn(),
+  mockSignInWithOAuth: vi.fn(),
+  mockLinkIdentity: vi.fn(),
+  mockUnlinkIdentity: vi.fn(),
+  mockGetUserIdentities: vi.fn(),
+  mockSignOut: vi.fn(),
+  mockGetUser: vi.fn(),
+  mockResetPasswordForEmail: vi.fn(),
+  mockUpdateUser: vi.fn(),
+  mockRpc: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    auth: {
+      signInWithPassword: mockSignInWithPassword,
+      signUp: mockSignUp,
+      resend: mockResend,
+      signInWithOtp: mockSignInWithOtp,
+      signInWithOAuth: mockSignInWithOAuth,
+      linkIdentity: mockLinkIdentity,
+      unlinkIdentity: mockUnlinkIdentity,
+      getUserIdentities: mockGetUserIdentities,
+      signOut: mockSignOut,
+      getUser: mockGetUser,
+      resetPasswordForEmail: mockResetPasswordForEmail,
+      updateUser: mockUpdateUser,
+    },
+    rpc: mockRpc,
+  }),
+}));
+
+describe('auth-credentials-actions', () => {
+  let state: AuthState;
+  const mockFetchProfile = vi.fn().mockResolvedValue(undefined);
+  const mockVerifyActiveSessionValidity = vi.fn().mockResolvedValue(true);
+
+  const get = () => state;
+  const set = (
+    partial: AuthState | Partial<AuthState> | ((prev: AuthState) => AuthState | Partial<AuthState>)
+  ) => {
+    const patch = typeof partial === 'function' ? partial(state) : partial;
+    state = { ...state, ...patch };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearConsumedRecoveryMarker('u-cred-1');
+    mockVerifyActiveSessionValidity.mockResolvedValue(true);
+    const actions = createAuthCredentialsActions(set, get);
+    state = {
+      user: {
+        id: 'u-cred-1',
+        email: 'reader@bookarium.org',
+        recovery_sent_at: '2026-02-01T00:00:00Z',
+        app_metadata: { providers: ['email', 'google'] },
+        identities: [
+          { id: 'id-email', provider: 'email' } as UserIdentity,
+          { id: 'id-google', provider: 'google' } as UserIdentity,
+        ],
+      } as unknown as User,
+      profile: null,
+      pendingProfileUpdates: null,
+      isLoading: false,
+      isAuthModalOpen: true,
+      authModalView: 'sign_in',
+      isPasswordRecovery: false,
+      error: null,
+      statusMessage: null,
+      fetchProfile: mockFetchProfile,
+      verifyActiveSessionValidity: mockVerifyActiveSessionValidity,
+      ...actions,
+    } as unknown as AuthState;
+  });
+
+  it('signs in and signs up with captcha token forwarding and profile hydration', async () => {
+    const loggedUser = { id: 'u-cred-1', email: 'reader@bookarium.org' } as User;
+    mockSignInWithPassword.mockResolvedValueOnce({ data: { user: loggedUser }, error: null });
+    state.pendingProfileUpdates = { userId: 'stale-user', patch: { display_name: 'Old' } };
+
+    const res = await state.signInWithPassword('reader@bookarium.org', 'secret123', 'tok-cf');
+    expect(res.error).toBeNull();
+    expect(mockSignInWithPassword).toHaveBeenCalledWith({
+      email: 'reader@bookarium.org',
+      password: 'secret123',
+      options: { captchaToken: 'tok-cf' },
+    });
+    expect(state.pendingProfileUpdates).toBeNull();
+    expect(state.isAuthModalOpen).toBe(false);
+    expect(mockFetchProfile).toHaveBeenCalled();
+
+    mockSignUp.mockResolvedValueOnce({
+      data: { user: loggedUser, session: null },
+      error: null,
+    });
+    const signUpRes = await state.signUpWithPassword('new@bookarium.org', 'secret123', 'Ada');
+    expect(signUpRes.needsEmailConfirmation).toBe(true);
+    expect(signUpRes.error).toBeNull();
+  });
+
+  it('dispatches verification resends, OTP magic links, and OAuth link/unlink with anti-lockout guard', async () => {
+    mockResend.mockResolvedValueOnce({ error: null });
+    expect((await state.resendVerificationEmail('reader@bookarium.org', 'cap-1')).error).toBeNull();
+
+    mockSignInWithOtp.mockResolvedValueOnce({ error: null });
+    expect((await state.signInWithOtp('reader@bookarium.org')).error).toBeNull();
+
+    mockSignInWithOAuth.mockResolvedValueOnce({ error: null });
+    expect((await state.signInWithOAuth('google')).error).toBeNull();
+
+    mockLinkIdentity.mockResolvedValueOnce({ error: null });
+    expect((await state.linkOAuthIdentity('github')).error).toBeNull();
+
+    // Anti-lockout prevents unlinking sole provider
+    state.user = {
+      id: 'u-cred-1',
+      app_metadata: { providers: ['google'] },
+      identities: [{ id: 'id-google', provider: 'google' } as UserIdentity],
+    } as unknown as User;
+    const lockedRes = await state.unlinkOAuthIdentity('google');
+    expect(lockedRes.error?.message).toContain('Set an account password first');
+    expect(mockUnlinkIdentity).not.toHaveBeenCalled();
+
+    // Unlink succeeds when multiple providers exist
+    state.user = {
+      id: 'u-cred-1',
+      app_metadata: { providers: ['email', 'google'] },
+      identities: [
+        { id: 'id-email', provider: 'email' } as UserIdentity,
+        { id: 'id-google', provider: 'google' } as UserIdentity,
+      ],
+    } as unknown as User;
+    mockUnlinkIdentity.mockResolvedValueOnce({ error: null });
+    mockGetUser.mockResolvedValueOnce({ data: { user: null } });
+    const unlinkedRes = await state.unlinkOAuthIdentity('google');
+    expect(unlinkedRes.error).toBeNull();
+    expect(state.user?.app_metadata?.providers).toEqual(['email']);
+  });
+
+  it('lists active device sessions, handles unavailable RPCs, and checks session validity on signOutOtherDevices', async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find function' },
+    });
+    const unavailableRes = await state.listActiveSessions();
+    expect(unavailableRes).toEqual({ sessions: [], error: null, isRpcUnavailable: true });
+
+    mockRpc.mockResolvedValueOnce({
+      data: [{ id: 'sess-1', user_agent: 'Mozilla/5.0', is_current: false }],
+      error: null,
+    });
+    mockVerifyActiveSessionValidity.mockResolvedValueOnce(false);
+    const revokedListRes = await state.listActiveSessions();
+    expect(revokedListRes.error?.message).toContain('session on this device has ended');
+
+    mockSignOut.mockResolvedValueOnce({ error: null });
+    const othersRes = await state.signOutOtherDevices();
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'others' });
+    expect(othersRes.error).toBeNull();
+  });
+
+  it('resets passwords, enforces current-password re-auth, and marks recovery tokens consumed', async () => {
+    mockResetPasswordForEmail.mockResolvedValueOnce({ error: null });
+    expect((await state.resetPasswordForEmail('reader@bookarium.org')).error).toBeNull();
+
+    const sameErr = await state.updatePassword('same-pass', 'same-pass');
+    expect(sameErr.error?.message).toContain('must be different');
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      error: { code: 'invalid_credentials', message: 'Invalid login credentials' },
+    });
+    const badCurrent = await state.updatePassword('new-pass-2', 'wrong-pass');
+    expect(badCurrent.error?.message).toBe('Current password is incorrect.');
+
+    // Recovery mode password update marks recovery marker consumed
+    state.isPasswordRecovery = true;
+    mockUpdateUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: 'u-cred-1',
+          recovery_sent_at: '2026-02-01T00:00:00Z',
+          app_metadata: { providers: ['google'] },
+        },
+      },
+      error: null,
+    });
+    const recRes = await state.updatePassword('fresh-strong-pass-1');
+    expect(recRes.error).toBeNull();
+    expect(state.isPasswordRecovery).toBe(false);
+    expect(state.user?.app_metadata?.providers).toEqual(['google', 'email']);
+    expect(readConsumedRecoverySentAt('u-cred-1')).toBe('2026-02-01T00:00:00Z');
+  });
+});

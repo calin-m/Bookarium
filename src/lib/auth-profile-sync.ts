@@ -1,0 +1,293 @@
+/**
+ * @module src/lib/auth-profile-sync
+ * @scope Cloud profile hydration, passive sync reconciliation, profile mutations, and write-only pre-sign-out profile queue flushing for `useAuthStore`.
+ * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, strip non-writable columns via `sanitizeProfileUpdatePayload`, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
+ * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline.
+ * @rationale Decoupling profile cloud RPC/reconciliation from `useAuthStore` shrinks store surface area while preserving injected `profileSyncController` cooldowns and dynamic circularity-safe preference reconciliation.
+ * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
+ */
+
+import { createClient } from '@/lib/supabase/client';
+import type { Profile } from '@/types/database.types';
+import { createUserSyncController } from '@/lib/sync-primitives';
+import {
+  extractPendingProfileEntry,
+  extractSupabaseError,
+  sanitizeProfileUpdatePayload,
+  validateUsername,
+} from '@/lib/auth-payload-utils';
+import type { AuthState } from '@/stores/useAuthStore';
+
+type AuthStoreSet = (
+  partial: AuthState | Partial<AuthState> | ((state: AuthState) => AuthState | Partial<AuthState>)
+) => void;
+type AuthStoreGet = () => AuthState;
+
+export type AuthProfileActions = Pick<
+  AuthState,
+  'fetchProfile' | 'syncWithCloud' | 'updateProfile' | 'flushPendingProfileUpdates'
+>;
+
+/**
+ * Creates profile hydration, sync, mutation, and write-only pre-sign-out flush actions
+ * bound to the shared `profileSyncController`.
+ */
+export function createAuthProfileActions(
+  set: AuthStoreSet,
+  get: AuthStoreGet,
+  profileSyncController: ReturnType<typeof createUserSyncController>
+): AuthProfileActions {
+  return {
+    fetchProfile: () => {
+      const currentUser = get().user;
+      if (!currentUser) return Promise.resolve();
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
+
+      const targetUserId = currentUser.id;
+      const pendingBeforeJoin = extractPendingProfileEntry(get().pendingProfileUpdates, targetUserId);
+
+      return profileSyncController.run(
+        targetUserId,
+        {
+          hasPendingWork: Boolean(pendingBeforeJoin),
+          checkOnline: true,
+        },
+        async () => {
+          const { user, pendingProfileUpdates } = get();
+          if (!user || user.id !== targetUserId) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+          try {
+            const supabase = createClient();
+
+            if (pendingProfileUpdates) {
+              const validEntry = extractPendingProfileEntry(pendingProfileUpdates, user.id);
+              if (!validEntry) {
+                // Discard untagged legacy or cross-account pending profile updates immediately
+                set((s) =>
+                  s.pendingProfileUpdates === pendingProfileUpdates
+                    ? { pendingProfileUpdates: null }
+                    : {}
+                );
+              } else {
+                const { error: flushErr } = await supabase
+                  .from('profiles')
+                  .update(validEntry.patch)
+                  .eq('id', user.id);
+                if (!flushErr) {
+                  set((s) =>
+                    s.pendingProfileUpdates === pendingProfileUpdates
+                      ? { pendingProfileUpdates: null }
+                      : {}
+                  );
+                }
+              }
+            }
+
+            let profileData: Profile | null = null;
+            let profileFetchError: unknown = null;
+
+            if (typeof supabase.rpc === 'function') {
+              try {
+                const rpcRes = await supabase.rpc('get_own_profile');
+                const rpcErr = extractSupabaseError(rpcRes);
+                if (!rpcErr && rpcRes && 'data' in rpcRes) {
+                  const rawRow = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+                  if (rawRow && typeof rawRow === 'object') {
+                    profileData = rawRow as Profile;
+                  }
+                } else if (rpcErr) {
+                  profileFetchError = rpcErr;
+                }
+              } catch {
+                // Fall back to direct profiles query when RPC is unavailable in mocks/legacy setups
+              }
+            }
+
+            if (!profileData) {
+              const { data, error } = await supabase
+                .from('profiles')
+                .select(
+                  'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at'
+                )
+                .eq('id', user.id)
+                .single();
+              if (!error && data) {
+                profileData = data as Profile;
+                profileFetchError = null;
+              } else {
+                profileFetchError = error;
+              }
+            }
+
+            if (!profileFetchError && profileData) {
+              profileSyncController.markSynced(user.id);
+              set({ profile: profileData });
+              try {
+                const { reconcileCloudPreferencesWithLocal } = await import('@/lib/preferences-sync');
+                reconcileCloudPreferencesWithLocal(profileData);
+              } catch {
+                // Non-blocking fallback
+              }
+            }
+          } catch {
+            // Non-blocking fallback
+          }
+        }
+      );
+    },
+
+    syncWithCloud: async (userId?: string, options?: { minSyncIntervalMs?: number }) => {
+      const targetUserId = userId || get().user?.id;
+      if (!targetUserId) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+      try {
+        const pending = get().pendingProfileUpdates;
+        const validPending = extractPendingProfileEntry(pending, targetUserId);
+        const hasPending = Boolean(validPending);
+        const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
+
+        if (pending && !validPending) {
+          set((s) => (s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}));
+        }
+
+        if (profileSyncController.canSkipPassiveSync(targetUserId, minSyncIntervalMs, hasPending)) {
+          return;
+        }
+
+        if (validPending && targetUserId !== get().user?.id) {
+          profileSyncController.invalidateCooldown(targetUserId);
+          const supabase = createClient();
+          const { error } = await supabase
+            .from('profiles')
+            .update(validPending.patch)
+            .eq('id', targetUserId);
+          if (!error) {
+            set((s) =>
+              s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
+            );
+          }
+        }
+        if (hasPending) {
+          profileSyncController.invalidateCooldown(targetUserId);
+        }
+        await get().fetchProfile();
+      } catch {
+        // Non-blocking fallback
+      }
+    },
+
+    flushPendingProfileUpdates: async (userId: string) => {
+      if (!userId) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+      const pending = get().pendingProfileUpdates;
+      const validPending = extractPendingProfileEntry(pending, userId);
+      if (!validPending) return;
+
+      profileSyncController.invalidateCooldown(userId);
+      try {
+        const supabase = createClient();
+        const { error } = await supabase
+          .from('profiles')
+          .update(validPending.patch)
+          .eq('id', userId);
+        if (!error) {
+          set((s) =>
+            s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
+          );
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    },
+
+    updateProfile: async (updates) => {
+      const { user } = get();
+      if (!user) return { error: new Error('User not logged in') };
+
+      let normalizedUsername = updates.username;
+      if (updates.username !== undefined) {
+        if (updates.username === null || updates.username.trim() === '') {
+          normalizedUsername = null;
+        } else {
+          const trimmed = updates.username.trim().toLowerCase();
+          const validation = validateUsername(trimmed);
+          if (!validation.isValid) {
+            return { error: new Error(validation.error || 'Invalid username') };
+          }
+          normalizedUsername = trimmed;
+        }
+      }
+
+      const rawPayload = {
+        ...updates,
+        ...(updates.username !== undefined ? { username: normalizedUsername } : {}),
+        updated_at: new Date().toISOString(),
+      };
+      const payload =
+        sanitizeProfileUpdatePayload(rawPayload as Record<string, unknown>) || {
+          updated_at: rawPayload.updated_at,
+        };
+
+      const mergeProfile = (current: Profile | null): Profile =>
+        ({ ...(current || { id: user.id }), ...payload }) as Profile;
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        set((state) => {
+          const existingPatch =
+            state.pendingProfileUpdates?.userId === user.id
+              ? state.pendingProfileUpdates.patch
+              : {};
+          return {
+            profile: mergeProfile(state.profile),
+            pendingProfileUpdates: {
+              userId: user.id,
+              patch: {
+                ...existingPatch,
+                ...payload,
+              },
+            },
+            error: null,
+          };
+        });
+        profileSyncController.markDirtyIfInFlight(user.id);
+        return { error: null };
+      }
+
+      try {
+        const supabase = createClient();
+        const { error } = await supabase
+          .from('profiles')
+          .update(payload)
+          .eq('id', user.id);
+
+        if (error) {
+          set({ error: error.message });
+          return { error: new Error(error.message) };
+        }
+
+        profileSyncController.invalidateCooldown(user.id);
+        set((state) => ({
+          profile: mergeProfile(state.profile),
+        }));
+
+        if (updates.username !== undefined || updates.display_name !== undefined) {
+          try {
+            const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+            await useFellowshipStore.getState().fetchFellowshipData(user.id);
+            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
+            useAnnotationStore.getState().enrichFellowAnnotations();
+          } catch {
+            // Non-blocking sync
+          }
+        }
+
+        return { error: null };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err : new Error(String(err)) };
+      }
+    },
+  };
+}

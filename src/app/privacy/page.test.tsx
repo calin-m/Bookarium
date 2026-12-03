@@ -139,7 +139,11 @@ describe('PrivacyPage', () => {
     expect(screen.queryByText(/avatar files/i)).not.toBeInTheDocument();
     expect(screen.getByText(/non-identifying guest defaults/i)).toBeInTheDocument();
     expect(screen.getByText(/mutual Reader Circle & Symposium links without altering fellow scholars/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/all 12 user tables/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/deletion challenge & invite throttle telemetry/i)).toBeInTheDocument();
     expect(screen.getByText(/2\. Hardware Teardown/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/bookarium-app-shell-/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/14 public tables/i)).toBeInTheDocument();
     expect(screen.getByText(/3\. Zero Soft Deletes/i)).toBeInTheDocument();
     expect(screen.getByText(/Guest Reader Dominion:/i)).toBeInTheDocument();
     expect(screen.getByText(/Clear Offline Downloads/i)).toBeInTheDocument();

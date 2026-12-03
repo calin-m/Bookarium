@@ -1,11 +1,20 @@
 'use client';
 
+/**
+ * @module src/components/reader/ReaderDrawerShell
+ * @scope Portaled theme-aware reader drawer frame (`ReaderDrawerShell`) wrapping backdrop click, focus trapping (`useDialogFocusTrap`), and mobile sheet swipe dismissal.
+ * @invariant Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
+ * @rationale Unifying reader overlay portaling, focus trapping, and touch-sheet dismissal prevents z-index stacking bugs and duplicate drag physics across TOC, search, settings, and annotation drawers.
+ * @adr ADR-012, ADR-050, ADR-058
+ */
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +50,6 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
   const hasMounted = useHasMounted();
   const activeTheme = getReaderTheme(theme);
   const panelRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -121,76 +129,11 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
     dragCleanupRef.current = cleanup;
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (typeof document !== 'undefined') {
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-    }
-
-    const getTabbableElements = (): HTMLElement[] => {
-      if (!panelRef.current) return [];
-      const selector =
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-      return Array.from(panelRef.current.querySelectorAll<HTMLElement>(selector)).filter(
-        (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
-      );
-    };
-
-    const timer = setTimeout(() => {
-      if (panelRef.current && (!document.activeElement || !panelRef.current.contains(document.activeElement))) {
-        const tabbables = getTabbableElements();
-        if (tabbables.length > 0) {
-          tabbables[0].focus({ preventScroll: true });
-        }
-      }
-    }, 0);
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCloseRef.current();
-        return;
-      }
-
-      if (e.key === 'Tab') {
-        const tabbables = getTabbableElements();
-        if (tabbables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-
-        const firstElement = tabbables[0];
-        const lastElement = tabbables[tabbables.length - 1];
-
-        if (e.shiftKey) {
-          if (document.activeElement === firstElement || !panelRef.current?.contains(document.activeElement)) {
-            e.preventDefault();
-            lastElement.focus({ preventScroll: true });
-          }
-        } else {
-          if (document.activeElement === lastElement || !panelRef.current?.contains(document.activeElement)) {
-            e.preventDefault();
-            firstElement.focus({ preventScroll: true });
-          }
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('keydown', handleKeyDown);
-      if (
-        previousFocusRef.current &&
-        typeof previousFocusRef.current.focus === 'function' &&
-        typeof document !== 'undefined' &&
-        document.body.contains(previousFocusRef.current)
-      ) {
-        previousFocusRef.current.focus({ preventScroll: true });
-      }
-    };
-  }, [isOpen]);
+  useDialogFocusTrap({
+    isOpen,
+    containerRef: panelRef,
+    onClose,
+  });
 
   if (!hasMounted) return null;
 

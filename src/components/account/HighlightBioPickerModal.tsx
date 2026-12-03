@@ -23,6 +23,7 @@ import {
 import { HIGHLIGHT_BIO_SEARCH_TYPEWRITER } from '@/config/views.config';
 import {
   cleanBookTitle,
+  findBookInPools,
   isPlaceholderTitle,
   isPlaceholderAuthor,
 } from '@/lib/book-metadata';
@@ -83,21 +84,12 @@ export function resolveHighlightBookAttribution(
   }
 ): { bookId: number; title: string; author: string | null } {
   const bookId = annotation.bookId;
-  const candidatePools = [
-    pools.savedBooks || EMPTY_BOOK_LIST,
-    pools.favoriteBooks || EMPTY_BOOK_LIST,
-    pools.recentBooks || EMPTY_BOOK_LIST,
-    pools.offlineBooks || EMPTY_BOOK_LIST,
-  ];
-
-  let matchedBook: CatalogBook | undefined;
-  for (const pool of candidatePools) {
-    const found = pool.find((b) => b.id === bookId);
-    if (found) {
-      matchedBook = found;
-      break;
-    }
-  }
+  const matchedBook = findBookInPools(bookId, [
+    pools.savedBooks,
+    pools.favoriteBooks,
+    pools.recentBooks,
+    pools.offlineBooks,
+  ]);
 
   const featuredBook = FEATURED_HERO_BOOKS.find((b) => b.id === bookId);
 

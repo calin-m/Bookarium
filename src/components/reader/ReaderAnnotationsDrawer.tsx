@@ -1,23 +1,24 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Highlighter, Bookmark, Search, Trash2, Edit3, ArrowRight, BookOpen, Check, X, Shield, Unlock, Feather } from 'lucide-react';
+import { Highlighter, Search, BookOpen, Shield, Unlock } from 'lucide-react';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
+import { ReaderDrawerBookmarkCard } from './ReaderDrawerBookmarkCard';
+import { ReaderAnnotationCard } from './ReaderAnnotationCard';
 import type { Annotation, FellowAnnotation, HighlightColor, MarginaliaSourceFilter } from '@/stores/useAnnotationStore';
 import {
   isFellowAnnotation,
+  isFellowAnnotationVisibleUnderShield,
   filterAndPairAnnotationsBySource,
-  computeSharedQuoteSegments,
+  resolveSpoilerShieldBoundary,
   type AnyAnnotation,
 } from '@/lib/reader-annotator';
 import type { ReaderTheme } from '@/stores/useReaderStore';
-import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
 import { getReaderTheme } from '@/config/reader-themes';
-import { ANNOTATION_COLOR_CONFIG, ANNOTATION_COLOR_LIST, BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
+import { ANNOTATION_COLOR_LIST, BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
 import { attachHorizontalDragAndWheelScroll } from '@/lib/scroll-utils';
 import { DeleteAnnotationModal } from './DeleteAnnotationModal';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
-import { Textarea } from '@/components/ui/Textarea';
 
 export interface DrawerPinnedBookmark {
   chapterIndex: number;
@@ -132,32 +133,23 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
     ? `@${primaryFellowUsername}`
     : 'Fellows';
 
-  const shieldBoundaryChapterIndex =
-    furthestChapterIndex !== undefined
-      ? Math.max(activeChapterIndex, furthestChapterIndex)
-      : activeChapterIndex;
-  const shieldBoundaryChapterPage =
-    furthestChapterPage !== undefined
-      ? furthestChapterIndex !== undefined && furthestChapterIndex > activeChapterIndex
-        ? furthestChapterPage
-        : Math.max(activeChapterPage ?? 1, furthestChapterPage)
-      : activeChapterPage;
+  const shieldBoundary = useMemo(
+    () =>
+      resolveSpoilerShieldBoundary({
+        activeChapterIndex,
+        activeChapterPage,
+        furthestChapterIndex,
+        furthestChapterPage,
+      }),
+    [activeChapterIndex, activeChapterPage, furthestChapterIndex, furthestChapterPage]
+  );
 
   const visibleFellowAnnotations = useMemo(() => {
     if (!effectiveSpoilerShield) return fellowAnnotations;
-    return fellowAnnotations.filter((fa) => {
-      if (fa.chapterIndex < shieldBoundaryChapterIndex) return true;
-      if (fa.chapterIndex > shieldBoundaryChapterIndex) return false;
-      return (
-        shieldBoundaryChapterPage === undefined || fa.chapterPage <= shieldBoundaryChapterPage
-      );
-    });
-  }, [
-    fellowAnnotations,
-    effectiveSpoilerShield,
-    shieldBoundaryChapterIndex,
-    shieldBoundaryChapterPage,
-  ]);
+    return fellowAnnotations.filter((fa) =>
+      isFellowAnnotationVisibleUnderShield(fa, shieldBoundary, effectiveSpoilerShield)
+    );
+  }, [fellowAnnotations, effectiveSpoilerShield, shieldBoundary]);
 
   const combinedSourceAnnotations: DrawerDisplayItem[] = useMemo(() => {
     return filterAndPairAnnotationsBySource(
@@ -303,9 +295,9 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 onClick={handleToggleShield}
                 title={
                   effectiveSpoilerShield
-                    ? shieldBoundaryChapterPage !== undefined
-                      ? `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundaryChapterIndex + 1}, Page ${shieldBoundaryChapterPage}`
-                      : `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundaryChapterIndex + 1}`
+                    ? shieldBoundary.chapterPage !== undefined
+                      ? `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundary.chapterIndex + 1}, Page ${shieldBoundary.chapterPage}`
+                      : `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundary.chapterIndex + 1}`
                     : 'Spoiler Shield OFF: Showing all Fellow notes across the entire volume'
                 }
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
@@ -318,9 +310,9 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   <>
                     <Shield className="w-3 h-3 shrink-0" />
                     <span>
-                      {shieldBoundaryChapterPage !== undefined
-                        ? `Ch. 1–${shieldBoundaryChapterIndex + 1} · p.${shieldBoundaryChapterPage}`
-                        : `Ch. 1–${shieldBoundaryChapterIndex + 1}`}
+                      {shieldBoundary.chapterPage !== undefined
+                        ? `Ch. 1–${shieldBoundary.chapterIndex + 1} · p.${shieldBoundary.chapterPage}`
+                        : `Ch. 1–${shieldBoundary.chapterIndex + 1}`}
                     </span>
                   </>
                 ) : (
@@ -400,77 +392,14 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
               className="space-y-3"
             >
               {isBookmarkVisible && pinnedBookmark && (
-                <div
-                  data-testid="drawer-bookmark-item"
-                  className={`rounded-xl border border-stone-200 dark:border-stone-800 border-l-4 p-3.5 flex flex-col gap-2.5 transition-all shadow-xs ${BOOKMARK_DRAWER_TOKEN.drawerCardClass}`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
-                      <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 font-semibold text-stone-700 dark:text-stone-300">
-                        Sec {pinnedBookmark.chapterIndex + 1} · Page {pinnedBookmark.chapterPage} · Line {pinnedBookmark.bookmarkRow + 1}
-                      </span>
-                      <span
-                        data-testid="drawer-bookmark-badge"
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold ${BOOKMARK_DRAWER_TOKEN.badgeClass}`}
-                      >
-                        <Bookmark className="w-2.5 h-2.5 fill-current" />
-                        <span>{BOOKMARK_DRAWER_TOKEN.label}</span>
-                      </span>
-                      {isViewingPinnedBookmarkPage && (
-                        <span
-                          data-testid="drawer-bookmark-active-badge"
-                          className="px-2 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800/90 text-stone-700 dark:text-stone-300 font-semibold"
-                        >
-                          On this page
-                        </span>
-                      )}
-                    </div>
-                    {onClearBookmark && (
-                      <button
-                        type="button"
-                        data-testid="drawer-bookmark-clear-btn"
-                        aria-label="Clear bookmark"
-                        onClick={() => setIsConfirmingClearBookmark(true)}
-                        className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {pinnedBookmark.bookmarkText ? (
-                    <blockquote
-                      data-testid="drawer-bookmark-quote-text"
-                      onClick={onJumpToBookmark ? handleJumpBookmark : undefined}
-                      className={`font-serif italic text-sm text-foreground/90 leading-relaxed ${
-                        onJumpToBookmark
-                          ? `cursor-pointer hover:underline ${BOOKMARK_DRAWER_TOKEN.quoteHoverUnderlineClass} underline-offset-2`
-                          : ''
-                      }`}
-                    >
-                      &ldquo;{pinnedBookmark.bookmarkText}&rdquo;
-                    </blockquote>
-                  ) : pinnedBookmark.chapterTitle ? (
-                    <p
-                      data-testid="drawer-bookmark-chapter-fallback"
-                      className="text-xs font-serif text-foreground/80"
-                    >
-                      Pinned in {pinnedBookmark.chapterTitle}
-                    </p>
-                  ) : null}
-
-                  {onJumpToBookmark && (
-                    <button
-                      type="button"
-                      data-testid="drawer-bookmark-jump-btn"
-                      onClick={handleJumpBookmark}
-                      className={`flex items-center gap-1 text-[11px] font-medium ${BOOKMARK_DRAWER_TOKEN.jumpLinkClass} hover:underline pt-0.5 self-start cursor-pointer`}
-                    >
-                      <span>Jump to bookmark</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
+                <ReaderDrawerBookmarkCard
+                  pinnedBookmark={pinnedBookmark}
+                  isViewingPinnedBookmarkPage={isViewingPinnedBookmarkPage}
+                  onJumpBookmark={onJumpToBookmark ? handleJumpBookmark : undefined}
+                  onRequestClearBookmark={
+                    onClearBookmark ? () => setIsConfirmingClearBookmark(true) : undefined
+                  }
+                />
               )}
 
               {filteredAnnotations.length === 0 && !isBookmarkVisible ? (
@@ -491,260 +420,30 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   </p>
                 </div>
               ) : (
-                filteredAnnotations.map((item) => {
-                  const isFellow = isFellowAnnotation(item);
-                  return (
-                    <div
-                      key={item.id}
-                      data-testid={`annotation-item-${item.id}`}
-                      className={`rounded-xl border border-stone-200 dark:border-stone-800 border-l-4 p-3.5 flex flex-col gap-2.5 transition-all shadow-xs ${
-                        isFellow
-                          ? 'border-l-amber-600 bg-amber-500/5'
-                          : (ANNOTATION_COLOR_CONFIG[item.color] || ANNOTATION_COLOR_CONFIG.yellow).drawerCardClass
-                      }`}
-                    >
-                      {/* Header: Section/Page Badge + Actions */}
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <div className="flex items-center gap-2 font-mono text-[11px]">
-                          <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 font-semibold text-stone-700 dark:text-stone-300">
-                            Sec {item.chapterIndex + 1} · Page {item.chapterPage}
-                          </span>
-                          {item.pairedFellowAnnotation && (
-                            <span
-                              data-testid={`drawer-fellow-badge-${item.pairedFellowAnnotation.id}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-bold"
-                            >
-                              <Feather className="w-2.5 h-2.5" />
-                              <span>
-                                {formatFellowScholarLabel(
-                                  item.pairedFellowAnnotation.fellowDisplayName,
-                                  item.pairedFellowAnnotation.fellowUsername
-                                )}
-                              </span>
-                            </span>
-                          )}
-                          {isFellow && (
-                            <span
-                              data-testid={`drawer-fellow-badge-${item.id}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-bold"
-                            >
-                              <Feather className="w-2.5 h-2.5" />
-                              <span>
-                                {formatFellowScholarLabel(item.fellowDisplayName, item.fellowUsername)}
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                        {!isFellow && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              data-testid={`annotation-edit-btn-${item.id}`}
-                              aria-label="Edit note"
-                              onClick={() => handleStartEdit(item as Annotation)}
-                              className="p-1 rounded hover:bg-stone-200/60 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              data-testid={`annotation-delete-btn-${item.id}`}
-                              aria-label="Delete annotation"
-                              onClick={() => setItemToDelete(item as Annotation)}
-                              className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-600 transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Highlighted Quote Text */}
-                      {(() => {
-                        const segments = computeSharedQuoteSegments(
-                          item.selectedText,
-                          item.pairedFellowAnnotation?.selectedText
-                        );
-                        return (
-                          <blockquote
-                            data-testid="annotation-quote-text"
-                            onClick={() => handleJump(item)}
-                            className="font-serif italic text-sm text-foreground/90 leading-relaxed cursor-pointer hover:underline decoration-primary/40 underline-offset-2"
-                          >
-                            &ldquo;
-                            {segments.isExact ? (
-                              segments.fullQuote
-                            ) : (
-                              <>
-                                {segments.beforeText}
-                                <mark
-                                  data-testid="shared-quote-overlap-span"
-                                  className="bg-amber-500/25 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 not-italic"
-                                >
-                                  {segments.overlapText}
-                                </mark>
-                                {segments.afterText}
-                              </>
-                            )}
-                            &rdquo;
-                          </blockquote>
-                        );
-                      })()}
-
-                      {/* Note Section */}
-                      {!isFellow && editingNoteId === item.id ? (
-                        <div className="flex flex-col gap-1.5 pt-1">
-                          <Textarea
-                            variant="reader"
-                            data-testid="annotation-edit-textarea"
-                            value={editingNoteText}
-                            onChange={(e) => setEditingNoteText(e.target.value)}
-                            placeholder="Enter personal note..."
-                            rows={2}
-                            autoFocus
-                          />
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingNoteId(null)}
-                              className="px-2 py-1 text-[11px] text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-                            >
-                              <X className="w-3.5 h-3.5 inline mr-0.5" /> Cancel
-                            </button>
-                            <button
-                              type="button"
-                              data-testid="annotation-save-edit-btn"
-                              onClick={() => handleSaveEdit(item.id)}
-                              className="px-2.5 py-1 text-[11px] font-semibold rounded bg-primary-600 text-white hover:bg-primary-700"
-                            >
-                              <Check className="w-3.5 h-3.5 inline mr-0.5" /> Save
-                            </button>
-                          </div>
-                        </div>
-                      ) : item.note ? (
-                        <div
-                          data-testid="annotation-note-text"
-                          className={`text-xs text-stone-700 dark:text-stone-300 bg-black/5 dark:bg-white/5 p-2 rounded-lg font-sans border-l-2 ${
-                            isFellow ? 'border-amber-500' : 'border-primary-500'
-                          }`}
-                        >
-                          {item.note}
-                        </div>
-                      ) : null}
-
-                      {/* Paired Fellow Note Box */}
-                      {item.pairedFellowAnnotation && (
-                        <div
-                          data-testid={`drawer-paired-fellow-note-${item.pairedFellowAnnotation.id}`}
-                          className="text-xs text-stone-700 dark:text-stone-300 bg-amber-500/10 dark:bg-amber-950/20 p-2.5 rounded-lg font-sans border-l-2 border-amber-500 space-y-1"
-                        >
-                          <div className="text-[10px] font-mono text-amber-800 dark:text-amber-300 font-bold flex items-center gap-1">
-                            <Feather className="w-2.5 h-2.5" />
-                            <span>
-                              {item.pairedFellowAnnotation.fellowDisplayName || `@${item.pairedFellowAnnotation.fellowUsername}`}
-                            </span>
-                          </div>
-                          {item.pairedFellowAnnotation.note ? (
-                            <p className="leading-relaxed whitespace-pre-wrap">{item.pairedFellowAnnotation.note}</p>
-                          ) : (
-                            <p className="leading-relaxed italic text-stone-500 dark:text-stone-400 text-[11px]">
-                              Also saved and highlighted in this Literary Symposium.
-                            </p>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Standalone Fellow Action: Save to My Notes or Reply */}
-                      {isFellow && onSaveFellowAnnotation && (
-                        savingFellowId === item.id ? (
-                          <div className="flex flex-col gap-1.5 pt-1">
-                            <Textarea
-                              variant="reader"
-                              data-testid={`drawer-reply-textarea-${item.id}`}
-                              value={savingFellowText}
-                              onChange={(e) => setSavingFellowText(e.target.value)}
-                              placeholder="Write your personal note to save with this highlight..."
-                              rows={2}
-                              autoFocus
-                            />
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setSavingFellowId(null)}
-                                className="px-2 py-1 text-[11px] text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-                              >
-                                <X className="w-3.5 h-3.5 inline mr-0.5" /> Cancel
-                              </button>
-                              <button
-                                type="button"
-                                data-testid={`drawer-save-fellow-with-note-btn-${item.id}`}
-                                onClick={async () => {
-                                  await onSaveFellowAnnotation(
-                                    item as FellowAnnotation,
-                                    savingFellowText,
-                                    item.matchingOwnAnnotation?.color
-                                  );
-                                  setSavingFellowId(null);
-                                }}
-                                className="px-2.5 py-1 text-[11px] font-semibold rounded bg-primary-600 text-white hover:bg-primary-700"
-                              >
-                                <Check className="w-3.5 h-3.5 inline mr-0.5" /> Save Note
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 pt-0.5">
-                            {item.matchingOwnAnnotation ? (
-                              <span
-                                data-testid={`drawer-fellow-saved-badge-${item.id}`}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 select-none"
-                              >
-                                <Check className="w-3 directions-item" />
-                                <span>In My Notes</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                data-testid={`drawer-save-fellow-note-btn-${item.id}`}
-                                onClick={async () => {
-                                  await onSaveFellowAnnotation(item as FellowAnnotation);
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-600 dark:text-primary-400 hover:underline cursor-pointer"
-                              >
-                                <Check className="w-3 h-3" />
-                                <span>Save to My Notes</span>
-                              </button>
-                            )}
-                            <span className="text-stone-300 dark:text-stone-700 select-none">•</span>
-                            <button
-                              type="button"
-                              data-testid={`drawer-reply-fellow-note-btn-${item.id}`}
-                              onClick={() => {
-                                setSavingFellowId(item.id);
-                                setSavingFellowText(item.matchingOwnAnnotation?.note || '');
-                              }}
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors cursor-pointer"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>{item.matchingOwnAnnotation?.note ? 'Edit My Note' : '+ Add My Note'}</span>
-                            </button>
-                          </div>
-                        )
-                      )}
-
-                      {/* Jump to passage button */}
-                      <button
-                        type="button"
-                        data-testid={`annotation-jump-btn-${item.id}`}
-                        onClick={() => handleJump(item)}
-                        className="flex items-center gap-1 text-[11px] font-medium text-primary-600 dark:text-primary-400 hover:underline pt-1 self-start cursor-pointer"
-                      >
-                        <span>Jump to passage</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                  );
-                })
+                filteredAnnotations.map((item) => (
+                  <ReaderAnnotationCard
+                    key={item.id}
+                    item={item}
+                    isFellow={isFellowAnnotation(item)}
+                    isEditingNote={editingNoteId === item.id}
+                    editingNoteText={editingNoteText}
+                    onChangeEditingNoteText={setEditingNoteText}
+                    onStartEdit={handleStartEdit}
+                    onSaveEdit={handleSaveEdit}
+                    onCancelEdit={() => setEditingNoteId(null)}
+                    onRequestDelete={setItemToDelete}
+                    onJump={handleJump}
+                    isSavingFellow={savingFellowId === item.id}
+                    savingFellowText={savingFellowText}
+                    onChangeSavingFellowText={setSavingFellowText}
+                    onStartReplyFellow={(targetItem) => {
+                      setSavingFellowId(targetItem.id);
+                      setSavingFellowText(targetItem.matchingOwnAnnotation?.note || '');
+                    }}
+                    onCancelReplyFellow={() => setSavingFellowId(null)}
+                    onSaveFellowAnnotation={onSaveFellowAnnotation}
+                  />
+                ))
               )}
             </ContentCrossfade>
           </div>

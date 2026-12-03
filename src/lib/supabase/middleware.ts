@@ -13,9 +13,13 @@ import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database.types';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { isHttpsRequest } from '@/lib/api-utils';
-import { sanitizeSupabaseUrl, sanitizeForwardedUserAgent } from './client';
+import {
+  SUPABASE_AUTH_COOKIE_PATTERN,
+  sanitizeSupabaseUrl,
+  sanitizeForwardedUserAgent,
+} from './client';
 
-export const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.*-auth-token(\.\d+)?$/;
+export { SUPABASE_AUTH_COOKIE_PATTERN };
 
 export const updateSession = async (request: NextRequest) => {
   let supabaseResponse = NextResponse.next({

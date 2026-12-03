@@ -1,0 +1,301 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
+import {
+  buildFellowScholarsMap,
+  clearFellowMarginaliaCooldowns,
+  executeEnrichFellowAnnotations,
+  executeFetchAllFellowAnnotations,
+  executeFetchFellowAnnotationsForBook,
+  executePruneFellowAnnotationsByFellow,
+  executePruneFellowAnnotationsForSymposium,
+  executeReconcileFellowAnnotationsWithSymposiums,
+  executeResolveStaleFellowProfiles,
+  mapRowToFellowAnnotation,
+  resolveFellowIdentityMap,
+  setOrUpdateFellowMapEntry,
+  type FellowMarginaliaSlice,
+} from './fellow-marginalia-sync';
+import type { SymposiumSessionRow } from '@/types/database.types';
+
+const { mockFrom, mockRpc } = vi.hoisted(() => ({
+  mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: mockFrom,
+    rpc: mockRpc,
+  }),
+}));
+
+describe('fellow-marginalia-sync', () => {
+  let state: FellowMarginaliaSlice;
+  const get = () => state;
+  const set = (
+    partial:
+      | Partial<FellowMarginaliaSlice>
+      | ((prev: FellowMarginaliaSlice) => Partial<FellowMarginaliaSlice>)
+  ) => {
+    const patch = typeof partial === 'function' ? partial(state) : partial;
+    state = { ...state, ...patch };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearFellowMarginaliaCooldowns();
+    useFellowshipStore.getState().clearFellowshipState();
+    state = {
+      annotations: [],
+      fellowAnnotations: [],
+    };
+  });
+
+  it('protects authentic handles over placeholders and builds combined scholar maps', () => {
+    const map: Record<string, { username: string; display_name?: string | null }> = {};
+    setOrUpdateFellowMapEntry(map, 'u2', 'austen', 'Jane Austen');
+    setOrUpdateFellowMapEntry(map, 'u2', 'fellow_scholar', null);
+    expect(map.u2).toEqual({ username: 'austen', display_name: 'Jane Austen' });
+
+    useFellowshipStore.setState({
+      symposiums: [
+        {
+          id: 'sym-1',
+          book_id: 1342,
+          book_title: 'Pride and Prejudice',
+          host_id: 'u1',
+          host_username: 'host_u',
+          host_display_name: 'Host',
+          fellow_id: 'u2',
+          fellow_username: 'austen',
+          fellow_display_name: 'Jane Austen',
+          status: 'active',
+          host_chapter: 1,
+          host_progress: 10,
+          fellow_chapter: 1,
+          fellow_progress: 20,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    const combined = buildFellowScholarsMap({ u3: { username: 'shelley', display_name: 'Mary' } });
+    expect(combined.u2.username).toBe('austen');
+    expect(combined.u3.username).toBe('shelley');
+
+    const mapped = mapRowToFellowAnnotation(
+      {
+        id: 'ann-f1',
+        user_id: 'u2',
+        book_id: 1342,
+        chapter_index: 0,
+        chapter_page: 2,
+        selected_text: 'Universally acknowledged',
+        color: 'sky',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      combined,
+      { title: 'Pride and Prejudice', author: 'Jane Austen' }
+    );
+    expect(mapped.fellowUsername).toBe('austen');
+    expect(mapped.bookTitle).toBe('Pride and Prejudice');
+  });
+
+  it('resolves missing fellow profiles via get_fellow_profiles RPC and updates stale placeholders', async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte' }],
+      error: null,
+    });
+
+    const resolved = await resolveFellowIdentityMap(
+      [{ user_id: 'u9' }],
+      'u1',
+      undefined,
+      { rpc: mockRpc, from: mockFrom } as unknown as Parameters<typeof resolveFellowIdentityMap>[3]
+    );
+    expect(resolved.u9).toEqual({ username: 'bronte', display_name: 'Charlotte Bronte' });
+
+    state.fellowAnnotations = [
+      {
+        id: 'fa-1',
+        userId: 'u9',
+        bookId: 1260,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Jane Eyre passage',
+        color: 'amber',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        isFellow: true,
+        fellowUsername: 'fellow_scholar',
+      },
+    ];
+    mockRpc.mockResolvedValueOnce({
+      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte' }],
+      error: null,
+    });
+
+    await executeResolveStaleFellowProfiles(get, set);
+    expect(state.fellowAnnotations[0].fellowUsername).toBe('bronte');
+    expect(state.fellowAnnotations[0].fellowDisplayName).toBe('Charlotte Bronte');
+  });
+
+  it('enriches, prunes by fellow or symposium, and reconciles fellow marginalia against symposiums', () => {
+    state.fellowAnnotations = [
+      {
+        id: 'fa-1',
+        userId: 'u2',
+        bookId: 1342,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Text 1',
+        color: 'amber',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        isFellow: true,
+        fellowUsername: 'scholar',
+      },
+      {
+        id: 'fa-2',
+        userId: 'u3',
+        bookId: 84,
+        chapterIndex: 1,
+        chapterPage: 4,
+        selectedText: 'Text 2',
+        color: 'mint',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        isFellow: true,
+        fellowUsername: 'shelley',
+      },
+    ];
+
+    executeEnrichFellowAnnotations(set, {
+      u2: { username: 'austen', display_name: 'Jane Austen' },
+    });
+    expect(state.fellowAnnotations[0].fellowUsername).toBe('austen');
+
+    const activeSymposiums: SymposiumSessionRow[] = [
+      {
+        id: 'sym-1',
+        book_id: 1342,
+        book_title: 'Pride and Prejudice',
+        host_id: 'u1',
+        host_username: 'me',
+        host_display_name: 'Me',
+        fellow_id: 'u2',
+        fellow_username: 'austen',
+        fellow_display_name: 'Jane Austen',
+        status: 'active',
+        host_chapter: 0,
+        host_progress: 0,
+        fellow_chapter: 0,
+        fellow_progress: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+    executeReconcileFellowAnnotationsWithSymposiums(set, activeSymposiums, 'u1');
+    expect(state.fellowAnnotations.map((fa) => fa.id)).toEqual(['fa-1']);
+
+    executePruneFellowAnnotationsForSymposium(set, 1342, 'u2');
+    expect(state.fellowAnnotations).toEqual([]);
+
+    state.fellowAnnotations = [
+      {
+        id: 'fa-3',
+        userId: 'u4',
+        bookId: 11,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Rabbit hole',
+        color: 'yellow',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        isFellow: true,
+        fellowUsername: 'carroll',
+      },
+    ];
+    executePruneFellowAnnotationsByFellow(set, 'u4');
+    expect(state.fellowAnnotations).toEqual([]);
+  });
+
+  it('fetches global and per-book fellow annotations with minSyncIntervalMs cooldown checks', async () => {
+    const orderMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'fa-remote-1',
+          user_id: 'u2',
+          book_id: 1342,
+          chapter_index: 2,
+          chapter_page: 5,
+          selected_text: 'Mr. Darcy',
+          color: 'rose',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      error: null,
+    });
+    const neqMock = vi.fn().mockReturnValue({ order: orderMock });
+    const eqMock = vi.fn().mockReturnValue({ neq: neqMock });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        neq: neqMock,
+        eq: eqMock,
+      }),
+    });
+    mockRpc.mockResolvedValue({
+      data: [{ id: 'u2', username: 'austen', display_name: 'Jane Austen' }],
+      error: null,
+    });
+
+    const allResult = await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    expect(allResult).toHaveLength(1);
+    expect(allResult[0].fellowUsername).toBe('austen');
+
+    // Cooldown skips repeated global fetch
+    await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+
+    // Per-book fetch runs independently and then respects per-book cooldown
+    const bookResult = await executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    expect(bookResult).toHaveLength(1);
+    expect(mockFrom).toHaveBeenCalledTimes(2);
+
+    await executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    expect(mockFrom).toHaveBeenCalledTimes(2);
+  });
+});

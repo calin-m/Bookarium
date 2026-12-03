@@ -199,7 +199,8 @@ describe('CopyrightPage', () => {
     expect(screen.getByText(/over 78,000 public domain ebooks/i)).toBeInTheDocument();
     expect(screen.getByText(/Independent upstream archive with no official affiliation or endorsement/i)).toBeInTheDocument();
     expect(screen.getByText('Wikidata (CC0 1.0)')).toBeInTheDocument();
-    expect(screen.getByText(/Last Updated: November 2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/100% Public Domain Governance/i)).toBeInTheDocument();
+    expect(screen.getByText(/Last Updated: December 2026/i)).toBeInTheDocument();
     expect(screen.getByTestId('mock-footer')).toBeInTheDocument();
   });
 

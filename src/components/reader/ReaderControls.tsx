@@ -1,18 +1,20 @@
 'use client';
 
 import React from 'react';
-import { Type, Sun, Moon, Coffee, AlignLeft, Columns, Undo2, RotateCcw } from 'lucide-react';
+import { Type, AlignLeft, Columns, Undo2, RotateCcw } from 'lucide-react';
 import type {
   ReaderTheme,
   ReaderFontFamily,
   ReaderPageTransition,
 } from '@/stores/useReaderStore';
-import { getReaderTheme } from '@/config/reader-themes';
+import { getReaderTheme, READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
 import {
   READER_FONT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
+import { ReaderSliderWithPresets } from './ReaderSliderWithPresets';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Switch } from '@/components/ui/Switch';
 
@@ -104,19 +106,19 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
             options={[
               {
                 value: 'light',
-                icon: <Sun className="w-3.5 h-3.5 text-amber-500" />,
+                icon: <ThemeIcon theme="light" className="w-3.5 h-3.5" tone="surface-light" />,
                 label: 'Light',
                 activeClassName: `${activeTheme.activePill} border-primary-600 font-bold shadow-xs`,
               },
               {
                 value: 'sepia',
-                icon: <Coffee className="w-3.5 h-3.5 text-amber-700" />,
+                icon: <ThemeIcon theme="sepia" className="w-3.5 h-3.5" tone="surface-light" />,
                 label: 'Sepia',
                 activeClassName: `${activeTheme.activePill} border-[#f59e0b] font-bold shadow-xs`,
               },
               {
                 value: 'dark',
-                icon: <Moon className="w-3.5 h-3.5 text-indigo-400" />,
+                icon: <ThemeIcon theme="dark" className="w-3.5 h-3.5" tone="surface-light" />,
                 label: 'Dark',
                 activeClassName: `${activeTheme.activePill} border-primary-500 font-bold shadow-xs`,
               },
@@ -125,55 +127,23 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
         </div>
 
         {/* Page Brightness (Google Play Books Style) */}
-        <div>
-          <div className="flex justify-between items-center mb-1.5">
-            <label
-              htmlFor="reader-brightness-slider"
-              className={`flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider ${activeTheme.textMuted}`}
-            >
-              <Sun className="w-3 h-3 text-amber-500" />
-              Page Brightness
-            </label>
-            <span
-              data-testid="reader-brightness-value"
-              className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${activeTheme.border} ${activeTheme.pill}`}
-            >
-              {brightness}%
-            </span>
-          </div>
-          <input
-            id="reader-brightness-slider"
-            type="range"
-            min={READER_FONT_CONFIG.MIN_BRIGHTNESS}
-            max={READER_FONT_CONFIG.MAX_BRIGHTNESS}
-            step="5"
-            value={brightness}
-            onChange={(e) => onBrightnessChange?.(Number(e.target.value))}
-            aria-label="Page brightness percentage"
-            aria-valuemin={READER_FONT_CONFIG.MIN_BRIGHTNESS}
-            aria-valuemax={READER_FONT_CONFIG.MAX_BRIGHTNESS}
-            aria-valuenow={brightness}
-            className={`w-full cursor-pointer h-1.5 rounded-lg ${
-              theme === 'sepia'
-                ? 'accent-amber-500 bg-[#462e22]'
-                : 'accent-primary-600 bg-stone-200 dark:bg-stone-700'
-            }`}
-          />
-          <SegmentedControl<number>
-            value={brightness}
-            onChange={(b) => onBrightnessChange?.(b)}
-            className="grid grid-cols-3 gap-1 mt-1.5"
-            optionClassName="py-0.5 rounded text-[9px] font-mono border transition-colors"
-            activeClassName={`${activeTheme.activePill} ${
-              theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600'
-            } font-bold`}
-            inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
-            options={READER_FONT_CONFIG.PRESET_BRIGHTNESS.map((b) => ({
-              value: b,
-              label: `${b}%`,
-            }))}
-          />
-        </div>
+        <ReaderSliderWithPresets
+          theme={theme}
+          activeTheme={activeTheme}
+          label="Page Brightness"
+          sliderId="reader-brightness-slider"
+          labelIcon={<ThemeIcon theme="light" className="w-3 h-3" />}
+          valueLabel={`${brightness}%`}
+          valueTestId="reader-brightness-value"
+          min={READER_FONT_CONFIG.MIN_BRIGHTNESS}
+          max={READER_FONT_CONFIG.MAX_BRIGHTNESS}
+          step="5"
+          value={brightness}
+          ariaLabel="Page brightness percentage"
+          presets={READER_FONT_CONFIG.PRESET_BRIGHTNESS}
+          formatPresetLabel={(b) => `${b}%`}
+          onChange={(b) => onBrightnessChange?.(b)}
+        />
 
         {/* Font Family */}
         <div>
@@ -193,94 +163,43 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
               value: fam,
               label: fam.charAt(0).toUpperCase() + fam.slice(1),
               ariaLabel: `Font family ${fam}`,
-              className: fam === 'serif' ? 'font-serif' : fam === 'mono' ? 'font-mono' : 'font-sans',
+              className: READER_FONT_FAMILY_CLASS[fam] ?? 'font-sans',
             }))}
           />
         </div>
 
         {/* Font Size & Line Height Sliders */}
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <span className={`text-[10px] uppercase font-bold tracking-wider ${activeTheme.textMuted}`}>Size</span>
-              <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${activeTheme.border} ${activeTheme.pill}`}>
-                {fontSize}px
-              </span>
-            </div>
-            <input
-              type="range"
-              min={READER_FONT_CONFIG.MIN_SIZE}
-              max={READER_FONT_CONFIG.MAX_SIZE}
-              step="1"
-              value={fontSize}
-              onChange={(e) => onFontSizeChange(Number(e.target.value))}
-              aria-label="Font size in pixels"
-              aria-valuemin={READER_FONT_CONFIG.MIN_SIZE}
-              aria-valuemax={READER_FONT_CONFIG.MAX_SIZE}
-              aria-valuenow={fontSize}
-              className={`w-full cursor-pointer h-1.5 rounded-lg ${
-                theme === 'sepia'
-                  ? 'accent-amber-500 bg-[#462e22]'
-                  : 'accent-primary-600 bg-stone-200 dark:bg-stone-700'
-              }`}
-            />
-            <SegmentedControl<number>
-              value={fontSize}
-              onChange={onFontSizeChange}
-              emitAriaPressed={false}
-              className="grid grid-cols-3 gap-1 mt-1.5"
-              optionClassName="py-0.5 rounded text-[9px] font-mono border transition-colors"
-              activeClassName={`${activeTheme.activePill} ${
-                theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600'
-              } font-bold`}
-              inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
-              options={READER_FONT_CONFIG.PRESET_SIZES.map((s) => ({
-                value: s,
-                label: `${s}px`,
-              }))}
-            />
-          </div>
+          <ReaderSliderWithPresets
+            theme={theme}
+            activeTheme={activeTheme}
+            label="Size"
+            valueLabel={`${fontSize}px`}
+            min={READER_FONT_CONFIG.MIN_SIZE}
+            max={READER_FONT_CONFIG.MAX_SIZE}
+            step="1"
+            value={fontSize}
+            ariaLabel="Font size in pixels"
+            presets={READER_FONT_CONFIG.PRESET_SIZES}
+            formatPresetLabel={(s) => `${s}px`}
+            emitAriaPressed={false}
+            onChange={onFontSizeChange}
+          />
 
-          <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <span className={`text-[10px] uppercase font-bold tracking-wider ${activeTheme.textMuted}`}>Line Spacing</span>
-              <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${activeTheme.border} ${activeTheme.pill}`}>
-                {lineHeight}
-              </span>
-            </div>
-            <input
-              type="range"
-              min="1.2"
-              max="2.6"
-              step="0.1"
-              value={lineHeight}
-              onChange={(e) => onLineHeightChange(Number(e.target.value))}
-              aria-label="Line height spacing"
-              aria-valuemin={1.2}
-              aria-valuemax={2.6}
-              aria-valuenow={lineHeight}
-              className={`w-full cursor-pointer h-1.5 rounded-lg ${
-                theme === 'sepia'
-                  ? 'accent-amber-500 bg-[#462e22]'
-                  : 'accent-primary-600 bg-stone-200 dark:bg-stone-700'
-              }`}
-            />
-            <SegmentedControl<number>
-              value={lineHeight}
-              onChange={onLineHeightChange}
-              emitAriaPressed={false}
-              className="grid grid-cols-3 gap-1 mt-1.5"
-              optionClassName="py-0.5 rounded text-[9px] font-mono border transition-colors"
-              activeClassName={`${activeTheme.activePill} ${
-                theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600'
-              } font-bold`}
-              inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
-              options={[1.4, 1.8, 2.2].map((lh) => ({
-                value: lh,
-                label: lh,
-              }))}
-            />
-          </div>
+          <ReaderSliderWithPresets
+            theme={theme}
+            activeTheme={activeTheme}
+            label="Line Spacing"
+            valueLabel={lineHeight}
+            min="1.2"
+            max="2.6"
+            step="0.1"
+            value={lineHeight}
+            ariaLabel="Line height spacing"
+            presets={[1.4, 1.8, 2.2]}
+            emitAriaPressed={false}
+            onChange={onLineHeightChange}
+          />
         </div>
 
         {/* Reading Mode & Page Width */}

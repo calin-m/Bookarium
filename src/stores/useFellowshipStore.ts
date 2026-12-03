@@ -1,10 +1,10 @@
 /**
  * @module src/stores/useFellowshipStore
- * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and offline symposium progress outbox.
- * @invariant Guard `fetchFellowshipData` / `syncWithCloud` behind `verifyActiveCloudSession` and `coalesceInFlightByUser` (honoring caller-supplied `minSyncIntervalMs` / `PASSIVE_SYNC_COOLDOWN_MS` invalidated on membership or symposium mutations), and debounce mid-book online `syncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline outbox entries, `flushPendingSymposiumProgress`, and pre-pull `fetchFellowshipData` immediately.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` ahead of PostgREST `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, and hydrate live scholar handles from `public.profiles` via `fetchScholarProfilesMap` / `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` without leaking private profile PII.
- * @rationale Pre-sync session validation, per-user promise coalescing, and single-source-of-truth `public.profiles` hydration eliminate multi-row profile cascade triggers while keeping companion progress synchronized offline-first.
- * @adr ADR-055, ADR-069, ADR-080, ADR-087
+ * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
+ * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, and hydrate live scholar handles via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`.
+ * @rationale Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
+ * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
 
 import { create } from 'zustand';
@@ -12,74 +12,42 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { createClient } from '@/lib/supabase/client';
 import { escapePostgrestIlikePattern } from '@/lib/api-utils';
-import {
-  useAuthStore,
-  coalesceInFlightByUser,
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from '@/stores/useAuthStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import type { ReaderCircleRow, SymposiumSessionRow } from '@/types/database.types';
 import {
-  isPlaceholderUsername,
+  executeFetchFellowshipData,
+  executeFlushPendingSymposiumProgress,
+  executeSyncSymposiumProgress,
+  extractSupabaseWriteError,
   hydrateReaderCircleRow,
   hydrateSymposiumSessionRow,
-  fetchScholarProfilesMap,
+  invalidateFellowshipAndAnnotationCooldowns,
+  isFellowshipSyncedForUser,
+  isSafePostgrestFilterId,
+  resetFellowshipSyncState,
   resolveSelfScholarIdentity,
-  type ScholarProfileIdentity,
   type LegacyOrLeanReaderCircleRow,
   type LegacyOrLeanSymposiumSessionRow,
+  type PendingSymposiumProgressUpdate,
+  type ScholarProfileIdentity,
 } from '@/lib/fellowship-cloud-sync';
-
-const SAFE_POSTGREST_FILTER_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
-
-/**
- * Guards identifiers interpolated into PostgREST `.or(...)` filter expressions so
- * commas, parentheses, dots, wildcards, or whitespace can never alter filter grammar.
- */
-function isSafePostgrestFilterId(value: string | null | undefined): value is string {
-  return typeof value === 'string' && SAFE_POSTGREST_FILTER_ID_REGEX.test(value);
-}
-
-function extractSupabaseWriteError(
-  result: unknown,
-  fallbackMessage: string
-): Error | null {
-  if (!result || typeof result !== 'object' || !('error' in result)) {
-    return null;
-  }
-  const err = (result as { error?: unknown }).error;
-  if (!err) return null;
-  if (err instanceof Error) return err;
-  if (typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
-    return new Error((err as { message: string }).message || fallbackMessage);
-  }
-  return new Error(fallbackMessage);
-}
 
 export {
   isPlaceholderUsername,
   formatFellowScholarLabel,
   fetchScholarProfilesMap,
   hasReadableSymposiums,
+  SYMPOSIUM_PROGRESS_DEBOUNCE_MS,
+  type PendingSymposiumProgressUpdate,
 } from '@/lib/fellowship-cloud-sync';
-
-export const SYMPOSIUM_PROGRESS_DEBOUNCE_MS = 5_000;
 
 export interface AcceptedFellowSummary {
   circleId: string;
   fellowId: string;
   username: string;
   displayName: string;
-}
-
-export interface PendingSymposiumProgressUpdate {
-  chapterIndex: number;
-  progressPct: number;
-  status: SymposiumSessionRow['status'];
-  isHost: boolean;
-  updatedAt: string;
 }
 
 export interface FellowshipState {
@@ -141,64 +109,12 @@ function generateId(): string {
   return `fellow-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-const inFlightFellowshipSyncs = new Map<string, Promise<void>>();
-const dirtyFellowshipSyncUsers = new Set<string>();
-const lastFellowshipSyncByUser = new Map<string, number>();
-
-interface DebouncedSymposiumProgressEntry {
-  userId: string;
-  sessionId: string;
-  chapterIndex: number;
-  progressPct: number;
-  status: SymposiumSessionRow['status'];
-  isHost: boolean;
-  updatedAt: string;
-}
-
-const symposiumDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const pendingDebouncedSymposiumUpdates = new Map<string, DebouncedSymposiumProgressEntry>();
-
-function clearSymposiumDebounceTimer(sessionId: string): void {
-  const existing = symposiumDebounceTimers.get(sessionId);
-  if (existing !== undefined) {
-    clearTimeout(existing);
-    symposiumDebounceTimers.delete(sessionId);
-  }
-}
-
-function clearAllSymposiumDebounceTimers(): void {
-  symposiumDebounceTimers.forEach((timer) => clearTimeout(timer));
-  symposiumDebounceTimers.clear();
-  pendingDebouncedSymposiumUpdates.clear();
-}
-
-function hasPendingDebouncedSymposiumProgressForUser(userId: string): boolean {
-  for (const entry of pendingDebouncedSymposiumUpdates.values()) {
-    if (entry.userId === userId) return true;
-  }
-  return false;
-}
-
 /**
  * Returns true when `fetchFellowshipData` has completed at least one authoritative
  * remote sync for `userId` in the current session (cleared on sign-out/teardown).
  */
 export function hasSyncedFellowshipForUser(userId: string): boolean {
-  return Boolean(userId) && lastFellowshipSyncByUser.has(userId);
-}
-
-async function invalidateFellowshipAndAnnotationCooldowns(userId?: string): Promise<void> {
-  if (userId) {
-    lastFellowshipSyncByUser.delete(userId);
-  } else {
-    lastFellowshipSyncByUser.clear();
-  }
-  try {
-    const { invalidateAnnotationSyncCooldown } = await import('@/stores/useAnnotationStore');
-    invalidateAnnotationSyncCooldown(userId);
-  } catch {
-    // Non-blocking fallback
-  }
+  return isFellowshipSyncedForUser(userId);
 }
 
 export const useFellowshipStore = create<FellowshipState>()(
@@ -214,245 +130,8 @@ export const useFellowshipStore = create<FellowshipState>()(
         await get().fetchFellowshipData(explicitUserId, options);
       },
 
-      fetchFellowshipData: (explicitUserId, options) => {
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
-
-        const authState = useAuthStore.getState();
-        const userId = explicitUserId || authState.user?.id;
-        if (!userId) return Promise.resolve();
-
-        const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
-        if (
-          minSyncIntervalMs > 0 &&
-          !inFlightFellowshipSyncs.has(userId) &&
-          !dirtyFellowshipSyncUsers.has(userId) &&
-          Object.keys(get().pendingSymposiumProgress).length === 0 &&
-          !hasPendingDebouncedSymposiumProgressForUser(userId)
-        ) {
-          const lastSyncAt = lastFellowshipSyncByUser.get(userId);
-          if (lastSyncAt !== undefined && Date.now() - lastSyncAt < minSyncIntervalMs) {
-            return Promise.resolve();
-          }
-        }
-
-        if (
-          inFlightFellowshipSyncs.has(userId) &&
-          (Object.keys(get().pendingSymposiumProgress).length > 0 ||
-            hasPendingDebouncedSymposiumProgressForUser(userId))
-        ) {
-          dirtyFellowshipSyncUsers.add(userId);
-        }
-
-        return coalesceInFlightByUser(
-          inFlightFellowshipSyncs,
-          userId,
-          async () => {
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-
-            const supabase = createClient();
-            if (!supabase) return;
-            if (
-              shouldVerifyCloudSession(supabase) &&
-              !(await verifyActiveCloudSession(supabase, userId))
-            ) {
-              return;
-            }
-
-            // Flush any pending debounced symposium progress timers before pulling remote rows
-            if (hasPendingDebouncedSymposiumProgressForUser(userId)) {
-              await get().flushPendingSymposiumProgress(userId);
-            }
-
-            // Flush any queued offline symposium progress updates before pulling remote rows
-            const pendingEntries = Object.entries(get().pendingSymposiumProgress);
-            if (pendingEntries.length > 0) {
-              const flushedUpdatedAtMap = new Map<string, string>();
-              for (const [sessionId, pending] of pendingEntries) {
-                try {
-                  const { error: flushErr } = await supabase
-                    .from('symposium_sessions')
-                    .update(
-                      pending.isHost
-                        ? {
-                            host_chapter: pending.chapterIndex,
-                            host_progress: pending.progressPct,
-                            status: pending.status,
-                            updated_at: pending.updatedAt,
-                          }
-                        : {
-                            fellow_chapter: pending.chapterIndex,
-                            fellow_progress: pending.progressPct,
-                            status: pending.status,
-                            updated_at: pending.updatedAt,
-                          }
-                    )
-                    .eq('id', sessionId);
-                  if (!flushErr) {
-                    flushedUpdatedAtMap.set(sessionId, pending.updatedAt);
-                  }
-                } catch {
-                  // Keep in pendingSymposiumProgress for next retry
-                }
-              }
-              if (flushedUpdatedAtMap.size > 0) {
-                set((state) => {
-                  const nextPending = { ...state.pendingSymposiumProgress };
-                  flushedUpdatedAtMap.forEach((flushedAt, sessionId) => {
-                    if (nextPending[sessionId]?.updatedAt === flushedAt) {
-                      delete nextPending[sessionId];
-                    }
-                  });
-                  return { pendingSymposiumProgress: nextPending };
-                });
-              }
-            }
-
-            set({ isLoading: true, error: null });
-            try {
-              if (!isSafePostgrestFilterId(userId)) {
-                set({ isLoading: false, error: 'Invalid user identifier.' });
-                return;
-              }
-              const [circlesRes, symposiumsRes] = await Promise.all([
-                supabase
-                  .from('reader_circles')
-                  .select('*')
-                  .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
-                  .order('created_at', { ascending: false }),
-                supabase
-                  .from('symposium_sessions')
-                  .select('*')
-                  .or(`host_id.eq.${userId},fellow_id.eq.${userId}`)
-                  .order('updated_at', { ascending: false }),
-              ]);
-
-              const rawCircles: LegacyOrLeanReaderCircleRow[] =
-                !circlesRes.error && circlesRes.data ? circlesRes.data : get().circles;
-              const rawSymposiums: LegacyOrLeanSymposiumSessionRow[] =
-                !symposiumsRes.error && symposiumsRes.data ? symposiumsRes.data : get().symposiums;
-
-              // Build offline-safe fallback identities from previously hydrated rows + current user auth state
-              const fallbackIdentities = new Map<string, ScholarProfileIdentity>();
-              const recordFallback = (id?: string, username?: string, displayName?: string) => {
-                if (!id) return;
-                const existing = fallbackIdentities.get(id);
-                const nextUsername =
-                  username && !isPlaceholderUsername(username)
-                    ? username
-                    : existing?.username || username || null;
-                const nextDisplayName = displayName?.trim() || existing?.display_name || null;
-                fallbackIdentities.set(id, {
-                  username: nextUsername,
-                  display_name: nextDisplayName,
-                });
-              };
-              for (const existingCircle of get().circles) {
-                recordFallback(
-                  existingCircle.requester_id,
-                  existingCircle.requester_username,
-                  existingCircle.requester_display_name
-                );
-                recordFallback(
-                  existingCircle.recipient_id,
-                  existingCircle.recipient_username,
-                  existingCircle.recipient_display_name
-                );
-              }
-              for (const existingSym of get().symposiums) {
-                recordFallback(
-                  existingSym.host_id,
-                  existingSym.host_username,
-                  existingSym.host_display_name
-                );
-                recordFallback(
-                  existingSym.fellow_id,
-                  existingSym.fellow_username,
-                  existingSym.fellow_display_name
-                );
-              }
-
-              const liveAuthState = useAuthStore.getState();
-              const selfProfile = liveAuthState.profile;
-              const selfDisplayName =
-                selfProfile?.display_name ||
-                (typeof liveAuthState.user?.user_metadata?.display_name === 'string'
-                  ? liveAuthState.user.user_metadata.display_name
-                  : null);
-              if (selfProfile?.username || selfDisplayName) {
-                recordFallback(userId, selfProfile?.username || undefined, selfDisplayName || undefined);
-              }
-
-              // Collect participant IDs across circles and symposiums for a single batched public.profiles lookup
-              const participantIds = new Set<string>();
-              const needsSelfProfileFetch = isPlaceholderUsername(selfProfile?.username);
-              for (const c of rawCircles) {
-                if (c.requester_id && (c.requester_id !== userId || needsSelfProfileFetch)) {
-                  participantIds.add(c.requester_id);
-                }
-                if (c.recipient_id && (c.recipient_id !== userId || needsSelfProfileFetch)) {
-                  participantIds.add(c.recipient_id);
-                }
-              }
-              for (const s of rawSymposiums) {
-                if (s.host_id && (s.host_id !== userId || needsSelfProfileFetch)) {
-                  participantIds.add(s.host_id);
-                }
-                if (s.fellow_id && (s.fellow_id !== userId || needsSelfProfileFetch)) {
-                  participantIds.add(s.fellow_id);
-                }
-              }
-
-              const profileMap =
-                participantIds.size > 0
-                  ? await fetchScholarProfilesMap(supabase, Array.from(participantIds))
-                  : new Map<string, ScholarProfileIdentity>();
-
-              if (!profileMap.has(userId) && (selfProfile?.username || selfDisplayName)) {
-                profileMap.set(userId, {
-                  username: selfProfile?.username || null,
-                  display_name: selfDisplayName || null,
-                });
-              }
-
-              const healedCircles: ReaderCircleRow[] = rawCircles.map((c) =>
-                hydrateReaderCircleRow(c, profileMap, fallbackIdentities)
-              );
-              const healedSymposiums: SymposiumSessionRow[] = rawSymposiums.map((s) =>
-                hydrateSymposiumSessionRow(s, profileMap, fallbackIdentities)
-              );
-
-              set({
-                circles: healedCircles,
-                symposiums: healedSymposiums,
-                isLoading: false,
-              });
-
-              if (!circlesRes.error && !symposiumsRes.error) {
-                lastFellowshipSyncByUser.set(userId, Date.now());
-              }
-
-              if (!symposiumsRes.error && symposiumsRes.data) {
-                try {
-                  const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
-                  useAnnotationStore
-                    .getState()
-                    .reconcileFellowAnnotationsWithSymposiums(healedSymposiums, userId);
-                } catch {
-                  // Non-blocking cache reconciliation
-                }
-              }
-            } catch (err: unknown) {
-              set({
-                error:
-                  err instanceof Error ? err.message : 'Unable to synchronize Reader Circle data.',
-              });
-            } finally {
-              set({ isLoading: false });
-            }
-          },
-          dirtyFellowshipSyncUsers
-        );
-      },
+      fetchFellowshipData: (explicitUserId, options) =>
+        executeFetchFellowshipData(explicitUserId, options, get, set),
 
       inviteFellowByUsername: async (rawUsername) => {
         const cleaned = rawUsername.trim().replace(/^@/, '').toLowerCase();
@@ -969,196 +648,11 @@ export const useFellowshipStore = create<FellowshipState>()(
         return { error: null };
       },
 
-      flushPendingSymposiumProgress: async (explicitUserId) => {
-        const targetUserId = explicitUserId || useAuthStore.getState().user?.id;
-        const entriesToFlush: DebouncedSymposiumProgressEntry[] = [];
-        pendingDebouncedSymposiumUpdates.forEach((entry, sessionId) => {
-          if (!targetUserId || entry.userId === targetUserId) {
-            clearSymposiumDebounceTimer(sessionId);
-            pendingDebouncedSymposiumUpdates.delete(sessionId);
-            entriesToFlush.push(entry);
-          }
-        });
-        if (entriesToFlush.length === 0) return;
+      flushPendingSymposiumProgress: (explicitUserId) =>
+        executeFlushPendingSymposiumProgress(explicitUserId, get, set),
 
-        const supabase = createClient();
-        const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
-
-        for (const entry of entriesToFlush) {
-          const queuePendingSymposiumUpdate = () => {
-            set((s) => ({
-              pendingSymposiumProgress: {
-                ...s.pendingSymposiumProgress,
-                [entry.sessionId]: {
-                  chapterIndex: entry.chapterIndex,
-                  progressPct: entry.progressPct,
-                  status: entry.status,
-                  isHost: entry.isHost,
-                  updatedAt: entry.updatedAt,
-                },
-              },
-            }));
-            if (inFlightFellowshipSyncs.has(entry.userId)) {
-              dirtyFellowshipSyncUsers.add(entry.userId);
-            }
-          };
-
-          if (isOfflineNow || !supabase) {
-            queuePendingSymposiumUpdate();
-            continue;
-          }
-
-          try {
-            const { error: updateErr } = await supabase
-              .from('symposium_sessions')
-              .update(
-                entry.isHost
-                  ? {
-                      host_chapter: entry.chapterIndex,
-                      host_progress: entry.progressPct,
-                      status: entry.status,
-                      updated_at: entry.updatedAt,
-                    }
-                  : {
-                      fellow_chapter: entry.chapterIndex,
-                      fellow_progress: entry.progressPct,
-                      status: entry.status,
-                      updated_at: entry.updatedAt,
-                    }
-              )
-              .eq('id', entry.sessionId);
-            if (updateErr) throw updateErr;
-            if (get().pendingSymposiumProgress[entry.sessionId]) {
-              set((s) => {
-                const nextPending = { ...s.pendingSymposiumProgress };
-                delete nextPending[entry.sessionId];
-                return { pendingSymposiumProgress: nextPending };
-              });
-            }
-          } catch {
-            queuePendingSymposiumUpdate();
-          }
-        }
-      },
-
-      syncSymposiumProgress: async (bookId, chapterIndex, progressPct, options) => {
-        const currentUserId = useAuthStore.getState().user?.id;
-        if (!currentUserId) return;
-
-        const clampedProgress = Math.max(0, Math.min(100, Math.round(progressPct)));
-        const activeSessions = get().symposiums.filter(
-          (s) =>
-            s.book_id === bookId &&
-            (s.status === 'active' || s.status === 'completed') &&
-            (s.host_id === currentUserId || s.fellow_id === currentUserId)
-        );
-        if (activeSessions.length === 0) return;
-
-        // Prevent redundant store mutations and render cycles if chapter and progress have not changed
-        const sessionsNeedingUpdate = activeSessions.filter((sym) => {
-          const isHost = sym.host_id === currentUserId;
-          const currentProgress = isHost ? sym.host_progress : sym.fellow_progress;
-          const currentChapter = isHost ? sym.host_chapter : sym.fellow_chapter;
-          return currentProgress !== clampedProgress || currentChapter !== chapterIndex;
-        });
-        if (sessionsNeedingUpdate.length === 0) return;
-
-        const now = new Date().toISOString();
-        set((s) => ({
-          symposiums: s.symposiums.map((sym) => {
-            if (
-              sym.book_id !== bookId ||
-              (sym.status !== 'active' && sym.status !== 'completed')
-            ) {
-              return sym;
-            }
-            const isHost = sym.host_id === currentUserId;
-            const updatedHostProgress = isHost ? clampedProgress : sym.host_progress;
-            const updatedFellowProgress = isHost ? sym.fellow_progress : clampedProgress;
-            const nextStatus =
-              updatedHostProgress >= 100 && updatedFellowProgress >= 100
-                ? 'completed'
-                : sym.status;
-
-            return {
-              ...sym,
-              host_chapter: isHost ? chapterIndex : sym.host_chapter,
-              host_progress: updatedHostProgress,
-              fellow_chapter: isHost ? sym.fellow_chapter : chapterIndex,
-              fellow_progress: updatedFellowProgress,
-              status: nextStatus,
-              updated_at: now,
-            };
-          }),
-        }));
-
-        const supabase = createClient();
-        const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
-        const shouldFlushImmediately = Boolean(options?.immediate) || clampedProgress >= 100;
-
-        for (const sym of sessionsNeedingUpdate) {
-          const isHost = sym.host_id === currentUserId;
-          const updatedHostProgress = isHost ? clampedProgress : sym.host_progress;
-          const updatedFellowProgress = isHost ? sym.fellow_progress : clampedProgress;
-          const nextStatus =
-            updatedHostProgress >= 100 && updatedFellowProgress >= 100
-              ? 'completed'
-              : sym.status;
-
-          const entry: DebouncedSymposiumProgressEntry = {
-            userId: currentUserId,
-            sessionId: sym.id,
-            chapterIndex,
-            progressPct: clampedProgress,
-            status: nextStatus,
-            isHost,
-            updatedAt: now,
-          };
-
-          const queuePendingSymposiumUpdate = () => {
-            set((s) => ({
-              pendingSymposiumProgress: {
-                ...s.pendingSymposiumProgress,
-                [sym.id]: {
-                  chapterIndex,
-                  progressPct: clampedProgress,
-                  status: nextStatus,
-                  isHost,
-                  updatedAt: now,
-                },
-              },
-            }));
-            if (inFlightFellowshipSyncs.has(currentUserId)) {
-              dirtyFellowshipSyncUsers.add(currentUserId);
-            }
-          };
-
-          if (isOfflineNow || !supabase) {
-            clearSymposiumDebounceTimer(sym.id);
-            pendingDebouncedSymposiumUpdates.delete(sym.id);
-            queuePendingSymposiumUpdate();
-            continue;
-          }
-
-          if (shouldFlushImmediately) {
-            clearSymposiumDebounceTimer(sym.id);
-            pendingDebouncedSymposiumUpdates.set(sym.id, entry);
-            await get().flushPendingSymposiumProgress(currentUserId);
-            continue;
-          }
-
-          // Debounce mid-book (< 100%) online progress ticks to coalesce rapid page turns
-          clearSymposiumDebounceTimer(sym.id);
-          pendingDebouncedSymposiumUpdates.set(sym.id, entry);
-          const timer = setTimeout(() => {
-            symposiumDebounceTimers.delete(sym.id);
-            const latestEntry = pendingDebouncedSymposiumUpdates.get(sym.id);
-            if (!latestEntry) return;
-            void get().flushPendingSymposiumProgress(latestEntry.userId);
-          }, SYMPOSIUM_PROGRESS_DEBOUNCE_MS);
-          symposiumDebounceTimers.set(sym.id, timer);
-        }
-      },
+      syncSymposiumProgress: (bookId, chapterIndex, progressPct, options) =>
+        executeSyncSymposiumProgress(bookId, chapterIndex, progressPct, options, get, set),
 
       getAcceptedFellows: (explicitUserId) => {
         const userId = explicitUserId || useAuthStore.getState().user?.id;
@@ -1204,8 +698,7 @@ export const useFellowshipStore = create<FellowshipState>()(
       },
 
       clearFellowshipState: () => {
-        clearAllSymposiumDebounceTimers();
-        lastFellowshipSyncByUser.clear();
+        resetFellowshipSyncState();
         set({ circles: [], symposiums: [], pendingSymposiumProgress: {}, isLoading: false, error: null });
       },
     }),

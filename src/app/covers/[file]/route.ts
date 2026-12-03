@@ -9,17 +9,13 @@
 import { NextRequest } from 'next/server';
 import { bookCoverRateLimiter } from '@/lib/rate-limiter';
 import {
-  buildApiSecurityHeaders,
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   getRateLimitClientKey,
   guardContentAssetRequest,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
-import {
-  CONTENT_COVER_CACHE_CONTROL,
-  fetchR2CoverAssetResponse,
-} from '@/app/api/books/content/asset-renders';
+import { fetchR2CoverAssetResponse } from '@/app/api/books/content/asset-renders';
 
 const ALLOWED_COVER_QUERY_KEYS = new Set<string>();
 const DEV_ONLY_COVER_QUERY_KEYS = new Set(['country']);
@@ -57,12 +53,5 @@ export async function GET(
     return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
   }
 
-  return fetchR2CoverAssetResponse(bookId, () => ({
-    'Content-Type': 'image/jpeg',
-    'Cache-Control': CONTENT_COVER_CACHE_CONTROL,
-    Vary: 'Accept-Encoding',
-    'Vercel-Cache-Tag': 'covers',
-    'X-Bookarium-Source': 'r2',
-    ...buildApiSecurityHeaders('same-origin'),
-  }));
+  return fetchR2CoverAssetResponse(bookId);
 }

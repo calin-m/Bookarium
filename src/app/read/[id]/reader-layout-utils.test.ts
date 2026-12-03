@@ -12,6 +12,10 @@ import {
   checkBookCoverAvailable,
   buildReaderSeoMetadataPayload,
   MAX_SERP_DESCRIPTION_LENGTH,
+  MAX_READER_BOOK_ID,
+  parseStrictReaderBookId,
+  resolveReaderRequestBook,
+  resolveReaderLayoutContext,
 } from './reader-layout-utils';
 import { resolveBookMetadata } from '@/lib/book-metadata';
 import type { CatalogBook } from '@/types/book.types';
@@ -426,6 +430,43 @@ describe('reader-layout-utils', () => {
       expect(await checkBookCoverAvailable(1234)).toBe(false);
       expect(fetchSpy).toHaveBeenCalledTimes(3);
       vi.unstubAllEnvs();
+    });
+  });
+
+  describe('parseStrictReaderBookId & React.cache SSR resolvers', () => {
+    it('accepts strictly positive integer IDs up to MAX_READER_BOOK_ID and rejects malformed inputs', () => {
+      expect(parseStrictReaderBookId('1342')).toBe(1342);
+      expect(parseStrictReaderBookId('  2701  ')).toBe(2701);
+      expect(parseStrictReaderBookId('0')).toBeNull();
+      expect(parseStrictReaderBookId('-42')).toBeNull();
+      expect(parseStrictReaderBookId('1342abc')).toBeNull();
+      expect(parseStrictReaderBookId(String(MAX_READER_BOOK_ID + 1))).toBeNull();
+    });
+
+    it('resolves request book and layout metadata bundle with cached metadata on full document loads', async () => {
+      const sampleBook: CatalogBook = {
+        id: 1342,
+        title: 'Pride and Prejudice',
+        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        translators: [],
+        subjects: ['Courtship', 'England'],
+        bookshelves: ['Best Books Ever Listings'],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: { 'text/plain; charset=utf-8': 'https://cdn.example/1342.txt' },
+        download_count: 45000,
+      };
+      setServerMetadataCache(1342, sampleBook);
+
+      const reqCtx = await resolveReaderRequestBook(1342);
+      expect(reqCtx.isClientTransition).toBe(false);
+      expect(reqCtx.bookData?.id).toBe(1342);
+
+      const layoutCtx = await resolveReaderLayoutContext(1342);
+      expect(layoutCtx.meta.title).toBe('Pride and Prejudice');
+      expect(layoutCtx.seo.authorNames).toEqual(['Jane Austen']);
+      expect(layoutCtx.hasVerifiedCover).toBe(false);
     });
   });
 });

@@ -231,6 +231,77 @@ function gunzipBounded(compressed: Buffer, maxOutputLength: number): Promise<Buf
   });
 }
 
+type SignedR2ExecuteResult =
+  | { status: 'ok'; response: Response; contentType: string; controller: AbortController; cleanup: () => void }
+  | { status: 'not_found' }
+  | { status: 'unconfigured' }
+  | { status: 'error' };
+
+async function executeSignedR2Request(options: {
+  method: 'GET' | 'HEAD';
+  objectKey: string;
+  timeoutMs: number;
+  externalSignal?: AbortSignal;
+}): Promise<SignedR2ExecuteResult> {
+  const { method, objectKey, timeoutMs, externalSignal } = options;
+  const config = getR2Config();
+  if (!config) {
+    return { status: 'unconfigured' };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  const cleanup = () => {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      cleanup();
+      return { status: 'error' };
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    const { url, headers } =
+      method === 'HEAD'
+        ? signR2HeadRequest(config, objectKey)
+        : signR2GetRequest(config, objectKey);
+    const response = await fetch(url, {
+      method,
+      headers,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+
+    if (response.status === 404) {
+      cleanup();
+      return { status: 'not_found' };
+    }
+
+    if ((response.status >= 300 && response.status < 400) || !response.ok) {
+      cleanup();
+      return { status: 'error' };
+    }
+
+    const contentType = (response.headers?.get('content-type') || '').trim();
+    if (isHtmlPayload(contentType)) {
+      cleanup();
+      return { status: 'error' };
+    }
+
+    return { status: 'ok', response, contentType, controller, cleanup };
+  } catch {
+    cleanup();
+    return { status: 'error' };
+  }
+}
+
 async function fetchSignedR2Object(
   objectKey: string,
   maxBytes: number,
@@ -241,62 +312,31 @@ async function fetchSignedR2Object(
   | { status: 'unconfigured' }
   | { status: 'error' }
 > {
-  const config = getR2Config();
-  if (!config) {
-    return { status: 'unconfigured' };
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), R2_DEFAULT_TIMEOUT_MS);
-  const onExternalAbort = () => controller.abort();
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      clearTimeout(timeoutId);
-      return { status: 'error' };
-    }
-    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  const reqResult = await executeSignedR2Request({
+    method: 'GET',
+    objectKey,
+    timeoutMs: R2_DEFAULT_TIMEOUT_MS,
+    externalSignal,
+  });
+  if (reqResult.status !== 'ok') {
+    return reqResult;
   }
 
   try {
-    const { url, headers } = signR2GetRequest(config, objectKey);
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-
-    if (response.status === 404) {
-      return { status: 'not_found' };
-    }
-
-    if (response.status >= 300 && response.status < 400) {
-      return { status: 'error' };
-    }
-
-    if (!response.ok) {
-      return { status: 'error' };
-    }
-
-    const contentType = (response.headers?.get('content-type') || '').trim();
-    if (isHtmlPayload(contentType)) {
-      return { status: 'error' };
-    }
-
-    const bytes = await readBoundedArrayBuffer(response, maxBytes, controller);
+    const bytes = await readBoundedArrayBuffer(
+      reqResult.response,
+      maxBytes,
+      reqResult.controller
+    );
     if (!bytes) {
       return { status: 'error' };
     }
 
-    return { status: 'ok', bytes, contentType };
+    return { status: 'ok', bytes, contentType: reqResult.contentType };
   } catch {
     return { status: 'error' };
   } finally {
-    clearTimeout(timeoutId);
-    if (externalSignal) {
-      externalSignal.removeEventListener('abort', onExternalAbort);
-    }
+    reqResult.cleanup();
   }
 }
 
@@ -311,54 +351,17 @@ export async function headR2CoverExists(
     return 'error';
   }
 
-  const config = getR2Config();
-  if (!config) {
-    return 'unconfigured';
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), Math.min(R2_DEFAULT_TIMEOUT_MS, 4000));
-  const onExternalAbort = () => controller.abort();
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      clearTimeout(timeoutId);
-      return 'error';
-    }
-    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-  }
-
-  try {
-    const { url, headers } = signR2HeadRequest(config, `covers/${Math.trunc(bookId)}.jpg`);
-    const response = await fetch(url, {
-      method: 'HEAD',
-      headers,
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-
-    if (response.status === 404) {
-      return 'not_found';
-    }
-
-    if ((response.status >= 300 && response.status < 400) || !response.ok) {
-      return 'error';
-    }
-
-    const contentType = (response.headers?.get('content-type') || '').trim();
-    if (isHtmlPayload(contentType)) {
-      return 'error';
-    }
-
+  const reqResult = await executeSignedR2Request({
+    method: 'HEAD',
+    objectKey: `covers/${Math.trunc(bookId)}.jpg`,
+    timeoutMs: Math.min(R2_DEFAULT_TIMEOUT_MS, 4000),
+    externalSignal,
+  });
+  if (reqResult.status === 'ok') {
+    reqResult.cleanup();
     return 'ok';
-  } catch {
-    return 'error';
-  } finally {
-    clearTimeout(timeoutId);
-    if (externalSignal) {
-      externalSignal.removeEventListener('abort', onExternalAbort);
-    }
   }
+  return reqResult.status;
 }
 
 export async function fetchR2CoverBytes(

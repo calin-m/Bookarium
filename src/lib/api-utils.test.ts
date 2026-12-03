@@ -8,8 +8,10 @@ import {
   hasUnexpectedQueryParams,
   createNoStoreErrorResponse,
   isHttpsRequest,
+  resolveForwardedProtoIsHttps,
   isRawTextContentAssetRequest,
   isDisallowedRawTextBotUserAgent,
+  DISALLOWED_SCRAPER_BOT_USER_AGENTS,
   hasVerifiedSameOriginRequestContext,
   isBlockedContentAssetRequest,
   guardContentAssetRequest,
@@ -465,6 +467,26 @@ describe('api-utils', () => {
       expect(isScannerProbePathname('/u/jane_austen')).toBe(false);
       expect(isScannerProbePathname('/api/books')).toBe(false);
       expect(isScannerProbePathname('/auth/callback')).toBe(false);
+    });
+  });
+
+  describe('resolveForwardedProtoIsHttps & DISALLOWED_SCRAPER_BOT_USER_AGENTS', () => {
+    it('evaluates multi-hop x-forwarded-proto values cleanly and returns null when absent', () => {
+      expect(resolveForwardedProtoIsHttps(null)).toBeNull();
+      expect(resolveForwardedProtoIsHttps('')).toBeNull();
+      expect(resolveForwardedProtoIsHttps('ftp')).toBeNull();
+      expect(resolveForwardedProtoIsHttps('http')).toBe(false);
+      expect(resolveForwardedProtoIsHttps('https')).toBe(true);
+      expect(resolveForwardedProtoIsHttps('http, https')).toBe(true);
+      expect(resolveForwardedProtoIsHttps('https, http')).toBe(true);
+    });
+
+    it('synchronizes scraper bot identifiers across robots directives and raw-text bot detection', () => {
+      expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('GPTBot');
+      expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('ClaudeBot');
+      for (const bot of DISALLOWED_SCRAPER_BOT_USER_AGENTS) {
+        expect(isDisallowedRawTextBotUserAgent(`${bot}/1.0`)).toBe(true);
+      }
     });
   });
 });

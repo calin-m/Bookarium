@@ -1,23 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useCallback } from 'react';
-import {
-  Flame,
-  Calendar,
-  Sparkles,
-  BookOpen,
-  Headphones,
-  Scroll,
-  Compass,
-  Feather,
-  Palette,
-  Crown,
-  Award,
-  Pin,
-  Lock,
-  CheckCircle2,
-  Library,
-} from 'lucide-react';
+import { Award, Pin, Lock, CheckCircle2 } from 'lucide-react';
 import {
   AccoladeDefinition,
   AccoladeProgress,
@@ -25,6 +9,7 @@ import {
 } from '@/types/accolades.types';
 import { ACCOLADE_TIER_CONFIG } from '@/config/accolades-config';
 import { formatAccoladeProgress } from '@/lib/accolades-engine';
+import { ACCOLADE_ICON_MAP } from './accolade-icons';
 
 export interface ExLibrisBookplateProps {
   definition: AccoladeDefinition;
@@ -32,21 +17,6 @@ export interface ExLibrisBookplateProps {
   onTogglePin?: (id: AccoladeId) => Promise<boolean> | void;
   isPinningDisabled?: boolean;
 }
-
-const ICON_MAP: Record<string, React.ElementType> = {
-  Flame,
-  Calendar,
-  Sparkles,
-  BookOpen,
-  Headphones,
-  Scroll,
-  Compass,
-  Feather,
-  Palette,
-  Crown,
-  Award,
-  Library,
-};
 
 export function ExLibrisBookplate({
   definition,
@@ -60,7 +30,7 @@ export function ExLibrisBookplate({
   const [isHovered, setIsHovered] = useState(false);
 
   const tierConfig = ACCOLADE_TIER_CONFIG[definition.tier];
-  const IconComponent = ICON_MAP[definition.iconName] || Award;
+  const IconComponent = ACCOLADE_ICON_MAP[definition.iconName] || Award;
   const isUnlocked = progress.isUnlocked;
 
   // Desktop 3D perspective tilt calculation

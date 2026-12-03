@@ -22,8 +22,9 @@ import { smartScrollToContent, runPreservingScrollPosition } from '@/lib/scroll-
 import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
 import { Button } from '@/components/ui/Button';
-import { Modal } from '@/components/ui/Modal';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
+import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { Pagination } from '@/components/ui/Pagination';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ROUTES } from '@/config/routes';
@@ -55,7 +56,6 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
   const [volumeToDelete, setVolumeToDelete] = useState<ActiveReadingVolume | null>(null);
   const [volumeToFinish, setVolumeToFinish] = useState<ActiveReadingVolume | null>(null);
-  const [bookToRemoveOffline, setBookToRemoveOffline] = useState<CatalogBook | Book | null>(null);
   const [isBottomSearchOpen, setIsBottomSearchOpen] = useState(false);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
@@ -77,13 +77,16 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
     clearAllVolumes,
   } = useContinueReadingLedger();
 
-  const handleToggleOffline = async (book: CatalogBook | Book) => {
-    if (isBookOffline(book.id)) {
-      setBookToRemoveOffline(book);
-    } else {
-      await downloadBook(book);
-    }
-  };
+  const {
+    bookToRemoveOffline,
+    handleToggleOfflineBook: handleToggleOffline,
+    closeRemoveOfflineModal,
+    confirmRemoveOfflineBook,
+  } = useOfflineToggleConfirm<CatalogBook | Book>({
+    removeBook,
+    isBookOffline,
+    downloadBook,
+  });
 
   const [selectedFormatBook, setSelectedFormatBook] = useState<CatalogBook | null>(null);
 
@@ -403,182 +406,107 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
         )}
       </ContentCrossfade>
 
-    {/* Clear Bookmarks Confirmation Modal */}
-      <Modal
+      {/* Clear Bookmarks Confirmation Modal */}
+      <ConfirmActionModal
         isOpen={isClearConfirmOpen}
         onClose={() => setIsClearConfirmOpen(false)}
+        onConfirm={() => {
+          clearAllVolumes();
+          setIsClearConfirmOpen(false);
+        }}
         title="Clear Reading Bookmarks"
+        heading="Are you sure you want to clear your reading bookmarks?"
+        description={
+          <>
+            This will reset your reading progress, exact coordinates, and reading positions across all{' '}
+            <strong className="font-semibold text-foreground">{counts.all}</strong> active volumes in your ledger.
+            This action cannot be undone.
+          </>
+        }
+        icon={<AlertTriangle className="w-5 h-5" />}
         maxWidth="md"
-        backdropClassName="bg-transparent backdrop-blur-none"
-      >
-        <div className="p-6 space-y-5" data-testid="clear-bookmarks-dialog">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 rounded-xl bg-destructive/10 text-destructive shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="font-semibold text-foreground text-sm sm:text-base">
-                Are you sure you want to clear your reading bookmarks?
-              </p>
-              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                This will reset your reading progress, exact coordinates, and reading positions across all{' '}
-                <strong className="font-semibold text-foreground">{counts.all}</strong> active volumes in your ledger.
-                This action cannot be undone.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsClearConfirmOpen(false)}
-              className="text-xs font-mono uppercase"
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent text-xs font-mono uppercase gap-1.5"
-              onClick={() => {
-                clearAllVolumes();
-                setIsClearConfirmOpen(false);
-              }}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Yes, Clear Bookmarks
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        buttonSize="sm"
+        dialogTestId="clear-bookmarks-dialog"
+        confirmLabel={
+          <>
+            <Trash2 className="w-3.5 h-3.5" />
+            Yes, Clear Bookmarks
+          </>
+        }
+      />
 
       {/* Remove Single Bookmark Confirmation Modal */}
-      <Modal
+      <ConfirmActionModal
         isOpen={Boolean(volumeToDelete)}
         onClose={() => setVolumeToDelete(null)}
+        onConfirm={() => {
+          if (volumeToDelete) {
+            clearVolumeProgress(volumeToDelete.book.id);
+            setVolumeToDelete(null);
+          }
+        }}
         title="Remove Bookmark"
+        heading={`Remove “${volumeToDelete?.book.title}” from reading ledger?`}
+        description="This will reset your saved reading progress and position for this book. This action cannot be undone."
+        icon={<Trash2 className="w-5 h-5" />}
+        confirmLabel="Remove Bookmark"
         maxWidth="sm"
-        backdropClassName="bg-transparent backdrop-blur-none"
-      >
-        <div className="p-6 space-y-4" data-testid="remove-bookmark-dialog">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 rounded-xl bg-destructive/10 text-destructive shrink-0">
-              <Trash2 className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="font-semibold text-foreground text-sm">
-                Remove &ldquo;{volumeToDelete?.book.title}&rdquo; from reading ledger?
-              </p>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                This will reset your saved reading progress and position for this book. This action cannot be undone.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              variant="outline"
-              size="chip"
-              onClick={() => setVolumeToDelete(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="chip"
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent"
-              onClick={() => {
-                if (volumeToDelete) {
-                  clearVolumeProgress(volumeToDelete.book.id);
-                  setVolumeToDelete(null);
-                }
-              }}
-            >
-              Remove Bookmark
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        buttonSize="chip"
+        dialogTestId="remove-bookmark-dialog"
+      />
 
       {/* Mark as Finished Confirmation Modal */}
-      <Modal
+      <ConfirmActionModal
         isOpen={Boolean(volumeToFinish)}
         onClose={() => setVolumeToFinish(null)}
+        onConfirm={() => {
+          if (volumeToFinish) {
+            updateVolumeStatus(volumeToFinish.book.id, 'completed');
+            setVolumeToFinish(null);
+          }
+        }}
         title="Mark as Finished"
+        heading={`Mark “${volumeToFinish?.book.title}” as finished?`}
+        description={
+          <>
+            This will advance your recorded reading progress from{' '}
+            <strong className="font-semibold text-foreground">
+              {Math.round(volumeToFinish?.progressPercent ?? 0)}%
+            </strong>{' '}
+            to <strong className="font-semibold text-foreground">100%</strong> and mark the volume as completed.
+          </>
+        }
+        icon={<CheckCircle2 className="w-5 h-5" />}
+        tone="primary"
+        confirmLabel="Mark as Finished"
         maxWidth="sm"
-        backdropClassName="bg-transparent backdrop-blur-none"
+        buttonSize="chip"
+        dialogTestId="finish-bookmark-dialog"
       >
-        <div className="p-6 space-y-4" data-testid="finish-bookmark-dialog">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div className="space-y-1.5">
-              <p className="font-semibold text-foreground text-sm">
-                Mark &ldquo;{volumeToFinish?.book.title}&rdquo; as finished?
-              </p>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                This will advance your recorded reading progress from{' '}
-                <strong className="font-semibold text-foreground">
-                  {Math.round(volumeToFinish?.progressPercent ?? 0)}%
-                </strong>{' '}
-                to <strong className="font-semibold text-foreground">100%</strong> and mark the volume as completed.
-              </p>
-              {((volumeToFinish?.bookmarkRow !== undefined && volumeToFinish.bookmarkRow > 0) ||
-                Boolean(volumeToFinish?.bookmarkText)) && (
-                <div
-                  data-testid="finish-bookmark-reset-notice"
-                  className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 sepia:text-amber-400"
-                >
-                  <Bookmark className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    Your placed bookmark
-                    {volumeToFinish?.bookmarkRow && volumeToFinish.bookmarkRow > 0
-                      ? ` on Line ${volumeToFinish.bookmarkRow + 1} (Page ${volumeToFinish.globalPage || 1})`
-                      : ''}{' '}
-                    will also be reset.
-                  </span>
-                </div>
-              )}
-            </div>
+        {((volumeToFinish?.bookmarkRow !== undefined && volumeToFinish.bookmarkRow > 0) ||
+          Boolean(volumeToFinish?.bookmarkText)) && (
+          <div
+            data-testid="finish-bookmark-reset-notice"
+            className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 sepia:text-amber-400"
+          >
+            <Bookmark className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              Your placed bookmark
+              {volumeToFinish?.bookmarkRow && volumeToFinish.bookmarkRow > 0
+                ? ` on Line ${volumeToFinish.bookmarkRow + 1} (Page ${volumeToFinish.globalPage || 1})`
+                : ''}{' '}
+              will also be reset.
+            </span>
           </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              variant="outline"
-              size="chip"
-              onClick={() => setVolumeToFinish(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="chip"
-              onClick={() => {
-                if (volumeToFinish) {
-                  updateVolumeStatus(volumeToFinish.book.id, 'completed');
-                  setVolumeToFinish(null);
-                }
-              }}
-            >
-              Mark as Finished
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        )}
+      </ConfirmActionModal>
 
       {/* Remove Single Offline Copy Confirmation Modal */}
       <RemoveOfflineBookModal
         isOpen={Boolean(bookToRemoveOffline)}
         bookTitle={bookToRemoveOffline?.title}
-        onClose={() => setBookToRemoveOffline(null)}
-        onConfirm={async () => {
-          if (bookToRemoveOffline) {
-            await removeBook(bookToRemoveOffline.id);
-            setBookToRemoveOffline(null);
-          }
-        }}
+        onClose={closeRemoveOfflineModal}
+        onConfirm={confirmRemoveOfflineBook}
       />
 
       {/* Mobile Floating Search */}

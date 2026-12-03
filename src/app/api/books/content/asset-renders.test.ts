@@ -115,7 +115,7 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
     expect(okRes.status).toBe(200);
     expect(okRes.headers.get('Cache-Control')).toBe(CONTENT_COVER_CACHE_CONTROL);
 
-    const missRes = await fetchR2CoverAssetResponse(1342, () => ({}));
+    const missRes = await fetchR2CoverAssetResponse(1342);
     expect(missRes.status).toBe(404);
 
     const errRes = await fetchR2CoverAssetResponse(1342, () => ({}));
@@ -123,5 +123,16 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
 
     const rejectRes = await fetchR2CoverAssetResponse(1342, () => ({}));
     expect(rejectRes.status).toBe(502);
+
+    vi.spyOn(r2Client, 'fetchR2CoverBytes').mockResolvedValueOnce({
+      status: 'ok',
+      bytes: jpegBytes.buffer,
+      contentType: 'image/jpeg',
+    });
+    const defaultHeadersRes = await fetchR2CoverAssetResponse(1342);
+    expect(defaultHeadersRes.status).toBe(200);
+    expect(defaultHeadersRes.headers.get('Cache-Control')).toBe(CONTENT_COVER_CACHE_CONTROL);
+    expect(defaultHeadersRes.headers.get('Vercel-Cache-Tag')).toBe('covers');
+    expect(defaultHeadersRes.headers.get('X-Bookarium-Source')).toBe('r2');
   });
 });

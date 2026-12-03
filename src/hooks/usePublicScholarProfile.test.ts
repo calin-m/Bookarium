@@ -1,0 +1,235 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { usePublicScholarProfile } from './usePublicScholarProfile';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { useReaderStore } from '@/stores/useReaderStore';
+import { useAccoladesStore } from '@/stores/useAccoladesStore';
+import { useHabitsStore } from '@/stores/useHabitsStore';
+
+const mockFrom = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: mockFrom,
+  }),
+}));
+
+describe('usePublicScholarProfile', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user: null, profile: null });
+    useBookshelfStore.setState({
+      bookStatuses: {},
+      cloudBookshelves: [],
+      cloudBookshelfItems: [],
+      savedBooks: [],
+      favoriteBooks: [],
+      recentBooks: [],
+      syncWithCloud: vi.fn().mockResolvedValue(undefined),
+    });
+    useReaderStore.setState({
+      readingProgress: {},
+      syncWithCloud: vi.fn().mockResolvedValue(undefined),
+    });
+    useHabitsStore.setState({
+      activeDates: [],
+      annualGoal: 12,
+    });
+  });
+
+  it('rejects malformed handles immediately and sets not-found title without querying Supabase', async () => {
+    const { result } = renderHook(() => usePublicScholarProfile('bad handle!'));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(result.current.profile).toBeNull();
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(document.title).toContain('Scholar Sanctuary Not Found');
+  });
+
+  it('hydrates public profile, pinned accolades, and shelves for a public scholar handle', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'u-jane',
+                    username: 'Jane_Austen',
+                    display_name: 'Jane Austen',
+                    bio: 'Reading classics',
+                    is_public: true,
+                    show_streak: true,
+                    show_challenge: true,
+                    show_bookshelves: true,
+                    show_saved_books: true,
+                    show_custom_shelves: true,
+                    created_at: '2025-01-01T00:00:00Z',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_accolades') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [{ accolade_id: 'seven-day-sage', unlocked_at: '2025-02-01T00:00:00Z', is_pinned: true }],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_reading_habits') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { annual_goal: 20, active_dates: [], completed_books_count: 4 },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelves') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [{ id: 's1', name: 'General', is_default: true, is_public: true }],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        };
+      }
+      return { select: vi.fn() };
+    });
+
+    const { result } = renderHook(() => usePublicScholarProfile('jane_austen'));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(result.current.profile?.username).toBe('Jane_Austen');
+    expect(result.current.pinnedAccolades).toHaveLength(1);
+    expect(result.current.effectiveHabits?.annual_goal).toBe(20);
+    expect(result.current.bookshelves).toEqual([{ id: 's1', name: 'General', items: [] }]);
+    expect(document.title).toContain('Jane Austen');
+  });
+
+  it('uses local own-profile fallback for accolades, saved books, and reactive habits when remote queries are empty', async () => {
+    useAuthStore.setState({
+      user: { id: 'u-self' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+      profile: {
+        id: 'u-self',
+        username: 'self_reader',
+        display_name: 'Self Reader',
+        bio: null,
+        is_public: true,
+        show_streak: true,
+        show_challenge: true,
+        show_bookshelves: true,
+        show_saved_books: true,
+        show_custom_shelves: true,
+        created_at: '2025-01-01T00:00:00Z',
+      } as unknown as ReturnType<typeof useAuthStore.getState>['profile'],
+    });
+    useAccoladesStore.setState({
+      pinnedAccoladeIds: ['seven-day-sage'],
+      unlockedAccolades: {
+        'seven-day-sage': { id: 'seven-day-sage', unlockedAt: '2025-02-01T00:00:00Z', isPinned: true },
+      } as unknown as ReturnType<typeof useAccoladesStore.getState>['unlockedAccolades'],
+    });
+    useBookshelfStore.setState({
+      savedBooks: [
+        {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          media_type: 'Text',
+          formats: { 'image/jpeg': '/api/books/content?id=1342&type=cover' },
+          download_count: 1000,
+        },
+      ],
+      cloudBookshelves: [],
+      cloudBookshelfItems: [],
+      bookStatuses: { 1342: 'finished' },
+      syncWithCloud: vi.fn().mockResolvedValue(undefined),
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_accolades') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_reading_habits') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelves') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      return { select: vi.fn() };
+    });
+
+    const { result } = renderHook(() => usePublicScholarProfile('self_reader'));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(result.current.profile?.id).toBe('u-self');
+    expect(result.current.pinnedAccolades).toHaveLength(1);
+    expect(result.current.bookshelves).toHaveLength(1);
+    expect(result.current.bookshelves[0]?.items[0]?.book_title).toBe('Pride and Prejudice');
+    expect(result.current.effectiveHabits?.completed_books_count).toBe(1);
+  });
+});

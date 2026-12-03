@@ -26,16 +26,15 @@ import {
   isBookPublicDomainInJurisdiction,
   getJurisdictionRule,
 } from '@/lib/copyright-engine';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
-  isSupabaseConfigured,
   filterValidBookPassages,
   sortQuoteEnrichedBooksDeterministically,
   selectRotatingQuotePoolCandidateIds,
   QUOTE_POOL_COLUMNS,
   DEFAULT_QUOTE_POOL_LIMIT,
-  QUOTE_POOL_CACHE_TTL_MS,
-} from '@/lib/catalog/supabase-provider';
+  DEFAULT_QUOTE_POOL_WINDOW_MS as QUOTE_POOL_CACHE_TTL_MS,
+} from '@/lib/catalog/catalog-mappers';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { readCachedBookPassages } from '@/hooks/useBookPassageShuffle';
 

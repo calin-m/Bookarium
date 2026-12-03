@@ -4,32 +4,63 @@ import { useOfflineBooks, resetOfflineBooksCache } from './useOfflineBooks';
 import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 
-vi.mock('@/lib/offline-storage', () => ({
-  getOfflineBookIds: vi.fn().mockResolvedValue([11]),
-  getAllOfflineBookMetas: vi.fn().mockResolvedValue([
-    {
-      id: 11,
-      title: "Alice's Adventures in Wonderland",
-      authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
-      translators: [],
-      subjects: [],
-      bookshelves: [],
-      languages: ['en'],
-      copyright: false,
-      media_type: 'Text',
-      formats: {},
-      download_count: 0,
-    },
-  ]),
-  saveOfflineBook: vi.fn().mockResolvedValue(undefined),
-  removeOfflineBook: vi.fn().mockResolvedValue(undefined),
-  getStorageQuota: vi.fn().mockResolvedValue({
-    usageBytes: 1024,
-    quotaBytes: 10240,
-    percentUsed: 10,
-    isNearQuota: false,
-  }),
-}));
+vi.mock('@/lib/offline-storage', () => {
+  let batchDepth = 0;
+  let pendingNotify = false;
+  const emit = () => {
+    if (batchDepth > 0) {
+      pendingNotify = true;
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bookarium:offline-updated'));
+    }
+  };
+  return {
+    OFFLINE_BOOKS_UPDATED_EVENT: 'bookarium:offline-updated',
+    registerOfflineCacheResetListener: vi.fn(() => () => {}),
+    withBatchedOfflineStorageNotifications: vi.fn(async <T,>(work: () => Promise<T>) => {
+      batchDepth++;
+      try {
+        return await work();
+      } finally {
+        batchDepth = Math.max(0, batchDepth - 1);
+        if (batchDepth === 0 && pendingNotify) {
+          pendingNotify = false;
+          emit();
+        }
+      }
+    }),
+    getOfflineBookIds: vi.fn().mockResolvedValue([11]),
+    getAllOfflineBookMetas: vi.fn().mockResolvedValue([
+      {
+        id: 11,
+        title: "Alice's Adventures in Wonderland",
+        authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 0,
+      },
+    ]),
+    saveOfflineBook: vi.fn(async () => {
+      emit();
+    }),
+    removeOfflineBook: vi.fn(async () => {
+      emit();
+    }),
+    getStorageQuota: vi.fn().mockResolvedValue({
+      usageBytes: 1024,
+      quotaBytes: 10240,
+      percentUsed: 10,
+      isNearQuota: false,
+    }),
+  };
+});
 
 vi.mock('@/components/reader/BookReaderClient', () => ({ BookReaderClient: () => null }));
 vi.mock('@/components/presentation/BookPreviewModal', () => ({ BookPreviewModal: () => null }));

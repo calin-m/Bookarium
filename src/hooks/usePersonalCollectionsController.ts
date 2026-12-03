@@ -4,11 +4,7 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useBookshelfCapacity } from '@/hooks/useBookshelfCapacity';
 import { filterBooksSmart } from '@/lib/smart-search';
-import {
-  hasAuthenticAuthors,
-  hasAuthorLifespans,
-  isPlaceholderTitle,
-} from '@/lib/book-metadata';
+import { deduplicateRichestBooksById } from '@/lib/book-metadata';
 import { runPreservingScrollPosition } from '@/lib/scroll-utils';
 import {
   sortBooks,
@@ -17,6 +13,9 @@ import {
   filterCustomShelfBooks,
   resolveBookSortKey,
   decomposeBookSortKey,
+  BOOKSHELF_BASE_SORT_OPTIONS,
+  BOOKSHELF_DRAWER_SORT_OPTIONS,
+  FAVORITES_BASE_SORT_OPTIONS,
   type BookshelfSortOption,
   type FavoritesSortOption,
 } from '@/lib/book-sorting';
@@ -432,51 +431,12 @@ export function usePersonalCollectionsController({
 
   // Smart filtered & sorted collection books (Favorites)
   const uniqueKnownFavoriteBooks = useMemo(() => {
-    const allKnown = [
-      ...favoriteBooks,
-      ...savedBooks,
-      ...offlineBooks,
-      ...(catalogResults || []),
-    ];
-    const bestById = new Map<number, CatalogBook>();
-    for (const candidate of allKnown) {
-      if (!candidate || typeof candidate.id !== 'number') continue;
-      const existing = bestById.get(candidate.id);
-      if (!existing) {
-        bestById.set(candidate.id, candidate);
-        continue;
-      }
-      const existingHasTitle = !isPlaceholderTitle(existing.title);
-      const candidateHasTitle = !isPlaceholderTitle(candidate.title);
-      if (existingHasTitle && !candidateHasTitle) {
-        continue;
-      }
-      if (!existingHasTitle && candidateHasTitle) {
-        bestById.set(candidate.id, {
-          ...existing,
-          ...candidate,
-          authors:
-            hasAuthorLifespans(candidate.authors) || !hasAuthorLifespans(existing.authors)
-              ? candidate.authors
-              : existing.authors,
-        });
-        continue;
-      }
-      const existingHasLifespans = hasAuthorLifespans(existing.authors);
-      const candidateHasLifespans = hasAuthorLifespans(candidate.authors);
-      if (existingHasLifespans && !candidateHasLifespans) {
-        continue;
-      }
-      const existingHasAuthors = hasAuthenticAuthors(existing.authors);
-      const candidateHasAuthors = hasAuthenticAuthors(candidate.authors);
-      if (existingHasAuthors && !candidateHasAuthors) {
-        continue;
-      }
-      bestById.set(candidate.id, candidate);
-    }
-    return Array.from(bestById.values()).filter((b) =>
-      favoriteBookIds.includes(b.id)
-    );
+    return deduplicateRichestBooksById([
+      favoriteBooks,
+      savedBooks,
+      offlineBooks,
+      catalogResults,
+    ]).filter((b) => favoriteBookIds.includes(b.id));
   }, [
     favoriteBooks,
     offlineBooks,
@@ -625,6 +585,115 @@ export function usePersonalCollectionsController({
     clearSavedBooks,
   ]);
 
+  const activeFilterCount = isShelf ? bookshelfActiveFilterCount : favoritesActiveFilterCount;
+  const clearButtonText = isShelf
+    ? isViewingDownloaded
+      ? 'Clear Downloaded Shelf'
+      : !isViewingGeneral && activeShelf && !activeShelf.is_default
+        ? `Clear "${activeShelf.name}" Shelf`
+        : viewConfig.clearButtonText
+    : viewConfig.clearButtonText;
+  const isClearButtonDisabled = isShelf ? collectionCount === 0 : false;
+  const collectionSortDirection = isShelf ? shelfSortDir : favoritesSortDir;
+  const isToolbarDirectionDisabled = isShelf ? isToolbarShelfDirDisabled : isFavoritesDirDisabled;
+
+  const handleCollectionToolbarSortChange = useCallback(
+    (newBase: string) => {
+      if (isShelf) {
+        handleToolbarShelfSortChange(newBase);
+      } else {
+        const defaultDir = newBase === 'title' || newBase === 'author' ? 'asc' : 'desc';
+        setFavoritesSortBy(resolveBookSortKey(newBase, defaultDir) as FavoritesSortOption);
+      }
+    },
+    [isShelf, handleToolbarShelfSortChange]
+  );
+
+  const handleCollectionDrawerSortChange = useCallback(
+    (newBase: string) => {
+      if (isShelf) {
+        handleDrawerShelfSortChange(newBase);
+      } else {
+        const defaultDir = newBase === 'title' || newBase === 'author' ? 'asc' : 'desc';
+        setFavoritesSortBy(resolveBookSortKey(newBase, defaultDir) as FavoritesSortOption);
+      }
+    },
+    [isShelf, handleDrawerShelfSortChange]
+  );
+
+  const handleCollectionDrawerDirectionChange = useCallback(
+    (newDir: 'asc' | 'desc') => {
+      if (isShelf) {
+        handleDrawerShelfDirectionChange(newDir);
+      } else {
+        runPreservingScrollPosition(() => {
+          setFavoritesSortBy(resolveBookSortKey(favoritesSortBase, newDir) as FavoritesSortOption);
+        });
+      }
+    },
+    [isShelf, handleDrawerShelfDirectionChange, favoritesSortBase]
+  );
+
+  const handleResetCollectionFilters = useCallback(() => {
+    setCollectionSearchQuery('');
+    if (isShelf) {
+      setActiveBookshelfId(null);
+      setShelfSortBy('recent');
+      setShelfFavoritesOnly(false);
+    } else {
+      setFavoritesSortBy('recent');
+    }
+  }, [isShelf, setActiveBookshelfId]);
+
+  const activeCollectionView = {
+    isActive: isShelf || isFavorites,
+    isClearButtonDisabled,
+    clearButtonText,
+    activeFilterCount,
+    sortDirection: collectionSortDirection,
+    isToolbarDirectionDisabled,
+    toolbarProps: {
+      sortValue: isShelf ? toolbarShelfSortBase : favoritesSortBase,
+      onSortChange: handleCollectionToolbarSortChange,
+      sortOptions: isShelf ? BOOKSHELF_BASE_SORT_OPTIONS : FAVORITES_BASE_SORT_OPTIONS,
+      sortAriaLabel: isShelf ? 'Sort bookshelf' : 'Sort favorites',
+      sortDirection: collectionSortDirection,
+      onDirectionToggle: handleCollectionDirectionToggle,
+      isDirectionDisabled: isToolbarDirectionDisabled,
+    },
+    paginationProps: {
+      currentPage: isShelf ? safeShelfPage : safeFavoritesPage,
+      totalPages: isShelf ? totalShelfPages : totalFavoritesPages,
+      pageSize: isShelf ? bookshelfPageSize : favoritesPageSize,
+      setCollectionPage: isShelf ? setShelfPage : setFavoritesPage,
+    },
+    drawerProps: {
+      title: isShelf ? 'Bookshelf Filters & Sort' : 'Favorites Filters & Sort',
+      subtitle: activeFilterCount > 0 ? `${activeFilterCount} active filters` : 'Customize shelf view',
+      activeFilterCount,
+      shelfOptions: isShelf ? bookshelfDrawerShelves : undefined,
+      selectedShelfId: isShelf ? currentDrawerShelfId : undefined,
+      onSelectShelf: isShelf ? handleDrawerSelectShelf : undefined,
+      favoritesOnly: isShelf ? isShelfFavoritesActive : undefined,
+      onFavoritesOnlyChange: isShelf ? handleDrawerFavoritesToggle : undefined,
+      favoritesOnlyCount: isShelf ? shelfFavoritesCount : undefined,
+      sortOptions: isShelf ? BOOKSHELF_DRAWER_SORT_OPTIONS : FAVORITES_BASE_SORT_OPTIONS,
+      selectedSort: isShelf ? drawerShelfSortBase : favoritesSortBase,
+      onSortChange: handleCollectionDrawerSortChange,
+      sortDirection: collectionSortDirection,
+      onDirectionToggle: handleCollectionDirectionToggle,
+      onDirectionChange: handleCollectionDrawerDirectionChange,
+      isDirectionDisabled: isShelf ? isDrawerShelfDirDisabled : isFavoritesDirDisabled,
+      onResetAll: handleResetCollectionFilters,
+    },
+    bottomDockProps: {
+      activeFilterCount,
+      sortDirection: collectionSortDirection,
+      onDirectionToggle: handleCollectionDirectionToggle,
+      isDirectionDisabled: isToolbarDirectionDisabled,
+    },
+  };
+
   return {
     savedBooks,
     favoriteBookIds,
@@ -693,5 +762,6 @@ export function usePersonalCollectionsController({
     setConfirmClearType,
     clearModalCopy,
     handleConfirmClearCollection,
+    activeCollectionView,
   };
 }

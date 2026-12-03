@@ -50,6 +50,7 @@ describe('AccountDeleteModal', () => {
     expect(screen.getByText(/We sent a secure deletion confirmation link to/i)).toBeInTheDocument();
     expect(screen.getByText(/this same browser/i)).toBeInTheDocument();
     expect(screen.getByText(/offline downloads on this device/i)).toBeInTheDocument();
+    expect(screen.getByText(/deletion challenge & invite throttle telemetry/i)).toBeInTheDocument();
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * @module src/lib/gutenberg/export-shared
- * @scope Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderBookariumColophonXhtml`).
+ * @scope Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, shared title/chapter header markup, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`, `isValidExportCoverAsset`, `renderBookariumColophonXhtml`).
  * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), and preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer).
  * @rationale Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
  * @adr ADR-017, ADR-081, ADR-082
@@ -443,4 +443,58 @@ export function renderBookariumColophonXhtml(
     <strong>Source Integrity &amp; Non-Affiliation Notice:</strong> The underlying literary text and the Project Gutenberg&#8482; License shown above are preserved from the Project Gutenberg archive (<a href="${safePgUrl}">${safePgUrl}</a>). Verbatim plain-text (.txt) editions remain freely downloadable alongside converted formats on ${escapeXmlText(prepared.siteName)}. ${escapeXmlText(prepared.siteName)} is an independent open-source reader and is not affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation (PGLAF).
   </p>
 </div>`.trim();
+}
+
+/**
+ * Validates that an optional export cover asset contains non-empty binary bytes and a supported JPEG/PNG MIME type.
+ */
+export function isValidExportCoverAsset(
+  coverAsset?: ExportCoverAsset | null
+): coverAsset is ExportCoverAsset {
+  return Boolean(
+    coverAsset &&
+      coverAsset.bytes &&
+      coverAsset.bytes.length > 0 &&
+      (coverAsset.mimeType === 'image/jpeg' || coverAsset.mimeType === 'image/png')
+  );
+}
+
+/**
+ * Renders the standardized XHTML chapter header shared between standalone HTML and EPUB 3 exports.
+ */
+export function renderExportChapterHeaderXhtml(
+  chapter: Pick<BuiltExportChapter, 'displayTitle' | 'isLicenseSection'>,
+  index: number,
+  totalChapters: number,
+  indent = ''
+): string {
+  const kicker = chapter.isLicenseSection
+    ? 'License &amp; Distribution Notice'
+    : `Section ${index + 1} of ${totalChapters}`;
+  return `${indent}<header class="chapter-header">\n${indent}  <span class="chapter-kicker">${kicker}</span>\n${indent}  <h2>${escapeXmlText(chapter.displayTitle)}</h2>\n${indent}</header>`;
+}
+
+/**
+ * Renders the standardized archival title page shared across Web HTML and EPUB 3 exports.
+ */
+export function renderBookTitlePageXhtml(
+  prepared: PreparedBookExport,
+  options: {
+    editionLabel: string;
+    coverSrc?: string | null;
+    wrapperTag?: 'header' | 'div';
+  }
+): string {
+  const tag = options.wrapperTag ?? 'div';
+  const coverMarkup = options.coverSrc
+    ? `\n  <div class="cover-art-wrap">\n    <img src="${options.coverSrc}" alt="Cover of ${escapeXmlText(prepared.title)}" class="cover-art" />\n  </div>`
+    : '';
+  const translatorMarkup = prepared.translatorsLabel
+    ? `\n  <p class="edition-author">Translated by ${escapeXmlText(prepared.translatorsLabel)}</p>`
+    : '';
+  return `<${tag} class="title-page">${coverMarkup}
+  <span class="edition-badge">${escapeXmlText(prepared.siteName)} ${escapeXmlText(options.editionLabel)} · PG #${prepared.bookId}</span>
+  <h1>${escapeXmlText(prepared.title)}</h1>
+  <p class="edition-author">by ${escapeXmlText(prepared.authorsLabel)}</p>${translatorMarkup}
+</${tag}>`;
 }

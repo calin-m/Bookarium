@@ -3,23 +3,17 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
   Headphones,
-  Gauge,
   X,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
-import { cleanVoiceName, normalizeSpeechLang } from '@/lib/speech-utils';
 import type { UseReaderSpeechReturn } from '@/hooks/reader/useReaderSpeech';
 import { cn } from '@/lib/utils';
-import { Select } from '@/components/ui/Select';
-import { motionTokens } from '@/components/motion/motion-config';
+import { SpeechTransportControls } from './SpeechTransportControls';
+import { SpeechVoiceAndSpeedControls } from './SpeechVoiceAndSpeedControls';
 
 export interface ReaderSpeechBarProps {
   speech?: UseReaderSpeechReturn;
@@ -50,8 +44,6 @@ export interface ReaderSpeechBarProps {
   isNextDisabled?: boolean;
 }
 
-const SPEED_PRESETS = [0.85, 1.0, 1.15, 1.25, 1.5, 2.0] as const;
-
 export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   speech,
   isOpen,
@@ -80,7 +72,6 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   isPrevDisabled = false,
   isNextDisabled = false,
 }) => {
-  const [isSpeedMenuOpen, setIsSpeedMenuOpen] = useState(false);
   const [isUserMinimized, setIsUserMinimized] = useState(false);
   const [snapPosition, setSnapPosition] = useState<'bottom' | 'center' | 'top'>('bottom');
   const [isThresholdReached, setIsThresholdReached] = useState(false);
@@ -263,91 +254,50 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
               </div>
 
               {/* Compact Audio Controls Row */}
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={onSkipPrev}
-                  disabled={isPrevDisabled && currentSentenceIndex <= 0}
-                  className={cn(
-                    'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg border',
-                    activeTheme.border,
-                    activeTheme.button,
-                    'disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-all active:scale-95'
-                  )}
-                  aria-label="Previous sentence"
-                  title="Previous sentence"
-                >
-                  <SkipBack className="w-3.5 h-3.5" />
-                </button>
+              <SpeechTransportControls
+                variant="compact"
+                theme={theme}
+                isPlaying={isPlaying}
+                isPaused={isPaused}
+                currentSentenceIndex={currentSentenceIndex}
+                totalSentences={totalSentences}
+                isPrevDisabled={isPrevDisabled}
+                isNextDisabled={isNextDisabled}
+                onTogglePlay={handleTogglePlay}
+                onSkipPrev={onSkipPrev}
+                onSkipNext={onSkipNext}
+                trailingActions={
+                  <>
+                    {/* Expand to Full Card Button */}
+                    <button
+                      type="button"
+                      onClick={() => setIsUserMinimized(false)}
+                      className={cn(
+                        'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0',
+                        activeTheme.drawerHover
+                      )}
+                      aria-label="Expand narration controls"
+                      title="Expand full narration controls"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={handleTogglePlay}
-                  className={cn(
-                    'px-2.5 py-1.5 min-h-[32px] rounded-lg flex items-center justify-center gap-1 text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer',
-                    isPlaying
-                      ? `${activeTheme.activePill} border ${
-                          theme === 'sepia'
-                            ? 'border-[#f59e0b]'
-                            : theme === 'dark'
-                            ? 'border-primary-400 bg-primary-950/50 text-primary-300 shadow-xs'
-                            : 'border-primary-500'
-                        }`
-                      : `${activeTheme.button} border ${activeTheme.border}`
-                  )}
-                  aria-label={isPlaying ? 'Pause narration' : 'Play narration'}
-                >
-                  {isPlaying ? (
-                    <Pause className="w-3.5 h-3.5 fill-current" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onSkipNext}
-                  disabled={isNextDisabled && currentSentenceIndex >= totalSentences - 1}
-                  className={cn(
-                    'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg border',
-                    activeTheme.border,
-                    activeTheme.button,
-                    'disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-all active:scale-95'
-                  )}
-                  aria-label="Next sentence"
-                  title="Next sentence"
-                >
-                  <SkipForward className="w-3.5 h-3.5" />
-                </button>
-
-                {/* Expand to Full Card Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsUserMinimized(false)}
-                  className={cn(
-                    'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0',
-                    activeTheme.drawerHover
-                  )}
-                  aria-label="Expand narration controls"
-                  title="Expand full narration controls"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                </button>
-
-                {/* Close Button */}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className={cn(
-                    'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0',
-                    activeTheme.drawerHover
-                  )}
-                  aria-label="Close Read Aloud"
-                  title="Close Read Aloud"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+                    {/* Close Button */}
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className={cn(
+                        'p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0',
+                        activeTheme.drawerHover
+                      )}
+                      aria-label="Close Read Aloud"
+                      title="Close Read Aloud"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </>
+                }
+              />
             </div>
 
             {/* Android-style Dismiss Confirmation Cue Badge */}
@@ -487,172 +437,30 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
 
               {/* Primary Controls Row */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-                {/* Playback Controls (Skip Prev, Play/Pause, Skip Next) */}
-                <div className="flex items-center justify-center sm:justify-start gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onSkipPrev}
-                    disabled={isPrevDisabled && currentSentenceIndex <= 0}
-                    className={cn(
-                      'p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border',
-                      activeTheme.border,
-                      activeTheme.button,
-                      'disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-all active:scale-95'
-                    )}
-                    aria-label="Previous sentence"
-                    title="Previous sentence"
-                  >
-                    <SkipBack className="w-4 h-4" />
-                  </button>
+                <SpeechTransportControls
+                  variant="expanded"
+                  theme={theme}
+                  isPlaying={isPlaying}
+                  isPaused={isPaused}
+                  currentSentenceIndex={currentSentenceIndex}
+                  totalSentences={totalSentences}
+                  isPrevDisabled={isPrevDisabled}
+                  isNextDisabled={isNextDisabled}
+                  onTogglePlay={handleTogglePlay}
+                  onSkipPrev={onSkipPrev}
+                  onSkipNext={onSkipNext}
+                />
 
-                  <button
-                    type="button"
-                    onClick={handleTogglePlay}
-                    className={cn(
-                      'px-4 py-2 min-h-[40px] rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer',
-                      isPlaying
-                        ? `${activeTheme.activePill} border ${
-                            theme === 'sepia'
-                              ? 'border-[#f59e0b]'
-                              : theme === 'dark'
-                              ? 'border-primary-400 bg-primary-950/50 text-primary-300 shadow-xs'
-                              : 'border-primary-500'
-                          }`
-                        : `${activeTheme.button} border ${activeTheme.border}`
-                    )}
-                    aria-label={isPlaying ? 'Pause narration' : 'Play narration'}
-                  >
-                    {isPlaying ? (
-                      <>
-                        <Pause className="w-4 h-4 fill-current" />
-                        <span>Pause</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
-                        <span>{isPaused ? 'Resume' : 'Listen'}</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onSkipNext}
-                    disabled={isNextDisabled && currentSentenceIndex >= totalSentences - 1}
-                    className={cn(
-                      'p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border',
-                      activeTheme.border,
-                      activeTheme.button,
-                      'disabled:opacity-30 disabled:pointer-events-none cursor-pointer transition-all active:scale-95'
-                    )}
-                    aria-label="Next sentence"
-                    title="Next sentence"
-                  >
-                    <SkipForward className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Voice & Speed Tuning Row */}
-                <div className="flex items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
-                  {/* Voice Selector */}
-                  {availableVoices.length > 0 && (
-                    <Select
-                      wrapperClassName="flex-1 min-w-0 sm:max-w-[190px]"
-                      value={selectedVoice?.voiceURI || ''}
-                      onChange={(e) => onVoiceChange(e.target.value)}
-                      aria-label="Narrator voice"
-                      style={{ colorScheme: theme === 'light' ? 'light' : 'dark' }}
-                      className={cn(
-                        'w-full min-h-[40px] py-1.5 pl-2 pr-5 text-base sm:text-[11px] font-mono truncate rounded-lg border focus:outline-hidden focus:ring-1 focus:ring-primary max-w-full',
-                        activeTheme.border,
-                        activeTheme.pill
-                      )}
-                    >
-                      {naturalVoices.length > 0 && (
-                        <optgroup label="🌟 Natural & Neural">
-                          {naturalVoices.map((voice) => (
-                            <option key={voice.voiceURI} value={voice.voiceURI}>
-                              {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)}) ✨
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {standardVoices.length > 0 && (
-                        <optgroup label="🔈 Standard Voices">
-                          {standardVoices.map((voice) => (
-                            <option key={voice.voiceURI} value={voice.voiceURI}>
-                              {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {naturalVoices.length === 0 &&
-                        standardVoices.length === 0 &&
-                        availableVoices.map((voice) => (
-                          <option key={voice.voiceURI} value={voice.voiceURI}>
-                            {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)})
-                          </option>
-                        ))}
-                    </Select>
-                  )}
-
-                  {/* Speed Preset Selector */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setIsSpeedMenuOpen((prev) => !prev)}
-                      className={cn(
-                        'px-2.5 py-1.5 min-h-[40px] rounded-lg border text-[11px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer',
-                        activeTheme.button
-                      )}
-                      aria-label={`Speech rate: ${rate}x`}
-                      aria-expanded={isSpeedMenuOpen}
-                    >
-                      <Gauge className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span>{rate}x</span>
-                    </button>
-
-                    <AnimatePresence>
-                      {isSpeedMenuOpen && (
-                        <motion.div
-                          key="speech-speed-menu"
-                          initial={{ opacity: 0, scale: 0.94, y: 4 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.94, y: 4 }}
-                          transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-                          className={cn(
-                            'absolute bottom-full right-0 mb-2 p-1 rounded-xl border shadow-xl flex flex-col gap-0.5 z-50 min-w-[70px] origin-bottom-right',
-                            activeTheme.border,
-                            activeTheme.drawerBg
-                          )}
-                        >
-                          {SPEED_PRESETS.map((speed) => (
-                            <button
-                              key={speed}
-                              type="button"
-                              onClick={() => {
-                                onRateChange(speed);
-                                setIsSpeedMenuOpen(false);
-                              }}
-                              className={cn(
-                                'px-2.5 py-1 text-[11px] font-mono rounded-md text-left transition-colors cursor-pointer',
-                                rate === speed
-                                  ? `${activeTheme.activePill} font-bold`
-                                  : theme === 'sepia'
-                                  ? 'hover:bg-[#402a1d]'
-                                  : 'hover:bg-stone-100 dark:hover:bg-stone-800'
-                              )}
-                            >
-                              {speed}x
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
+                <SpeechVoiceAndSpeedControls
+                  theme={theme}
+                  rate={rate}
+                  availableVoices={availableVoices}
+                  naturalVoices={naturalVoices}
+                  standardVoices={standardVoices}
+                  selectedVoice={selectedVoice}
+                  onVoiceChange={onVoiceChange}
+                  onRateChange={onRateChange}
+                />
               </div>
             </div>
 

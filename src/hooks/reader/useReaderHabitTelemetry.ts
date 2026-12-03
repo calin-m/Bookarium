@@ -19,6 +19,7 @@ import {
 import {
   hasAuthenticPositionTitle,
   hasAuthenticPositionAuthors,
+  isEngagedReadingPosition,
 } from '@/lib/reader-cloud-sync';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
@@ -251,13 +252,13 @@ export function useReaderHabitTelemetry({
   // Auto-transition to 'currently_reading' when reader genuinely engages (page >= 3, chapter > 0, bookmark placed, or saved position exists)
   useEffect(() => {
     if (numericId > 0 && !isContentLoading && contentText) {
-      const isEngagedReading =
-        currentGlobalPage >= 3 ||
-        currentChapterPage >= 3 ||
-        activeChapterIndex > 0 ||
-        bookmarkRow > 0 ||
-        Boolean(bookmarkText) ||
-        Boolean(useReaderStore.getState().getReadingPosition(numericId));
+      const isEngagedReading = isEngagedReadingPosition({
+        currentGlobalPage,
+        currentChapterPage,
+        activeChapterIndex,
+        hasBookmark: bookmarkRow > 0 || Boolean(bookmarkText),
+        hasSavedPosition: Boolean(useReaderStore.getState().getReadingPosition(numericId)),
+      });
 
       if (isEngagedReading && (!readingStatus || readingStatus === 'want_to_read')) {
         setReadingStatus(numericId, 'currently_reading', userId);

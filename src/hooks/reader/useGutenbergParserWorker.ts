@@ -2,10 +2,10 @@
 
 /**
  * @module src/hooks/reader/useGutenbergParserWorker
- * @scope Reader AST segmentation and pagination hook offloading `gutenberg.worker.ts` parsing off the main thread with automatic synchronous fallback.
- * @invariant Dispatch `{ id, contentText, fontSize }` payloads to `gutenberg.worker.ts`, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via `useMemo` (`parseGutenbergChapters` + `calculateVolumePageSpread`) whenever Web Workers are unsupported or fail to initialize.
- * @rationale Request-ID gating and synchronous fallback ensure rapid font-size or chapter changes never apply stale pagination spreads and keep the Focus Reader 100% functional in restricted/jsdom environments.
- * @adr ADR-014, ADR-017
+ * @scope Reader AST segmentation and pagination hook offloading `gutenberg.worker.ts` parsing off the main thread with two-stage memoized synchronous fallback.
+ * @invariant Dispatch `{ id, contentText, fontSize }` payloads to `gutenberg.worker.ts`, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via two decoupled `useMemo` stages (`syncRawChapters` keyed on `[contentText, workerFailed]` feeding `calculateVolumePageSpread` keyed on `[syncRawChapters, fontSize]`) so font-size adjustments avoid re-segmenting raw book prose when Web Workers are unavailable.
+ * @rationale Request-ID gating and two-stage synchronous memoization ensure rapid font-size ticks never apply stale pagination spreads or re-parse megabyte volumes unnecessarily in restricted/jsdom environments.
+ * @adr ADR-014, ADR-017, ADR-086
  */
 
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -70,23 +70,30 @@ export function useGutenbergParserWorker(
   const workerRef = useRef<Worker | null>(null);
   const prevBookIdentityRef = useRef<string>('');
 
-  // Lazy synchronous fallback for SSR, test environments, or when worker fails
-  const syncFallback = useMemo(() => {
+  // Lazy synchronous fallback for SSR, test environments, or when worker fails.
+  // Memoize chapter parsing separately from pagination so fontSize ticks skip full re-segmentation.
+  const syncRawChapters = useMemo(() => {
     const isUnsupported = typeof window === 'undefined' || typeof window.Worker === 'undefined';
     if (!isUnsupported && !workerFailed) {
-      return { rawChapters: [], chaptersWithPagination: [], totalVolumePages: 0 };
+      return null;
     }
     if (!contentText) {
+      return null;
+    }
+    return parseGutenbergChapters(contentText);
+  }, [contentText, workerFailed]);
+
+  const syncFallback = useMemo(() => {
+    if (!syncRawChapters) {
       return { rawChapters: [], chaptersWithPagination: [], totalVolumePages: 0 };
     }
-    const raw = parseGutenbergChapters(contentText);
-    const spread = calculateVolumePageSpread(raw, fontSize);
+    const spread = calculateVolumePageSpread(syncRawChapters, fontSize);
     return {
-      rawChapters: raw,
+      rawChapters: syncRawChapters,
       chaptersWithPagination: spread.chaptersWithPagination,
       totalVolumePages: spread.totalVolumePages,
     };
-  }, [contentText, fontSize, workerFailed]);
+  }, [syncRawChapters, fontSize]);
 
   useEffect(() => {
     if (!contentText || !currentContentHash) {

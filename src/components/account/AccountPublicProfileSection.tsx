@@ -11,31 +11,23 @@ import {
   ExternalLink,
   Shield,
   Eye,
-  EyeOff,
-  Flame,
-  Target,
-  Library,
-  Layers,
   AtSign,
-  Sparkles,
   User as UserIcon,
   Mail,
   Pencil,
-  Highlighter,
-  BookOpen,
-  X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/types/database.types';
 import { useAuthStore, validateUsername } from '@/stores/useAuthStore';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { ROUTES } from '@/config/routes';
 import { SCHOLAR_BIO_MAX_LENGTH } from '@/config/site-config';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Textarea } from '@/components/ui/Textarea';
-import { Switch } from '@/components/ui/Switch';
 import type { SelectedHighlightMotto } from '@/components/account/HighlightBioPickerModal';
+import { AccountScholarBioField } from '@/components/account/AccountScholarBioField';
+import { AccountSanctuaryVisibilityPanel } from '@/components/account/AccountSanctuaryVisibilityPanel';
 
 const HighlightBioPickerModal = dynamic(
   () =>
@@ -125,7 +117,8 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const { copiedKey, copyWithFeedback } = useCopyFeedback<'profile-link'>(2500);
+  const copiedLink = copiedKey === 'profile-link';
   const [isHighlightPickerOpen, setIsHighlightPickerOpen] = useState(false);
 
   const [prevProfile, setPrevProfile] = useState(profile);
@@ -276,46 +269,8 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
 
   const handleCopyLink = () => {
     if (!profileUrl || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    navigator.clipboard.writeText(profileUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
+    copyWithFeedback('profile-link', profileUrl);
   };
-
-  const visibilityItems = [
-    {
-      id: 'streak' as const,
-      label: 'Reading Streak',
-      description: 'Display active reading streak & days',
-      checked: draft.showStreak,
-      icon: <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />,
-      onToggle: (checked: boolean) => setDraft((prev) => ({ ...prev, showStreak: checked })),
-    },
-    {
-      id: 'challenge' as const,
-      label: 'Annual Goal',
-      description: 'Display yearly reading goal progress',
-      checked: draft.showChallenge,
-      icon: <Target className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />,
-      onToggle: (checked: boolean) => setDraft((prev) => ({ ...prev, showChallenge: checked })),
-    },
-    {
-      id: 'saved_books' as const,
-      label: 'Saved Works',
-      description: 'Display general saved books shelf',
-      checked: draft.showSavedBooks,
-      icon: <Library className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />,
-      onToggle: (checked: boolean) => setDraft((prev) => ({ ...prev, showSavedBooks: checked })),
-    },
-    {
-      id: 'custom_shelves' as const,
-      label: 'Custom Shelves',
-      description: 'Display public curated bookshelves',
-      checked: draft.showCustomShelves,
-      icon: <Layers className="w-3.5 h-3.5 text-purple-500 shrink-0" aria-hidden="true" />,
-      onToggle: (checked: boolean) =>
-        setDraft((prev) => ({ ...prev, showCustomShelves: checked })),
-    },
-  ];
 
   return (
     <section
@@ -580,254 +535,42 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
           </div>
 
           {/* Row 3 (Full Width): Scholar Bio & Literary Motto */}
-          <div className="space-y-1.5">
-            {isEditing ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="scholar-bio-input"
-                    className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Scholar Bio & Literary Motto
-                  </label>
-                  <div className="flex items-center gap-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsHighlightPickerOpen(true)}
-                      data-testid="pick-highlight-bio-btn"
-                      className="font-mono text-xs h-7 px-2.5"
-                    >
-                      <Highlighter className="w-3.5 h-3.5 mr-1.5 text-primary" aria-hidden="true" />
-                      <span>Pick from Highlights</span>
-                    </Button>
-                    <span className="text-[11px] font-mono text-muted-foreground">
-                      {draft.bio.length}/{SCHOLAR_BIO_MAX_LENGTH}
-                    </span>
-                  </div>
-                </div>
-                <Textarea
-                  id="scholar-bio-input"
-                  rows={3}
-                  maxLength={SCHOLAR_BIO_MAX_LENGTH}
-                  placeholder="Write a custom bio, literary motto, or pick a saved highlight..."
-                  value={draft.bio}
-                  onChange={(e) => handleBioChange(e.target.value)}
-                />
-                {draft.bioBookId && draft.bio.trim() && (
-                  <div
-                    data-testid="scholar-bio-attribution-edit-pill"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-primary/5 px-3 py-2 text-xs"
-                  >
-                    <span className="flex items-center gap-1.5 text-foreground min-w-0">
-                      <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
-                      <span className="truncate font-sans">
-                        Highlighted from{' '}
-                        <span className="font-serif font-bold">
-                          &ldquo;{draft.bioBookTitle || `Volume #${draft.bioBookId}`}&rdquo;
-                        </span>
-                        {draft.bioBookAuthor ? ` by ${draft.bioBookAuthor}` : ''}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleClearBioAttribution}
-                      aria-label="Remove highlighted book link"
-                      className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-muted-foreground hover:text-destructive transition-colors cursor-pointer shrink-0"
-                    >
-                      <X className="w-3 h-3" aria-hidden="true" />
-                      <span>Remove book link</span>
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="block text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-                  Scholar Bio & Literary Motto
-                </span>
-                <div
-                  data-testid="scholar-bio-indicator"
-                  className="rounded-xl border border-border bg-muted/20 px-4 py-3 text-sm font-sans text-foreground/90 leading-relaxed min-h-[72px] space-y-2"
-                >
-                  {draft.bio.trim() ? (
-                    <>
-                      <p className="whitespace-pre-line">{draft.bio.trim()}</p>
-                      {draft.bioBookId && (
-                        <p
-                          data-testid="scholar-bio-source-indicator"
-                          className="text-xs text-muted-foreground flex items-center gap-1.5 pt-1 border-t border-border/60"
-                        >
-                          <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
-                          <span>
-                            From{' '}
-                            <span className="font-serif font-semibold text-foreground">
-                              {draft.bioBookTitle || `Volume #${draft.bioBookId}`}
-                            </span>
-                            {draft.bioBookAuthor ? ` by ${draft.bioBookAuthor}` : ''}
-                          </span>
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="text-muted-foreground italic text-xs">
-                      No literary motto or scholar bio added yet.
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <AccountScholarBioField
+            isEditing={isEditing}
+            bio={draft.bio}
+            bioBookId={draft.bioBookId}
+            bioBookTitle={draft.bioBookTitle}
+            bioBookAuthor={draft.bioBookAuthor}
+            onBioChange={handleBioChange}
+            onClearBioAttribution={handleClearBioAttribution}
+            onOpenHighlightPicker={() => setIsHighlightPickerOpen(true)}
+          />
         </div>
 
         {/* Public Sanctuary & Granular Visibility Indicators / Controls */}
-        <div className="pt-6 border-t border-border space-y-4">
-          {isEditing ? (
-            <div className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-4">
-              <div className="space-y-0.5 min-w-0">
-                <label
-                  htmlFor="public-profile-toggle"
-                  className="text-sm font-serif font-bold text-foreground flex items-center gap-2 cursor-pointer"
-                >
-                  {draft.isPublic ? (
-                    <Eye className="w-4 h-4 text-success shrink-0" />
-                  ) : (
-                    <EyeOff className="w-4 h-4 text-muted-foreground shrink-0" />
-                  )}
-                  <span>Enable Public Scholar Profile</span>
-                </label>
-                <p className="text-xs text-muted-foreground font-sans">
-                  When disabled, visiting your public URL renders the Private Sanctuary shield.
-                </p>
-              </div>
-
-              <Switch
-                id="public-profile-toggle"
-                mode="checkbox"
-                checked={draft.isPublic}
-                onCheckedChange={(checked) =>
-                  setDraft((prev) => ({ ...prev, isPublic: checked }))
-                }
-              />
-            </div>
-          ) : (
-            <div
-              data-testid="public-profile-status-indicator"
-              className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-4"
-            >
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-sm font-serif font-bold text-foreground flex items-center gap-2">
-                  {draft.isPublic ? (
-                    <Eye className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
-                  ) : (
-                    <EyeOff
-                      className="w-4 h-4 text-muted-foreground shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>Public Scholar Profile</span>
-                </div>
-                <p className="text-xs text-muted-foreground font-sans">
-                  {draft.isPublic
-                    ? 'Visible to readers via your public sanctuary link.'
-                    : 'When disabled, visiting your public URL renders the Private Sanctuary shield.'}
-                </p>
-              </div>
-
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border shrink-0 whitespace-nowrap ${
-                  draft.isPublic
-                    ? 'bg-success/10 text-success border-border'
-                    : 'bg-muted text-muted-foreground border-border'
-                }`}
-              >
-                {draft.isPublic ? (
-                  <>
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Publicly Visible</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Private Shield</span>
-                  </>
-                )}
-              </span>
-            </div>
-          )}
-
-          <div className="space-y-3">
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span>Telemetry & Accomplishment Visibility</span>
-            </h3>
-
-            {isEditing ? (
-              <div className="space-y-2.5">
-                {visibilityItems.map((item) => (
-                  <label
-                    key={item.id}
-                    className="p-3.5 sm:p-4 rounded-xl border border-border bg-card hover:bg-muted/30 transition-colors flex items-start sm:items-center gap-3 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={(e) => item.onToggle(e.target.checked)}
-                      className="mt-0.5 sm:mt-0 rounded border-border text-primary focus:ring-primary/20 shrink-0"
-                    />
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-4 flex-1 min-w-0">
-                      <span className="text-xs font-serif font-bold text-foreground flex items-center gap-1.5">
-                        {item.icon}
-                        <span>{item.label}</span>
-                      </span>
-                      <p className="text-[11px] text-muted-foreground font-sans leading-tight">
-                        {item.description}
-                      </p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <div
-                data-testid="sanctuary-visibility-indicators"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-              >
-                {visibilityItems.map((item) => (
-                  <div
-                    key={item.id}
-                    data-testid={`visibility-indicator-${item.id}`}
-                    className="p-3 sm:p-3.5 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
-                  >
-                    <span className="text-xs font-serif font-bold text-foreground flex items-center gap-2 min-w-0">
-                      {item.icon}
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border shrink-0 ${
-                        item.checked
-                          ? 'bg-success/10 text-success border-border'
-                          : 'bg-muted text-muted-foreground border-border'
-                      }`}
-                    >
-                      {item.checked ? (
-                        <>
-                          <Eye className="w-3 h-3" aria-hidden="true" />
-                          <span>Visible</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3 h-3" aria-hidden="true" />
-                          <span>Hidden</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <AccountSanctuaryVisibilityPanel
+          isEditing={isEditing}
+          isPublic={draft.isPublic}
+          showStreak={draft.showStreak}
+          showChallenge={draft.showChallenge}
+          showSavedBooks={draft.showSavedBooks}
+          showCustomShelves={draft.showCustomShelves}
+          onToggleIsPublic={(checked) =>
+            setDraft((prev) => ({ ...prev, isPublic: checked }))
+          }
+          onToggleShowStreak={(checked) =>
+            setDraft((prev) => ({ ...prev, showStreak: checked }))
+          }
+          onToggleShowChallenge={(checked) =>
+            setDraft((prev) => ({ ...prev, showChallenge: checked }))
+          }
+          onToggleShowSavedBooks={(checked) =>
+            setDraft((prev) => ({ ...prev, showSavedBooks: checked }))
+          }
+          onToggleShowCustomShelves={(checked) =>
+            setDraft((prev) => ({ ...prev, showCustomShelves: checked }))
+          }
+        />
 
         {/* Feedback Messages & Footer-Only Edit / Cancel + Save Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-border">

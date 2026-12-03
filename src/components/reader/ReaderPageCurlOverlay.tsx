@@ -3,8 +3,8 @@
 /**
  * @module src/components/reader/ReaderPageCurlOverlay
  * @scope Reusable Framer Motion diagonal corner-peel and cylindrical paper-back curl overlay (`ReaderPageCurlOverlay`) shared by `ReaderSurface` (both triggered clicks and live finger-scrubbed tactile curls) and `AccountTypographySubPanel`.
- * @invariant Isolate all curl clipping and cylindrical paper transforms inside `aria-hidden="true"`, `pointer-events-none`, `isolate` overlay layers (`z-0 isolate` `underlayContent` < `z-10` `sheet` < `z-20` `flap`) so live reader DOM and `<article>` bounding rects remain completely untransformed (`transform: none`) and inner `z-10` prose blocks in `underlayContent` cannot paint above the peeling sheet or flap, clamp vertical reader flow inside the visible viewport via `translateY(-outgoingScrollTop)` whenever `variant === 'reader' && outgoingScrollTop > 0` across both `outgoing-peel` and `incoming-unfurl` curls, render non-interactive (`pointer-events-none`) bookmark ribbon indicators (`reader-curl-underlay-bookmark` / `reader-curl-sheet-bookmark`) when `variant === 'reader'` and `underlayBookmarkRow > 0` / `outgoingBookmarkRow > 0`, keep the curled reverse-paper flap 100% opaque (`opacity: 1`) across active turn progression with sub-pixel fold seam overlap so underlying text never bleeds through, compute direction/anchorY-aware 6-point fold paths strictly from Framer Motion `MotionValue`s (`0` React re-renders per drag frame), and skip self-driving auto `animate()` timers when `externalProgress` governs lifecycle.
- * @rationale Driving `progress` and vertical touch anchor `anchorY` `MotionValue`s through `computeCurlGeometryPaths` yields responsive finger-following corner peels, tapered conical flaps, and optional `underlayContent` page previews without shifting bookmark layout coordinates.
+ * @invariant Isolate all curl clipping and cylindrical paper transforms inside `aria-hidden="true"`, `pointer-events-none`, `isolate` overlay layers (`z-0 isolate` `underlayContent` < `z-10` `sheet` < `z-20` `flap`) so live reader DOM and `<article>` bounding rects remain completely untransformed (`transform: none`) and inner `z-10` prose blocks in `underlayContent` cannot paint above the peeling sheet or flap, clamp vertical reader flow inside the visible viewport via `translateY(-outgoingScrollTop)` whenever `variant === 'reader' && outgoingScrollTop > 0` across both `outgoing-peel` and `incoming-unfurl` curls, render non-interactive (`pointer-events-none`) bookmark ribbon indicators (`reader-curl-underlay-bookmark` / `reader-curl-sheet-bookmark`) when `variant === 'reader'` and `underlayBookmarkRow > 0` / `outgoingBookmarkRow > 0`, keep the curled reverse-paper flap 100% opaque (`opacity: 1`) across active turn progression with sub-pixel fold seam overlap so underlying text never bleeds through, compute direction/vertical-anchor-aware (`externalAnchorY` / `rawAnchorY`) 6-point fold paths strictly from Framer Motion `MotionValue`s (`0` React re-renders per drag frame), and skip self-driving auto `animate()` timers when `externalProgress` governs lifecycle.
+ * @rationale Driving `progress` and vertical touch anchor (`externalAnchorY` / `rawAnchorY`) `MotionValue`s through `computeCurlGeometryPaths` yields responsive finger-following corner peels, tapered conical flaps, and optional `underlayContent` page previews without shifting bookmark layout coordinates.
  * @adr ADR-080
  */
 
@@ -17,6 +17,7 @@ import {
   type MotionValue,
 } from 'framer-motion';
 import { READER_PAGE_TRANSITION_CONFIG } from '@/config/reader-config';
+import { READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
 import type { ReaderFontFamily, ReaderTheme } from '@/stores/useReaderStore';
 
 export type ReaderCurlBehavior = 'outgoing-peel' | 'incoming-unfurl';
@@ -253,12 +254,7 @@ export const ReaderPageCurlOverlay: React.FC<ReaderPageCurlOverlayProps> = ({
   }, [hasExternalDriver, internalProgress, direction]);
 
   const palette = CURL_THEME_PALETTES[theme] || CURL_THEME_PALETTES.light;
-  const fontClass =
-    fontFamily === 'sans'
-      ? 'font-sans'
-      : fontFamily === 'mono'
-        ? 'font-mono'
-        : 'font-serif';
+  const fontClass = READER_FONT_FAMILY_CLASS[fontFamily] ?? 'font-serif';
 
   const sheetClipPath = useTransform(
     [activeProgress, activeAnchorY],

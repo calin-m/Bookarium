@@ -10,8 +10,7 @@ import type { MetadataRoute } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { ROUTES } from '@/config/routes';
-import { isSupabaseConfigured } from '@/lib/catalog/supabase-provider';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 
 export const revalidate = 86400;

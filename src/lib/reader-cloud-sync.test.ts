@@ -10,6 +10,8 @@ import {
   extractVerifiedAuthors,
   registerLocalBookPoolResolver,
   resolveLocalCachedBook,
+  hasMeaningfulReadingPosition,
+  isEngagedReadingPosition,
 } from './reader-cloud-sync';
 
 describe('reader-cloud-sync', () => {
@@ -205,6 +207,63 @@ describe('reader-cloud-sync', () => {
     } finally {
       registerLocalBookPoolResolver(null);
     }
+  });
+
+  it('distinguishes >1 meaningful resume coordinates from >=3 page/bookmark engaged sessions', () => {
+    expect(hasMeaningfulReadingPosition(null)).toBe(false);
+    expect(
+      hasMeaningfulReadingPosition({ chapterIndex: 0, chapterPage: 1, bookmarkRow: 0 })
+    ).toBe(false);
+    expect(
+      hasMeaningfulReadingPosition({ chapterIndex: 0, chapterPage: 2, bookmarkRow: 0 })
+    ).toBe(true);
+    expect(
+      hasMeaningfulReadingPosition({ chapterIndex: 0, chapterPage: 1, bookmarkRow: 3 })
+    ).toBe(true);
+    expect(
+      hasMeaningfulReadingPosition({
+        chapterIndex: 1,
+        chapterPage: 1,
+        bookmarkText: 'Call me Ishmael',
+      })
+    ).toBe(true);
+
+    expect(
+      isEngagedReadingPosition({
+        currentGlobalPage: 2,
+        currentChapterPage: 2,
+        activeChapterIndex: 0,
+        hasBookmark: false,
+        hasSavedPosition: false,
+      })
+    ).toBe(false);
+    expect(
+      isEngagedReadingPosition({
+        currentGlobalPage: 3,
+        currentChapterPage: 2,
+        activeChapterIndex: 0,
+        hasBookmark: false,
+        hasSavedPosition: false,
+      })
+    ).toBe(true);
+    expect(
+      isEngagedReadingPosition({
+        currentGlobalPage: 1,
+        currentChapterPage: 1,
+        activeChapterIndex: 0,
+        hasBookmark: true,
+        hasSavedPosition: false,
+      })
+    ).toBe(true);
+    expect(
+      isEngagedReadingPosition({
+        currentGlobalPage: 1,
+        currentChapterPage: 1,
+        activeChapterIndex: 0,
+        hasBookmark: false,
+        hasSavedPosition: true,
+      })
+    ).toBe(true);
   });
 });
 

@@ -44,6 +44,7 @@ import { ROUTES } from '@/config/routes';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
+import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
@@ -87,8 +88,13 @@ export const BookCard: React.FC<BookCardProps> = ({
     formats.coverImage
   );
   const [pendingRemoval, setPendingRemoval] = React.useState<CollectionRemovalType | null>(null);
-  const [isRemoveOfflineModalOpen, setIsRemoveOfflineModalOpen] = React.useState(false);
   const { removeBook } = useOfflineBooks();
+  const {
+    isRemoveOfflineModalOpen,
+    requestRemoveOfflineBook,
+    closeRemoveOfflineModal,
+    confirmRemoveOfflineBook,
+  } = useOfflineToggleConfirm<CatalogBook>({ removeBook });
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const isUnavailableOffline = isNetworkOffline && !isOffline;
 
@@ -293,7 +299,7 @@ export const BookCard: React.FC<BookCardProps> = ({
               if (onRemoveOfflineClick) {
                 onRemoveOfflineClick(book);
               } else {
-                setIsRemoveOfflineModalOpen(true);
+                requestRemoveOfflineBook(book);
               }
             }}
             className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono uppercase tracking-wider font-semibold bg-card/95 backdrop-blur-xs text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 shadow-xs group-hover:border-destructive/50 group-hover:text-destructive group-hover:bg-destructive/5 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
@@ -680,11 +686,8 @@ export const BookCard: React.FC<BookCardProps> = ({
     <RemoveOfflineBookModal
       isOpen={isRemoveOfflineModalOpen}
       bookTitle={book.title}
-      onClose={() => setIsRemoveOfflineModalOpen(false)}
-      onConfirm={async () => {
-        await removeBook(book.id);
-        setIsRemoveOfflineModalOpen(false);
-      }}
+      onClose={closeRemoveOfflineModal}
+      onConfirm={confirmRemoveOfflineBook}
     />
 
     <RemoveCollectionBookModal

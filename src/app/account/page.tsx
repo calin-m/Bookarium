@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   User as UserIcon,
@@ -9,14 +8,11 @@ import {
   Sliders,
   ShieldCheck,
   WifiOff,
-  Trash2,
-  CheckCircle2,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
-import { useHydratedAnnotations } from '@/stores/useAnnotationStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useThemeStore, type AppTheme } from '@/stores/useThemeStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -25,8 +21,6 @@ import { useHydratedFellowship } from '@/stores/useFellowshipStore';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { Navbar } from '@/components/presentation/Navbar';
 import { Footer } from '@/components/presentation/Footer';
-import { Button } from '@/components/ui/Button';
-import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountIdentityCard } from '@/components/account/AccountIdentityCard';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
@@ -34,23 +28,16 @@ import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard'
 import { AccountPublicProfileSection } from '@/components/account/AccountPublicProfileSection';
 import { AccountSymposiumSection } from '@/components/account/AccountSymposiumSection';
 import { AccountSecuritySection } from '@/components/account/AccountSecuritySection';
-import { AccountPreferencesSection } from '@/components/account/AccountPreferencesSection';
+import { ConnectedAccountPreferencesSection } from '@/components/account/ConnectedAccountPreferencesSection';
+import { AccountGuestWorkspace } from '@/components/account/AccountGuestWorkspace';
 import { AccountBottomDock } from '@/components/account/AccountBottomDock';
 import { smartScrollToContent } from '@/lib/scroll-utils';
 import { AccountDeleteModal } from '@/components/account/AccountDeleteModal';
 import { calculateCompletedBooksCount } from '@/lib/reading-analytics';
-import {
-  getFactoryPreferences,
-  arePreferencesEqual,
-  saveCurrentAsCustomDefaults,
-  revertToCustomDefaults,
-  resetAllPreferencesToFactoryDefaults,
-  schedulePreferencesCloudSync,
-} from '@/lib/preferences-sync';
+import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
 import { useAccountSecurityActions } from '@/hooks/useAccountSecurityActions';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
-import { usePerformanceTier } from '@/hooks/usePerformanceTier';
-import { resolveDefaultPageTransition } from '@/config/reader-config';
+import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import type { NavViewId } from '@/config/views.config';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import { ROUTES } from '@/config/routes';
@@ -149,21 +136,13 @@ function AccountDashboardContent() {
   const dirParam = searchParams.get('dir');
   const initialSwipeDir =
     dirParam === 'forward' || dirParam === 'backward' ? dirParam : null;
-  const [swipeDirection, setSwipeDirection] = useState<'forward' | 'backward' | null>(
-    initialSwipeDir
-  );
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(
-    Boolean(initialSwipeDir)
-  );
-  const [prevDirParam, setPrevDirParam] = useState<string | null>(dirParam);
-
-  if (dirParam !== prevDirParam) {
-    setPrevDirParam(dirParam);
-    if (dirParam === 'forward' || dirParam === 'backward') {
-      setSwipeDirection(dirParam);
-      setIsTransitioning(true);
-    }
-  }
+  const { setSwipeDirection, transitionClassName, handleTransitionAnimationEnd } =
+    useViewSwipeTransition({
+      initialDirection: initialSwipeDir,
+      dirParam,
+      initialTransitioning: Boolean(initialSwipeDir),
+      idleTransitionClassName: '',
+    });
 
   const isPreviewMode = searchParams.get('preview') === 'true';
 
@@ -191,55 +170,10 @@ function AccountDashboardContent() {
         } as unknown as Profile)
       : null);
   const { bookStatuses } = useHydratedBookshelf();
-  const { spoilerShieldEnabled, setSpoilerShieldEnabled } = useHydratedAnnotations();
   const { getStreakStats } = useHydratedHabits();
   const { getPendingInviteCount } = useHydratedFellowship();
-  const {
-    readingProgress,
-    fontFamily,
-    setFontFamily,
-    rawFontSize,
-    isFontSizeCustomized,
-    setFontSize,
-    lineHeight,
-    setLineHeight,
-    brightness,
-    setBrightness,
-    readingMode,
-    setReadingMode,
-    columnWidth,
-    setColumnWidth,
-    rawPageTransition,
-    isPageTransitionCustomized,
-    setPageTransition,
-    setReaderTheme,
-  } = useReaderStore(
-    useShallow((s) => ({
-      readingProgress: s.readingProgress,
-      fontFamily: s.fontFamily,
-      setFontFamily: s.setFontFamily,
-      rawFontSize: s.fontSize,
-      isFontSizeCustomized: s.isFontSizeCustomized,
-      setFontSize: s.setFontSize,
-      lineHeight: s.lineHeight,
-      setLineHeight: s.setLineHeight,
-      brightness: s.brightness,
-      setBrightness: s.setBrightness,
-      readingMode: s.readingMode,
-      setReadingMode: s.setReadingMode,
-      columnWidth: s.columnWidth,
-      setColumnWidth: s.setColumnWidth,
-      rawPageTransition: s.pageTransition,
-      isPageTransitionCustomized: s.isPageTransitionCustomized,
-      setPageTransition: s.setPageTransition,
-      setReaderTheme: s.setTheme,
-    }))
-  );
-  const { tier: performanceTier } = usePerformanceTier();
-  const fontSize = !isFontSizeCustomized ? getFactoryPreferences().fontSize : rawFontSize;
-  const pageTransition = !isPageTransitionCustomized
-    ? resolveDefaultPageTransition(performanceTier)
-    : rawPageTransition;
+  const readingProgress = useReaderStore((s) => s.readingProgress);
+  const setReaderTheme = useReaderStore((s) => s.setTheme);
   const readingStreak = getStreakStats().currentStreak;
   const pendingInvitesCount = getPendingInviteCount(user?.id);
 
@@ -250,93 +184,8 @@ function AccountDashboardContent() {
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const {
-    stickyScrollEnabled,
-    setStickyScrollEnabled,
-    speechRate,
-    setSpeechRate,
-    speechVoiceURI,
-    setSpeechVoiceURI,
-    speechAutoPageAdvance,
-    setSpeechAutoPageAdvance,
-    speechHighlightEnabled,
-    setSpeechHighlightEnabled,
-    exitBookmarkReminderEnabled,
-    setExitBookmarkReminderEnabled,
-    resetSpeechPreferences,
-    customDefaults,
-  } = usePreferencesStore(
-    useShallow((s) => ({
-      stickyScrollEnabled: s.stickyScrollEnabled,
-      setStickyScrollEnabled: s.setStickyScrollEnabled,
-      speechRate: s.speechRate,
-      setSpeechRate: s.setSpeechRate,
-      speechVoiceURI: s.speechVoiceURI,
-      setSpeechVoiceURI: s.setSpeechVoiceURI,
-      speechAutoPageAdvance: s.speechAutoPageAdvance,
-      setSpeechAutoPageAdvance: s.setSpeechAutoPageAdvance,
-      speechHighlightEnabled: s.speechHighlightEnabled,
-      setSpeechHighlightEnabled: s.setSpeechHighlightEnabled,
-      exitBookmarkReminderEnabled: s.exitBookmarkReminderEnabled,
-      setExitBookmarkReminderEnabled: s.setExitBookmarkReminderEnabled,
-      resetSpeechPreferences: s.resetSpeechPreferences,
-      customDefaults: s.customDefaults,
-    }))
-  );
+  const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
   const { isHeaderVisible } = useScrollDirection({ enabled: stickyScrollEnabled });
-
-  const activePreferencesSnapshot = useMemo(
-    () => ({
-      theme,
-      stickyScrollEnabled,
-      fontFamily,
-      fontSize,
-      lineHeight,
-      brightness,
-      readingMode,
-      columnWidth,
-      pageTransition,
-      spoilerShieldEnabled,
-      speechRate,
-      speechVoiceURI,
-      speechAutoPageAdvance,
-      speechHighlightEnabled,
-      exitBookmarkReminderEnabled,
-    }),
-    [
-      theme,
-      stickyScrollEnabled,
-      fontFamily,
-      fontSize,
-      lineHeight,
-      brightness,
-      readingMode,
-      columnWidth,
-      pageTransition,
-      spoilerShieldEnabled,
-      speechRate,
-      speechVoiceURI,
-      speechAutoPageAdvance,
-      speechHighlightEnabled,
-      exitBookmarkReminderEnabled,
-    ]
-  );
-
-  const isAtFactoryDefaults = useMemo(
-    () =>
-      arePreferencesEqual(
-        activePreferencesSnapshot,
-        getFactoryPreferences(undefined, performanceTier)
-      ),
-    [activePreferencesSnapshot, performanceTier]
-  );
-
-  const isAtCustomDefaults = useMemo(
-    () =>
-      Boolean(customDefaults) &&
-      arePreferencesEqual(activePreferencesSnapshot, customDefaults),
-    [activePreferencesSnapshot, customDefaults]
-  );
 
   // Segmented Sub-Tabs Navigation State
   const tabParam = searchParams.get('tab');
@@ -402,9 +251,6 @@ function AccountDashboardContent() {
 
   const [activeTab, setActiveTab] = useState<AccountTabId>(validTab);
   const [guestOfflineTab, setGuestOfflineTab] = useState<'preferences' | 'habits'>('preferences');
-  const [isGuestClearModalOpen, setIsGuestClearModalOpen] = useState(false);
-  const [isClearingGuestData, setIsClearingGuestData] = useState(false);
-  const [guestDataClearedNotice, setGuestDataClearedNotice] = useState(false);
   const [accoladeCategory, setAccoladeCategory] = useState<AccoladeCategory>('all');
   const [isAccoladeFilterOpen, setIsAccoladeFilterOpen] = useState(false);
   const [prevTabParam, setPrevTabParam] = useState<string | null>(tabParam);
@@ -532,97 +378,6 @@ function AccountDashboardContent() {
     schedulePreferencesCloudSync(0);
   };
 
-  const preferencesSectionProps = {
-    theme,
-    onThemeChange: handleThemeChange,
-    stickyScrollEnabled,
-    onStickyScrollChange: (enabled: boolean) => {
-      setStickyScrollEnabled(enabled);
-      schedulePreferencesCloudSync();
-    },
-    fontFamily,
-    onFontFamilyChange: (family: typeof fontFamily) => {
-      setFontFamily(family);
-      schedulePreferencesCloudSync();
-    },
-    fontSize,
-    onFontSizeChange: (size: number) => {
-      setFontSize(size);
-      schedulePreferencesCloudSync();
-    },
-    lineHeight,
-    onLineHeightChange: (height: number) => {
-      setLineHeight(height);
-      schedulePreferencesCloudSync();
-    },
-    brightness,
-    onBrightnessChange: (val: number) => {
-      setBrightness(val);
-      schedulePreferencesCloudSync();
-    },
-    readingMode,
-    onReadingModeChange: (mode: typeof readingMode) => {
-      setReadingMode(mode);
-      schedulePreferencesCloudSync();
-    },
-    columnWidth,
-    onColumnWidthChange: (width: typeof columnWidth) => {
-      setColumnWidth(width);
-      schedulePreferencesCloudSync();
-    },
-    pageTransition,
-    onPageTransitionChange: (transition: typeof pageTransition) => {
-      setPageTransition(transition);
-      schedulePreferencesCloudSync();
-    },
-    spoilerShieldEnabled,
-    onSpoilerShieldChange: (enabled: boolean) => {
-      setSpoilerShieldEnabled(enabled);
-      schedulePreferencesCloudSync();
-    },
-    exitBookmarkReminderEnabled,
-    onExitBookmarkReminderChange: (enabled: boolean) => {
-      setExitBookmarkReminderEnabled(enabled);
-      schedulePreferencesCloudSync();
-    },
-    speechRate,
-    onSpeechRateChange: (rate: number) => {
-      setSpeechRate(rate);
-      schedulePreferencesCloudSync();
-    },
-    speechVoiceURI,
-    onSpeechVoiceChange: (voice: string | null) => {
-      setSpeechVoiceURI(voice);
-      schedulePreferencesCloudSync();
-    },
-    speechAutoPageAdvance,
-    onSpeechAutoPageAdvanceChange: (enabled: boolean) => {
-      setSpeechAutoPageAdvance(enabled);
-      schedulePreferencesCloudSync();
-    },
-    speechHighlightEnabled,
-    onSpeechHighlightEnabledChange: (enabled: boolean) => {
-      setSpeechHighlightEnabled(enabled);
-      schedulePreferencesCloudSync();
-    },
-    onResetSpeechPreferences: () => {
-      resetSpeechPreferences();
-      schedulePreferencesCloudSync();
-    },
-    hasCustomDefaults: Boolean(customDefaults),
-    isAtCustomDefaults,
-    isAtFactoryDefaults,
-    onSaveCustomDefaults: () => {
-      saveCurrentAsCustomDefaults({ tier: performanceTier });
-    },
-    onRevertToCustomDefaults: () => {
-      revertToCustomDefaults();
-    },
-    onResetToFactoryDefaults: () => {
-      resetAllPreferencesToFactoryDefaults({ tier: performanceTier });
-    },
-  };
-
   const formattedDate = user?.created_at
     ? new Date(user.created_at).toLocaleDateString('en-US', {
         month: 'long',
@@ -661,25 +416,8 @@ function AccountDashboardContent() {
       />
 
       <main
-        className={`flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 sm:pb-28 px-4 sm:px-6 lg:px-8 space-y-6 touch-pan-y overflow-x-clip ${
-          isTransitioning
-            ? swipeDirection === 'forward'
-              ? 'animate-view-slide-left'
-              : swipeDirection === 'backward'
-                ? 'animate-view-slide-right'
-                : ''
-            : ''
-        }`}
-        onAnimationEnd={(e) => {
-          if (e.target !== e.currentTarget) return;
-          setIsTransitioning(false);
-          setSwipeDirection(null);
-          if (typeof window !== 'undefined' && searchParams.has('dir')) {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('dir');
-            window.history.replaceState(null, '', url.toString());
-          }
-        }}
+        className={`flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 sm:pb-28 px-4 sm:px-6 lg:px-8 space-y-6 touch-pan-y overflow-x-clip ${transitionClassName}`}
+        onAnimationEnd={handleTransitionAnimationEnd}
       >
         {/* Offline Mode Banner */}
         {isOffline && (
@@ -699,166 +437,17 @@ function AccountDashboardContent() {
 
         {/* Guest View Prompt */}
         {!isLoading && !user && (
-          <div className="space-y-6">
-            {isOffline && (
-              <div data-testid="guest-offline-workspace" className="space-y-5">
-                <EditorialUnderlineTabs<'preferences' | 'habits'>
-                  variant="recessed-capsule"
-                  compactLayout="inline"
-                  ariaLabel="Offline guest workspace sections"
-                  trackClassName="max-w-md mx-auto"
-                  capsuleTestId="guest-offline-tab-active-capsule"
-                  activeTab={guestOfflineTab}
-                  onSelectTab={setGuestOfflineTab}
-                  tabs={[
-                    {
-                      id: 'preferences',
-                      label: 'Preferences',
-                      icon: (
-                        <Sliders
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            guestOfflineTab === 'preferences'
-                              ? 'text-primary'
-                              : 'text-muted-foreground'
-                          }`}
-                        />
-                      ),
-                    },
-                    {
-                      id: 'habits',
-                      label: 'Local Habits & Accolades',
-                      mobileLabel: 'Local Habits',
-                      icon: (
-                        <Trophy
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            guestOfflineTab === 'habits'
-                              ? 'text-primary'
-                              : 'text-muted-foreground'
-                          }`}
-                        />
-                      ),
-                    },
-                  ]}
-                />
-
-                {guestOfflineTab === 'preferences' ? (
-                  <AccountPreferencesSection {...preferencesSectionProps} />
-                ) : (
-                  <div className="space-y-6">
-                    <AccountHabitsCard completedBooksCount={completedBooksCount} />
-                    <AccountAccoladesCard
-                      activeCategory={accoladeCategory}
-                      onCategoryChange={setAccoladeCategory}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div
-              data-testid="guest-signin-card"
-              className="max-w-xl mx-auto bg-card border border-border rounded-3xl p-8 sm:p-12 text-center space-y-4 shadow-xs"
-            >
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-border text-primary flex items-center justify-center mx-auto shadow-inner">
-                <UserIcon className="w-7 h-7" />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-2xl font-serif font-bold">Guest Reader</h2>
-                <p className="text-xs text-muted-foreground font-sans max-w-sm mx-auto">
-                  Sign in or create an account to customize your profile, sync bookshelves to the cloud, and save your reading preferences across devices.
-                </p>
-              </div>
-              <div className="flex items-center justify-center gap-3 pt-2">
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled={isOffline}
-                  onClick={() => openAuthModal('sign_in')}
-                  className="font-mono text-xs uppercase"
-                >
-                  Sign In / Sign Up
-                </Button>
-                <Link href={ROUTES.HOME}>
-                  <Button variant="outline" size="md" className="font-mono text-xs uppercase">
-                    Browse Catalog
-                  </Button>
-                </Link>
-              </div>
-            </div>
-
-            <div
-              data-testid="guest-local-data-card"
-              className="max-w-xl mx-auto bg-card border border-border rounded-3xl p-6 sm:p-8 space-y-4 shadow-xs"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-serif font-bold text-foreground">
-                    Local Device Data &amp; Privacy
-                  </h3>
-                  <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                    Guest bookshelves, favorites, bookmarks, notes, habits, accolades, offline books, and reading settings are stored strictly in this browser.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="guest-clear-local-data-btn"
-                  disabled={isClearingGuestData}
-                  onClick={() => {
-                    setGuestDataClearedNotice(false);
-                    setIsGuestClearModalOpen(true);
-                  }}
-                  className="shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 font-mono text-xs uppercase gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Clear All Local Data</span>
-                </Button>
-              </div>
-              {guestDataClearedNotice && (
-                <p
-                  data-testid="guest-local-data-cleared-notice"
-                  role="status"
-                  className="text-xs font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 pt-1 border-t border-border"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    All local guest data, offline books, and device caches on this browser have been erased.
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <ConfirmActionModal
-              isOpen={isGuestClearModalOpen}
-              onClose={() => {
-                if (!isClearingGuestData) {
-                  setIsGuestClearModalOpen(false);
-                }
-              }}
-              onConfirm={() => {
-                if (isClearingGuestData) return;
-                setIsClearingGuestData(true);
-                void clearGuestDeviceData()
-                  .then(() => {
-                    setGuestDataClearedNotice(true);
-                  })
-                  .finally(() => {
-                    setIsClearingGuestData(false);
-                    setIsGuestClearModalOpen(false);
-                  });
-              }}
-              title="Clear All Local Data"
-              heading="Erase all local guest data on this device?"
-              description="This permanently clears your local bookshelves, favorites, reading progress, bookmarks, highlights, notes, habits, accolades, downloaded offline books & covers, cached quote pools, and reading preferences on this browser."
-              confirmLabel={isClearingGuestData ? 'Clearing...' : 'Erase Local Data'}
-              icon={<Trash2 className="w-5 h-5" />}
-              modalTestId="guest-clear-local-data-modal"
-              dialogTestId="guest-clear-local-data-dialog"
-              cancelTestId="cancel-guest-clear-local-data-btn"
-              confirmTestId="confirm-guest-clear-local-data-btn"
-            />
-          </div>
+          <AccountGuestWorkspace
+            isOffline={isOffline}
+            guestOfflineTab={guestOfflineTab}
+            onSelectGuestOfflineTab={setGuestOfflineTab}
+            completedBooksCount={completedBooksCount}
+            accoladeCategory={accoladeCategory}
+            onAccoladeCategoryChange={setAccoladeCategory}
+            onThemeChange={handleThemeChange}
+            onOpenAuthModal={openAuthModal}
+            onClearGuestDeviceData={clearGuestDeviceData}
+          />
         )}
 
         {/* Authenticated View: Slim Scholar Identity Ribbon + 4-Tab Un-Nested Workspace */}
@@ -980,7 +569,7 @@ function AccountDashboardContent() {
                   : 'hidden'
               }
             >
-              <AccountPreferencesSection {...preferencesSectionProps} />
+              <ConnectedAccountPreferencesSection onThemeChange={handleThemeChange} />
             </section>
 
             {/* Tab Panel 4: Account & Security */}

@@ -1,5 +1,9 @@
 /**
- * Speech synthesis utility helpers
+ * @module src/lib/speech-utils
+ * @scope Pure Web Speech API voice ranking and selection engine (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`).
+ * @invariant Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers (`natural`/`online`/`neural`/`wavenet`/`enhanced`/`siri`/`google` minus `espeak`/`desktop` penalties) and honor an explicit `preferredVoiceURI` across compatible and sorted pools before falling back to `pool[0]`.
+ * @rationale Browser `speechSynthesis.getVoices()` enumerations vary arbitrarily by OS and locale, so deterministic quality scoring prevents robotic default narrators when higher-fidelity voices exist.
+ * @adr ADR-018, ADR-054
  */
 
 /**

@@ -1,0 +1,151 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  coalesceInFlightByUser,
+  createUserSyncController,
+  flushTypedOutbox,
+  type TypedOutboxAction,
+} from './sync-primitives';
+
+describe('sync-primitives', () => {
+  it('coalesces overlapping calls per userId with identical promise identity and runs one trailing pass when marked dirty', async () => {
+    const inFlight = new Map<string, Promise<void>>();
+    const dirty = new Set<string>();
+    let releaseFirst!: () => void;
+    let calls = 0;
+
+    const task = vi.fn(async () => {
+      calls++;
+      if (calls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const p1 = coalesceInFlightByUser(inFlight, 'user-1', task, dirty);
+    const p2 = coalesceInFlightByUser(inFlight, 'user-1', task, dirty);
+    expect(p1).toBe(p2);
+
+    dirty.add('user-1');
+    releaseFirst();
+    await p1;
+
+    expect(task).toHaveBeenCalledTimes(2);
+    expect(inFlight.size).toBe(0);
+    expect(dirty.size).toBe(0);
+  });
+
+  it('enforces passive cooldowns, bypasses cooldown when pending work exists, and schedules dirty rerun on mid-flight mutations', async () => {
+    const controller = createUserSyncController();
+    const task = vi.fn(async () => {
+      controller.markSynced('u1');
+    });
+
+    await controller.run('u1', { minSyncIntervalMs: 15_000 }, task);
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(controller.hasSynced('u1')).toBe(true);
+
+    // Passive sync within cooldown window is skipped
+    await controller.run('u1', { minSyncIntervalMs: 15_000 }, task);
+    expect(task).toHaveBeenCalledTimes(1);
+
+    // Pending work bypasses passive cooldown
+    await controller.run('u1', { minSyncIntervalMs: 15_000, hasPendingWork: true }, task);
+    expect(task).toHaveBeenCalledTimes(2);
+
+    // Invalidating cooldown allows passive sync immediately
+    controller.invalidateCooldown('u1');
+    expect(controller.hasSynced('u1')).toBe(false);
+    await controller.run('u1', { minSyncIntervalMs: 15_000 }, task);
+    expect(task).toHaveBeenCalledTimes(3);
+
+    // Mid-flight mutation triggers one trailing pass
+    let release!: () => void;
+    let passCount = 0;
+    const inflightTask = vi.fn(async () => {
+      passCount++;
+      if (passCount === 1) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+    });
+
+    const runPromise = controller.run('u1', {}, inflightTask);
+    expect(controller.isInFlight('u1')).toBe(true);
+    controller.markDirtyIfInFlight('u1');
+    release();
+    await runPromise;
+    expect(inflightTask).toHaveBeenCalledTimes(2);
+
+    controller.reset();
+    expect(controller.hasSynced('u1')).toBe(false);
+  });
+
+  it('flushes typed outbox with in-flight deduplication, drops cross-account items, and retains failed mutations', async () => {
+    const controller = createUserSyncController();
+    let outbox: TypedOutboxAction[] = [
+      { id: '1', type: 'UPSERT', payload: { user_id: 'user-a', value: 1 } },
+      { id: '2', type: 'UPSERT', payload: { user_id: 'user-b', value: 2 } }, // cross-account -> drop without dispatch
+      { id: '3', type: 'UPSERT', payload: { user_id: 'user-a', value: 3 } }, // fails -> retain
+    ];
+
+    const verifySession = vi.fn(async () => true);
+    const dispatch = vi.fn(async (action: TypedOutboxAction) => {
+      if (action.id === '3') {
+        return { error: new Error('temporary network error') };
+      }
+      return { error: null };
+    });
+
+    const p1 = flushTypedOutbox({
+      userId: 'user-a',
+      controller,
+      getOutbox: () => outbox,
+      setOutbox: (next) => {
+        outbox = next;
+      },
+      verifySession,
+      dispatch,
+    });
+    const p2 = flushTypedOutbox({
+      userId: 'user-a',
+      controller,
+      getOutbox: () => outbox,
+      setOutbox: (next) => {
+        outbox = next;
+      },
+      verifySession,
+      dispatch,
+    });
+
+    expect(p1).toBe(p2);
+    await p1;
+
+    expect(verifySession).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(2); // skipped cross-account id '2'
+    expect(outbox.map((item) => item.id)).toEqual(['3']);
+  });
+
+  it('aborts outbox flush cleanly when session verification fails', async () => {
+    const controller = createUserSyncController();
+    let outbox: TypedOutboxAction[] = [
+      { id: '1', type: 'UPSERT', payload: { user_id: 'user-a' } },
+    ];
+    const dispatch = vi.fn(async () => ({ error: null }));
+
+    await flushTypedOutbox({
+      userId: 'user-a',
+      controller,
+      getOutbox: () => outbox,
+      setOutbox: (next) => {
+        outbox = next;
+      },
+      verifySession: async () => false,
+      dispatch,
+    });
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(outbox).toHaveLength(1);
+  });
+});

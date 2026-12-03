@@ -13,10 +13,10 @@ import { sampleBookText } from '@/mocks/handlers';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import { getOfflineBook, getOfflineBookRecord } from '@/lib/offline-storage';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
-import { isBookPublicDomainInJurisdiction, parseLifespansFromName } from '@/lib/copyright-engine';
+import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
+import { resolveBestAuthorListFromPools } from '@/lib/book-metadata';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
-import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import type { Author, Book } from '@/types/book.types';
 
 export const BOOK_CONTENT_TIMEOUT_MS = 8000;
@@ -43,63 +43,44 @@ export class LegalRestrictionError extends Error {
   }
 }
 
-function hasAuthorLifespan(authors?: (Author | string)[]): boolean {
-  if (!authors || authors.length === 0) return false;
-  return authors.some((a) => {
-    if (typeof a === 'string') {
-      const parsed = parseLifespansFromName(a);
-      return parsed.birthYear != null || parsed.deathYear != null;
-    }
-    if (a.birth_year != null || a.death_year != null) return true;
-    const parsed = parseLifespansFromName(a.name);
-    return parsed.birthYear != null || parsed.deathYear != null;
-  });
-}
-
 function resolveAuthoritativeLocalAuthors(
   bookId: number,
   recordAuthors?: (Author | string)[],
   isBrowser?: boolean
 ): (Author | string)[] | undefined {
-  if (hasAuthorLifespan(recordAuthors)) {
-    return recordAuthors;
-  }
+  let primaryCandidates: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined> = [
+    recordAuthors,
+  ];
+  let bookPools: ReadonlyArray<ReadonlyArray<Pick<Book, 'id'> & { authors: (Author | string)[] }>> = [];
+  let positionAuthors: ReadonlyArray<string> | undefined;
 
   if (isBrowser) {
     const readerState = useReaderStore.getState();
     const currentBook = readerState.currentBook;
     if (currentBook?.id === bookId) {
-      const details = (currentBook as Book).authorDetails;
-      if (hasAuthorLifespan(details)) return details;
-      if (hasAuthorLifespan(currentBook.authors)) return currentBook.authors;
+      primaryCandidates = [
+        recordAuthors,
+        (currentBook as Book).authorDetails,
+        currentBook.authors,
+      ];
     }
-
     const shelfState = useBookshelfStore.getState();
-    const saved = shelfState.savedBooks.find((b) => b.id === bookId);
-    if (hasAuthorLifespan(saved?.authors)) return saved!.authors;
-
-    const fav = shelfState.favoriteBooks.find((b) => b.id === bookId);
-    if (hasAuthorLifespan(fav?.authors)) return fav!.authors;
-
-    const recent = shelfState.recentBooks.find((b) => b.id === bookId);
-    if (hasAuthorLifespan(recent?.authors)) return recent!.authors;
-
-    const posAuthors = readerState.readingPositions[bookId]?.bookAuthors;
-    if (hasAuthorLifespan(posAuthors)) return posAuthors;
-  }
-
-  const hero = FEATURED_HERO_BOOKS.find((h) => h.id === bookId);
-  if (hero && (hero.authorBirthYear != null || hero.authorDeathYear != null)) {
-    return [
-      {
-        name: hero.author,
-        birth_year: hero.authorBirthYear ?? null,
-        death_year: hero.authorDeathYear ?? null,
-      },
+    bookPools = [
+      shelfState.savedBooks,
+      shelfState.favoriteBooks,
+      shelfState.recentBooks,
     ];
+    positionAuthors = readerState.readingPositions[bookId]?.bookAuthors;
   }
 
-  return undefined;
+  return resolveBestAuthorListFromPools({
+    bookId,
+    primaryCandidates,
+    bookPools,
+    positionAuthors,
+    includeFeaturedFallback: true,
+    requireLifespans: true,
+  });
 }
 
 async function resolveLocalOfflineBookContent(
@@ -221,8 +202,9 @@ export async function fetchBookContent(url?: string, bookId?: number): Promise<s
 
 export function useBookContent(contentUrl?: string, bookId?: number) {
   const canonicalUrlKey = bookId && bookId > 0 ? undefined : contentUrl;
+  const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   return useQuery({
-    queryKey: ['book-content', canonicalUrlKey, bookId],
+    queryKey: ['book-content', canonicalUrlKey, bookId, effectiveCountry],
     queryFn: () => fetchBookContent(contentUrl, bookId),
     enabled: Boolean(contentUrl || bookId),
     networkMode: 'always',

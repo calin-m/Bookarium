@@ -1,24 +1,23 @@
 /**
- * @module
- * @scope Server-side LRU metadata (`MAX_METADATA_CACHE_ENTRIES`) and plain-text (`MAX_CACHED_BOOKS`,
- *        `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) cache powering `/api/books/content` copyright resolution
- *        and private Cloudflare R2 streaming across Supabase and curated fixtures.
- * @invariant Pin LRU Map instances on `globalThis`, enforce `MAX_METADATA_CACHE_ENTRIES` and `MAX_CACHED_BOOKS`
- *            FIFO-LRU eviction, and skip caching empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads.
+ * @module src/app/api/books/content/metadata-cache
+ * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) cache powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
+ * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`) and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
  * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) and return `null` cleanly rather than throwing on unconfigured or failed lookups.
- * @rationale Separating bounded server caches from the route handler keeps Vercel serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
- * @adr ADR-036, ADR-039, ADR-070, ADR-082, ADR-084
+ * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
+ * @adr ADR-036, ADR-039, ADR-070, ADR-082, ADR-084, ADR-086
  */
 
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import {
+  BoundedLruCache,
+  MAX_SHARED_BOOK_METADATA_ENTRIES,
+  getSharedBookMetadataCache,
+  type SharedBookMetadataCacheEntry,
+} from '@/lib/bounded-lru';
 import { parseLifespansFromName, type GenericBookInput } from '@/lib/copyright-engine';
-import { isSupabaseConfigured } from '@/lib/catalog/supabase-provider';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
-export interface CachedMetadata {
-  book: GenericBookInput;
-  expiresAt: number;
-}
+export type CachedMetadata = SharedBookMetadataCacheEntry;
 
 export interface CachedBookContentEntry {
   text: string;
@@ -26,32 +25,20 @@ export interface CachedBookContentEntry {
   cachedAt: number;
 }
 
-const globalForBookCache = globalThis as typeof globalThis & {
-  __bookariumMetadataCache?: Map<number, CachedMetadata>;
-  __bookariumContentLruCache?: Map<number, CachedBookContentEntry>;
-};
-
-const bookMetadataCache =
-  globalForBookCache.__bookariumMetadataCache ??
-  (globalForBookCache.__bookariumMetadataCache = new Map<number, CachedMetadata>());
-const bookContentLruCache =
-  globalForBookCache.__bookariumContentLruCache ??
-  (globalForBookCache.__bookariumContentLruCache = new Map<number, CachedBookContentEntry>());
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const MAX_METADATA_CACHE_ENTRIES = 1000;
+export const MAX_METADATA_CACHE_ENTRIES = MAX_SHARED_BOOK_METADATA_ENTRIES;
 const MAX_CACHED_BOOKS = 20;
 const MAX_CACHEABLE_BOOK_CHARS = 1_800_000;
 
+const bookMetadataCache = getSharedBookMetadataCache();
+const bookContentLruCache = new BoundedLruCache<number, CachedBookContentEntry>({
+  maxEntries: MAX_CACHED_BOOKS,
+  globalKey: '__bookariumContentLruCache',
+  isExpired: (entry, now) => now - entry.cachedAt > CACHE_TTL_MS,
+});
+
 export function getCachedBookContent(bookId: number): CachedBookContentEntry | undefined {
-  const entry = bookContentLruCache.get(bookId);
-  if (!entry) return undefined;
-  if (Date.now() - entry.cachedAt > CACHE_TTL_MS) {
-    bookContentLruCache.delete(bookId);
-    return undefined;
-  }
-  bookContentLruCache.delete(bookId);
-  bookContentLruCache.set(bookId, entry);
-  return entry;
+  return bookContentLruCache.get(bookId);
 }
 
 export function setCachedBookContent(
@@ -61,14 +48,6 @@ export function setCachedBookContent(
 ): void {
   if (!text || text.length > MAX_CACHEABLE_BOOK_CHARS) {
     return;
-  }
-  if (bookContentLruCache.has(bookId)) {
-    bookContentLruCache.delete(bookId);
-  } else if (bookContentLruCache.size >= MAX_CACHED_BOOKS) {
-    const oldestKey = bookContentLruCache.keys().next().value;
-    if (typeof oldestKey === 'number') {
-      bookContentLruCache.delete(oldestKey);
-    }
   }
   bookContentLruCache.set(bookId, {
     text,
@@ -122,19 +101,11 @@ export function clearBookMetadataCache(): void {
 }
 
 export function setBookMetadataCache(bookId: number, metadata: CachedMetadata): void {
-  if (bookMetadataCache.has(bookId)) {
-    bookMetadataCache.delete(bookId);
-  } else if (bookMetadataCache.size >= MAX_METADATA_CACHE_ENTRIES) {
-    const oldestKey = bookMetadataCache.keys().next().value;
-    if (typeof oldestKey === 'number') {
-      bookMetadataCache.delete(oldestKey);
-    }
-  }
   bookMetadataCache.set(bookId, metadata);
 }
 
 export function getBookMetadataCache(bookId: number): CachedMetadata | undefined {
-  return bookMetadataCache.get(bookId);
+  return bookMetadataCache.peek(bookId);
 }
 
 /**
@@ -145,14 +116,9 @@ export function getBookMetadataCache(bookId: number): CachedMetadata | undefined
  */
 export async function resolveBookMetadata(bookId: number): Promise<GenericBookInput | null> {
   const now = Date.now();
-  const cached = bookMetadataCache.get(bookId);
+  const cached = bookMetadataCache.get(bookId, now);
   if (cached) {
-    if (cached.expiresAt > now) {
-      bookMetadataCache.delete(bookId);
-      bookMetadataCache.set(bookId, cached);
-      return cached.book;
-    }
-    bookMetadataCache.delete(bookId);
+    return cached.book;
   }
 
   // Tier 2: Check dedicated Supabase PostgreSQL catalog

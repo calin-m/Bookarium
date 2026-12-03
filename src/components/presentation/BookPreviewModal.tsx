@@ -11,6 +11,7 @@ import { StarRating } from '@/components/ui/StarRating';
 import { ReadingStatusSelector } from '@/components/bookshelf/ReadingStatusSelector';
 import { useBookshelfStore, useBookRating, useReadingStatus } from '@/stores/useBookshelfStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { evaluateContentAdvisory } from '@/lib/content-advisory';
 import { BookCard } from './BookCard';
@@ -191,21 +192,27 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     };
   }, [isOpen, book]);
 
-  // Keyboard navigation: Escape to close, ArrowRight to shuffle
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocusTrap({
+    isOpen: Boolean(isOpen && book) && !isClosing,
+    containerRef: dialogRef,
+    onClose: handleClose,
+  });
+
+  // Keyboard navigation: ArrowRight to shuffle passages
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isClosing) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      } else if (e.key === 'ArrowRight' && !isTurningLeaf) {
+      if (e.key === 'ArrowRight' && !isTurningLeaf) {
         handleShuffle();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTurningLeaf, handleClose, handleShuffle]);
+  }, [isOpen, isClosing, isTurningLeaf, handleShuffle]);
 
   if (!isOpen || !book) return null;
 
@@ -225,6 +232,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto overflow-x-hidden select-none overscroll-none"
       onClick={handleClose}
       onWheel={(e) => e.stopPropagation()}

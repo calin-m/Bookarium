@@ -1,6 +1,6 @@
 {
   "name": "bookarium",
-  "version": "2.9.121",
+  "version": "2.9.129",
   "private": true,
   "description": "High-performance frontend for discovering, reading, and downloading 100% legal, public domain books.",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "knip": "knip",
-    "test": "vitest run --coverage",
+    "test": "vitest run --coverage --reporter=default --reporter=json --outputFile=coverage/test-results.json",
     "test:fast": "vitest run",
     "test:ui": "vitest --ui --open",
     "test:watch": "vitest",

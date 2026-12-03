@@ -10,10 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ROUTES } from '@/config/routes';
-import {
-  resolveCanonicalAuthOrigin,
-  sanitizeRedirectPath,
-} from '@/lib/redirect-sanitizer';
+import { createCanonicalShareCardRedirect } from '@/lib/og-card-renderer';
 import {
   bookContentRateLimiter,
   bookContentUnverifiedRateLimiter,
@@ -34,6 +31,7 @@ import {
   fetchR2BookText,
   type R2BookTextFetchResult,
 } from '@/lib/r2-client';
+import { coalesceInFlight } from '@/lib/bounded-lru';
 
 import {
   getCachedBookContent,
@@ -111,16 +109,7 @@ export async function GET(request: NextRequest) {
     searchParams.has('s') &&
     decodeReadingCardShareToken(bookId, searchParams.get('s')) === null
   ) {
-    const canonicalOrigin = resolveCanonicalAuthOrigin(new URL(request.url).origin);
-    const canonicalPath = sanitizeRedirectPath(`${ROUTES.API_CONTENT}?id=${bookId}&type=card`);
-    return NextResponse.redirect(new URL(canonicalPath, canonicalOrigin), {
-      status: 307,
-      headers: {
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
-        Vary: 'Accept-Encoding',
-        ...buildApiSecurityHeaders('cross-origin'),
-      },
-    });
+    return createCanonicalShareCardRedirect(request, `${ROUTES.API_CONTENT}?id=${bookId}&type=card`);
   }
 
   // Extract user jurisdiction through deterministic priority cascade
@@ -184,15 +173,9 @@ export async function GET(request: NextRequest) {
   // ==========================================================================
   // Tier 1: Strict Private Cloudflare R2 Storage (books/<id>.txt.gz)
   // ==========================================================================
-  let r2Promise = inFlightR2Fetches.get(bookId);
-  if (!r2Promise) {
-    r2Promise = fetchR2BookText(bookId).finally(() => {
-      inFlightR2Fetches.delete(bookId);
-    });
-    inFlightR2Fetches.set(bookId, r2Promise);
-  }
-
-  const r2Result = await r2Promise;
+  const r2Result = await coalesceInFlight(inFlightR2Fetches, bookId, () =>
+    fetchR2BookText(bookId)
+  );
 
   if (r2Result.status === 'unconfigured') {
     return createNoStoreErrorResponse(

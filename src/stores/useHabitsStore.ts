@@ -1,10 +1,10 @@
 /**
  * @module src/stores/useHabitsStore
- * @scope Reading streak telemetry (`MIN_STREAK_DURATION_SECONDS = 300`), daily activity calendar, annual reading goal tracking, and dual reading vs. listening immersion counters.
- * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `coalesceInFlightByUser`, and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` holds.
- * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown (`lastHabitsSyncByUser`) whenever debounce timers or dirty updates are pending, resetting timers cleanly on factory resets.
- * @rationale Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while strict ISO date filtering protects native `DATE[]` storage against malformed local calendar strings.
- * @adr ADR-027, ADR-029, ADR-032, ADR-080, ADR-087
+ * @scope Reading streak telemetry (`MIN_STREAK_DURATION_SECONDS = 300`), daily activity calendar, annual reading goal tracking, unified immersion counters (`recordImmersionDuration`), and write-only pre-sign-out sync flushing (`flushPendingSync`).
+ * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` holds.
+ * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `habitsSyncController` whenever debounce timers or dirty updates are pending, flush pending edits cleanly on voluntary sign-out via `flushPendingSync(userId)`, and reset timers cleanly on factory resets.
+ * @rationale Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while `habitsSyncController` coalescing, pre-sign-out flushing, and strict ISO date filtering protect native `DATE[]` storage against malformed or lost telemetry.
+ * @adr ADR-027, ADR-029, ADR-032, ADR-080, ADR-086, ADR-087
  */
 
 import { create } from 'zustand';
@@ -14,10 +14,10 @@ import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import { createClient } from '@/lib/supabase/client';
 import {
-  coalesceInFlightByUser,
   shouldVerifyCloudSession,
   verifyActiveCloudSession,
 } from './useAuthStore';
+import { createUserSyncController } from '@/lib/sync-primitives';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import {
   calculateStreak,
@@ -57,6 +57,7 @@ export interface HabitsState {
   addListeningDuration: (seconds: number, userId?: string) => void;
   setAnnualGoal: (target: number, year?: number, userId?: string) => void;
   syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) => Promise<void>;
+  flushPendingSync: (userId: string) => Promise<void>;
   resetHabits: () => void;
 
   // Computed Selectors
@@ -82,15 +83,46 @@ export interface HabitsState {
 }
 
 let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const inFlightHabitsSyncs = new Map<string, Promise<void>>();
-const dirtyHabitsSyncUsers = new Set<string>();
-const lastHabitsSyncByUser = new Map<string, number>();
+const habitsSyncController = createUserSyncController();
 
 function invalidateHabitsSyncCooldown(userId?: string): void {
+  habitsSyncController.invalidateCooldown(userId);
+}
+
+function recordImmersionDuration(
+  set: (partial: Partial<HabitsState> | ((state: HabitsState) => Partial<HabitsState>)) => void,
+  get: () => HabitsState,
+  channel: 'totalReadingSeconds' | 'totalListeningSeconds',
+  seconds: number,
+  userId?: string
+): void {
+  if (seconds <= 0) return;
+  const rounded = Math.round(seconds);
+  const todayStr = formatLocalDate(new Date());
+  const currentDaily = get().dailyActivitySeconds;
+  const newDailyToday = (currentDaily[todayStr] || 0) + rounded;
+  const currentDates = get().activeDates;
+  const nextDates =
+    newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr)
+      ? [...currentDates, todayStr].sort()
+      : currentDates;
+
+  set((state) => ({
+    [channel]: state[channel] + rounded,
+    dailyActivitySeconds: { ...currentDaily, [todayStr]: newDailyToday },
+    activeDates: nextDates,
+  }));
+
   if (userId) {
-    lastHabitsSyncByUser.delete(userId);
-  } else {
-    lastHabitsSyncByUser.clear();
+    habitsSyncController.markDirtyIfInFlight(userId);
+    if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => {
+      syncDebounceTimer = null;
+      if (habitsSyncController.isInFlight(userId)) {
+        habitsSyncController.markDirty(userId);
+      }
+      get().syncWithCloud(userId).catch(() => {});
+    }, 2000);
   }
 }
 
@@ -115,81 +147,32 @@ export const useHabitsStore = create<HabitsState>()(
           set({ activeDates: nextDates });
 
           if (userId) {
-            invalidateHabitsSyncCooldown(userId);
-            if (inFlightHabitsSyncs.has(userId)) {
-              dirtyHabitsSyncUsers.add(userId);
-            }
+            habitsSyncController.markDirtyIfInFlight(userId);
             get().syncWithCloud(userId).catch(() => {});
           }
         }
       },
 
       addReadingDuration: (seconds, userId) => {
-        if (seconds <= 0) return;
-        const rounded = Math.round(seconds);
-        const todayStr = formatLocalDate(new Date());
-        const currentDaily = get().dailyActivitySeconds;
-        const newDailyToday = (currentDaily[todayStr] || 0) + rounded;
-        const currentDates = get().activeDates;
-        const nextDates =
-          newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr)
-            ? [...currentDates, todayStr].sort()
-            : currentDates;
-
-        set((state) => ({
-          totalReadingSeconds: state.totalReadingSeconds + rounded,
-          dailyActivitySeconds: { ...currentDaily, [todayStr]: newDailyToday },
-          activeDates: nextDates,
-        }));
-
-        if (userId) {
-          invalidateHabitsSyncCooldown(userId);
-          if (inFlightHabitsSyncs.has(userId)) {
-            dirtyHabitsSyncUsers.add(userId);
-          }
-          if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-          syncDebounceTimer = setTimeout(() => {
-            syncDebounceTimer = null;
-            if (inFlightHabitsSyncs.has(userId)) {
-              dirtyHabitsSyncUsers.add(userId);
-            }
-            get().syncWithCloud(userId).catch(() => {});
-          }, 2000);
-        }
+        recordImmersionDuration(set, get, 'totalReadingSeconds', seconds, userId);
       },
 
       addListeningDuration: (seconds, userId) => {
-        if (seconds <= 0) return;
-        const rounded = Math.round(seconds);
-        const todayStr = formatLocalDate(new Date());
-        const currentDaily = get().dailyActivitySeconds;
-        const newDailyToday = (currentDaily[todayStr] || 0) + rounded;
-        const currentDates = get().activeDates;
-        const nextDates =
-          newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr)
-            ? [...currentDates, todayStr].sort()
-            : currentDates;
+        recordImmersionDuration(set, get, 'totalListeningSeconds', seconds, userId);
+      },
 
-        set((state) => ({
-          totalListeningSeconds: state.totalListeningSeconds + rounded,
-          dailyActivitySeconds: { ...currentDaily, [todayStr]: newDailyToday },
-          activeDates: nextDates,
-        }));
+      flushPendingSync: async (userId: string) => {
+        if (!userId) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (syncDebounceTimer === null && !habitsSyncController.isInFlight(userId)) return;
 
-        if (userId) {
-          invalidateHabitsSyncCooldown(userId);
-          if (inFlightHabitsSyncs.has(userId)) {
-            dirtyHabitsSyncUsers.add(userId);
-          }
-          if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-          syncDebounceTimer = setTimeout(() => {
-            syncDebounceTimer = null;
-            if (inFlightHabitsSyncs.has(userId)) {
-              dirtyHabitsSyncUsers.add(userId);
-            }
-            get().syncWithCloud(userId).catch(() => {});
-          }, 2000);
+        if (syncDebounceTimer !== null) {
+          clearTimeout(syncDebounceTimer);
+          syncDebounceTimer = null;
         }
+        habitsSyncController.markDirtyIfInFlight(userId);
+        invalidateHabitsSyncCooldown(userId);
+        await get().syncWithCloud(userId).catch(() => {});
       },
 
       setAnnualGoal: (target, year, userId) => {
@@ -204,33 +187,19 @@ export const useHabitsStore = create<HabitsState>()(
         });
 
         if (userId) {
-          invalidateHabitsSyncCooldown(userId);
-          if (inFlightHabitsSyncs.has(userId)) {
-            dirtyHabitsSyncUsers.add(userId);
-          }
+          habitsSyncController.markDirtyIfInFlight(userId);
           get().syncWithCloud(userId).catch(() => {});
         }
       },
 
       syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) => {
-        if (!userId) return Promise.resolve();
-
-        const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
-        if (
-          minSyncIntervalMs > 0 &&
-          !inFlightHabitsSyncs.has(userId) &&
-          !dirtyHabitsSyncUsers.has(userId) &&
-          syncDebounceTimer === null
-        ) {
-          const lastSyncAt = lastHabitsSyncByUser.get(userId);
-          if (lastSyncAt !== undefined && Date.now() - lastSyncAt < minSyncIntervalMs) {
-            return Promise.resolve();
-          }
-        }
-
-        return coalesceInFlightByUser(
-          inFlightHabitsSyncs,
+        return habitsSyncController.run(
           userId,
+          {
+            minSyncIntervalMs: options?.minSyncIntervalMs,
+            hasPendingWork: syncDebounceTimer !== null,
+            markDirtyOnPendingJoin: false,
+          },
           async () => {
             set({ isSyncing: true });
 
@@ -342,7 +311,7 @@ export const useHabitsStore = create<HabitsState>()(
               );
 
               if (isRemoteAlreadyConverged) {
-                lastHabitsSyncByUser.set(userId, Date.now());
+                habitsSyncController.markSynced(userId);
                 return;
               }
 
@@ -370,18 +339,17 @@ export const useHabitsStore = create<HabitsState>()(
                   .from('user_reading_habits')
                   .upsert(basePayload, { onConflict: 'user_id' });
                 if (!fallbackRes?.error) {
-                  lastHabitsSyncByUser.set(userId, Date.now());
+                  habitsSyncController.markSynced(userId);
                 }
               } else if (!upsertRes?.error) {
-                lastHabitsSyncByUser.set(userId, Date.now());
+                habitsSyncController.markSynced(userId);
               }
             } catch {
               // Graceful fallback for offline mode
             } finally {
               set({ isSyncing: false });
             }
-          },
-          dirtyHabitsSyncUsers
+          }
         );
       },
 

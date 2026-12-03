@@ -6,10 +6,10 @@ import { useReaderStore, type BookReadingPosition } from '@/stores/useReaderStor
 import type { BookPositionMetadata } from '@/lib/reader-cloud-sync';
 import type { ReadingStatus } from '@/types/book.types';
 import {
-  stripDuplicateLeadingChapterHeading,
+  formatReaderDisplayContent,
   type ChapterSection,
 } from '@/lib/gutenberg-parser';
-import { findCanonicalTextSpan } from '@/lib/reader-annotator';
+import { resolveReflowedChapterPage } from '@/lib/reader-annotator';
 import { extractRowTextFromElement } from '@/lib/reader-bookmark-geometry';
 import { ROUTES } from '@/config/routes';
 
@@ -46,30 +46,14 @@ export function hasBookmarkAhead({
   }
 
   let effectiveBookmarkPage = existingPos.chapterPage ?? 1;
-  const savedText = existingPos.bookmarkText?.trim();
-  if (
-    savedText &&
-    chaptersWithPagination &&
-    chaptersWithPagination.length > existingPos.chapterIndex
-  ) {
-    const targetChapter = chaptersWithPagination[existingPos.chapterIndex];
-    if (Array.isArray(targetChapter?.pages) && targetChapter.pages.length > 0) {
-      const clampedPage = Math.min(
-        Math.max(1, effectiveBookmarkPage),
-        targetChapter.pages.length
-      );
-      const candidateSlice = targetChapter.pages[clampedPage - 1] || '';
-      if (findCanonicalTextSpan(candidateSlice, savedText) !== null) {
-        effectiveBookmarkPage = clampedPage;
-      } else {
-        const foundIdx = targetChapter.pages.findIndex(
-          (p) => findCanonicalTextSpan(p, savedText) !== null
-        );
-        if (foundIdx !== -1) {
-          effectiveBookmarkPage = foundIdx + 1;
-        }
-      }
-    }
+  const targetChapter = chaptersWithPagination?.[existingPos.chapterIndex];
+  const resolvedPage = resolveReflowedChapterPage(
+    targetChapter?.pages,
+    existingPos.bookmarkText,
+    effectiveBookmarkPage
+  );
+  if (resolvedPage !== null) {
+    effectiveBookmarkPage = resolvedPage;
   }
 
   return effectiveBookmarkPage > currentChapterPage;
@@ -247,9 +231,14 @@ export function useReaderExitBookmark({
     if (numericId > 0) {
       const activeChapter = chaptersWithPagination?.[activeChapterIndex];
       const cleanedPageText = currentPageText
-        ? currentChapterPage === 1 && activeChapter
-          ? stripDuplicateLeadingChapterHeading(currentPageText, activeChapter)
-          : currentPageText
+        ? formatReaderDisplayContent(
+            currentPageText,
+            activeChapter,
+            activeChapterIndex,
+            currentChapterPage,
+            'paginated',
+            false
+          )
         : '';
 
       let targetBookmarkRow = bookmarkRow > 0 ? bookmarkRow : 1;

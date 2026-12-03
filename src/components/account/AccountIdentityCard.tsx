@@ -14,26 +14,11 @@ import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import {
-  TurnstileWidget,
   getTurnstileSiteKey,
   type TurnstileWidgetHandle,
 } from '@/components/auth/TurnstileWidget';
-
-function resolveScholarInitials(displayName?: string | null, username?: string | null): string {
-  const trimmedName = displayName?.trim();
-  if (trimmedName) {
-    const parts = trimmedName.split(/\s+/);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    }
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  const trimmedHandle = username?.trim();
-  if (trimmedHandle) {
-    return trimmedHandle.slice(0, 2).toUpperCase();
-  }
-  return 'BS';
-}
+import { TurnstileChallengePanel } from '@/components/auth/TurnstileChallengePanel';
+import { resolveScholarInitials } from '@/lib/profile-card-export';
 
 export interface AccountIdentityCardProps {
   user: User;
@@ -235,42 +220,26 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
               )}
             </div>
 
-            {isVerifyCaptchaOpen && turnstileSiteKey && (
-              <div
-                data-testid="resend-verification-turnstile-panel"
-                className="rounded-xl border border-border bg-card/80 p-3 space-y-2 animate-in fade-in duration-150"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    Complete security check to resend your verification email
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsVerifyCaptchaOpen(false);
-                      setVerifyTurnstileError(null);
-                    }}
-                    className="text-[11px] font-mono text-muted-foreground hover:text-foreground underline cursor-pointer shrink-0"
-                  >
-                    Cancel
-                  </button>
-                </div>
-                <TurnstileWidget
-                  ref={verifyTurnstileRef}
-                  active={isVerifyCaptchaOpen}
-                  testId="account-verify-turnstile-widget"
-                  onTokenChange={(token) => {
-                    void handleVerifyCaptchaToken(token);
-                  }}
-                  onLoadError={setVerifyTurnstileError}
-                  className="flex justify-center"
-                />
-                {verifyTurnstileError && (
-                  <p className="text-[11px] font-mono text-destructive text-center">
-                    {verifyTurnstileError}
-                  </p>
-                )}
-              </div>
+            {isVerifyCaptchaOpen && (
+              <TurnstileChallengePanel
+                siteKey={turnstileSiteKey}
+                panelTestId="resend-verification-turnstile-panel"
+                widgetTestId="account-verify-turnstile-widget"
+                variant="auto-submit"
+                promptText="Complete security check to resend your verification email"
+                errorMessage={verifyTurnstileError}
+                widgetActive={isVerifyCaptchaOpen}
+                widgetRef={verifyTurnstileRef}
+                onToken={(token) => {
+                  void handleVerifyCaptchaToken(token);
+                }}
+                onError={setVerifyTurnstileError}
+                onCancel={() => {
+                  setIsVerifyCaptchaOpen(false);
+                  setVerifyTurnstileError(null);
+                }}
+                containerClassName="bg-card/80 animate-in fade-in duration-150"
+              />
             )}
           </div>
         </div>

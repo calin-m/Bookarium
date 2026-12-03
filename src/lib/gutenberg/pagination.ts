@@ -12,6 +12,9 @@ import { GUTENBERG_PARSER_CONFIG, type ChapterSection } from './types';
 const paginationCache = new Map<string, string[]>();
 const MAX_PAGINATION_CACHE_ENTRIES = 500;
 
+/**
+ * Clears the bounded in-memory `paginationCache` FIFO map (primarily for test isolation).
+ */
 export function clearPaginationCache(): void {
   paginationCache.clear();
 }

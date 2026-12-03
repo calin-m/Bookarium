@@ -1,0 +1,231 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { User } from '@supabase/supabase-js';
+import type { Profile } from '@/types/database.types';
+import { createUserSyncController } from '@/lib/sync-primitives';
+import { createAuthProfileActions } from './auth-profile-sync';
+import type { AuthState } from '@/stores/useAuthStore';
+
+const { mockRpc, mockUpdateEq, mockUpdate, mockSingle, mockSelectEq, mockSelect, mockFrom } =
+  vi.hoisted(() => ({
+    mockRpc: vi.fn(),
+    mockUpdateEq: vi.fn(),
+    mockUpdate: vi.fn(),
+    mockSingle: vi.fn(),
+    mockSelectEq: vi.fn(),
+    mockSelect: vi.fn(),
+    mockFrom: vi.fn(),
+  }));
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    rpc: mockRpc,
+    from: mockFrom,
+  }),
+}));
+
+const mockReconcileCloudPreferences = vi.fn();
+vi.mock('@/lib/preferences-sync', () => ({
+  reconcileCloudPreferencesWithLocal: (...args: unknown[]) => mockReconcileCloudPreferences(...args),
+}));
+
+const mockFetchFellowshipData = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/stores/useFellowshipStore', () => ({
+  useFellowshipStore: {
+    getState: () => ({
+      fetchFellowshipData: mockFetchFellowshipData,
+    }),
+  },
+}));
+
+const mockEnrichFellowAnnotations = vi.fn();
+vi.mock('@/stores/useAnnotationStore', () => ({
+  useAnnotationStore: {
+    getState: () => ({
+      enrichFellowAnnotations: mockEnrichFellowAnnotations,
+    }),
+  },
+}));
+
+describe('auth-profile-sync', () => {
+  let state: AuthState;
+  let profileSyncController: ReturnType<typeof createUserSyncController>;
+  let actions: ReturnType<typeof createAuthProfileActions>;
+
+  const get = () => state;
+  const set = (
+    partial: AuthState | Partial<AuthState> | ((prev: AuthState) => AuthState | Partial<AuthState>)
+  ) => {
+    const patch = typeof partial === 'function' ? partial(state) : partial;
+    state = { ...state, ...patch };
+  };
+
+  const sampleUser = {
+    id: 'user-profile-1',
+    email: 'scholar@bookarium.org',
+  } as unknown as User;
+
+  const sampleProfile: Profile = {
+    id: 'user-profile-1',
+    username: 'jane_austen',
+    display_name: 'Jane Austen',
+    bio: 'Novelist',
+    bio_book_id: 1342,
+    bio_book_title: 'Pride and Prejudice',
+    bio_book_author: 'Jane Austen',
+    is_public: true,
+    show_streak: true,
+    show_challenge: true,
+    show_bookshelves: true,
+    show_saved_books: true,
+    show_custom_shelves: true,
+    preferences: {},
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
+    profileSyncController = createUserSyncController();
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockUpdate.mockReturnValue({ eq: mockUpdateEq });
+    mockSingle.mockResolvedValue({ data: sampleProfile, error: null });
+    mockSelectEq.mockReturnValue({ single: mockSingle });
+    mockSelect.mockReturnValue({ eq: mockSelectEq });
+    mockFrom.mockReturnValue({
+      update: mockUpdate,
+      select: mockSelect,
+    });
+    mockRpc.mockResolvedValue({ data: sampleProfile, error: null });
+
+    actions = createAuthProfileActions(set, get, profileSyncController);
+    state = {
+      user: sampleUser,
+      profile: null,
+      pendingProfileUpdates: null,
+      isLoading: false,
+      isAuthModalOpen: false,
+      authModalView: 'sign_in',
+      isPasswordRecovery: false,
+      error: null,
+      statusMessage: null,
+      ...actions,
+    } as unknown as AuthState;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it('hydrates profile via get_own_profile RPC and falls back to explicit select on RPC miss', async () => {
+    await state.fetchProfile();
+    expect(mockRpc).toHaveBeenCalledWith('get_own_profile');
+    expect(state.profile).toEqual(sampleProfile);
+    expect(mockReconcileCloudPreferences).toHaveBeenCalledWith(sampleProfile);
+
+    // Fallback when get_own_profile returns error
+    profileSyncController.invalidateCooldown('user-profile-1');
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'missing' } });
+    await state.fetchProfile();
+    expect(mockSelect).toHaveBeenCalled();
+    expect(state.profile?.username).toBe('jane_austen');
+  });
+
+  it('flushes matching pending profile updates on fetchProfile and drops cross-user entries', async () => {
+    state.pendingProfileUpdates = {
+      userId: 'other-user',
+      patch: { display_name: 'Intruder' },
+    };
+    await state.fetchProfile();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    profileSyncController.invalidateCooldown('user-profile-1');
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: { bio: 'Queued bio' },
+    };
+    await state.fetchProfile();
+    expect(mockUpdate).toHaveBeenCalledWith({ bio: 'Queued bio' });
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', 'user-profile-1');
+    expect(state.pendingProfileUpdates).toBeNull();
+  });
+
+  it('short-circuits flushPendingProfileUpdates when clean or offline and flushes write-only when dirty', async () => {
+    // 1. Clean queue emits zero Supabase calls
+    await state.flushPendingProfileUpdates('user-profile-1');
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    // 2. Offline skips flush cleanly without dropping queued patch
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: { display_name: 'Offline Edit' },
+    };
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await state.flushPendingProfileUpdates('user-profile-1');
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(state.pendingProfileUpdates).toEqual({
+      userId: 'user-profile-1',
+      patch: { display_name: 'Offline Edit' },
+    });
+
+    // 3. Back online: write-only flush clears pending updates without calling get_own_profile()
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    await state.flushPendingProfileUpdates('user-profile-1');
+    expect(mockUpdate).toHaveBeenCalledWith({ display_name: 'Offline Edit' });
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', 'user-profile-1');
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(state.pendingProfileUpdates).toBeNull();
+  });
+
+  it('validates username edits, queues offline patches cleanly, and refreshes fellowship/marginalia on name changes', async () => {
+    const invalidRes = await state.updateProfile({ username: 'x' });
+    expect(invalidRes.error?.message).toContain('at least 3 characters');
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    // Offline queues update scoped to current userId
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    const offlineRes = await state.updateProfile({ bio: 'Written offline' });
+    expect(offlineRes.error).toBeNull();
+    expect(state.pendingProfileUpdates?.userId).toBe('user-profile-1');
+    expect(state.pendingProfileUpdates?.patch.bio).toBe('Written offline');
+
+    // Online username normalization triggers fellowship & marginalia refresh
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    const onlineRes = await state.updateProfile({ username: '  Jane_Austen  ', display_name: 'Jane' });
+    expect(onlineRes.error).toBeNull();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        username: 'jane_austen',
+        display_name: 'Jane',
+      })
+    );
+    expect(mockFetchFellowshipData).toHaveBeenCalledWith('user-profile-1');
+    expect(mockEnrichFellowAnnotations).toHaveBeenCalled();
+  });
+
+  it('honors minSyncIntervalMs cooldown in syncWithCloud unless pendingProfileUpdates exist', async () => {
+    await state.syncWithCloud('user-profile-1', { minSyncIntervalMs: 15_000 });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+
+    await state.syncWithCloud('user-profile-1', { minSyncIntervalMs: 15_000 });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: { display_name: 'Pending Override' },
+    };
+    await state.syncWithCloud('user-profile-1', { minSyncIntervalMs: 15_000 });
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockUpdate).toHaveBeenCalledWith({ display_name: 'Pending Override' });
+  });
+});

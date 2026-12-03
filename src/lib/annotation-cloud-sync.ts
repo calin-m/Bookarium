@@ -1,19 +1,42 @@
 /**
  * @module src/lib/annotation-cloud-sync
- * @scope Pure/adapter utilities for `user_annotations` cloud outbox mapping, RFC 4122 UUID generation, and Symposium fellow identity resolution.
- * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds and generate valid v4 UUIDs even over non-HTTPS LAN development contexts.
- * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) when resolving fellow marginalia attribution (`resolveFellowIdentityMap`).
- * @rationale Normalizing annotation cloud payloads and fellow handle lookups outside React components guarantees consistent validation across optimistic store mutations and background outbox replays.
- * @adr ADR-019, ADR-059, ADR-068, ADR-071
+ * @scope Personal `user_annotations` cloud synchronization, outbox queueing/flushing, RFC 4122 UUID generation, and facade re-exports for `fellow-marginalia-sync`.
+ * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
+ * @rationale Isolating personal annotation outbox/sync mechanics and fellow marginalia orchestration keeps `useAnnotationStore.ts` concise while preserving all existing public imports and spy boundaries.
+ * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-071, ADR-080
  */
 
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database.types';
-import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import {
-  isPlaceholderUsername,
-  fetchScholarProfilesMap,
-} from '@/lib/fellowship-cloud-sync';
+  useAuthStore,
+  shouldVerifyCloudSession,
+  verifyActiveCloudSession,
+} from '@/stores/useAuthStore';
+import {
+  createUserSyncController,
+  flushTypedOutbox,
+} from '@/lib/sync-primitives';
+import {
+  useFellowshipStore,
+  hasReadableSymposiums,
+  hasSyncedFellowshipForUser,
+} from '@/stores/useFellowshipStore';
+import { clearFellowMarginaliaCooldowns } from '@/lib/fellow-marginalia-sync';
+
+export {
+  buildFellowScholarsMap,
+  executeEnrichFellowAnnotations,
+  executeFetchAllFellowAnnotations,
+  executeFetchFellowAnnotationsForBook,
+  executePruneFellowAnnotationsByFellow,
+  executePruneFellowAnnotationsForSymposium,
+  executeReconcileFellowAnnotationsWithSymposiums,
+  executeResolveStaleFellowProfiles,
+  mapRowToFellowAnnotation,
+  resolveFellowIdentityMap,
+  setOrUpdateFellowMapEntry,
+} from '@/lib/fellow-marginalia-sync';
 
 export type HighlightColor = 'yellow' | 'amber' | 'mint' | 'rose' | 'sky' | 'lavender' | 'indigo';
 export type MarginaliaSourceFilter = 'all' | 'mine' | 'fellows';
@@ -47,6 +70,29 @@ export interface AnnotationOutboxAction {
   timestamp: string;
 }
 
+export interface AnnotationSyncSlice {
+  annotations: Annotation[];
+  fellowAnnotations: FellowAnnotation[];
+  outbox: AnnotationOutboxAction[];
+  tombstones: string[];
+  lastAnnotationSyncAt: string | null;
+  isSyncing: boolean;
+  queueOutboxAction: (action: Omit<AnnotationOutboxAction, 'id' | 'timestamp'>) => void;
+  flushOutbox: (userId: string) => Promise<void>;
+  fetchAllFellowAnnotations: (
+    currentUserId?: string,
+    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>,
+    options?: { minSyncIntervalMs?: number }
+  ) => Promise<FellowAnnotation[]>;
+}
+
+export type AnnotationGetState = () => AnnotationSyncSlice;
+export type AnnotationSetState = (
+  partial:
+    | Partial<AnnotationSyncSlice>
+    | ((state: AnnotationSyncSlice) => Partial<AnnotationSyncSlice>)
+) => void;
+
 export const MAX_ANNOTATION_TEXT_LENGTH = 5000;
 export const MAX_ANNOTATION_NOTE_LENGTH = 2000;
 
@@ -78,171 +124,11 @@ export function generateValidAnnotationUuid(): string {
   });
 }
 
-export function setOrUpdateFellowMapEntry(
-  map: Record<string, { username: string; display_name?: string | null }>,
-  userId: string,
-  username: string,
-  displayName?: string | null
-) {
-  const existing = map[userId];
-  if (!existing) {
-    map[userId] = {
-      username,
-      display_name: displayName || undefined,
-    };
-    return;
-  }
-
-  const existingIsPlaceholder = isPlaceholderUsername(existing.username);
-  const nextIsPlaceholder = isPlaceholderUsername(username);
-
-  // If existing already has a real handle and incoming is a placeholder, retain existing real handle
-  const resolvedUsername =
-    !existingIsPlaceholder && nextIsPlaceholder ? existing.username : username;
-  const displayNameIsPlaceholder =
-    !displayName || isPlaceholderUsername(displayName);
-  const existingDisplayNameIsPlaceholder =
-    !existing.display_name || isPlaceholderUsername(existing.display_name);
-
-  const resolvedDisplayName = !displayNameIsPlaceholder
-    ? displayName
-    : !existingDisplayNameIsPlaceholder
-    ? existing.display_name
-    : displayName || existing.display_name;
-
-  map[userId] = {
-    username: resolvedUsername,
-    display_name: resolvedDisplayName || undefined,
-  };
-}
-
-export function mapRowToFellowAnnotation(
-  row: Record<string, unknown>,
-  resolvedMap: Record<string, { username: string; display_name?: string | null }>,
-  cachedMeta?: { title?: string; author?: string }
-): FellowAnnotation {
-  const fellowUserId = String(row.user_id);
-  const fellowInfo = resolvedMap[fellowUserId];
-  return {
-    id: String(row.id),
-    userId: fellowUserId,
-    bookId: Number(row.book_id),
-    bookTitle: cachedMeta?.title,
-    bookAuthor: cachedMeta?.author,
-    chapterIndex: Number(row.chapter_index),
-    chapterPage: Number(row.chapter_page),
-    selectedText: String(row.selected_text),
-    color: (row.color as HighlightColor) || 'amber',
-    note: (row.note as string) || undefined,
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
-    isFellow: true,
-    fellowUsername: fellowInfo?.username || 'fellow_scholar',
-    fellowDisplayName: fellowInfo?.display_name || undefined,
-  };
-}
-
-/**
- * Builds a lookup map of scholar identities (`user_id -> { username, display_name }`)
- * from `useFellowshipStore` (`symposiums` and `circles`) merged with any explicit caller map.
- */
-export function buildFellowScholarsMap(
-  explicitMap?: Record<string, { username: string; display_name?: string | null }>
-): Record<string, { username: string; display_name?: string | null }> {
-  const map: Record<string, { username: string; display_name?: string | null }> = {};
-  const fellowshipState = useFellowshipStore.getState();
-
-  for (const circle of fellowshipState.circles) {
-    if (circle.requester_id && circle.requester_username) {
-      setOrUpdateFellowMapEntry(
-        map,
-        circle.requester_id,
-        circle.requester_username,
-        circle.requester_display_name
-      );
-    }
-    if (circle.recipient_id && circle.recipient_username) {
-      setOrUpdateFellowMapEntry(
-        map,
-        circle.recipient_id,
-        circle.recipient_username,
-        circle.recipient_display_name
-      );
-    }
-  }
-
-  for (const sym of fellowshipState.symposiums) {
-    if (sym.host_id && sym.host_username) {
-      setOrUpdateFellowMapEntry(
-        map,
-        sym.host_id,
-        sym.host_username,
-        sym.host_display_name
-      );
-    }
-    if (sym.fellow_id && sym.fellow_username) {
-      setOrUpdateFellowMapEntry(
-        map,
-        sym.fellow_id,
-        sym.fellow_username,
-        sym.fellow_display_name
-      );
-    }
-  }
-
-  if (explicitMap) {
-    for (const [uid, info] of Object.entries(explicitMap)) {
-      if (info && info.username) {
-        setOrUpdateFellowMapEntry(map, uid, info.username, info.display_name);
-      }
-    }
-  }
-
-  return map;
-}
-
 export type AnnotationOutboxDispatcher = (
   supabase: ReturnType<typeof createClient>,
   userId: string,
   payload: Record<string, unknown>
 ) => PromiseLike<{ error: unknown }>;
-
-export async function resolveFellowIdentityMap(
-  rows: Record<string, unknown>[],
-  currentUserId: string,
-  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
-  supabase: ReturnType<typeof createClient>
-): Promise<Record<string, { username: string; display_name?: string | null }>> {
-  const resolvedMap = buildFellowScholarsMap(fellowScholarsMap);
-
-  const missingIds = Array.from(
-    new Set(
-      rows
-        .map((r) => String(r.user_id || ''))
-        .filter(
-          (uid) =>
-            uid &&
-            uid !== currentUserId &&
-            (!resolvedMap[uid]?.username ||
-              isPlaceholderUsername(resolvedMap[uid]?.username))
-        )
-    )
-  );
-
-  if (missingIds.length > 0) {
-    const profileMap = await fetchScholarProfilesMap(supabase, missingIds);
-    for (const [id, prof] of profileMap.entries()) {
-      if (prof.username || prof.display_name) {
-        resolvedMap[id] = {
-          username: prof.username || prof.display_name || 'fellow_scholar',
-          display_name: prof.display_name || undefined,
-        };
-      }
-    }
-  }
-
-  return resolvedMap;
-}
 
 export const ANNOTATION_OUTBOX_DISPATCHERS: Record<
   AnnotationOutboxAction['type'],
@@ -294,3 +180,274 @@ export async function syncAnnotationMutation(
   }
 }
 
+const annotationSyncController = createUserSyncController();
+const annotationOutboxController = createUserSyncController();
+
+export function getAnnotationLastSyncedAt(userId: string): number | undefined {
+  return annotationSyncController.getLastSyncedAt(userId);
+}
+
+/**
+ * Invalidates the passive mount/drawer sync cooldown for a scholar (or all scholars)
+ * without clearing the persisted `lastAnnotationSyncAt` LWW deletion watermark.
+ */
+export function invalidateAnnotationSyncCooldown(userId?: string): void {
+  annotationSyncController.invalidateCooldown(userId);
+  clearFellowMarginaliaCooldowns(userId);
+}
+
+export function markAnnotationSyncDirtyIfInFlight(userId: string): void {
+  if (annotationSyncController.isInFlight(userId)) {
+    annotationSyncController.markDirty(userId);
+  }
+}
+
+export function appendAnnotationOutboxItem(
+  set: AnnotationSetState,
+  action: Omit<AnnotationOutboxAction, 'id' | 'timestamp'>,
+  markDirtyIfSyncing: boolean
+): void {
+  const item: AnnotationOutboxAction = {
+    ...action,
+    id: generateValidAnnotationUuid(),
+    timestamp: new Date().toISOString(),
+  };
+  set((state) => ({ outbox: [...state.outbox, item] }));
+  if (markDirtyIfSyncing) {
+    const activeUserId = useAuthStore.getState().user?.id;
+    if (activeUserId) {
+      if (annotationSyncController.isInFlight(activeUserId)) {
+        annotationSyncController.markDirty(activeUserId);
+      }
+      if (annotationOutboxController.isInFlight(activeUserId)) {
+        annotationOutboxController.markDirty(activeUserId);
+      }
+    }
+  }
+}
+
+export function withUserOutboxDirty(
+  getState: () => Pick<AnnotationSyncSlice, 'queueOutboxAction'>,
+  userId: string
+): (action: Omit<AnnotationOutboxAction, 'id' | 'timestamp'>) => void {
+  return (action) => {
+    getState().queueOutboxAction(action);
+    if (annotationSyncController.isInFlight(userId)) {
+      annotationSyncController.markDirty(userId);
+    }
+    if (annotationOutboxController.isInFlight(userId)) {
+      annotationOutboxController.markDirty(userId);
+    }
+  };
+}
+
+export function executeFlushAnnotationOutbox(
+  userId: string,
+  get: AnnotationGetState,
+  set: AnnotationSetState
+): Promise<void> {
+  const supabase = createClient();
+  return flushTypedOutbox({
+    userId,
+    controller: annotationOutboxController,
+    getOutbox: () => get().outbox,
+    setOutbox: (nextOutbox) => set({ outbox: nextOutbox }),
+    verifySession: async () =>
+      !shouldVerifyCloudSession(supabase) || (await verifyActiveCloudSession(supabase, userId)),
+    dispatch: async (action) => {
+      const dispatcher = ANNOTATION_OUTBOX_DISPATCHERS[action.type];
+      if (!dispatcher) return;
+      return dispatcher(supabase, userId, action.payload);
+    },
+  });
+}
+
+export async function executeDeleteCloudAnnotation(
+  id: string,
+  userId: string,
+  get: AnnotationGetState
+): Promise<void> {
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('user_annotations')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', userId);
+    if (error) throw error;
+  } catch {
+    withUserOutboxDirty(get, userId)({
+      type: 'DELETE_ANNOTATION',
+      payload: { id },
+    });
+  }
+}
+
+export function executeAnnotationCloudSync(
+  userId: string,
+  get: AnnotationGetState,
+  set: AnnotationSetState,
+  options?: { minSyncIntervalMs?: number; skipFellowAnnotations?: boolean }
+): Promise<void> {
+  const hasPendingWork = get().outbox.length > 0 || get().tombstones.length > 0;
+
+  return annotationSyncController.run(
+    userId,
+    {
+      minSyncIntervalMs: options?.minSyncIntervalMs,
+      hasPendingWork,
+    },
+    async () => {
+      set({ isSyncing: true });
+
+      try {
+        const supabase = createClient();
+        if (
+          shouldVerifyCloudSession(supabase) &&
+          !(await verifyActiveCloudSession(supabase, userId))
+        ) {
+          return;
+        }
+
+        // Flush any pending offline mutations first
+        await get().flushOutbox(userId);
+
+        // Fetch cloud annotations
+        const { data, error } = await supabase
+          .from('user_annotations')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        const pendingDeleteIds = new Set(
+          get()
+            .outbox.filter((action) => action.type === 'DELETE_ANNOTATION')
+            .map((action) => String(action.payload.id))
+        );
+        const pendingUpsertIds = new Set(
+          get()
+            .outbox.filter((action) => action.type === 'UPSERT_ANNOTATION')
+            .map((action) => String(action.payload.id))
+        );
+        const currentTombstones = get().tombstones;
+        const activeTombstones = currentTombstones.filter((id) => pendingDeleteIds.has(id));
+        const lastSyncTime = get().lastAnnotationSyncAt
+          ? new Date(get().lastAnnotationSyncAt!).getTime()
+          : 0;
+
+        const localAnnotations = get().annotations.filter(
+          (la) => !currentTombstones.includes(la.id)
+        );
+        const localMetaMap = new Map<
+          string,
+          { bookTitle?: string; bookAuthor?: string; language?: string }
+        >();
+        for (const la of localAnnotations) {
+          localMetaMap.set(la.id, {
+            bookTitle: la.bookTitle,
+            bookAuthor: la.bookAuthor,
+            language: la.language,
+          });
+        }
+
+        const remoteAnnotations: Annotation[] = (data || [])
+          .map((row: Record<string, unknown>) => {
+            const id = String(row.id);
+            const meta = localMetaMap.get(id);
+            return {
+              id,
+              userId: String(row.user_id),
+              bookId: Number(row.book_id),
+              bookTitle: meta?.bookTitle,
+              bookAuthor: meta?.bookAuthor,
+              language: meta?.language,
+              chapterIndex: Number(row.chapter_index),
+              chapterPage: Number(row.chapter_page),
+              selectedText: String(row.selected_text),
+              color: row.color as HighlightColor,
+              note: (row.note as string) || undefined,
+              createdAt: String(row.created_at),
+              updatedAt: String(row.updated_at),
+            };
+          })
+          .filter((r) => !currentTombstones.includes(r.id));
+
+        // Merge: Preserve any local guest annotations or pending local edits that don't exist remotely and apply LWW when local is newer
+        const merged = [...remoteAnnotations];
+        const unSyncedGuestAnnotations: Annotation[] = [];
+
+        for (const la of localAnnotations) {
+          const remoteIdx = merged.findIndex((r) => r.id === la.id);
+          if (remoteIdx === -1) {
+            const localTime = new Date(la.updatedAt).getTime();
+            const isGuestOrPendingOrNewer =
+              !la.userId ||
+              !lastSyncTime ||
+              pendingUpsertIds.has(la.id) ||
+              localTime > lastSyncTime;
+            if (isGuestOrPendingOrNewer) {
+              merged.push(la);
+              unSyncedGuestAnnotations.push(la);
+            }
+          } else {
+            const remoteItem = merged[remoteIdx];
+            const localTime = new Date(la.updatedAt).getTime();
+            const remoteTime = new Date(remoteItem.updatedAt).getTime();
+            if (localTime > remoteTime) {
+              merged[remoteIdx] = la;
+              unSyncedGuestAnnotations.push(la);
+            }
+          }
+        }
+
+        set({
+          annotations: merged,
+          tombstones: activeTombstones,
+          lastAnnotationSyncAt: new Date().toISOString(),
+        });
+
+        // Bidirectional sync: upload guest annotations to Supabase
+        if (unSyncedGuestAnnotations.length > 0) {
+          const inserts = unSyncedGuestAnnotations.map((a) => toAnnotationDbRow(a, userId));
+          const { error: upsertError } = await supabase
+            .from('user_annotations')
+            .upsert(inserts, { onConflict: 'id' });
+
+          if (upsertError) {
+            for (const insert of inserts) {
+              appendAnnotationOutboxItem(
+                set,
+                {
+                  type: 'UPSERT_ANNOTATION',
+                  payload: insert as Record<string, unknown>,
+                },
+                false
+              );
+            }
+          }
+        }
+
+        // Automatically fetch all Fellow annotations across active/completed symposiums unless
+        // caller orchestrates fellow marginalia explicitly or synced fellowship confirmed none exist
+        if (!options?.skipFellowAnnotations) {
+          const fellowshipSynced = hasSyncedFellowshipForUser(userId);
+          const canReadFellowMarginalia =
+            !fellowshipSynced ||
+            hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId);
+          if (canReadFellowMarginalia) {
+            await get().fetchAllFellowAnnotations(userId, undefined, options);
+          } else if (get().fellowAnnotations.length > 0) {
+            set({ fellowAnnotations: [] });
+          }
+        }
+        annotationSyncController.markSynced(userId);
+      } catch {
+        // Graceful non-blocking fallback for offline or unmigrated instances
+      } finally {
+        set({ isSyncing: false });
+      }
+    }
+  );
+}

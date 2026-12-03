@@ -1,7 +1,7 @@
 /**
  * @module scripts/verify-build
  * @scope 7-Gateway Closed-Loop Quality Engine orchestrating secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
- * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+ * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
  * @adr ADR-073, ADR-078, ADR-079, ADR-081
  */
@@ -33,6 +33,8 @@ const {
   validatePublicDomainFilterAst,
   validateRule9AuthStoreParityAst,
   validateProxyAndAuthHardeningAst,
+  validateCspBuilderAst,
+  validateR2ClientSecurityAst,
   validateLiveHttpSecurityResponse,
 } = require('./lib/sast-validators');
 
@@ -80,12 +82,41 @@ function runCommand(command, inheritStdio = false, timeoutMs = 0) {
     const stdout = execSync(command, options);
     return { success: true, stdout: inheritStdio ? '' : stdout };
   } catch (error) {
+    const stderrText = error.stderr ? error.stderr.toString() : '';
     return {
       success: false,
       stdout: error.stdout ? error.stdout.toString() : '',
-      stderr: error.stderr ? error.stderr.toString() : error.message,
+      stderr: stderrText || error.message || '',
+      status: typeof error.status === 'number' ? error.status : null,
+      signal: error.signal || null,
+      message: error.message || '',
     };
   }
+}
+
+/**
+ * Formats combined stdout, stderr, and exit metadata from a failed `runCommand()` result
+ * so `stderr` diagnostics are never masked by a non-empty `stdout` command banner.
+ */
+function formatCommandOutput(res) {
+  if (!res) return '';
+  const combined = [res.stdout, res.stderr]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean)
+    .join('\n');
+  const exitMeta = [];
+  if (typeof res.status === 'number' && !String(res.stderr || '').includes('Command failed')) {
+    exitMeta.push(`exit code ${res.status}`);
+  }
+  if (res.signal) {
+    exitMeta.push(`signal ${res.signal}`);
+  }
+  if (combined) {
+    return exitMeta.length > 0 ? `${combined}\n(${exitMeta.join(', ')})` : combined;
+  }
+  return [res.message, exitMeta.length > 0 ? `(${exitMeta.join(', ')})` : '']
+    .filter(Boolean)
+    .join(' ');
 }
 
 // -------------------------------------------------------------
@@ -339,6 +370,7 @@ function pass05SecretScanner() {
     // AST validation of process.env.* parity (.env.example + NEXT_PUBLIC_* secret ban)
     // and client-bundle privilege isolation (SUPABASE_SERVICE_ROLE_KEY)
     const isAuditedEnvFile =
+      relPath === 'next.config.ts' ||
       relPath.startsWith('src/') ||
       (relPath.startsWith('scripts/') && !relPath.startsWith('scripts/eslint-rules/'));
     if (
@@ -367,9 +399,16 @@ function pass05SecretScanner() {
       'src/lib/supabase/middleware.ts',
       'src/lib/server-rsc-nav.ts',
       'src/lib/r2-client.ts',
+      'src/lib/og-card-renderer.ts',
+      'src/lib/server-data-cache.ts',
+      'src/app/api/profiles/card/profile-card-render.ts',
+      'src/app/api/books/content/asset-renders.ts',
+      'src/proxy.ts',
     ]);
     const forbiddenExternalServerPackages = new Set([
       'next/headers',
+      'next/og',
+      'next/cache',
       'fs',
       'node:fs',
       'fs/promises',
@@ -421,7 +460,7 @@ function pass05SecretScanner() {
           }
         }
 
-        for (const nextFile of currentData.imports || []) {
+        for (const nextFile of currentData.resolvedRuntimeImports || []) {
           if (serverOnlyTargets.has(nextFile)) {
             violations.push({
               file: entryFile,
@@ -496,7 +535,7 @@ function pass075SecurityAndSastAudit() {
 
   const auditRes = runCommand(`${npmCmd} audit --omit=dev --audit-level=high`, false, 6000);
   if (!auditRes.success) {
-    const combinedOutput = `${auditRes.stdout || ''}\n${auditRes.stderr || ''}`;
+    const combinedOutput = formatCommandOutput(auditRes);
     const isNetworkOrRegistryError =
       /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
         combinedOutput
@@ -507,7 +546,7 @@ function pass075SecurityAndSastAudit() {
         logFail(
           'npm audit failed due to registry/network timeout in CI (fail-closed enforcement).'
         );
-        console.error(combinedOutput.trim());
+        console.error(combinedOutput);
         return false;
       }
       console.log(
@@ -515,7 +554,7 @@ function pass075SecurityAndSastAudit() {
       );
     } else {
       logFail('High or critical security vulnerability detected in production dependencies:');
-      console.error(auditRes.stdout || auditRes.stderr);
+      console.error(combinedOutput);
       return false;
     }
   } else {
@@ -524,7 +563,7 @@ function pass075SecurityAndSastAudit() {
 
   const fullAuditRes = runCommand(`${npmCmd} audit --audit-level=moderate`, false, 6000);
   if (!fullAuditRes.success) {
-    const fullOutput = `${fullAuditRes.stdout || ''}\n${fullAuditRes.stderr || ''}`;
+    const fullOutput = formatCommandOutput(fullAuditRes);
     const isFullAuditNetworkErr =
       /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
         fullOutput
@@ -533,7 +572,7 @@ function pass075SecurityAndSastAudit() {
       console.log(
         `${colors.yellow}⚠ [WARN] Full-tree npm audit detected non-blocking dev/moderate advisories:${colors.reset}`
       );
-      console.warn((fullAuditRes.stdout || fullAuditRes.stderr).trim());
+      console.warn(fullOutput);
     }
   } else {
     logPass('Pillar 1 (Full Tree): 0 moderate/high/critical advisories across production and devDependencies.');
@@ -559,6 +598,13 @@ function pass075SecurityAndSastAudit() {
       const code = fs.readFileSync(routeFile, 'utf-8');
       const relRoute = path.relative(rootDir, routeFile).replace(/\\/g, '/');
       ssrfViolations.push(...validateApiRoutesSecurityAst(code, relRoute));
+    }
+    const r2ClientPath = path.join(rootDir, 'src', 'lib', 'r2-client.ts');
+    if (fs.existsSync(r2ClientPath)) {
+      const r2Violations = validateR2ClientSecurityAst(fs.readFileSync(r2ClientPath, 'utf-8'));
+      for (const issue of r2Violations) {
+        ssrfViolations.push({ file: 'src/lib/r2-client.ts', issue });
+      }
     }
 
     if (ssrfViolations.length > 0) {
@@ -1048,6 +1094,10 @@ function pass075SecurityAndSastAudit() {
       const full = path.join(rootDir, rel);
       return fs.existsSync(full) ? fs.readFileSync(full, 'utf-8') : undefined;
     };
+    const cspBuilderCode = readIfExists('src/lib/csp.ts');
+    if (cspBuilderCode !== undefined) {
+      headerViolations.push(...validateCspBuilderAst(cspBuilderCode));
+    }
     headerViolations.push(
       ...validateProxyAndAuthHardeningAst({
         proxyCode: readIfExists('src/proxy.ts'),
@@ -1079,7 +1129,7 @@ function pass1Typecheck() {
   const res = runCommand(`${npmCmd} run typecheck`);
   if (!res.success) {
     logFail('TypeScript compilation errors detected:');
-    console.error(res.stdout || res.stderr);
+    console.error(formatCommandOutput(res));
     return false;
   }
   logPass('TypeScript strict mode passed with 0 compile errors.');
@@ -1290,6 +1340,14 @@ function pass5AdrValidation() {
 
   for (const dir of coLocatedDirs) {
     verifyCoLocatedTests(dir);
+  }
+  if (
+    fs.existsSync(path.join(rootDir, 'src', 'proxy.ts')) &&
+    !fs.existsSync(path.join(rootDir, 'src', 'proxy.test.ts'))
+  ) {
+    docViolations.push(
+      'Missing mandatory co-located test suite for "src/proxy.ts" (expected src/proxy.test.ts).'
+    );
   }
 
   // Enforce 1:1 co-located *.test.ts coverage dynamically across scripts/ while exempting standalone dev/doc/build runners
@@ -1755,6 +1813,8 @@ function pass5AdrValidation() {
     }
   }
 
+  const { coverageThresholds, jurisdictionBaselines } = extractRuntimeSpecConstants(rootDir);
+  const expectedLineCovToken = `${coverageThresholds.lines}%`;
   for (const coverageTpl of [
     '.github/ISSUE_TEMPLATE/good_first_issue.yml',
     '.github/pull_request_template.md',
@@ -1762,16 +1822,15 @@ function pass5AdrValidation() {
     const fullCovTpl = path.join(rootDir, coverageTpl);
     if (fs.existsSync(fullCovTpl)) {
       const covTplText = fs.readFileSync(fullCovTpl, 'utf-8');
-      if (!covTplText.includes('95%') || /\b80%\b/.test(covTplText)) {
+      if (!covTplText.includes(expectedLineCovToken) || /\b80%\b/.test(covTplText)) {
         docViolations.push(
-          `Coverage threshold drift in ${coverageTpl}: must reference the canonical 95% V8 coverage floor (not legacy 80%).`
+          `Coverage threshold drift in ${coverageTpl}: must reference the canonical ${expectedLineCovToken} V8 coverage floor (not legacy 80%).`
         );
       }
     }
   }
 
   // Verify live V8 coverage threshold parity across engineering guides
-  const { coverageThresholds, jurisdictionBaselines } = extractRuntimeSpecConstants(rootDir);
   const expectedCovTuple = `${coverageThresholds.lines}/${coverageThresholds.statements}/${coverageThresholds.functions}/${coverageThresholds.branches}`;
   const covDocChecks = [
     { rel: 'CONTRIBUTING.md', requireTuple: true, requireMetrics: true },
@@ -1917,6 +1976,8 @@ function pass5AdrValidation() {
 
     const archContent = archCorpus.combinedContent;
     const genericPlaceholders = [
+      '| Production Module |',
+      'Application state store.',
       'Production runtime library.',
       'Development or verification tooling.',
       'Dependency security override.',
@@ -2525,7 +2586,7 @@ function pass5AdrValidation() {
           },
           {
             label: 'Node.js',
-            token: `badge/Node.js-%3E%3D${(cleanDepVer(pkgMeta.engines?.node || '22.22.2').split('.')[0] || '22')}%20LTS`,
+            token: `badge/Node.js-%3E%3D${(cleanDepVer(pkgMeta.engines?.node || '24.0.0').split('.')[0] || '24')}%20LTS`,
           },
           { label: 'MSW', token: `badge/MSW-${cleanDepVer(pkgMeta.devDependencies?.msw)}-FF6A33` },
         ];
@@ -2563,7 +2624,6 @@ function pass5AdrValidation() {
         try {
           const {
             auditSecurityDocumentationParity,
-            auditLegalDocumentationParity,
           } = require('./lib/sast-validators');
           const sastExports = Object.keys(require('./lib/sast-validators'));
           const securityPlugin = require('./eslint-rules/bookarium-security');
@@ -2585,38 +2645,43 @@ function pass5AdrValidation() {
             syncCatalogText,
           });
           docViolations.push(...secParityIssues);
-
-          const privacyPagePath = path.join(rootDir, 'src', 'app', 'privacy', 'page.tsx');
-          const copyrightPagePath = path.join(rootDir, 'src', 'app', 'copyright', 'page.tsx');
-          const deleteModalPath = path.join(
-            rootDir,
-            'src',
-            'components',
-            'account',
-            'AccountDeleteModal.tsx'
-          );
-          const swMeta = extractServiceWorkerMetadata(rootDir);
-          const legalSpec = extractRuntimeSpecConstants(rootDir);
-          const legalParityIssues = auditLegalDocumentationParity({
-            privacySource: fs.existsSync(privacyPagePath)
-              ? fs.readFileSync(privacyPagePath, 'utf-8')
-              : '',
-            copyrightSource: fs.existsSync(copyrightPagePath)
-              ? fs.readFileSync(copyrightPagePath, 'utf-8')
-              : '',
-            deleteModalSource: fs.existsSync(deleteModalPath)
-              ? fs.readFileSync(deleteModalPath, 'utf-8')
-              : '',
-            swCacheName: swMeta.cacheName,
-            maxCachedCovers: legalSpec.caches.maxCachedCovers,
-            coverCacheTtlDays: legalSpec.caches.coverCacheTtlDays,
-            cdnTextSeconds: legalSpec.routeCache.contentText.sMaxAge,
-            cdnCoverSeconds: legalSpec.routeCache.contentCover.sMaxAge,
-          });
-          docViolations.push(...legalParityIssues);
         } catch (err) {
-          docViolations.push(`Failed circular security/legal documentation parity check: ${err.message}`);
+          docViolations.push(`Failed circular security documentation parity check: ${err.message}`);
         }
+      }
+
+      try {
+        const { auditLegalDocumentationParity } = require('./lib/sast-validators');
+        const privacyPagePath = path.join(rootDir, 'src', 'app', 'privacy', 'page.tsx');
+        const copyrightPagePath = path.join(rootDir, 'src', 'app', 'copyright', 'page.tsx');
+        const deleteModalPath = path.join(
+          rootDir,
+          'src',
+          'components',
+          'account',
+          'AccountDeleteModal.tsx'
+        );
+        const swMeta = extractServiceWorkerMetadata(rootDir);
+        const legalSpec = extractRuntimeSpecConstants(rootDir);
+        const legalParityIssues = auditLegalDocumentationParity({
+          privacySource: fs.existsSync(privacyPagePath)
+            ? fs.readFileSync(privacyPagePath, 'utf-8')
+            : '',
+          copyrightSource: fs.existsSync(copyrightPagePath)
+            ? fs.readFileSync(copyrightPagePath, 'utf-8')
+            : '',
+          deleteModalSource: fs.existsSync(deleteModalPath)
+            ? fs.readFileSync(deleteModalPath, 'utf-8')
+            : '',
+          swCacheName: swMeta.cacheName,
+          maxCachedCovers: legalSpec.caches.maxCachedCovers,
+          coverCacheTtlDays: legalSpec.caches.coverCacheTtlDays,
+          cdnTextSeconds: legalSpec.routeCache.contentText.sMaxAge,
+          cdnCoverSeconds: legalSpec.routeCache.contentCover.sMaxAge,
+        });
+        docViolations.push(...legalParityIssues);
+      } catch (err) {
+        docViolations.push(`Failed legal/privacy documentation parity check: ${err.message}`);
       }
 
       if (fs.existsSync(readmePath)) {
@@ -2797,7 +2862,7 @@ function pass6QualityAudit() {
   const lintRes = runCommand(`${npmCmd} run lint`);
   if (!lintRes.success) {
     logFail('ESLint reported warnings or errors:');
-    console.error(lintRes.stdout || lintRes.stderr);
+    console.error(formatCommandOutput(lintRes));
     return false;
   }
   console.log(`  ${colors.green}✔${colors.reset} ESLint: Verified codebase integrity (0 errors, 0 warnings).`);
@@ -2806,7 +2871,7 @@ function pass6QualityAudit() {
   const knipRes = runCommand(`${npxCmd} knip`);
   if (!knipRes.success) {
     logFail('Knip reported unused code or dependencies:');
-    console.error(knipRes.stdout || knipRes.stderr);
+    console.error(formatCommandOutput(knipRes));
     return false;
   }
   console.log(`  ${colors.green}✔${colors.reset} Knip: 0 unused files, 0 unused dependencies, 0 dead exports.`);

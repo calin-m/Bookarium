@@ -1462,6 +1462,30 @@ describe('useFellowshipStore', () => {
         await vi.advanceTimersByTimeAsync(SYMPOSIUM_PROGRESS_DEBOUNCE_MS);
         expect(mockUpdate).not.toHaveBeenCalled();
         expect(hasSyncedFellowshipForUser('user-debounce')).toBe(false);
+
+        // 5. flushPendingSymposiumProgress short-circuits when clean and flushes persisted pendingSymposiumProgress entries
+        await useFellowshipStore.getState().flushPendingSymposiumProgress('user-debounce');
+        expect(mockUpdate).not.toHaveBeenCalled();
+
+        useFellowshipStore.setState({
+          pendingSymposiumProgress: {
+            'sym-offline-1': {
+              chapterIndex: 6,
+              progressPct: 72,
+              status: 'active',
+              isHost: false,
+              updatedAt: '2026-12-03T11:00:00.000Z',
+            },
+          },
+        });
+        await useFellowshipStore.getState().flushPendingSymposiumProgress('user-debounce');
+        expect(mockUpdate).toHaveBeenCalledWith({
+          fellow_chapter: 6,
+          fellow_progress: 72,
+          status: 'active',
+          updated_at: '2026-12-03T11:00:00.000Z',
+        });
+        expect(useFellowshipStore.getState().pendingSymposiumProgress).toEqual({});
       } finally {
         useFellowshipStore.getState().clearFellowshipState();
         vi.useRealTimers();

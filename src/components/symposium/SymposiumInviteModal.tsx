@@ -13,6 +13,7 @@ import {
   type AcceptedFellowSummary,
 } from '@/stores/useFellowshipStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { resolveScholarInitials } from '@/lib/profile-card-export';
 
 export interface SymposiumInviteModalProps {
   isOpen: boolean;
@@ -165,7 +166,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
           <div className="p-4 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/20 via-primary/15 to-muted/40 border border-border text-primary flex items-center justify-center font-serif font-bold text-sm shrink-0 select-none">
-                {preselectedFellow.displayName.slice(0, 2).toUpperCase()}
+                {resolveScholarInitials(preselectedFellow.displayName, preselectedFellow.username)}
               </div>
               <div className="min-w-0 space-y-0.5">
                 <p

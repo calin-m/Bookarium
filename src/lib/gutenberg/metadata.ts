@@ -1,3 +1,11 @@
+/**
+ * @module src/lib/gutenberg/metadata
+ * @scope Project Gutenberg plain-text preamble header extractor (`extractGutenbergHeaderMetadata`) and ISO 639-1 language normalizer (`normalizeLanguageToCode`).
+ * @invariant Scan at most `GUTENBERG_PARSER_CONFIG.HEADER_SCAN_BYTES` (`15,000` bytes) of leading preamble text and normalize both full language names and 2–3 letter ISO tags case-insensitively without throwing on null/malformed input.
+ * @rationale Bounding header inspection strictly to preamble bytes prevents expensive full-book regex scans while extracting authentic Title, Author, and Language metadata for offline/uploaded editions.
+ * @adr ADR-014, ADR-017
+ */
+
 import { GUTENBERG_PARSER_CONFIG } from './types';
 
 export const LANGUAGE_NAME_TO_CODE_MAP: Record<string, string> = {
@@ -31,6 +39,9 @@ export const LANGUAGE_NAME_TO_CODE_MAP: Record<string, string> = {
   japanese: 'ja',
 };
 
+/**
+ * Maps a raw Project Gutenberg language label or ISO code to a normalized lowercase language tag.
+ */
 export function normalizeLanguageToCode(rawLang?: string | null): string | undefined {
   if (!rawLang) return undefined;
   const clean = rawLang.trim().toLowerCase();

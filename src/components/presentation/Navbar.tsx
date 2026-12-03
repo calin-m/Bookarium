@@ -13,7 +13,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { motionTokens } from '@/components/motion/motion-config';
-import { Sun, Moon, Coffee, User as UserIcon, LogOut, ShieldCheck } from 'lucide-react';
+import { User as UserIcon, LogOut, ShieldCheck } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { useHydratedBookshelfCounts } from '@/stores/useBookshelfStore';
 import { useHydratedAnnotationCount } from '@/stores/useAnnotationStore';
 import { useReaderStore, getActiveReadingCount } from '@/stores/useReaderStore';
@@ -461,13 +462,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             aria-label={`Current theme: ${theme}. Click to switch theme.`}
             className="h-8 w-8 rounded text-muted-foreground hover:text-foreground shrink-0"
           >
-            {theme === 'light' ? (
-              <Sun className="w-4 h-4 text-amber-500" />
-            ) : theme === 'sepia' ? (
-              <Coffee className="w-4 h-4 text-amber-500" />
-            ) : (
-              <Moon className="w-4 h-4 text-indigo-400" />
-            )}
+            <ThemeIcon theme={theme} className="w-4 h-4" tone="cycle" />
           </Button>
 
           {/* GitHub Repository Link (Visible on all screens >= 320px without colliding with logo) */}

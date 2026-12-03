@@ -23,6 +23,7 @@ import {
   READER_FONT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
+import { READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
 import type { AppTheme } from '@/stores/useThemeStore';
 import type {
   ReaderFontFamily,
@@ -117,12 +118,7 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
     }
   };
 
-  const fontClass =
-    fontFamily === 'sans'
-      ? 'font-sans'
-      : fontFamily === 'mono'
-        ? 'font-mono'
-        : 'font-serif';
+  const fontClass = READER_FONT_FAMILY_CLASS[fontFamily] ?? 'font-serif';
 
   const previewSurfaceClass =
     theme === 'dark'

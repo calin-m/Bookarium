@@ -17,12 +17,12 @@ Bookarium maintains **11** GitHub Actions workflows (validated 1:1 against [`.gi
 
 | Workflow Name | File | Triggers & Exact Schedule | Permissions | Concurrency Lock | Timeout | `npm ci` | Required Secrets | Optional Secrets |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Gutenberg Catalog Sync** | [`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml) | `cron: 0 2 * * 0` (Sundays 02:00 UTC)<br>+ `workflow_dispatch` | Top: `contents: read`<br>Job: `contents: write` | `gutenberg-catalog-sync` | `60m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| **Gutenberg Catalog Sync** | [`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml) | `cron: 0 2 * * 0` (Sundays 02:00 UTC)<br>+ `workflow_dispatch` | Top: `contents: read`<br>Job: `contents: write` | `gutenberg-catalog-sync` | `60m` / `10m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY`<br>`R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
 | **Sync catalog-cache Tag** | [`.github/workflows/catalog-tag-sync.yml`](../.github/workflows/catalog-tag-sync.yml) | `push` on `master`<br>+ `workflow_dispatch` | `contents: write` | `catalog-cache-tag-sync` | `5m` | **No** *(~5s)* | Built-in `GITHUB_TOKEN` | — |
 | **R2 Asset Delta & Backfill Sync** | [`.github/workflows/r2-sync.yml`](../.github/workflows/r2-sync.yml) | `workflow_dispatch` only *(Manual Backfill)* | `contents: read` | `r2-asset-sync` | `90m` | Yes | `R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `NEXT_PUBLIC_SUPABASE_URL`<br>`GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| **R2 Content Integrity Scan** | [`.github/workflows/r2-content-scan.yml`](../.github/workflows/r2-content-scan.yml) | `workflow_dispatch` only *(Manual Read Audit)* | `contents: read` | `r2-content-scan` | `60m` | **No** *(~5s)* | `R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME` | — |
+| **R2 Content Integrity Scan** | [`.github/workflows/r2-content-scan.yml`](../.github/workflows/r2-content-scan.yml) | `workflow_dispatch` only *(Manual Read Audit)* | `contents: read` | `r2-content-scan` | `60m` | **No** *(~5s)* | `R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\* | `R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
 | **Gutenberg Translations Sync** | [`.github/workflows/translations-sync.yml`](../.github/workflows/translations-sync.yml) | `workflow_dispatch` only *(Manual Override)* | `contents: read` | `gutenberg-translations-sync` | `20m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID` |
-| **Featured Quotes Sync** | [`.github/workflows/quotes-sync.yml`](../.github/workflows/quotes-sync.yml) | `workflow_dispatch` only *(Manual Override)* | `contents: read` | `featured-quotes-sync` | `30m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID` |
+| **Featured Quotes Sync** | [`.github/workflows/quotes-sync.yml`](../.github/workflows/quotes-sync.yml) | `workflow_dispatch` only *(Manual Override)* | `contents: read` | `featured-quotes-sync` | `30m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
 | **Manual Cache Purge** | [`.github/workflows/cache-purge.yml`](../.github/workflows/cache-purge.yml) | `workflow_dispatch` only *(Selective Purge)* | `contents: read` | `cache-purge` | `5m` | **No** *(~5s)* | `VERCEL_API_TOKEN`\*<br>`VERCEL_PROJECT_ID`\* | `VERCEL_TEAM_ID` |
 | **CI Pipeline** | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | `push` & `pull_request` on `main`, `master`, `dev` | `contents: read` | `ci-${{ github.workflow }}-${{ github.ref }}` *(PR cancel)* | `25m` | Yes | **None** *(Zero keys)* | — |
 | **CodeQL SAST Analysis** | [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) | `push` & `pull_request` on `main`, `master`, `dev`<br>+ `cron: 30 1 * * 1` (Mondays 01:30 UTC) | Top: `contents: read`<br>Job: `actions: read`, `contents: read`, `security-events: write` | `codeql-${{ github.ref }}` | `20m` | **No** *(Native CodeQL)* | **None** *(Public Repo)* | — |
@@ -61,14 +61,14 @@ Configure repository secrets under **GitHub Repository $\to$ Settings $\to$ Secr
 - **Snapshot vs. auto-generated Source Archives**: `gutenberg-catalog-cache.json.gz` and `.sha256` update **only** on live `catalog-sync.yml` runs, whereas GitHub auto-generates `Source code (zip)` / `(tar.gz)` from the `catalog-cache` Git tag (`.../archive/refs/tags/catalog-cache.zip`). Both [`catalog-tag-sync.yml`](../.github/workflows/catalog-tag-sync.yml) (on `push` to `master`) and live `catalog-sync.yml` uploads advance `refs/tags/catalog-cache` in place (`PATCH` API with `force: true`), keeping source archives current with `master` without touching the catalog snapshot assets.
 
 ### 2.3 Vercel Edge Cache Tag Invalidation (`Vercel-Cache-Tag`)
-- Live database and asset responses attach semantic CDN tags (`catalog`, `quotes`, or `catalog,quotes` on `GET /api/books`, `translations` on `GET /api/books/translations`, `covers` on `GET /api/books/content?type=cover`, and `book-content` on `GET /api/books/content` plain text), while fallback `"cache"`, `type=card`, and `no-store` error responses omit tags.
+- Live database and asset responses attach semantic CDN tags (`catalog`, `quotes`, or `catalog,quotes` on `GET /api/books`, `translations` on `GET /api/books/translations`, `covers` on `GET /api/books/content?type=cover` and `/covers/[file]`, and `book-content` on `GET /api/books/content` plain text), while fallback `"cache"`, `type=card`, and `no-store` error responses omit tags.
 - On live runs (`dry_run != true`), the three ingestion workflows automatically invoke [`scripts/purge-vercel-cache.js`](../scripts/purge-vercel-cache.js) with exact scope tags (`catalog,quotes,translations[,r2-tags]`, `quotes`, or `translations`), `r2-sync.yml` conditionally purges `covers` / `book-content` whenever deletions or `--force` overwrites write `r2-purge-tags.txt`, and [`cache-purge.yml`](../.github/workflows/cache-purge.yml) lets operators invalidate any custom subset manually without re-syncing Supabase.
 
 ---
 
 ## ⚙️ 3. Workflow-by-Workflow Operator Reference
 
-### 3.1 `Unified Gutenberg Catalog Sync` ([`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml))
+### 3.1 `Gutenberg Catalog Sync` ([`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml))
 
 Consolidates all scheduled database synchronization into a single deterministic Sunday pipeline so `translations`, `quotes`, and Edge CDN tags always update from the latest catalog state without overlapping cron contention.
 
@@ -193,7 +193,7 @@ Lightweight, standalone `workflow_dispatch`-only utility for selectively invalid
 | `purge_catalog` | `boolean` | No | `false` | Purge `catalog` Edge tag (`/api/books` catalog listings & book metadata). |
 | `purge_quotes` | `boolean` | No | `false` | Purge `quotes` Edge tag (`/api/books?pool=quotes` & `has_quotes=true`). |
 | `purge_translations` | `boolean` | No | `false` | Purge `translations` Edge tag (`/api/books/translations` FRBR editions). |
-| `purge_covers` | `boolean` | No | `false` | Purge `covers` Edge tag (`/api/books/content?type=cover` private R2 JPEG proxy). |
+| `purge_covers` | `boolean` | No | `false` | Purge `covers` Edge tag (`/api/books/content?type=cover` & `/covers/[file]` private R2 JPEG proxies). |
 | `purge_book_content` | `boolean` | No | `false` | Purge `book-content` Edge tag (`/api/books/content` plain-text delivery). |
 | `target` | `choice` (`production`, `preview`) | **Yes** | `'production'` | Target Vercel environment (`production` or `preview`). |
 | `dry_run` | `boolean` | No | `false` | Build target endpoint URL, log payload, and publish `$GITHUB_STEP_SUMMARY` without calling Vercel API. |
@@ -214,7 +214,7 @@ Lightweight, standalone `workflow_dispatch`-only utility for selectively invalid
 
 ---
 
-### 3.5 `Bookarium CI` ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
+### 3.5 `CI Pipeline` ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
 Continuous integration quality gate verifying every branch push and pull request through the complete **7-Gateway Quality Engine** without requiring any external keys or secrets.
 
@@ -236,13 +236,13 @@ Continuous integration quality gate verifying every branch push and pull request
 
 ---
 
-### 3.6 `Create Release` ([`.github/workflows/release.yml`](../.github/workflows/release.yml))
+### 3.6 `Automated Release & Publish` ([`.github/workflows/release.yml`](../.github/workflows/release.yml))
 
 Automated semantic release pipeline that re-verifies the entire repository, extracts matching release notes from [`CHANGELOG.md`](../CHANGELOG.md), and publishes a signed GitHub Release.
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.121'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.129'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
@@ -281,7 +281,7 @@ Automated pull-request supply-chain firewall backed by GitHub's Dependency Graph
 - **Run Title (`run-name`)**: `'Dependency & License Review (PR #${{ github.event.pull_request.number }})'` (visually distinguishes dependency gates from commit-titled `CI Pipeline` runs on pull requests)
 - **Triggers**: `pull_request` on `main`, `master`, `dev`
 - **Permissions, Concurrency & Timeout**: `contents: read`, `concurrency: dependency-review-${{ github.ref }}` (`cancel-in-progress: true`), `timeout-minutes: 10`
-- **Policy Configuration**: `fail-on-severity: high`, `deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0` (powered automatically on public repositories by GitHub Dependency Graph).
+- **Policy Configuration**: `fail-on-severity: high`, `deny-licenses: GPL-2.0, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0, AGPL-3.0-only, AGPL-3.0-or-later` (powered automatically on public repositories by GitHub Dependency Graph).
 
 ---
 
@@ -326,7 +326,7 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
 
 - **CI Execution Sequence**:
   1. Checkout repo (`persist-credentials: false`), setup Node `24` with npm cache, `npm ci --ignore-scripts`.
-  2. When `catalog_source` is not `'supabase'`, attempt to restore `gutenberg-catalog-cache.json.gz` + `.sha256` from release `catalog-cache` via `gh release download` with `--repo "$GITHUB_REPOSITORY"` (falling back cleanly to paginated `books_pkey` Supabase queries in `'auto'` mode if absent).
+  2. Regardless of `catalog_source`, attempt to restore `gutenberg-catalog-cache.json.gz` + `.sha256` from release `catalog-cache` via `gh release download` with `--repo "$GITHUB_REPOSITORY"` (`|| true`, continuing cleanly to live paginated `books_pkey` Supabase queries when `catalog_source` is `'auto'` or `'supabase'`).
   3. Exit `0` gracefully only when **all 4** `R2_*` GitHub Secrets are unset; otherwise execute `node scripts/sync-r2-assets.js` (`--catalog-source`, `--rsync-host`, `--purge-tags-file=r2-purge-tags.txt`, bounded parallel R2 PUT concurrency `8`, multi-host `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` retry failover & transport-error shielding, mid-batch budget checks, and `try ... finally` state checkpoints) and publish the **Bucket Coverage**, **Execution Telemetry**, and bounded **Changed Volumes** tables to `$GITHUB_STEP_SUMMARY`.
   4. When `dry_run != 'true'` and `r2-purge-tags.txt` is non-empty (`deleted > 0` or `--force` overwrites), invoke `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"` for affected `covers`/`book-content` tags.
 - **Local CLI Equivalents**:
@@ -404,8 +404,8 @@ Manual-only (`workflow_dispatch`), zero-`npm ci` read-only audit scanning stored
 | `cache-purge.yml` fails immediately with *"At least one cache tag checkbox (`purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, or `purge_book_content`) must be checked."* | All 5 tag checkboxes left unchecked (`false`). | Re-run **Manual Cache Purge** with one or more of `purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, or `purge_book_content` checked. |
 | `sync-r2-assets.js` fails with *"Partial Cloudflare R2 configuration detected"* or *"Invalid R2_ACCOUNT_ID / R2_BUCKET_NAME"* | Only some of the 4 `R2_*` secrets were configured, or `R2_BUCKET_NAME` contains uppercase characters. | Either provide all 4 valid `R2_*` secrets (with lowercase S3-compatible bucket naming) or leave all 4 unset to allow fork-safe `exit 0` skipping. |
 | `r2_sync` / `quotes_sync` logs `::warning::` and fails via `Verify Downstream Step Outcomes` | An infrastructure outage caused failed transfers (`failed > 0`) accompanied by zero successes (`updated === 0` / `succeeded === 0`) or `>= 50%` failure ratio across `>= 5` attempts (`shouldFailR2SyncRun` / `shouldFailFeaturedQuotesRun`; zero-failure no-op runs exit `0`). | Upstream catalog snapshot and unaffected sibling steps still ran and purged Edge cache cleanly; inspect Step Summary logs and re-run `r2-sync.yml` or `quotes-sync.yml` individually once the upstream mirror/service recovers. |
-| `quotes-sync.yml` fails before running script | One or more `R2_*` GitHub Secrets (`R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) or Supabase credentials are missing/incomplete, or an unsupported legacy flag (`--source=mirrors`, `--mirrors=`) was passed. | Configure all 4 `R2_*` and Supabase GitHub Secrets under Repository Settings $\to$ Actions, ensure `r2-sync.yml` has seeded target `.txt.gz` volumes, and run `--source=r2`. |
+| `quotes-sync.yml` fails before running script | One or more `R2_*` GitHub Secrets (`R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID` / `R2_READ_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` / `R2_READ_SECRET_ACCESS_KEY`) or Supabase credentials are missing/incomplete, or an unsupported legacy flag (`--source=mirrors`, `--mirrors=`) was passed. | Configure valid `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, and matching R2 keys (`R2_READ_*` or `R2_*`) plus Supabase GitHub Secrets under Repository Settings $\to$ Actions, ensure `r2-sync.yml` has seeded target `.txt.gz` volumes, and run `--source=r2`. |
 | Purge step exits `0` with skip notice in logs | `VERCEL_API_TOKEN` or `VERCEL_PROJECT_ID` is unset in GitHub Secrets. | Expected safe default for forks; add both secrets under Repository Settings $\to$ Actions to enable live CDN purges. |
-| Vercel purge returns `401` / `403` | Token expired or team scope mismatched. | Regenerate `VERCEL_API_TOKEN`, verify `VERCEL_PROJECT_ID` (`prj_...`), and set `VERCEL_TEAM_ID` (`team_...`) if the project belongs to a Vercel Team / personal team. |
-| `gh release download catalog-cache` prints not-found warning | First-ever cold sync before `catalog-cache` release exists. | Safe to ignore on first full live run (`limit` blank, `dry_run: false`): the `Publish Updated Catalog Snapshot Cache` step creates the `catalog-cache` release automatically once active books exceed `50,000`. |
+| Vercel purge returns `401` / `403` | Token expired or team scope mismatched. | Regenerate `VERCEL_API_TOKEN`, verify `VERCEL_PROJECT_ID` (`prj_...`), and set `VERCEL_TEAM_ID` (`team_...`) if the project belongs to a Vercel Team / personal team scope. |
+| `gh release download catalog-cache` prints not-found warning | First-ever cold sync before `catalog-cache` release exists. | Safe to ignore on first full live run (`limit` blank, `dry_run: false`): the `publish-cache` job (`Publish Updated Catalog Snapshot Cache`) creates the `catalog-cache` release automatically once active books exceed `50,000`. |
 | `release.yml` changelog extraction is empty | Dispatched tag does not match an entry header in `CHANGELOG.md`. | Update `RELEASES[0]` in [`scripts/generate-changelog.js`](../scripts/generate-changelog.js) and run `npm run docs:sync` first so `CHANGELOG.md` and `release.yml` share the exact tag version. |

@@ -1,8 +1,8 @@
 /**
  * @module scripts/sync-r2-assets
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, `covers/<id>.jpg`, and missing-asset cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
- * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs (bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
- * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
+ * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs (bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
+ * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) requesting canonical `pg<id>.txt` and normalizing legacy `ISO-8859-1`/`Windows-1252` fallback texts to UTF-8 complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests or browser mojibake, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
  * @adr ADR-083, ADR-085
  */
 
@@ -52,6 +52,24 @@ const {
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 const MAX_R2_STATE_BYTES = 8 * 1024 * 1024;
 const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true });
+const WINDOWS_1252_DECODER = new TextDecoder('windows-1252', { fatal: false });
+
+function normalizeTextBufferToUtf8(rawBuffer) {
+  if (!Buffer.isBuffer(rawBuffer) || rawBuffer.byteLength === 0) {
+    return { buffer: rawBuffer, transcodedFrom: null };
+  }
+  try {
+    UTF8_FATAL_DECODER.decode(rawBuffer);
+    return { buffer: rawBuffer, transcodedFrom: null };
+  } catch {
+    const decoded = WINDOWS_1252_DECODER.decode(rawBuffer);
+    return {
+      buffer: Buffer.from(decoded, 'utf8'),
+      transcodedFrom: 'windows-1252',
+    };
+  }
+}
 
 function isValidJpegBuffer(buf) {
   return (
@@ -1123,6 +1141,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     existingTextsBefore: plan.existingTextsCount,
     existingCoversBefore: plan.existingCoversCount,
     textsUploaded: 0,
+    textsTranscoded: 0,
     coversUploaded: 0,
     textsDeleted: 0,
     coversDeleted: 0,
@@ -1244,7 +1263,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
             const epubManifestLines = [];
             for (const item of batch) {
               if (item.needsCover) epubManifestLines.push(`${item.id}/pg${item.id}.cover.medium.jpg`);
-              if (item.needsText) epubManifestLines.push(`${item.id}/pg${item.id}.txt.utf8`, `${item.id}/pg${item.id}.txt`);
+              if (item.needsText) epubManifestLines.push(`${item.id}/pg${item.id}.txt`);
             }
             fsImpl.writeFileSync(path.join(batchDir, 'manifest.txt'), `${epubManifestLines.join('\n')}\n`, 'utf8');
             const epubRes = await runRsyncCommandWithRetry(
@@ -1314,31 +1333,33 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               }
 
               if (item.needsText) {
-                const utf8Txt = path.join(batchDir, idKey, `pg${item.id}.txt.utf8`);
                 const plainTxt = path.join(batchDir, idKey, `pg${item.id}.txt`);
-                const rawTxt =
-                  readVerifiedLocalBatchFile(batchDir, utf8Txt, fsImpl) ||
-                  readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
+                const rawTxt = readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
                 if (rawTxt) {
                   anyEpubFileFound = true;
-                  if (
-                    rawTxt.byteLength > 0 &&
-                    rawTxt.byteLength <= MAX_R2_BOOK_BYTES &&
-                    !isHtmlPayload(null, rawTxt.subarray(0, 512).toString('utf8'))
-                  ) {
-                    epubUploadTasks.push(async () => {
-                      if (isOverBudget()) {
-                        summary.stoppedByTimeBudget = true;
-                        return;
-                      }
-                      try {
-                        const gzTxt = zlib.gzipSync(rawTxt, { level: 9 });
-                        await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
-                        textResults[idx] = { ok: true, idKey };
-                      } catch (err) {
-                        textResults[idx] = { ok: false, error: err.message };
-                      }
-                    });
+                  if (rawTxt.byteLength > 0 && rawTxt.byteLength <= MAX_R2_BOOK_BYTES) {
+                    const { buffer: normalizedTxt, transcodedFrom } = normalizeTextBufferToUtf8(rawTxt);
+                    if (
+                      normalizedTxt.byteLength > 0 &&
+                      normalizedTxt.byteLength <= MAX_R2_BOOK_BYTES &&
+                      !isHtmlPayload(null, normalizedTxt.subarray(0, 512).toString('utf8'))
+                    ) {
+                      epubUploadTasks.push(async () => {
+                        if (isOverBudget()) {
+                          summary.stoppedByTimeBudget = true;
+                          return;
+                        }
+                        try {
+                          const gzTxt = zlib.gzipSync(normalizedTxt, { level: 9 });
+                          await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
+                          textResults[idx] = { ok: true, idKey, transcodedFrom };
+                        } catch (err) {
+                          textResults[idx] = { ok: false, error: err.message };
+                        }
+                      });
+                    } else {
+                      missingMainTexts.push(item);
+                    }
                   } else {
                     missingMainTexts.push(item);
                   }
@@ -1391,6 +1412,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 if (textOutcome.ok) {
                   summary.r2ApiCalls++;
                   summary.textsUploaded++;
+                  if (textOutcome.transcodedFrom) {
+                    summary.textsTranscoded++;
+                  }
                   if (Object.prototype.hasOwnProperty.call(syncState.missingTexts, idKey)) {
                     delete syncState.missingTexts[idKey];
                     stateDirty = true;
@@ -1399,7 +1423,10 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   if (options.force && booksInv.ids.has(item.id)) {
                     purgedTagsSet.add('book-content');
                   }
-                  recordChanged(item, { textOutcome: '✅ uploaded' });
+                  recordChanged(item, {
+                    textOutcome: '✅ uploaded',
+                    ...(textOutcome.transcodedFrom ? { note: `transcoded ${textOutcome.transcodedFrom} -> utf-8` } : {}),
+                  });
                 } else {
                   summary.failedCount++;
                   recordChanged(item, { textOutcome: '❌ upload error', note: textOutcome.error });
@@ -1458,24 +1485,29 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 }
                 if (rawTxt) {
                   anyMainFileFound = true;
-                  if (
-                    rawTxt.byteLength > 0 &&
-                    rawTxt.byteLength <= MAX_R2_BOOK_BYTES &&
-                    !isHtmlPayload(null, rawTxt.subarray(0, 512).toString('utf8'))
-                  ) {
-                    mainUploadTasks.push(async () => {
-                      if (isOverBudget()) {
-                        summary.stoppedByTimeBudget = true;
-                        return;
-                      }
-                      try {
-                        const gzTxt = zlib.gzipSync(rawTxt, { level: 9 });
-                        await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
-                        mainResults[j] = { ok: true, idKey };
-                      } catch (err) {
-                        mainResults[j] = { ok: false, error: err.message };
-                      }
-                    });
+                  if (rawTxt.byteLength > 0 && rawTxt.byteLength <= MAX_R2_BOOK_BYTES) {
+                    const { buffer: normalizedTxt, transcodedFrom } = normalizeTextBufferToUtf8(rawTxt);
+                    if (
+                      normalizedTxt.byteLength > 0 &&
+                      normalizedTxt.byteLength <= MAX_R2_BOOK_BYTES &&
+                      !isHtmlPayload(null, normalizedTxt.subarray(0, 512).toString('utf8'))
+                    ) {
+                      mainUploadTasks.push(async () => {
+                        if (isOverBudget()) {
+                          summary.stoppedByTimeBudget = true;
+                          return;
+                        }
+                        try {
+                          const gzTxt = zlib.gzipSync(normalizedTxt, { level: 9 });
+                          await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
+                          mainResults[j] = { ok: true, idKey, transcodedFrom };
+                        } catch (err) {
+                          mainResults[j] = { ok: false, error: err.message };
+                        }
+                      });
+                    } else {
+                      oversizedMainIdxs.add(j);
+                    }
                   } else {
                     oversizedMainIdxs.add(j);
                   }
@@ -1499,6 +1531,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   if (mainOutcome.ok) {
                     summary.r2ApiCalls++;
                     summary.textsUploaded++;
+                    if (mainOutcome.transcodedFrom) {
+                      summary.textsTranscoded++;
+                    }
                     if (Object.prototype.hasOwnProperty.call(syncState.missingTexts, idKey)) {
                       delete syncState.missingTexts[idKey];
                       stateDirty = true;
@@ -1507,7 +1542,10 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     if (options.force && booksInv.ids.has(item.id)) {
                       purgedTagsSet.add('book-content');
                     }
-                    recordChanged(item, { textOutcome: '✅ uploaded' });
+                    recordChanged(item, {
+                      textOutcome: '✅ uploaded',
+                      ...(mainOutcome.transcodedFrom ? { note: `transcoded ${mainOutcome.transcodedFrom} -> utf-8` } : {}),
+                    });
                   } else {
                     summary.failedCount++;
                     recordChanged(item, { textOutcome: '❌ upload error', note: mainOutcome.error });
@@ -1669,6 +1707,7 @@ module.exports = {
   buildRsyncSourcesForOrder,
   SYNC_STATE_OBJECT_KEY,
   loadEnv,
+  normalizeTextBufferToUtf8,
   isHtmlPayload,
   isAllowedR2EndpointUrl,
   getR2Config,

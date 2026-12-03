@@ -1,3 +1,11 @@
+/**
+ * @module src/lib/in-book-search
+ * @scope Paginated full-book text search engine (`searchInBook`) supporting exact regex phrase matches and canonical typography/diacritic-insensitive fallback (`findAllCanonicalTextSpans`).
+ * @invariant Short-circuit queries shorter than 2 trimmed characters to empty results, evaluate exact regex matches on each page before canonical fallback without zero-width infinite loops, and stop immediately once `maxResults` is reached while preserving `chapterPage` and `globalPage` coordinates.
+ * @rationale Separating primary regex hits from normalized curly-quote/diacritic fallback prevents duplicate per-page results and keeps reader search responsive across multi-hundred-page volumes.
+ * @adr ADR-017, ADR-045
+ */
+
 import type { ChapterSection } from '@/lib/gutenberg-parser';
 import { getCharsPerPage, paginateChapterContent } from '@/lib/gutenberg-parser';
 import { findAllCanonicalTextSpans } from '@/lib/reader-annotator';

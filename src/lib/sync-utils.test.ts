@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   syncAllStoresWithCloud,
+  flushAllPendingWritesBeforeSignOut,
   hasSupabaseAuthCookie,
   shouldVerifyCloudSession,
   verifyActiveCloudSession,
@@ -353,6 +354,42 @@ describe('syncAllStoresWithCloud', () => {
 
     useFellowshipStore.setState({ symposiums: [] });
     createClientSpy.mockRestore();
+  });
+
+  it('flushAllPendingWritesBeforeSignOut coordinates all 7 store flushes, respects offline/empty guards, and isolates rejections', async () => {
+    const authFlush = vi.fn().mockResolvedValue(undefined);
+    const bookshelfFlush = vi.fn().mockRejectedValue(new Error('Bookshelf timeout'));
+    const annotationFlush = vi.fn().mockResolvedValue(undefined);
+    const readerFlush = vi.fn().mockResolvedValue(undefined);
+    const habitsFlush = vi.fn().mockResolvedValue(undefined);
+    const fellowshipFlush = vi.fn().mockResolvedValue(undefined);
+    const accoladesFlush = vi.fn().mockResolvedValue(undefined);
+
+    useAuthStore.setState({ flushPendingProfileUpdates: authFlush });
+    useBookshelfStore.setState({ flushOutbox: bookshelfFlush });
+    useAnnotationStore.setState({ flushOutbox: annotationFlush });
+    useReaderStore.setState({ flushPendingPositions: readerFlush });
+    useHabitsStore.setState({ flushPendingSync: habitsFlush });
+    useFellowshipStore.setState({ flushPendingSymposiumProgress: fellowshipFlush });
+    useAccoladesStore.setState({ flushPendingPinUpdates: accoladesFlush });
+
+    await flushAllPendingWritesBeforeSignOut('');
+    expect(bookshelfFlush).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await flushAllPendingWritesBeforeSignOut('u-signout-1');
+    expect(readerFlush).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    await expect(flushAllPendingWritesBeforeSignOut('u-signout-1')).resolves.toBeUndefined();
+
+    expect(bookshelfFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(annotationFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(readerFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(habitsFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(fellowshipFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(accoladesFlush).toHaveBeenCalledWith('u-signout-1');
+    expect(authFlush).toHaveBeenCalledWith('u-signout-1');
   });
 });
 

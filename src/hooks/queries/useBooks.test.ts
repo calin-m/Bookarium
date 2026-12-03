@@ -402,7 +402,6 @@ describe('useBooks hook', () => {
 
   it('fetches featured quotes map from Supabase with fail-safe fallback when unconfigured, offline, or errored', async () => {
     const supabaseClientModule = await import('@/lib/supabase/client');
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
 
     // 1. Empty IDs or unconfigured Supabase returns {}
     window.localStorage.removeItem('bookarium-quote-enriched-books-v1');
@@ -433,7 +432,7 @@ describe('useBooks hook', () => {
     window.localStorage.removeItem('bookarium-quote-enriched-books-v1');
 
     const configSpy = vi
-      .spyOn(supabaseProviderModule, 'isSupabaseConfigured')
+      .spyOn(supabaseClientModule, 'isSupabaseConfigured')
       .mockReturnValue(true);
 
     // 2. Offline browser returns {}
@@ -542,11 +541,10 @@ describe('useBooks hook', () => {
 
   it('fetches quote-enriched books from Supabase, filters sentinel records, and falls back when unconfigured or offline', async () => {
     const supabaseClientModule = await import('@/lib/supabase/client');
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
 
     // 1. Unconfigured returns []
     const configSpy = vi
-      .spyOn(supabaseProviderModule, 'isSupabaseConfigured')
+      .spyOn(supabaseClientModule, 'isSupabaseConfigured')
       .mockReturnValueOnce(false)
       .mockReturnValue(true);
     expect(await fetchQuoteEnrichedBooks()).toEqual([]);
@@ -774,8 +772,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('is false during server rendering when Supabase is configured, so static fallback text is never painted as final', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
     writeWarmCache();
 
     const { TestWrapper } = createWrapper();
@@ -788,8 +786,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('is true immediately when Supabase is unconfigured or the caller opts out with enabled: false', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
-    const configSpy = vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(false);
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(false);
     const { TestWrapper } = createWrapper();
 
     const unconfigured = renderHook(() => useQuoteEnrichedBooks(), { wrapper: TestWrapper });
@@ -804,8 +802,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('is true on mount with a warm localStorage cache and exposes the cached books', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
     writeWarmCache();
 
     const { TestWrapper } = createWrapper();
@@ -816,9 +814,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('stays false with a cold cache while the fetch is pending, then settles via the timeout safety net', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
     const supabaseClientModule = await import('@/lib/supabase/client');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
     vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
       from: vi.fn(() => ({
         select: vi.fn(() => ({
@@ -847,9 +844,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('settles with a cold cache once the fetch completes, including when the fetch fails', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
     const supabaseClientModule = await import('@/lib/supabase/client');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Edge route offline'));
     vi.spyOn(supabaseClientModule, 'createClient').mockImplementation(() => {
       throw new Error('Supabase unavailable');
@@ -969,9 +965,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('excludes copyright === true entries from fetchQuoteEnrichedBooks and fetchFeaturedQuotesMap', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
     const supabaseClientModule = await import('@/lib/supabase/client');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     const onLineGetter = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
     try {
@@ -1113,8 +1108,8 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
   });
 
   it('reuses >= 3 locally extracted passages read-only without writing server quotes back into extracted passages cache', async () => {
-    const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
     const onLineGetter = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
 
     try {

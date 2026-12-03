@@ -1,7 +1,7 @@
 name: 🌟 Good First Issue / Starter Task
 description: Create a beginner-friendly or contributor-ready task with automatic discovery labels.
 title: "[STARTER]: "
-labels: ["good first issue", "help wanted", "documentation"]
+labels: ["good first issue", "help wanted"]
 body:
   - type: markdown
     attributes:

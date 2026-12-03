@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Sun, Coffee, Moon } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { Modal } from '@/components/ui/Modal';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { SocialSharePanel } from '@/components/share/SocialSharePanel';
@@ -197,19 +197,19 @@ export const ProfileShareModal: React.FC<ProfileShareModalProps> = ({
               options={[
                 {
                   value: 'light',
-                  icon: <Sun className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                  icon: <ThemeIcon theme="light" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
                   label: <span>Light</span>,
                   testId: 'share-card-theme-light',
                 },
                 {
                   value: 'sepia',
-                  icon: <Coffee className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                  icon: <ThemeIcon theme="sepia" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
                   label: <span>Sepia</span>,
                   testId: 'share-card-theme-sepia',
                 },
                 {
                   value: 'dark',
-                  icon: <Moon className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                  icon: <ThemeIcon theme="dark" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
                   label: <span>Dark</span>,
                   testId: 'share-card-theme-dark',
                 },

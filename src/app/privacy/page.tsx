@@ -1,3 +1,11 @@
+/**
+ * @module src/app/privacy/page
+ * @scope Statutory privacy, ePrivacy cookie exemption, local-first storage, Rule-9 3-tier erasure, and global framework compliance disclosure page (`/privacy`).
+ * @invariant Disclose zero third-party ad/behavioral trackers, enumerate every first-party cookie (`sb-*-auth-token`, `bookarium-client-ip-sync`, `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference`), align 3-tier deletion disclosures across all `12` user tables (including `deletion challenge & invite throttle telemetry`), `bookarium-app-shell-*` Cache Storage, IndexedDB `offline_books`, and `14 public tables (15 total including internal migrations)`, and keep Turnstile placement synchronized across sign-in, password update, and account deletion forms.
+ * @rationale Keeping `/privacy` copy synchronized with live schemas, cookies, and teardown hooks maintains Rule-9 deletion parity and Pass 5 `auditLegalDocumentationParity` compliance.
+ * @adr ADR-033, ADR-072, ADR-073
+ */
+
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -150,7 +158,7 @@ export default function PrivacyPage() {
                 <strong className="text-foreground font-medium">Functional Display Preference Cookie:</strong> To prevent white-screen flash on dark or sepia visits, Bookarium sets <code className="font-mono text-primary font-semibold">bookarium-theme-preference</code> (<code className="font-mono">SameSite=Lax</code>, <code className="font-mono">Max-Age=1 year</code>) storing solely your active theme (<code className="font-mono">light</code>, <code className="font-mono">sepia</code>, or <code className="font-mono">dark</code>) so initial HTML renders in your preferred palette.
               </p>
               <p>
-                <strong className="text-foreground font-medium">Zero Advertising or Tracking Cookies:</strong> Zero marketing, behavioral, or cross-site tracking cookies are written to your browser. Vercel Web Analytics and Speed Insights operate completely cookie-free, and optional Cloudflare Turnstile verification loads only on authentication forms for anti-bot security tokens without advertising cookies.
+                <strong className="text-foreground font-medium">Zero Advertising or Tracking Cookies:</strong> Zero marketing, behavioral, or cross-site tracking cookies are written to your browser. Vercel Web Analytics and Speed Insights operate completely cookie-free, and optional Cloudflare Turnstile verification loads only on sign-in, password update, and account deletion forms for anti-bot security tokens without advertising cookies.
               </p>
             </div>
           </section>
@@ -320,13 +328,13 @@ export default function PrivacyPage() {
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
                   <span className="font-mono font-bold text-foreground block text-[11px]">1. Database Purge</span>
                   <p className="text-[11px] leading-relaxed">
-                    Atomic cascading deletion via <code className="font-mono text-primary font-semibold">public.delete_current_user()</code> permanently purges all 11 user tables (bookshelves, shelf items, favorites, ratings &amp; statuses, reading progress &amp; bookmarks, highlights &amp; margin notes, reading habits &amp; streaks, accolades, public profile/handle, and mutual Reader Circle &amp; Symposium links without altering fellow scholars&apos; own libraries), plus authentication credentials.
+                    Atomic cascading deletion via <code className="font-mono text-primary font-semibold">public.delete_current_user()</code> permanently purges all 12 user tables (bookshelves, shelf items, favorites, ratings &amp; statuses, reading progress &amp; bookmarks, highlights &amp; margin notes, reading habits &amp; streaks, accolades, public profile/handle, mutual Reader Circle &amp; Symposium links without altering fellow scholars&apos; own libraries, and deletion challenge &amp; invite throttle telemetry), plus authentication credentials.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
                   <span className="font-mono font-bold text-foreground block text-[11px]">2. Hardware Teardown</span>
                   <p className="text-[11px] leading-relaxed">
-                    Immediately after verified erasure succeeds, client teardown wipes unabridged offline books and cached covers from IndexedDB, resets all persistent Zustand stores, clears cached quote pools and session flags, and resets functional navigation/theme cookies to non-identifying guest defaults on the active device.
+                    Immediately after verified erasure succeeds, client teardown wipes unabridged offline books and cached covers from IndexedDB (clearing in-memory offline snapshot caches cleanly), clears Service Worker app-shell caches (<code className="font-mono">bookarium-app-shell-*</code>), resets all persistent Zustand stores, clears cached quote pools and session flags, and resets functional navigation/theme cookies to non-identifying guest defaults on the active device.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
@@ -454,7 +462,7 @@ export default function PrivacyPage() {
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Supabase</span>
                 <p className="text-[11px] text-muted-foreground font-sans">
-                  Encrypted PostgreSQL database and Email / Magic Link / OAuth authentication with Row Level Security (RLS) across all 14 tables.
+                  Encrypted PostgreSQL database and Email / Magic Link / OAuth authentication with Row Level Security (RLS) across all 14 public tables (15 total including internal migrations).
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
@@ -466,7 +474,7 @@ export default function PrivacyPage() {
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Cloudflare R2 &amp; Turnstile</span>
                 <p className="text-[11px] text-muted-foreground font-sans">
-                  Self-hosted Cloudflare R2 object storage serving public domain texts/covers via same-origin routes, plus optional Turnstile auth bot protection loaded on login/recovery forms with zero advertising or cross-site tracking cookies.
+                  Self-hosted Cloudflare R2 object storage serving public domain texts/covers via same-origin routes, plus optional Turnstile auth bot protection loaded on sign-in, password update, and account deletion forms with zero advertising or cross-site tracking cookies.
                 </p>
               </div>
             </div>
@@ -491,7 +499,7 @@ export default function PrivacyPage() {
             <span>{SITE_CONFIG.NAME} • Public Domain Digital Library</span>
           </div>
           <p className="text-[11px] text-muted-foreground/80">
-            Last Updated: December 2026 • 100% CC0 Public Domain Preservation
+            Last Updated: December 2026 • 100% Public Domain Preservation
           </p>
         </div>
       </main>

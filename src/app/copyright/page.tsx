@@ -1,3 +1,11 @@
+/**
+ * @module src/app/copyright/page
+ * @scope Multi-jurisdictional public domain, Project Gutenberg compliance, HTTP 451 gatekeeping, and confidential notice/takedown governance page (`/copyright`).
+ * @invariant Disclose global `copyright=false` exclusion, statutory cutoffs (`US <= 1930`, `Life+70`, `Life+80`, `Life+100`, Berne Art. 7bis & 2(3)), zero runtime Project Gutenberg HTTP traffic (`rsync`-only CLI mirrors `ftp.ibiblio.org` <-> `aleph.gutenberg.org` + private R2 edge delivery), dynamic `SITE_CONFIG.PUBLIC_USER_AGENT`, confidential intake portal / GitHub fallback links, and `100% Public Domain Governance`.
+ * @rationale Transparently documenting legal boundaries and takedown contacts keeps `/copyright` aligned with `copyright-engine.ts`, Pass 5 `auditLegalDocumentationParity`, and PGLAF trademark compliance.
+ * @adr ADR-036, ADR-082, ADR-084
+ */
+
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -366,10 +374,10 @@ export default function CopyrightPage() {
         <div className="border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-muted-foreground">
           <div className="inline-flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-primary" />
-            <span>{SITE_CONFIG.NAME} • 100% CC0 &amp; Public Domain Governance</span>
+            <span>{SITE_CONFIG.NAME} • 100% Public Domain Governance</span>
           </div>
           <p className="text-[11px] text-muted-foreground/80">
-            Last Updated: November 2026 • Verified Public Domain Preservation
+            Last Updated: December 2026 • Verified Public Domain Preservation
           </p>
         </div>
       </main>

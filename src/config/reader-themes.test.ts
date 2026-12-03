@@ -3,6 +3,7 @@ import {
   getReaderTheme,
   READER_THEMES,
   NEXT_READER_THEME,
+  READER_FONT_FAMILY_CLASS,
   type ReaderThemeConfig,
 } from './reader-themes';
 import type { ReaderTheme } from '@/stores/useReaderStore';
@@ -59,6 +60,14 @@ describe('reader-themes', () => {
     expect(current).toBe('dark');
     current = NEXT_READER_THEME[current];
     expect(current).toBe('light');
+  });
+
+  it('maps every ReaderFontFamily key in READER_FONT_FAMILY_CLASS cleanly', () => {
+    expect(READER_FONT_FAMILY_CLASS).toEqual({
+      serif: 'font-serif',
+      sans: 'font-sans',
+      mono: 'font-mono',
+    });
   });
 });
 

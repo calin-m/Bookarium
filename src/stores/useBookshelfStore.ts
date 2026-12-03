@@ -21,10 +21,13 @@ import {
   toCloudBookInsert,
   sanitizeCatalogBookCover,
 } from '@/lib/adapters/book.adapter';
-import { removeOfflineBook } from '@/lib/offline-storage';
 import {
+  removeOfflineBook,
+  withBatchedOfflineStorageNotifications,
+} from '@/lib/offline-storage';
+import {
+  findBestBookInPools,
   hasAuthenticAuthors,
-  hasAuthorLifespans,
   isPlaceholderAuthor,
   isPlaceholderTitle,
 } from '@/lib/book-metadata';
@@ -34,12 +37,6 @@ import {
   hasAuthenticPositionTitle,
   registerLocalBookPoolResolver,
 } from '@/lib/reader-cloud-sync';
-
-function notifyOfflineUpdated(): void {
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('bookarium:offline-updated'));
-  }
-}
 import {
   applyDeterministicItemOrdering,
   executeFlushOutbox,
@@ -50,12 +47,24 @@ import {
   executeUpdateBookshelfPrivacy,
   executeDeleteCloudBookshelf,
   executeMoveBookToShelf,
+  executeSyncCurationMutation,
   markBookshelfOutboxDirty,
   invalidateBookshelfSyncCooldown,
   sanitizeBookshelfOutboxAction,
   type OutboxActionInput,
   type OutboxAction,
 } from '@/lib/bookshelf-cloud-sync';
+
+function scheduleBatchedOfflineRemovals(bookIds: number[]): void {
+  if (bookIds.length === 0) return;
+  const runRemovals = () =>
+    Promise.all(bookIds.map((id) => Promise.resolve(removeOfflineBook?.(id))));
+  const batchPromise =
+    typeof withBatchedOfflineStorageNotifications === 'function'
+      ? withBatchedOfflineStorageNotifications(runRemovals)
+      : runRemovals();
+  batchPromise.catch(() => {});
+}
 
 export { applyDeterministicItemOrdering, type OutboxActionInput, type OutboxAction };
 
@@ -155,7 +164,7 @@ export const useBookshelfStore = create<BookshelfState>()(
         markBookshelfOutboxDirty(payloadUserId || useAuthStore.getState().user?.id);
       },
 
-      flushOutbox: async (userId: string) => executeFlushOutbox(userId, get, set),
+      flushOutbox: (userId: string) => executeFlushOutbox(userId, get, set),
 
       toggleSaveBook: async (book, userId) => {
         const currentUserId = userId || useAuthStore.getState().user?.id;
@@ -214,9 +223,7 @@ export const useBookshelfStore = create<BookshelfState>()(
           const isFav = favoriteBookIds.includes(book.id);
           const hasActiveProgress = (useReaderStore.getState().readingProgress[book.id] ?? 0) > 0;
           if (!isFav && !hasActiveProgress) {
-            Promise.resolve(removeOfflineBook?.(book.id))
-              .then(() => notifyOfflineUpdated())
-              .catch(() => {});
+            Promise.resolve(removeOfflineBook?.(book.id)).catch(() => {});
           }
         }
 
@@ -289,11 +296,7 @@ export const useBookshelfStore = create<BookshelfState>()(
           }
         }
         set({ savedBooks: [], deletedBookIds: nextDeleted });
-        if (offlineRemovalIds.length > 0) {
-          Promise.all(offlineRemovalIds.map((id) => Promise.resolve(removeOfflineBook?.(id))))
-            .then(() => notifyOfflineUpdated())
-            .catch(() => {});
-        }
+        scheduleBatchedOfflineRemovals(offlineRemovalIds);
       },
 
       clearCustomShelfBooks: async (shelfId: string, userId?: string) => {
@@ -322,17 +325,17 @@ export const useBookshelfStore = create<BookshelfState>()(
         set({ savedBooks: nextSaved, cloudBookshelfItems: nextItems, deletedBookIds: nextDeleted });
 
         const readingProgress = useReaderStore.getState().readingProgress;
+        const customShelfRemovalIds: number[] = [];
         shelfBookIds.forEach((id) => {
           if (
             !remainingShelfBookIds.has(id) &&
             !favoriteBookIds.includes(id) &&
             !(readingProgress[id] > 0)
           ) {
-            Promise.resolve(removeOfflineBook?.(id))
-              .then(() => notifyOfflineUpdated())
-              .catch(() => {});
+            customShelfRemovalIds.push(id);
           }
         });
+        scheduleBatchedOfflineRemovals(customShelfRemovalIds);
 
         if (currentUserId) {
           try {
@@ -651,43 +654,16 @@ export const useBookshelfStore = create<BookshelfState>()(
         set({ bookRatings: nextRatings, curationHistory: nextHistory });
 
         if (currentUserId) {
-          const currentStatus = get().bookStatuses[bookId] || null;
-          if (clamped === null && currentStatus === null) {
-            try {
-              const supabase = createClient();
-              const { error } = await supabase
-                .from('user_book_curation')
-                .delete()
-                .eq('user_id', currentUserId)
-                .eq('book_id', bookId);
-              if (error) throw error;
-            } catch {
-              get().queueOutboxAction({
-                type: 'DELETE_CURATION',
-                payload: { user_id: currentUserId, book_id: bookId },
-              });
-            }
-          } else {
-            const payload = {
-              user_id: currentUserId,
-              book_id: bookId,
+          await executeSyncCurationMutation(
+            {
+              userId: currentUserId,
+              bookId,
               rating: clamped,
-              reading_status: currentStatus,
-              updated_at: now,
-            };
-            try {
-              const supabase = createClient();
-              const { error } = await supabase
-                .from('user_book_curation')
-                .upsert(payload, { onConflict: 'user_id,book_id' });
-              if (error) throw error;
-            } catch {
-              get().queueOutboxAction({
-                type: 'UPSERT_CURATION',
-                payload,
-              });
-            }
-          }
+              readingStatus: get().bookStatuses[bookId] || null,
+              updatedAt: now,
+            },
+            get().queueOutboxAction
+          );
         }
       },
 
@@ -714,10 +690,11 @@ export const useBookshelfStore = create<BookshelfState>()(
             currentPos &&
             (currentPos.bookmarkRow !== undefined || Boolean(currentPos.bookmarkText))
           ) {
-            const localFallbackBook =
-              get().savedBooks.find((b) => b.id === bookId) ||
-              get().favoriteBooks.find((b) => b.id === bookId) ||
-              get().recentBooks.find((b) => b.id === bookId);
+            const localFallbackBook = findBestBookInPools(bookId, [
+              get().savedBooks,
+              get().favoriteBooks,
+              get().recentBooks,
+            ]);
             const fallbackMeta = localFallbackBook
               ? extractBookPositionMetadata(bookId, localFallbackBook)
               : {};
@@ -745,43 +722,16 @@ export const useBookshelfStore = create<BookshelfState>()(
         }
 
         if (currentUserId) {
-          const currentRating = get().bookRatings[bookId] ?? null;
-          if (status === null && currentRating === null) {
-            try {
-              const supabase = createClient();
-              const { error } = await supabase
-                .from('user_book_curation')
-                .delete()
-                .eq('user_id', currentUserId)
-                .eq('book_id', bookId);
-              if (error) throw error;
-            } catch {
-              get().queueOutboxAction({
-                type: 'DELETE_CURATION',
-                payload: { user_id: currentUserId, book_id: bookId },
-              });
-            }
-          } else {
-            const payload = {
-              user_id: currentUserId,
-              book_id: bookId,
-              rating: currentRating,
-              reading_status: status,
-              updated_at: now,
-            };
-            try {
-              const supabase = createClient();
-              const { error } = await supabase
-                .from('user_book_curation')
-                .upsert(payload, { onConflict: 'user_id,book_id' });
-              if (error) throw error;
-            } catch {
-              get().queueOutboxAction({
-                type: 'UPSERT_CURATION',
-                payload,
-              });
-            }
-          }
+          await executeSyncCurationMutation(
+            {
+              userId: currentUserId,
+              bookId,
+              rating: get().bookRatings[bookId] ?? null,
+              readingStatus: status,
+              updatedAt: now,
+            },
+            get().queueOutboxAction
+          );
         }
       },
 
@@ -802,7 +752,7 @@ export const useBookshelfStore = create<BookshelfState>()(
       },
 
       // Cloud Actions (delegated to bookshelf-cloud-sync engine)
-      syncWithCloud: async (userId: string, options?: { minSyncIntervalMs?: number }) =>
+      syncWithCloud: (userId: string, options?: { minSyncIntervalMs?: number }) =>
         executeBookshelfCloudSync(userId, get, set, options),
       migrateLocalBooksToCloud: async (userId: string) => executeMigrateLocalBooksToCloud(userId, get, set),
       createCloudBookshelf: async (name: string, userId: string, isPublic = true) =>
@@ -884,16 +834,11 @@ export const useBookshelfStore = create<BookshelfState>()(
 
 registerLocalBookPoolResolver((bookId: number) => {
   const { savedBooks, favoriteBooks, recentBooks } = useBookshelfStore.getState();
-  const candidates = [
-    savedBooks.find((b) => b.id === bookId),
-    favoriteBooks.find((b) => b.id === bookId),
-    recentBooks.find((b) => b.id === bookId),
-  ].filter(
-    (b): b is CatalogBook =>
-      Boolean(b && !isPlaceholderTitle(b.title) && hasAuthenticAuthors(b.authors))
-  );
-  if (candidates.length === 0) return undefined;
-  return candidates.find((b) => hasAuthorLifespans(b.authors)) || candidates[0];
+  const best = findBestBookInPools(bookId, [savedBooks, favoriteBooks, recentBooks]);
+  if (!best) return undefined;
+  return !isPlaceholderTitle(best.title) && hasAuthenticAuthors(best.authors)
+    ? best
+    : undefined;
 });
 
 /**

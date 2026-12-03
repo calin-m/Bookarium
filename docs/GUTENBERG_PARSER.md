@@ -1,14 +1,14 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-02`  
+> **Last Synchronized**: `2026-12-03`  
 > **Target Subsystem**: `src/lib/gutenberg/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
 
 ## 🏛️ Pipeline Architecture & Text Flow
 
-Project Gutenberg books are distributed as plain ASCII/UTF-8 text files without HTML markup, structured metadata, or standardized chapter tags. Bookarium processes these files through a multi-stage deterministic pipeline:
+Project Gutenberg books are distributed as plain ASCII/UTF-8 text files without HTML markup, structured metadata, or standardized chapter tags. Bookarium processes these files through a multi-stage deterministic pipeline (executed off-thread by `src/workers/gutenberg.worker.ts`, which caches `rawChapters` keyed by exact `contentText` so font-size recalculations re-run only `calculateVolumePageSpread`):
 
 ```mermaid
 flowchart TD
@@ -61,14 +61,15 @@ All limits, thresholds, and window sizes are centralized in `src/lib/gutenberg/t
 
 ### `segmentation.ts` — Chapter Segmentation, Subtitle Harvesting & Display Heading Deduplication
 
-Slices raw plain-text into ordered, clean `ChapterSection` entities. Normalizes diverse heading styles (including Strategy 1B fallback for spelled-out chapter numbers and Stave/Letter/Adventure/Volume divisions), harvests subtitles from Roman/Arabic TOC listings and body subtitles, strips ghost TOC chapters, and provides display-time leading heading deduplication.
+Slices raw plain-text into ordered, clean `ChapterSection` entities. Normalizes diverse heading styles (including Strategy 1B fallback for spelled-out chapter numbers and Stave/Letter/Adventure/Volume divisions), harvests subtitles from Roman/Arabic TOC listings and body subtitles, strips ghost TOC chapters, and provides display-time leading heading deduplication (`stripDuplicateLeadingChapterHeading` and `formatReaderDisplayContent`).
 
 **Exported Functions & Symbols:**
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `stripDuplicateLeadingChapterHeading` | `(pageText, chapter)` | Strips the duplicate leading chapter heading line (and any standalone subtitle line already absorbed into `chapter.displayTitle`) from the top of a rendered page or scroll section when the Reader Surface already renders the `<h2>{chapter.displayTitle}</h2>` banner above it. Keeps `chapter.content` unchanged during pagination and search indexing so page boundaries never shift. |
-| `parseGutenbergChapters` | `(rawText, options)` | Public subsystem function |
+| `formatReaderDisplayContent` | `(rawText, sectionChapter, sectionChapterIndex, sectionChapterPage, readingMode, hasTitleOrAuthor)` | Formats a section or paginated slice for surface display by stripping duplicate leading chapter headings whenever a chapter header banner is rendered above the first page/scroll section. |
+| `parseGutenbergChapters` | `(rawText, options)` | Parse raw Gutenberg plain-text into clean structured chapter sections, suppressing front-matter Table of Contents listings and preserving colophon/license matter. |
 
 ### `pagination.ts` — Virtual Sentence-Snapped Pagination & Reading Metrics
 
@@ -78,7 +79,7 @@ Calculates virtual page spreads snapped cleanly to paragraph and sentence bounda
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `clearPaginationCache` | `()` | Public subsystem function |
+| `clearPaginationCache` | `()` | Clears the bounded in-memory `paginationCache` FIFO map (primarily for test isolation). |
 | `paginateChapterContent` | `(content, charsPerPage)` | Splits chapter content into clean virtual pages snapped to sentence, paragraph, and word boundaries. Guarantees words are NEVER split across page turns. |
 | `getCharsPerPage` | `(fontSize (optional))` | Calculate the estimated characters per page for a given font size. |
 | `calculateReadingTime` | `(text)` | Calculate estimated reading time in minutes based on 200 wpm standard. |
@@ -93,7 +94,7 @@ Scans the initial 5,000 bytes of Gutenberg plain-text headers to extract Title, 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `LANGUAGE_NAME_TO_CODE_MAP` | `constant` | Exported constant / dictionary |
-| `normalizeLanguageToCode` | `(rawLang)` | Public subsystem function |
+| `normalizeLanguageToCode` | `(rawLang)` | Maps a raw Project Gutenberg language label or ISO code to a normalized lowercase language tag. |
 | `extractGutenbergHeaderMetadata` | `(rawText)` | Extract Title, Author, and Language directly from the Project Gutenberg preamble header. |
 
 ### `reflow.ts` — Heuristic Paragraph Reflow, Typographic Polish & Opt-In Italic Splitting
@@ -122,7 +123,7 @@ Scans up to 120,000 characters by default (expanding dynamically up to 921,600 c
 
 ### `export-shared.ts` — Shared Export XHTML Formatter, Metadata Normalizer & Bookarium Edition Colophon
 
-Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe), preserving verbatim Section `1.E.1` headers and closing Project Gutenberg License notices ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.
+Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe) using shared cover/header/title-page helpers (`isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`), preserving verbatim Section `1.E.1` headers and closing Project Gutenberg License notices ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.
 
 **Exported Functions & Symbols:**
 
@@ -136,6 +137,9 @@ Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItali
 | `renderGutenbergSectionBodyToXhtml` | `(rawContent, chapter, options)` | Converts a parsed Gutenberg section body (preserving reflowed paragraphs, verse stanzas, ASCII tables, and scene-break rules) into valid XHTML markup. |
 | `prepareBookExportDocument` | `(rawText, metadata, options)` | Builds the canonical prepared export representation shared across `.html` and `.epub` generators, preserving all Project Gutenberg headers (`1.E.1`) and closing `Colophon & License` text. |
 | `renderBookariumColophonXhtml` | `(prepared, formatLabel)` | Renders the conversion-only closing Bookarium edition & source attribution section placed strictly after the verbatim Project Gutenberg License section. |
+| `isValidExportCoverAsset` | `(coverAsset)` | Validates that an optional export cover asset contains non-empty binary bytes and a supported JPEG/PNG MIME type. |
+| `renderExportChapterHeaderXhtml` | `(chapter, index, totalChapters, indent (optional))` | Renders the standardized XHTML chapter header shared between standalone HTML and EPUB 3 exports. |
+| `renderBookTitlePageXhtml` | `(prepared, options)` | Renders the standardized archival title page shared across Web HTML and EPUB 3 exports. |
 
 ### `export-html.ts` — Standalone UTF-8 HTML5 Archive Exporter
 
@@ -145,7 +149,7 @@ Generates self-contained offline HTML5 editions (`buildBookHtmlDocument`) featur
 
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
-| `normalizeHtmlExportTheme` | `(theme)` | Public subsystem function |
+| `normalizeHtmlExportTheme` | `(theme)` | Normalizes an arbitrary theme string to `'light' | 'sepia' | 'dark'`, defaulting to `'light'`. |
 | `buildBookHtmlDocument` | `(rawText, metadata, coverAsset, options)` | Generates a standalone UTF-8 HTML document with Bookarium `<head>` metadata, linked Table of Contents, optional embedded Base64 cover artwork, formatted chapters, intact Project Gutenberg license, and closing Bookarium attribution page. |
 
 ### `export-epub.ts` — Client-Side EPUB 3 (+ EPUB 2 NCX) Package Generator (`fflate`)
@@ -174,13 +178,13 @@ Defines `ChapterSection`, `DynamicBookPassage`, and the immutable `GUTENBERG_PAR
 
 ### 1. Heading Normalization (`normalizeHeadingId`)
 To bridge the gap between front-matter Tables of Contents and actual body chapters, headings are mapped to a canonical key format (`${prefix}-${num}`):
-- **Keyword Headings**: `CHAPTER I`, `Chapter 1`, `BOOK II`, `ACT III`, `SCENE IV`, `PART V`, `CANTO VI`, `SECTION VII`, `STORY VIII`.
+- **Keyword Headings**: `CHAPTER I`, `Chapter 1`, `BOOK II`, `ACT III`, `SCENE IV`, `PART V`, `CANTO VI`, `SECTION VII`, `STORY VIII`, `TALE IX`.
 - **Roman Numeral TOC**: `I. THE HIRED CAR` maps to `ch-i`.
 - **Arabic Numeral TOC**: `1. Down the Rabbit-Hole` maps to `ch-1`.
 - **Casing Rule**: Roman numerals in chapter titles are strictly formatted uppercase (`Chapter I: The Hired Car`, `Chapter XVI`).
 
 ### 2. Chapter Subtitle Harvesting (`recordSubtitle`)
-Subtitles are harvested across two primary vectors:
+Subtitles are harvested across three primary vectors:
 1. **Keyword Subtitles**: Matches `CHAPTER I: THE HIRED CAR` or `CHAPTER 1 - THE HIRED CAR`. Trailing page numbers (e.g. `... 24`) are stripped and titles are title-cased.
 2. **Front-Matter TOC Items**: Matches items like `I. THE HIRED CAR 1` or `1. Down the Rabbit-Hole ... 1`. Strips dot-leaders (`...`) and trailing page numbers.
 3. **Standalone Body Subtitles**: When a book lacks a front-matter TOC (or the TOC entry was wrapped), the parser checks the lines immediately following `CHAPTER [num]` in the body. If a standalone 2–90 character line is followed by a blank line and contains no ending punctuation, it is harvested as the chapter subtitle.
@@ -196,6 +200,7 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 1. **Paragraph Boundary (`\n\n`)**: Preferred split within the search window `[0.75 * charsPerPage, charsPerPage + 60]`.
 2. **Sentence Boundary (`[.!?]["'”’»)]?\s+`)**: Snaps to full sentences (including UTF-8 curly quotes, guillemets, and parentheticals) if no paragraph break is present.
 3. **Word Boundary (`\s`)**: Snaps to the nearest word boundary before `charsPerPage`.
+4. **Off-Thread Worker `rawChapters` Reuse (`gutenberg.worker.ts`)**: Caches the most recent parsed `rawChapters` tree by exact `contentText` so live `fontSize` ticks recalculate virtual page breaks in `calculateVolumePageSpread` without re-parsing chapters.
 
 ### 5. Paragraph Reflow & Typographic Polish (`reflowGutenbergParagraphs` & `formatGutenbergTypography`)
 - Joins single hard newlines (70–75 chars) with a single space for responsive fluid reading across any device viewport.
@@ -206,11 +211,11 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 - **Strategy 1B (Spelled & Literary Divisions)**: When Strategy 1A finds `<= 1` match, scans for spelled-out chapter numbers (`CHAPTER ONE..THIRTY`, `BOOK THE FIRST`, ordinals `SECOND..TWENTIETH`) and literary divisions (`STAVE`, `LETTER`, `ADVENTURE`, `EPISODE`, `FIT`, `VOLUME`), guarded against isolated mid-book embedded letters.
 - **Strategy 2 (Front-Matter TOC Extraction)**: When Strategy 1A/1B yields `<= 2` matches, parses a front-matter `CONTENTS` / `TABLE OF CONTENTS` / `INDEX` list (`3 <= title.length < 80` with dot-leaders or trailing page numbers inside `TOC_SLICE_BYTES`) and resolves matching prose headings (`>= 2` matches) later in `mainBody`.
 - **Strategy 3 (Whitespace-Isolated Anthology Works)**: When earlier strategies yield `<= 1` match, detects blank-line-isolated uppercase or titled openings (`Introduction`, `Preface`, `Prologue`, `Epilogue`, `Conclusion`, `3 <= length <= 60`, footnote brackets stripped, excluding Gutenberg legal notices and `LETTER` headings) separated by at least `ANTHOLOGY_MIN_DISTANCE_CHARS` (`1000` chars) when `>= 2` candidates qualify.
-- **Zero-Offset-Shift Display Deduplication**: Strips the redundant leading heading/subtitle line on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above it, while keeping `chapter.content` unchanged during pagination and search indexing.
+- **Zero-Offset-Shift Display Deduplication**: `stripDuplicateLeadingChapterHeading` and `formatReaderDisplayContent` strip redundant leading heading/subtitle lines on Page 1 when the Reader Surface renders `<h2>{chapter.displayTitle}</h2>` above them, while keeping `chapter.content` unchanged during pagination and search indexing.
 
 ### 7. Single-Section Colophon & Verbatim License Preservation (`parseGutenbergChapters`)
 - When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (preserving `chapterIndex: 0` bookmark/highlight section coordinates), any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`) is prepended verbatim (`preserveVerbatimTypography: true`) at the top of `Complete Volume` ahead of the reflowed `mainBody`.
-- Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and escaped strictly verbatim inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.
+- Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and serialized via `isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, and `renderBookTitlePageXhtml` with verbatim escaping inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.
 
 ---
 

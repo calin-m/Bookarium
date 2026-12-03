@@ -345,8 +345,8 @@ const ROADMAP_MILESTONES = [
           fileContains('supabase/schema.sql', 'preferences JSONB'),
       },
       {
-        title: 'Tactile Overlay Reader Chrome, Page Brightness (`30%–100%`), Global `300ms` Stylized Tooltips & Hold-to-Scrub Tabs (`ReaderHeader.tsx`, `CursorTooltip.tsx` & `scroll-utils.ts`)',
-        description: 'Single-finger tap (`onTapSurface`) fixed-overlay immersive header/footer slide (`ReaderHeader.tsx`, `ReaderFooter.tsx`), `30%–100%` page brightness filter (`ReaderControls.tsx`), global `300ms` cursor-anchored stylized tooltips (`GlobalTitleTooltip` in `CursorTooltip.tsx`), and `160ms` hold-to-scrub vs. flick-to-scroll tab bar disambiguation (`createTabScrubberHandlers` in `scroll-utils.ts`, `EditorialUnderlineTabs.tsx`).',
+        title: 'Tactile Overlay Reader Chrome, Page Brightness (`30%–100%`), Global `300ms` Stylized Tooltips & Hold-to-Scrub Tabs (`ReaderHeader.tsx`, `CursorTooltip.tsx`, `tab-scrubber.ts` & `scroll-utils.ts`)',
+        description: 'Single-finger tap (`onTapSurface`) fixed-overlay immersive header/footer slide (`ReaderHeader.tsx`, `ReaderFooter.tsx`), `30%–100%` page brightness filter (`ReaderControls.tsx`), global `300ms` cursor-anchored stylized tooltips (`GlobalTitleTooltip` in `CursorTooltip.tsx`), and `160ms` hold-to-scrub vs. flick-to-scroll tab bar disambiguation (`createTabScrubberHandlers` in `tab-scrubber.ts`, facade-re-exported via `scroll-utils.ts`, `EditorialUnderlineTabs.tsx`).',
         check: () =>
           fileExists('src/components/ui/CursorTooltip.tsx') &&
           fileExists('src/components/ui/EditorialUnderlineTabs.tsx') &&
@@ -362,7 +362,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)',
-        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 12-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, 4-wave non-breaking component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `287` suites (`95/95/92/85` V8 coverage floor).',
+        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 12-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `332` suites (`95/95/92/85` V8 coverage floor).',
         check: () =>
           fileExists('scripts/eslint-rules/bookarium-security.js') &&
           fileExists('src/hooks/useAccountSecurityActions.ts') &&
@@ -501,7 +501,7 @@ function generateRoadmapMarkdown() {
 
   const pkgPath = path.join(rootDir, 'package.json');
   const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) : {};
-  const currentVersion = pkg.version || '2.5.0';
+  const currentVersion = pkg.version || '2.9.0';
 
   let md = `# 🗺️ Bookarium Product & Engineering Roadmap
 

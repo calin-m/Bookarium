@@ -1,0 +1,225 @@
+/**
+ * @module src/lib/catalog/catalog-mappers
+ * @scope Pure client+server catalog projection constants, R2 MIME filter predicates, statement-timeout detection, bibliographic sentinel filtering, and deterministic Quote Pool windowing & sorting helpers.
+ * @invariant Never execute network/Supabase queries inside `catalog-mappers.ts`; always synthesize deterministic R2 `formats` and `'Text'` `media_type` via `buildR2BookFormats(row.id)`, strip 1-item bibliographic sentinel records cleanly, and enforce deterministic `(download_count DESC, id ASC)` tie-breaking in JS.
+ * @rationale Isolating pure catalog mappers and column constants from `SupabaseCatalogProvider` prevents client hooks (`useBooks`) and stores from bundling server provider singletons or heavyweight static quote fixtures.
+ * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087
+ */
+
+import type { CatalogBook, Author, BookPassage } from '@/types/book.types';
+import type { DatabaseBook } from '@/types/database.types';
+import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import { buildR2BookFormats } from '@/lib/utils';
+
+/**
+ * Columns explicitly selected for catalog search to prevent transferring unrendered quote arrays,
+ * retired template format/constant media_type columns, or internal indexing/timestamp columns.
+ */
+export const CATALOG_METADATA_COLUMNS =
+  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count' as const;
+
+/**
+ * Extended catalog columns including full quote passages when specifically requested by options.hasQuotes.
+ */
+export const CATALOG_WITH_QUOTES_COLUMNS =
+  `${CATALOG_METADATA_COLUMNS}, quotes` as const;
+
+/**
+ * 2-spread quota-sliced columns for high-efficiency Quote Pool discovery via PostgREST native JSON array element projection.
+ */
+export const QUOTE_POOL_COLUMNS =
+  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count, quote0:quotes->0, quote1:quotes->1' as const;
+
+/**
+ * Default number of quote-enriched books transferred per Quote Pool batch (~22 KB).
+ */
+export const DEFAULT_QUOTE_POOL_LIMIT = 48;
+
+/**
+ * 12-hour cache window (ms) for rotating Quote Pool candidate subsets.
+ */
+export const DEFAULT_QUOTE_POOL_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+const FEATURED_HERO_ORDER_MAP = new Map<number, number>(
+  FEATURED_HERO_BOOKS.map((b, idx) => [b.id, idx])
+);
+
+/**
+ * Checks whether any requested comma-delimited MIME type matches Bookarium's active R2 assets
+ * (`text/plain` volumes or `image/jpeg` covers) so unsupported formats short-circuit with zero DB load.
+ */
+export function isSupportedR2MimeTypeFilter(mimeType?: string): boolean {
+  if (!mimeType || !mimeType.trim()) return true;
+  const tokens = mimeType
+    .split(',')
+    .map((m) => m.split(';')[0].trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  return tokens.some((baseMime) => baseMime === 'text/plain' || baseMime === 'image/jpeg');
+}
+
+/**
+ * Evaluates whether a book's synthesized or curated `formats` map satisfies a comma-delimited
+ * `?mime_type=` filter using exact or base-MIME prefix matching.
+ */
+export function matchesBookMimeTypeFilter(
+  book: Pick<CatalogBook, 'formats'>,
+  mimeType?: string
+): boolean {
+  if (!mimeType) return true;
+  const mimeTokens = mimeType
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  if (mimeTokens.length === 0) return true;
+  return mimeTokens.some((fmt) => {
+    const baseMime = fmt.split(';')[0].trim();
+    return Object.keys(book.formats || {}).some(
+      (key) => key === fmt || key.startsWith(baseMime)
+    );
+  });
+}
+
+/**
+ * Detects PostgreSQL `SQLSTATE 57014` (`canceling statement due to statement timeout`) errors
+ * so catalog callers fail fast (`HTTP 504`) instead of doubling timeout latency with blind retries.
+ */
+export function isStatementTimeoutError(err: unknown): boolean {
+  if (!err) return false;
+  const candidate = err as { code?: unknown; statusCode?: unknown; message?: unknown };
+  if (typeof candidate.code === 'string' && candidate.code.trim() === '57014') {
+    return true;
+  }
+  if (candidate.statusCode === 504) {
+    return true;
+  }
+  const message =
+    typeof candidate.message === 'string'
+      ? candidate.message
+      : err instanceof Error
+        ? err.message
+        : String(err);
+  return /canceling statement due to statement timeout|statement timeout/i.test(message);
+}
+
+/**
+ * Strips empty objects and internal `Bibliographic sentinel record` placeholders from raw quote JSON arrays.
+ */
+export function filterValidBookPassages(rawQuotes: unknown): BookPassage[] {
+  if (!Array.isArray(rawQuotes)) return [];
+  return rawQuotes.filter(
+    (item): item is BookPassage =>
+      Boolean(
+        item &&
+          typeof item === 'object' &&
+          typeof (item as BookPassage).openingLine === 'string' &&
+          typeof (item as BookPassage).quoteExcerpt === 'string' &&
+          !String((item as BookPassage).commentary || '').startsWith(
+            'Bibliographic sentinel record'
+          )
+      )
+  );
+}
+
+/**
+ * Maps a database row from `public.books` to standard CatalogBook format.
+ */
+export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
+  const mapped: CatalogBook = {
+    id: row.id,
+    title: row.title,
+    authors: Array.isArray(row.authors) ? (row.authors as unknown as Author[]) : [],
+    translators: Array.isArray(row.translators) ? (row.translators as unknown as Author[]) : [],
+    subjects: Array.isArray(row.subjects) ? row.subjects : [],
+    bookshelves: Array.isArray(row.bookshelves) ? row.bookshelves : [],
+    languages: Array.isArray(row.languages) ? row.languages : [],
+    copyright: row.copyright,
+    media_type: 'Text',
+    formats: buildR2BookFormats(row.id),
+    download_count: row.download_count ?? 0,
+  };
+  if (Array.isArray(row.quotes) && row.quotes.length > 0) {
+    const validQuotes = (row.quotes as unknown as BookPassage[]).filter(
+      (q) =>
+        q &&
+        typeof q === 'object' &&
+        !String(q.commentary || '').startsWith('Bibliographic sentinel record')
+    );
+    if (validQuotes.length > 0) {
+      mapped.quotes = validQuotes;
+    }
+  }
+  return mapped;
+}
+
+/**
+ * Deterministically slices a candidate ID pool for a 12-hour cache window when the total candidate
+ * set exceeds `limit`. Preserves a rotating 12-book window of `FEATURED_HERO_BOOKS` for SSR hydration
+ * parity and fills the remaining slots by striding through the dynamic candidate IDs (`500` top + `64` recent)
+ * so 100% of the weekly Sunday-to-Sunday batch is showcased across the 14 weekly 12-hour windows.
+ */
+export function selectRotatingQuotePoolCandidateIds(
+  allCandidateIds: number[],
+  limit: number = DEFAULT_QUOTE_POOL_LIMIT,
+  timestampMs: number = Date.now()
+): number[] {
+  const boundedLimit = Math.max(1, Math.min(DEFAULT_QUOTE_POOL_LIMIT, limit));
+  const uniqueIds = Array.from(
+    new Set(allCandidateIds.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (uniqueIds.length <= boundedLimit) {
+    return uniqueIds;
+  }
+
+  const windowIndex = Math.max(0, Math.floor(timestampMs / DEFAULT_QUOTE_POOL_WINDOW_MS));
+  const heroIdsInPool = uniqueIds.filter((id) => FEATURED_HERO_ORDER_MAP.has(id));
+  const dynamicIds = uniqueIds.filter((id) => !FEATURED_HERO_ORDER_MAP.has(id));
+
+  const heroQuota = Math.min(heroIdsInPool.length, Math.min(12, Math.ceil(boundedLimit / 4)));
+  const selectedIds: number[] = [];
+
+  if (heroIdsInPool.length > 0 && heroQuota > 0) {
+    const heroStart = (windowIndex * heroQuota) % heroIdsInPool.length;
+    for (let i = 0; i < heroQuota; i++) {
+      selectedIds.push(heroIdsInPool[(heroStart + i) % heroIdsInPool.length]);
+    }
+  }
+
+  const dynamicQuota = Math.min(dynamicIds.length, boundedLimit - selectedIds.length);
+  if (dynamicIds.length > 0 && dynamicQuota > 0) {
+    const dynamicStart = (windowIndex * dynamicQuota) % dynamicIds.length;
+    for (let i = 0; i < dynamicQuota; i++) {
+      selectedIds.push(dynamicIds[(dynamicStart + i) % dynamicIds.length]);
+    }
+  }
+
+  if (selectedIds.length < boundedLimit) {
+    const chosenSet = new Set(selectedIds);
+    for (const id of uniqueIds) {
+      if (selectedIds.length >= boundedLimit) break;
+      if (!chosenSet.has(id)) {
+        selectedIds.push(id);
+        chosenSet.add(id);
+      }
+    }
+  }
+
+  return selectedIds;
+}
+
+/**
+ * Sorts quote-enriched books deterministically by `FEATURED_HERO_BOOKS` position first,
+ * then `(download_count DESC, id ASC)` in memory.
+ */
+export function sortQuoteEnrichedBooksDeterministically(books: CatalogBook[]): CatalogBook[] {
+  return [...books].sort((a, b) => {
+    const idxA = FEATURED_HERO_ORDER_MAP.get(a.id);
+    const idxB = FEATURED_HERO_ORDER_MAP.get(b.id);
+    if (idxA !== undefined && idxB !== undefined) {
+      return idxA - idxB;
+    }
+    if (idxA !== undefined) return -1;
+    if (idxB !== undefined) return 1;
+    return (b.download_count ?? 0) - (a.download_count ?? 0) || a.id - b.id;
+  });
+}

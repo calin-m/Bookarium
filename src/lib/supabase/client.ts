@@ -1,6 +1,6 @@
 /**
  * @module
- * @scope Browser Supabase SSR client factory plus shared URL and User-Agent sanitization helpers
+ * @scope Browser Supabase SSR client factory plus shared Supabase config/cookie predicates and URL/User-Agent sanitization helpers
  *        consumed across browser, server, and Edge middleware Supabase clients.
  * @invariant Strip trailing `/rest/v*` suffixes and trailing slashes inside `sanitizeSupabaseUrl`, falling back to `https://placeholder.supabase.co` and `'placeholder-anon-key'` when env vars are unset so zero-API-key builds succeed.
  * @invariant Strip non-printable ASCII (`[^\x20-\x7e]`) and cap `sanitizeForwardedUserAgent` at `512` characters before forwarding client User-Agent headers in server-side Supabase Auth requests, and configure protocol-aware `cookieOptions.secure` on `createBrowserClient`.
@@ -10,6 +10,21 @@
 
 import { createBrowserClient } from '@supabase/ssr';
 import type { Database } from '@/types/database.types';
+
+export const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.*-auth-token(\.\d+)?$/;
+
+/**
+ * Checks if Supabase credentials are genuinely configured (non-empty, non-placeholder).
+ */
+export function isSupabaseConfigured(): boolean {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) return false;
+  if (url.includes('placeholder.supabase.co') || key.includes('placeholder-anon-key')) {
+    return false;
+  }
+  return true;
+}
 
 const MAX_FORWARDED_USER_AGENT_LENGTH = 512;
 

@@ -1,10 +1,10 @@
 /**
  * @module src/lib/preferences-sync
- * @scope Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, and LWW `public.profiles.preferences` cloud sync.
+ * @scope Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
  * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
- * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads) without resetting unauthenticated local customization on sign-out unless explicitly requested.
- * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, and consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
- * @adr ADR-071, ADR-073, ADR-079, ADR-080, ADR-087
+ * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
+ * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
+ * @adr ADR-071, ADR-073, ADR-079, ADR-080, ADR-086, ADR-087
  */
 
 import {
@@ -267,6 +267,24 @@ export function cancelPendingPreferencesCloudSync(): void {
   if (preferencesSyncDebounceTimer !== null) {
     clearTimeout(preferencesSyncDebounceTimer);
     preferencesSyncDebounceTimer = null;
+  }
+}
+
+/**
+ * Immediately flushes any pending debounced preferences update before sign-out without
+ * emitting redundant requests when no debounced change is queued.
+ */
+export async function flushPendingPreferencesCloudSync(): Promise<void> {
+  if (preferencesSyncDebounceTimer === null) return;
+  cancelPendingPreferencesCloudSync();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const currentUser = useAuthStore.getState().user;
+  if (!currentUser) return;
+  const updatePayload = buildProfilePreferencesPayload();
+  try {
+    await useAuthStore.getState().updateProfile(updatePayload);
+  } catch {
+    // Non-blocking fallback
   }
 }
 

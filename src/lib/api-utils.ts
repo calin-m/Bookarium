@@ -1,9 +1,9 @@
 /**
  * @module src/lib/api-utils
- * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`), `nosniff`/`CORP` response headers, HTTPS proxy detection, and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and explicit programmatic/AI-trainer User-Agents strictly on plain-text `/api/books/content`, normalize IPv6 addresses to `/64` prefixes for rate-limiting (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
- * @rationale Centralizing Fetch Metadata, proxy header precedence (`x-vercel-forwarded-for`, rightmost `x-forwarded-for`), IPv6 `/64` subnet normalization, and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API route handlers.
- * @adr ADR-016, ADR-022, ADR-080, ADR-082
+ * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` strictly on plain-text `/api/books/content`, normalize IPv6 addresses to `/64` prefixes for rate-limiting (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
+ * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
 
 import { NextResponse } from 'next/server';
@@ -244,6 +244,19 @@ export function getRateLimitClientKey(request: Request | { headers: Headers }): 
   return normalizeRateLimitIp(getClientIp(request));
 }
 
+export function resolveForwardedProtoIsHttps(
+  forwardedProto: string | null | undefined
+): boolean | null {
+  if (!forwardedProto) return null;
+  const hops = forwardedProto
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+  if (hops.includes('https')) return true;
+  if (hops.includes('http')) return false;
+  return null;
+}
+
 /**
  * Determines whether the incoming request arrived over HTTPS (either via `x-forwarded-proto`
  * proxy headers or directly via `request.url`) so cookie writers set `Secure` on HTTPS
@@ -264,14 +277,9 @@ export function isHttpsRequest(
     }
   }
 
-  const forwardedProto = request.headers.get('x-forwarded-proto');
-  if (forwardedProto) {
-    const hops = forwardedProto
-      .split(',')
-      .map((part) => part.trim().toLowerCase())
-      .filter(Boolean);
-    if (hops.includes('https')) return true;
-    if (hops.includes('http')) return false;
+  const protoIsHttps = resolveForwardedProtoIsHttps(request.headers.get('x-forwarded-proto'));
+  if (protoIsHttps !== null) {
+    return protoIsHttps;
   }
 
   return false;
@@ -320,6 +328,21 @@ const RAW_TEXT_DISALLOWED_FETCH_DESTS = new Set([
   'font',
 ]);
 
+export const DISALLOWED_SCRAPER_BOT_USER_AGENTS = [
+  'GPTBot',
+  'CCBot',
+  'ClaudeBot',
+  'anthropic-ai',
+  'Bytespider',
+  'Meta-ExternalAgent',
+  'AhrefsBot',
+  'SemrushBot',
+  'MJ12bot',
+  'DotBot',
+  'BLEXBot',
+  'DataForSeoBot',
+] as const;
+
 const DISALLOWED_RAW_TEXT_UA_TOKENS = [
   'curl/',
   'wget/',
@@ -334,18 +357,7 @@ const DISALLOWED_RAW_TEXT_UA_TOKENS = [
   'node-fetch',
   'postmanruntime/',
   'insomnia/',
-  'gptbot',
-  'ccbot',
-  'claudebot',
-  'anthropic-ai',
-  'bytespider',
-  'meta-externalagent',
-  'ahrefsbot',
-  'semrushbot',
-  'mj12bot',
-  'dotbot',
-  'blexbot',
-  'dataforseobot',
+  ...DISALLOWED_SCRAPER_BOT_USER_AGENTS.map((ua) => ua.toLowerCase()),
 ];
 
 interface ContentAssetRequestShape {

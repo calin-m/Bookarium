@@ -1081,6 +1081,49 @@ describe('offline-storage (IndexedDB engine)', () => {
         resetCoverWarmState();
       }
     });
+
+    it('invokes registered cache reset listeners on clearAllOfflineBooks, coalesces batched notifications, and avoids byteSize double-counting on cover re-patch', async () => {
+      const {
+        registerOfflineCacheResetListener,
+        withBatchedOfflineStorageNotifications,
+        patchOfflineBookCover,
+        OFFLINE_BOOKS_UPDATED_EVENT,
+      } = await import('./offline-storage');
+
+      const resetSpy = vi.fn();
+      const unregister = registerOfflineCacheResetListener(resetSpy);
+      const eventSpy = vi.fn();
+      window.addEventListener(OFFLINE_BOOKS_UPDATED_EVENT, eventSpy);
+
+      try {
+        await saveOfflineBook(8101, 'Batch Book A', 'Hello world');
+        await saveOfflineBook(8102, 'Batch Book B', 'Goodbye world');
+
+        // Re-patching a cover replaces previous cover size cleanly without double-counting
+        const cover1 = new Blob(['a'.repeat(50)], { type: 'image/jpeg' });
+        const cover2 = new Blob(['b'.repeat(80)], { type: 'image/jpeg' });
+        await patchOfflineBookCover(8101, cover1);
+        const sizeAfterFirst = store.get(8101)?.byteSize ?? 0;
+        await patchOfflineBookCover(8101, cover2);
+        const sizeAfterSecond = store.get(8101)?.byteSize ?? 0;
+        expect(sizeAfterSecond - sizeAfterFirst).toBe(30);
+
+        // Batch removal coalesces N notifications into 1 trailing event
+        eventSpy.mockClear();
+        await withBatchedOfflineStorageNotifications(async () => {
+          await removeOfflineBook(8101);
+          await removeOfflineBook(8102);
+        });
+        expect(eventSpy).toHaveBeenCalledTimes(1);
+
+        // clearAllOfflineBooks triggers registered reset listeners
+        await clearAllOfflineBooks();
+        expect(resetSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        unregister();
+        window.removeEventListener(OFFLINE_BOOKS_UPDATED_EVENT, eventSpy);
+      }
+    });
   });
 });
 

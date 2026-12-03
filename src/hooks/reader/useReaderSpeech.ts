@@ -117,17 +117,13 @@ export function useReaderSpeech({
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [currentSentenceIndex, setCurrentSentenceIndex] = useState<number>(0);
   const [rate, setRateState] = useState<number>(defaultRate || 1.0);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>(
-    () => computeVoicePartitions(language, preferredVoiceURI).sorted
+  const [voicePartitions, setVoicePartitions] = useState(() =>
+    computeVoicePartitions(language, preferredVoiceURI)
   );
-  const [naturalVoices, setNaturalVoices] = useState<SpeechSynthesisVoice[]>(
-    () => computeVoicePartitions(language, preferredVoiceURI).natural
-  );
-  const [standardVoices, setStandardVoices] = useState<SpeechSynthesisVoice[]>(
-    () => computeVoicePartitions(language, preferredVoiceURI).standard
-  );
+  const { sorted: availableVoices, natural: naturalVoices, standard: standardVoices } =
+    voicePartitions;
   const [selectedVoice, setSelectedVoice] = useState<SpeechSynthesisVoice | null>(
-    () => computeVoicePartitions(language, preferredVoiceURI).best
+    () => voicePartitions.best
   );
 
   // References to track active playback state across asynchronous events
@@ -159,17 +155,15 @@ export function useReaderSpeech({
 
   // Populate and score available system voices with quality and language filtering
   const populateVoices = useCallback(() => {
-    const { sorted, natural, standard, best } = computeVoicePartitions(language, preferredVoiceURI);
-    if (sorted.length === 0) return;
+    const partitions = computeVoicePartitions(language, preferredVoiceURI);
+    if (partitions.sorted.length === 0) return;
 
-    setAvailableVoices(sorted);
-    setNaturalVoices(natural);
-    setStandardVoices(standard);
+    setVoicePartitions(partitions);
 
     // Pick user preferred voice if available, otherwise highest scoring voice for the current language
     if (!selectedVoiceRef.current) {
-      selectedVoiceRef.current = best;
-      setSelectedVoice(best);
+      selectedVoiceRef.current = partitions.best;
+      setSelectedVoice(partitions.best);
     }
   }, [language, preferredVoiceURI]);
 

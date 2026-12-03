@@ -2088,6 +2088,76 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     fireEvent.touchCancel(mainEl);
   });
+
+  it('stops active speech narration when toggled off via mobile floating tools pod button', () => {
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    const originalUtterance = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'SpeechSynthesisUtterance'
+    );
+    const cancelSpy = vi.fn();
+
+    class MockUtterance {
+      text: string;
+      rate = 1;
+      pitch = 1;
+      lang = '';
+      voice: SpeechSynthesisVoice | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
+      configurable: true,
+      value: MockUtterance,
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: true,
+        paused: false,
+        pending: false,
+        getVoices: () => [],
+        speak: vi.fn(),
+        cancel: cancelSpy,
+        pause: vi.fn(),
+        resume: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        onvoiceschanged: null,
+      } as unknown as SpeechSynthesis,
+    });
+
+    try {
+      render(<BookReaderPage />);
+
+      // Open mobile floating tools pod and enable Read Aloud via mobile pod button
+      fireEvent.click(screen.getByLabelText('Reader Settings & Tools'));
+      const floatingPod = screen.getByLabelText('Mobile Reader Tools');
+      const mobileSpeechToggle = within(floatingPod).getByLabelText('Read Aloud Narration');
+
+      fireEvent.click(mobileSpeechToggle);
+      expect(screen.getByTestId('reader-speech-bar')).toBeInTheDocument();
+
+      // Toggle off via mobile pod button must close bar and cancel active speech synthesis
+      cancelSpy.mockClear();
+      fireEvent.click(mobileSpeechToggle);
+      expect(screen.queryByTestId('reader-speech-bar')).not.toBeInTheDocument();
+      expect(cancelSpy).toHaveBeenCalled();
+    } finally {
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis);
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      }
+      if (originalUtterance) {
+        Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', originalUtterance);
+      } else {
+        delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance;
+      }
+    }
+  });
 });
 
 

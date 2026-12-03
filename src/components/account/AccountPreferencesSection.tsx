@@ -2,14 +2,12 @@
 
 import React, { useState } from 'react';
 import {
-  Sun,
-  Coffee,
-  Moon,
   Check,
   BookmarkCheck,
   RotateCcw,
   Undo2,
 } from 'lucide-react';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import {
   READER_FONT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
@@ -213,7 +211,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
                     : 'bg-muted/30 border-border hover:bg-muted text-muted-foreground'
                 }`}
               >
-                <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                <ThemeIcon theme="light" className="w-4 h-4 shrink-0" tone="surface" />
                 <span>Light</span>
               </button>
 
@@ -226,7 +224,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
                     : 'bg-muted/30 border-border hover:bg-muted text-muted-foreground'
                 }`}
               >
-                <Coffee className="w-4 h-4 text-amber-700 dark:text-amber-500 shrink-0" />
+                <ThemeIcon theme="sepia" className="w-4 h-4 shrink-0" tone="surface" />
                 <span>Sepia</span>
               </button>
 
@@ -239,7 +237,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
                     : 'bg-muted/30 border-border hover:bg-muted text-muted-foreground'
                 }`}
               >
-                <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
+                <ThemeIcon theme="dark" className="w-4 h-4 shrink-0" tone="surface" />
                 <span>Dark</span>
               </button>
             </div>

@@ -684,10 +684,7 @@ describe('useReaderSpeech', () => {
     const originalGetVoices = window.speechSynthesis.getVoices;
     (window.speechSynthesis as any).getVoices = vi
       .fn()
-      .mockReturnValueOnce([]) // useState empty
-      .mockReturnValueOnce([]) // useState empty
-      .mockReturnValueOnce([]) // useState empty
-      .mockReturnValueOnce([]) // useState empty
+      .mockReturnValueOnce([]) // single initial useState voice partition check
       .mockReturnValue(mockVoices);
 
     const { result } = renderHook(() =>
@@ -695,6 +692,8 @@ describe('useReaderSpeech', () => {
         text: 'Async hydration test.',
       })
     );
+
+    expect(window.speechSynthesis.getVoices).toHaveBeenCalledTimes(1);
 
     act(() => {
       if (window.speechSynthesis.onvoiceschanged) {

@@ -40,15 +40,18 @@ npm run test:watch
 # Full 7-Gateway Quality Engine (Passes 0.5, 0.75, and 1 - 7)
 npm run verify                # CI alias: npm run verify:build
 
-# Standalone pre-commit security, SAST, AST taint & governance audit
+# Standalone pre-commit security, SAST, AST taint, hook-gate & governance audits
 npm run security:audit
+npm run gate:approve
 
 # Combined ESLint (--max-warnings 0) & Knip dead-code check
 npm run audit:detailed
+npm run knip
 
 # Sync Living Documentation (AST Matrix, System Contracts `@scope`/`@invariant`, Gutenberg Parser docs, GitHub Actions workflow/SHA tables, Quality Report, Roadmap, and Changelog — runs `generate-quality-report.js`, `generate-changelog.js`, `generate-parser-docs.js`, `generate-contracts-docs.js`, `generate-roadmap.js`, and `generate-architecture-matrix.js`)
 npm run docs:sync
 npm run docs:contracts
+npm run docs:parser
 
 # Quality audit report (Pass 4 engine audit; alias: npm run audit:quality)
 npm run report
@@ -85,7 +88,7 @@ Configure these variables in `.env.local` for local development, in **Vercel Pro
 | Environment Variable | Where to Obtain | Where to Configure | Security Scope & Purpose |
 | :--- | :--- | :--- | :--- |
 | **`NEXT_PUBLIC_SUPABASE_URL`** | Supabase Dashboard $\to$ Project Settings $\to$ API $\to$ *Project URL* | • `.env.local`<br>• Vercel Project Settings<br>• GitHub Actions Secrets | **Public URL**: Connects client components and backend CLI engines to your PostgreSQL catalog (`public.books`). |
-| **`NEXT_PUBLIC_SUPABASE_ANON_KEY`** | Supabase Dashboard $\to$ Project Settings $\to$ API $\to$ *anon / public* key | • `.env.local`<br>• Vercel Project Settings | **Public Client Key**: Scoped strictly by PostgreSQL Row Level Security (RLS) for public catalog reads and authenticated user sync. *(Never needed on GitHub).* |
+| **`NEXT_PUBLIC_SUPABASE_ANON_KEY`** | Supabase Dashboard $\to$ Project Settings $\to$ API $\to$ *anon / public* key | • `.env.local`<br>• Vercel Project Settings<br>• GitHub Actions Secrets *(Optional read-only fallback for `r2-sync.yml` / `catalog-sync.yml` Step 2)* | **Public Client Key**: Scoped strictly by PostgreSQL Row Level Security (RLS) for public catalog reads and authenticated user sync. |
 | **`NEXT_PUBLIC_GITHUB_REPO`** | Your hosted Git repository link (e.g. `https://github.com/<owner>/<repo>`) | • Vercel Project Settings *(Optional)*<br>• `.env.local` *(Optional)* | **Public Repository Link**: Highest-precedence override for the Navbar GitHub icon, Footer links, DMCA issue intake, and `User-Agent` repo attribution (`NEXT_PUBLIC_GITHUB_REPO` > `BOOKARIUM_REPO_URL` > `GITHUB_REPOSITORY` > `VERCEL_GIT_REPO_*`). |
 | **`SUPABASE_SERVICE_ROLE_KEY`** | Supabase Dashboard $\to$ Project Settings $\to$ API $\to$ *service_role* key | • `.env.local`<br>• GitHub Actions Secrets | ⚠️ **Admin Secret (CLI Only)**: Bypasses RLS to batch-upsert catalog, quote, and translation data. **NEVER expose to Vercel or client browser bundles.** |
 | **`GUTENBERG_CONTACT_EMAIL`** | Your personal or organization contact email | • `.env.local`<br>• GitHub Actions Secrets *(Optional)* | **Optional Contact**: Appended by `ingest-translations.js` to automated Wikidata SPARQL `User-Agent` headers (`Bookarium-Gatekeeper/1.0`); `ingest-catalog.js` only writes SQL locally and `SITE_CONFIG.USER_AGENT` (`src/config/site-config.ts`) has zero runtime HTTP callers. If omitted, `resolveUserAgent()` cleanly falls back to the resolved public repository URL without exposing private contact details. |
@@ -94,7 +97,7 @@ Configure these variables in `.env.local` for local development, in **Vercel Pro
 | **`VERCEL_PROJECT_ID`** | Vercel Dashboard $\to$ Project $\to$ Settings $\to$ General $\to$ *Project ID* (`prj_...`) | • GitHub Actions Secrets *(Optional, recommended)* | **Optional CI Edge Cache Project ID**: Identifies the Vercel project whose `Vercel-Cache-Tag` entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`) should be purged after ingestion or R2 overwrites/deletions. |
 | **`VERCEL_TEAM_ID`** | Vercel Dashboard $\to$ Team Settings $\to$ General $\to$ *Team ID* (`team_...`) | • GitHub Actions Secrets *(Optional)* | **Optional CI Edge Cache Team ID**: Appends `&teamId=...` to the Vercel tag-purge API request when your project lives inside a Vercel Team or Hobby personal team scope. |
 | **`NEXT_PUBLIC_SITE_URL`** | Canonical production origin (e.g. `https://your-domain.com`); falls back automatically via `NEXT_PUBLIC_SITE_URL` $\to$ `NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL` $\to$ SSR-only `VERCEL_PROJECT_PRODUCTION_URL` $\to$ `https://bookarium.vercel.app` | • `.env.local`<br>• Vercel Project Settings | **Public Origin**: Canonical origin for OpenGraph social preview images, sitemaps, reading card host footers, PKCE auth callbacks, and shareable links. |
-| **`NEXT_PUBLIC_TURNSTILE_SITE_KEY`** | [Cloudflare Dashboard](https://dash.cloudflare.com/) $\to$ Turnstile $\to$ Add Site | • `.env.local` *(Optional)*<br>• Vercel Project Settings *(Optional)* | **Public Bot Protection**: Renders Cloudflare Turnstile challenges on `AuthModal`, `EmailSentView` resends, and `/account` recovery/verification flows when configured to prevent automated account spam. |
+| **`NEXT_PUBLIC_TURNSTILE_SITE_KEY`** | [Cloudflare Dashboard](https://dash.cloudflare.com/) $\to$ Turnstile $\to$ Add Site | • `.env.local` *(Optional)*<br>• Vercel Project Settings *(Optional)* | **Public Bot Protection**: Renders Cloudflare Turnstile challenges on `AuthModal`, `EmailSentView` resends, `AccountDeleteModal`, `/auth/confirm-deletion`, and `/account` recovery/verification flows when configured to prevent automated account spam. |
 | **`NEXT_PUBLIC_LEGAL_CONTACT_FORM`** | Any external form link (Google Forms, Tally, Formspree) | • `.env.local` *(Optional)*<br>• Vercel Project Settings *(Optional)* | **Optional Intake**: Link displayed on `/copyright` for DMCA/jurisdictional requests. Falls back to GitHub Issues if blank. |
 | **`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`** | [Google Search Console](https://search.google.com/search-console) $\to$ Add Property (`URL prefix`) $\to$ HTML tag `content` value | • Vercel Project Settings *(Optional)*<br>• `.env.local` *(Optional)* | **Domain Ownership Verification**: Dynamically emits `<meta name="google-site-verification" content="..." />` in root metadata without hardcoding verification tokens. |
 | **`DEV_COUNTRY`** | ISO 3166-1 alpha-2 code (`US`, `RO`, `DE`, `MX`, `GB`) | • `.env.local` only *(Dev)* | **Dev Override**: Simulates reading from specific countries to test multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`). |
@@ -102,6 +105,8 @@ Configure these variables in `.env.local` for local development, in **Vercel Pro
 | **`R2_BUCKET_NAME`** | Cloudflare Dashboard $\to$ R2 $\to$ Bucket Name (e.g. `bookarium-assets`) | • Vercel Project Settings *(Required for online covers/texts)*<br>• GitHub Secrets / `.env.local` | **Server-Only R2 Bucket Name**: Targets `covers/<id>.jpg` and `books/<id>.txt.gz` inside private R2 storage via `/api/books/content` (zero runtime PG fallback). |
 | **`R2_ACCESS_KEY_ID`** | Cloudflare Dashboard $\to$ R2 $\to$ Manage R2 API Tokens *(Read-Only in Vercel / Read & Write in GitHub Secrets)* | • Vercel Project Settings *(Required, Read-Only)*<br>• GitHub Actions Secrets *(Read/Write)*<br>• `.env.local` | **Server-Only S3 Access Key**: Signs AWS SigV4 `GET` requests in Vercel/local `r2-client.ts` & `sync-featured-quotes.js` and `List`/`Put`/`Delete` operations in `sync-r2-assets.js`. |
 | **`R2_SECRET_ACCESS_KEY`** | Cloudflare Dashboard $\to$ R2 $\to$ Manage R2 API Tokens *(Read-Only in Vercel / Read & Write in GitHub Secrets)* | • Vercel Project Settings *(Required, Read-Only)*<br>• GitHub Actions Secrets *(Read/Write)*<br>• `.env.local` | ⚠️ **Server-Only Signing Secret**: Derives `AWS4-HMAC-SHA256` keys for private R2 asset reads (`type=cover` & `.txt.gz` streams) and CI asset synchronization. |
+| **`R2_READ_ACCESS_KEY_ID`** | Cloudflare Dashboard $\to$ R2 $\to$ Manage R2 API Tokens *(Optional Object Read-Only token)* | • GitHub Actions Secrets *(Optional, recommended)*<br>• `.env.local` *(Optional)* | **Optional Read-Only CI Access Key**: Preferred over `R2_ACCESS_KEY_ID` by read-only CI pipelines (`quotes-sync.yml`, `r2-content-scan.yml`, and `catalog-sync.yml` `quotes_sync` step) so quote/scan jobs never receive bucket write/delete keys. |
+| **`R2_READ_SECRET_ACCESS_KEY`** | Cloudflare Dashboard $\to$ R2 $\to$ Manage R2 API Tokens *(Optional Object Read-Only token)* | • GitHub Actions Secrets *(Optional, recommended)*<br>• `.env.local` *(Optional)* | ⚠️ **Optional Read-Only CI Signing Secret**: Paired with `R2_READ_ACCESS_KEY_ID` to sign read-only AWS SigV4 `GetObject` / `ListObjectsV2` requests in CI quote and integrity scan jobs. |
 
 ---
 

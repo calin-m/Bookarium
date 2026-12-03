@@ -16,6 +16,8 @@ import {
   generateStrongPassword as generatePasswordUtil,
   evaluatePasswordStrength,
 } from '@/lib/password';
+import { useCooldownTimer } from '@/hooks/useCooldownTimer';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 
 const SESSIONS_BROADCAST_CHANNEL = 'bookarium-sessions-sync';
@@ -122,16 +124,7 @@ export function useAccountSecurityActions({
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
-  const [resendCooldown, setResendCooldown] = useState(0);
-
-  // Verification cooldown effect
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
+  const { secondsLeft: resendCooldown, startCooldown: startResendCooldown } = useCooldownTimer();
 
   const handleResendVerification = async (captchaToken?: string) => {
     if (!user?.email || isResendingVerification || resendCooldown > 0) return;
@@ -149,7 +142,7 @@ export function useAccountSecurityActions({
         setResendError(error.message);
       } else {
         setResendSuccess(true);
-        setResendCooldown(60);
+        startResendCooldown(60);
         setTimeout(() => setResendSuccess(false), 5000);
       }
     } catch {
@@ -164,23 +157,15 @@ export function useAccountSecurityActions({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [copiedPassword, setCopiedPassword] = useState(false);
+  const { copiedKey: copiedPasswordKey, copyWithFeedback } = useCopyFeedback<'password'>(2500);
+  const copiedPassword = copiedPasswordKey === 'password';
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSendingResetEmail, setIsSendingResetEmail] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [resetEmailError, setResetEmailError] = useState<string | null>(null);
-  const [resetCooldown, setResetCooldown] = useState(0);
-
-  // Password reset cooldown effect
-  useEffect(() => {
-    if (resetCooldown <= 0) return;
-    const timer = setInterval(() => {
-      setResetCooldown((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resetCooldown]);
+  const { secondsLeft: resetCooldown, startCooldown: startResetCooldown } = useCooldownTimer();
 
   const handleRequestPasswordReset = async (captchaToken?: string) => {
     if (!user?.email || isSendingResetEmail || resetCooldown > 0) return;
@@ -198,7 +183,7 @@ export function useAccountSecurityActions({
         setResetEmailError(error.message);
       } else {
         setResetEmailSent(true);
-        setResetCooldown(60);
+        startResetCooldown(60);
       }
     } catch {
       setResetEmailError('Failed to send password reset link. Please try again later.');
@@ -220,9 +205,7 @@ export function useAccountSecurityActions({
     setPasswordError(null);
 
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(generated);
-      setCopiedPassword(true);
-      setTimeout(() => setCopiedPassword(false), 2500);
+      copyWithFeedback('password', generated);
     }
   };
 
@@ -397,8 +380,8 @@ export function useAccountSecurityActions({
   }
 
   const reloadActiveSessions = useCallback(
-    async (preserveError = false) => {
-      if (!currentUserId || isOffline || isPreviewMode || !listActiveSessions) {
+    async (preserveError = false, isCancelled?: () => boolean) => {
+      if (!currentUserId || isOffline || isPreviewMode || !listActiveSessions || isCancelled?.()) {
         return;
       }
 
@@ -409,6 +392,7 @@ export function useAccountSecurityActions({
 
       try {
         const res = await listActiveSessions();
+        if (isCancelled?.()) return;
         setSessions(Array.isArray(res?.sessions) ? res.sessions : []);
         setHasLoadedSessions(true);
         setIsSessionsRpcUnavailable(Boolean(res?.isRpcUnavailable));
@@ -416,12 +400,15 @@ export function useAccountSecurityActions({
           setSessionsError(res.error.message || 'Unable to load active device sessions.');
         }
       } catch (err: unknown) {
+        if (isCancelled?.()) return;
         setHasLoadedSessions(true);
         setSessionsError(
           err instanceof Error ? err.message : 'Unable to load active device sessions.'
         );
       } finally {
-        setIsLoadingSessions(false);
+        if (!isCancelled?.()) {
+          setIsLoadingSessions(false);
+        }
       }
     },
     [currentUserId, isOffline, isPreviewMode, listActiveSessions]
@@ -448,32 +435,7 @@ export function useAccountSecurityActions({
     }
 
     let cancelled = false;
-    Promise.resolve()
-      .then(async () => {
-        if (cancelled) return;
-        setIsLoadingSessions(true);
-        setSessionsError(null);
-        const res = await listActiveSessions();
-        if (cancelled) return;
-        setSessions(Array.isArray(res?.sessions) ? res.sessions : []);
-        setHasLoadedSessions(true);
-        setIsSessionsRpcUnavailable(Boolean(res?.isRpcUnavailable));
-        if (res?.error) {
-          setSessionsError(res.error.message || 'Unable to load active device sessions.');
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setHasLoadedSessions(true);
-        setSessionsError(
-          err instanceof Error ? err.message : 'Unable to load active device sessions.'
-        );
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingSessions(false);
-        }
-      });
+    Promise.resolve().then(() => reloadActiveSessions(false, () => cancelled));
 
     return () => {
       cancelled = true;
@@ -485,6 +447,7 @@ export function useAccountSecurityActions({
     isPreviewMode,
     listActiveSessions,
     hasLoadedSessions,
+    reloadActiveSessions,
   ]);
 
   useEffect(() => {

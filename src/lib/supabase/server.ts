@@ -9,6 +9,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies, headers } from 'next/headers';
 import type { Database } from '@/types/database.types';
+import { resolveForwardedProtoIsHttps } from '@/lib/api-utils';
 import { sanitizeSupabaseUrl, sanitizeForwardedUserAgent } from './client';
 
 export interface ServerClientOptions {
@@ -22,14 +23,9 @@ async function resolveDefaultSecureCookie(explicitSecure?: boolean): Promise<boo
   }
   try {
     const headerStore = await headers();
-    const forwardedProto = headerStore.get('x-forwarded-proto');
-    if (forwardedProto) {
-      const hops = forwardedProto
-        .split(',')
-        .map((part) => part.trim().toLowerCase())
-        .filter(Boolean);
-      if (hops.includes('https')) return true;
-      if (hops.includes('http')) return false;
+    const protoIsHttps = resolveForwardedProtoIsHttps(headerStore.get('x-forwarded-proto'));
+    if (protoIsHttps !== null) {
+      return protoIsHttps;
     }
     const host = (headerStore.get('host') || '').trim().toLowerCase();
     if (host.startsWith('localhost') || host.startsWith('127.0.0.1') || host.startsWith('[::1]')) {

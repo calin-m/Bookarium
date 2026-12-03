@@ -1,6 +1,6 @@
 /**
  * @module
- * @scope Canonical text span matching (`findAllCanonicalTextSpans`), dual-band self+fellow overlap interval slicing, word/sentence/paragraph selection boundary helpers, and highlight reconciliation utilities.
+ * @scope Canonical text span matching (`findAllCanonicalTextSpans`), reflow page lookup (`resolveReflowedChapterPage`), Spoiler Shield visibility predicates (`resolveSpoilerShieldBoundary`, `isFellowAnnotationVisibleUnderShield`), dual-band self+fellow overlap interval slicing, word/sentence/paragraph selection boundary helpers, and highlight reconciliation utilities.
  * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence) so saved annotations and bookmarks remain resilient across typography updates.
  * @invariant Slice overlapping personal and fellow marginalia into non-overlapping `AnnotationSpan` segments while filtering PII (`isFellowAnnotation`) cleanly, honoring `priorityAnnotationId` precedence during live crop previews, and keeping adjusted selections word-aligned and clamped cleanly within `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]`.
  * @rationale Character-index-mapped canonical search and pure boundary-snapping helpers prevent annotation orphaning across reflow changes and keep interactive highlight resizing deterministic and zero-DOM.
@@ -1088,4 +1088,78 @@ export function expandSpanToParagraphBounds(
   }
 
   return clampExpandedSpanToMaxLength(text, clamped, paraStart, paraEnd, maxLength);
+}
+
+/**
+ * Resolves the 1-based page number where a saved annotation or silk bookmark appears inside a
+ * chapter's virtual pages after typography or viewport reflow, returning `null` when unmatched.
+ */
+export function resolveReflowedChapterPage(
+  pages: readonly string[] | undefined,
+  text: string | undefined,
+  preferredPage?: number,
+  options?: { allowBoundaryPartial?: boolean; checkPreferredFirst?: boolean }
+): number | null {
+  const trimmedText = text?.trim();
+  if (!trimmedText || !Array.isArray(pages) || pages.length === 0) {
+    return null;
+  }
+
+  const findOptions = options?.allowBoundaryPartial ? { allowBoundaryPartial: true } : undefined;
+
+  if (options?.checkPreferredFirst !== false && preferredPage !== undefined) {
+    const clampedPreferred = Math.min(Math.max(1, preferredPage), pages.length);
+    const preferredSlice = pages[clampedPreferred - 1] || '';
+    if (findCanonicalTextSpan(preferredSlice, trimmedText, findOptions) !== null) {
+      return clampedPreferred;
+    }
+  }
+
+  const foundIdx = pages.findIndex(
+    (pageSlice) => findCanonicalTextSpan(pageSlice, trimmedText, findOptions) !== null
+  );
+  return foundIdx !== -1 ? foundIdx + 1 : null;
+}
+
+export interface SpoilerShieldBoundary {
+  chapterIndex: number;
+  chapterPage?: number;
+}
+
+/**
+ * Computes the monotonic high-water coordinate boundary unlocked for Spoiler Shield filtering.
+ */
+export function resolveSpoilerShieldBoundary(params: {
+  activeChapterIndex: number;
+  activeChapterPage?: number;
+  furthestChapterIndex?: number;
+  furthestChapterPage?: number;
+}): SpoilerShieldBoundary {
+  const { activeChapterIndex, activeChapterPage, furthestChapterIndex, furthestChapterPage } = params;
+  const chapterIndex =
+    furthestChapterIndex !== undefined
+      ? Math.max(activeChapterIndex, furthestChapterIndex)
+      : activeChapterIndex;
+  const chapterPage =
+    furthestChapterPage !== undefined
+      ? furthestChapterIndex !== undefined && furthestChapterIndex > activeChapterIndex
+        ? furthestChapterPage
+        : Math.max(activeChapterPage ?? 1, furthestChapterPage)
+      : activeChapterPage;
+
+  return { chapterIndex, chapterPage };
+}
+
+/**
+ * Checks whether a fellow scholar annotation lies within or behind the unlocked Spoiler Shield boundary.
+ */
+export function isFellowAnnotationVisibleUnderShield(
+  annotation: Pick<FellowAnnotation, 'chapterIndex' | 'chapterPage'>,
+  boundary: SpoilerShieldBoundary,
+  spoilerShieldEnabled: boolean
+): boolean {
+  if (!spoilerShieldEnabled) return true;
+  if (annotation.chapterIndex < boundary.chapterIndex) return true;
+  if (annotation.chapterIndex > boundary.chapterIndex) return false;
+  return boundary.chapterPage === undefined || annotation.chapterPage <= boundary.chapterPage;
 }

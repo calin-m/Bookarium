@@ -1,8 +1,9 @@
 /**
- * Content Advisory & Historical Maturity Classification Service for Bookarium
- * Evaluates Library of Congress Subject Headings (LCSH) and Project Gutenberg
- * bookshelves to identify mature, erotic, or sensitive historical literature
- * under EU DSA Art. 28, UK Online Safety Act, and German JMStV frameworks.
+ * @module src/lib/content-advisory
+ * @scope Non-blocking historical content advisory classifier (`evaluateContentAdvisory`) inspecting Library of Congress subjects and Project Gutenberg bookshelves against `MATURE_CONTENT_KEYWORDS`.
+ * @invariant Match whole-word case-insensitive leading keyword stems deterministically from `subjects` and `bookshelves` without mutating, filtering, or censoring catalog availability, returning neutral defaults (`isMature: false`) on clean metadata.
+ * @rationale Providing contextual cultural-preservation notices lets scholars access unexpurgated historical works responsibly under EU DSA / UK Online Safety expectations without silent censorship.
+ * @adr ADR-036
  */
 
 export interface ContentAdvisoryResult {

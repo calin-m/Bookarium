@@ -1,20 +1,30 @@
 /**
  * @module src/app/u/[username]/profile-layout-utils
- * @scope Server-side public handle resolution and bounded LRU metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
- * @invariant Anchor `serverProfileCache` on `globalThis` bounded via `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, normalize handles via `VALID_HANDLE_REGEX`, enforce exact lowercase username equality after `.ilike()` lookups, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
- * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, and `show_custom_shelves`, capping pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
- * @rationale Bounding handle LRU entries and neutralizing SQL `_` wildcard matching protects server memory across warm SSR reloads and enforces ADR-033 anti-enumeration across public profile and OpenGraph card routes.
+ * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
+ * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
+ * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), capping pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+ * @rationale Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
  * @adr ADR-033, ADR-053, ADR-080, ADR-086
  */
 
-import { isSupabaseConfigured } from '@/lib/catalog/supabase-provider';
-import { createClient } from '@/lib/supabase/client';
-import { escapePostgrestIlikePattern } from '@/lib/api-utils';
-import { resolvePublicReadingHabits, type HabitTelemetryRow } from '@/lib/reading-analytics';
+import { BoundedLruCache } from '@/lib/bounded-lru';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import {
+  MAX_PUBLIC_PINNED_BOOKPLATES,
+  PUBLIC_PROFILE_FULL_COLUMNS,
+  PUBLIC_PROFILE_SUMMARY_COLUMNS,
+  fetchPublicProfileRowByUsername,
+  fetchPublicReadingHabitsRow,
+  isPublicShelfEligible,
+  isValidScholarHandle,
+  normalizeScholarHandle,
+  resolveShelfVisibilityFlags,
+} from '@/lib/public-profile-queries';
+import { resolvePublicReadingHabits } from '@/lib/reading-analytics';
 import { buildProfileCardStatPills, resolveScholarInitials } from '@/lib/profile-card-export';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 
-const MAX_PUBLIC_PINNED_BOOKPLATES = 3;
+export { normalizeScholarHandle };
 
 export interface PublicScholarMetadataSummary {
   username: string;
@@ -54,33 +64,16 @@ interface ProfileCacheEntry {
 
 export const MAX_PROFILE_CACHE_ENTRIES = 500;
 export const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
-const VALID_HANDLE_REGEX = /^[a-z0-9_-]{1,40}$/;
 
-const globalForProfileCache = globalThis as typeof globalThis & {
-  __bookariumServerProfileCache?: Map<string, ProfileCacheEntry>;
-};
-
-const serverProfileCache =
-  globalForProfileCache.__bookariumServerProfileCache ??
-  (globalForProfileCache.__bookariumServerProfileCache = new Map<string, ProfileCacheEntry>());
-
-export function normalizeScholarHandle(rawUsername: string): string {
-  try {
-    return decodeURIComponent(rawUsername).toLowerCase().trim();
-  } catch {
-    return rawUsername.toLowerCase().trim();
-  }
-}
+const serverProfileCache = new BoundedLruCache<string, ProfileCacheEntry>({
+  maxEntries: MAX_PROFILE_CACHE_ENTRIES,
+  globalKey: '__bookariumServerProfileCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
 
 export function hasCachedScholarProfile(rawUsername: string): boolean {
   const key = normalizeScholarHandle(rawUsername);
-  const entry = serverProfileCache.get(key);
-  if (!entry) return false;
-  if (entry.expiresAt <= Date.now()) {
-    serverProfileCache.delete(key);
-    return false;
-  }
-  return true;
+  return serverProfileCache.has(key);
 }
 
 export function setServerProfileCache(
@@ -90,14 +83,6 @@ export function setServerProfileCache(
 ): void {
   if (resolution.status === 'unavailable') return;
   const key = normalizeScholarHandle(rawUsername);
-  if (serverProfileCache.has(key)) {
-    serverProfileCache.delete(key);
-  } else if (serverProfileCache.size >= MAX_PROFILE_CACHE_ENTRIES) {
-    const oldestKey = serverProfileCache.keys().next().value;
-    if (typeof oldestKey === 'string') {
-      serverProfileCache.delete(oldestKey);
-    }
-  }
   serverProfileCache.set(key, {
     resolution,
     expiresAt: Date.now() + ttlMs,
@@ -116,18 +101,13 @@ export async function fetchPublicScholarProfileSummary(
   rawUsername: string
 ): Promise<PublicScholarResolution> {
   const normalized = normalizeScholarHandle(rawUsername);
-  if (!normalized || !VALID_HANDLE_REGEX.test(normalized)) {
+  if (!isValidScholarHandle(normalized)) {
     return { status: 'private_or_missing' };
   }
 
   const cached = serverProfileCache.get(normalized);
   if (cached) {
-    if (cached.expiresAt > Date.now()) {
-      serverProfileCache.delete(normalized);
-      serverProfileCache.set(normalized, cached);
-      return cached.resolution;
-    }
-    serverProfileCache.delete(normalized);
+    return cached.resolution;
   }
 
   if (!isSupabaseConfigured()) {
@@ -136,56 +116,20 @@ export async function fetchPublicScholarProfileSummary(
 
   try {
     const supabase = createClient();
-    let data: PublicScholarMetadataSummary | null = null;
-    let error: { code?: string; message?: string } | null = null;
-    let usedRpc = false;
-
-    if (typeof supabase.rpc === 'function') {
-      const rpcQuery = supabase.rpc('get_public_profile_by_username', {
-        target_username: normalized,
-      });
-      const rpcRes =
-        rpcQuery && typeof rpcQuery.abortSignal === 'function'
-          ? await rpcQuery.abortSignal(AbortSignal.timeout(1500))
-          : await rpcQuery;
-      const rpcErr = rpcRes?.error ?? null;
-      const isMissingRpc =
-        rpcErr &&
-        (rpcErr.code === 'PGRST202' ||
-          rpcErr.code === '42883' ||
-          String(rpcErr.message || '').toLowerCase().includes('get_public_profile_by_username'));
-      if (rpcErr && !isMissingRpc) {
-        usedRpc = true;
-        error = rpcErr;
-      } else if (!rpcErr && Array.isArray(rpcRes?.data)) {
-        usedRpc = true;
-        data = (rpcRes.data[0] as PublicScholarMetadataSummary | undefined) ?? null;
+    const { data, error } = await fetchPublicProfileRowByUsername<PublicScholarMetadataSummary>(
+      supabase,
+      normalized,
+      {
+        selectColumns: PUBLIC_PROFILE_SUMMARY_COLUMNS,
+        timeoutMs: 1500,
       }
-    }
-
-    if (!usedRpc) {
-      const fallbackRes = await supabase
-        .from('profiles')
-        .select('display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public')
-        .ilike('username', escapePostgrestIlikePattern(normalized))
-        .eq('is_public', true)
-        .abortSignal(AbortSignal.timeout(1500))
-        .maybeSingle();
-      data = (fallbackRes.data as PublicScholarMetadataSummary | null) ?? null;
-      error = fallbackRes.error;
-    }
+    );
 
     if (error) {
       return { status: 'unavailable' };
     }
 
-    // Neutralize SQL ILIKE '_' single-character wildcard with exact normalized equality
-    if (
-      !data ||
-      !data.is_public ||
-      !data.username ||
-      data.username.toLowerCase() !== normalized
-    ) {
+    if (!data) {
       const hidden: PublicScholarResolution = { status: 'private_or_missing' };
       setServerProfileCache(normalized, hidden);
       return hidden;
@@ -233,84 +177,28 @@ async function fetchPublicScholarCardPayloadUncached(
   normalized: string
 ): Promise<CacheableScholarCardResolution> {
   const supabase = createClient();
-  let data: ProfileCardDbRow | null = null;
-  let error: { code?: string; message?: string } | null = null;
-  let usedRpc = false;
-
-  if (typeof supabase.rpc === 'function') {
-    const rpcQuery = supabase.rpc('get_public_profile_by_username', {
-      target_username: normalized,
-    });
-    const rpcRes =
-      rpcQuery && typeof rpcQuery.abortSignal === 'function'
-        ? await rpcQuery.abortSignal(AbortSignal.timeout(1500))
-        : await rpcQuery;
-    const rpcErr = rpcRes?.error ?? null;
-    const isMissingRpc =
-      rpcErr &&
-      (rpcErr.code === 'PGRST202' ||
-        rpcErr.code === '42883' ||
-        String(rpcErr.message || '').toLowerCase().includes('get_public_profile_by_username'));
-    if (rpcErr && !isMissingRpc) {
-      usedRpc = true;
-      error = rpcErr;
-    } else if (!rpcErr && Array.isArray(rpcRes?.data)) {
-      usedRpc = true;
-      data = (rpcRes.data[0] as ProfileCardDbRow | undefined) ?? null;
+  const { data: row, error } = await fetchPublicProfileRowByUsername<ProfileCardDbRow>(
+    supabase,
+    normalized,
+    {
+      selectColumns: PUBLIC_PROFILE_FULL_COLUMNS,
+      timeoutMs: 1500,
     }
-  }
-
-  if (!usedRpc) {
-    const fallbackRes = await supabase
-      .from('profiles')
-      .select(
-        'id, display_name, username, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at'
-      )
-      .ilike('username', escapePostgrestIlikePattern(normalized))
-      .eq('is_public', true)
-      .abortSignal(AbortSignal.timeout(1500))
-      .maybeSingle();
-    data = (fallbackRes.data as ProfileCardDbRow | null) ?? null;
-    error = fallbackRes.error;
-  }
+  );
 
   if (error) {
     throw new Error('Scholar card profile lookup unavailable');
   }
 
-  const row = data as ProfileCardDbRow | null;
-  if (!row || !row.is_public || !row.username || row.username.toLowerCase() !== normalized) {
+  if (!row || !row.username) {
     return { status: 'private_or_missing' };
   }
 
-  const showSavedBooks = row.show_saved_books ?? row.show_bookshelves ?? true;
-  const showCustomShelves = row.show_custom_shelves ?? row.show_bookshelves ?? true;
+  const shelfFlags = resolveShelfVisibilityFlags(row);
   const shouldFetchHabits = Boolean(row.show_streak || row.show_challenge);
-  const shouldFetchShelves = Boolean(row.show_bookshelves && (showSavedBooks || showCustomShelves));
-
-  const fetchPublicHabitsRow = async (): Promise<HabitTelemetryRow | null> => {
-    if (!shouldFetchHabits) return null;
-    if (typeof supabase.rpc === 'function') {
-      try {
-        const rpcRes = await supabase.rpc('get_public_reading_habits', {
-          target_user_id: row.id,
-        });
-        if (!rpcRes?.error) {
-          const first = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
-          return (first as HabitTelemetryRow | null) ?? null;
-        }
-      } catch {
-        // Fall through to legacy table query when RPC is unavailable in mock/legacy environments
-      }
-    }
-    const legacyRes = await supabase
-      .from('user_reading_habits')
-      .select('annual_goal, active_dates, completed_books_count')
-      .eq('user_id', row.id)
-      .abortSignal(AbortSignal.timeout(1500))
-      .maybeSingle();
-    return (legacyRes?.data as HabitTelemetryRow | null) ?? null;
-  };
+  const shouldFetchShelves = Boolean(
+    row.show_bookshelves && (shelfFlags.showSavedBooks || shelfFlags.showCustomShelves)
+  );
 
   const [accoladesRes, habitsRow, shelvesRes] = await Promise.all([
     supabase
@@ -319,7 +207,9 @@ async function fetchPublicScholarCardPayloadUncached(
       .eq('user_id', row.id)
       .eq('is_pinned', true)
       .abortSignal(AbortSignal.timeout(1500)),
-    fetchPublicHabitsRow(),
+    shouldFetchHabits
+      ? fetchPublicReadingHabitsRow(supabase, row.id, { timeoutMs: 1500 })
+      : Promise.resolve(null),
     shouldFetchShelves
       ? supabase
           .from('bookshelves')
@@ -336,9 +226,8 @@ async function fetchPublicScholarCardPayloadUncached(
 
   let publicShelvesCount = 0;
   if (shouldFetchShelves && Array.isArray(shelvesRes?.data)) {
-    publicShelvesCount = shelvesRes.data.filter(
-      (s: { is_default: boolean; is_public?: boolean | null }) =>
-        (s.is_default ? showSavedBooks : showCustomShelves) && s.is_public !== false
+    publicShelvesCount = shelvesRes.data.filter((s: { is_default: boolean; is_public?: boolean | null }) =>
+      isPublicShelfEligible(s, shelfFlags)
     ).length;
   }
 
@@ -401,7 +290,7 @@ export async function fetchPublicScholarCardPayload(
   rawUsername: string
 ): Promise<PublicScholarCardResolution> {
   const normalized = normalizeScholarHandle(rawUsername);
-  if (!normalized || !VALID_HANDLE_REGEX.test(normalized)) {
+  if (!isValidScholarHandle(normalized)) {
     return { status: 'private_or_missing' };
   }
 

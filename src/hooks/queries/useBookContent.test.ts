@@ -474,9 +474,44 @@ describe('useBookContent hook', () => {
     const { result } = renderHook(() => useBookContent(undefined, 1342), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    const query = queryClient.getQueryCache().find({ queryKey: ['book-content', undefined, 1342] });
+    const query = queryClient
+      .getQueryCache()
+      .find({ queryKey: ['book-content', undefined, 1342, 'US'] });
     expect(query).toBeDefined();
     expect(query?.gcTime).toBe(BOOK_CONTENT_CACHE_TTL_MS);
+  });
+
+  it('scopes React Query cache keys by effectiveCountry so jurisdiction override switches never serve stale text', async () => {
+    const { useJurisdictionStore } = await import('@/stores/useJurisdictionStore');
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+    useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+    const { result, rerender } = renderHook(() => useBookContent(undefined, 1342), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(
+      queryClient.getQueryCache().find({ queryKey: ['book-content', undefined, 1342, 'US'] })
+    ).toBeDefined();
+
+    const { act } = await import('@testing-library/react');
+    act(() => {
+      useJurisdictionStore.setState({ overrideCountry: 'FR' });
+    });
+    rerender();
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryCache().find({ queryKey: ['book-content', undefined, 1342, 'FR'] })
+      ).toBeDefined()
+    );
+
+    act(() => {
+      useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+    });
   });
 });
 

@@ -286,6 +286,7 @@ interface WorkflowSpecEntry {
   concurrencyGroup: string | null;
   concurrencyCancelInProgress: string | null;
   timeoutMinutes: number | null;
+  jobTimeouts: number[];
   nodeVersion: string | null;
   usesNpmCache: boolean;
   usesNpmCi: boolean;
@@ -548,6 +549,21 @@ describe('ast-parser architectural & SQL verification engine', () => {
       },
     ]);
 
+    const whenSql = `
+      CREATE TRIGGER trg_metrics_when
+      BEFORE INSERT OR UPDATE OF is_pinned ON public.reading_metrics
+      FOR EACH ROW
+      WHEN (NEW.is_pinned = true)
+      EXECUTE FUNCTION public.compute_score();
+    `;
+    expect(astParser.extractSqlSchemaEntities(whenSql).triggers).toEqual([
+      {
+        name: 'trg_metrics_when',
+        table: 'public.reading_metrics',
+        functionName: 'compute_score',
+      },
+    ]);
+
     const testSource = `
       it('suppresses history.replaceState when [data-scrubbing="true"] is active', () => {
         expect(1).toBe(1);
@@ -555,10 +571,16 @@ describe('ast-parser architectural & SQL verification engine', () => {
       test("preserves sort order for 'recent'", () => {
         expect(2).toBe(2);
       });
+      it.each(['light', 'sepia', 'dark'])('renders mode %s', () => {
+        expect(3).toBe(3);
+      });
     `;
     expect(astParser.extractTestsFromSourceAst(testSource)).toEqual([
       'suppresses history.replaceState when [data-scrubbing="true"] is active',
       "preserves sort order for 'recent'",
+      'renders mode %s',
+      'renders mode %s',
+      'renders mode %s',
     ]);
   });
 
@@ -922,11 +944,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const catalog = astParser.extractBehavioralContractsCatalog(repoSrc, repoRoot);
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
-    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(20);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(26);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(40);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(49);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(135);
+    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(24);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(38);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(53);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(59);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(174);
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));
     expect(byFile.get('src/app/auth/callback/route.ts')?.layer).toBe('Edge Proxy & API Routes');
@@ -1505,6 +1527,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
         '      - run: npm ci',
         '        env:',
         '          API_TOKEN: ${{ secrets.FIXTURE_TOKEN }}',
+        '          ALT_TOKEN: ${{ secrets.PRIMARY_SECRET || secrets.FALLBACK_SECRET }}',
+        '  secondary:',
+        '    runs-on: ubuntu-latest',
+        '    timeout-minutes: 30',
       ].join('\n'),
       '.github/dependabot.yml': [
         'version: 2',
@@ -1539,11 +1565,12 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(wf.jobPermissions).toEqual(['security-events: write']);
     expect(wf.concurrencyGroup).toBe('nightly-${{ github.ref }}');
     expect(wf.timeoutMinutes).toBe(15);
+    expect(wf.jobTimeouts).toEqual([15, 30]);
     expect(wf.nodeVersion).toBe('22');
     expect(wf.usesNpmCache).toBe(true);
     expect(wf.usesNpmCi).toBe(true);
     expect(wf.usesFetchDepthZero).toBe(true);
-    expect(wf.secrets).toEqual(['FIXTURE_TOKEN']);
+    expect(wf.secrets).toEqual(['FALLBACK_SECRET', 'FIXTURE_TOKEN', 'PRIMARY_SECRET']);
     expect(wf.actions).toHaveLength(2);
     expect(wf.actions[0]).toEqual({
       repo: 'actions/checkout',
@@ -1578,6 +1605,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     );
     expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(18);
 
+    expect(sqlEntities.triggers.length).toBe(17);
+    expect(sqlEntities.triggers.some((t) => t.name === 'trg_user_accolades_pinned_limit')).toBe(
+      true
+    );
     expect(sqlEntities.userScopedTables.length).toBe(12);
     expect(sqlEntities.userScopedTables).toEqual(
       expect.arrayContaining([
@@ -1620,6 +1651,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     });
     expect(liveSpec.caches.offlineDbName).toBe('BookariumOfflineDB');
     expect(liveSpec.caches.offlineDbVersion).toBe(2);
+    expect(liveSpec.caches.maxMetadataCacheEntries).toBe(1000);
     expect(liveSpec.caches.maxServerMetadataEntries).toBe(500);
     expect(liveSpec.caches.maxProfileCacheEntries).toBe(500);
     expect(liveSpec.caches.profileCacheTtlMin).toBe(5);
@@ -1637,6 +1669,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.routeCache.profileCardPublic.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.profileCardNeutral.maxAge).toBe(3600);
     expect(liveSpec.routeCache.profileCardNeutral.sMaxAge).toBe(86400);
+    expect(liveSpec.routeCache.translations.vary).toBe('x-vercel-ip-country, Accept-Encoding');
     expect(liveSpec.cli.r2MinActiveForPrune).toBe(50000);
     expect(liveSpec.cli.wikidataSparqlTimeoutMs).toBe(45000);
     expect(liveSpec.jurisdictionBaselines).toEqual({
@@ -1651,6 +1684,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(releaseWf?.pushTags).toEqual(['v*']);
     expect(releaseWf?.usesFetchDepthZero).toBe(true);
     expect(releaseWf?.actions.every((a) => /^[0-9a-f]{40}$/.test(a.sha))).toBe(true);
+    const quotesWf = liveWorkflows.workflows.find((w) => w.filename === 'quotes-sync.yml');
+    expect(quotesWf?.secrets).toEqual(
+      expect.arrayContaining(['R2_READ_ACCESS_KEY_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'])
+    );
     expect(liveWorkflows.dependabotUpdates.map((d) => d.ecosystem)).toEqual([
       'npm',
       'github-actions',

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   isBookPublicDomainInJurisdiction,
   getJurisdictionRule,
+  getJurisdictionTermYears,
   normalizeCountryCode,
   getJurisdictionRuleDescription,
   JURISDICTION_BASELINE_COUNTS,
@@ -569,6 +570,15 @@ describe('copyright-engine', () => {
         birthYear: 1905,
         deathYear: null,
       });
+    });
+  });
+
+  describe('getJurisdictionTermYears', () => {
+    it('maps Berne and national jurisdiction rules to canonical post-mortem terms', () => {
+      expect(getJurisdictionTermYears('LIFE_100')).toBe(100);
+      expect(getJurisdictionTermYears('LIFE_80')).toBe(80);
+      expect(getJurisdictionTermYears('LIFE_70')).toBe(70);
+      expect(getJurisdictionTermYears('US_PUBLIC_DOMAIN')).toBe(70);
     });
   });
 });

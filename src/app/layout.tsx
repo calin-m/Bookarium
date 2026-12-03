@@ -1,9 +1,9 @@
 /**
  * @module src/app/layout
- * @scope Next.js App Router root HTML layout hydrating SSR jurisdiction, theme class (`light`/`dark`/`sepia`), auth hint state, per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
- * @invariant Read SSR headers/cookies defensively inside `try/catch` (trusted Edge headers `x-vercel-ip-country`/`cf-ipcountry`/`x-bookarium-country` ahead of `GEO_COOKIE_NAME` -> `normalizeCountryCode`, `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, `STORAGE_KEYS.AUTH_HINT` + `sb-*-auth-token` cookie check) without requiring external secrets during build or offline rendering, and forward hydrated props cleanly into `Providers`.
+ * @scope Next.js App Router root HTML layout hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
+ * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, and forward hydrated props cleanly into `Providers`.
  * @rationale Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking during SSR hydration.
- * @adr ADR-005, ADR-022, ADR-036, ADR-042
+ * @adr ADR-005, ADR-022, ADR-036, ADR-042, ADR-086
  */
 
 import type { Metadata, Viewport } from 'next';
@@ -11,9 +11,12 @@ import { Playfair_Display, Inter, JetBrains_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import { Providers } from './providers';
 import { SITE_CONFIG, STORAGE_KEYS, resolveGoogleSiteVerification } from '@/config/site-config';
-import { GEO_COOKIE_NAME } from '@/proxy';
+import {
+  GEO_COOKIE_NAME,
+  resolveCountryFromHeaderAndCookieStore,
+} from '@/lib/country-resolver';
+import { SUPABASE_AUTH_COOKIE_PATTERN } from '@/lib/supabase/client';
 import { CSP_NONCE_HEADER, serializeJsonLd } from '@/lib/csp';
-import { normalizeCountryCode } from '@/lib/copyright-engine';
 import type { AppTheme } from '@/stores/useThemeStore';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -176,18 +179,8 @@ export default async function RootLayout({
     if (rawNonce && rawNonce.trim()) {
       cspNonce = rawNonce.trim();
     }
-    const edgeHeaderCountry =
-      headerStore.get('x-vercel-ip-country') ||
-      (process.env.VERCEL !== '1' ? headerStore.get('cf-ipcountry') : null) ||
-      headerStore.get('x-bookarium-country');
-    if (edgeHeaderCountry) {
-      initialCountry = normalizeCountryCode(edgeHeaderCountry);
-    } else {
-      const rawCountry = cookieStore.get(GEO_COOKIE_NAME)?.value;
-      if (rawCountry) {
-        initialCountry = normalizeCountryCode(rawCountry);
-      }
-    }
+    const geoCookieCountry = cookieStore.get(GEO_COOKIE_NAME)?.value;
+    initialCountry = resolveCountryFromHeaderAndCookieStore(headerStore, geoCookieCountry);
 
     const rawTheme = cookieStore.get(STORAGE_KEYS.THEME)?.value;
     if (rawTheme === 'dark' || rawTheme === 'sepia' || rawTheme === 'light') {
@@ -197,7 +190,7 @@ export default async function RootLayout({
     const rawAuthHint = cookieStore.get(STORAGE_KEYS.AUTH_HINT)?.value;
     const hasSbCookie = cookieStore
       .getAll()
-      .some((c) => /^sb-.*-auth-token(\.\d+)?$/.test(c.name));
+      .some((c) => SUPABASE_AUTH_COOKIE_PATTERN.test(c.name));
     initialIsAuthenticated =
       rawAuthHint === 'authenticated' || (rawAuthHint !== 'guest' && hasSbCookie);
   } catch {

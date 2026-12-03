@@ -6,6 +6,12 @@ import {
   cleanBookTitle,
   hasAuthenticAuthors,
   hasAuthorLifespans,
+  normalizeAuthorWithLifespans,
+  findBookInPools,
+  selectRicherCatalogBook,
+  findBestBookInPools,
+  deduplicateRichestBooksById,
+  resolveBestAuthorListFromPools,
   featuredHeroToCatalogBook,
   formatReaderDocumentTitle,
   truncateTextAtWordBoundary,
@@ -534,6 +540,92 @@ describe('src/lib/book-metadata', () => {
         },
       });
       expect(resolvedMerged.authors[0].death_year).toBe(1862);
+    });
+  });
+
+  describe('multi-pool metadata & lifespan resolver helpers', () => {
+    const baseStub: CatalogBook = {
+      id: 2701,
+      title: 'Volume #2701',
+      authors: [{ name: 'Anonymous', birth_year: null, death_year: null }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 10,
+    };
+
+    const richEntry: CatalogBook = {
+      ...baseStub,
+      title: 'Moby-Dick',
+      authors: [{ name: 'Melville, Herman', birth_year: 1819, death_year: 1891 }],
+      download_count: 5000,
+    };
+
+    it('normalizes missing birth/death years from embedded author strings cleanly', () => {
+      expect(normalizeAuthorWithLifespans({ name: 'Austen, Jane, 1775-1817' })).toEqual({
+        name: 'Austen, Jane, 1775-1817',
+        birth_year: 1775,
+        death_year: 1817,
+      });
+      expect(
+        normalizeAuthorWithLifespans({ name: 'Custom', birth_year: 1900, death_year: 1970 })
+      ).toEqual({
+        name: 'Custom',
+        birth_year: 1900,
+        death_year: 1970,
+      });
+    });
+
+    it('prefers authentic titles and lifespan-complete entries across findBookInPools, findBestBookInPools, and deduplicateRichestBooksById', () => {
+      const noLifespanAuthentic: CatalogBook = {
+        ...richEntry,
+        authors: [{ name: 'Melville, Herman', birth_year: null, death_year: null }],
+      };
+
+      expect(findBookInPools(2701, [[baseStub], [noLifespanAuthentic]])?.title).toBe('Volume #2701');
+      expect(
+        findBookInPools(2701, [[baseStub], [noLifespanAuthentic]], (b) => !isPlaceholderTitle(b.title))
+          ?.title
+      ).toBe('Moby-Dick');
+      expect(findBestBookInPools(2701, [[baseStub], [noLifespanAuthentic]])?.title).toBe('Moby-Dick');
+      expect(selectRicherCatalogBook(baseStub, noLifespanAuthentic).title).toBe('Moby-Dick');
+      expect(
+        selectRicherCatalogBook(noLifespanAuthentic, richEntry).authors[0].death_year
+      ).toBe(1891);
+      expect(findBestBookInPools(2701, [[baseStub], [noLifespanAuthentic], [richEntry]])?.authors[0].death_year).toBe(
+        1891
+      );
+      expect(
+        deduplicateRichestBooksById([[baseStub], [noLifespanAuthentic], [richEntry]])
+      ).toEqual([richEntry]);
+    });
+
+    it('resolves authors from primary candidates, book pools, position strings, and featured fallback', () => {
+      expect(
+        resolveBestAuthorListFromPools({
+          bookId: 1342,
+          primaryCandidates: [[{ name: 'Anonymous' }]],
+          bookPools: [[{ id: 1342, authors: [{ name: 'Austen, Jane' }] }]],
+          positionAuthors: ['Austen, Jane, 1775-1817'],
+          includeFeaturedFallback: true,
+          requireLifespans: true,
+        })
+      ).toEqual(['Austen, Jane, 1775-1817']);
+
+      expect(
+        resolveBestAuthorListFromPools({
+          bookId: 1342,
+          primaryCandidates: [],
+          bookPools: [],
+          positionAuthors: ['Austen, Jane'],
+          includeFeaturedFallback: true,
+          requireLifespans: true,
+        })
+      ).toEqual([{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }]);
     });
   });
 });

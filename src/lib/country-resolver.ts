@@ -1,14 +1,14 @@
 /**
- * @module
- * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`) mapping Edge Geo-IP headers,
- *        proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
+ * @module src/lib/country-resolver
+ * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`, `resolveCountryFromHeaderAndCookieStore`) mapping Edge Geo-IP headers, proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
  * @invariant Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
- * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [non-Vercel only] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`).
- * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` prevents HTTP 451 copyright circumvention in production while allowing zero-network local jurisdiction testing.
- * @adr ADR-036, ADR-042
+ * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [non-Vercel only] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`).
+ * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` and sharing SSR header/cookie precedence prevents HTTP 451 copyright circumvention while allowing zero-network local jurisdiction testing.
+ * @adr ADR-036, ADR-042, ADR-086
  */
 
 import { type NextRequest } from 'next/server';
+import { normalizeCountryCode } from '@/lib/copyright-engine';
 
 export const GEO_COOKIE_NAME = 'bookarium-geo-country';
 export const DEV_OVERRIDE_COOKIE_NAME = 'bookarium-dev-country-override';
@@ -277,4 +277,29 @@ export function resolveClientCountry(
   options?: ResolveCountryOptions
 ): string {
   return resolveClientCountryWithSource(request, searchParams, options).country;
+}
+
+/**
+ * Resolves the SSR country from Next.js `headers()` and `cookies()` stores
+ * in `x-vercel-ip-country` -> non-Vercel `cf-ipcountry` -> `x-bookarium-country` -> `GEO_COOKIE_NAME` -> `'US'` order.
+ */
+export function resolveCountryFromHeaderAndCookieStore(
+  headerStore: Pick<Headers, 'get'>,
+  cookieStoreOrValue?: { get(name: string): { value: string } | undefined } | string | null
+): string {
+  const edgeHeaderCountry =
+    headerStore.get('x-vercel-ip-country') ||
+    (process.env.VERCEL !== '1' ? headerStore.get('cf-ipcountry') : null) ||
+    headerStore.get('x-bookarium-country');
+  if (edgeHeaderCountry) {
+    return normalizeCountryCode(edgeHeaderCountry);
+  }
+  const rawCountry =
+    typeof cookieStoreOrValue === 'string'
+      ? cookieStoreOrValue
+      : cookieStoreOrValue?.get(GEO_COOKIE_NAME)?.value;
+  if (rawCountry) {
+    return normalizeCountryCode(rawCountry);
+  }
+  return 'US';
 }

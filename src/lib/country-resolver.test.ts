@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import {
   getCountryFromTimezone,
   resolveClientCountry,
+  resolveCountryFromHeaderAndCookieStore,
   GEO_COOKIE_NAME,
   DEV_OVERRIDE_COOKIE_NAME,
 } from './country-resolver';
@@ -183,6 +184,50 @@ describe('country-resolver', () => {
       });
       expect(resolveClientCountry(cookieOnlyReq, undefined, { allowCookieFallback: false })).toBe('US');
       expect(resolveClientCountry(cookieOnlyReq, undefined, { allowCookieFallback: true })).toBe('GB');
+    });
+
+    it('resolves SSR header and cookie stores cleanly via resolveCountryFromHeaderAndCookieStore', () => {
+      vi.stubEnv('VERCEL', '1');
+      const getCookie = (val?: string) => ({
+        get: (name: string) => (name === GEO_COOKIE_NAME && val ? { value: val } : undefined),
+      });
+
+      expect(
+        resolveCountryFromHeaderAndCookieStore(
+          new Headers({ 'x-vercel-ip-country': 'de', 'cf-ipcountry': 'gb' }),
+          getCookie('us')
+        )
+      ).toBe('DE');
+
+      // Spoofed cf-ipcountry ignored on Vercel
+      expect(
+        resolveCountryFromHeaderAndCookieStore(
+          new Headers({ 'cf-ipcountry': 'gb' }),
+          getCookie('fr')
+        )
+      ).toBe('FR');
+
+      // cf-ipcountry honored outside Vercel
+      vi.stubEnv('VERCEL', '');
+      expect(
+        resolveCountryFromHeaderAndCookieStore(
+          new Headers({ 'cf-ipcountry': 'ca' }),
+          getCookie('fr')
+        )
+      ).toBe('CA');
+
+      // Falls back to x-bookarium-country, then cookie, then US
+      expect(
+        resolveCountryFromHeaderAndCookieStore(
+          new Headers({ 'x-bookarium-country': 'ro' }),
+          getCookie('fr')
+        )
+      ).toBe('RO');
+      expect(
+        resolveCountryFromHeaderAndCookieStore(new Headers(), getCookie('jp'))
+      ).toBe('JP');
+      expect(resolveCountryFromHeaderAndCookieStore(new Headers(), 'es')).toBe('ES');
+      expect(resolveCountryFromHeaderAndCookieStore(new Headers(), getCookie(undefined))).toBe('US');
     });
   });
 });

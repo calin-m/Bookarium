@@ -1,9 +1,9 @@
 /**
  * @module src/lib/sync-utils
- * @scope Cross-store Supabase cloud synchronization coordinator and session-validity re-export hub.
- * @invariant Reject empty `userId` and coalesce overlapping sync calls per `userId` via `coalesceInFlightByUser` so concurrent mount/focus events share one Promise identity (`p1 === p2`).
- * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` before dispatching PostgREST queries across the 7 syncable stores, executing all stores under `Promise.allSettled` for partial-failure isolation, gating post-settlement `fetchAllFellowAnnotations` on `hasReadableSymposiums` (`skipFellowAnnotations: true` during the parallel wave), and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
- * @rationale Without pre-sync token verification, stale tabs whose `sb-*-auth-token` cookies were cleared emit bursts of PostgreSQL `42501` RLS write violations and overwrite state with false empty `SELECT` arrays; opt-in `authMinSyncIntervalMs` deduplicates redundant profile fetches immediately after bootstrap or token refreshes without delaying collection store recovery.
+ * @scope Cross-store Supabase cloud synchronization coordinator (`syncAllStoresWithCloud`), pre-sign-out write flush coordinator (`flushAllPendingWritesBeforeSignOut`), and session-validity re-export hub.
+ * @invariant Reject empty `userId` and coalesce overlapping pull/reconcile calls per `userId` via `coalesceInFlightByUser` so concurrent mount/focus events share one Promise identity (`p1 === p2`), and execute `flushAllPendingWritesBeforeSignOut(userId)` across all 7 synced stores (`useBookshelfStore.flushOutbox`, `useAnnotationStore.flushOutbox`, `useReaderStore.flushPendingPositions`, `useHabitsStore.flushPendingSync`, `useFellowshipStore.flushPendingSymposiumProgress`, `useAccoladesStore.flushPendingPinUpdates`, and `flushPendingPreferencesCloudSync` -> `useAuthStore.flushPendingProfileUpdates`) under `Promise.allSettled` while short-circuiting cleanly when clean or offline.
+ * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` before dispatching PostgREST queries across the 7 syncable stores, gating post-settlement `fetchAllFellowAnnotations` on `hasReadableSymposiums` (`skipFellowAnnotations: true` during the parallel wave), and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
+ * @rationale Without pre-sync token verification, stale tabs whose `sb-*-auth-token` cookies were cleared emit bursts of PostgreSQL `42501` RLS write violations and overwrite state with false empty `SELECT` arrays, while flushing debounced/queued writes strictly before voluntary `signOut()` prevents cross-device data loss without slowing clean logouts.
  * @adr ADR-005, ADR-035, ADR-069, ADR-080, ADR-086
  */
 
@@ -26,6 +26,7 @@ import {
   hasReadableSymposiums,
   hasSyncedFellowshipForUser,
 } from '@/stores/useFellowshipStore';
+import { flushPendingPreferencesCloudSync } from '@/lib/preferences-sync';
 
 export {
   coalesceInFlightByUser,
@@ -121,5 +122,29 @@ export function syncAllStoresWithCloud(
       useAnnotationStore.setState({ fellowAnnotations: [] });
     }
   });
+}
+
+/**
+ * Flushes pending outbox queues, debounced writes, and dirty offline buffers across
+ * all 7 cloud-synced stores before Supabase session teardown on sign-out.
+ * Each store flush short-circuits with zero network calls when clean or offline.
+ */
+export async function flushAllPendingWritesBeforeSignOut(userId: string): Promise<void> {
+  if (!userId) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  await Promise.allSettled([
+    Promise.resolve().then(() => useBookshelfStore.getState().flushOutbox?.(userId)),
+    Promise.resolve().then(() => useAnnotationStore.getState().flushOutbox?.(userId)),
+    Promise.resolve().then(() => useReaderStore.getState().flushPendingPositions?.(userId)),
+    Promise.resolve().then(() => useHabitsStore.getState().flushPendingSync?.(userId)),
+    Promise.resolve().then(() =>
+      useFellowshipStore.getState().flushPendingSymposiumProgress?.(userId)
+    ),
+    Promise.resolve().then(() => useAccoladesStore.getState().flushPendingPinUpdates?.(userId)),
+    Promise.resolve()
+      .then(() => flushPendingPreferencesCloudSync())
+      .then(() => useAuthStore.getState().flushPendingProfileUpdates?.(userId)),
+  ]);
 }
 

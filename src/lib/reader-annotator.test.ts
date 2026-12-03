@@ -14,6 +14,9 @@ import {
   stepSelectionBoundaryByWord,
   expandSpanToSentenceBounds,
   expandSpanToParagraphBounds,
+  resolveReflowedChapterPage,
+  resolveSpoilerShieldBoundary,
+  isFellowAnnotationVisibleUnderShield,
 } from './reader-annotator';
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';
 
@@ -823,6 +826,65 @@ describe('filterAndPairAnnotationsBySource', () => {
     // Tiny maxLength forcing fallback back to base span when trimmed target exceeds budget cleanly
     const shrunkBudget = expandSpanToParagraphBounds(trailingNoPeriod, 6, 11, 2);
     expect(shrunkBudget).toEqual({ start: 6, end: 11 });
+  });
+});
+
+describe('resolveReflowedChapterPage & monotonic Spoiler Shield helpers', () => {
+  it('resolves exact reflowed page preferring preferredPage before falling back across virtual pages', () => {
+    const pages = ['Opening prose page one.', 'Middle quote target appears here.', 'Closing epilogue.'];
+
+    expect(resolveReflowedChapterPage(pages, 'Middle quote target', 2)).toBe(2);
+    expect(resolveReflowedChapterPage(pages, 'Middle quote target', 1)).toBe(2);
+    expect(resolveReflowedChapterPage(pages, 'Non-existent excerpt', 1)).toBeNull();
+    expect(resolveReflowedChapterPage([], 'Any text')).toBeNull();
+    expect(resolveReflowedChapterPage(pages, '   ')).toBeNull();
+  });
+
+  it('computes monotonic high-water Spoiler Shield boundary and gates fellow annotations strictly', () => {
+    const monotonicBoundary = resolveSpoilerShieldBoundary({
+      activeChapterIndex: 0,
+      activeChapterPage: 1,
+      furthestChapterIndex: 1,
+      furthestChapterPage: 4,
+    });
+    expect(monotonicBoundary).toEqual({ chapterIndex: 1, chapterPage: 4 });
+
+    const sameChapterBoundary = resolveSpoilerShieldBoundary({
+      activeChapterIndex: 2,
+      activeChapterPage: 2,
+      furthestChapterIndex: 2,
+      furthestChapterPage: 5,
+    });
+    expect(sameChapterBoundary).toEqual({ chapterIndex: 2, chapterPage: 5 });
+
+    expect(
+      isFellowAnnotationVisibleUnderShield(
+        { chapterIndex: 0, chapterPage: 10 },
+        monotonicBoundary,
+        true
+      )
+    ).toBe(true);
+    expect(
+      isFellowAnnotationVisibleUnderShield(
+        { chapterIndex: 1, chapterPage: 4 },
+        monotonicBoundary,
+        true
+      )
+    ).toBe(true);
+    expect(
+      isFellowAnnotationVisibleUnderShield(
+        { chapterIndex: 1, chapterPage: 5 },
+        monotonicBoundary,
+        true
+      )
+    ).toBe(false);
+    expect(
+      isFellowAnnotationVisibleUnderShield(
+        { chapterIndex: 3, chapterPage: 1 },
+        monotonicBoundary,
+        false
+      )
+    ).toBe(true);
   });
 });
 

@@ -9,7 +9,6 @@ import {
   MAX_PROFILE_CACHE_ENTRIES,
 } from './profile-layout-utils';
 import * as supabaseClientModule from '@/lib/supabase/client';
-import * as supabaseProviderModule from '@/lib/catalog/supabase-provider';
 
 type MockSupabaseClient = ReturnType<typeof supabaseClientModule.createClient>;
 
@@ -30,20 +29,20 @@ describe('profile-layout-utils', () => {
   });
 
   it('collapses malformed handles directly to private_or_missing without querying Supabase', async () => {
-    const configSpy = vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured');
+    const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured');
     const result = await fetchPublicScholarProfileSummary('invalid handle!');
     expect(result).toEqual({ status: 'private_or_missing' });
     expect(configSpy).not.toHaveBeenCalled();
   });
 
   it('returns unavailable when Supabase is not configured', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(false);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(false);
     const result = await fetchPublicScholarProfileSummary('jane_austen');
     expect(result).toEqual({ status: 'unavailable' });
   });
 
   it('resolves public scholar profiles, caches hits, and evicts expired/LRU entries cleanly', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     const maybeSingle = vi.fn().mockResolvedValueOnce({
       data: {
@@ -107,7 +106,7 @@ describe('profile-layout-utils', () => {
   });
 
   it('neutralizes SQL ILIKE underscore wildcard matches and caches hidden accounts uniformly', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     const maybeSingle = vi.fn().mockResolvedValueOnce({
       data: {
@@ -136,7 +135,7 @@ describe('profile-layout-utils', () => {
   });
 
   it('returns unavailable without caching when query errors or throws', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -174,7 +173,7 @@ describe('profile-layout-utils', () => {
   });
 
   it('preserves attributed highlight metadata on public scholar profile summaries', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     const maybeSingle = vi.fn().mockResolvedValueOnce({
       data: {
@@ -216,7 +215,7 @@ describe('profile-layout-utils', () => {
   });
 
   it('prefers indexed get_public_profile_by_username RPC when available and falls back cleanly on PGRST202', async () => {
-    vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
     const rpcMock = vi.fn().mockResolvedValueOnce({
       data: [
@@ -254,14 +253,14 @@ describe('profile-layout-utils', () => {
       expect(await fetchPublicScholarCardPayload('invalid handle!')).toEqual({
         status: 'private_or_missing',
       });
-      vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(false);
+      vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(false);
       expect(await fetchPublicScholarCardPayload('jane_austen')).toEqual({
         status: 'unavailable',
       });
     });
 
     it('resolves server-verified identity, attribution, and privacy-gated summary counts for public scholars', async () => {
-      vi.spyOn(supabaseProviderModule, 'isSupabaseConfigured').mockReturnValue(true);
+      vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
 
       const profileRow = {
         id: 'scholar-uuid-1',

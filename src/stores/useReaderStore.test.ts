@@ -2286,6 +2286,47 @@ describe('useReaderStore', () => {
         registerLocalBookPoolResolver(null);
       }
     });
+
+    it('flushPendingPositions short-circuits when clean or offline and flushes dirty debounced positions immediately on sign-out', async () => {
+      const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+      mockFrom.mockReturnValue({ upsert: upsertSpy });
+
+      // 1. Clean state emits zero Supabase calls
+      await useReaderStore.getState().flushPendingPositions('u-flush-reader');
+      expect(mockFrom).not.toHaveBeenCalled();
+
+      // 2. Schedule a debounced save (creates dirty entry + timer)
+      useReaderStore.getState().setProgress(1342, 42);
+      useReaderStore.getState().saveReadingPosition(
+        1342,
+        {
+          chapterIndex: 3,
+          chapterPage: 12,
+          globalPage: 44,
+          lastReadAt: '2026-12-03T10:00:00.000Z',
+          bookTitle: 'Pride and Prejudice',
+          bookAuthors: ['Jane Austen, 1775-1817'],
+        },
+        'u-flush-reader'
+      );
+      expect(useReaderStore.getState().dirtyPositionBookIds).toEqual([1342]);
+      expect(upsertSpy).not.toHaveBeenCalled();
+
+      // 3. Offline flush skips Supabase while preserving dirty tracking
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+      await useReaderStore.getState().flushPendingPositions('u-flush-reader');
+      expect(mockFrom).not.toHaveBeenCalled();
+      expect(useReaderStore.getState().dirtyPositionBookIds).toEqual([1342]);
+
+      // 4. Online flush immediately upserts batch, cancels pending timer, and clears dirty IDs
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+      await useReaderStore.getState().flushPendingPositions('u-flush-reader');
+      expect(upsertSpy).toHaveBeenCalledTimes(1);
+      expect(useReaderStore.getState().dirtyPositionBookIds).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(upsertSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

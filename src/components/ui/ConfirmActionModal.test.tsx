@@ -38,5 +38,30 @@ describe('ConfirmActionModal', () => {
     fireEvent.click(screen.getByTestId('sample-confirm-btn'));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('supports primary tone, omitted heading, and disabled loading state', () => {
+    const onClose = vi.fn();
+    const onConfirm = vi.fn();
+
+    render(
+      <ConfirmActionModal
+        isOpen={true}
+        onClose={onClose}
+        onConfirm={onConfirm}
+        title="Complete Volume"
+        description="Mark this book as completed."
+        confirmLabel="Mark as Finished"
+        tone="primary"
+        isLoading={true}
+        confirmTestId="primary-confirm-btn"
+        cancelTestId="primary-cancel-btn"
+      />
+    );
+
+    expect(screen.getByText('Complete Volume')).toBeInTheDocument();
+    expect(screen.getByTestId('primary-cancel-btn')).toBeDisabled();
+    expect(screen.getByTestId('primary-confirm-btn')).toBeDisabled();
+    expect(screen.getByTestId('primary-confirm-btn').className).not.toContain('bg-destructive');
+  });
 });
 

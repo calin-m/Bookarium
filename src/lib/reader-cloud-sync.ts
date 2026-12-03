@@ -1,14 +1,21 @@
 /**
  * @module src/lib/reader-cloud-sync
- * @scope Serialization, fractional row-bookmark decoding, synthetic Page-1 ghost detection, position metadata extraction, cycle-free in-memory cross-store lookup (`registerLocalBookPoolResolver`, `resolveLocalCachedBook`), and lifespan-preserving reconciliation for `public.reading_progress`.
- * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, and identify empty Page-1 rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow`.
- * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`hydratedBook`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
- * @rationale Shared row encoding, zero-cycle metadata extraction, and authoritative `public.books` hydration keep `readingPositions` titles/authors intact across cold devices and offline reads without duplicating metadata columns in `public.reading_progress` or triggering `HTTP 451` lifespan regressions.
- * @adr ADR-014, ADR-068, ADR-070, ADR-080, ADR-087
+ * @scope Complete Supabase `reading_progress` synchronization, coalescing (`readerSyncController` via `createUserSyncController`), debounce scheduler (`scheduleDebouncedPositionSync`), write-only pre-sign-out batch flush (`executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), fractional row-bookmark decoding, synthetic Page-1 ghost detection (`isGhostReadingPosition`, `isGhostCloudRow`), stored-resume (`hasMeaningfulReadingPosition`) vs. session-engagement (`isEngagedReadingPosition`) thresholds, cycle-free local pool lookup (`registerLocalBookPoolResolver`, `resolveLocalCachedBook`), and lifespan-preserving reconciliation for `public.reading_progress`.
+ * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, identify empty Page-1 rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow`, cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
+ * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), coalesce reads via `readerSyncController` (`invalidateReaderSyncCooldown`), verify active cloud sessions ahead of mutations, reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`fetchCatalogBooksByIds`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
+ * @rationale Extracting batched cloud sync, debounce timers, and zero-cycle metadata hydration into `reader-cloud-sync.ts` protects reading coordinates across reloads and clean logouts while preventing `HTTP 451` lifespan regressions and redundant metadata writes.
+ * @adr ADR-014, ADR-068, ADR-070, ADR-080, ADR-086, ADR-087
  */
 
 import type { CatalogBook, Book, Author } from '@/types/book.types';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import { createClient } from '@/lib/supabase/client';
+import {
+  shouldVerifyCloudSession,
+  verifyActiveCloudSession,
+} from '@/stores/useAuthStore';
+import { createUserSyncController } from '@/lib/sync-primitives';
+import { fetchCatalogBooksByIds } from '@/lib/catalog/book-hydrator';
 import { parseLifespansFromName } from '@/lib/copyright-engine';
 import {
   cleanBookTitle,
@@ -17,6 +24,8 @@ import {
   hasAuthorLifespans,
   isPlaceholderAuthor,
   isPlaceholderTitle,
+  normalizeAuthorWithLifespans,
+  selectRicherCatalogBook,
 } from '@/lib/book-metadata';
 import { formatAuthorWithLifespan } from '@/lib/adapters/book.adapter';
 import { resolveBookCoverUrl } from '@/lib/utils';
@@ -41,19 +50,16 @@ export function registerLocalBookPoolResolver(resolver: LocalBookPoolResolver | 
 export function resolveLocalCachedBook(bookId: number): CatalogBook | undefined {
   if (!Number.isInteger(bookId) || bookId <= 0) return undefined;
   const localCandidate = localBookPoolResolver?.(bookId);
-  const localHasValidMeta = Boolean(
-    localCandidate &&
-      !isPlaceholderTitle(localCandidate.title) &&
-      hasAuthenticAuthors(localCandidate.authors)
-  );
-  if (localHasValidMeta && hasAuthorLifespans(localCandidate!.authors)) {
-    return localCandidate;
-  }
   const featured = FEATURED_HERO_BOOKS.find((h) => h.id === bookId);
-  if (featured) {
-    return featuredHeroToCatalogBook(featured);
-  }
-  return localHasValidMeta ? localCandidate : undefined;
+  const featuredBook = featured ? featuredHeroToCatalogBook(featured) : undefined;
+  const best =
+    localCandidate && featuredBook
+      ? selectRicherCatalogBook(localCandidate, featuredBook)
+      : localCandidate ?? featuredBook;
+  if (!best) return undefined;
+  return !isPlaceholderTitle(best.title) && hasAuthenticAuthors(best.authors)
+    ? best
+    : undefined;
 }
 
 export type ReaderTheme = 'light' | 'dark' | 'sepia';
@@ -137,6 +143,43 @@ export function isGhostReadingPosition(
     pos.globalPage <= 1 &&
     (pos.bookmarkRow ?? 0) <= 0 &&
     !pos.bookmarkText
+  );
+}
+
+/**
+ * Checks whether a persisted reading position represents a meaningful resume target beyond page 1.
+ */
+export function hasMeaningfulReadingPosition(
+  pos?: Pick<
+    BookReadingPosition,
+    'chapterIndex' | 'chapterPage' | 'bookmarkRow' | 'bookmarkText'
+  > | null
+): boolean {
+  if (!pos) return false;
+  return (
+    pos.chapterIndex > 0 ||
+    pos.chapterPage > 1 ||
+    (pos.bookmarkRow ?? 0) > 0 ||
+    Boolean(pos.bookmarkText)
+  );
+}
+
+/**
+ * Checks whether the current reader session meets the Page-3+ / bookmark / saved-position engagement threshold.
+ */
+export function isEngagedReadingPosition(params: {
+  currentGlobalPage: number;
+  currentChapterPage: number;
+  activeChapterIndex: number;
+  hasBookmark: boolean;
+  hasSavedPosition: boolean;
+}): boolean {
+  return (
+    params.currentGlobalPage >= 3 ||
+    params.currentChapterPage >= 3 ||
+    params.activeChapterIndex > 0 ||
+    params.hasBookmark ||
+    params.hasSavedPosition
   );
 }
 
@@ -265,21 +308,11 @@ export function extractVerifiedAuthors(
             death_year: parsed.deathYear,
           });
         } else if (a && typeof a === 'object' && 'name' in a) {
-          const parsed =
-            a.birth_year == null && a.death_year == null && a.name
-              ? parseLifespansFromName(a.name)
-              : {
-                  birthYear: a.birth_year ?? null,
-                  deathYear: a.death_year ?? null,
-                };
-          if (parsed.birthYear != null || parsed.deathYear != null) {
+          const normalized = normalizeAuthorWithLifespans(a);
+          if (normalized.birth_year != null || normalized.death_year != null) {
             hasDates = true;
           }
-          parsedAuthors.push({
-            ...a,
-            birth_year: parsed.birthYear,
-            death_year: parsed.deathYear,
-          });
+          parsedAuthors.push(normalized);
         }
       }
       if (hasDates) return parsedAuthors;
@@ -296,5 +329,654 @@ export function extractVerifiedAuthors(
     });
   }
   return undefined;
+}
+
+export interface ReaderSyncSlice {
+  readingProgress: Record<number, number>;
+  readingPositions: Record<number, BookReadingPosition>;
+  deletedPositionBookIds: number[];
+  dirtyPositionBookIds: number[];
+  lastReaderSyncAt: string | null;
+  currentBook: CatalogBook | Book | null;
+  syncReadingPositionToCloud: (
+    bookId: number,
+    position: BookReadingPosition,
+    userId: string
+  ) => Promise<boolean>;
+}
+
+export type ReaderGetState = () => ReaderSyncSlice;
+export type ReaderSetState = (
+  partial: Partial<ReaderSyncSlice> | ((state: ReaderSyncSlice) => Partial<ReaderSyncSlice>)
+) => void;
+
+const progressDebounceTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const readerSyncController = createUserSyncController();
+
+export function invalidateReaderSyncCooldown(userId?: string): void {
+  readerSyncController.invalidateCooldown(userId);
+}
+
+export function clearPositionDebounceTimer(bookId: number): void {
+  const existingTimer = progressDebounceTimers.get(bookId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    progressDebounceTimers.delete(bookId);
+  }
+}
+
+export function scheduleDebouncedPositionSync(
+  bookId: number,
+  onFlush: () => void,
+  delayMs = 2000
+): void {
+  clearPositionDebounceTimer(bookId);
+  const timer = setTimeout(() => {
+    progressDebounceTimers.delete(bookId);
+    onFlush();
+  }, delayMs);
+  progressDebounceTimers.set(bookId, timer);
+}
+
+export function clearAllPositionDebounceTimers(): void {
+  progressDebounceTimers.forEach((timer) => clearTimeout(timer));
+  progressDebounceTimers.clear();
+}
+
+export function markReaderSyncDirtyIfInFlight(userId: string): void {
+  if (readerSyncController.isInFlight(userId)) {
+    readerSyncController.markDirty(userId);
+  }
+}
+
+export interface ReadingProgressCloudRowPair {
+  basePayload: {
+    user_id: string;
+    book_id: number;
+    current_chapter_index: number;
+    progress_percent: number;
+    scroll_offset: number;
+    last_read_at: string;
+  };
+  fullPayload: {
+    user_id: string;
+    book_id: number;
+    current_chapter_index: number;
+    progress_percent: number;
+    scroll_offset: number;
+    last_read_at: string;
+    bookmark_text: string | null;
+  };
+}
+
+export function buildReadingProgressCloudRow(
+  bookId: number,
+  position: BookReadingPosition,
+  progress: number,
+  userId: string
+): ReadingProgressCloudRowPair | null {
+  if (!userId || !bookId || isGhostReadingPosition(position, progress)) {
+    return null;
+  }
+  const encodedScrollOffset =
+    position.chapterPage +
+    (position.bookmarkRow && position.bookmarkRow > 0
+      ? Math.min(Math.round(position.bookmarkRow), 999) / 1000
+      : 0);
+  const basePayload = {
+    user_id: userId,
+    book_id: bookId,
+    current_chapter_index: position.chapterIndex,
+    progress_percent: progress,
+    scroll_offset: encodedScrollOffset,
+    last_read_at: position.lastReadAt,
+  };
+  const resolvedBookmarkText =
+    position.bookmarkRow && position.bookmarkRow > 0 && position.bookmarkText?.trim()
+      ? position.bookmarkText.trim()
+      : null;
+  return {
+    basePayload,
+    fullPayload: {
+      ...basePayload,
+      bookmark_text: resolvedBookmarkText,
+    },
+  };
+}
+
+export function clearUploadedDirtyPositions(
+  state: Pick<ReaderSyncSlice, 'dirtyPositionBookIds' | 'readingPositions'>,
+  uploadedSnapshots: ReadonlyArray<{ bookId: number; lastReadAt?: string }>
+): number[] {
+  if (uploadedSnapshots.length === 0 || state.dirtyPositionBookIds.length === 0) {
+    return state.dirtyPositionBookIds;
+  }
+  const snapshotMap = new Map<number, string | undefined>();
+  for (const entry of uploadedSnapshots) {
+    snapshotMap.set(entry.bookId, entry.lastReadAt);
+  }
+  return state.dirtyPositionBookIds.filter((id) => {
+    if (!snapshotMap.has(id)) return true;
+    const currentPos = state.readingPositions[id];
+    const uploadedAt = snapshotMap.get(id);
+    // Keep dirty if a newer local save arrived while the upload was in flight
+    return Boolean(currentPos && uploadedAt && currentPos.lastReadAt !== uploadedAt);
+  });
+}
+
+export async function upsertReadingProgressBatch(
+  supabase: ReturnType<typeof createClient>,
+  rows: ReadingProgressCloudRowPair[]
+): Promise<boolean> {
+  if (rows.length === 0) return true;
+  const fullArg = rows.length === 1 ? rows[0].fullPayload : rows.map((r) => r.fullPayload);
+  const upsertResult = await supabase
+    .from('reading_progress')
+    .upsert(fullArg, { onConflict: 'user_id,book_id' });
+  if (!upsertResult?.error) {
+    return true;
+  }
+  if (/bookmark_text/i.test(String(upsertResult.error.message || ''))) {
+    const baseArg = rows.length === 1 ? rows[0].basePayload : rows.map((r) => r.basePayload);
+    const fallbackResult = await supabase.from('reading_progress').upsert(baseArg, {
+      onConflict: 'user_id,book_id',
+    });
+    return !fallbackResult?.error;
+  }
+  return false;
+}
+
+export async function executeSyncReadingPositionToCloud(
+  bookId: number,
+  position: BookReadingPosition,
+  userId: string,
+  get: ReaderGetState,
+  set: ReaderSetState
+): Promise<boolean> {
+  if (!userId || !bookId) return false;
+  const progress = get().readingProgress[bookId] ?? 0;
+  const row = buildReadingProgressCloudRow(bookId, position, progress, userId);
+  if (!row) {
+    if (get().dirtyPositionBookIds.includes(bookId)) {
+      set((state) => ({
+        dirtyPositionBookIds: clearUploadedDirtyPositions(state, [
+          { bookId, lastReadAt: position.lastReadAt },
+        ]),
+      }));
+    }
+    return false;
+  }
+
+  try {
+    const supabase = createClient();
+    if (
+      shouldVerifyCloudSession(supabase) &&
+      !(await verifyActiveCloudSession(supabase, userId))
+    ) {
+      return false;
+    }
+    const uploaded = await upsertReadingProgressBatch(supabase, [row]);
+    if (uploaded) {
+      set((state) => ({
+        dirtyPositionBookIds: clearUploadedDirtyPositions(state, [
+          { bookId, lastReadAt: position.lastReadAt },
+        ]),
+      }));
+    }
+    return uploaded;
+  } catch {
+    // Silent non-blocking fallback for offline/network loss
+    return false;
+  }
+}
+
+export async function executeRestoreReadingPositionFromCloud(
+  bookId: number,
+  userId: string,
+  get: ReaderGetState,
+  set: ReaderSetState
+): Promise<BookReadingPosition | null> {
+  if (!userId || !bookId) return null;
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('reading_progress')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('book_id', bookId)
+      .maybeSingle();
+
+    if (data && !error) {
+      if (isGhostCloudRow(data)) return null;
+
+      const existingLocal = get().readingPositions[bookId];
+      const rowRecord = data as unknown as Record<string, unknown>;
+      const hasLegacyRowTitle = hasAuthenticPositionTitle(
+        typeof rowRecord.book_title === 'string' ? rowRecord.book_title : null
+      );
+      const hasAuthenticLocal = Boolean(
+        existingLocal &&
+          hasAuthenticPositionTitle(existingLocal.bookTitle) &&
+          hasAuthenticPositionAuthors(existingLocal.bookAuthors)
+      );
+      const localPoolBook =
+        !hasLegacyRowTitle && !hasAuthenticLocal ? resolveLocalCachedBook(bookId) : undefined;
+      const needsRemoteHydration =
+        !hasLegacyRowTitle &&
+        !hasAuthenticLocal &&
+        (!localPoolBook || !hasAuthorLifespans(localPoolBook.authors));
+      const hydratedMap = needsRemoteHydration
+        ? await fetchCatalogBooksByIds(supabase, [bookId])
+        : new Map<number, CatalogBook>();
+      const { position: remotePosition, progress } = decodeRemoteReadingPosition(
+        rowRecord,
+        existingLocal,
+        hydratedMap.get(bookId) ?? localPoolBook
+      );
+      const remoteTime = remotePosition.lastReadAt
+        ? new Date(remotePosition.lastReadAt).getTime()
+        : 0;
+      const localTime = existingLocal?.lastReadAt
+        ? new Date(existingLocal.lastReadAt).getTime()
+        : 0;
+      const shouldAdoptRemote =
+        !existingLocal ||
+        remoteTime >= localTime ||
+        (!existingLocal.bookmarkText && Boolean(remotePosition.bookmarkText));
+
+      if (shouldAdoptRemote) {
+        clearPositionDebounceTimer(bookId);
+        set((state) => ({
+          readingPositions: {
+            ...state.readingPositions,
+            [bookId]: remotePosition,
+          },
+          readingProgress: {
+            ...state.readingProgress,
+            [bookId]: progress,
+          },
+        }));
+      }
+      return remotePosition;
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return null;
+}
+
+export function executeReaderCloudSync(
+  userId: string,
+  get: ReaderGetState,
+  set: ReaderSetState,
+  options?: { minSyncIntervalMs?: number }
+): Promise<void> {
+  const hasPendingWork =
+    get().deletedPositionBookIds.length > 0 || get().dirtyPositionBookIds.length > 0;
+
+  return readerSyncController.run(
+    userId,
+    {
+      minSyncIntervalMs: options?.minSyncIntervalMs,
+      hasPendingWork,
+      checkOnline: true,
+    },
+    async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      try {
+        const supabase = createClient();
+        if (
+          shouldVerifyCloudSession(supabase) &&
+          !(await verifyActiveCloudSession(supabase, userId))
+        ) {
+          return;
+        }
+
+        const pendingDeletes = [...get().deletedPositionBookIds];
+        if (pendingDeletes.length > 0) {
+          const flushedDeleteIds = new Set<number>();
+          for (const delBookId of pendingDeletes) {
+            const delResult = await supabase
+              .from('reading_progress')
+              .delete()
+              .eq('user_id', userId)
+              .eq('book_id', delBookId);
+            if (!delResult?.error) {
+              flushedDeleteIds.add(delBookId);
+            }
+          }
+          if (flushedDeleteIds.size > 0) {
+            set((state) => ({
+              deletedPositionBookIds: state.deletedPositionBookIds.filter(
+                (id) => !flushedDeleteIds.has(id)
+              ),
+            }));
+          }
+        }
+
+        const syncSnapshotStartedAtMs = Date.now();
+        const { data, error } = await supabase
+          .from('reading_progress')
+          .select('*')
+          .eq('user_id', userId)
+          .order('last_read_at', { ascending: false });
+
+        if (error || !data) return;
+
+        // Cloud sanitization: purge legacy 0% Page-1 orphaned records only when present
+        if (data.some((row) => isGhostCloudRow(row))) {
+          await supabase
+            .from('reading_progress')
+            .delete()
+            .eq('user_id', userId)
+            .eq('progress_percent', 0)
+            .eq('current_chapter_index', 0)
+            .lte('scroll_offset', 1);
+        }
+
+        // Batch-hydrate cold-device book metadata (reusing in-memory bookshelf/featured cache first, then one PK query)
+        const preSyncPositions = get().readingPositions;
+        const preSyncTombstones = new Set(get().deletedPositionBookIds);
+        const localHydratedBooksMap = new Map<number, CatalogBook>();
+        const idsToHydrate = new Set<number>();
+        for (const row of data) {
+          if (isGhostCloudRow(row) || preSyncTombstones.has(row.book_id)) continue;
+          const rowRecord = row as unknown as Record<string, unknown>;
+          const hasLegacyRowTitle = hasAuthenticPositionTitle(
+            typeof rowRecord.book_title === 'string' ? rowRecord.book_title : null
+          );
+          if (hasLegacyRowTitle) continue;
+          const localPos = preSyncPositions[row.book_id];
+          const hasAuthenticLocal = Boolean(
+            localPos &&
+              hasAuthenticPositionTitle(localPos.bookTitle) &&
+              hasAuthenticPositionAuthors(localPos.bookAuthors)
+          );
+          if (!hasAuthenticLocal) {
+            const localPoolBook = resolveLocalCachedBook(row.book_id);
+            if (localPoolBook) {
+              localHydratedBooksMap.set(row.book_id, localPoolBook);
+              if (hasAuthorLifespans(localPoolBook.authors)) {
+                continue;
+              }
+            }
+            idsToHydrate.add(row.book_id);
+          }
+        }
+        const hydratedBooksMap =
+          idsToHydrate.size > 0
+            ? await fetchCatalogBooksByIds(supabase, idsToHydrate)
+            : new Map<number, CatalogBook>();
+
+        const healedInCloud: Array<{ bookId: number; position: BookReadingPosition }> = [];
+        const remoteBookIds = new Set<number>();
+        let maxRemoteTimeMs = 0;
+
+        set((state) => {
+          const nextPositions = { ...state.readingPositions };
+          const nextProgress = { ...state.readingProgress };
+
+          const prunedGhostSnapshots: Array<{ bookId: number; lastReadAt?: string }> = [];
+
+          // Prune local ghost entries
+          Object.entries(nextPositions).forEach(([idStr, pos]) => {
+            const id = Number(idStr);
+            const prog = nextProgress[id] ?? 0;
+            if (isGhostReadingPosition(pos, prog)) {
+              clearPositionDebounceTimer(id);
+              delete nextPositions[id];
+              delete nextProgress[id];
+              prunedGhostSnapshots.push({ bookId: id, lastReadAt: pos.lastReadAt });
+            }
+          });
+
+          const currentTombstones = new Set(state.deletedPositionBookIds);
+          const dirtySet = new Set(state.dirtyPositionBookIds);
+          const parsedSyncTime = state.lastReaderSyncAt
+            ? new Date(state.lastReaderSyncAt).getTime()
+            : 0;
+          const lastSyncTime = Number.isFinite(parsedSyncTime) ? parsedSyncTime : 0;
+          const hasAuthoritativeSync = lastSyncTime > 0;
+          const syncedRemoteSnapshots: Array<{ bookId: number; lastReadAt?: string }> = [];
+
+          data.forEach((row) => {
+            if (isGhostCloudRow(row)) return;
+
+            const bookId = row.book_id;
+            if (currentTombstones.has(bookId)) return;
+            remoteBookIds.add(bookId);
+            const localPos = nextPositions[bookId];
+            const rawRemoteTime = row.last_read_at ? new Date(row.last_read_at).getTime() : 0;
+            const remoteTime = Number.isFinite(rawRemoteTime) ? rawRemoteTime : 0;
+            if (remoteTime > maxRemoteTimeMs) {
+              maxRemoteTimeMs = remoteTime;
+            }
+            const rawLocalTime = localPos?.lastReadAt
+              ? new Date(localPos.lastReadAt).getTime()
+              : 0;
+            const localTime = Number.isFinite(rawLocalTime) ? rawLocalTime : 0;
+
+            // Reconcile via Last-Write-Wins (LWW) while hydrating authoritative metadata from public.books
+            if (!localPos || remoteTime >= localTime) {
+              clearPositionDebounceTimer(bookId);
+              const { position: mergedPosition, progress } = decodeRemoteReadingPosition(
+                row,
+                localPos,
+                hydratedBooksMap.get(bookId) ?? localHydratedBooksMap.get(bookId)
+              );
+              nextPositions[bookId] = mergedPosition;
+              nextProgress[bookId] = progress;
+              syncedRemoteSnapshots.push({ bookId, lastReadAt: localPos?.lastReadAt });
+            } else {
+              // Local position is newer than remote (e.g. read offline) -> push local to cloud
+              healedInCloud.push({ bookId, position: localPos });
+            }
+          });
+
+          // Reconcile local-only positions: upload on initial sync or when unsynced local edits exist,
+          // otherwise prune bookmarks deleted on another device since the last authoritative sync.
+          Object.entries(nextPositions).forEach(([idStr, pos]) => {
+            const id = Number(idStr);
+            if (!remoteBookIds.has(id)) {
+              const rawLocalTime = pos.lastReadAt ? new Date(pos.lastReadAt).getTime() : 0;
+              const localTime = Number.isFinite(rawLocalTime) ? rawLocalTime : 0;
+              const hasUnsyncedLocalEdit =
+                !hasAuthoritativeSync ||
+                dirtySet.has(id) ||
+                progressDebounceTimers.has(id) ||
+                localTime > lastSyncTime;
+
+              if (hasUnsyncedLocalEdit) {
+                healedInCloud.push({ bookId: id, position: pos });
+              } else {
+                delete nextPositions[id];
+                delete nextProgress[id];
+              }
+            }
+          });
+
+          return {
+            readingPositions: nextPositions,
+            readingProgress: nextProgress,
+            dirtyPositionBookIds: clearUploadedDirtyPositions(state, [
+              ...syncedRemoteSnapshots,
+              ...prunedGhostSnapshots,
+            ]),
+          };
+        });
+
+        let healedUploadSucceeded = true;
+        if (healedInCloud.length === 1) {
+          const single = healedInCloud[0];
+          healedUploadSucceeded = await get().syncReadingPositionToCloud(
+            single.bookId,
+            single.position,
+            userId
+          );
+        } else if (healedInCloud.length > 1) {
+          const progressMap = get().readingProgress;
+          const uploadedSnapshots: Array<{ bookId: number; lastReadAt?: string }> = [];
+          const batchRows = healedInCloud
+            .map((item) => {
+              const built = buildReadingProgressCloudRow(
+                item.bookId,
+                item.position,
+                progressMap[item.bookId] ?? 0,
+                userId
+              );
+              if (built) {
+                uploadedSnapshots.push({
+                  bookId: item.bookId,
+                  lastReadAt: item.position.lastReadAt,
+                });
+              }
+              return built;
+            })
+            .filter((row): row is ReadingProgressCloudRowPair => row !== null);
+          if (batchRows.length > 0) {
+            healedUploadSucceeded = await upsertReadingProgressBatch(supabase, batchRows);
+            if (healedUploadSucceeded) {
+              set((state) => ({
+                dirtyPositionBookIds: clearUploadedDirtyPositions(state, uploadedSnapshots),
+              }));
+            }
+          }
+        }
+
+        if (healedUploadSucceeded) {
+          const syncAnchorIso = new Date(
+            Math.max(syncSnapshotStartedAtMs, maxRemoteTimeMs)
+          ).toISOString();
+          set((state) => ({
+            lastReaderSyncAt:
+              !state.lastReaderSyncAt || syncAnchorIso > state.lastReaderSyncAt
+                ? syncAnchorIso
+                : state.lastReaderSyncAt,
+          }));
+          readerSyncController.markSynced(userId);
+        }
+      } catch {
+        // Silent non-blocking fallback for offline/network loss
+      }
+    }
+  );
+}
+
+/**
+ * Flushes dirty or still-debounced reading positions in a write-only batch before sign-out.
+ * Short-circuits with zero Supabase calls when no pending positions or timers exist or offline.
+ */
+export async function executeFlushPendingPositions(
+  userId: string,
+  get: ReaderGetState,
+  set: ReaderSetState
+): Promise<void> {
+  if (!userId) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  const pendingBookIds = new Set<number>([
+    ...get().dirtyPositionBookIds,
+    ...progressDebounceTimers.keys(),
+  ]);
+  if (pendingBookIds.size === 0) return;
+
+  pendingBookIds.forEach((bookId) => clearPositionDebounceTimer(bookId));
+
+  const state = get();
+  const batchRows: ReadingProgressCloudRowPair[] = [];
+  const uploadedSnapshots: Array<{ bookId: number; lastReadAt?: string }> = [];
+  const staleSnapshots: Array<{ bookId: number; lastReadAt?: string }> = [];
+
+  pendingBookIds.forEach((bookId) => {
+    const pos = state.readingPositions[bookId];
+    if (!pos) {
+      staleSnapshots.push({ bookId });
+      return;
+    }
+    const built = buildReadingProgressCloudRow(
+      bookId,
+      pos,
+      state.readingProgress[bookId] ?? 0,
+      userId
+    );
+    if (built) {
+      batchRows.push(built);
+      uploadedSnapshots.push({ bookId, lastReadAt: pos.lastReadAt });
+    } else {
+      staleSnapshots.push({ bookId, lastReadAt: pos.lastReadAt });
+    }
+  });
+
+  if (batchRows.length === 0) {
+    if (staleSnapshots.length > 0 && state.dirtyPositionBookIds.length > 0) {
+      set((s) => ({
+        dirtyPositionBookIds: clearUploadedDirtyPositions(s, staleSnapshots),
+      }));
+    }
+    return;
+  }
+
+  try {
+    const supabase = createClient();
+    if (
+      shouldVerifyCloudSession(supabase) &&
+      !(await verifyActiveCloudSession(supabase, userId))
+    ) {
+      return;
+    }
+    const uploaded = await upsertReadingProgressBatch(supabase, batchRows);
+    if (uploaded) {
+      invalidateReaderSyncCooldown(userId);
+      set((s) => ({
+        dirtyPositionBookIds: clearUploadedDirtyPositions(s, [
+          ...uploadedSnapshots,
+          ...staleSnapshots,
+        ]),
+      }));
+    }
+  } catch {
+    // Non-blocking pre-sign-out fallback
+  }
+}
+
+export async function executeClearCloudReadingPosition(
+  bookId: number,
+  userId: string,
+  set: ReaderSetState
+): Promise<void> {
+  invalidateReaderSyncCooldown(userId);
+  const recordTombstone = () => {
+    set((state) => ({
+      deletedPositionBookIds: Array.from(new Set([...state.deletedPositionBookIds, bookId])),
+    }));
+    markReaderSyncDirtyIfInFlight(userId);
+  };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    recordTombstone();
+    return;
+  }
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('reading_progress')
+      .delete()
+      .eq('user_id', userId)
+      .eq('book_id', bookId);
+    if (error) {
+      recordTombstone();
+    }
+  } catch {
+    recordTombstone();
+  }
+}
+
+export async function executeClearAllCloudVolumes(userId: string): Promise<void> {
+  if (!userId) return;
+  try {
+    const supabase = createClient();
+    await supabase.from('reading_progress').delete().eq('user_id', userId);
+  } catch {
+    // Non-blocking fallback
+  }
 }
 

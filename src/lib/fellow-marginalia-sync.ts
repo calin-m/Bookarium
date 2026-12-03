@@ -1,0 +1,501 @@
+/**
+ * @module src/lib/fellow-marginalia-sync
+ * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
+ * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed fetches via `coalesceInFlight`.
+ * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
+ * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-080
+ */
+
+import { createClient } from '@/lib/supabase/client';
+import { coalesceInFlight } from '@/lib/bounded-lru';
+import type { SymposiumSessionRow } from '@/types/database.types';
+import {
+  useFellowshipStore,
+  isPlaceholderUsername,
+  fetchScholarProfilesMap,
+} from '@/stores/useFellowshipStore';
+import type {
+  Annotation,
+  FellowAnnotation,
+  HighlightColor,
+} from '@/lib/annotation-cloud-sync';
+
+export interface FellowMarginaliaSlice {
+  annotations: Annotation[];
+  fellowAnnotations: FellowAnnotation[];
+}
+
+export type FellowMarginaliaGetState = () => FellowMarginaliaSlice;
+export type FellowMarginaliaSetState = (
+  partial:
+    | Partial<FellowMarginaliaSlice>
+    | ((state: FellowMarginaliaSlice) => Partial<FellowMarginaliaSlice>)
+) => void;
+
+const inFlightAllFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
+const lastAllFellowSyncByUser = new Map<string, number>();
+const lastFellowBookSyncByKey = new Map<string, number>();
+
+/**
+ * Clears fellow marginalia cooldown timestamps for a scholar (or all scholars).
+ */
+export function clearFellowMarginaliaCooldowns(userId?: string): void {
+  if (userId) {
+    lastAllFellowSyncByUser.delete(userId);
+    const prefix = `${userId}:`;
+    lastFellowBookSyncByKey.forEach((_ts, key) => {
+      if (key.startsWith(prefix)) {
+        lastFellowBookSyncByKey.delete(key);
+      }
+    });
+  } else {
+    lastAllFellowSyncByUser.clear();
+    lastFellowBookSyncByKey.clear();
+  }
+}
+
+export function setOrUpdateFellowMapEntry(
+  map: Record<string, { username: string; display_name?: string | null }>,
+  userId: string,
+  username: string,
+  displayName?: string | null
+) {
+  const existing = map[userId];
+  if (!existing) {
+    map[userId] = {
+      username,
+      display_name: displayName || undefined,
+    };
+    return;
+  }
+
+  const existingIsPlaceholder = isPlaceholderUsername(existing.username);
+  const nextIsPlaceholder = isPlaceholderUsername(username);
+
+  // If existing already has a real handle and incoming is a placeholder, retain existing real handle
+  const resolvedUsername =
+    !existingIsPlaceholder && nextIsPlaceholder ? existing.username : username;
+  const displayNameIsPlaceholder =
+    !displayName || isPlaceholderUsername(displayName);
+  const existingDisplayNameIsPlaceholder =
+    !existing.display_name || isPlaceholderUsername(existing.display_name);
+
+  const resolvedDisplayName = !displayNameIsPlaceholder
+    ? displayName
+    : !existingDisplayNameIsPlaceholder
+    ? existing.display_name
+    : displayName || existing.display_name;
+
+  map[userId] = {
+    username: resolvedUsername,
+    display_name: resolvedDisplayName || undefined,
+  };
+}
+
+export function mapRowToFellowAnnotation(
+  row: Record<string, unknown>,
+  resolvedMap: Record<string, { username: string; display_name?: string | null }>,
+  cachedMeta?: { title?: string; author?: string }
+): FellowAnnotation {
+  const fellowUserId = String(row.user_id);
+  const fellowInfo = resolvedMap[fellowUserId];
+  return {
+    id: String(row.id),
+    userId: fellowUserId,
+    bookId: Number(row.book_id),
+    bookTitle: cachedMeta?.title,
+    bookAuthor: cachedMeta?.author,
+    chapterIndex: Number(row.chapter_index),
+    chapterPage: Number(row.chapter_page),
+    selectedText: String(row.selected_text),
+    color: (row.color as HighlightColor) || 'amber',
+    note: (row.note as string) || undefined,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    isFellow: true,
+    fellowUsername: fellowInfo?.username || 'fellow_scholar',
+    fellowDisplayName: fellowInfo?.display_name || undefined,
+  };
+}
+
+/**
+ * Builds a lookup map of scholar identities (`user_id -> { username, display_name }`)
+ * from `useFellowshipStore` (`symposiums` and `circles`) merged with any explicit caller map.
+ */
+export function buildFellowScholarsMap(
+  explicitMap?: Record<string, { username: string; display_name?: string | null }>
+): Record<string, { username: string; display_name?: string | null }> {
+  const map: Record<string, { username: string; display_name?: string | null }> = {};
+  const fellowshipState = useFellowshipStore.getState();
+
+  for (const circle of fellowshipState.circles) {
+    if (circle.requester_id && circle.requester_username) {
+      setOrUpdateFellowMapEntry(
+        map,
+        circle.requester_id,
+        circle.requester_username,
+        circle.requester_display_name
+      );
+    }
+    if (circle.recipient_id && circle.recipient_username) {
+      setOrUpdateFellowMapEntry(
+        map,
+        circle.recipient_id,
+        circle.recipient_username,
+        circle.recipient_display_name
+      );
+    }
+  }
+
+  for (const sym of fellowshipState.symposiums) {
+    if (sym.host_id && sym.host_username) {
+      setOrUpdateFellowMapEntry(
+        map,
+        sym.host_id,
+        sym.host_username,
+        sym.host_display_name
+      );
+    }
+    if (sym.fellow_id && sym.fellow_username) {
+      setOrUpdateFellowMapEntry(
+        map,
+        sym.fellow_id,
+        sym.fellow_username,
+        sym.fellow_display_name
+      );
+    }
+  }
+
+  if (explicitMap) {
+    for (const [uid, info] of Object.entries(explicitMap)) {
+      if (info && info.username) {
+        setOrUpdateFellowMapEntry(map, uid, info.username, info.display_name);
+      }
+    }
+  }
+
+  return map;
+}
+
+export async function resolveFellowIdentityMap(
+  rows: Record<string, unknown>[],
+  currentUserId: string,
+  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  supabase: ReturnType<typeof createClient>
+): Promise<Record<string, { username: string; display_name?: string | null }>> {
+  const resolvedMap = buildFellowScholarsMap(fellowScholarsMap);
+
+  const missingIds = Array.from(
+    new Set(
+      rows
+        .map((r) => String(r.user_id || ''))
+        .filter(
+          (uid) =>
+            uid &&
+            uid !== currentUserId &&
+            (!resolvedMap[uid]?.username ||
+              isPlaceholderUsername(resolvedMap[uid]?.username))
+        )
+    )
+  );
+
+  if (missingIds.length > 0) {
+    const profileMap = await fetchScholarProfilesMap(supabase, missingIds);
+    for (const [id, prof] of profileMap.entries()) {
+      if (prof.username || prof.display_name) {
+        resolvedMap[id] = {
+          username: prof.username || prof.display_name || 'fellow_scholar',
+          display_name: prof.display_name || undefined,
+        };
+      }
+    }
+  }
+
+  return resolvedMap;
+}
+
+export function executeEnrichFellowAnnotations(
+  set: FellowMarginaliaSetState,
+  fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>
+): void {
+  const resolvedMap = buildFellowScholarsMap(fellowScholarsMap);
+  const fellowshipSymposiums = useFellowshipStore.getState().symposiums;
+
+  set((state) => {
+    let modified = false;
+    const nextFellowAnnotations = state.fellowAnnotations.map((fa) => {
+      const directInfo = fa.userId ? resolvedMap[fa.userId] : undefined;
+      let resolvedUsername = directInfo?.username;
+      let resolvedDisplayName = directInfo?.display_name || undefined;
+
+      if (!resolvedUsername && !fa.userId && fa.bookId) {
+        const matchingSym = fellowshipSymposiums.find(
+          (s) =>
+            s.book_id === fa.bookId &&
+            (s.status === 'active' || s.status === 'completed')
+        );
+        if (matchingSym) {
+          resolvedUsername = matchingSym.fellow_username;
+          resolvedDisplayName = matchingSym.fellow_display_name || undefined;
+        }
+      }
+
+      const currentIsPlaceholder = isPlaceholderUsername(fa.fellowUsername);
+      const resolvedIsPlaceholder = isPlaceholderUsername(resolvedUsername);
+
+      if (
+        resolvedUsername &&
+        (currentIsPlaceholder ||
+          (!resolvedIsPlaceholder && fa.fellowUsername !== resolvedUsername) ||
+          (!fa.fellowDisplayName && resolvedDisplayName))
+      ) {
+        modified = true;
+        return {
+          ...fa,
+          fellowUsername: resolvedUsername,
+          fellowDisplayName: resolvedDisplayName || fa.fellowDisplayName,
+        };
+      }
+      return fa;
+    });
+
+    return modified ? { fellowAnnotations: nextFellowAnnotations } : state;
+  });
+}
+
+export function executePruneFellowAnnotationsByFellow(
+  set: FellowMarginaliaSetState,
+  fellowUserId: string
+): void {
+  if (!fellowUserId) return;
+  set((state) => {
+    const filtered = state.fellowAnnotations.filter((fa) => fa.userId !== fellowUserId);
+    return filtered.length !== state.fellowAnnotations.length
+      ? { fellowAnnotations: filtered }
+      : state;
+  });
+}
+
+export function executePruneFellowAnnotationsForSymposium(
+  set: FellowMarginaliaSetState,
+  bookId: number,
+  fellowUserId?: string
+): void {
+  if (!bookId) return;
+  set((state) => {
+    const filtered = state.fellowAnnotations.filter((fa) => {
+      if (fa.bookId !== bookId) return true;
+      if (fellowUserId && fa.userId && fa.userId !== fellowUserId) return true;
+      return false;
+    });
+    return filtered.length !== state.fellowAnnotations.length
+      ? { fellowAnnotations: filtered }
+      : state;
+  });
+}
+
+export function executeReconcileFellowAnnotationsWithSymposiums(
+  set: FellowMarginaliaSetState,
+  symposiums: SymposiumSessionRow[],
+  currentUserId: string
+): void {
+  if (!currentUserId || !Array.isArray(symposiums)) return;
+  const activeBookFellowPairs = new Map<number, Set<string>>();
+  for (const sym of symposiums) {
+    if (sym.status !== 'active' && sym.status !== 'completed') continue;
+    const partnerId =
+      sym.host_id === currentUserId
+        ? sym.fellow_id
+        : sym.fellow_id === currentUserId
+          ? sym.host_id
+          : null;
+    if (!partnerId) continue;
+    if (!activeBookFellowPairs.has(sym.book_id)) {
+      activeBookFellowPairs.set(sym.book_id, new Set());
+    }
+    activeBookFellowPairs.get(sym.book_id)!.add(partnerId);
+  }
+
+  set((state) => {
+    const filtered = state.fellowAnnotations.filter((fa) => {
+      const allowedPartners = activeBookFellowPairs.get(fa.bookId);
+      if (!allowedPartners || allowedPartners.size === 0) return false;
+      if (fa.userId) return allowedPartners.has(fa.userId);
+      return true;
+    });
+    return filtered.length !== state.fellowAnnotations.length
+      ? { fellowAnnotations: filtered }
+      : state;
+  });
+}
+
+export async function executeResolveStaleFellowProfiles(
+  get: FellowMarginaliaGetState,
+  set: FellowMarginaliaSetState
+): Promise<void> {
+  const { fellowAnnotations } = get();
+  const placeholderAnnotations = fellowAnnotations.filter(
+    (fa) => fa.userId && isPlaceholderUsername(fa.fellowUsername)
+  );
+  if (placeholderAnnotations.length === 0) return;
+
+  const missingUids = Array.from(
+    new Set(placeholderAnnotations.map((fa) => fa.userId as string))
+  );
+  const supabase = createClient();
+  if (!supabase) return;
+
+  const profileMap = await fetchScholarProfilesMap(supabase, missingUids);
+  if (profileMap.size > 0) {
+    set((state) => {
+      let modified = false;
+      const nextFellowAnnotations = state.fellowAnnotations.map((fa) => {
+        if (fa.userId && profileMap.has(fa.userId)) {
+          const p = profileMap.get(fa.userId)!;
+          if (p.username && isPlaceholderUsername(fa.fellowUsername)) {
+            modified = true;
+            return {
+              ...fa,
+              fellowUsername: p.username,
+              fellowDisplayName: p.display_name || fa.fellowDisplayName,
+            };
+          }
+        }
+        return fa;
+      });
+      return modified ? { fellowAnnotations: nextFellowAnnotations } : state;
+    });
+  }
+}
+
+export function executeFetchAllFellowAnnotations(
+  currentUserId: string | undefined,
+  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  options: { minSyncIntervalMs?: number } | undefined,
+  get: FellowMarginaliaGetState,
+  set: FellowMarginaliaSetState,
+  getLastUserSyncAt: (userId: string) => number | undefined
+): Promise<FellowAnnotation[]> {
+  if (!currentUserId) return Promise.resolve([]);
+  const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
+  if (minSyncIntervalMs > 0 && !inFlightAllFellowAnnotationSyncs.has(currentUserId)) {
+    const now = Date.now();
+    const lastUserSyncAt = getLastUserSyncAt(currentUserId);
+    const lastAllFellowAt = lastAllFellowSyncByUser.get(currentUserId);
+    if (
+      (lastUserSyncAt !== undefined && now - lastUserSyncAt < minSyncIntervalMs) ||
+      (lastAllFellowAt !== undefined && now - lastAllFellowAt < minSyncIntervalMs)
+    ) {
+      return Promise.resolve(get().fellowAnnotations);
+    }
+  }
+
+  return coalesceInFlight(
+    inFlightAllFellowAnnotationSyncs,
+    currentUserId,
+    async (): Promise<FellowAnnotation[]> => {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from('user_annotations')
+          .select('*')
+          .neq('user_id', currentUserId)
+          .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        const rows = (data || []) as Record<string, unknown>[];
+        const resolvedMap = await resolveFellowIdentityMap(
+          rows,
+          currentUserId,
+          fellowScholarsMap,
+          supabase
+        );
+
+        const currentFellow = get().fellowAnnotations;
+        const currentOwn = get().annotations;
+        const bookMetaMap = new Map<number, { title?: string; author?: string }>();
+        for (const a of currentOwn) {
+          if (a.bookTitle || a.bookAuthor) {
+            bookMetaMap.set(a.bookId, { title: a.bookTitle, author: a.bookAuthor });
+          }
+        }
+        for (const fa of currentFellow) {
+          if ((fa.bookTitle || fa.bookAuthor) && !bookMetaMap.has(fa.bookId)) {
+            bookMetaMap.set(fa.bookId, { title: fa.bookTitle, author: fa.bookAuthor });
+          }
+        }
+
+        const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
+          mapRowToFellowAnnotation(row, resolvedMap, bookMetaMap.get(Number(row.book_id)))
+        );
+
+        lastAllFellowSyncByUser.set(currentUserId, Date.now());
+        set({ fellowAnnotations: mapped });
+        return mapped;
+      } catch {
+        return get().fellowAnnotations;
+      }
+    }
+  );
+}
+
+export async function executeFetchFellowAnnotationsForBook(
+  bookId: number,
+  currentUserId: string | undefined,
+  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  options: { minSyncIntervalMs?: number } | undefined,
+  get: FellowMarginaliaGetState,
+  set: FellowMarginaliaSetState,
+  getLastUserSyncAt: (userId: string) => number | undefined
+): Promise<FellowAnnotation[]> {
+  if (!currentUserId || !bookId) return [];
+  const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
+  const fellowKey = `${currentUserId}:${bookId}`;
+  if (minSyncIntervalMs > 0) {
+    const now = Date.now();
+    const lastUserSyncAt = getLastUserSyncAt(currentUserId);
+    const lastBookSyncAt = lastFellowBookSyncByKey.get(fellowKey);
+    if (
+      (lastUserSyncAt !== undefined && now - lastUserSyncAt < minSyncIntervalMs) ||
+      (lastBookSyncAt !== undefined && now - lastBookSyncAt < minSyncIntervalMs)
+    ) {
+      return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
+    }
+  }
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('user_annotations')
+      .select('*')
+      .eq('book_id', bookId)
+      .neq('user_id', currentUserId)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+
+    const rows = (data || []) as Record<string, unknown>[];
+    const resolvedMap = await resolveFellowIdentityMap(
+      rows,
+      currentUserId,
+      fellowScholarsMap,
+      supabase
+    );
+
+    const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
+      mapRowToFellowAnnotation(row, resolvedMap)
+    );
+
+    set((state) => ({
+      fellowAnnotations: [
+        ...state.fellowAnnotations.filter((fa) => fa.bookId !== bookId),
+        ...mapped,
+      ],
+    }));
+    lastFellowBookSyncByKey.set(fellowKey, Date.now());
+
+    return mapped;
+  } catch {
+    return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
+  }
+}

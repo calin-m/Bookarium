@@ -1,0 +1,289 @@
+'use client';
+
+import React from 'react';
+import dynamic from 'next/dynamic';
+import type { CatalogBook } from '@/types/book.types';
+import type { CatalogView } from '@/hooks/useCatalogFilters';
+import type { AdvancedFilterDrawerProps } from '@/components/presentation/AdvancedFilterDrawer';
+import type { TypewriterPlaceholderConfig } from '@/components/ui/TypewriterPlaceholder';
+import { BookshelfMobileModal } from '@/components/presentation/bookshelf/BookshelfMobileModal';
+import { CollectionBottomDock, type CollectionBottomDockProps } from '@/components/presentation/CollectionBottomDock';
+import { CollectionFloatingSearch } from '@/components/presentation/CollectionFloatingSearch';
+import { CollectionFilterDrawer, type CollectionFilterDrawerProps } from '@/components/presentation/CollectionFilterDrawer';
+import { CollectionClearConfirmModal } from '@/components/presentation/CollectionClearConfirmModal';
+import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
+import { CATALOG_SEARCH_TYPEWRITER } from '@/config/views.config';
+
+const AdvancedFilterDrawer = dynamic(
+  () => import('@/components/presentation/AdvancedFilterDrawer').then((mod) => mod.AdvancedFilterDrawer),
+  { ssr: false }
+);
+const DownloadDrawer = dynamic(
+  () => import('@/components/presentation/DownloadDrawer').then((mod) => mod.DownloadDrawer),
+  { ssr: false }
+);
+const BookPreviewModal = dynamic(
+  () => import('@/components/presentation/BookPreviewModal').then((mod) => mod.BookPreviewModal),
+  { ssr: false }
+);
+
+export interface HomeOverlaysProps {
+  activeView: CatalogView;
+  selectedPreviewBook: CatalogBook | null;
+  previewOriginRect: { top: number; left: number; width: number; height: number } | null;
+  isPreviewOffline: boolean;
+  isPreviewDownloading: boolean;
+  onTogglePreviewOffline: (book: CatalogBook) => void | Promise<void>;
+  onWillClosePreview: () => void;
+  onClosePreview: () => void;
+  onReadPreviewBook: (book: CatalogBook) => void;
+  onDownloadFromMobileSheet: (book: CatalogBook) => void;
+  selectedDownloadBook: CatalogBook | null;
+  onCloseDownloadDrawer: () => void;
+  isFilterDrawerOpen: boolean;
+  onCloseFilterDrawer: () => void;
+  era: AdvancedFilterDrawerProps['selectedEra'];
+  onEraChange: NonNullable<AdvancedFilterDrawerProps['onEraChange']>;
+  sort: AdvancedFilterDrawerProps['selectedSort'];
+  onSortChange: NonNullable<AdvancedFilterDrawerProps['onSortChange']>;
+  topic: AdvancedFilterDrawerProps['selectedTopic'];
+  onTopicChange: NonNullable<AdvancedFilterDrawerProps['onTopicChange']>;
+  language: AdvancedFilterDrawerProps['selectedLanguage'];
+  onLanguageChange: NonNullable<AdvancedFilterDrawerProps['onLanguageChange']>;
+  format: AdvancedFilterDrawerProps['selectedFormat'];
+  onFormatChange: NonNullable<AdvancedFilterDrawerProps['onFormatChange']>;
+  onApplyFilters: NonNullable<AdvancedFilterDrawerProps['onApplyFilters']>;
+  onResetAllFilters: NonNullable<AdvancedFilterDrawerProps['onResetAll']>;
+  catalogFilterCount: number;
+  isCatalogSearchOpen: boolean;
+  onCloseCatalogSearch: () => void;
+  catalogSearchQuery: string;
+  onCatalogSearchChange: (query: string) => void;
+  onSubmitCatalogSearch: (query: string) => void;
+  isCollectionViewActive: boolean;
+  collectionSearchQuery: string;
+  onCollectionSearchChange: (query: string) => void;
+  isCollectionSearchOpen: boolean;
+  onToggleCollectionSearch: () => void;
+  onCloseCollectionSearch: () => void;
+  isCollectionFilterDrawerOpen: boolean;
+  onToggleCollectionFilterDrawer: () => void;
+  onCloseCollectionFilterDrawer: () => void;
+  collectionViewConfig: {
+    collectionName?: string;
+    searchPlaceholder?: string;
+    searchTypewriter?: TypewriterPlaceholderConfig;
+  };
+  totalCollectionCount: number;
+  collectionDrawerProps: Omit<CollectionFilterDrawerProps, 'isOpen' | 'onClose'>;
+  collectionBottomDockProps: Pick<
+    CollectionBottomDockProps,
+    'activeFilterCount' | 'sortDirection' | 'onDirectionToggle' | 'isDirectionDisabled'
+  >;
+  confirmClearType: 'shelf' | 'favorites' | null;
+  clearModalCopy: {
+    title: string;
+    heading: string;
+    description: string;
+    confirmLabel: string;
+  };
+  onCloseClearModal: () => void;
+  onConfirmClearCollection: () => void | Promise<void>;
+  bookToRemoveOffline: CatalogBook | null;
+  onCloseRemoveOfflineModal: () => void;
+  onConfirmRemoveOfflineBook: () => void | Promise<void>;
+}
+
+/**
+ * Orchestrates Home modal, drawer, floating-search, dock, and confirmation overlays
+ * with lazy client bundle splitting (`next/dynamic`) for heavy modals.
+ */
+export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
+  activeView,
+  selectedPreviewBook,
+  previewOriginRect,
+  isPreviewOffline,
+  isPreviewDownloading,
+  onTogglePreviewOffline,
+  onWillClosePreview,
+  onClosePreview,
+  onReadPreviewBook,
+  onDownloadFromMobileSheet,
+  selectedDownloadBook,
+  onCloseDownloadDrawer,
+  isFilterDrawerOpen,
+  onCloseFilterDrawer,
+  era,
+  onEraChange,
+  sort,
+  onSortChange,
+  topic,
+  onTopicChange,
+  language,
+  onLanguageChange,
+  format,
+  onFormatChange,
+  onApplyFilters,
+  onResetAllFilters,
+  catalogFilterCount,
+  isCatalogSearchOpen,
+  onCloseCatalogSearch,
+  catalogSearchQuery,
+  onCatalogSearchChange,
+  onSubmitCatalogSearch,
+  isCollectionViewActive,
+  collectionSearchQuery,
+  onCollectionSearchChange,
+  isCollectionSearchOpen,
+  onToggleCollectionSearch,
+  onCloseCollectionSearch,
+  isCollectionFilterDrawerOpen,
+  onToggleCollectionFilterDrawer,
+  onCloseCollectionFilterDrawer,
+  collectionViewConfig,
+  totalCollectionCount,
+  collectionDrawerProps,
+  collectionBottomDockProps,
+  confirmClearType,
+  clearModalCopy,
+  onCloseClearModal,
+  onConfirmClearCollection,
+  bookToRemoveOffline,
+  onCloseRemoveOfflineModal,
+  onConfirmRemoveOfflineBook,
+}) => {
+  return (
+    <>
+      {/* Desktop 3D Open Book Preview Spread Modal (>= 1024px) & Mobile Sheet (< 1024px) */}
+      <div className="hidden lg:contents">
+        <BookPreviewModal
+          book={selectedPreviewBook}
+          originRect={previewOriginRect}
+          isOpen={Boolean(selectedPreviewBook)}
+          activeView={activeView}
+          isOffline={isPreviewOffline}
+          isDownloadingOffline={isPreviewDownloading}
+          onToggleOffline={onTogglePreviewOffline}
+          onWillClose={onWillClosePreview}
+          onClose={onClosePreview}
+          onReadBook={onReadPreviewBook}
+        />
+      </div>
+
+      <BookshelfMobileModal
+        className="lg:hidden"
+        selectedMobileBook={selectedPreviewBook}
+        onClose={onClosePreview}
+        activeView={activeView}
+        onBookClick={onReadPreviewBook}
+        onDownloadClick={onDownloadFromMobileSheet}
+        isOffline={isPreviewOffline}
+        isDownloadingOffline={isPreviewDownloading}
+        onToggleOffline={onTogglePreviewOffline}
+      />
+
+      {/* Download Hub Drawer */}
+      <DownloadDrawer
+        book={selectedDownloadBook}
+        isOpen={Boolean(selectedDownloadBook)}
+        onClose={onCloseDownloadDrawer}
+      />
+
+      {/* Advanced Filter Drawer */}
+      <AdvancedFilterDrawer
+        isOpen={isFilterDrawerOpen}
+        onClose={onCloseFilterDrawer}
+        selectedEra={era}
+        onEraChange={onEraChange}
+        selectedSort={sort}
+        onSortChange={onSortChange}
+        selectedTopic={topic}
+        onTopicChange={onTopicChange}
+        selectedLanguage={language}
+        onLanguageChange={onLanguageChange}
+        selectedFormat={format}
+        onFormatChange={onFormatChange}
+        onApplyFilters={onApplyFilters}
+        onResetAll={onResetAllFilters}
+        activeFilterCount={catalogFilterCount}
+      />
+
+      {/* Floating Search for Catalog */}
+      {activeView === 'catalog' && (
+        <CollectionFloatingSearch
+          isOpen={isCatalogSearchOpen}
+          onClose={onCloseCatalogSearch}
+          searchQuery={catalogSearchQuery}
+          onSearchChange={onCatalogSearchChange}
+          submitOnEnter={true}
+          contentAnchorId="catalog-section"
+          onSubmit={onSubmitCatalogSearch}
+          searchPlaceholder="Search 78,000+ books by title, author, or #ID..."
+          searchTypewriter={CATALOG_SEARCH_TYPEWRITER}
+          searchAriaLabel="Search catalog"
+          clearAriaLabel="Clear catalog search"
+        />
+      )}
+
+      {/* Mobile Floating Search for Bookshelf & Favorites */}
+      {isCollectionViewActive && (
+        <CollectionFloatingSearch
+          isOpen={isCollectionSearchOpen}
+          onClose={onCloseCollectionSearch}
+          searchQuery={collectionSearchQuery}
+          onSearchChange={onCollectionSearchChange}
+          contentAnchorId="catalog-section"
+          searchPlaceholder={collectionViewConfig.searchPlaceholder || 'Search collection...'}
+          searchTypewriter={collectionViewConfig.searchTypewriter}
+          searchAriaLabel={`Search ${collectionViewConfig.collectionName}`}
+          clearAriaLabel={`Clear ${collectionViewConfig.collectionName} search`}
+        />
+      )}
+
+      {/* Mobile Filter & Sort Drawer for Bookshelf & Favorites */}
+      {isCollectionViewActive && (
+        <CollectionFilterDrawer
+          isOpen={isCollectionFilterDrawerOpen}
+          onClose={onCloseCollectionFilterDrawer}
+          {...collectionDrawerProps}
+          shelfSectionTitle="Bookshelves"
+          sortSectionTitle="Sort By"
+        />
+      )}
+
+      {/* Mobile Capsule Bottom Dock for Bookshelf & Favorites */}
+      {isCollectionViewActive && totalCollectionCount > 0 && (
+        <CollectionBottomDock
+          searchQuery={collectionSearchQuery}
+          isSearchOpen={isCollectionSearchOpen}
+          onSearchToggle={onToggleCollectionSearch}
+          activeFilterCount={collectionBottomDockProps.activeFilterCount}
+          isFiltersOpen={isCollectionFilterDrawerOpen}
+          onOpenFilters={onToggleCollectionFilterDrawer}
+          modeType="direction"
+          sortDirection={collectionBottomDockProps.sortDirection}
+          onDirectionToggle={collectionBottomDockProps.onDirectionToggle}
+          isDirectionDisabled={collectionBottomDockProps.isDirectionDisabled}
+        />
+      )}
+
+      {/* Clear Shelf / Favorites Confirmation Modal */}
+      <CollectionClearConfirmModal
+        isOpen={confirmClearType !== null}
+        title={clearModalCopy.title}
+        heading={clearModalCopy.heading}
+        description={clearModalCopy.description}
+        confirmLabel={clearModalCopy.confirmLabel}
+        onClose={onCloseClearModal}
+        onConfirm={onConfirmClearCollection}
+      />
+
+      <RemoveOfflineBookModal
+        isOpen={Boolean(bookToRemoveOffline)}
+        bookTitle={bookToRemoveOffline?.title}
+        onClose={onCloseRemoveOfflineModal}
+        onConfirm={onConfirmRemoveOfflineBook}
+      />
+    </>
+  );
+};

@@ -11,7 +11,7 @@ import {
   createTabScrubberHandlers,
   getAccordionTabFlexClass,
   getAccordionTabLabelClass,
-} from '@/lib/scroll-utils';
+} from '@/lib/tab-scrubber';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 
 const useIsomorphicLayoutEffect =

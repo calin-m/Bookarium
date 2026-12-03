@@ -1,0 +1,250 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { CatalogBook } from '@/types/book.types';
+import type { BookshelfSyncSlice, OutboxActionInput } from './bookshelf-outbox';
+import {
+  executeCreateCloudBookshelf,
+  executeDeleteCloudBookshelf,
+  executeMigrateLocalBooksToCloud,
+  executeMoveBookToShelf,
+  executeSyncCurationMutation,
+  executeUpdateBookshelfPrivacy,
+  executeUpdateCloudBookshelf,
+} from './bookshelf-shelf-crud';
+
+const mockFrom = vi.fn();
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: mockFrom,
+  }),
+}));
+
+describe('bookshelf-shelf-crud', () => {
+  let state: BookshelfSyncSlice;
+  const queuedActions: OutboxActionInput[] = [];
+  const get = () => state;
+  const set = (partial: Partial<BookshelfSyncSlice>) => {
+    state = { ...state, ...partial };
+  };
+
+  const sampleBook: CatalogBook = {
+    id: 1342,
+    title: 'Pride and Prejudice',
+    authors: [{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }],
+    translators: [],
+    subjects: [],
+    bookshelves: [],
+    languages: ['en'],
+    copyright: false,
+    media_type: 'Text',
+    formats: {},
+    download_count: 1000,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queuedActions.length = 0;
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
+    state = {
+      savedBooks: [sampleBook],
+      favoriteBooks: [sampleBook],
+      favoriteBookIds: [1342],
+      bookRatings: {},
+      bookStatuses: {},
+      curationHistory: {},
+      deletedBookIds: {},
+      deletedFavoriteBookIds: {},
+      lastFavoritesSyncAt: null,
+      lastBookshelfSyncAt: null,
+      cloudBookshelves: [
+        {
+          id: 'shelf-default',
+          user_id: 'u1',
+          name: 'General',
+          is_default: true,
+          is_public: true,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      cloudBookshelfItems: [
+        {
+          bookshelf_id: 'shelf-default',
+          user_id: 'u1',
+          book_id: 1342,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      activeBookshelfId: 'shelf-default',
+      isSyncing: false,
+      outbox: [],
+      queueOutboxAction: (action) => queuedActions.push(action),
+      flushOutbox: async () => {},
+    };
+  });
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it('blocks reserved General name and creates new custom shelves', async () => {
+    expect(await executeCreateCloudBookshelf('  General ', 'u1', true, get, set)).toBeNull();
+    expect(mockFrom).not.toHaveBeenCalled();
+
+    const createdShelf = {
+      id: 'shelf-poetry',
+      user_id: 'u1',
+      name: 'Poetry',
+      is_default: false,
+      is_public: false,
+      created_at: '2026-01-02T00:00:00Z',
+    };
+    mockFrom.mockReturnValue({
+      insert: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: createdShelf, error: null }),
+        }),
+      }),
+    });
+
+    const result = await executeCreateCloudBookshelf(' Poetry ', 'u1', false, get, set);
+    expect(result).toEqual(createdShelf);
+    expect(state.cloudBookshelves).toHaveLength(2);
+    expect(state.activeBookshelfId).toBe('shelf-poetry');
+  });
+
+  it('updates shelf title & privacy online and queues UPDATE_SHELF when offline', async () => {
+    const eq2 = vi.fn().mockResolvedValue({ error: null });
+    const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
+    const updateSpy = vi.fn().mockReturnValue({ eq: eq1 });
+    mockFrom.mockReturnValue({ update: updateSpy });
+
+    expect(
+      await executeUpdateCloudBookshelf('shelf-default', 'Renamed Shelf', 'u1', false, get, set)
+    ).toBe(true);
+    expect(updateSpy).toHaveBeenCalledWith({ name: 'Renamed Shelf', is_public: false });
+    expect(state.cloudBookshelves[0].name).toBe('Renamed Shelf');
+
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    expect(await executeUpdateBookshelfPrivacy('shelf-default', true, 'u1', get, set)).toBe(true);
+    expect(queuedActions).toContainEqual({
+      type: 'UPDATE_SHELF',
+      payload: { shelf_id: 'shelf-default', user_id: 'u1', is_public: true },
+    });
+  });
+
+  it('reassigns items to default shelf on custom shelf delete and moves books cleanly', async () => {
+    state.cloudBookshelves.push({
+      id: 'shelf-2',
+      user_id: 'u1',
+      name: 'Essays',
+      is_default: false,
+      is_public: true,
+      created_at: '2026-01-02T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+    });
+
+    const eq2 = vi.fn().mockResolvedValue({ error: null });
+    const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
+    mockFrom.mockReturnValue({
+      update: vi.fn().mockReturnValue({ eq: eq1 }),
+      delete: vi.fn().mockReturnValue({ eq: eq1 }),
+      insert: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    expect(await executeMoveBookToShelf(1342, 'shelf-2', 'u1', get, set)).toBe(true);
+    expect(state.cloudBookshelfItems[0].bookshelf_id).toBe('shelf-2');
+
+    expect(await executeDeleteCloudBookshelf('shelf-2', 'u1', get, set)).toBe(true);
+    expect(state.cloudBookshelves).toHaveLength(1);
+    expect(state.cloudBookshelfItems[0].bookshelf_id).toBe('shelf-default');
+    expect(state.activeBookshelfId).toBe('shelf-default');
+  });
+
+  it('migrates local guest books and favorites via relational upserts', async () => {
+    const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert: upsertSpy });
+
+    await executeMigrateLocalBooksToCloud('u1', get, set);
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(state.lastFavoritesSyncAt).not.toBeNull();
+  });
+
+  it('handles executeSyncCurationMutation upsert, null-delete, and offline outbox fallback', async () => {
+    const queueOutbox = vi.fn();
+    const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+    const deleteEq2 = vi.fn().mockResolvedValue({ error: null });
+    const deleteEq1 = vi.fn().mockReturnValue({ eq: deleteEq2 });
+    const deleteSpy = vi.fn().mockReturnValue({ eq: deleteEq1 });
+
+    mockFrom.mockReturnValue({ upsert: upsertSpy, delete: deleteSpy });
+
+    await executeSyncCurationMutation(
+      {
+        userId: 'u1',
+        bookId: 1342,
+        rating: 5,
+        readingStatus: 'currently_reading',
+        updatedAt: '2026-02-01T00:00:00Z',
+      },
+      queueOutbox
+    );
+    expect(upsertSpy).toHaveBeenCalledWith(
+      {
+        user_id: 'u1',
+        book_id: 1342,
+        rating: 5,
+        reading_status: 'currently_reading',
+        updated_at: '2026-02-01T00:00:00Z',
+      },
+      { onConflict: 'user_id,book_id' }
+    );
+    expect(queueOutbox).not.toHaveBeenCalled();
+
+    // Clears cloud row when both rating and readingStatus are null
+    await executeSyncCurationMutation(
+      {
+        userId: 'u1',
+        bookId: 1342,
+        rating: null,
+        readingStatus: null,
+        updatedAt: '2026-02-01T00:01:00Z',
+      },
+      queueOutbox
+    );
+    expect(deleteSpy).toHaveBeenCalled();
+    expect(deleteEq1).toHaveBeenCalledWith('user_id', 'u1');
+    expect(deleteEq2).toHaveBeenCalledWith('book_id', 1342);
+
+    // Queues to outbox on DB failure
+    upsertSpy.mockResolvedValueOnce({ error: new Error('Offline') });
+    await executeSyncCurationMutation(
+      {
+        userId: 'u1',
+        bookId: 84,
+        rating: 4,
+        readingStatus: null,
+        updatedAt: '2026-02-01T00:02:00Z',
+      },
+      queueOutbox
+    );
+    expect(queueOutbox).toHaveBeenCalledWith({
+      type: 'UPSERT_CURATION',
+      payload: {
+        user_id: 'u1',
+        book_id: 84,
+        rating: 4,
+        reading_status: null,
+        updated_at: '2026-02-01T00:02:00Z',
+      },
+    });
+  });
+});

@@ -1,9 +1,18 @@
+/**
+ * @module src/lib/catalog/curated-fallback
+ * @scope Keyless Mode 0/offline catalog search fallback (`searchCuratedCatalogFallback`) backed by bundled `FEATURED_HERO_BOOKS` fixtures.
+ * @invariant Enforce `isBookPublicDomainInJurisdiction` filtering before applying `ids`, `search` (`length >= 2`), `topic`, `languages`, author era, MIME, or quote-pool predicates unless `includeRestrictedMetadata` is explicitly enabled, never performing network or Supabase I/O.
+ * @rationale Keeps fresh developer sandboxes, CI smoke tests, and unconfigured previews functional and legally compliant in every Berne/US jurisdiction without upstream DB credentials.
+ * @adr ADR-037, ADR-040, ADR-084
+ */
+
 import type { CatalogQueryOptions, CatalogQueryResult } from '@/types/catalog.types';
 import type { CatalogBook } from '@/types/book.types';
 import { FEATURED_HERO_BOOKS, type FeaturedHeroBook } from '@/config/featured-books';
 import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
 import { getJurisdictionRule, isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { buildR2BookFormats } from '@/lib/utils';
+import { matchesBookMimeTypeFilter } from './catalog-mappers';
 
 function toCuratedCatalogBook(hero: FeaturedHeroBook, index: number): CatalogBook {
   const baseBook = featuredHeroToCatalogBook(hero, {
@@ -138,20 +147,7 @@ export function searchCuratedCatalogFallback(options: CatalogQueryOptions): Cata
   }
 
   if (options.mimeType) {
-    const mimeTokens = options.mimeType
-      .split(',')
-      .map((m) => m.trim())
-      .filter(Boolean);
-    if (mimeTokens.length > 0) {
-      filtered = filtered.filter((b) =>
-        mimeTokens.some((fmt) => {
-          const baseMime = fmt.split(';')[0].trim();
-          return Object.keys(b.formats || {}).some(
-            (key) => key === fmt || key.startsWith(baseMime)
-          );
-        })
-      );
-    }
+    filtered = filtered.filter((b) => matchesBookMimeTypeFilter(b, options.mimeType));
   }
 
   if (options.hasQuotes || options.pool === 'quotes') {

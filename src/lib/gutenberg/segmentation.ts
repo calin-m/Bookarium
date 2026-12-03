@@ -1,6 +1,6 @@
 /**
  * @module
- * @scope Project Gutenberg structural chapter parser (`parseGutenbergChapters`) and duplicate heading suppression (`stripDuplicateLeadingChapterHeading`).
+ * @scope Project Gutenberg structural chapter parser (`parseGutenbergChapters`), duplicate heading suppression (`stripDuplicateLeadingChapterHeading`), and surface display formatting (`formatReaderDisplayContent`).
  * @invariant Preserve Project Gutenberg `preBody` (`1.E.1` opening header) and `postBody` (`Colophon & License` closing notice) with `preserveVerbatimTypography: true` (preventing `--` or `_` mutations inside legal text) — keeping `preBody` prominently at the start of Section `0` (`Title & Preamble` on segmented books and `Complete Volume` on single-section books without shifting `chapterIndex: 0`) and `postBody` in `Colophon & License` — while suppressing front-matter TOC false chapter splits.
  * @invariant Keep `chapter.content` unmodified while stripping duplicate top headings inside `stripDuplicateLeadingChapterHeading` so virtual page boundaries and canonical text offsets never shift.
  * @rationale Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping prevents redundant stacked chapter banners without invalidating saved page coordinates or annotations.
@@ -91,13 +91,35 @@ export function stripDuplicateLeadingChapterHeading(
 }
 
 /**
- * Parse raw Gutenberg plain-text into clean structured chapter sections.
- * Suppresses front-matter Table of Contents (TOC) lists, prefaces, extracts, and closing license matter.
+ * Formats a section or paginated slice for surface display by stripping duplicate leading
+ * chapter headings whenever a chapter header banner is rendered above the first page/scroll section.
  */
+export function formatReaderDisplayContent(
+  rawText: string,
+  sectionChapter: Pick<ChapterSection, 'title' | 'displayTitle'> | undefined,
+  sectionChapterIndex: number,
+  sectionChapterPage: number | undefined,
+  readingMode: 'paginated' | 'scroll',
+  hasTitleOrAuthor: boolean
+): string {
+  const showChapterBanner = Boolean(
+    sectionChapter && !(sectionChapterIndex === 0 && hasTitleOrAuthor)
+  );
+  const isFirstSectionPage =
+    readingMode !== 'paginated' || !sectionChapterPage || sectionChapterPage === 1;
+  return showChapterBanner && isFirstSectionPage
+    ? stripDuplicateLeadingChapterHeading(rawText, sectionChapter)
+    : rawText;
+}
+
 export interface ParseGutenbergChaptersOptions {
   preserveItalicMarkers?: boolean;
 }
 
+/**
+ * Parse raw Gutenberg plain-text into clean structured chapter sections,
+ * suppressing front-matter Table of Contents listings and preserving colophon/license matter.
+ */
 export function parseGutenbergChapters(
   rawText: string | undefined | null,
   options?: ParseGutenbergChaptersOptions

@@ -25,9 +25,11 @@ import {
   isPlaceholderTitle,
   hasAuthorLifespans,
   featuredHeroToCatalogBook,
+  findBookInPools,
+  normalizeAuthorWithLifespans,
 } from '@/lib/book-metadata';
 import { formatAuthorNames } from '@/lib/utils';
-import type { CatalogBook } from '@/types/book.types';
+import type { Author, CatalogBook } from '@/types/book.types';
 
 const EMPTY_OFFLINE_BOOKS: CatalogBook[] = [];
 
@@ -84,13 +86,13 @@ export function useNotebookMetadataResolver(
         return hasAuthorLifespans(b.authors);
       };
 
-      const inLocalPools = [
-        savedBooks,
-        favoriteBooks,
-        recentBooks,
-        offlineBooks,
-        cachedRemotePool,
-      ].some((pool) => pool.some((b) => b.id === ann.bookId && hasVerifiedStoreAuthors(b)));
+      const inLocalPools = Boolean(
+        findBookInPools(
+          ann.bookId,
+          [savedBooks, favoriteBooks, recentBooks, offlineBooks, cachedRemotePool],
+          hasVerifiedStoreAuthors
+        )
+      );
       const inFeatured = FEATURED_HERO_BOOKS.some((b) => b.id === ann.bookId);
 
       if (!inLocalPools && !inFeatured) {
@@ -269,21 +271,11 @@ export function useNotebookMetadataResolver(
               ],
             };
           } else {
-            const enrichedAuthors = bookEntity.authors.map((a) => {
-              const nameStr = typeof a === 'string' ? a : a.name;
-              const parsed = parseLifespansFromName(nameStr);
-              if (parsed.birthYear != null || parsed.deathYear != null) {
-                return {
-                  name: nameStr,
-                  birth_year: parsed.birthYear,
-                  death_year: parsed.deathYear,
-                };
-              }
-              return a;
-            });
             bookEntity = {
               ...bookEntity,
-              authors: enrichedAuthors,
+              authors: bookEntity.authors.map((a) =>
+                normalizeAuthorWithLifespans(a as Author | string)
+              ),
             };
           }
         }
@@ -333,11 +325,13 @@ export function useNotebookMetadataResolver(
     (bookId: number) => {
       const matchedBook =
         resolvedRemoteBooks.get(bookId) ||
-        remoteBooksData?.results?.find((b) => b.id === bookId) ||
-        savedBooks.find((b) => b.id === bookId) ||
-        favoriteBooks.find((b) => b.id === bookId) ||
-        recentBooks.find((b) => b.id === bookId) ||
-        offlineBooks.find((b) => b.id === bookId);
+        findBookInPools(bookId, [
+          remoteBooksData?.results,
+          savedBooks,
+          favoriteBooks,
+          recentBooks,
+          offlineBooks,
+        ]);
       if (matchedBook) {
         useReaderStore.getState().openReader(matchedBook);
       } else {

@@ -82,6 +82,37 @@ function applyClientIpSyncCookie(
   });
 }
 
+function createAuthenticatedRedirectResponse(options: {
+  destination: string;
+  targetOrigin: string;
+  status?: number;
+  isRecoveryFlow: boolean;
+  secureCookie: boolean;
+}): NextResponse {
+  const { destination, targetOrigin, status, isRecoveryFlow, secureCookie } = options;
+  const safeOrigin = resolveCanonicalAuthOrigin(targetOrigin);
+  const safeDestination = sanitizeRedirectPath(destination);
+  const response = applyAuthRedirectHeaders(
+    status !== undefined
+      ? NextResponse.redirect(new URL(safeDestination, safeOrigin), status)
+      : NextResponse.redirect(new URL(safeDestination, safeOrigin))
+  );
+  response.cookies.set(STORAGE_KEYS.AUTH_HINT, 'authenticated', {
+    path: '/',
+    maxAge: 2592000,
+    sameSite: 'lax',
+    secure: secureCookie,
+  });
+  applyClientIpSyncCookie(
+    response,
+    !isRecoveryFlow &&
+      !isRecoveryRedirectPath(safeDestination) &&
+      !isConfirmDeletionRedirectPath(safeDestination),
+    secureCookie
+  );
+  return response;
+}
+
 export async function GET(request: Request) {
   const clientIp = getRateLimitClientKey(request);
   const rateLimit = authCallbackRateLimiter.check(clientIp);
@@ -149,23 +180,12 @@ export async function GET(request: Request) {
       const destination = sanitizeRedirectPath(
         isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
       );
-      const response = applyAuthRedirectHeaders(
-        NextResponse.redirect(new URL(destination, targetOrigin))
-      );
-      response.cookies.set(STORAGE_KEYS.AUTH_HINT, 'authenticated', {
-        path: '/',
-        maxAge: 2592000,
-        sameSite: 'lax',
-        secure: secureCookie,
+      return createAuthenticatedRedirectResponse({
+        destination,
+        targetOrigin,
+        isRecoveryFlow,
+        secureCookie,
       });
-      applyClientIpSyncCookie(
-        response,
-        !isRecoveryFlow &&
-          !isRecoveryRedirectPath(destination) &&
-          !isConfirmDeletionRedirectPath(destination),
-        secureCookie
-      );
-      return response;
     }
 
     // When a user initiates verification, password reset, or account deletion on one browser
@@ -266,23 +286,13 @@ export async function POST(request: Request) {
       const destination = sanitizeRedirectPath(
         isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
       );
-      const response = applyAuthRedirectHeaders(
-        NextResponse.redirect(new URL(destination, targetOrigin), 303)
-      );
-      response.cookies.set(STORAGE_KEYS.AUTH_HINT, 'authenticated', {
-        path: '/',
-        maxAge: 2592000,
-        sameSite: 'lax',
-        secure: secureCookie,
+      return createAuthenticatedRedirectResponse({
+        destination,
+        targetOrigin,
+        status: 303,
+        isRecoveryFlow,
+        secureCookie,
       });
-      applyClientIpSyncCookie(
-        response,
-        !isRecoveryFlow &&
-          !isRecoveryRedirectPath(destination) &&
-          !isConfirmDeletionRedirectPath(destination),
-        secureCookie
-      );
-      return response;
     }
   }
 
