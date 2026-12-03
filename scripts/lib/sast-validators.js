@@ -2973,6 +2973,40 @@ function validateCspBuilderAst(cspCode) {
  * `redirect: 'manual'` on all outbound fetches, bounded gzip/cover byte caps, and zero
  * runtime Project Gutenberg / mirror host fallback literals.
  */
+const R2_STORAGE_DOMAIN_SUFFIX = '.r2.cloudflarestorage.com';
+
+function isAnchoredR2HostTemplate(quasis) {
+  if (!Array.isArray(quasis) || quasis.length === 0) return false;
+  const candidate = quasis
+    .map((q) => String((q && q.value && (q.value.cooked ?? q.value.raw)) ?? ''))
+    .join('r2-account')
+    .trim();
+  if (!candidate) return false;
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(candidate);
+  if (!hasScheme && /[/?#@:\s]/.test(candidate)) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(hasScheme ? candidate : `https://${candidate}`);
+    const hostname = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === 'https:' &&
+      !parsed.username &&
+      !parsed.password &&
+      hostname.endsWith(R2_STORAGE_DOMAIN_SUFFIX) &&
+      hostname.length > R2_STORAGE_DOMAIN_SUFFIX.length
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Audits `src/lib/r2-client.ts` via Babel AST to ensure runtime book and cover fetches stay anchored
+ * to `.r2.cloudflarestorage.com`, use `redirect: 'manual'`, bound payloads, and never fall back to PG hosts.
+ */
 function validateR2ClientSecurityAst(r2ClientCode) {
   const violations = [];
   if (typeof r2ClientCode !== 'string' || r2ClientCode.trim().length === 0) {
@@ -3011,10 +3045,10 @@ function validateR2ClientSecurityAst(r2ClientCode) {
     }
 
     if (node.type === 'TemplateLiteral') {
-      const joined = node.quasis.map((q) => String(q.value.cooked ?? q.value.raw ?? '')).join('${...}');
-      if (joined.includes('.r2.cloudflarestorage.com')) {
+      if (isAnchoredR2HostTemplate(node.quasis)) {
         hasR2HostTemplate = true;
       }
+      const joined = node.quasis.map((q) => String(q.value.cooked ?? q.value.raw ?? '')).join('${...}');
       if (/gutenberg\.org|pglaf\.org|readingroo\.ms/i.test(joined)) {
         hasForbiddenPgHost = true;
       }

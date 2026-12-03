@@ -1148,6 +1148,26 @@ jobs:
       expect(r2Violations.some((v) => v.includes('MAX_R2_BOOK_BYTES'))).toBe(true);
       expect(r2Violations.some((v) => v.includes('redirect: "manual"'))).toBe(true);
       expect(r2Violations.some((v) => v.includes('Project Gutenberg'))).toBe(true);
+
+      const spoofedR2Templates = [
+        'const bad = `https://evil.com/.r2.cloudflarestorage.com/${id}`;',
+        'const bad = `https://${id}.r2.cloudflarestorage.com.evil.com/${id}`;',
+        'const bad = `http://${id}.r2.cloudflarestorage.com/${id}`;',
+        'const bad = `https://attacker@${id}.r2.cloudflarestorage.com/${id}`;',
+      ];
+      for (const spoofSnippet of spoofedR2Templates) {
+        const spoofedSource = `
+          const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
+          const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
+          export async function run(id: string) {
+            if (id.includes('..')) return null;
+            ${spoofSnippet}
+            return fetch(bad, { redirect: 'manual' });
+          }
+        `;
+        const spoofViolations: string[] = sastValidators.validateR2ClientSecurityAst(spoofedSource);
+        expect(spoofViolations.some((v) => v.includes('anchor upstream URLs'))).toBe(true);
+      }
     });
   });
 });
