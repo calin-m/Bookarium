@@ -1,7 +1,7 @@
 /**
  * @module src/lib/gutenberg/export-epub
  * @scope Client-side EPUB 3 (+ EPUB 2 `toc.ncx` compatibility) archive generator (`buildBookEpubArchive`) packaging structured XHTML chapters, Bookarium Dublin Core metadata (`OEBPS/content.opf`), EPUB 3 `nav.xhtml`, optional binary cover artwork, intact Project Gutenberg license sections, and the closing Bookarium edition page via `fflate`.
- * @invariant Store `mimetype` (`application/epub+zip`) strictly as the first ZIP entry uncompressed (`level: 0`), escape all XML/XHTML strings via single-pass `escapeXmlText`, keep global stylesheet theme colors neutral so hardware e-readers preserve Light/Sepia/Night modes, preserve verbatim Project Gutenberg license matter before `OEBPS/bookarium-colophon.xhtml`, and keep `fflate` dynamically imported by UI triggers to avoid initial route bundle bloat.
+ * @invariant Store `mimetype` (`application/epub+zip`) strictly as the first ZIP entry uncompressed (`level: 0`), escape all XML/XHTML strings via single-pass `escapeXmlText`, keep global stylesheet theme colors neutral so hardware e-readers preserve Light/Sepia/Night modes, preserve verbatim Project Gutenberg license matter before `OEBPS/bookarium-colophon.xhtml` while gating OPF `<dc:rights>` intact-license wording strictly on `prepared.hasLicenseSection`, and keep `fflate` dynamically imported by UI triggers to avoid initial route bundle bloat.
  * @rationale Building standards-compliant `.epub` containers directly in-browser from existing plain-text + cover streams unlocks Apple Books, Kobo, and Kindle (Send to Kindle) offline reading with zero server storage multiplication and zero external Gutenberg hotlinking.
  * @adr ADR-017, ADR-081, ADR-082
  */
@@ -230,7 +230,11 @@ ${creatorElements}${translatorElements}
     <dc:publisher>${escapeXmlText(prepared.siteName)}</dc:publisher>
     <dc:source>${escapeXmlText(prepared.shareUrl)} (Project Gutenberg #${prepared.bookId})</dc:source>
     <dc:description>${escapeXmlText(prepared.description)}</dc:description>
-    <dc:rights>Public domain text sourced from Project Gutenberg; check local copyright laws before redistribution. Packaged cleanly with full Project Gutenberg License intact.</dc:rights>${subjectElements}
+    <dc:rights>${
+      prepared.hasLicenseSection
+        ? 'Public domain text sourced from Project Gutenberg; check local copyright laws before redistribution. Packaged cleanly with full Project Gutenberg License intact.'
+        : `Public domain text sourced from Project Gutenberg; check local copyright laws before redistribution. Full Project Gutenberg License terms apply via ${escapeXmlText(prepared.pgUrl)}.`
+    }</dc:rights>${subjectElements}
     <meta property="dcterms:modified">${escapeXmlText(prepared.generatedIso)}</meta>${coverMetaTag}
   </metadata>
   <manifest>

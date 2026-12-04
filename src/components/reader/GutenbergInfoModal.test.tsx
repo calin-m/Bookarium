@@ -33,7 +33,9 @@ describe('GutenbergInfoModal', () => {
     expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
     expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
     expect(screen.getByText('#1342')).toBeInTheDocument();
-    expect(screen.getByText('Public Domain (Zero Copyright)')).toBeInTheDocument();
+    expect(screen.getByText('Public Domain (US) · Regional checks apply')).toBeInTheDocument();
+    expect(screen.getByText(/check local copyright laws before redistributing/i)).toBeInTheDocument();
+    expect(screen.getByText(/not affiliated with or endorsed by Project Gutenberg \(PGLAF\)/i)).toBeInTheDocument();
     expect(screen.getByText('Archive Source:')).toBeInTheDocument();
     expect(screen.queryByText('Archive Host:')).not.toBeInTheDocument();
     const licenseLink = screen.getByRole('link', { name: /Project Gutenberg™ License/i });

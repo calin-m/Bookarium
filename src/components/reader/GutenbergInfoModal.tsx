@@ -97,7 +97,7 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
               theme === 'sepia' ? 'text-amber-400' : 'text-emerald-400 dark:text-emerald-400'
             }`}
           >
-            Public Domain (Zero Copyright)
+            Public Domain (US) · Regional checks apply
           </span>
         </div>
         <div className="flex justify-between items-center py-1">
@@ -105,6 +105,10 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
           <span className="text-inherit">Project Gutenberg</span>
         </div>
       </div>
+
+      <p className={`text-[11px] leading-relaxed mb-4 ${activeTheme.textMuted}`}>
+        Public domain clearance is determined under US copyright law and filtered per country on Bookarium; check local copyright laws before redistributing. Bookarium is an independent open-source reader not affiliated with or endorsed by Project Gutenberg (PGLAF).
+      </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div className="flex flex-wrap items-center gap-3">

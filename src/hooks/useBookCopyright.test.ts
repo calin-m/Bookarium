@@ -47,7 +47,7 @@ describe('useBookCopyright', () => {
     expect(result.current.isAllowed).toBe(true);
     expect(result.current.isRestricted).toBe(false);
     expect(result.current.country).toBe('US');
-    expect(result.current.badgeLabel).toBe('CC0 / Free');
+    expect(result.current.badgeLabel).toBe('Public Domain');
     expect(result.current.formatActionAriaLabel('Read')).toBe('Read "Pride and Prejudice"');
   });
 

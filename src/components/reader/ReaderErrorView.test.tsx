@@ -47,6 +47,9 @@ describe('ReaderErrorView Component', () => {
     expect(screen.getByText(/Protected under UK Life \+ 70 copyright statute\./i)).toBeInTheDocument();
     expect(screen.getByText('George Orwell')).toBeInTheDocument();
     expect(screen.getByText(/Projected Public Domain: 2021/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Bookarium enforces strict public domain compliance under the Berne Convention/i)
+    ).toBeInTheDocument();
 
     const returnLink = screen.getByRole('link', { name: /Return to Library/i });
     expect(returnLink).toBeInTheDocument();

@@ -145,9 +145,9 @@ export const BookGrid: React.FC<BookGridProps> = ({
         >
           <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
           <span>
-            Fetching Page <span className="text-foreground font-bold">{page}</span> from the public domain archive... Deep page queries calculate relational offsets across 70,000+ volumes and may take a moment.
+            Fetching Page <span className="text-foreground font-bold">{page}</span> from the public domain archive... Deep page queries calculate relational offsets across 78,000+ volumes and may take a moment.
           </span>
-          <span className="inline-flex items-center text-primary ml-1" title="Live Gutenberg relational query in progress">
+          <span className="inline-flex items-center text-primary ml-1" title="Live public domain catalog query in progress">
             <Info className="w-3.5 h-3.5 animate-bounce text-primary/90 shrink-0" />
           </span>
         </div>

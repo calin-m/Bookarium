@@ -170,7 +170,7 @@ function generateMarkdown() {
       file: 'export-shared.ts',
       title: 'Shared Export XHTML Formatter, Metadata Normalizer & Bookarium Edition Colophon',
       description:
-        'Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe) using shared cover/header/title-page helpers (`isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`), preserving verbatim Section `1.E.1` headers and closing Project Gutenberg License notices ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.',
+        'Converts parsed Gutenberg sections (`parseGutenbergChapters(..., { preserveItalicMarkers: true })`) into well-formed XHTML (`<em>` emphasis, `<blockquote class="verse">`, `<pre class="ascii-block">`, `<hr class="scene-break" />`) via single-pass `XML_ESCAPE_MAP` escaping (`CWE-116` safe) using shared cover/header/title-page helpers (`isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`), tracking `hasLicenseSection` so verbatim Section `1.E.1` headers and closing Project Gutenberg License notices never claim an absent license is shown above ahead of the conversion-only `About This Bookarium Edition` page and PGLAF non-affiliation disclaimer.',
       exports: extractModuleExports('export-shared.ts'),
     },
     {
@@ -184,7 +184,7 @@ function generateMarkdown() {
       file: 'export-epub.ts',
       title: 'Client-Side EPUB 3 (+ EPUB 2 NCX) Package Generator (`fflate`)',
       description:
-        'Packages standards-compliant `.epub` ZIP archives (`buildBookEpubArchive`) using `fflate` with an uncompressed entry-0 `mimetype` (`application/epub+zip`), `META-INF/container.xml`, theme-neutral `OEBPS/styles.css`, Dublin Core `OEBPS/content.opf`, `OEBPS/nav.xhtml` + `OEBPS/toc.ncx`, optional `OEBPS/cover.{jpg,png}`, per-chapter XHTML files, and closing `OEBPS/bookarium-colophon.xhtml`.',
+        'Packages standards-compliant `.epub` ZIP archives (`buildBookEpubArchive`) using `fflate` with an uncompressed entry-0 `mimetype` (`application/epub+zip`), `META-INF/container.xml`, theme-neutral `OEBPS/styles.css`, Dublin Core `OEBPS/content.opf` (gating `<dc:rights>` intact-license claims on `prepared.hasLicenseSection`), `OEBPS/nav.xhtml` + `OEBPS/toc.ncx`, optional `OEBPS/cover.{jpg,png}`, per-chapter XHTML files, and closing `OEBPS/bookarium-colophon.xhtml`.',
       exports: extractModuleExports('export-epub.ts'),
     },
     {

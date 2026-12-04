@@ -65,6 +65,7 @@ describe('export-epub', () => {
     expect(opf).toContain('<dc:creator>Mary Wollstonecraft Shelley</dc:creator>');
     expect(opf).toContain('<dc:contributor id="translator-1">Sample Editor</dc:contributor>');
     expect(opf).toContain('<dc:publisher>Bookarium</dc:publisher>');
+    expect(opf).toContain('<dc:rights>Public domain text sourced from Project Gutenberg; check local copyright laws before redistribution. Packaged cleanly with full Project Gutenberg License intact.</dc:rights>');
     expect(opf).toContain('<dc:subject>Horror</dc:subject>');
     expect(opf).toContain('<meta property="dcterms:modified">2026-11-29T09:15:00Z</meta>');
     expect(opf).toContain('<meta name="cover" content="cover-image" />');
@@ -130,7 +131,10 @@ describe('export-epub', () => {
     const coverlessEntries = unzipSync(coverless.bytes);
     expect(coverlessEntries['OEBPS/cover.jpg']).toBeUndefined();
     expect(coverlessEntries['OEBPS/cover.png']).toBeUndefined();
-    expect(strFromU8(coverlessEntries['OEBPS/content.opf'])).not.toContain('cover-image');
+    const coverlessOpf = strFromU8(coverlessEntries['OEBPS/content.opf']);
+    expect(coverlessOpf).not.toContain('cover-image');
+    expect(coverlessOpf).not.toContain('License intact');
+    expect(coverlessOpf).toContain('Full Project Gutenberg License terms apply via https://www.gutenberg.org.');
     expect(strFromU8(coverlessEntries['OEBPS/titlepage.xhtml'])).not.toContain('<img');
   });
 });

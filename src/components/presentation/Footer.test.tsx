@@ -6,7 +6,7 @@ import { Footer } from './Footer';
 describe('Footer component', () => {
   it('should render legal manifesto, links, and attribution', () => {
     render(<Footer />);
-    expect(screen.getAllByText(/CC0 Public Domain/i)[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/100% Public Domain/i)[0]).toBeInTheDocument();
     expect(screen.getByText(/Sources & Credits/i)).toBeInTheDocument();
     expect(screen.getByText(/Project Gutenberg Archive/i)).toBeInTheDocument();
     expect(screen.queryByText(/Gutendex/i)).not.toBeInTheDocument();
@@ -41,7 +41,7 @@ describe('Footer component', () => {
     expect(githubLinks[0]).toHaveAttribute('href', 'https://github.com/calin-m/Bookarium');
 
     expect(
-      screen.getByText(/All works available on Bookarium are vetted against applicable regional public domain statutes\./i)
+      screen.getByText(/All works on Bookarium are filtered per country against regional public domain statutes so protected titles are withheld locally\./i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Zero DRM, no subscriptions, zero ad tracking\./i)

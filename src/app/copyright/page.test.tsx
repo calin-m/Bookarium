@@ -49,6 +49,8 @@ describe('CopyrightPage', () => {
     expect(screen.queryByText(/1\. 100% CC0 & Public Domain Manifesto/i)).not.toBeInTheDocument();
     expect(screen.getByText(/copyright=false/i)).toBeInTheDocument();
     expect(screen.getByText(/block copyrighted entries at the API boundary/i)).toBeInTheDocument();
+    expect(screen.getByText(/browse and search results are filtered per country/i)).toBeInTheDocument();
+    expect(screen.getByText(/withheld under/i)).toBeInTheDocument();
     expect(screen.getByText(/Universal Reading Liberty:/i)).toBeInTheDocument();
   });
 
@@ -107,6 +109,11 @@ describe('CopyrightPage', () => {
     expect(screen.queryByText(/gutenberg\.readingroo\.ms/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Bookarium-Catalog-Sync\/1\.0/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Bookarium-R2-Sync\/1\.0/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Bookarium's software source code is MIT-licensed/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1\.E\.8/)).toBeInTheDocument();
+    expect(screen.getByText(/1\.E\.9/)).toBeInTheDocument();
     expect(
       screen.getByText(
         /not officially affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation \(PGLAF\)/i

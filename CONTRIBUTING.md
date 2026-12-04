@@ -3,7 +3,7 @@
 Thank you for your interest in contributing to **Bookarium**! We welcome bug reports, UX enhancements, accessibility refinements, documentation improvements, and architectural contributions from developers worldwide.
 
 Bookarium is built on three immutable engineering tenets:
-1. **Public Domain Integrity**: 100% legal, open public domain literature (CC0 / Zero-Copyright / Project Gutenberg). All API queries strictly enforce `copyright=false`.
+1. **Public Domain Integrity**: 100% legal, open public domain literature (Project Gutenberg Public Domain, filtered per country). All API queries strictly enforce `copyright=false`.
 2. **Zero Paid Keys for End Users**: Readers browse, read, and listen without third-party paid API keys, subscriptions, or mandatory account creation *(production self-hosting requires configuring Supabase + private Cloudflare R2 storage; local tests and offline UI previews run without external secrets)*.
 3. **Rigorous Quality Engine**: Zero regressions, 100% 1:1 co-located testing with tiered `95/95/92/85` test coverage (`Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%`), and automated AST-driven documentation synchronization.
 

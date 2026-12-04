@@ -110,7 +110,7 @@ export const SITE_CONFIG = {
   LOGO_TEXT: 'BOOKARIUM',
   TITLE: 'Bookarium',
   DESCRIPTION:
-    'Free, open, zero-cost access to 70,000+ public domain literary classics from Project Gutenberg.',
+    'Free, open, zero-cost access to 78,000+ public domain literary classics from Project Gutenberg.',
   TAGLINE: 'Crafted with care for book lovers everywhere',
 
   // Canonical Domain & Production URL

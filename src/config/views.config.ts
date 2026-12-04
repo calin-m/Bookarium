@@ -81,7 +81,7 @@ export interface TypewriterPlaceholderConfig {
 }
 
 export const CATALOG_SEARCH_TYPEWRITER: TypewriterPlaceholderConfig = {
-  prefix: 'Search 70,000+ books by ',
+  prefix: 'Search 78,000+ books by ',
   compactPrefix: 'Search by ',
   terms: ['title', 'author', 'subject', '#ID'],
 };
@@ -149,7 +149,7 @@ const CATALOG_SORT_TITLES: Record<SortOption['value'], string> = {
 
 export const VIEW_CONTENT_CONFIG: Record<'catalog' | 'bookshelf' | 'favorites', ViewContentStrategy> = {
   catalog: {
-    eyebrow: 'SOME QUALITY BOOKS • ZERO COPYRIGHT',
+    eyebrow: 'SOME QUALITY BOOKS • PUBLIC DOMAIN',
     getTitle: (filters) => {
       if (filters?.search || filters?.topic || filters?.era) {
         return 'Search Catalog';

@@ -19,6 +19,10 @@ describe('featured-books configuration & passage selectors', () => {
     expect(FEATURED_HERO_BOOKS.length).toBeGreaterThanOrEqual(20);
     expect(FEATURED_HERO_BOOK.id).toBe(1342);
     expect(FEATURED_HERO_BOOK.title).toBe('Pride and Prejudice');
+    for (const book of FEATURED_HERO_BOOKS) {
+      expect(book.license).toBe('Public Domain');
+      expect(book.license).not.toContain('CC0');
+    }
   });
 
   describe('hasCuratedBookPassages', () => {

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.130] - 2026-12-04
+### *Project Gutenberg ToS & Public Domain Precision, Per-Country Filtering Clarity, Export License Truthfulness & 78k+ Count Sync*
+
+### Changed
+- **Public Domain Terminology & Upfront Per-Country Filtering Copy (`src/components/presentation/{HeroSearch,Footer,NotablePassagesSpread,BookGrid,StickyCatalogToolbar}.tsx`, `src/components/reader/ReaderErrorView.tsx`, `src/hooks/useBookCopyright.ts`, `src/config/{featured-books,views.config}.ts`, `src/app/layout.tsx`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `README.md`, `CONTRIBUTING.md`, `.agents/AGENTS.md`)**: Replaced book-facing `CC0` / `Zero-Copyright` labels (`CC0 / Free`, `CC0 / Public Domain`, `100% CC0 Public Domain`, `Pure Zero-Copyright (CC0) works.`) with `Public Domain` / `100% Public Domain` while reserving `CC0 1.0` strictly for Wikidata metadata, surfaced per-country copyright filtering in `HeroSearch` and `Footer`, updated `BookGrid`/`StickyCatalogToolbar` tooltips to reference the `public domain catalog index`, and aligned `ReaderErrorView`, root SEO metadata, `views.config.ts` (`SOME QUALITY BOOKS • PUBLIC DOMAIN`), and `feature_request.yml` (`ADR-036`).
+- **Reader Modal Territorial Notice & `/copyright` MIT vs. PG™ Separation (`src/components/reader/GutenbergInfoModal.tsx`, `src/app/copyright/page.tsx`)**: Updated `GutenbergInfoModal` status to `Public Domain (US) · Regional checks apply` with local-copyright redistribution guidance and explicit PGLAF non-affiliation copy, and clarified `/copyright` Section 1 (per-country browse/search filtering vs. `HTTP 451` withholding) and Section 3 (Bookarium's MIT software code license vs. Project Gutenberg™ Section `1.E.8`/`1.E.9` rules on redistributed eBooks retaining PG™ headers or trademarks) (`ADR-036`).
+- **Static `78,000+` Catalog Count Sync (`src/config/{site-config,views.config}.ts`, `src/components/presentation/{BookGrid,CatalogTelemetryBadge,StickyCatalogToolbar}.tsx`, `docs/{PIPELINE_GUIDE,DECISIONS}.md`)**: Updated remaining `70,000+` references across `SITE_CONFIG.DESCRIPTION`, `CATALOG_SEARCH_TYPEWRITER.prefix`, grid loading banners, telemetry popovers, page-jump tooltips, and documentation to `78,000+` (`ADR-036`).
+
+### Fixed
+- **Conditional Export License Colophon & EPUB `<dc:rights>` Truthfulness (`src/lib/gutenberg/{export-shared,export-epub}.ts`, co-located tests)**: Added `hasLicenseSection` to `PreparedBookExport` so `renderBookariumColophonXhtml` and EPUB `OEBPS/content.opf` `<dc:rights>` only state that an embedded Project Gutenberg™ License is `shown above` or `intact` when a parsed license section is actually present, referencing `pgUrl` cleanly otherwise (`ADR-082`).
+
+
 ## [2.9.129] - 2026-12-03
 ### *Pass 0.5/0.75 SAST/AST Closure, 20-Module Contract Promotion & Living Docs Synchronization*
 
@@ -2053,7 +2065,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Architectural Decision Records (ADRs)
 The following key architectural decisions are recorded in [`docs/DECISIONS.md`](docs/DECISIONS.md):
 - **ADR-001: Next.js 16 App Router & React 19 Adoption**
-- **ADR-002: Public Domain Zero-Copyright Enforcement**
+- **ADR-002: Public Domain & Multi-Jurisdictional Copyright Enforcement**
 - **ADR-003: Zustand for Offline Bookshelf and Reader State**
 - **ADR-004: TanStack React Query for Server Data Caching**
 - **ADR-005: Supabase Authentication & Cloud Bookshelf Synchronization with Progressive Enhancement**

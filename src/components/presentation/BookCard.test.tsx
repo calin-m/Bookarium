@@ -600,7 +600,7 @@ describe('BookCard component', () => {
     expect(copyIdBtn).toHaveTextContent(`#${book.id}`);
     expect(copyIdBtn).toHaveClass('shrink-0', 'whitespace-nowrap');
     expect(screen.queryByText('📖 Reading')).not.toBeInTheDocument();
-    expect(screen.queryByText('CC0 / Free')).not.toBeInTheDocument();
+    expect(screen.queryByText('Public Domain')).not.toBeInTheDocument();
 
     // Verify reading status updates never swap #ID back to legacy status pills
     act(() => {

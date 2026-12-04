@@ -246,7 +246,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
         <p className="text-[11px] text-muted-foreground font-sans leading-relaxed pt-1 border-t border-border/60">
           {activeFetching ? (
             <>
-              Scanning through <strong>70,000+ public domain titles</strong>.
+              Scanning through <strong>78,000+ public domain titles</strong>.
               Large page offsets compute deep relational queries on the catalog
               index and may take a moment to deliver.
             </>

@@ -62,7 +62,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: '100% Public Domain',
-    desc: 'Pure Zero-Copyright (CC0) works.',
+    desc: 'Filtered per country copyright law.',
   },
   {
     icon: Zap,

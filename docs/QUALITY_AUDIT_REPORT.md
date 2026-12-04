@@ -1,6 +1,6 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Thu, 03 Dec 2026 22:16:51 GMT  
+**Last Generated**: Fri, 04 Dec 2026 11:08:09 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 332 passed  
 **Total Verified Tests**: 3172 passed  
@@ -27,10 +27,10 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.34%** (19955/20500) — *Target: $\ge$ 95%*
-- **Statements**: **95.96%** (21414/22315) — *Target: $\ge$ 95%*
-- **Functions**: **95.73%** (4153/4338) — *Target: $\ge$ 92%*
-- **Branches**: **88.39%** (19887/22499) — *Target: $\ge$ 85%*
+- **Lines**: **97.33%** (19957/20504) — *Target: $\ge$ 95%*
+- **Statements**: **95.94%** (21415/22319) — *Target: $\ge$ 95%*
+- **Functions**: **95.71%** (4154/4340) — *Target: $\ge$ 92%*
+- **Branches**: **88.38%** (19890/22505) — *Target: $\ge$ 85%*
 
 ---
 
@@ -1253,7 +1253,7 @@
 <details>
 <summary><b><code>src/components/presentation/NotablePassagesSpread.test.tsx</code></b> (7 tests)</summary>
 
-- ✔ `renders primary quote with CC0 header badge and single outer curly quotes`
+- ✔ `renders primary quote with Public Domain header badge and single outer curly quotes`
 - ✔ `renders secondary and tertiary quotes when provided without double quotation marks`
 - ✔ `adjusts padding and line clamp when there are 2 quotes`
 - ✔ `renders Protected (RO) header badge and Jurisdictional Protection card when isRestricted is true`

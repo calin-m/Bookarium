@@ -300,7 +300,7 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
                 <form
                   onSubmit={handleJumpSubmit}
                   className="flex items-center"
-                  title="Jump directly to any page (e.g. 35). Note: Deep offset queries scan 70,000+ volumes from the live Gutenberg archive."
+                  title="Jump directly to any page (e.g. 35). Note: Deep offset queries scan 78,000+ volumes from the public domain catalog index."
                 >
                   <input
                     type="text"

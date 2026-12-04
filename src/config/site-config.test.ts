@@ -39,6 +39,8 @@ describe('SITE_CONFIG & STORAGE_KEYS', () => {
     );
     expect(SITE_CONFIG.PROJECT_GUTENBERG).toBe('https://www.gutenberg.org');
     expect(SITE_CONFIG.PROJECT_GUTENBERG_LICENSE).toBe('https://www.gutenberg.org/policy/license.html');
+    expect(SITE_CONFIG.DESCRIPTION).toContain('78,000+');
+    expect(SITE_CONFIG.DESCRIPTION).not.toContain('70,000+');
   });
 
   it('normalizes site origins and resolves canonical SITE_URL / SITE_HOST fallback chain', () => {

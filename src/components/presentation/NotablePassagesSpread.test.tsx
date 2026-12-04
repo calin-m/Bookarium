@@ -4,7 +4,7 @@ import React from 'react';
 import { NotablePassagesSpread } from './NotablePassagesSpread';
 
 describe('NotablePassagesSpread component', () => {
-  it('renders primary quote with CC0 header badge and single outer curly quotes', () => {
+  it('renders primary quote with Public Domain header badge and single outer curly quotes', () => {
     render(
       <NotablePassagesSpread
         passage={{
@@ -14,7 +14,7 @@ describe('NotablePassagesSpread component', () => {
     );
 
     expect(screen.getByText('Notable Passages')).toBeInTheDocument();
-    expect(screen.getByText('CC0 / Free')).toBeInTheDocument();
+    expect(screen.getByText('Public Domain')).toBeInTheDocument();
     const primaryBox = screen.getByTestId('notable-passage-primary');
     expect(primaryBox).toHaveTextContent('“It is a truth universally acknowledged...”');
     expect(primaryBox.textContent).not.toContain('““');
@@ -74,7 +74,7 @@ describe('NotablePassagesSpread component', () => {
     );
 
     expect(screen.getByText('Notable Passages')).toBeInTheDocument();
-    expect(screen.queryByText('CC0 / Free')).not.toBeInTheDocument();
+    expect(screen.queryByText('Public Domain')).not.toBeInTheDocument();
     expect(screen.getByTestId('notable-passages-restricted-badge')).toHaveTextContent('Protected (RO)');
     expect(screen.getByTestId('notable-passage-restricted-card')).toBeInTheDocument();
     expect(screen.getByText('Jurisdictional Protection Notice')).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('NotablePassagesSpread component', () => {
     );
 
     expect(screen.getByText('Notable Passages')).toBeInTheDocument();
-    expect(screen.queryByText('CC0 / Free')).not.toBeInTheDocument();
+    expect(screen.queryByText('Public Domain')).not.toBeInTheDocument();
     expect(screen.getByTestId('notable-passages-offline-unavailable-badge')).toHaveTextContent('Not Downloaded');
   });
 

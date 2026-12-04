@@ -44,7 +44,7 @@ export function useBookCopyright(book: GenericBookInput | null | undefined): Boo
     const isRestricted = !isAllowed;
     const ruleDescription = getJurisdictionRuleDescription(evaluation.rule, country);
     const reason = evaluation.reason || (isRestricted ? `Protected under copyright law in ${country}.` : '');
-    const badgeLabel = isRestricted ? `Protected (${country})` : 'CC0 / Free';
+    const badgeLabel = isRestricted ? `Protected (${country})` : 'Public Domain';
 
     return {
       evaluation,

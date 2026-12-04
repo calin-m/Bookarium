@@ -145,12 +145,14 @@ describe('export-shared', () => {
       expect(chapterOne?.bodyXhtml).toContain('<em>unusual</em>');
       const licenseChapter = prepared.chapters.find((ch) => ch.isLicenseSection);
       expect(licenseChapter).toBeDefined();
+      expect(prepared.hasLicenseSection).toBe(true);
       expect(licenseChapter?.bodyXhtml).toContain('Updated editions -- with _verbatim_ legal tokens -- will replace the previous one.');
       expect(licenseChapter?.bodyXhtml).not.toContain('<em>verbatim</em>');
 
       const colophon = renderBookariumColophonXhtml(prepared, 'EPUB 3');
       expect(colophon).toContain('About This Bookarium Edition');
       expect(colophon).toContain('This EPUB 3 edition was formatted and packaged dynamically');
+      expect(colophon).toContain('License shown above are preserved');
       expect(colophon).toContain('Constance Garnett');
       expect(colophon).toContain('Project Gutenberg Literary Archive Foundation (PGLAF)');
       expect(colophon).toContain('Sample &amp; Tale');
@@ -164,6 +166,11 @@ describe('export-shared', () => {
       });
       expect(prepared.title).toBe('Project Gutenberg Volume #12');
       expect(prepared.authorsLabel).toBe('Historical Chronicler');
+      expect(prepared.hasLicenseSection).toBe(false);
+
+      const unfooteredColophon = renderBookariumColophonXhtml(prepared, 'Web HTML');
+      expect(unfooteredColophon).not.toContain('shown above');
+      expect(unfooteredColophon).toContain('official Project Gutenberg&#8482; License and full terms remain published');
 
       const anonymousPrepared = prepareBookExportDocument('Another short text.', {
         id: 13,

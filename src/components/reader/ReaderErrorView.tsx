@@ -72,7 +72,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
             </p>
           )}
           <p className="text-[10px] text-muted-foreground/70 pt-2 border-t border-border/40">
-            Bookarium enforces strict zero-copyright compliance under the Berne Convention and local statutes. Masterwork streaming is restricted in your region.
+            Bookarium enforces strict public domain compliance under the Berne Convention and local statutes. Masterwork streaming is restricted in your region.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">

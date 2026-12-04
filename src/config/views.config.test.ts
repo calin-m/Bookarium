@@ -119,7 +119,9 @@ describe('views.config', () => {
       expect(fav.searchTypewriter?.terms).toContain('#ID');
       expect(fav.clearType).toBe('favorites');
 
+      expect(CATALOG_SEARCH_TYPEWRITER.prefix).toContain('78,000+');
       expect(CATALOG_SEARCH_TYPEWRITER.terms).toContain('#ID');
+      expect(VIEW_CONTENT_CONFIG.catalog.eyebrow).toBe('SOME QUALITY BOOKS • PUBLIC DOMAIN');
       expect(BOOKMARKS_SEARCH_TYPEWRITER.terms).toContain('#ID');
       expect(NOTEBOOK_SEARCH_TYPEWRITER.terms).toContain('#ID');
       expect(HIGHLIGHT_BIO_SEARCH_TYPEWRITER.terms).toContain('#ID');

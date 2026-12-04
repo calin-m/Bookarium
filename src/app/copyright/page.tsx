@@ -73,8 +73,9 @@ export default function CopyrightPage() {
               </div>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
-              Every volume presented to readers on Bookarium belongs to the public domain. While our catalog index tracks per-entry rights metadata to block copyrighted entries at the API boundary, we strictly query, display, quote, and serve only volumes verified with{' '}
-              <code className="font-mono text-primary font-semibold">copyright=false</code> and cleared in your jurisdiction. There are zero digital rights management (DRM) restrictions, zero paywalls, zero advertisements, and zero reader subscriptions.
+              Every volume served to readers on Bookarium is verified against public domain rules. While our catalog index tracks per-entry rights metadata to block copyrighted entries at the API boundary with{' '}
+              <code className="font-mono text-primary font-semibold">copyright=false</code>, browse and search results are filtered per country against regional author and translator lifespan rules, and unabridged text streaming, downloads, and passage extraction are withheld under{' '}
+              <code className="font-mono text-primary font-semibold">HTTP 451</code> wherever local copyright protection applies. There are zero digital rights management (DRM) restrictions, zero paywalls, zero advertisements, and zero reader subscriptions.
             </p>
             <div className="bg-muted/50 border border-border rounded-xl p-4 text-xs font-sans text-muted-foreground space-y-2">
               <p>
@@ -221,7 +222,7 @@ export default function CopyrightPage() {
                 <strong className="text-foreground font-medium">Transparent User-Agent:</strong> Weekly Wikidata SPARQL bibliographic requests transmit identifying, email-free headers (<code className="font-mono text-primary font-semibold">{SITE_CONFIG.PUBLIC_USER_AGENT}</code> alongside <code className="font-mono">Bookarium-Gatekeeper/1.0</code>), while all Project Gutenberg catalog feeds and asset deltas run strictly over port-873 <code className="font-mono">rsync</code> with zero HTTP requests.
               </li>
               <li>
-                <strong className="text-foreground font-medium">Trademark &amp; Non-Commercialization:</strong> Bookarium operates non-commercially for readers with zero advertisements or subscription fees. Bookarium is an independent open-source reader and is not officially affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation (PGLAF).
+                <strong className="text-foreground font-medium">Trademark &amp; Non-Commercialization:</strong> Bookarium operates non-commercially for readers with zero advertisements or subscription fees. While Bookarium&apos;s software source code is MIT-licensed, any redistributed eBook copies retaining Project Gutenberg&#8482; trademarks, headers, or footers remain bound by the Project Gutenberg&#8482; License (including Section <code className="font-mono">1.E.8</code> non-commercial restrictions and Section <code className="font-mono">1.E.9</code> trademark removal requirements). Bookarium is an independent open-source reader and is not officially affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation (PGLAF).
               </li>
             </ul>
           </section>

@@ -36,7 +36,7 @@ export const Footer: React.FC = () => {
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>100% CC0 Public Domain</span>
+              <span>100% Public Domain</span>
             </div>
           </div>
 
@@ -103,13 +103,13 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Col 4: Legal & CC0 Manifesto */}
+          {/* Col 4: Legal & Public Domain Manifesto */}
           <div className="space-y-3">
             <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
               100% Legal & Open
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed font-sans">
-              All works available on Bookarium are vetted against applicable regional public domain statutes. Zero DRM, no subscriptions, zero ad tracking.
+              All works on Bookarium are filtered per country against regional public domain statutes so protected titles are withheld locally. Zero DRM, no subscriptions, zero ad tracking.
             </p>
             <div className="pt-1 flex flex-col gap-1">
               <Link

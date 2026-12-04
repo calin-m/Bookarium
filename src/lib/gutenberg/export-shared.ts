@@ -1,7 +1,7 @@
 /**
  * @module src/lib/gutenberg/export-shared
  * @scope Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, shared title/chapter header markup, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`, `isValidExportCoverAsset`, `renderBookariumColophonXhtml`).
- * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), and preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer).
+ * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer), and track `hasLicenseSection` accurately so exports without an embedded license section never claim one is shown above.
  * @rationale Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
  * @adr ADR-017, ADR-081, ADR-082
  */
@@ -57,6 +57,7 @@ export interface PreparedBookExport {
   siteName: string;
   pgUrl: string;
   chapters: BuiltExportChapter[];
+  hasLicenseSection: boolean;
   generatedIso: string;
 }
 
@@ -396,6 +397,7 @@ export function prepareBookExportDocument(
     siteName: SITE_CONFIG.NAME,
     pgUrl: SITE_CONFIG.PROJECT_GUTENBERG,
     chapters,
+    hasLicenseSection: chapters.some((ch) => ch.isLicenseSection),
     generatedIso,
   };
 }
@@ -412,6 +414,14 @@ export function renderBookariumColophonXhtml(
   const safeSiteUrl = escapeXmlText(prepared.siteUrl);
   const safePgUrl = escapeXmlText(prepared.pgUrl);
   const safeSubjects = prepared.subjects.slice(0, 6).map(escapeXmlText).join(', ');
+
+  const hasEmbeddedLicense =
+    typeof prepared.hasLicenseSection === 'boolean'
+      ? prepared.hasLicenseSection
+      : prepared.chapters.some((ch) => ch.isLicenseSection);
+  const licensePreservationCopy = hasEmbeddedLicense
+    ? `The underlying literary text and the Project Gutenberg&#8482; License shown above are preserved from the Project Gutenberg archive (<a href="${safePgUrl}">${safePgUrl}</a>).`
+    : `The underlying literary text is preserved from the Project Gutenberg archive (<a href="${safePgUrl}">${safePgUrl}</a>), where the official Project Gutenberg&#8482; License and full terms remain published alongside the source edition.`;
 
   return `
 <div class="bookarium-colophon">
@@ -440,7 +450,7 @@ export function renderBookariumColophonXhtml(
     <p class="edition-meta-row"><span class="edition-meta-label">Packaged Timestamp:</span> ${escapeXmlText(prepared.generatedIso)}</p>
   </div>
   <p class="affiliation-notice">
-    <strong>Source Integrity &amp; Non-Affiliation Notice:</strong> The underlying literary text and the Project Gutenberg&#8482; License shown above are preserved from the Project Gutenberg archive (<a href="${safePgUrl}">${safePgUrl}</a>). Verbatim plain-text (.txt) editions remain freely downloadable alongside converted formats on ${escapeXmlText(prepared.siteName)}. ${escapeXmlText(prepared.siteName)} is an independent open-source reader and is not affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation (PGLAF).
+    <strong>Source Integrity &amp; Non-Affiliation Notice:</strong> ${licensePreservationCopy} Verbatim plain-text (.txt) editions remain freely downloadable alongside converted formats on ${escapeXmlText(prepared.siteName)}. ${escapeXmlText(prepared.siteName)} is an independent open-source reader and is not affiliated with, sponsored by, or endorsed by Project Gutenberg or the Project Gutenberg Literary Archive Foundation (PGLAF).
   </p>
 </div>`.trim();
 }

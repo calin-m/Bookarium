@@ -391,7 +391,7 @@ describe('HeroSearch component', () => {
       author: 'H. G. Wells',
       year: '1895',
       primarySubject: 'Science Fiction',
-      license: 'CC0 / Public Domain',
+      license: 'Public Domain',
       volumeNumber: 'Vol. 35',
       quoteExcerpt: 'Face this world.',
       openingLine: 'The Time Traveller was expounding a recondite matter to us.',
@@ -608,7 +608,7 @@ describe('HeroSearch component', () => {
       const ticker = screen.getByTestId('hero-feature-typewriter');
       expect(ticker).toHaveClass('h-[72px]', 'sm:h-[76px]', 'overflow-hidden');
       expect(screen.getByText('100% Public Domain')).toBeInTheDocument();
-      expect(screen.getByText('Pure Zero-Copyright (CC0) works.')).toBeInTheDocument();
+      expect(screen.getByText('Filtered per country copyright law.')).toBeInTheDocument();
     });
 
     it('cycles through states via fake timers: pause -> backspace -> pause_empty -> typing -> next feature', async () => {
@@ -617,7 +617,7 @@ describe('HeroSearch component', () => {
 
       // Initial state: Feature 1 full text
       expect(screen.getByText('100% Public Domain')).toBeInTheDocument();
-      expect(screen.getByText('Pure Zero-Copyright (CC0) works.')).toBeInTheDocument();
+      expect(screen.getByText('Filtered per country copyright law.')).toBeInTheDocument();
 
       // Step through discrete timers across React state updates until Feature 2 is typed
       for (let i = 0; i < 150; i++) {
@@ -649,7 +649,7 @@ describe('HeroSearch component', () => {
 
       render(<HeroFeatureTypewriter />);
       expect(screen.getByText('100% Public Domain')).toBeInTheDocument();
-      expect(screen.getByText('Pure Zero-Copyright (CC0) works.')).toBeInTheDocument();
+      expect(screen.getByText('Filtered per country copyright law.')).toBeInTheDocument();
       window.matchMedia = originalMatchMedia;
     });
 
@@ -669,7 +669,7 @@ describe('HeroSearch component', () => {
 
       const { unmount } = render(<HeroFeatureTypewriter />);
       expect(screen.getByText('100% Public Domain')).toBeInTheDocument();
-      expect(screen.getByText('Pure Zero-Copyright (CC0) works.')).toBeInTheDocument();
+      expect(screen.getByText('Filtered per country copyright law.')).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(5000);

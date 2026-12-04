@@ -101,7 +101,7 @@ body:
     attributes:
       label: Architectural & Compliance Verification
       options:
-        - label: I confirm this feature upholds 100% public domain integrity (Zero-Copyright / CC0 / Gutenberg) with copyright=false queries.
+        - label: I confirm this feature upholds 100% public domain integrity (Project Gutenberg Public Domain, filtered per country) with copyright=false queries.
           required: true
         - label: I confirm this feature requires zero paid third-party API keys or mandatory subscription walls for end users.
           required: true

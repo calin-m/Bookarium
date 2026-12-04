@@ -61,7 +61,7 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
             <span>Extracting Passages…</span>
           </span>
         ) : (
-          <span className="text-success font-bold uppercase">CC0 / Free</span>
+          <span className="text-success font-bold uppercase">Public Domain</span>
         )}
       </div>
 
