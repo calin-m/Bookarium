@@ -333,4 +333,25 @@ describe('AccountPreferencesSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fade' }));
     expect(onPageTransitionChange).toHaveBeenCalledWith('fade');
   });
+
+  it('renders Offline Storage Limit (This Device) presets and emits selected limit', () => {
+    const onOfflineStorageLimitChange = vi.fn();
+    render(
+      <AccountPreferencesSection
+        {...defaultProps}
+        offlineStorageLimitMb={100}
+        onOfflineStorageLimitChange={onOfflineStorageLimitChange}
+        offlineUsageBytes={12 * 1024 * 1024}
+        offlineBookCount={2}
+      />
+    );
+
+    expect(screen.getByTestId('offline-storage-limit-panel')).toHaveTextContent(
+      '12.0 MB / 100 MB (2 volumes)'
+    );
+    fireEvent.click(screen.getByTestId('offline-limit-preset-250'));
+    expect(onOfflineStorageLimitChange).toHaveBeenCalledWith(250);
+    fireEvent.click(screen.getByTestId('offline-limit-preset-unlimited'));
+    expect(onOfflineStorageLimitChange).toHaveBeenCalledWith(null);
+  });
 });

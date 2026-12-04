@@ -137,5 +137,42 @@ describe('NotablePassagesSpread component', () => {
     expect(screen.getByText('Scanning narrative chapters for authentic dialogue')).toBeInTheDocument();
     expect(screen.queryByTestId('notable-passage-primary')).not.toBeInTheDocument();
   });
+
+  it('renders calm original archive notice for non-txt content formats (epub, html_zip, none)', () => {
+    const { rerender } = render(
+      <NotablePassagesSpread
+        passage={{ quoteExcerpt: 'Fallback excerpt' }}
+        contentFormat="epub"
+      />
+    );
+    expect(screen.getByTestId('notable-passages-format-badge')).toHaveTextContent('EPUB Archive');
+    expect(screen.getByTestId('notable-passage-format-notice')).toHaveTextContent(
+      'Original EPUB Edition'
+    );
+
+    rerender(
+      <NotablePassagesSpread
+        passage={{ quoteExcerpt: 'Fallback excerpt' }}
+        contentFormat="html_zip"
+      />
+    );
+    expect(screen.getByTestId('notable-passages-format-badge')).toHaveTextContent('HTML Archive');
+    expect(screen.getByTestId('notable-passage-format-notice')).toHaveTextContent(
+      'Original HTML Archive'
+    );
+
+    rerender(
+      <NotablePassagesSpread
+        passage={{ quoteExcerpt: 'Fallback excerpt' }}
+        contentFormat="none"
+      />
+    );
+    expect(screen.getByTestId('notable-passages-format-badge')).toHaveTextContent(
+      'Archive Unavailable'
+    );
+    expect(screen.getByTestId('notable-passage-format-notice')).toHaveTextContent(
+      'Text Edition Unavailable'
+    );
+  });
 });
 

@@ -38,6 +38,26 @@ on:
         description: 'Optional max volumes for R2 delta sync (defaults to limit or 25m time budget)'
         required: false
         type: string
+      sync_txt:
+        description: 'Sync plain-text volumes (books/<id>.txt.gz, primary format)'
+        required: false
+        type: boolean
+        default: true
+      sync_epub:
+        description: 'Explicitly sync/backfill EPUB volumes (books/<id>.epub) when .txt is missing/oversized'
+        required: false
+        type: boolean
+        default: false
+      sync_html:
+        description: 'Explicitly sync/backfill HTML ZIP volumes (books/<id>.html.zip) when .txt is missing/oversized'
+        required: false
+        type: boolean
+        default: false
+      auto_fallback_rich_format:
+        description: 'Auto-fallback to EPUB -> HTML ZIP when .txt is missing/oversized (active on Sunday cron; ignored if sync_epub/sync_html checked)'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -82,13 +102,39 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_UPDATE_EXISTING: ${{ github.event.inputs.update_existing }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_RSYNC_HOST: ${{ github.event.inputs.rsync_host }}
+          INPUT_SYNC_TXT: ${{ github.event.inputs.sync_txt }}
+          INPUT_SYNC_EPUB: ${{ github.event.inputs.sync_epub }}
+          INPUT_SYNC_HTML: ${{ github.event.inputs.sync_html }}
+          INPUT_AUTO_FALLBACK_RICH_FORMAT: ${{ github.event.inputs.auto_fallback_rich_format }}
         run: |
           set -euo pipefail
+          SYNC_TXT="${INPUT_SYNC_TXT:-true}"
+          SYNC_EPUB="${INPUT_SYNC_EPUB:-false}"
+          SYNC_HTML="${INPUT_SYNC_HTML:-false}"
+          AUTO_FALLBACK="${INPUT_AUTO_FALLBACK_RICH_FORMAT:-true}"
+          FORMATS_LIST=()
+          if [ "$SYNC_TXT" = "true" ]; then FORMATS_LIST+=("txt"); fi
+          if [ "$SYNC_EPUB" = "true" ]; then FORMATS_LIST+=("epub"); fi
+          if [ "$SYNC_HTML" = "true" ]; then FORMATS_LIST+=("html_zip"); fi
           CMD_ARGS=("--cache-file=gutenberg-catalog-cache.json.gz" "--diff-output=quote-diff.json")
+          if [ ${#FORMATS_LIST[@]} -gt 0 ]; then
+            CMD_ARGS+=("--formats=$(IFS=,; echo "${FORMATS_LIST[*]}")")
+          else
+            CMD_ARGS+=("--formats=none")
+          fi
+          if [ "$AUTO_FALLBACK" = "true" ]; then
+            CMD_ARGS+=("--auto-fallback")
+          else
+            CMD_ARGS+=("--no-auto-fallback")
+          fi
           if [ -f "gutenberg-catalog-cache.json.gz" ]; then
             CMD_ARGS+=("--require-checksum")
           fi
@@ -118,31 +164,6 @@ jobs:
           fi
           node scripts/sync-gutenberg-catalog.js "${CMD_ARGS[@]}"
 
-      - name: Stage Updated Catalog Snapshot Artifact
-        id: prepare_snapshot
-        if: steps.catalog_sync.outcome == 'success'
-        env:
-          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
-          INPUT_LIMIT: ${{ github.event.inputs.limit }}
-        run: |
-          set -euo pipefail
-          if [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
-            echo "publish_snapshot=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish_snapshot=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload Verified Catalog Snapshot Artifact
-        if: steps.prepare_snapshot.outputs.publish_snapshot == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: catalog-snapshot
-          path: |
-            gutenberg-catalog-cache.json.gz
-            gutenberg-catalog-cache.json.gz.sha256
-          retention-days: 1
-          if-no-files-found: error
-
       - name: Run Cloudflare R2 Delta Asset Sync
         id: r2_sync
         if: steps.catalog_sync.outcome == 'success'
@@ -159,6 +180,10 @@ jobs:
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
           INPUT_SKIP_R2: ${{ github.event.inputs.skip_r2 }}
           INPUT_R2_LIMIT: ${{ github.event.inputs.r2_limit }}
+          INPUT_SYNC_TXT: ${{ github.event.inputs.sync_txt }}
+          INPUT_SYNC_EPUB: ${{ github.event.inputs.sync_epub }}
+          INPUT_SYNC_HTML: ${{ github.event.inputs.sync_html }}
+          INPUT_AUTO_FALLBACK_RICH_FORMAT: ${{ github.event.inputs.auto_fallback_rich_format }}
         run: |
           set -euo pipefail
           if [ "$INPUT_SKIP_R2" = "true" ]; then
@@ -169,7 +194,25 @@ jobs:
             echo "R2_* GitHub Secrets are not configured; skipping Cloudflare R2 delta sync cleanly."
             exit 0
           fi
-          R2_ARGS=("--source=rsync" "--rsync-host=auto" "--max-minutes=25" "--purge-tags-file=r2-purge-tags.txt")
+          SYNC_TXT="${INPUT_SYNC_TXT:-true}"
+          SYNC_EPUB="${INPUT_SYNC_EPUB:-false}"
+          SYNC_HTML="${INPUT_SYNC_HTML:-false}"
+          AUTO_FALLBACK="${INPUT_AUTO_FALLBACK_RICH_FORMAT:-true}"
+          FORMATS_LIST=()
+          if [ "$SYNC_TXT" = "true" ]; then FORMATS_LIST+=("txt"); fi
+          if [ "$SYNC_EPUB" = "true" ]; then FORMATS_LIST+=("epub"); fi
+          if [ "$SYNC_HTML" = "true" ]; then FORMATS_LIST+=("html_zip"); fi
+          R2_ARGS=("--source=rsync" "--rsync-host=auto" "--max-minutes=25" "--purge-tags-file=r2-purge-tags.txt" "--format-report-out=r2-format-report.json")
+          if [ ${#FORMATS_LIST[@]} -gt 0 ]; then
+            R2_ARGS+=("--formats=$(IFS=,; echo "${FORMATS_LIST[*]}")")
+          else
+            R2_ARGS+=("--covers-only")
+          fi
+          if [ "$AUTO_FALLBACK" = "true" ]; then
+            R2_ARGS+=("--auto-fallback")
+          else
+            R2_ARGS+=("--no-auto-fallback")
+          fi
           if [ -f "gutenberg-catalog-cache.json.gz" ]; then
             R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz" "--require-checksum")
           fi
@@ -185,6 +228,46 @@ jobs:
             R2_ARGS+=("--limit=$EFFECTIVE_R2_LIMIT")
           fi
           node scripts/sync-r2-assets.js "${R2_ARGS[@]}"
+
+      - name: Reconcile R2 Fallback Formats into Catalog & Snapshot
+        id: reconcile_formats
+        if: steps.catalog_sync.outcome == 'success' && github.event.inputs.dry_run != 'true'
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -s "r2-format-report.json" ]; then
+            echo "No R2 fallback format report generated; skipping post-R2 reconciliation."
+            exit 0
+          fi
+          node scripts/sync-gutenberg-catalog.js --reconcile-formats=r2-format-report.json --cache-file=gutenberg-catalog-cache.json.gz
+
+      - name: Stage Updated Catalog Snapshot Artifact
+        id: prepare_snapshot
+        if: always() && steps.catalog_sync.outcome == 'success'
+        env:
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_LIMIT: ${{ github.event.inputs.limit }}
+        run: |
+          set -euo pipefail
+          if [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
+            echo "publish_snapshot=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish_snapshot=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Verified Catalog Snapshot Artifact
+        if: always() && steps.prepare_snapshot.outputs.publish_snapshot == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catalog-snapshot
+          path: |
+            gutenberg-catalog-cache.json.gz
+            gutenberg-catalog-cache.json.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Run Relational Translations Sync
         id: trans_sync

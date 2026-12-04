@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-332%20Suites%20%7C%203172%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203189%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.33%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.46%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -40,13 +40,13 @@ An open-source, offline-first web application and reader for discovering, readin
   * Select any sentence or paragraph while reading to **highlight it in 7 colors** and attach your own **written notes**.
   * Review all of your saved highlights and notes in one central **Notebook**—organized either by book or in chronological order—and filter them by highlight color, keyword search, or whether they include a personal note.
 * **✈️ Read Offline Without Internet or Export Clean Book Editions**:
-  * **One-Click Browser Offline Reading**: Save individual books directly to your browser (`Save Offline`) so you can browse your saved library and read full books **completely offline** (on flights, commutes, or as an installed mobile/desktop app).
-  * **Self-Hosted Cloudflare R2 Assets & Client `.txt` / `.html` / `.epub` Exports**: Bookarium self-hosts book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`) on private **Cloudflare R2** storage served through same-origin `/api/books/content` routes (`404` dark typographic fallback on missing covers, with zero Gutenberg hotlinking). Download any cleared book from **Download Hub** as **Clean Plain Text (`.txt`)**, **Web HTML (`.html`)** inheriting your active Bookarium Day/Sepia/Dark theme with an offline zero-JS theme pill, linked TOC & inline cover, or theme-neutral **EPUB 3 (`.epub`)** for Apple Books, Kobo, Calibre & Send-to-Kindle — all packaged in-browser with full Bookarium metadata and Project Gutenberg licenses preserved cleanly (*in-house Kindle `.mobi` coming soon*).
+  * **One-Click Browser Offline Reading & Device Cap**: Save individual `.txt`, `.epub`, and `.html.zip` editions directly to your browser (`Save Offline`, governed by a device-local **Offline Storage Limit** preset in `/account`) so you can browse your saved library and read full books **completely offline** (on flights, commutes, or as an installed mobile/desktop app).
+  * **Self-Hosted Cloudflare R2 Assets & Client `EPUB <-> HTML` Cross-Conversion**: Bookarium self-hosts book texts (`books/<id>.txt.gz`), fallback original archives (`books/<id>.epub`, `books/<id>.html.zip`), and cover artwork (`covers/<id>.jpg`) on private **Cloudflare R2** storage served through same-origin `/api/books/content` routes (`404` dark typographic fallback on missing covers, with zero Gutenberg hotlinking). Download any cleared book from **Download Hub** as **Clean Plain Text (`.txt`)**, **Web HTML (`.html`)** inheriting your active Bookarium Day/Sepia/Dark theme with an offline zero-JS theme pill, linked TOC & inline cover, or theme-neutral **EPUB 3 (`.epub`)** for Apple Books, Kobo, Calibre & Send-to-Kindle — or cross-convert `.epub` $\leftrightarrow$ `.html`/`.html.zip` natively on-device (*in-house Kindle `.mobi` coming soon*).
 * **🏛️ Organize Your Shelves, Ratings & Reading Progress (`/bookshelf`, `/favorites`, `/bookmarks`)**:
   * Save books to a general shelf or create your own **custom-named shelves**, mark **Favorites**, rate books from **1 to 5 stars**, and track your reading status (**Want to Read**, **Reading**, or **Finished** — plus automatic **On Hold** tracking in Bookmarks).
   * View all the books you have in progress in a dedicated **Bookmarks** list showing your current chapter, page, bookmarked line, and completion percentage so you can jump right back in.
 * **📖 Read Comfortably with Custom Fonts, Themes & Line-Level Bookmarks (`/read/[id]`)**:
-  * Read complete, unabridged books in a clean, distraction-free view that automatically formats Bookarium-hosted plain-text editions into readable chapters and pages.
+  * Read complete, unabridged `.txt`, `.epub`, and `.html.zip` editions in a clean, distraction-free view that automatically formats plain-text classics and sanitized EPUB/HTML archives into readable chapters and pages.
   * Customize **Day (Light)**, **Sepia (Warm Coffee)**, or **Dark** themes, and adjust **font style** (Serif, Sans-Serif, Monospace), **font size** (`12px–36px`), **line spacing**, **page width**, and **page brightness** (`30%–100%`).
   * **Bookmark Any Specific Line**: Drag the margin bookmark ribbon to the **exact line on a page** where you stopped reading—even if you resize the font or switch between a phone and a desktop screen, the reader remembers that exact sentence and highlights it for you.
   * **Search Inside Any Book & Switch Languages**: Search for any word or phrase across the entire book with instant chapter/page jump links, and switch between available **translated editions** of the same work in one click.
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3172 tests across 332 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3189 tests across 336 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`174` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`177` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -103,7 +103,7 @@ The repository enforces a closed-loop quality verification engine before any rel
 | Pass 0.75 | 7-Pillar SAST/OWASP | CVEs, GPL/AGPL, CLI & 9-rule AST/SAST   |
 | Pass 1    | TypeScript Engine   | Strict typecheck with 0 compile errors    |
 | Pass 2    | Vitest MSW & Query  | Validates MSW v3 handlers and query hooks |
-| Pass 3    | Vitest Full Suite   | All 332 suites & coverage (95/95/92/85)   |
+| Pass 3    | Vitest Full Suite   | All 336 suites & coverage (95/95/92/85)   |
 | Pass 4    | Living Docs Sync    | Auto-updates ARCHITECTURE, SECURITY & CHG |
 | Pass 5    | ADR & Parity Gate   | ADRs, SECURITY, SQL<->TS & 1:1 test parity|
 | Pass 6    | Quality & Dead Code | ESLint (--max-warnings 0) and Knip audit  |
@@ -116,12 +116,12 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.130)
+## 🛠️ Latest Improvements (v2.9.132)
 
-- **Public Domain Terminology & Upfront Per-Country Filtering Copy (`src/components/presentation/{HeroSearch,Footer,NotablePassagesSpread,BookGrid,StickyCatalogToolbar}.tsx`, `src/components/reader/ReaderErrorView.tsx`, `src/hooks/useBookCopyright.ts`, `src/config/{featured-books,views.config}.ts`, `src/app/layout.tsx`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `README.md`, `CONTRIBUTING.md`, `.agents/AGENTS.md`)**: Replaced book-facing `CC0` / `Zero-Copyright` labels (`CC0 / Free`, `CC0 / Public Domain`, `100% CC0 Public Domain`, `Pure Zero-Copyright (CC0) works.`) with `Public Domain` / `100% Public Domain` while reserving `CC0 1.0` strictly for Wikidata metadata, surfaced per-country copyright filtering in `HeroSearch` and `Footer`, updated `BookGrid`/`StickyCatalogToolbar` tooltips to reference the `public domain catalog index`, and aligned `ReaderErrorView`, root SEO metadata, `views.config.ts` (`SOME QUALITY BOOKS • PUBLIC DOMAIN`), and `feature_request.yml` (`ADR-036`).
-- **Reader Modal Territorial Notice & `/copyright` MIT vs. PG™ Separation (`src/components/reader/GutenbergInfoModal.tsx`, `src/app/copyright/page.tsx`)**: Updated `GutenbergInfoModal` status to `Public Domain (US) · Regional checks apply` with local-copyright redistribution guidance and explicit PGLAF non-affiliation copy, and clarified `/copyright` Section 1 (per-country browse/search filtering vs. `HTTP 451` withholding) and Section 3 (Bookarium's MIT software code license vs. Project Gutenberg™ Section `1.E.8`/`1.E.9` rules on redistributed eBooks retaining PG™ headers or trademarks) (`ADR-036`).
-- **Static `78,000+` Catalog Count Sync (`src/config/{site-config,views.config}.ts`, `src/components/presentation/{BookGrid,CatalogTelemetryBadge,StickyCatalogToolbar}.tsx`, `docs/{PIPELINE_GUIDE,DECISIONS}.md`)**: Updated remaining `70,000+` references across `SITE_CONFIG.DESCRIPTION`, `CATALOG_SEARCH_TYPEWRITER.prefix`, grid loading banners, telemetry popovers, page-jump tooltips, and documentation to `78,000+` (`ADR-036`).
-- **Conditional Export License Colophon & EPUB `<dc:rights>` Truthfulness (`src/lib/gutenberg/{export-shared,export-epub}.ts`, co-located tests)**: Added `hasLicenseSection` to `PreparedBookExport` so `renderBookariumColophonXhtml` and EPUB `OEBPS/content.opf` `<dc:rights>` only state that an embedded Project Gutenberg™ License is `shown above` or `intact` when a parsed license section is actually present, referencing `pgUrl` cleanly otherwise (`ADR-082`).
+- **Bounded Client-Side EPUB 2/3 & `-h.zip` Reader Engine (`src/lib/epub/epub-reader.ts`, `src/hooks/queries/useRichBookArchive.ts`, `src/components/reader/EpubContentRenderer.tsx`, co-located tests)**: Added `fflate` zip-bomb-bounded unpacking (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries, path-traversal rejection) and strict `DOMParser` allowlist sanitization into pure React JSX AST nodes (`nonProse: true` on `<svg>`, `<math>`, and `<img>`, raster-only `blob:` URLs with automatic unmount revocation, zero `dangerouslySetInnerHTML`/`<script>`/`<iframe>`/`@font-face`/external HTTP sinks), plus `EpubContentRenderer` supporting highlights, fellow `@username` marginalia badges, TTS sentence highlighting, and dark-mode illustration backing (`ADR-016`).
+- **Client-Side `EPUB <-> HTML` Rich Cross-Converter (`src/lib/epub/export-rich-formats.ts`, `src/components/presentation/DownloadDrawer.tsx`, co-located tests)**: Added lazy-imported `buildRichHtmlFromArchive` (Day/Sepia/Dark standalone `.html` with chunked Base64 raster images and zero `<script>`) and `buildEpubFromHtmlZipArchive` (valid EPUB 3 `.epub` with uncompressed entry-0 `mimetype`) so `.epub` and `.html.zip` fallback editions export natively between formats offline or online (`ADR-082`).
+- **Device-Local Offline Storage Limit (`src/stores/usePreferencesStore.ts`, `src/lib/offline-storage.ts`, `src/components/account/{AccountPreferencesSection,ConnectedAccountPreferencesSection}.tsx`)**: Added `offlineStorageLimitMb` (`50 | 100 | 250 | 500 | null`, default `100 MiB`, excluded from cloud sync) and `OfflineStorageLimitError` pre-checks with live quota meter and preset selector (`ADR-020`).
+- **Pure-JSX Reader Integration & Binary Offline Parity (`src/components/reader/*`, `src/hooks/reader/*`, `src/lib/reader-bookmark-geometry.ts`, `src/hooks/useOfflineBooks.ts`, `src/components/presentation/*`, `src/components/symposium/SymposiumInviteModal.tsx`, `src/app/{page,privacy/page}.tsx`)**: Wired `useRichBookArchive` and `key={readerKey}` reset into `BookReaderClient`, ignored `[data-epub-nonprose="true"]` during selection and bookmark-row geometry, coerced `3D Flip` -> `fade` on rich pages, enabled `archiveBlob` IndexedDB downloads for `.epub`/`.html.zip`, unlocked Phase 1 UI guards (keeping `contentFormat === 'none'` excluded and `.mobi` `Coming Soon`), and updated `/privacy` `offline_books` disclosures (`ADR-016`, `ADR-020`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -136,7 +136,7 @@ Bookarium offers a **100% Free, End-User Zero-Key Reading Experience** powered b
 |---|---|---|
 | **Dedicated Supabase Catalog** | [`public.books`](#step-3-populate-public-domain-catalog--private-cloudflare-r2-storage) (PostgreSQL) | Primary catalog provider hosting 78,000+ Project Gutenberg titles with automated GIN full-text search (`search_vector`) and pre-computed author lifespan indexes, delivering sub-50ms single-book copyright verification, consistent ~1–2s 32-volume catalog page searches, and zero-egress searches. |
 | **Bundled Curated Classics Archive** | [`src/lib/catalog/curated-fallback.ts`](src/lib/catalog/curated-fallback.ts) | Zero-network bundled classic anthology (`FEATURED_HERO_BOOKS`, strict `copyright=false` jurisdictional filtering) automatically serving `/api/books` searches during offline-first previews or unconfigured local dev without external API dependencies (`ADR-080`). |
-| **Cloudflare R2 & Archive Feeds** | Private R2 Bucket • [`gutenberg.org`](https://www.gutenberg.org/) | Zero-egress private Cloudflare R2 storage serving pre-seeded cover artwork (`covers/<id>.jpg`) and gzipped public-domain texts (`books/<id>.txt.gz`, failing closed `404`/`503` without `R2_*` and zero runtime PG fallback), paired strictly with background CLI multi-host `rsync` (`ftp.ibiblio.org` primary $\rightarrow$ `aleph.gutenberg.org` failover via `scripts/lib/gutenberg-rsync.js`) for both bulk texts/covers and official weekly catalog CSV/RDF feeds (`::gutenberg-epub/feeds/`, with zero Project Gutenberg HTTP requests) (`ADR-082`, `ADR-083`, `ADR-084`). *(Note: Hosting the full 78k+ catalog exceeds Cloudflare R2's 10 GB free-tier allowance — see [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md)).* |
+| **Cloudflare R2 & Archive Feeds** | Private R2 Bucket • [`gutenberg.org`](https://www.gutenberg.org/) | Zero-egress private Cloudflare R2 storage serving pre-seeded cover artwork (`covers/<id>.jpg`), gzipped public-domain texts (`books/<id>.txt.gz`), and original fallback `.epub` / `.html.zip` archives (failing closed `404`/`503` without `R2_*` and zero runtime PG fallback), paired strictly with background CLI multi-host `rsync` (`ftp.ibiblio.org` primary $\rightarrow$ `aleph.gutenberg.org` failover via `scripts/lib/gutenberg-rsync.js`) for both bulk texts/archives/covers and official weekly catalog CSV/RDF feeds (`::gutenberg-epub/feeds/`, with zero Project Gutenberg HTTP requests) (`ADR-082`, `ADR-083`, `ADR-084`). *(Note: Hosting the full 78k+ catalog exceeds Cloudflare R2's 10 GB free-tier allowance — see [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md)).* |
 | **Wikidata SPARQL Knowledge Graph** | [`query.wikidata.org`](https://query.wikidata.org/) • [`CC0 1.0`](https://www.wikidata.org/) | Open public-domain bibliographic knowledge graph (`wdt:P2034` Project Gutenberg eBook ID, `wdt:P407` / `wdt:P424` language of work) powering relational FRBR work clustering across multilingual editions (`public.book_translations`). |
 | **Supabase (Auth, Sync & Catalog)** | [`supabase.com`](https://supabase.com/) | Cloud authentication, user library synchronization (bookshelves, annotations, progress, streaks, accolades) with RLS user isolation, and dedicated public domain catalog. |
 | **Vercel Edge Platform** | [`vercel.com`](https://vercel.com/) | High-performance edge deployment, dynamic SSR route handlers, zero-config production caching, global CDN delivery, and cookie-less aggregate performance telemetry (Vercel Web Analytics & Speed Insights). |
@@ -250,7 +250,7 @@ flowchart TD
             ControlsDrawer["ReaderControls\n(Typography, Reading Mode & Themes)"]
             LangDrawer["ReaderLanguageDrawer\n(International Editions Handoff)"]
             AnnotDrawer["ReaderAnnotationsDrawer\n(In-Volume Highlights, Pinned Bookmark, Notes & Deep Links)"]
-            DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt, Web HTML & EPUB 3)"]
+            DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt/.epub/.html.zip, Web HTML & EPUB 3)"]
         end
         
         subgraph StateStores ["Zustand Persistent State & Offline Engine"]
@@ -258,7 +258,7 @@ flowchart TD
             StoreReader[("📖 useReaderStore\n(typography, progress map, coordinates)")]
             StoreTheme[("🎨 useThemeStore\n(day, sepia, obsidian)")]
             StoreAuth[("🔐 useAuthStore\n(session, cloud migration, profile)")]
-            StorePref[("⚙️ usePreferencesStore\n(sticky scroll, layout choices, customDefaults)")]
+            StorePref[("⚙️ usePreferencesStore\n(sticky scroll, layout choices, customDefaults, device offlineStorageLimitMb)")]
             StoreAnnot[("🖍️ useAnnotationStore\n(7-color highlights, notes, boundary updates, tags)")]
             StoreHabits[("🔥 useHabitsStore\n(streak, 5m threshold, dual immersion, cloud)")]
             StoreAccolades[("🎖️ useAccoladesStore\n(accolades, showcase pinning, celebrations, cloud)")]
@@ -266,7 +266,7 @@ flowchart TD
             SyncCoordinator["🔄 sync-utils.ts, sync-primitives.ts & preferences-sync.ts\n(7-Store Outbox/LWW, Pre-Sign-Out Flush & 15-Key Preferences Sync)"]
             BookshelfSyncEngine["🔄 Domain Cloud-Sync Engines\n(bookshelf-outbox • bookshelf-shelf-crud • fellow-marginalia-sync • reader-cloud-sync • auth-profile-sync)"]
             StoreJurisdiction[("🌐 useJurisdictionStore\n(country, rule, dev override, cookie sync)")]
-            StoreOffline[("📦 IndexedDB Engine\n(unabridged offline volume cache)")]
+            StoreOffline[("📦 IndexedDB Engine\n(unabridged .txt & binary EPUB/HTML archiveBlob cache + cap)")]
         end
         
         subgraph ReaderEngine ["Reader Runtime & Web Speech Subsystem"]
@@ -283,7 +283,7 @@ flowchart TD
         HookAutoHeal["🩺 useCollectionAutoHeal & useNotebookMetadataResolver\n(Author Lifespan & Marginalia Metadata Auto-Rehydration)"]
         HookCatalogFilters["🎛️ useCatalogFilters & useAccountSecurityActions\n(Catalog Filter Staging & OWASP Account Security Workflows)"]
         QueryBooks["🔄 useBooks, useFeaturedQuotes, useQuoteEnrichedBooks & usePrefetchNextPage\n(Windowed Sub-Pages, Primary Quotes JSONB, Live Enrichment & Predictive Prefetch)"]
-        QueryContent["🔄 useBookContent(url, bookId)\n(Offline-Always IndexedDB Check to CDN Stream)"]
+        QueryContent["🔄 useBookContent & useRichBookArchive\n(Offline-Always IndexedDB Text/Blob Check to CDN Stream)"]
         QueryTranslate["🌐 useBookTranslations\n(International Editions Relational Handoff)"]
         Telemetry["📊 Vercel Telemetry\n(Analytics & Speed Insights)"]
     end

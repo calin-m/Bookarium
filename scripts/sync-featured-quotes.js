@@ -1100,7 +1100,8 @@ async function scanTwoTierPools(supabase, options) {
     row &&
     Number.isInteger(row.id) &&
     row.copyright !== true &&
-    (!row.media_type || row.media_type === 'Text');
+    (!row.media_type || row.media_type === 'Text') &&
+    (!row.content_format || row.content_format === 'txt');
 
   const isEligibleEnglishBook = (row) =>
     isEligibleCatalogBook(row) &&
@@ -1111,7 +1112,7 @@ async function scanTwoTierPools(supabase, options) {
   const popularScanLimit = Math.max(popularPoolLimit * 2, 1000);
   const { data: popularRaw, error: popularErr } = await supabase
     .from('books')
-    .select('id, title, authors, translators, subjects, languages, copyright, download_count')
+    .select('id, title, authors, translators, subjects, languages, copyright, download_count, content_format')
     .order('download_count', { ascending: false })
     .limit(popularScanLimit);
 
@@ -1120,7 +1121,7 @@ async function scanTwoTierPools(supabase, options) {
   let heroRaw = [];
   const heroSelectQuery = supabase
     .from('books')
-    .select('id, title, authors, translators, subjects, languages, copyright, download_count');
+    .select('id, title, authors, translators, subjects, languages, copyright, download_count, content_format');
   if (heroSelectQuery && typeof heroSelectQuery.in === 'function') {
     const { data: heroRows, error: heroErr } = await heroSelectQuery.in(
       'id',
@@ -1161,7 +1162,7 @@ async function scanTwoTierPools(supabase, options) {
     const recentScanLimit = Math.max(recentPoolLimit * 5, 320);
     const { data: recRows, error: recErr } = await supabase
       .from('books')
-      .select('id, title, authors, translators, subjects, languages, copyright, download_count')
+      .select('id, title, authors, translators, subjects, languages, copyright, download_count, content_format')
       .order('id', { ascending: false })
       .limit(recentScanLimit);
     if (recErr) throw new Error(recErr.message);
@@ -1592,7 +1593,7 @@ async function fetchCandidateBooksFromSupabase(supabase, options) {
     const requestedIds = options.ids.slice(0, options.limit);
     const { data, error } = await supabase
       .from('books')
-      .select('id, title, authors, translators, subjects, languages, copyright, quotes, download_count')
+      .select('id, title, authors, translators, subjects, languages, copyright, quotes, download_count, content_format')
       .in('id', requestedIds);
     if (error) throw new Error(error.message);
     const byId = new Map((data || []).map((row) => [row.id, row]));
@@ -1608,7 +1609,11 @@ async function fetchCandidateBooksFromSupabase(supabase, options) {
     return requestedIds
       .filter((id) => {
         const row = byId.get(id);
-        return Boolean(row && row.copyright !== true);
+        return Boolean(
+          row &&
+          row.copyright !== true &&
+          (!row.content_format || row.content_format === 'txt')
+        );
       })
       .map((id) => byId.get(id));
   }

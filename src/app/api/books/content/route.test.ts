@@ -800,6 +800,8 @@ describe('GET /api/books/content', () => {
       const fetchSpy = vi
         .spyOn(global, 'fetch')
         .mockResolvedValueOnce(new Response('NoSuchKey', { status: 404 }))
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
         .mockResolvedValueOnce(new Response('Internal Error', { status: 500 }));
 
       const res404 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
@@ -809,7 +811,7 @@ describe('GET /api/books/content', () => {
       const res502 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=84'));
       expect(res502.status).toBe(502);
       expect(res502.headers.get('Vercel-Cache-Tag')).toBeNull();
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
     });
   });
 

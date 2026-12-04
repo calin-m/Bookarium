@@ -963,6 +963,7 @@ CREATE TABLE IF NOT EXISTS public.books (
   -- Joint-authorship invariant (Berne Convention Art. 7bis): NULL if any contributor has unlisted dates
   max_author_death_year INTEGER,
   min_author_birth_year INTEGER,
+  content_format TEXT NOT NULL DEFAULT 'txt' CHECK (content_format IN ('txt', 'epub', 'html_zip', 'none')),
   quotes JSONB NOT NULL DEFAULT '[]'::jsonb,
   search_vector TSVECTOR,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -971,6 +972,21 @@ CREATE TABLE IF NOT EXISTS public.books (
 
 -- Idempotent column evolution for existing public.books tables
 ALTER TABLE public.books ADD COLUMN IF NOT EXISTS quotes JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.books ADD COLUMN IF NOT EXISTS content_format TEXT NOT NULL DEFAULT 'txt';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_constraint c
+    JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname = 'books' AND c.conname = 'chk_books_content_format'
+  ) THEN
+    ALTER TABLE public.books
+      ADD CONSTRAINT chk_books_content_format
+      CHECK (content_format IN ('txt', 'epub', 'html_zip', 'none'));
+  END IF;
+END $$;
 
 -- Trigger to automatically populate and maintain search_vector on insert/update
 -- Guards UPDATE with IS DISTINCT FROM so download_count-only upserts never recompute
@@ -1045,6 +1061,9 @@ CREATE INDEX IF NOT EXISTS idx_books_download_count ON public.books(download_cou
 CREATE INDEX IF NOT EXISTS idx_books_author_death_year ON public.books(max_author_death_year) WHERE max_author_death_year IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_books_author_birth_year ON public.books(min_author_birth_year) WHERE min_author_birth_year IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_books_with_quotes_popular ON public.books(download_count DESC) WHERE quotes <> '[]'::jsonb;
+CREATE INDEX IF NOT EXISTS idx_books_readable_download_count ON public.books(download_count DESC) WHERE copyright = false AND content_format <> 'none';
+CREATE INDEX IF NOT EXISTS idx_books_readable_id ON public.books(id DESC) WHERE copyright = false AND content_format <> 'none';
+CREATE INDEX IF NOT EXISTS idx_books_non_txt_format ON public.books(content_format, download_count DESC) WHERE copyright = false AND content_format <> 'txt';
 
 -- Row Level Security (RLS)
 ALTER TABLE public.books ENABLE ROW LEVEL SECURITY;

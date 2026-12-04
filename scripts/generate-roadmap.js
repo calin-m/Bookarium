@@ -305,7 +305,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'Strict Private Cloudflare R2 Content Streaming & Snapshot-Guarded Cloud Outboxes (`r2-client.ts` & `bookshelf-cloud-sync.ts`)',
-        description: 'Self-hosted private Cloudflare R2 asset streaming (`covers/<id>.jpg`, `books/<id>.txt.gz`, zero runtime Project Gutenberg traffic under `ADR-084`), individual-only download compliance, per-user sync mutex coalescing, and snapshot-guarded bi-directional outbox queues across cloud-synced stores (`bookshelf-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellowship-cloud-sync.ts`, `reader-cloud-sync.ts`, and `preferences-sync.ts` in `v2.8.1`).',
+        description: 'Self-hosted private Cloudflare R2 asset streaming (`covers/<id>.jpg`, `books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, zero runtime Project Gutenberg traffic under `ADR-084`), individual-only download compliance, per-user sync mutex coalescing, and snapshot-guarded bi-directional outbox queues across cloud-synced stores (`bookshelf-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellowship-cloud-sync.ts`, `reader-cloud-sync.ts`, and `preferences-sync.ts` in `v2.8.1`).',
         check: () =>
           fileContains('src/lib/r2-client.ts', 'fetchR2BookText') &&
           fileExists('src/lib/bookshelf-cloud-sync.ts') &&

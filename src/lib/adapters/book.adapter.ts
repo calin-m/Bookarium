@@ -6,7 +6,7 @@
  * @adr ADR-070, ADR-071, ADR-084, ADR-087, ADR-088
  */
 
-import type { CatalogBook, Author, Book } from '@/types/book.types';
+import type { CatalogBook, Author, Book, BookContentFormat } from '@/types/book.types';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import {
   formatAuthorName,
@@ -244,6 +244,13 @@ export function toCanonicalBook(
       ? (input as CatalogBook).download_count
       : 0;
 
+  const rawContentFormat =
+    'content_format' in input && input.content_format
+      ? input.content_format
+      : 'contentFormat' in input && input.contentFormat
+        ? input.contentFormat
+        : undefined;
+
   return {
     id: input.id ?? 0,
     title: cleanBookTitle(input.title) || 'Untitled',
@@ -251,6 +258,7 @@ export function toCanonicalBook(
     ...(authorDetails.length > 0 ? { authorDetails } : {}),
     ...(rawTranslators.length > 0 ? { translators: rawTranslators } : {}),
     ...(rawCopyright !== undefined ? { copyright: rawCopyright } : {}),
+    ...(rawContentFormat ? { contentFormat: rawContentFormat } : {}),
     subjects: Array.isArray(input.subjects) ? [...input.subjects] : [],
     languages: Array.isArray(input.languages) ? [...input.languages] : [],
     coverUrl,
@@ -297,6 +305,13 @@ export function toCatalogBook(input: Book | CatalogBook): CatalogBook {
 
   const id = input.id;
   const resolvedCover = resolveBookCoverUrl(id, input.coverUrl);
+  const contentFormat: BookContentFormat =
+    input.contentFormat ??
+    (input.epubUrl && !input.txtUrl
+      ? 'epub'
+      : input.htmlUrl && !input.txtUrl
+        ? 'html_zip'
+        : 'txt');
   return {
     id,
     title: input.title,
@@ -307,8 +322,9 @@ export function toCatalogBook(input: Book | CatalogBook): CatalogBook {
     languages: Array.isArray(input.languages) && input.languages.length > 0 ? [...input.languages] : ['en'],
     copyright: input.copyright ?? false,
     media_type: 'Text',
+    content_format: contentFormat,
     formats: {
-      ...buildR2BookFormats(id),
+      ...buildR2BookFormats(id, contentFormat),
       ...(resolvedCover ? { 'image/jpeg': resolvedCover } : {}),
       ...(input.epubUrl ? { 'application/epub+zip': input.epubUrl } : {}),
       ...(input.htmlUrl ? { 'text/html': input.htmlUrl } : {}),

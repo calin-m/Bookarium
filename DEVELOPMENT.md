@@ -133,7 +133,7 @@ Bookarium's **Continue with Google** sign-in and **Connected Accounts** linking/
 
 ## ☁️ Private Cloudflare R2 Storage & Dual-Token Setup
 
-Bookarium proxies book covers (`covers/<id>.jpg`) and gzipped plain-text books (`books/<id>.txt.gz`) strictly from private Cloudflare R2 storage with zero runtime fallback to Project Gutenberg mirrors:
+Bookarium proxies book covers (`covers/<id>.jpg`), gzipped plain-text books (`books/<id>.txt.gz`), and original fallback archives (`books/<id>.epub`, `books/<id>.html.zip`) strictly from private Cloudflare R2 storage with zero runtime fallback to Project Gutenberg mirrors:
 
 1. **Create a Private Bucket (`bookarium-assets`)**:
    - In **Cloudflare Dashboard $\to$ R2 Object Storage**, create your bucket (e.g., `bookarium-assets`).

@@ -401,6 +401,10 @@ export const useBookshelfStore = create<BookshelfState>()(
           const hasNewSubjects =
             (!item.subjects || item.subjects.length === 0) &&
             Boolean(sanitizedFresh.subjects && sanitizedFresh.subjects.length > 0);
+          const hasNewContentFormat = Boolean(
+            sanitizedFresh.content_format &&
+              sanitizedExisting.content_format !== sanitizedFresh.content_format
+          );
 
           if (
             hasNormalizedCover ||
@@ -409,9 +413,20 @@ export const useBookshelfStore = create<BookshelfState>()(
             hasNewAuthors ||
             hasNewFormats ||
             hasNewTranslators ||
-            hasNewSubjects
+            hasNewSubjects ||
+            hasNewContentFormat
           ) {
             markChanged();
+            const isNonTxtFresh =
+              sanitizedFresh.content_format && sanitizedFresh.content_format !== 'txt';
+            const mergedFormats = isNonTxtFresh
+              ? {
+                  ...(sanitizedExisting.formats?.['image/jpeg']
+                    ? { 'image/jpeg': sanitizedExisting.formats['image/jpeg'] }
+                    : {}),
+                  ...sanitizedFresh.formats,
+                }
+              : { ...sanitizedExisting.formats, ...sanitizedFresh.formats };
             return {
               ...sanitizedExisting,
               title: hasNewTitle ? sanitizedFresh.title : sanitizedExisting.title,
@@ -427,7 +442,10 @@ export const useBookshelfStore = create<BookshelfState>()(
                   ? sanitizedFresh.languages
                   : sanitizedExisting.languages,
               download_count: sanitizedExisting.download_count || sanitizedFresh.download_count || 0,
-              formats: { ...sanitizedExisting.formats, ...sanitizedFresh.formats },
+              ...(sanitizedFresh.content_format
+                ? { content_format: sanitizedFresh.content_format }
+                : {}),
+              formats: mergedFormats,
             };
           }
           return item;

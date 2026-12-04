@@ -6,6 +6,7 @@ import { useHydratedAnnotations } from '@/stores/useAnnotationStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useThemeStore, type AppTheme } from '@/stores/useThemeStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { resolveDefaultPageTransition } from '@/config/reader-config';
 import {
@@ -92,6 +93,8 @@ export const ConnectedAccountPreferencesSection: React.FC<
     exitBookmarkReminderEnabled,
     setExitBookmarkReminderEnabled,
     resetSpeechPreferences,
+    offlineStorageLimitMb,
+    setOfflineStorageLimitMb,
     customDefaults,
   } = usePreferencesStore(
     useShallow((s) => ({
@@ -108,9 +111,12 @@ export const ConnectedAccountPreferencesSection: React.FC<
       exitBookmarkReminderEnabled: s.exitBookmarkReminderEnabled,
       setExitBookmarkReminderEnabled: s.setExitBookmarkReminderEnabled,
       resetSpeechPreferences: s.resetSpeechPreferences,
+      offlineStorageLimitMb: s.offlineStorageLimitMb,
+      setOfflineStorageLimitMb: s.setOfflineStorageLimitMb,
       customDefaults: s.customDefaults,
     }))
   );
+  const { offlineBookIds, storageQuota } = useOfflineBooks();
 
   const activePreferencesSnapshot = useMemo(
     () => ({
@@ -253,6 +259,10 @@ export const ConnectedAccountPreferencesSection: React.FC<
         resetSpeechPreferences();
         schedulePreferencesCloudSync();
       }}
+      offlineStorageLimitMb={offlineStorageLimitMb}
+      onOfflineStorageLimitChange={setOfflineStorageLimitMb}
+      offlineUsageBytes={storageQuota?.usageBytes ?? 0}
+      offlineBookCount={offlineBookIds.length}
       hasCustomDefaults={Boolean(customDefaults)}
       isAtCustomDefaults={isAtCustomDefaults}
       isAtFactoryDefaults={isAtFactoryDefaults}

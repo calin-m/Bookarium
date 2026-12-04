@@ -116,7 +116,8 @@ describe('useOfflineBooks hook', () => {
       mockBooks[0].title,
       'Full text content of the book...',
       mockBooks[0].authors,
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     const { useBookshelfStore } = await import('@/stores/useBookshelfStore');
@@ -151,7 +152,9 @@ describe('useOfflineBooks hook', () => {
       mockBooks[0].id,
       mockBooks[0].title,
       'Full text content of the book...',
-      mockBooks[0].authors
+      mockBooks[0].authors,
+      undefined,
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     fetchSpy.mockRestore();
@@ -233,7 +236,8 @@ describe('useOfflineBooks hook', () => {
       "Alice's Adventures in Wonderland",
       'Alice offline text...',
       [{ name: 'Carroll, Lewis, 1832-1898', birth_year: 1832, death_year: 1898 }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     fetchSpy.mockRestore();
@@ -297,7 +301,8 @@ describe('useOfflineBooks hook', () => {
       'Favorite Title',
       'Book text...',
       [{ name: 'Favorite Author', birth_year: 1850, death_year: 1920 }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     // 2. Recover from recentBooks
@@ -314,7 +319,8 @@ describe('useOfflineBooks hook', () => {
       'Recent Title',
       'Book text...',
       [{ name: 'Recent Author', birth_year: 1860, death_year: 1930 }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     // 3. Fallback to FEATURED_HERO_BOOKS when no shelf match
@@ -331,7 +337,8 @@ describe('useOfflineBooks hook', () => {
       "Alice's Adventures in Wonderland",
       'Book text...',
       [{ name: 'Carroll, Lewis, 1832-1898', birth_year: 1832, death_year: 1898 }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     // 4. Fallback to Anonymous when not in FEATURED_HERO_BOOKS
@@ -348,7 +355,8 @@ describe('useOfflineBooks hook', () => {
       'Non Hero Book',
       'Book text...',
       [{ name: 'Anonymous', birth_year: null, death_year: null }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     fetchSpy.mockRestore();
@@ -585,7 +593,8 @@ describe('useOfflineBooks hook', () => {
       'Placeholder Shelf Book',
       'Book text...',
       [{ name: 'Anonymous', birth_year: null, death_year: null }],
-      expect.any(Blob)
+      expect.any(Blob),
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     // 2. CustomEvent without detail.bookId
@@ -791,5 +800,48 @@ describe('useOfflineBooks hook', () => {
     expect(secondHook.current.offlineBookIds).toEqual([11]);
     expect(secondHook.current.isBookOffline(11)).toBe(true);
     expect(secondHook.current.offlineBooks).toHaveLength(1);
+  });
+
+  it('saves epub archives offline as archiveBlob and fail-closes when content_format is none', async () => {
+    const { saveOfflineBook } = await import('@/lib/offline-storage');
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200 }));
+
+    const { result } = renderHook(() => useOfflineBooks());
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
+
+    let epubOk = false;
+    await act(async () => {
+      epubOk = await result.current.downloadBook({
+        ...mockBooks[0],
+        content_format: 'epub' as const,
+      });
+    });
+    expect(epubOk).toBe(true);
+    expect(saveOfflineBook).toHaveBeenCalledWith(
+      mockBooks[0].id,
+      mockBooks[0].title,
+      '',
+      mockBooks[0].authors,
+      expect.any(Blob),
+      expect.objectContaining({
+        contentFormat: 'epub',
+        archiveBlob: expect.any(Blob),
+      })
+    );
+
+    fetchSpy.mockClear();
+    let noneOk = true;
+    await act(async () => {
+      noneOk = await result.current.downloadBook({
+        ...mockBooks[0],
+        content_format: 'none' as const,
+      });
+    });
+    expect(noneOk).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

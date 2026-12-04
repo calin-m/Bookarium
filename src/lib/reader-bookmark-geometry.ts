@@ -1,7 +1,7 @@
 /**
  * @module
  * @scope DOM `Range` row-geometry engine measuring per-line bookmark placement (`extractRowTextFromElement`), duplicate-line reflow resolution (`resolveTextRowSpanInElement`), and interactive highlight crop handle hit-testing (`resolveTextOffsetFromClientPoint`, `measureSelectionEndpointRects`).
- * @invariant Exclude injected `[data-testid="fellow-highlight-badge"]` DOM superscripts inside `collectContentTextSegments` (`TreeWalker`) so character offsets stay aligned with pure canonical page text (`buildSourceToDomOffsetMap`).
+ * @invariant Exclude injected `[data-testid="fellow-highlight-badge"]` DOM superscripts and `[data-epub-nonprose="true"]` SVG/MathML/image subtrees inside `collectContentTextSegments` (`TreeWalker`) so character offsets stay aligned with pure canonical page text (`buildSourceToDomOffsetMap`).
  * @invariant Binary-search rendered character bounding rectangles (`measureCharRect`), resolve vertical row-snapped drag points via visual line grouping (`DEFAULT_ROW_Y_TOLERANCE_PX`), and disambiguate duplicate phrases on the same page by shortest row distance to `fallbackRow` with relative ratio tiebreaking.
  * @rationale Separating pure DOM `Range` geometry from React components allows reflow-resilient multi-row bookmark snapping and row-snapping crop handles to remain fast and deterministically unit-tested.
  * @adr ADR-068, ADR-080
@@ -28,7 +28,10 @@ export function collectContentTextSegments(root: HTMLElement): TextNodeSegment[]
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement;
-      if (parent?.closest('[data-testid="fellow-highlight-badge"]')) {
+      if (
+        parent?.closest('[data-testid="fellow-highlight-badge"]') ||
+        parent?.closest('[data-epub-nonprose="true"]')
+      ) {
         return NodeFilter.FILTER_REJECT;
       }
       return NodeFilter.FILTER_ACCEPT;
@@ -124,10 +127,12 @@ export function extractRowTextFromElement(
   const totalChars = segments.length > 0 ? segments[segments.length - 1].end : 0;
   if (totalChars <= 0) return undefined;
 
+  const { domToSource } = buildSourceToDomOffsetMap(contentToDisplay, segments);
+
   const getCharRow = (charIdx: number): number | null => {
-    const rect = measureCharRect(segments, charIdx);
-    if (!rect) return null;
-    return computeRowFromClientY(rect.top + rect.height / 2);
+    const probed = measureNearestCharRect(segments, totalChars, charIdx, 6);
+    if (!probed) return null;
+    return computeRowFromClientY(probed.rect.top + probed.rect.height / 2);
   };
 
   if (getCharRow(0) === null) return undefined;
@@ -163,7 +168,9 @@ export function extractRowTextFromElement(
   }
 
   if (firstIdx <= lastIdx && firstIdx < totalChars && lastIdx >= 0) {
-    const extracted = contentToDisplay.slice(firstIdx, lastIdx + 1).trim();
+    const startSrc = domToSource[Math.min(firstIdx, domToSource.length - 1)] ?? firstIdx;
+    const endSrc = domToSource[Math.min(lastIdx + 1, domToSource.length - 1)] ?? (lastIdx + 1);
+    const extracted = contentToDisplay.slice(startSrc, endSrc).trim();
     if (extracted.length > 0) return extracted;
   }
 
@@ -174,7 +181,9 @@ export function extractRowTextFromElement(
       while (endIdx + 1 < totalChars && getCharRow(endIdx + 1) === nearestRow) {
         endIdx++;
       }
-      const fallbackSlice = contentToDisplay.slice(firstIdx, endIdx + 1).trim();
+      const startSrc = domToSource[Math.min(firstIdx, domToSource.length - 1)] ?? firstIdx;
+      const endSrc = domToSource[Math.min(endIdx + 1, domToSource.length - 1)] ?? (endIdx + 1);
+      const fallbackSlice = contentToDisplay.slice(startSrc, endSrc).trim();
       if (fallbackSlice.length > 0) return fallbackSlice;
     }
   }
@@ -202,6 +211,7 @@ export function resolveTextRowSpanInElement(
   const totalChars = segments.length > 0 ? segments[segments.length - 1].end : 0;
   if (totalChars <= 0) return null;
 
+  const { sourceToDom } = buildSourceToDomOffsetMap(contentToDisplay, segments);
   const occurrences = findAllCanonicalTextSpans(contentToDisplay, trimmed);
   if (occurrences.length === 0) return null;
 
@@ -217,8 +227,13 @@ export function resolveTextRowSpanInElement(
   } | null = null;
 
   for (const occ of occurrences) {
-    const startRect = measureCharRect(segments, occ.start);
-    const endRect = measureCharRect(segments, Math.max(occ.start, occ.end - 1));
+    const domStart = sourceToDom[Math.min(occ.start, sourceToDom.length - 1)] ?? occ.start;
+    const domEnd = Math.max(
+      domStart,
+      (sourceToDom[Math.min(occ.end, sourceToDom.length - 1)] ?? occ.end) - 1
+    );
+    const startRect = measureNearestCharRect(segments, totalChars, domStart, 6)?.rect ?? null;
+    const endRect = measureNearestCharRect(segments, totalChars, domEnd, 6)?.rect ?? null;
     if (!startRect || !endRect) continue;
 
     const startRow = Math.max(

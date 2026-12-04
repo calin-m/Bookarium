@@ -67,10 +67,11 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   // and completely hidden in the main catalog view
   const isCuratable = activeView === 'bookshelf' || activeView === 'favorites';
 
+  const isPlainTextBook = !book?.content_format || book.content_format === 'txt';
   const hasInlineBookQuotes = Boolean(book?.quotes && book.quotes.length >= 3);
   const { data: featuredQuotesMap, isLoading: isFeaturedQuotesLoading } = useFeaturedQuotes(
     book?.id ? [book.id] : [],
-    { enabled: isOpen && !isUnavailableOffline && !hasInlineBookQuotes }
+    { enabled: isOpen && isPlainTextBook && !isUnavailableOffline && !hasInlineBookQuotes }
   );
   const supabaseQuotes =
     (book?.id ? featuredQuotesMap?.[book.id] : undefined) ||
@@ -91,6 +92,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     title: book?.title ?? '',
     authors: book?.authors ?? [],
     subjects: book?.subjects ?? [],
+    contentFormat: book?.content_format,
     supabaseQuotes,
     enabled: isOpen && !isUnavailableOffline && !isRestricted,
     deferContentFallback: !hasInlineBookQuotes && isFeaturedQuotesLoading,
@@ -304,6 +306,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                   cardHeight={flipData.targetHeight}
                   isRestricted={isRestricted}
                   isUnavailableOffline={isUnavailableOffline}
+                  contentFormat={book.content_format}
                   country={country}
                   isLoading={isLoadingPassages && !isRestricted}
                   evaluation={evaluation}

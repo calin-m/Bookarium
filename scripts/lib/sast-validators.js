@@ -3027,6 +3027,7 @@ function validateR2ClientSecurityAst(r2ClientCode) {
   let hasDotDotReject = false;
   let hasMaxBookBytes = false;
   let hasMaxCoverBytes = false;
+  let hasMaxArchiveBytes = false;
   let hasFetchWithoutManualRedirect = false;
   let hasForbiddenPgHost = false;
 
@@ -3034,6 +3035,7 @@ function validateR2ClientSecurityAst(r2ClientCode) {
     if (node.type === 'VariableDeclarator' && node.id && node.id.type === 'Identifier') {
       if (node.id.name === 'MAX_R2_BOOK_BYTES' && node.init) hasMaxBookBytes = true;
       if (node.id.name === 'MAX_R2_COVER_BYTES' && node.init) hasMaxCoverBytes = true;
+      if (node.id.name === 'MAX_R2_ARCHIVE_BYTES' && node.init) hasMaxArchiveBytes = true;
     }
 
     const strVal = getAstStringLiteralValue(node);
@@ -3082,8 +3084,10 @@ function validateR2ClientSecurityAst(r2ClientCode) {
       'src/lib/r2-client.ts must anchor upstream URLs to ".r2.cloudflarestorage.com" and reject ".." bucket traversal.'
     );
   }
-  if (!hasMaxBookBytes || !hasMaxCoverBytes) {
-    violations.push('src/lib/r2-client.ts must define explicit MAX_R2_BOOK_BYTES and MAX_R2_COVER_BYTES payload ceilings.');
+  if (!hasMaxBookBytes || !hasMaxCoverBytes || !hasMaxArchiveBytes) {
+    violations.push(
+      'src/lib/r2-client.ts must define explicit MAX_R2_BOOK_BYTES, MAX_R2_COVER_BYTES, and MAX_R2_ARCHIVE_BYTES payload ceilings.'
+    );
   }
   if (hasFetchWithoutManualRedirect) {
     violations.push('src/lib/r2-client.ts must pass redirect: "manual" on every outbound R2 fetch() call.');

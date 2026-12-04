@@ -457,7 +457,7 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(CATALOG_DIFF_SELECT_COLUMNS).not.toContain('quotes');
       expect(CATALOG_DIFF_SELECT_COLUMNS).not.toContain('formats');
       expect(CATALOG_DIFF_SELECT_COLUMNS).not.toContain('media_type');
-      expect(CATALOG_DIFF_SELECT_COLUMNS).not.toContain('content');
+      expect(CATALOG_DIFF_SELECT_COLUMNS).not.toMatch(/\bcontent\b/);
       expect(CATALOG_DIFF_SELECT_COLUMNS).toContain('download_count');
 
       const inMock = vi.fn().mockResolvedValue({
@@ -906,6 +906,8 @@ describe('sync-gutenberg-catalog parser', () => {
           downloadCounts: new Map(),
           copyrightedIds: null,
           hasRightsData: false,
+          predictedFormats: new Map(),
+          pgFormatsById: new Map(),
         });
       } finally {
         fs.rmSync(rdfTmp, { recursive: true, force: true });

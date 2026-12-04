@@ -44,7 +44,10 @@ import { useRowBookmarkController } from '@/hooks/reader/useRowBookmarkControlle
 import { useReaderTextSelection } from '@/hooks/reader/useReaderTextSelection';
 import type { ReaderAdjacentPagePreview } from '@/hooks/reader/useReaderSession';
 import type { AnyAnnotation } from '@/lib/reader-annotator';
+import type { BookContentFormat } from '@/types/book.types';
+import type { EpubNode } from '@/lib/epub/epub-reader';
 import { ReaderErrorView } from './ReaderErrorView';
+import { EpubContentRenderer } from './EpubContentRenderer';
 import { ReaderLoadingView } from './ReaderLoadingView';
 import { ReaderRowBookmark } from './ReaderRowBookmark';
 import { ReaderPageCurlOverlay } from './ReaderPageCurlOverlay';
@@ -152,6 +155,10 @@ export interface ReaderSurfaceProps {
   onRetry?: () => void;
   bookTitle?: string;
   bookAuthor?: string;
+  bookId?: number;
+  contentFormat?: BookContentFormat;
+  richPageNodes?: EpubNode[];
+  suppressChapterBanner?: boolean;
   bookSubjects?: string[];
   openingHook?: string;
   onPreviousPage?: () => void;
@@ -204,6 +211,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   onRetry,
   bookTitle,
   bookAuthor,
+  bookId,
+  contentFormat,
+  richPageNodes,
+  suppressChapterBanner = false,
   bookSubjects,
   openingHook,
   onPreviousPage,
@@ -232,9 +243,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     getPrefersReducedMotionSnapshot,
     () => false
   );
+  const isRichMode = richPageNodes !== undefined;
   const effectiveTransition: ReaderPageTransition = prefersReducedMotion
     ? 'off'
-    : pageTransition === '3d' && readingMode !== 'paginated'
+    : pageTransition === '3d' && (readingMode !== 'paginated' || isRichMode)
       ? 'fade'
       : pageTransition;
   const lastAutoScrolledTargetRef = useRef<string | null>(null);
@@ -258,14 +270,16 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const chapterTitleText = chapter?.displayTitle || chapter?.title;
   const rawContentToDisplay =
     readingMode === 'paginated' ? currentPageText : (chapter?.content || '');
-  const contentToDisplay = formatReaderDisplayContent(
-    rawContentToDisplay,
-    chapter,
-    activeChapterIndex,
-    chapterPage,
-    readingMode,
-    hasTitleOrAuthor
-  );
+  const contentToDisplay = isRichMode
+    ? rawContentToDisplay
+    : formatReaderDisplayContent(
+        rawContentToDisplay,
+        chapter,
+        activeChapterIndex,
+        chapterPage,
+        readingMode,
+        hasTitleOrAuthor
+      );
 
   const clearAllActiveFlips = useCallback(() => {
     if (scrubSettleTimerRef.current) {
@@ -883,6 +897,18 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     }
   }, [effectiveTransition, activeFlip, currentPageText, activeChapterIndex, chapterPage]);
 
+  if (contentFormat === 'none') {
+    return (
+      <ReaderErrorView
+        activeTheme={activeTheme}
+        bookTitle={bookTitle}
+        bookAuthor={bookAuthor}
+        bookId={bookId}
+        contentFormat={contentFormat}
+      />
+    );
+  }
+
   if (isLoading) {
     return (
       <ReaderLoadingView
@@ -903,6 +929,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         error={error}
         bookTitle={bookTitle}
         bookAuthor={bookAuthor}
+        bookId={bookId}
+        contentFormat={contentFormat}
       />
     );
   }
@@ -1065,18 +1093,20 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         }}
       >
         {/* Archival Opening Frontispiece (Section 1 / Chapter Banner) */}
-        <ReaderSectionBanner
-          sectionIndex={activeChapterIndex}
-          sectionTitle={chapter?.displayTitle || chapter?.title}
-          totalChapters={totalChapters}
-          bookTitle={bookTitle}
-          bookAuthor={bookAuthor}
-          borderClassName={activeTheme.border}
-        />
+        {!suppressChapterBanner && (
+          <ReaderSectionBanner
+            sectionIndex={activeChapterIndex}
+            sectionTitle={chapter?.displayTitle || chapter?.title}
+            totalChapters={totalChapters}
+            bookTitle={bookTitle}
+            bookAuthor={bookAuthor}
+            borderClassName={activeTheme.border}
+          />
+        )}
 
         {/* Standard Reading Body with Interactive Margin Row Bookmark & Highlight Adjust Overlay */}
         <div ref={overlayContainerRef} className="relative">
-          {contentToDisplay && (
+          {(contentToDisplay || (isRichMode && richPageNodes && richPageNodes.length > 0)) && (
             <ReaderRowBookmark
               bookmarkElRef={bookmarkElRef}
               effectiveStartRow={effectiveStartRow}
@@ -1128,13 +1158,24 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   e.stopPropagation();
                 }
               }}
-              className="relative z-10 space-y-6 select-text whitespace-pre-wrap text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]"
+              className={`relative z-10 space-y-6 select-text ${
+                isRichMode ? 'whitespace-normal' : 'whitespace-pre-wrap'
+              } text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]`}
               style={{
                 fontSize: `${fontSize}px`,
                 lineHeight: `${lineHeight}`,
               }}
             >
-              {contentToDisplay ? (
+              {isRichMode && richPageNodes && richPageNodes.length > 0 ? (
+                <EpubContentRenderer
+                  nodes={richPageNodes}
+                  annotations={effectiveAnnotations}
+                  highlightedSentence={highlightedSentence}
+                  theme={theme}
+                  onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
+                  priorityAnnotationId={adjustingAnnotation?.id}
+                />
+              ) : contentToDisplay ? (
                 <ReaderAnnotatedProse
                   text={contentToDisplay}
                   annotations={effectiveAnnotations}

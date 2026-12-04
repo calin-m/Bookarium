@@ -384,7 +384,13 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
                   isActive={activeBookId === vol.book.id}
                   onActivate={(bookId) => setActiveBookId(bookId)}
                   onDeactivate={(bookId) => setActiveBookId((prev) => (prev === bookId ? null : prev))}
-                  onToggleOffline={handleToggleOffline}
+                  onToggleOffline={
+                    !vol.book.contentFormat ||
+                    vol.book.contentFormat !== 'none' ||
+                    isBookOffline(vol.book.id)
+                      ? handleToggleOffline
+                      : undefined
+                  }
                   onSelectFormats={(book) => setSelectedFormatBook(toCatalogBook(book))}
                   onResume={handleResume}
                   onStatusChange={handleStatusChange}

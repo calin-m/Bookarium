@@ -132,8 +132,8 @@ export const CATALOG_LANGUAGES: LanguageOption[] = [
 
 export const FORMAT_FILTERS: FormatFilter[] = [
   { value: '', label: 'All E-Book Formats' },
-  { value: 'application/epub+zip', label: 'EPUB (E-Readers)' },
+  { value: 'application/epub+zip', label: 'EPUB (Download)' },
   { value: 'application/x-mobipocket-ebook', label: 'Kindle (MOBI)' },
   { value: 'text/plain; charset=utf-8', label: 'Plain Text (UTF-8)' },
-  { value: 'text/html', label: 'Read Online (HTML)' },
+  { value: 'text/html', label: 'HTML Archive (Download)' },
 ];

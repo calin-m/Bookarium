@@ -41,6 +41,16 @@ vi.mock('@/hooks/queries/useBooks', () => ({
   useBooks: (...args: unknown[]) => mockUseBooks(...args),
 }));
 
+vi.mock('@/hooks/queries/useRichBookArchive', () => ({
+  useRichBookArchive: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
 const chapterSampleText = `*** START OF THE PROJECT GUTENBERG EBOOK PRIDE AND PREJUDICE ***
 
 Title: Pride and Prejudice

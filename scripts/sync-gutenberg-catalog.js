@@ -30,6 +30,15 @@ const { spawn, spawnSync } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
 const { createCliProgressReporter } = require('./lib/cli-progress');
 const {
+  MAX_R2_BOOK_BYTES,
+  MAX_R2_ARCHIVE_BYTES,
+  assertValidR2ConfigIfPresent,
+  listR2PrefixKeys,
+  signR2Request,
+  fetchR2WithTimeout,
+  readBoundedBuffer,
+} = require('./lib/r2-sigv4');
+const {
   RSYNC_HOST_OPTIONS,
   DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
   DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
@@ -222,6 +231,11 @@ function normalizeCsvRow(row, rdfSignalsOrCountsMap = null, cachedBook = null) {
 
   let downloadCountsMap = null;
   let copyrightedIdsSet = null;
+  let predictedFormatsMap = null;
+  let pgFormatsMap = null;
+  let r2FormatMap = null;
+  let r2OversizedSet = null;
+  let r2UnrecoverableSet = null;
   if (rdfSignalsOrCountsMap instanceof Map) {
     downloadCountsMap = rdfSignalsOrCountsMap;
   } else if (rdfSignalsOrCountsMap && typeof rdfSignalsOrCountsMap === 'object') {
@@ -231,12 +245,44 @@ function normalizeCsvRow(row, rdfSignalsOrCountsMap = null, cachedBook = null) {
     if (rdfSignalsOrCountsMap.copyrightedIds instanceof Set) {
       copyrightedIdsSet = rdfSignalsOrCountsMap.copyrightedIds;
     }
+    if (rdfSignalsOrCountsMap.predictedFormats instanceof Map) {
+      predictedFormatsMap = rdfSignalsOrCountsMap.predictedFormats;
+    }
+    if (rdfSignalsOrCountsMap.pgFormatsById instanceof Map) {
+      pgFormatsMap = rdfSignalsOrCountsMap.pgFormatsById;
+    }
+    if (rdfSignalsOrCountsMap.r2Formats instanceof Map) {
+      r2FormatMap = rdfSignalsOrCountsMap.r2Formats;
+    }
+    if (rdfSignalsOrCountsMap.r2OversizedIds instanceof Set) {
+      r2OversizedSet = rdfSignalsOrCountsMap.r2OversizedIds;
+    }
+    if (rdfSignalsOrCountsMap.r2UnrecoverableIds instanceof Set) {
+      r2UnrecoverableSet = rdfSignalsOrCountsMap.r2UnrecoverableIds;
+    }
   }
 
   const isCopyrighted =
     copyrightedIdsSet instanceof Set
       ? copyrightedIdsSet.has(id)
       : Boolean(cachedBook && cachedBook.copyright === true);
+
+  const pgFormats =
+    pgFormatsMap instanceof Map && pgFormatsMap.has(id)
+      ? pgFormatsMap.get(id)
+      : Array.isArray(cachedBook?.pg_formats)
+        ? cachedBook.pg_formats
+        : null;
+
+  const contentFormat = resolveEffectiveBookFormat({
+    rdfFormat: predictedFormatsMap instanceof Map ? predictedFormatsMap.get(id) || null : null,
+    pgFormats,
+    r2Format: r2FormatMap instanceof Map ? r2FormatMap.get(id) || null : null,
+    r2Oversized: r2OversizedSet instanceof Set ? r2OversizedSet.has(id) : false,
+    r2Unrecoverable: r2UnrecoverableSet instanceof Set ? r2UnrecoverableSet.has(id) : false,
+    cachedFormat: cachedBook?.content_format || null,
+    formatOptions: arguments[3] || null,
+  });
 
   const record = {
     id,
@@ -249,7 +295,15 @@ function normalizeCsvRow(row, rdfSignalsOrCountsMap = null, cachedBook = null) {
     copyright: isCopyrighted,
     max_author_death_year: maxDeath,
     min_author_birth_year: minBirth,
+    content_format: contentFormat,
   };
+  if (Array.isArray(pgFormats)) {
+    Object.defineProperty(record, '_pgFormats', {
+      value: pgFormats,
+      enumerable: false,
+      configurable: true,
+    });
+  }
 
   if (downloadCountsMap instanceof Map && downloadCountsMap.size > 0) {
     const rawCount = downloadCountsMap.get(id);
@@ -278,12 +332,67 @@ function isRdfCopyrightedNotice(rawRightsText) {
   return !/\b(?:public domain|not copyrighted)\b/i.test(normalized);
 }
 
+function resolveEffectiveBookFormat({
+  rdfFormat = null,
+  pgFormats = null,
+  r2Format = null,
+  r2Oversized = false,
+  r2Unrecoverable = false,
+  cachedFormat = null,
+  formatOptions = null,
+} = {}) {
+  const formatsSet =
+    formatOptions?.formats instanceof Set ? formatOptions.formats : new Set(['txt']);
+  const autoFallback = formatOptions?.autoFallback !== false;
+  const explicitRichRequested = formatsSet.has('epub') || formatsSet.has('html_zip');
+  const allowTxt = formatsSet.has('txt');
+  const allowEpub = formatsSet.has('epub') || (!explicitRichRequested && autoFallback && allowTxt);
+  const allowHtmlZip =
+    formatsSet.has('html_zip') || (!explicitRichRequested && autoFallback && allowTxt);
+
+  const isAllowed = (fmt) => {
+    if (fmt === 'txt') return allowTxt && !r2Oversized;
+    if (fmt === 'epub') return allowEpub;
+    if (fmt === 'html_zip') return allowHtmlZip;
+    return false;
+  };
+
+  if (r2Format && isAllowed(r2Format)) return r2Format;
+  if (r2Unrecoverable) return 'none';
+
+  if (rdfFormat) {
+    if (rdfFormat === 'none') return 'none';
+    if (isAllowed(rdfFormat)) return rdfFormat;
+    if (Array.isArray(pgFormats)) {
+      if (!r2Oversized && allowTxt && pgFormats.includes('txt')) return 'txt';
+      if (allowEpub && pgFormats.includes('epub')) return 'epub';
+      if (allowHtmlZip && pgFormats.includes('html_zip')) return 'html_zip';
+      return 'none';
+    }
+    return 'none';
+  }
+
+  if (cachedFormat && (cachedFormat === 'none' || isAllowed(cachedFormat))) {
+    return cachedFormat;
+  }
+
+  return allowTxt ? 'txt' : 'none';
+}
+
 function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
   return new Promise((resolve, reject) => {
     const countsMap = new Map();
     const copyrightedIds = new Set();
+    const predictedFormats = new Map();
+    const pgFormatsById = new Map();
     let currentBookId = null;
     let activeRightsCapture = null;
+    let currentBookHasFileEntries = false;
+    let currentBookCandidates = null;
+    let inFileBlock = false;
+    let fileAbout = '';
+    let fileExtent = null;
+    let fileMimes = [];
     let remainder = '';
 
     const ebookTagRegex = /<pgterms:ebook\s+rdf:about="ebooks\/(\d+)"/i;
@@ -291,6 +400,63 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
     const inlineRightsRegex = /<dcterms:rights[^>]*>([\s\S]*?)<\/dcterms:rights>/i;
     const openRightsRegex = /<dcterms:rights[^>]*>([\s\S]*)$/i;
     const closeRightsRegex = /<\/dcterms:rights>/i;
+    const fileOpenRegex = /<pgterms:file\b[^>]*rdf:about="([^"]*)"/i;
+    const extentRegex = /<dcterms:extent[^>]*>(\d+)<\/dcterms:extent>/i;
+    const rdfValueRegex = /<rdf:value[^>]*>([^<]+)<\/rdf:value>/i;
+
+    const finalizeFileBlock = () => {
+      if (!inFileBlock || !currentBookCandidates) return;
+      const mimeLower = fileMimes.map((m) => m.toLowerCase());
+      const aboutLower = fileAbout.toLowerCase();
+      if (
+        mimeLower.some((m) => m.startsWith('text/plain')) ||
+        /\.txt(?:\.utf-?8)?$/i.test(aboutLower)
+      ) {
+        currentBookCandidates.hasTxt = true;
+        if (fileExtent === null || fileExtent <= MAX_R2_BOOK_BYTES) {
+          currentBookCandidates.txtWithinCap = true;
+        }
+      } else if (
+        mimeLower.some((m) => m.startsWith('application/epub+zip')) ||
+        aboutLower.endsWith('.epub')
+      ) {
+        currentBookCandidates.hasEpub = true;
+        if (fileExtent === null || fileExtent <= MAX_R2_ARCHIVE_BYTES) {
+          currentBookCandidates.epubWithinCap = true;
+        }
+      } else if (
+        mimeLower.some((m) => m.startsWith('text/html')) ||
+        /-h\.zip$/i.test(aboutLower)
+      ) {
+        currentBookCandidates.hasHtmlZip = true;
+        if (fileExtent === null || fileExtent <= MAX_R2_ARCHIVE_BYTES) {
+          currentBookCandidates.htmlZipWithinCap = true;
+        }
+      }
+      inFileBlock = false;
+      fileAbout = '';
+      fileExtent = null;
+      fileMimes = [];
+    };
+
+    const finalizeEbookFormats = () => {
+      if (currentBookId === null || !currentBookHasFileEntries || !currentBookCandidates) return;
+      const pgFormats = [];
+      if (currentBookCandidates.hasTxt) pgFormats.push('txt');
+      if (currentBookCandidates.hasEpub) pgFormats.push('epub');
+      if (currentBookCandidates.hasHtmlZip) pgFormats.push('html_zip');
+      pgFormatsById.set(currentBookId, pgFormats);
+
+      if (currentBookCandidates.txtWithinCap) {
+        predictedFormats.set(currentBookId, 'txt');
+      } else if (currentBookCandidates.epubWithinCap) {
+        predictedFormats.set(currentBookId, 'epub');
+      } else if (currentBookCandidates.htmlZipWithinCap) {
+        predictedFormats.set(currentBookId, 'html_zip');
+      } else {
+        predictedFormats.set(currentBookId, 'none');
+      }
+    };
 
     const processLine = (line) => {
       const ebookMatch = line.match(ebookTagRegex);
@@ -298,6 +464,19 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
         const parsedId = parseInt(ebookMatch[1], 10);
         currentBookId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
         activeRightsCapture = null;
+        currentBookHasFileEntries = false;
+        currentBookCandidates = {
+          hasTxt: false,
+          hasEpub: false,
+          hasHtmlZip: false,
+          txtWithinCap: false,
+          epubWithinCap: false,
+          htmlZipWithinCap: false,
+        };
+        inFileBlock = false;
+        fileAbout = '';
+        fileExtent = null;
+        fileMimes = [];
       }
 
       if (currentBookId !== null) {
@@ -309,6 +488,31 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
             if (typeof onProgress === 'function' && countsMap.size % 500 === 0) {
               onProgress(countsMap.size);
             }
+          }
+        }
+
+        const fileOpenMatch = line.match(fileOpenRegex);
+        if (fileOpenMatch) {
+          currentBookHasFileEntries = true;
+          inFileBlock = true;
+          fileAbout = fileOpenMatch[1] || '';
+          fileExtent = null;
+          fileMimes = [];
+        }
+        if (inFileBlock) {
+          const extMatch = line.match(extentRegex);
+          if (extMatch) {
+            const parsedExt = parseInt(extMatch[1], 10);
+            if (Number.isInteger(parsedExt) && parsedExt >= 0) {
+              fileExtent = parsedExt;
+            }
+          }
+          const mimeMatch = line.match(rdfValueRegex);
+          if (mimeMatch && mimeMatch[1]) {
+            fileMimes.push(mimeMatch[1].trim());
+          }
+          if (line.includes('</pgterms:file>')) {
+            finalizeFileBlock();
           }
         }
 
@@ -339,8 +543,11 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
       }
 
       if (line.includes('</pgterms:ebook>')) {
+        finalizeFileBlock();
+        finalizeEbookFormats();
         currentBookId = null;
         activeRightsCapture = null;
+        currentBookCandidates = null;
       }
     };
 
@@ -358,7 +565,12 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
         processLine(remainder);
         remainder = '';
       }
-      resolve({ downloadCounts: countsMap, copyrightedIds });
+      resolve({
+        downloadCounts: countsMap,
+        copyrightedIds,
+        predictedFormats,
+        pgFormatsById,
+      });
     });
 
     readableStream.on('error', reject);
@@ -875,6 +1087,8 @@ async function streamGutenbergRdfCatalogSignals(options = {}) {
     return {
       downloadCounts: parsed.downloadCounts,
       copyrightedIds,
+      predictedFormats: parsed.predictedFormats instanceof Map ? parsed.predictedFormats : new Map(),
+      pgFormatsById: parsed.pgFormatsById instanceof Map ? parsed.pgFormatsById : new Map(),
       hasRightsData: copyrightedIds instanceof Set,
       archiveSha256: acquired.archiveSha256 || null,
       transportSource: acquired.transportSource || null,
@@ -884,7 +1098,13 @@ async function streamGutenbergRdfCatalogSignals(options = {}) {
     logger.warn(
       `  ⚠ Warning: All RDF rsync sources failed (${err.message || err}); preserving existing counts and cached copyright flags.`
     );
-    return { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
+    return {
+      downloadCounts: new Map(),
+      copyrightedIds: null,
+      predictedFormats: new Map(),
+      pgFormatsById: new Map(),
+      hasRightsData: false,
+    };
   } finally {
     if (acquired && typeof acquired.cleanup === 'function') {
       acquired.cleanup();
@@ -952,7 +1172,7 @@ async function streamGutenbergCatalog(onRecord, catalogOptions = {}) {
 
 // 7. Exact-Diff Catalog Metadata Comparison & Safe Supabase Batch Upsert
 const CATALOG_DIFF_SELECT_COLUMNS =
-  'id, title, authors, translators, subjects, bookshelves, languages, copyright, max_author_death_year, min_author_birth_year, download_count';
+  'id, title, authors, translators, subjects, bookshelves, languages, copyright, max_author_death_year, min_author_birth_year, download_count, content_format';
 
 const MIN_ACTIVE_CATALOG_FOR_PRUNE = 50000;
 const MAX_WITHDRAWN_PRUNE_PER_RUN = 500;
@@ -989,6 +1209,7 @@ function hasCatalogMetadataChanged(existingRow, incomingBook) {
   if (!existingRow || !incomingBook) return true;
   if ((existingRow.title || '') !== (incomingBook.title || '')) return true;
   if (Boolean(existingRow.copyright) !== Boolean(incomingBook.copyright)) return true;
+  if ((existingRow.content_format || 'txt') !== (incomingBook.content_format || 'txt')) return true;
   if ((existingRow.max_author_death_year ?? null) !== (incomingBook.max_author_death_year ?? null)) return true;
   if ((existingRow.min_author_birth_year ?? null) !== (incomingBook.min_author_birth_year ?? null)) return true;
   if (
@@ -1010,11 +1231,12 @@ function deduplicateBatchById(batch) {
   const byId = new Map();
   for (const item of batch) {
     if (item && Number.isInteger(item.id) && item.id > 0) {
-      if ('formats' in item || 'media_type' in item || 'content' in item) {
+      if ('formats' in item || 'media_type' in item || 'content' in item || 'pg_formats' in item) {
         const cleanItem = { ...item };
         delete cleanItem.formats;
         delete cleanItem.media_type;
         delete cleanItem.content;
+        delete cleanItem.pg_formats;
         byId.set(item.id, cleanItem);
       } else {
         byId.set(item.id, item);
@@ -1522,6 +1744,10 @@ function extractCacheableBookRecord(book) {
     download_count: typeof book.download_count === 'number' ? book.download_count : 0,
     max_author_death_year: book.max_author_death_year ?? null,
     min_author_birth_year: book.min_author_birth_year ?? null,
+    content_format: typeof book.content_format === 'string' ? book.content_format : 'txt',
+    ...(Array.isArray(book._pgFormats || book.pg_formats)
+      ? { pg_formats: book._pgFormats || book.pg_formats }
+      : {}),
   };
 }
 
@@ -1725,7 +1951,8 @@ function computeCatalogQuotePoolDiff(booksById, previousCandidatePoolIds = new S
     row &&
     Number.isInteger(row.id) &&
     row.copyright !== true &&
-    (!row.media_type || row.media_type === 'Text');
+    (!row.media_type || row.media_type === 'Text') &&
+    (!row.content_format || row.content_format === 'txt');
 
   const isEligibleEnglishBook = (row) =>
     isEligibleCatalogBook(row) &&
@@ -1828,6 +2055,23 @@ async function main() {
   const cacheFilePath = cacheFileArg ? cacheFileArg.slice('--cache-file='.length).trim() : null;
   const diffOutputArg = args.find((a) => a.startsWith('--diff-output='));
   const diffOutputPath = diffOutputArg ? diffOutputArg.slice('--diff-output='.length).trim() : null;
+  const reconcileFormatsArg = args.find((a) => a.startsWith('--reconcile-formats='));
+  const reconcileFormatsPath = reconcileFormatsArg
+    ? reconcileFormatsArg.slice('--reconcile-formats='.length).trim()
+    : null;
+  const formatsArg = args.find((a) => a.startsWith('--formats='));
+  const parsedFormats = new Set(['txt']);
+  if (formatsArg) {
+    parsedFormats.clear();
+    for (const token of formatsArg.slice('--formats='.length).split(',')) {
+      const fmt = token.trim().toLowerCase();
+      if (!fmt || fmt === 'none') continue;
+      if (fmt === 'html') parsedFormats.add('html_zip');
+      else if (fmt === 'txt' || fmt === 'epub' || fmt === 'html_zip') parsedFormats.add(fmt);
+    }
+  }
+  const autoFallback = !args.includes('--no-auto-fallback');
+  const formatOptions = { formats: parsedFormats, autoFallback };
   const feedSourceArg = args.find((a) => a === '--feed-source' || a.startsWith('--feed-source='));
   const rsyncHostArg = args.find((a) => a.startsWith('--rsync-host='));
   const rsyncHost = rsyncHostArg
@@ -1914,12 +2158,36 @@ Options:
     ? loadCatalogSnapshotCache(cacheFilePath, { logger: console, requireChecksum })
     : { loaded: false, booksById: new Map(), candidatePoolIds: new Set() };
 
-  let rdfSignals = { downloadCounts: new Map(), copyrightedIds: null, hasRightsData: false };
+  if (reconcileFormatsPath) {
+    await reconcileFormatsFromReport(reconcileFormatsPath, {
+      supabase,
+      cacheFilePath,
+      requireChecksum,
+      isDryRun,
+      logger: console,
+    });
+    return;
+  }
+
+  let rdfSignals = {
+    downloadCounts: new Map(),
+    copyrightedIds: null,
+    predictedFormats: new Map(),
+    pgFormatsById: new Map(),
+    hasRightsData: false,
+  };
   if (!noRdf && !limit) {
     rdfSignals = await streamGutenbergRdfCatalogSignals({
       rsyncHost,
       logger: console,
     });
+  }
+
+  const r2FormatSignals = await fetchR2FormatSignals(env, console);
+  if (r2FormatSignals) {
+    rdfSignals.r2Formats = r2FormatSignals.r2Formats;
+    rdfSignals.r2OversizedIds = r2FormatSignals.r2OversizedIds;
+    rdfSignals.r2UnrecoverableIds = r2FormatSignals.r2UnrecoverableIds;
   }
 
   const startTime = Date.now();
@@ -2019,7 +2287,7 @@ Options:
           cachedSnapshot.loaded && Number.isInteger(rawId) && rawId > 0
             ? cachedSnapshot.booksById.get(rawId) || null
             : null;
-        const book = normalizeCsvRow(row, rdfSignals, cachedRow);
+        const book = normalizeCsvRow(row, rdfSignals, cachedRow, formatOptions);
         if (!book) return;
 
         activeCatalogIds.add(book.id);
@@ -2194,9 +2462,148 @@ function appendCatalogStepSummary(summaryData, options = {}) {
   return true;
 }
 
+async function fetchR2FormatSignals(env = process.env, logger = console) {
+  let r2Config = null;
+  try {
+    r2Config = assertValidR2ConfigIfPresent(env);
+  } catch (err) {
+    if (logger) {
+      logger.warn(`  ⚠ R2 format reconciliation skipped (${err.message}).`);
+    }
+    return null;
+  }
+  if (!r2Config) return null;
+
+  const r2Formats = new Map();
+  const r2OversizedIds = new Set();
+  const r2UnrecoverableIds = new Set();
+  const priorityRank = { txt: 3, epub: 2, html_zip: 1 };
+
+  try {
+    const inv = await listR2PrefixKeys(r2Config, 'books/');
+    for (const obj of inv.objects || []) {
+      const m = String(obj.key || '').match(/^books\/(\d+)\.(txt\.gz|epub|html\.zip)$/);
+      if (!m || !m[1]) continue;
+      const id = parseInt(m[1], 10);
+      if (!Number.isInteger(id) || id <= 0) continue;
+      const fmt = m[2] === 'txt.gz' ? 'txt' : m[2] === 'epub' ? 'epub' : 'html_zip';
+      const existing = r2Formats.get(id);
+      if (!existing || priorityRank[fmt] > priorityRank[existing]) {
+        r2Formats.set(id, fmt);
+      }
+    }
+
+    const signed = signR2Request({
+      config: r2Config,
+      method: 'GET',
+      key: '_meta/r2-sync-state.json.gz',
+    });
+    const { response, controller } = await fetchR2WithTimeout({
+      url: signed.url,
+      method: 'GET',
+      headers: signed.headers,
+    });
+    if (response.ok) {
+      const gzBuf = await readBoundedBuffer(response, 8 * 1024 * 1024, controller);
+      if (gzBuf) {
+        const parsedState = JSON.parse(
+          zlib.gunzipSync(gzBuf, { maxOutputLength: 8 * 1024 * 1024 }).toString('utf8')
+        );
+        for (const idKey of Object.keys(parsedState?.oversizedTexts || {})) {
+          const parsed = parseInt(idKey, 10);
+          if (Number.isInteger(parsed) && parsed > 0) r2OversizedIds.add(parsed);
+        }
+        for (const idKey of Object.keys(parsedState?.unrecoverableTexts || {})) {
+          const parsed = parseInt(idKey, 10);
+          if (Number.isInteger(parsed) && parsed > 0) r2UnrecoverableIds.add(parsed);
+        }
+      }
+    }
+
+    if (logger) {
+      logger.log(
+        `  ✔ Reconciled ${r2Formats.size.toLocaleString()} live R2 object format(s) (${r2OversizedIds.size.toLocaleString()} oversized .txt).`
+      );
+    }
+    return { r2Formats, r2OversizedIds, r2UnrecoverableIds };
+  } catch (err) {
+    if (logger) {
+      logger.warn(`  ⚠ R2 live format check failed (${err.message || err}); using RDF estimates.`);
+    }
+    return null;
+  }
+}
+
+async function reconcileFormatsFromReport(
+  reportPath,
+  { supabase = null, cacheFilePath = null, requireChecksum = false, isDryRun = false, logger = console, fsImpl = fs } = {}
+) {
+  if (!reportPath || !fsImpl.existsSync(reportPath)) return { updated: 0 };
+  const raw = JSON.parse(fsImpl.readFileSync(reportPath, 'utf8'));
+  const entries = Array.isArray(raw?.formats) ? raw.formats : [];
+  if (entries.length === 0) return { updated: 0 };
+
+  const byFormat = new Map();
+  const updatesById = new Map();
+  for (const item of entries) {
+    if (!item || !Number.isInteger(item.id) || item.id <= 0) continue;
+    const fmt = item.content_format;
+    if (fmt !== 'txt' && fmt !== 'epub' && fmt !== 'html_zip' && fmt !== 'none') continue;
+    updatesById.set(item.id, fmt);
+    const list = byFormat.get(fmt) || [];
+    list.push(item.id);
+    byFormat.set(fmt, list);
+  }
+
+  let dbUpdated = 0;
+  if (!isDryRun && supabase) {
+    for (const [fmt, ids] of byFormat.entries()) {
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        const { error } = await supabase
+          .from('books')
+          .update({ content_format: fmt })
+          .in('id', chunk);
+        if (error) {
+          throw new Error(`Failed reconciling content_format=${fmt}: ${error.message}`);
+        }
+        dbUpdated += chunk.length;
+      }
+    }
+  }
+
+  if (!isDryRun && cacheFilePath && fsImpl.existsSync(cacheFilePath)) {
+    const snap = loadCatalogSnapshotCache(cacheFilePath, { logger, requireChecksum, fsImpl });
+    if (snap.loaded && snap.booksById.size > 0) {
+      let cachePatched = 0;
+      for (const [id, fmt] of updatesById.entries()) {
+        const existing = snap.booksById.get(id);
+        if (existing && existing.content_format !== fmt) {
+          existing.content_format = fmt;
+          cachePatched++;
+        }
+      }
+      if (cachePatched > 0) {
+        saveCatalogSnapshotCache(cacheFilePath, snap.booksById, Array.from(snap.candidatePoolIds), {
+          logger,
+          fsImpl,
+        });
+      }
+    }
+  }
+
+  if (logger) {
+    logger.log(`  ✔ Reconciled ${updatesById.size.toLocaleString()} fallback content_format update(s) (${dbUpdated} DB rows).`);
+  }
+  return { updated: updatesById.size, dbUpdated };
+}
+
 // Export for unit tests
 module.exports = {
   CATALOG_DIFF_SELECT_COLUMNS,
+  resolveEffectiveBookFormat,
+  fetchR2FormatSignals,
+  reconcileFormatsFromReport,
   FEED_RETRY_DELAY_MS,
   FEED_THROTTLE_WARMUP_MS,
   MIN_FEED_BYTES_PER_SEC,

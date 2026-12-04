@@ -1,5 +1,6 @@
 import React from 'react';
-import { Quote, Loader2, Sparkles, ShieldAlert } from 'lucide-react';
+import { Quote, Loader2, Sparkles, ShieldAlert, FileArchive } from 'lucide-react';
+import type { BookContentFormat } from '@/types/book.types';
 import type { CopyrightEvaluationResult } from '@/lib/copyright-engine';
 import { resolveSpreadQuoteLayout } from '@/lib/gutenberg/passages';
 
@@ -17,6 +18,7 @@ export interface NotablePassagesSpreadProps {
   cardHeight?: number;
   isRestricted?: boolean;
   isUnavailableOffline?: boolean;
+  contentFormat?: BookContentFormat;
   country?: string;
   isLoading?: boolean;
   evaluation?: CopyrightEvaluationResult;
@@ -29,10 +31,12 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
   cardHeight,
   isRestricted = false,
   isUnavailableOffline = false,
+  contentFormat,
   country,
   isLoading = false,
   evaluation,
 }) => {
+  const isNonTxtFormat = Boolean(contentFormat && contentFormat !== 'txt');
   const { rightQuotes, rightLineClampClass } = resolveSpreadQuoteLayout(passage, {
     title,
     hasContentAdvisory,
@@ -54,6 +58,14 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
         ) : isUnavailableOffline ? (
           <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-offline-unavailable-badge">
             Not Downloaded
+          </span>
+        ) : isNonTxtFormat ? (
+          <span className="text-muted-foreground font-bold uppercase" data-testid="notable-passages-format-badge">
+            {contentFormat === 'epub'
+              ? 'EPUB Archive'
+              : contentFormat === 'html_zip'
+                ? 'HTML Archive'
+                : 'Archive Unavailable'}
           </span>
         ) : isLoading ? (
           <span className="flex items-center gap-1.5 text-primary font-bold uppercase" data-testid="notable-passages-extracting-badge">
@@ -95,6 +107,36 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
                 </span>
               </div>
             )}
+          </div>
+        ) : isNonTxtFormat ? (
+          <div
+            data-testid="notable-passage-format-notice"
+            className="rounded-lg bg-muted/40 border border-border p-4 sm:p-5 flex flex-col justify-between flex-1 min-h-[160px] text-foreground"
+          >
+            <div>
+              <div className="flex items-center gap-2 mb-2 text-primary">
+                <FileArchive className="w-4 h-4 shrink-0" />
+                <span className="text-[11px] font-mono font-bold tracking-wider uppercase">
+                  {contentFormat === 'epub'
+                    ? 'Original EPUB Edition'
+                    : contentFormat === 'html_zip'
+                      ? 'Original HTML Archive'
+                      : 'Text Edition Unavailable'}
+                </span>
+              </div>
+              <p className="font-sans text-xs sm:text-[13px] leading-relaxed text-pretty text-foreground mb-2 font-medium">
+                {contentFormat === 'epub'
+                  ? 'This volume is archived in its original EPUB format.'
+                  : contentFormat === 'html_zip'
+                    ? 'This volume is archived as an original HTML package.'
+                    : 'No readable plain-text or archive edition is currently archived for this volume.'}
+              </p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed font-sans">
+                {contentFormat === 'none'
+                  ? 'Passage previews and Focus Reader text are unavailable for this catalog record.'
+                  : 'Automated passage extraction is unavailable for this format; open the reader to read in full or download the original file.'}
+              </p>
+            </div>
           </div>
         ) : isLoading ? (
           /* Active Chapter Extraction & Loading Presentation */

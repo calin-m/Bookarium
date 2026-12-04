@@ -121,7 +121,7 @@ describe('scripts/ingest-catalog CLI helpers & invariants', () => {
       expect(sql).toContain("'Gothic ''Horror'''");
       expect(sql).toContain('ON CONFLICT (id) DO UPDATE SET');
       expect(sql).not.toContain('formats');
-      expect(sql).not.toContain('content');
+      expect(sql).not.toMatch(/\bcontent\b/);
       expect(sql).not.toContain('media_type');
     });
   });

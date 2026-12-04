@@ -1,8 +1,8 @@
 /**
  * @module src/stores/usePreferencesStore
- * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
- * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, and TTS settings, and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
- * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts`.
+ * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
+ * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings, and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB`, and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
+ * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
  * @rationale Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
  * @adr ADR-009, ADR-018, ADR-072, ADR-080
  */
@@ -18,6 +18,10 @@ import type {
   ReaderColumnWidth,
   ReaderPageTransition,
 } from './useReaderStore';
+
+export type OfflineStorageLimitPreset = 50 | 100 | 250 | 500 | null;
+
+export const DEFAULT_OFFLINE_STORAGE_LIMIT_MB: OfflineStorageLimitPreset = 100;
 
 export interface ScholarPreferencesSnapshot {
   theme: AppTheme;
@@ -58,6 +62,10 @@ export interface PreferencesState {
   setSpeechHighlightEnabled: (enabled: boolean) => void;
   resetSpeechPreferences: () => void;
 
+  // Device-Local Offline Cache Cap (MiB, or null = browser origin limit; never cloud-synced)
+  offlineStorageLimitMb: OfflineStorageLimitPreset;
+  setOfflineStorageLimitMb: (limit: OfflineStorageLimitPreset) => void;
+
   // User Saved Custom Default Preset & Cloud Sync Timestamp
   customDefaults: ScholarPreferencesSnapshot | null;
   preferencesUpdatedAt: string | null;
@@ -93,6 +101,10 @@ export const usePreferencesStore = create<PreferencesState>()(
           speechHighlightEnabled: true,
         }),
 
+      offlineStorageLimitMb: DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
+      setOfflineStorageLimitMb: (limit: OfflineStorageLimitPreset) =>
+        set({ offlineStorageLimitMb: limit }),
+
       customDefaults: null,
       preferencesUpdatedAt: null,
       setCustomDefaults: (customDefaults) => set({ customDefaults }),
@@ -105,6 +117,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           speechVoiceURI: null,
           speechAutoPageAdvance: true,
           speechHighlightEnabled: true,
+          offlineStorageLimitMb: DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
           customDefaults: null,
           preferencesUpdatedAt: null,
         }),

@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 04 Dec 2026 11:08:09 GMT  
+**Last Generated**: Fri, 04 Dec 2026 15:07:03 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 332 passed  
-**Total Verified Tests**: 3172 passed  
+**Total Test Suites**: 336 passed  
+**Total Verified Tests**: 3189 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **332/332 test suites passed** (3172 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3189 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 174 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 177 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.33%** (19957/20504) — *Target: $\ge$ 95%*
-- **Statements**: **95.94%** (21415/22319) — *Target: $\ge$ 95%*
-- **Functions**: **95.71%** (4154/4340) — *Target: $\ge$ 92%*
-- **Branches**: **88.38%** (19890/22505) — *Target: $\ge$ 85%*
+- **Lines**: **96.46%** (20661/21419) — *Target: $\ge$ 95%*
+- **Statements**: **95.05%** (22148/23300) — *Target: $\ge$ 95%*
+- **Functions**: **95.51%** (4236/4435) — *Target: $\ge$ 92%*
+- **Branches**: **87.23%** (20618/23635) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (332 Suites / 3172 Tests)
+## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3189 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 312 Tests)
 
@@ -572,7 +572,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 599 Tests)
+### 🎨 Catalog & Presentation (42 Suites · 601 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -1034,7 +1034,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (14 tests)</summary>
+<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (15 tests)</summary>
 
 - ✔ `should render active plain-text export and disabled Coming Soon formats with zero external Gutenberg hotlinks`
 - ✔ `should return null when book is null`
@@ -1050,6 +1050,7 @@
 - ✔ `serves cached plain text from QueryClient and surfaces HTTP 404/empty/unsupported export errors`
 - ✔ `exports standalone Web HTML (.html) with fetched PNG cover artwork and Bookarium closing colophon`
 - ✔ `exports valid EPUB 3 archive online when cover returns 404 and uses IndexedDB cached cover when offline`
+- ✔ `serves direct EPUB archive downloads, enables client HTML cross-conversion & Save Offline on epub books, and disables Save Offline on none books`
 
 </details>
 
@@ -1251,7 +1252,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/NotablePassagesSpread.test.tsx</code></b> (7 tests)</summary>
+<summary><b><code>src/components/presentation/NotablePassagesSpread.test.tsx</code></b> (8 tests)</summary>
 
 - ✔ `renders primary quote with Public Domain header badge and single outer curly quotes`
 - ✔ `renders secondary and tertiary quotes when provided without double quotation marks`
@@ -1260,6 +1261,7 @@
 - ✔ `renders fallback reason in Jurisdictional Protection card when evaluation.reason is omitted`
 - ✔ `renders Not Downloaded header badge when isUnavailableOffline is true and not restricted`
 - ✔ `renders Extracting Passages… badge, active loading card, and scan indicator when isLoading is true`
+- ✔ `renders calm original archive notice for non-txt content formats (epub, html_zip, none)`
 
 </details>
 
@@ -1425,7 +1427,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (31 Suites · 290 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 294 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (56 tests)</summary>
@@ -1496,6 +1498,14 @@
 - ✔ `calls onClose when Cancel button is clicked`
 - ✔ `calls onConfirm when Delete Note button is clicked`
 - ✔ `supports custom title, headline, description, confirmLabel, and confirmTestId overrides`
+
+</details>
+
+<details>
+<summary><b><code>src/components/reader/EpubContentRenderer.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders pure React JSX prose, highlights across nested inline tags with fellow badge, and marks SVG nonProse`
+- ✔ `renders TTS speech sentence highlights across prose text`
 
 </details>
 
@@ -1607,7 +1617,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderErrorView.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/reader/ReaderErrorView.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders error message and retry button for generic errors`
 - ✔ `renders without retry button when onRetry is not provided`
@@ -1615,6 +1625,7 @@
 - ✔ `renders legal restriction view for plain object with isLegalRestriction: true`
 - ✔ `renders authentic bookTitle and bookAuthor in legal restriction view when provided`
 - ✔ `renders authentic bookTitle and bookAuthor in generic error view when provided`
+- ✔ `renders calm archive download view when contentFormat is epub, html_zip, or none`
 
 </details>
 
@@ -1845,13 +1856,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderTocDrawer.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/reader/ReaderTocDrawer.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `renders table of contents with chapters and starting page badges`
 - ✔ `filters chapters based on search query and clears search query`
 - ✔ `calls onSelectChapter and onClose when a chapter item is clicked`
 - ✔ `closes drawer on Escape key press`
 - ✔ `does not render when isOpen is false`
+- ✔ `renders Illustration label for image-only plate chapters`
 
 </details>
 
@@ -1903,7 +1915,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (33 Suites · 162 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (33 Suites · 163 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2047,7 +2059,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountPreferencesSection.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/account/AccountPreferencesSection.test.tsx</code></b> (11 tests)</summary>
 
 - ✔ `handles theme switching and sticky scroll toggle without nested sub-tabs`
 - ✔ `renders read-aloud section and handles speed selection`
@@ -2059,6 +2071,7 @@
 - ✔ `uses solid border-border across Read-Aloud Studio icon box and footer divider without border-border/60`
 - ✔ `handles Save as My Default, Revert to My Default, and Factory Reset confirmation modal`
 - ✔ `passes exit bookmark prompt and page turn settings through to typography subpanel`
+- ✔ `renders Offline Storage Limit (This Device) presets and emits selected limit`
 
 </details>
 
@@ -3060,7 +3073,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (46 Suites · 518 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 525 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3353,6 +3366,23 @@
 - ✔ `defaults to US when zero signals exist in production`
 - ✔ `ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false`
 - ✔ `resolves SSR header and cookie stores cleanly via resolveCountryFromHeaderAndCookieStore`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (3 tests)</summary>
+
+- ✔ `parses EPUB3 spine, TOC labels, raster blob URLs, MathML, and SVG while stripping XSS sinks`
+- ✔ `splits single-file HTML-ZIP archives on H1/H2 headings and preserves plate-only sections`
+- ✔ `rejects oversized compressed payloads and directory traversal entries`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/epub/export-rich-formats.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `converts HTML-ZIP / EPUB archives to standalone Day/Sepia/Dark HTML with inline raster Base64 images and zero script tags`
+- ✔ `converts HTML-ZIP archive into a valid EPUB 3 package with uncompressed mimetype and embedded images`
 
 </details>
 
@@ -3812,7 +3842,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/utils.test.ts</code></b> (29 tests)</summary>
+<summary><b><code>src/lib/utils.test.ts</code></b> (31 tests)</summary>
 
 - ✔ `should merge class names correctly`
 - ✔ `resolves Tailwind v4 shadow-xs/2xs and custom design-token shadows without duplicate shadow classes`
@@ -3843,6 +3873,8 @@
 - ✔ `returns days ago for timestamps under 7 days`
 - ✔ `formats date string for timestamps older than 7 days`
 - ✔ `falls back gracefully to "Recently" for invalid dates or epoch zero`
+- ✔ `synthesizes native EPUB, HTML archive, and cover-only (none) R2 format maps`
+- ✔ `preserves internal epub/html paths without fabricating txt when contentFormat is non-txt`
 
 </details>
 
@@ -3856,7 +3888,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (47 Suites · 398 Tests)
+### 🔄 Hooks & React Query (48 Suites · 401 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -3937,6 +3969,14 @@
 - ✔ `prioritizes Tier 1 relational database editions when returned from /api/books/translations`
 - ✔ `covers edge-case helper branches, DB missing current volume injection, and translator/duplicate language prioritization`
 - ✔ `partitions translation React Query keys by effectiveCountry so jurisdiction changes refetch cleanly`
+
+</details>
+
+<details>
+<summary><b><code>src/hooks/queries/useRichBookArchive.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `loads and parses archiveBlob directly from IndexedDB via Blob.arrayBuffer() and revokes URLs on unmount`
+- ✔ `surfaces LegalRestrictionError on HTTP 451 without retrying`
 
 </details>
 
@@ -4395,7 +4435,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `initializes and fetches offline book IDs and metadata on mount`
 - ✔ `downloads a single book and updates offline status`
@@ -4415,6 +4455,7 @@
 - ✔ `commits offlineBookIds, offlineBooks, and isLoaded atomically when getAllOfflineBookMetas resolves slower than getOfflineBookIds`
 - ✔ `discards stale slower storage reads when a newer offline-updated event completes first`
 - ✔ `hydrates newly mounted useOfflineBooks instances synchronously from the warm snapshot cache on Frame 1`
+- ✔ `saves epub archives offline as archiveBlob and fail-closes when content_format is none`
 
 </details>
 

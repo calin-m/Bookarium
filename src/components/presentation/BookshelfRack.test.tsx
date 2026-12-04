@@ -751,7 +751,11 @@ describe('BookshelfRack Component', () => {
         book.title,
         'Single book offline text',
         book.authors,
-        expect.any(Blob)
+        expect.any(Blob),
+        {
+          contentFormat: 'txt',
+          maxStorageBytes: 100 * 1024 * 1024,
+        }
       );
     });
 

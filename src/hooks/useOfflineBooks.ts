@@ -32,6 +32,7 @@ import {
   resolveBestAuthorListFromPools,
 } from '@/lib/book-metadata';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
 export const OFFLINE_BOOKS_UPDATED_EVENT =
   STORAGE_OFFLINE_BOOKS_UPDATED_EVENT || 'bookarium:offline-updated';
@@ -128,6 +129,8 @@ export function useOfflineBooks() {
     () => offlineSnapshotCache.quota
   );
   const [downloadingBookId, setDownloadingBookId] = useState<number | null>(null);
+  const [offlineError, setOfflineError] = useState<string | null>(null);
+  const offlineStorageLimitMb = usePreferencesStore((s) => s.offlineStorageLimitMb);
 
   const offlineIdsRef = useRef<number[]>(offlineSnapshotCache.ids);
   const offlineBooksRef = useRef<CatalogBook[]>(offlineSnapshotCache.books);
@@ -316,34 +319,86 @@ export function useOfflineBooks() {
 
   const downloadBook = useCallback(
     async (book: CatalogBook | Book): Promise<boolean> => {
+      const contentFormat =
+        ('content_format' in book
+          ? book.content_format
+          : 'contentFormat' in book
+            ? book.contentFormat
+            : undefined) ?? 'txt';
+      if (contentFormat === 'none') {
+        return false;
+      }
+
+      setOfflineError(null);
       setDownloadingBookId(book.id);
       broadcastDownloadingBookId(book.id);
       try {
-        const cachedText = queryClient?.getQueryData<string>(['book-content', undefined, book.id]);
-        let text = cachedText && cachedText.trim().length > 0 ? cachedText : '';
-        if (!text) {
-          const res = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}`);
-          if (!res.ok) throw new Error('Failed to fetch book content');
-          text = await res.text();
-          if (!text || text.trim().length === 0) throw new Error('Empty text received');
-          queryClient?.setQueryData(['book-content', undefined, book.id], text);
-        }
+        const maxStorageBytes =
+          offlineStorageLimitMb != null && offlineStorageLimitMb > 0
+            ? offlineStorageLimitMb * 1024 * 1024
+            : null;
         const normalizedAuthors = normalizeOfflineAuthors(book);
 
-        let coverBlob: Blob | undefined;
-        try {
-          const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
-          if (imgRes.ok) {
-            coverBlob = await imgRes.blob();
-          }
-        } catch {
-          // Non-blocking cover image pre-fetch failure
-        }
+        if (contentFormat === 'epub' || contentFormat === 'html_zip') {
+          const archiveRes = await fetch(
+            `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=${contentFormat}`
+          );
+          if (!archiveRes.ok) throw new Error('Failed to fetch archive content');
+          const archiveBlob = await archiveRes.blob();
+          if (!archiveBlob || archiveBlob.size === 0) throw new Error('Empty archive received');
 
-        if (coverBlob) {
-          await saveOfflineBook(book.id, book.title, text, normalizedAuthors, coverBlob);
+          let coverBlob: Blob | undefined;
+          try {
+            const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
+            if (imgRes.ok) {
+              coverBlob = await imgRes.blob();
+            }
+          } catch {
+            // Non-blocking cover image pre-fetch failure
+          }
+
+          await saveOfflineBook(book.id, book.title, '', normalizedAuthors, coverBlob, {
+            maxStorageBytes,
+            contentFormat,
+            archiveBlob,
+          });
+          // Pre-warm EPUB/HTML reader chunks so saved archive books open offline cleanly
+          void Promise.allSettled([
+            import('fflate'),
+            import('@/lib/epub/epub-reader'),
+          ]);
         } else {
-          await saveOfflineBook(book.id, book.title, text, normalizedAuthors);
+          const cachedText = queryClient?.getQueryData<string>(['book-content', undefined, book.id]);
+          let text = cachedText && cachedText.trim().length > 0 ? cachedText : '';
+          if (!text) {
+            const res = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}`);
+            if (!res.ok) throw new Error('Failed to fetch book content');
+            text = await res.text();
+            if (!text || text.trim().length === 0) throw new Error('Empty text received');
+            queryClient?.setQueryData(['book-content', undefined, book.id], text);
+          }
+
+          let coverBlob: Blob | undefined;
+          try {
+            const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
+            if (imgRes.ok) {
+              coverBlob = await imgRes.blob();
+            }
+          } catch {
+            // Non-blocking cover image pre-fetch failure
+          }
+
+          await saveOfflineBook(
+            book.id,
+            book.title,
+            text,
+            normalizedAuthors,
+            coverBlob,
+            {
+              ...(maxStorageBytes != null ? { maxStorageBytes } : {}),
+              contentFormat: 'txt',
+            }
+          );
         }
         await refreshOfflineIds();
 
@@ -385,14 +440,17 @@ export function useOfflineBooks() {
         }
 
         return true;
-      } catch {
+      } catch (err) {
+        setOfflineError(
+          err instanceof Error ? err.message : 'Unable to save this volume offline.'
+        );
         return false;
       } finally {
         setDownloadingBookId(null);
         broadcastDownloadingBookId(null);
       }
     },
-    [queryClient, refreshOfflineIds]
+    [queryClient, refreshOfflineIds, offlineStorageLimitMb]
   );
 
   const removeBook = useCallback(
@@ -435,6 +493,8 @@ export function useOfflineBooks() {
     removeBook,
     removeAll,
     downloadingBookId,
+    offlineError,
+    clearOfflineError: () => setOfflineError(null),
     storageQuota,
     refreshStorageQuota,
     refreshOfflineIds,

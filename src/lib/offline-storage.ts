@@ -3,8 +3,9 @@
  * Allows storing full text of classic literature beyond localStorage's 5MB quota.
  *
  * @module src/lib/offline-storage
- * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` + bounded `cover_cache` LRU), `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
+ * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors`.
+ * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, propagate `contentFormat` across `getAllOfflineBooks()` and `getAllOfflineBookMetas()`, and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
  * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086
@@ -146,6 +147,7 @@ export interface OfflineBookMetadata {
   byteSize: number;
   authors?: Author[];
   coverBlob?: Blob;
+  contentFormat?: 'txt' | 'epub' | 'html_zip';
 }
 
 export interface StorageQuotaInfo {
@@ -157,6 +159,24 @@ export interface StorageQuotaInfo {
 
 export interface OfflineBookRecord extends OfflineBookMetadata {
   text: string;
+  archiveBlob?: Blob;
+}
+
+export class OfflineStorageLimitError extends Error {
+  public readonly currentBytes: number;
+  public readonly incomingBytes: number;
+  public readonly limitBytes: number;
+
+  constructor(details: { currentBytes: number; incomingBytes: number; limitBytes: number }) {
+    const limitMb = Math.round(details.limitBytes / (1024 * 1024));
+    super(
+      `Saving this volume would exceed your ${limitMb} MB device offline storage limit. Remove an offline book or raise your limit in Account Preferences.`
+    );
+    this.name = 'OfflineStorageLimitError';
+    this.currentBytes = details.currentBytes;
+    this.incomingBytes = details.incomingBytes;
+    this.limitBytes = details.limitBytes;
+  }
 }
 
 /**
@@ -246,15 +266,43 @@ export async function saveOfflineBook(
   title: string,
   text: string,
   authors?: Author[],
-  coverBlob?: Blob
+  coverBlob?: Blob,
+  options?: {
+    maxStorageBytes?: number | null;
+    contentFormat?: 'txt' | 'epub' | 'html_zip';
+    archiveBlob?: Blob;
+  }
 ): Promise<void> {
   const db = await openDB();
-  const byteSize = new Blob([text]).size + (coverBlob ? coverBlob.size : 0);
+  const byteSize =
+    new Blob([text]).size +
+    (coverBlob ? coverBlob.size : 0) +
+    (options?.archiveBlob ? options.archiveBlob.size : 0);
+
+  if (options?.maxStorageBytes != null && options.maxStorageBytes > 0) {
+    const existingBooks = await getAllOfflineBooks();
+    const otherBytes = existingBooks
+      .filter((b) => b.bookId !== bookId)
+      .reduce((sum, b) => sum + (b.byteSize || 0), 0);
+    if (otherBytes + byteSize > options.maxStorageBytes) {
+      throw new OfflineStorageLimitError({
+        currentBytes: otherBytes,
+        incomingBytes: byteSize,
+        limitBytes: options.maxStorageBytes,
+      });
+    }
+  }
 
   // Pre-emptive check: if storage estimate reports less than 10MB free buffer, evict oldest
   const quota = await getStorageQuota();
-  if (quota && quota.quotaBytes > 0 && quota.quotaBytes - quota.usageBytes < byteSize + 10 * 1024 * 1024) {
-    await evictOldestBooksToFreeSpace(byteSize + 15 * 1024 * 1024);
+  if (
+    quota &&
+    quota.quotaBytes > 0 &&
+    quota.quotaBytes - quota.usageBytes < byteSize + 10 * 1024 * 1024
+  ) {
+    if (byteSize + 5 * 1024 * 1024 <= quota.quotaBytes) {
+      await evictOldestBooksToFreeSpace(Math.max(20 * 1024 * 1024, byteSize + 5 * 1024 * 1024));
+    }
   }
 
   const putRecord = (database: IDBDatabase): Promise<void> => {
@@ -270,6 +318,8 @@ export async function saveOfflineBook(
         byteSize,
         authors,
         ...(coverBlob ? { coverBlob } : {}),
+        ...(options?.contentFormat ? { contentFormat: options.contentFormat } : {}),
+        ...(options?.archiveBlob ? { archiveBlob: options.archiveBlob } : {}),
       };
 
       const request = store.put(record);
@@ -297,7 +347,9 @@ export async function saveOfflineBook(
       errorObj?.message?.includes('quota');
 
     if (isQuotaError) {
-      const freed = await evictOldestBooksToFreeSpace(20 * 1024 * 1024);
+      const freed = await evictOldestBooksToFreeSpace(
+        Math.max(20 * 1024 * 1024, byteSize + 5 * 1024 * 1024)
+      );
       if (freed > 0) {
         await putRecord(db);
         notifyOfflineStorageChanged();
@@ -734,14 +786,17 @@ export async function getAllOfflineBooks(): Promise<OfflineBookMetadata[]> {
 
       request.onsuccess = () => {
         const records = (request.result || []) as OfflineBookRecord[];
-        const metadataList: OfflineBookMetadata[] = records.map(({ bookId, title, downloadedAt, byteSize, authors, coverBlob }) => ({
-          bookId,
-          title,
-          downloadedAt,
-          byteSize,
-          authors,
-          coverBlob,
-        }));
+        const metadataList: OfflineBookMetadata[] = records.map(
+          ({ bookId, title, downloadedAt, byteSize, authors, coverBlob, contentFormat }) => ({
+            bookId,
+            title,
+            downloadedAt,
+            byteSize,
+            authors,
+            coverBlob,
+            ...(contentFormat ? { contentFormat } : {}),
+          })
+        );
         resolve(metadataList);
       };
       request.onerror = () => reject(request.error || new Error('Failed to list offline books.'));
@@ -833,7 +888,8 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
       }
     }
 
-    const r2Formats = buildR2BookFormats(rec.bookId);
+    const effectiveFormat = rec.contentFormat ?? 'txt';
+    const r2Formats = buildR2BookFormats(rec.bookId, effectiveFormat);
     let coverUrl = buildR2CoverUrl(rec.bookId) || '';
     if (rec.coverBlob) {
       const memoryCoverUrl = getOrCreateMemoryCoverUrl(rec.bookId, rec.coverBlob);
@@ -855,6 +911,7 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
       languages: ['en'],
       copyright: false,
       media_type: 'Text',
+      content_format: effectiveFormat,
       formats: {
         ...r2Formats,
         ...(coverUrl ? { 'image/jpeg': coverUrl } : {}),

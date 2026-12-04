@@ -23,7 +23,9 @@ describe('catalog-mappers pure helpers', () => {
     expect(isSupportedR2MimeTypeFilter(undefined)).toBe(true);
     expect(isSupportedR2MimeTypeFilter('text/plain; charset=utf-8')).toBe(true);
     expect(isSupportedR2MimeTypeFilter('image/jpeg')).toBe(true);
-    expect(isSupportedR2MimeTypeFilter('application/epub+zip')).toBe(false);
+    expect(isSupportedR2MimeTypeFilter('application/epub+zip')).toBe(true);
+    expect(isSupportedR2MimeTypeFilter('text/html')).toBe(true);
+    expect(isSupportedR2MimeTypeFilter('application/x-mobipocket-ebook')).toBe(false);
 
     const book = {
       formats: {

@@ -254,7 +254,7 @@ describe('scripts/ingest-translations Engine', () => {
       const candidates = [1342, 43647, 90123, 999999];
       const result = await filterValidCatalogBookIds(mockSupabase, candidates);
       expect(capturedTable).toBe('books');
-      expect(capturedSelect).toBe('id, copyright');
+      expect(capturedSelect).toBe('id, copyright, content_format');
       expect(capturedInCol).toBe('id');
       expect(result.has(1342)).toBe(true);
       expect(result.has(43647)).toBe(true);

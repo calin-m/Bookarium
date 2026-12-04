@@ -113,7 +113,7 @@ async function querySupabaseBookMetadataRaw(bookId: number): Promise<CatalogBook
 
 const fetchCachedSupabaseBookMetadata = createOptionalDataCache(
   querySupabaseBookMetadataRaw,
-  ['bookarium-reader-book-v1'],
+  ['bookarium-reader-book-v2'],
   { revalidate: 86400, tags: ['books-metadata', 'catalog'] }
 );
 
@@ -327,7 +327,11 @@ export function buildReaderSeoMetadataPayload(
     ? `${openingHook} — ${ogSummary} on ${SITE_CONFIG.NAME}.`
     : `${ogSummary}. In-browser focus reader with synchronized voice narration and dynamic translations on ${SITE_CONFIG.NAME}.`;
 
-  const serpCoreSuffix = `Read ${meta.title}${authorPhrase}${languageClause} free online & plain text (${snippetGenres}).`;
+  const formatCallout =
+    bookData?.content_format === 'epub' || bookData?.content_format === 'html_zip'
+      ? 'free EPUB & HTML download'
+      : 'free online & plain text';
+  const serpCoreSuffix = `Read ${meta.title}${authorPhrase}${languageClause} ${formatCallout} (${snippetGenres}).`;
   let description = serpCoreSuffix;
   if (openingHook) {
     const ctaTail = ` — Read ${meta.title}${authorPhrase} free on ${SITE_CONFIG.NAME}.`;

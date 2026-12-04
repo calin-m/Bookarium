@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: 'Max books to sync (reads strictly from private Cloudflare R2 books/<id>.txt.gz)'
+        description: 'Max txt-format books to sync (reads strictly from private Cloudflare R2 books/<id>.txt.gz)'
         required: false
         type: string
         default: '50'

@@ -80,7 +80,8 @@ export async function generateMetadata({
 
   const shouldNoIndex =
     !isClientTransition &&
-    ((bookData && seo.isUsRestricted) || (!bookData && isConfirmedMissingBook(bookId)));
+    ((bookData && (seo.isUsRestricted || bookData.content_format === 'none')) ||
+      (!bookData && isConfirmedMissingBook(bookId)));
 
   const ogImages = [
     {

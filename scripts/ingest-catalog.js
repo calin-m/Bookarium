@@ -302,7 +302,7 @@ function computeLifespanBounds(authors = [], translators = []) {
 function generateSql(books) {
   const columns = [
     '  id, title, authors, translators, subjects, bookshelves, languages,',
-    '  copyright, download_count, max_author_death_year, min_author_birth_year',
+    '  copyright, download_count, max_author_death_year, min_author_birth_year, content_format',
   ];
 
   const lines = [
@@ -346,6 +346,10 @@ function generateSql(books) {
       typeof b.min_author_birth_year === 'number' && Number.isInteger(b.min_author_birth_year)
         ? b.min_author_birth_year
         : 'NULL';
+    const contentFormat =
+      typeof b.content_format === 'string' && b.content_format.trim()
+        ? sanitizeSqlString(b.content_format.trim())
+        : 'txt';
 
     return `  -- Volume #${bookId}: ${commentTitle}
   (
@@ -359,7 +363,8 @@ function generateSql(books) {
     ${Boolean(b.copyright)},
     ${downloadCount},
     ${maxDeath},
-    ${minBirth}
+    ${minBirth},
+    '${contentFormat}'
   )`;
   });
 
@@ -375,6 +380,7 @@ function generateSql(books) {
   lines.push('  download_count = EXCLUDED.download_count,');
   lines.push('  max_author_death_year = EXCLUDED.max_author_death_year,');
   lines.push('  min_author_birth_year = EXCLUDED.min_author_birth_year,');
+  lines.push('  content_format = EXCLUDED.content_format,');
   lines.push('  updated_at = NOW();');
   lines.push('');
 

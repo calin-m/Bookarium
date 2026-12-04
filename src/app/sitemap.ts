@@ -1,7 +1,7 @@
 /**
  * @module src/app/sitemap
  * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
- * @invariant Query strictly US public-domain volumes (`copyright = false`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+ * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
  * @rationale Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans while guaranteeing zero copyright-restricted URLs enter the index.
  * @adr ADR-016, ADR-036, ADR-080
  */
@@ -45,6 +45,7 @@ async function fetchTopPublicDomainBooksRaw(): Promise<SitemapBookRow[]> {
       .from('books')
       .select('id, updated_at')
       .eq('copyright', false)
+      .neq('content_format', 'none')
       .order('download_count', { ascending: false })
       .range(offset, end)
       .abortSignal(AbortSignal.timeout(4000));
@@ -76,7 +77,7 @@ async function fetchTopPublicDomainBooksRaw(): Promise<SitemapBookRow[]> {
 
 const fetchCachedTopPublicDomainBooks = createOptionalDataCache(
   fetchTopPublicDomainBooksRaw,
-  ['bookarium-sitemap-top-books-v1'],
+  ['bookarium-sitemap-top-books-v2'],
   { revalidate: 86400, tags: ['sitemap', 'catalog'] }
 );
 

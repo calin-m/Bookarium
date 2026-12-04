@@ -41,7 +41,7 @@ export interface CollectionAutoHealResult {
 }
 
 function isBookIncomplete(b: CatalogBook): boolean {
-  return isPlaceholderTitle(b.title) || !hasAuthorLifespans(b.authors);
+  return isPlaceholderTitle(b.title) || !hasAuthorLifespans(b.authors) || !b.content_format;
 }
 
 function isPositionIncomplete(bookAuthors?: string[]): boolean {

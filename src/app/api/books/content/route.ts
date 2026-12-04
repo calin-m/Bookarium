@@ -1,6 +1,6 @@
 /**
  * @module src/app/api/books/content/route
- * @scope Multi-purpose book asset endpoint streaming plain-text volumes (`type=''`), R2-backed cover JPEGs (`type=cover`), and stateless `1200x630` OpenGraph reading cards (`type=card`).
+ * @scope Multi-purpose book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), R2-backed cover JPEGs (`type=cover`), and stateless `1200x630` OpenGraph reading cards (`type=card`).
  * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`), enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for both plain text and `type=cover`, plus disallowed bot UAs and non-`empty` destinations strictly on plain text, while exempting `type=card` and headerless crawlers/Node probes), enforce mode-scoped and context-scoped rate limiters (`bookContentRateLimiter` for verified browser text requests, `bookContentUnverifiedRateLimiter` for contextless plain-text probes, `bookCoverRateLimiter`, `bookCardRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text / `MAX_R2_COVER_BYTES` cover).
  * @invariant Canonicalize invalid `type=card` `?s=` share tokens via Edge-cached `307` redirects (`CORP: cross-origin`) before DB/Satori work, enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=card` requests, fail closed with `503` for non-US requests when metadata is unavailable, and bypass `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `type=card` (`200` PNGs and `307` canonical redirects).
  * @invariant Serve `type=cover` and plain text strictly from private Cloudflare R2 (`404` on R2 miss, `503` when R2 is unconfigured for plain text / `404` for covers, zero Project Gutenberg or external mirror fallback), coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches`, cache resolved text in `bookContentLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text responses) while keeping `no-store` errors untagged.
@@ -29,6 +29,8 @@ import {
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
   fetchR2BookText,
+  fetchR2BookArchiveStream,
+  headR2AvailableArchiveFormat,
   type R2BookTextFetchResult,
 } from '@/lib/r2-client';
 import { coalesceInFlight } from '@/lib/bounded-lru';
@@ -43,9 +45,11 @@ import {
   fetchR2CoverAssetResponse,
 } from './asset-renders';
 
+export const maxDuration = 30;
+
 const ALLOWED_CONTENT_QUERY_KEYS = new Set(['id', 'type', 's']);
 const DEV_ONLY_CONTENT_QUERY_KEYS = new Set(['country']);
-const SUPPORTED_CONTENT_TYPES = new Set(['', 'cover', 'card']);
+const SUPPORTED_CONTENT_TYPES = new Set(['', 'cover', 'card', 'epub', 'html_zip']);
 const inFlightR2Fetches = new Map<number, Promise<R2BookTextFetchResult>>();
 
 export async function GET(request: NextRequest) {
@@ -150,6 +154,51 @@ export async function GET(request: NextRequest) {
   }
 
   // ==========================================================================
+  // Binary Rich Edition Archive Streaming (EPUB / HTML-ZIP via ReadableStream)
+  // ==========================================================================
+  if (typeParam === 'epub' || typeParam === 'html_zip') {
+    const streamResult = await fetchR2BookArchiveStream(bookId, typeParam);
+    if (streamResult.status === 'unconfigured') {
+      return createNoStoreErrorResponse(
+        'Cloudflare R2 asset storage is not configured for this environment.',
+        503
+      );
+    }
+    if (streamResult.status === 'not_found') {
+      return createNoStoreErrorResponse(
+        'Book archive is not available in R2 asset storage.',
+        404
+      );
+    }
+    if (streamResult.status !== 'ok') {
+      return createNoStoreErrorResponse(
+        'Failed to stream book archive from R2 asset storage.',
+        502
+      );
+    }
+
+    const ext = typeParam === 'epub' ? 'epub' : 'html.zip';
+    const archiveHeaders: Record<string, string> = {
+      'Content-Type': streamResult.contentType,
+      'Content-Disposition': `attachment; filename="bookarium-${bookId}.${ext}"`,
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'",
+      'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+      Vary: 'x-vercel-ip-country, Accept-Encoding',
+      'Vercel-Cache-Tag': 'book-content',
+      'X-Bookarium-Source': 'r2',
+      ...buildApiSecurityHeaders('same-origin'),
+    };
+    if (streamResult.contentLength !== null) {
+      archiveHeaders['Content-Length'] = String(streamResult.contentLength);
+    }
+
+    return new NextResponse(streamResult.stream, {
+      status: 200,
+      headers: archiveHeaders,
+    });
+  }
+
+  // ==========================================================================
   // Tier 0: Server-Side In-Memory LRU Cache (Cross-Jurisdiction Warm Hit)
   // ==========================================================================
   const cachedBook = getCachedBookContent(bookId);
@@ -185,6 +234,22 @@ export async function GET(request: NextRequest) {
   }
 
   if (r2Result.status === 'not_found') {
+    const availableFormat = await headR2AvailableArchiveFormat(bookId);
+    if (availableFormat) {
+      return NextResponse.json(
+        {
+          error: 'Book text is not available in R2 asset storage.',
+          availableFormat,
+        },
+        {
+          status: 404,
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+            ...buildApiSecurityHeaders('same-origin'),
+          },
+        }
+      );
+    }
     return createNoStoreErrorResponse(
       'Book text is not available in R2 asset storage.',
       404

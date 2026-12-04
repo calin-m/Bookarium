@@ -32,8 +32,23 @@ on:
           - auto
           - aleph
           - ibiblio
-      sync_books:
-        description: 'Sync missing/updated book texts (books/<id>.txt.gz)'
+      sync_txt:
+        description: 'Sync plain-text volumes (books/<id>.txt.gz, primary format)'
+        required: false
+        type: boolean
+        default: true
+      sync_epub:
+        description: 'Explicitly sync/backfill EPUB volumes (books/<id>.epub) when .txt is missing/oversized'
+        required: false
+        type: boolean
+        default: false
+      sync_html:
+        description: 'Explicitly sync/backfill HTML ZIP volumes (books/<id>.html.zip) when .txt is missing/oversized'
+        required: false
+        type: boolean
+        default: false
+      auto_fallback_rich_format:
+        description: 'Auto-fallback to EPUB -> HTML ZIP when .txt is missing/oversized (ignored if sync_epub/sync_html checked)'
         required: false
         type: boolean
         default: true
@@ -127,7 +142,10 @@ jobs:
           INPUT_IDS: ${{ github.event.inputs.ids }}
           INPUT_SOURCE: ${{ github.event.inputs.source }}
           INPUT_RSYNC_HOST: ${{ github.event.inputs.rsync_host }}
-          INPUT_SYNC_BOOKS: ${{ github.event.inputs.sync_books }}
+          INPUT_SYNC_TXT: ${{ github.event.inputs.sync_txt }}
+          INPUT_SYNC_EPUB: ${{ github.event.inputs.sync_epub }}
+          INPUT_SYNC_HTML: ${{ github.event.inputs.sync_html }}
+          INPUT_AUTO_FALLBACK_RICH_FORMAT: ${{ github.event.inputs.auto_fallback_rich_format }}
           INPUT_SYNC_COVERS: ${{ github.event.inputs.sync_covers }}
           INPUT_FORCE: ${{ github.event.inputs.force }}
           INPUT_RECHECK_MISSING: ${{ github.event.inputs.recheck_missing }}
@@ -141,8 +159,12 @@ jobs:
             echo "R2_* GitHub Secrets are not configured; skipping Cloudflare R2 sync cleanly."
             exit 0
           fi
-          if [ "$INPUT_SYNC_BOOKS" = "false" ] && [ "$INPUT_SYNC_COVERS" = "false" ]; then
-            echo "Error: Both sync_books and sync_covers cannot be false." >&2
+          SYNC_TXT="${INPUT_SYNC_TXT:-true}"
+          SYNC_EPUB="${INPUT_SYNC_EPUB:-false}"
+          SYNC_HTML="${INPUT_SYNC_HTML:-false}"
+          AUTO_FALLBACK="${INPUT_AUTO_FALLBACK_RICH_FORMAT:-true}"
+          if [ "$SYNC_TXT" = "false" ] && [ "$SYNC_EPUB" = "false" ] && [ "$SYNC_HTML" = "false" ] && [ "$INPUT_SYNC_COVERS" = "false" ]; then
+            echo "Error: At least one of sync_txt, sync_epub, sync_html, or sync_covers must be true." >&2
             exit 1
           fi
           R2_ARGS=("--purge-tags-file=r2-purge-tags.txt")
@@ -176,10 +198,22 @@ jobs:
               exit 1
               ;;
           esac
-          if [ "$INPUT_SYNC_BOOKS" = "false" ]; then
+          FORMATS_LIST=()
+          if [ "$SYNC_TXT" = "true" ]; then FORMATS_LIST+=("txt"); fi
+          if [ "$SYNC_EPUB" = "true" ]; then FORMATS_LIST+=("epub"); fi
+          if [ "$SYNC_HTML" = "true" ]; then FORMATS_LIST+=("html_zip"); fi
+          if [ ${#FORMATS_LIST[@]} -eq 0 ]; then
             R2_ARGS+=("--covers-only")
-          elif [ "$INPUT_SYNC_COVERS" = "false" ]; then
-            R2_ARGS+=("--books-only")
+          else
+            R2_ARGS+=("--formats=$(IFS=,; echo "${FORMATS_LIST[*]}")")
+            if [ "$INPUT_SYNC_COVERS" = "false" ]; then
+              R2_ARGS+=("--books-only")
+            fi
+          fi
+          if [ "$AUTO_FALLBACK" = "true" ]; then
+            R2_ARGS+=("--auto-fallback")
+          else
+            R2_ARGS+=("--no-auto-fallback")
           fi
           if [ "$INPUT_FORCE" = "true" ]; then
             R2_ARGS+=("--force")

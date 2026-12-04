@@ -91,6 +91,7 @@ export interface UseReaderExitBookmarkOptions {
   bookmarkRow: number;
   bookmarkText?: string;
   currentPageText?: string;
+  isRichFormat?: boolean;
   chaptersWithPagination?: ChapterSection[];
   readingStatus?: ReadingStatus | string | null;
   exitBookmarkReminderEnabled: boolean;
@@ -123,6 +124,7 @@ export function useReaderExitBookmark({
   bookmarkRow,
   bookmarkText,
   currentPageText,
+  isRichFormat = false,
   chaptersWithPagination,
   readingStatus,
   exitBookmarkReminderEnabled,
@@ -231,14 +233,16 @@ export function useReaderExitBookmark({
     if (numericId > 0) {
       const activeChapter = chaptersWithPagination?.[activeChapterIndex];
       const cleanedPageText = currentPageText
-        ? formatReaderDisplayContent(
-            currentPageText,
-            activeChapter,
-            activeChapterIndex,
-            currentChapterPage,
-            'paginated',
-            false
-          )
+        ? isRichFormat
+          ? currentPageText
+          : formatReaderDisplayContent(
+              currentPageText,
+              activeChapter,
+              activeChapterIndex,
+              currentChapterPage,
+              'paginated',
+              false
+            )
         : '';
 
       let targetBookmarkRow = bookmarkRow > 0 ? bookmarkRow : 1;
@@ -311,6 +315,7 @@ export function useReaderExitBookmark({
     handlePerformExit();
   }, [
     numericId,
+    isRichFormat,
     userId,
     setReadingStatus,
     setBookmarkRow,

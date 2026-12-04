@@ -88,16 +88,19 @@ describe('usePreferencesStore', () => {
     usePreferencesStore.getState().setPreferencesUpdatedAt('2026-10-31T19:00:00.000Z');
     usePreferencesStore.getState().setStickyScrollEnabled(false);
     usePreferencesStore.getState().setExitBookmarkReminderEnabled(false);
+    usePreferencesStore.getState().setOfflineStorageLimitMb(500);
 
     expect(usePreferencesStore.getState().customDefaults).toEqual(samplePreset);
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBe(
       '2026-10-31T19:00:00.000Z'
     );
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(500);
 
     usePreferencesStore.getState().resetAllPreferencesStore();
     expect(usePreferencesStore.getState().customDefaults).toBeNull();
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(true);
     expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(100);
   });
 });

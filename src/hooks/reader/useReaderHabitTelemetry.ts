@@ -34,6 +34,7 @@ export interface UseReaderHabitTelemetryParams {
   isContentLoading: boolean;
   isContentError: boolean;
   contentText?: string;
+  hasLoadedContent?: boolean;
   isPlayingTTS: boolean;
   isAtEnd: boolean;
   readingStatus?: ReadingStatus | null;
@@ -62,6 +63,7 @@ export function useReaderHabitTelemetry({
   isContentLoading,
   isContentError,
   contentText,
+  hasLoadedContent,
   isPlayingTTS,
   isAtEnd,
   readingStatus,
@@ -249,9 +251,11 @@ export function useReaderHabitTelemetry({
   const [isCompletionDismissed, setIsCompletionDismissed] = useState(false);
   const isCompletionModalOpen = isAtEnd && !isCompletionDismissed;
 
+  const isContentReady = hasLoadedContent ?? Boolean(contentText);
+
   // Auto-transition to 'currently_reading' when reader genuinely engages (page >= 3, chapter > 0, bookmark placed, or saved position exists)
   useEffect(() => {
-    if (numericId > 0 && !isContentLoading && contentText) {
+    if (numericId > 0 && !isContentLoading && isContentReady) {
       const isEngagedReading = isEngagedReadingPosition({
         currentGlobalPage,
         currentChapterPage,
@@ -267,7 +271,7 @@ export function useReaderHabitTelemetry({
   }, [
     numericId,
     isContentLoading,
-    contentText,
+    isContentReady,
     currentGlobalPage,
     currentChapterPage,
     activeChapterIndex,
@@ -288,7 +292,7 @@ export function useReaderHabitTelemetry({
   // Idle-aware authentic reading & listening telemetry (Milestone 3 Habits & Streaks)
   useReadingTimer({
     bookId: numericId > 0 ? numericId : undefined,
-    enabled: !isContentLoading && !isContentError && !!contentText,
+    enabled: !isContentLoading && !isContentError && isContentReady,
     userId,
     isPlayingTTS,
   });

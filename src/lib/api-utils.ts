@@ -417,15 +417,18 @@ function parseContentAssetTarget(request: ContentAssetRequestShape): {
 }
 
 /**
- * Returns `true` strictly for raw plain-text `/api/books/content` requests (never matching
- * `type=cover`, `type=card`, `/covers/[file]`, or `/og/books/[file]`).
+ * Returns `true` for raw book payload `/api/books/content` requests (`''`, `'text'`, `'epub'`,
+ * `'html_zip'`), never matching `type=cover`, `type=card`, `/covers/[file]`, or `/og/books/[file]`.
  */
 export function isRawTextContentAssetRequest(request: ContentAssetRequestShape): boolean {
   const { pathname, contentType, malformed } = parseContentAssetTarget(request);
   if (malformed) return false;
   return (
     pathname.endsWith('/api/books/content') &&
-    (contentType === '' || contentType === 'text')
+    (contentType === '' ||
+      contentType === 'text' ||
+      contentType === 'epub' ||
+      contentType === 'html_zip')
   );
 }
 
@@ -503,7 +506,10 @@ export function isBlockedContentAssetRequest(request: ContentAssetRequestShape):
 
   const isRawText =
     pathname.endsWith('/api/books/content') &&
-    (contentType === '' || contentType === 'text');
+    (contentType === '' ||
+      contentType === 'text' ||
+      contentType === 'epub' ||
+      contentType === 'html_zip');
 
   if (isRawText && isDisallowedRawTextBotUserAgent(request.headers.get('user-agent'))) {
     return true;

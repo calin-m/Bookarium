@@ -81,4 +81,23 @@ describe('ReaderTocDrawer', () => {
     const { container } = render(<ReaderTocDrawer {...defaultProps} isOpen={false} />);
     expect(container.firstChild).toBeNull();
   });
+
+  it('renders Illustration label for image-only plate chapters', () => {
+    render(
+      <ReaderTocDrawer
+        {...defaultProps}
+        chapters={[
+          {
+            id: 0,
+            title: 'Frontispiece',
+            displayTitle: 'Frontispiece',
+            content: '',
+            startPageNumber: 1,
+            pageCount: 1,
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText('Illustration')).toBeInTheDocument();
+  });
 });

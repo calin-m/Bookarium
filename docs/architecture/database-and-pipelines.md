@@ -1,8 +1,8 @@
 # Background Data Pipelines, Database RLS & Query-to-Index Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-03`  
-> **Topology Health**: `323` Modules Analyzed • `1475` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-04`  
+> **Topology Health**: `327` Modules Analyzed • `1509` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -106,7 +106,7 @@ flowchart TD
 
 ## 🗄️ Database Architecture & Row Level Security (RLS) Policies
 
-Bookarium uses Supabase PostgreSQL for optional cloud synchronization and dedicated database catalog serving, verified across **15 Database Tables** (48 RLS policies & 20 payload ceiling CHECK constraints) with strict Row Level Security (Rule 9):
+Bookarium uses Supabase PostgreSQL for optional cloud synchronization and dedicated database catalog serving, verified across **15 Database Tables** (48 RLS policies & 21 payload ceiling CHECK constraints) with strict Row Level Security (Rule 9):
 
 | Table Name | Read Access / RLS | Write Authority & Mutating Actors | Runtime Consumers (Stores, Providers & CLI) | Domain Role & Security Description |
 | :--- | :--- | :--- | :--- | :--- |
@@ -151,7 +151,7 @@ Programmatically extracted from `CREATE OR REPLACE FUNCTION` and `CREATE TRIGGER
 | **`public.revoke_user_session()`** | RPC Function | `auth.sessions` | Deletes a single session row in `auth.sessions` strictly owned by `(select auth.uid())` (`WHERE id = target_session_id AND user_id = auth.uid()`) for individual device revocation (`SECURITY DEFINER`, `SET search_path = ''`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`). |
 | **`public.rls_auto_enable() (Guard)`** | Conditional Hardening Block | `pg_proc` (`public.rls_auto_enable`) | Idempotent `DO $$` guard revoking RPC execution from `PUBLIC, anon, authenticated` and locking `search_path = ''` if provisioned on the remote Supabase instance. |
 
-### 2. Search, Uniqueness & Foreign-Key Indexes (20 Explicit Indexes)
+### 2. Search, Uniqueness & Foreign-Key Indexes (23 Explicit Indexes)
 
 Programmatically extracted from `CREATE [UNIQUE] INDEX IF NOT EXISTS` statements in [`supabase/schema.sql`](../../supabase/schema.sql):
 
@@ -170,6 +170,9 @@ Programmatically extracted from `CREATE [UNIQUE] INDEX IF NOT EXISTS` statements
 | **`idx_books_author_death_year`** | Partial B-Tree Index | `public.books` | `(max_author_death_year) WHERE max_author_death_year IS NOT NULL` | Partial B-Tree index on `(max_author_death_year) WHERE max_author_death_year IS NOT NULL` for sub-50ms server-side jurisdictional copyright filtering without indexing NULL lifespans. |
 | **`idx_books_author_birth_year`** | Partial B-Tree Index | `public.books` | `(min_author_birth_year) WHERE min_author_birth_year IS NOT NULL` | Partial B-Tree index on `(min_author_birth_year) WHERE min_author_birth_year IS NOT NULL` paired with `idx_books_author_death_year` for server-side era and century bounds filtering. |
 | **`idx_books_with_quotes_popular`** | Partial B-Tree Index | `public.books` | `(download_count DESC) WHERE quotes <> '[]'::jsonb` | Partial descending B-Tree index on `(download_count DESC) WHERE quotes <> '[]'::jsonb` for sub-10ms lookups of quote-enriched volumes. |
+| **`idx_books_readable_download_count`** | Partial B-Tree Index | `public.books` | `(download_count DESC) WHERE copyright = false AND content_format <> 'none'` | Partial descending B-Tree index on `(download_count DESC) WHERE copyright = false AND content_format <> 'none'` accelerating default public catalog pagination without scanning unarchived rows. |
+| **`idx_books_readable_id`** | Partial B-Tree Index | `public.books` | `(id DESC) WHERE copyright = false AND content_format <> 'none'` | Partial ascending B-Tree index on `(id ASC) WHERE copyright = false AND content_format <> 'none'` accelerating chronological/ID catalog sorts while excluding unarchived rows. |
+| **`idx_books_non_txt_format`** | Partial B-Tree Index | `public.books` | `(content_format, download_count DESC) WHERE copyright = false AND content_format <> 'txt'` | Partial B-Tree index on `(content_format, download_count DESC) WHERE copyright = false AND content_format IN ('epub', 'html_zip')` accelerating `?mime_type=application/epub+zip|text/html` catalog queries. |
 | **`idx_book_translations_book_id`** | B-Tree Index | `public.book_translations` | `(book_id)` | B-Tree index on `(book_id)` for instant single-book translation lookups in `ReaderLanguageDrawer`. |
 | **`idx_reader_circles_recipient`** | B-Tree Index | `public.reader_circles` | `(recipient_id)` | B-Tree index on `(recipient_id)` for inbound Reader Circle invitation and companion RLS lookups (outbound `requester_id` is covered by `UNIQUE(requester_id, recipient_id)`). |
 | **`unique_reader_circles_pair`** | Unique B-Tree Index | `public.reader_circles` | `(LEAST(requester_id, recipient_id), GREATEST(requester_id, recipient_id))` | Undirected functional unique index on `(LEAST(requester_id, recipient_id), GREATEST(requester_id, recipient_id))` preventing concurrent symmetric `(A->B / B->A)` Reader Circle duplicates. |
@@ -182,7 +185,7 @@ Programmatically extracted from `CREATE [UNIQUE] INDEX IF NOT EXISTS` statements
 
 | Artifact File | Classification | File Size | Architectural Responsibility |
 | :--- | :--- | :--- | :--- |
-| [`supabase/schema.sql`](../../supabase/schema.sql) | Canonical Idempotent DDL & RLS Schema | `89.6 KB` | Single source of truth defining all 15 database tables, 48 granular RLS policies (with `(select auth.uid())` `InitPlan` scalar subquery wrapping and single-permissive-policy-per-action consolidation), 17 stored functions (17 row triggers) plus 1 conditional `rls_auto_enable()` hardening guard, 20 payload ceiling CHECK constraints, and 20 explicit search/uniqueness indexes. |
+| [`supabase/schema.sql`](../../supabase/schema.sql) | Canonical Idempotent DDL & RLS Schema | `90.6 KB` | Single source of truth defining all 15 database tables, 48 granular RLS policies (with `(select auth.uid())` `InitPlan` scalar subquery wrapping and single-permissive-policy-per-action consolidation), 17 stored functions (17 row triggers) plus 1 conditional `rls_auto_enable()` hardening guard, 21 payload ceiling CHECK constraints, and 23 explicit search/uniqueness indexes. |
 | [`supabase/seed_books.sql`](../../supabase/seed_books.sql) | Curated Public Domain Catalog Seed | `5.9 KB` | Idempotent starter SQL seed (`ON CONFLICT (id) DO UPDATE`) provisioning curated Project Gutenberg masterworks for zero-network local development. |
 | [`supabase/seed_translations.sql`](../../supabase/seed_translations.sql) | Relational FRBR Translations Seed | `7.1 KB` | Idempotent SQL seed (`ON CONFLICT (work_id, book_id) DO UPDATE`) linking multilingual Project Gutenberg editions into canonical literary works. |
 | [`scripts/data/wikidata-translations-cache.json`](../../scripts/data/wikidata-translations-cache.json) | Offline Wikidata Authority Snapshot | `2.0 KB` | Verified CC0 Wikidata SPARQL authority cache (`P2034` Gutenberg IDs + `P407` language tags) enabling deterministic offline translation clustering when Wikidata is unreachable. |

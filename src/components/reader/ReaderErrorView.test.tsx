@@ -117,6 +117,50 @@ describe('ReaderErrorView Component', () => {
     expect(screen.getByText(/by Louis Tracy/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Unable to Load Masterwork Text/i })).toBeInTheDocument();
   });
+
+  it('renders calm archive download view when contentFormat is epub, html_zip, or none', () => {
+    const activeTheme = getReaderTheme('light');
+    const { rerender } = render(
+      <ReaderErrorView
+        activeTheme={activeTheme}
+        bookId={1342}
+        bookTitle="Illustrated Archive"
+        bookAuthor="Jane Austen"
+        contentFormat="epub"
+      />
+    );
+    expect(screen.getByTestId('reader-format-notice')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Original EPUB Edition' })).toBeInTheDocument();
+    expect(screen.getByTestId('reader-format-download-link')).toHaveAttribute(
+      'href',
+      '/api/books/content?id=1342&type=epub'
+    );
+
+    rerender(
+      <ReaderErrorView
+        activeTheme={activeTheme}
+        bookId={1342}
+        contentFormat="html_zip"
+      />
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Original HTML Archive' })).toBeInTheDocument();
+    expect(screen.getByTestId('reader-format-download-link')).toHaveAttribute(
+      'href',
+      '/api/books/content?id=1342&type=html_zip'
+    );
+
+    rerender(
+      <ReaderErrorView
+        activeTheme={activeTheme}
+        bookId={1342}
+        contentFormat="none"
+      />
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Edition Currently Unavailable' })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-format-download-link')).not.toBeInTheDocument();
+  });
 });
 
 

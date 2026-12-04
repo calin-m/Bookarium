@@ -1,0 +1,291 @@
+'use client';
+
+import React, { useMemo } from 'react';
+import type { ReaderTheme } from '@/stores/useReaderStore';
+import type { FellowAnnotation } from '@/stores/useAnnotationStore';
+import { getReaderTheme } from '@/config/reader-themes';
+import { ANNOTATION_COLOR_CONFIG } from '@/config/annotation-tokens';
+import type { EpubNode } from '@/lib/epub/epub-reader';
+import {
+  computeAnnotationSpans,
+  findAllCanonicalTextSpans,
+  type AnnotationSpan,
+  type AnyAnnotation,
+} from '@/lib/reader-annotator';
+
+export interface EpubContentRendererProps {
+  nodes: EpubNode[];
+  annotations: AnyAnnotation[];
+  highlightedSentence?: string;
+  theme: ReaderTheme;
+  onSelectAnnotation?: (
+    annotation: AnyAnnotation,
+    position?: { top: number; left: number; bottom?: number },
+    overlappingFellow?: FellowAnnotation
+  ) => void;
+  priorityAnnotationId?: string;
+}
+
+function collectDomProseText(nodes: EpubNode[]): string {
+  const parts: string[] = [];
+  const walk = (list: EpubNode[]) => {
+    for (const node of list) {
+      if (node.nonProse) continue;
+      if (node.type === 'text') {
+        parts.push(node.text);
+      } else {
+        walk(node.children);
+      }
+    }
+  };
+  walk(nodes);
+  return parts.join('');
+}
+
+const PROSE_TAG_CLASS_MAP: Record<string, string> = {
+  h1: 'text-2xl sm:text-3xl font-bold tracking-tight mt-6 mb-4 text-center',
+  h2: 'text-xl sm:text-2xl font-bold tracking-tight mt-6 mb-3',
+  h3: 'text-lg sm:text-xl font-semibold mt-5 mb-2.5',
+  h4: 'text-base sm:text-lg font-semibold mt-4 mb-2',
+  h5: 'text-base font-semibold mt-3 mb-1.5',
+  h6: 'text-sm font-semibold uppercase tracking-wider mt-3 mb-1.5',
+  p: 'mb-4 leading-relaxed',
+  blockquote: 'my-4 pl-4 border-l-2 border-primary/40 italic opacity-90',
+  pre: 'my-4 p-3 rounded-lg bg-muted/40 font-mono text-xs overflow-x-auto',
+  code: 'font-mono text-[0.9em] px-1 py-0.5 rounded bg-muted/40',
+  ul: 'my-4 pl-6 list-disc space-y-1',
+  ol: 'my-4 pl-6 list-decimal space-y-1',
+  li: 'leading-relaxed',
+  dl: 'my-4 space-y-2',
+  dt: 'font-semibold',
+  dd: 'pl-4 mb-2',
+  hr: 'my-6 border-t border-current/20',
+  table: 'my-5 w-full border-collapse text-sm overflow-x-auto block',
+  th: 'border border-current/20 px-2.5 py-1.5 font-semibold text-left bg-muted/30',
+  td: 'border border-current/20 px-2.5 py-1.5 align-top',
+  caption: 'text-xs font-mono uppercase tracking-wider opacity-75 mb-2',
+  figure: 'my-6 flex flex-col items-center text-center',
+  figcaption: 'mt-2 text-xs italic opacity-75 max-w-prose',
+  a: 'underline decoration-primary/50 underline-offset-2 hover:text-primary',
+  sup: 'text-[0.72em] align-super',
+  sub: 'text-[0.72em] align-sub',
+  small: 'text-[0.85em]',
+};
+
+const SELF_CLOSING_HTML_TAGS = new Set(['br', 'hr', 'img']);
+
+export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
+  nodes,
+  annotations,
+  highlightedSentence,
+  theme,
+  onSelectAnnotation,
+  priorityAnnotationId,
+}) => {
+  const domProseText = useMemo(() => collectDomProseText(nodes), [nodes]);
+  const speechHighlightClass = getReaderTheme(theme).speechHighlight;
+  const isDarkTheme = theme === 'dark';
+
+  const cleanSpans = useMemo(
+    () =>
+      computeAnnotationSpans(
+        domProseText,
+        annotations || [],
+        priorityAnnotationId ? { priorityAnnotationId } : undefined
+      ),
+    [domProseText, annotations, priorityAnnotationId]
+  );
+
+  const speechSpan = useMemo(() => {
+    if (!highlightedSentence || !domProseText) return null;
+    const matches = findAllCanonicalTextSpans(domProseText, highlightedSentence);
+    return matches[0] || null;
+  }, [domProseText, highlightedSentence]);
+
+  const cursorRef = { pos: 0 };
+
+  const renderTextSlice = (
+    slice: string,
+    sliceStart: number,
+    keyPrefix: string
+  ): React.ReactNode => {
+    if (!slice) return null;
+    const sliceEnd = sliceStart + slice.length;
+
+    const overlappingSpans: AnnotationSpan[] = cleanSpans.filter(
+      (s) => s.start < sliceEnd && s.end > sliceStart
+    );
+
+    if (overlappingSpans.length === 0) {
+      if (speechSpan && speechSpan.start < sliceEnd && speechSpan.end > sliceStart) {
+        const spStart = Math.max(0, speechSpan.start - sliceStart);
+        const spEnd = Math.min(slice.length, speechSpan.end - sliceStart);
+        return (
+          <React.Fragment key={keyPrefix}>
+            {slice.slice(0, spStart)}
+            <mark
+              data-testid="speech-highlight"
+              className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass}`}
+            >
+              {slice.slice(spStart, spEnd)}
+            </mark>
+            {slice.slice(spEnd)}
+          </React.Fragment>
+        );
+      }
+      return slice;
+    }
+
+    const parts: React.ReactNode[] = [];
+    let localPos = 0;
+
+    overlappingSpans.forEach((span, idx) => {
+      const segStart = Math.max(0, span.start - sliceStart);
+      const segEnd = Math.min(slice.length, span.end - sliceStart);
+
+      if (segStart > localPos) {
+        parts.push(slice.slice(localPos, segStart));
+      }
+
+      const colorConfig =
+        ANNOTATION_COLOR_CONFIG[span.annotation.color] || ANNOTATION_COLOR_CONFIG.yellow;
+      const isFellowOnly = Boolean(span.fellowAnnotation && !span.selfAnnotation);
+      const hasOverlap = Boolean(span.selfAnnotation && span.fellowAnnotation);
+      const highlightClass = isFellowOnly
+        ? 'bg-amber-500/15 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 cursor-pointer transition-colors hover:bg-amber-500/25 text-inherit'
+        : hasOverlap
+          ? 'py-[3.5px] px-0.5 bg-amber-500/20 dark:bg-amber-500/25 border-b-2 border-dashed border-amber-600/85 dark:border-amber-400/85 rounded-xs cursor-pointer transition-colors text-inherit'
+          : colorConfig.surfaceHighlightClass;
+
+      const isFinalSpanSegment = sliceStart + segEnd >= span.end && Boolean(span.isFellowEnd);
+      const segmentText = slice.slice(segStart, segEnd);
+
+      parts.push(
+        <mark
+          key={`${keyPrefix}-ann-${span.annotation.id}-${idx}`}
+          data-testid={isFellowOnly ? 'fellow-annotation-highlight' : 'user-annotation-highlight'}
+          data-annotation-id={span.annotation.id}
+          data-annotation-color={span.annotation.color}
+          data-fellow-username={span.fellowAnnotation?.fellowUsername}
+          data-fellow-display-name={span.fellowAnnotation?.fellowDisplayName}
+          className={highlightClass}
+          onClick={(e) => {
+            e.stopPropagation();
+            const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+            if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
+              return;
+            }
+            const rect = e.currentTarget.getBoundingClientRect();
+            const pos = {
+              top: rect.top,
+              bottom: rect.bottom,
+              left: rect.left + rect.width / 2,
+            };
+            if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
+              onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
+            } else {
+              onSelectAnnotation?.(span.annotation, pos);
+            }
+          }}
+        >
+          {hasOverlap ? (
+            <span
+              data-testid="overlapping-inner-highlight"
+              className={colorConfig.surfaceHighlightClass}
+            >
+              {segmentText}
+            </span>
+          ) : (
+            segmentText
+          )}
+          {isFinalSpanSegment && span.fellowAnnotation?.fellowUsername && (
+            <sup
+              data-testid="fellow-highlight-badge"
+              className="ml-0.5 px-1 py-0.2 text-[9px] font-mono font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 select-none"
+            >
+              @{span.fellowAnnotation.fellowUsername}
+            </sup>
+          )}
+        </mark>
+      );
+      localPos = segEnd;
+    });
+
+    if (localPos < slice.length) {
+      parts.push(slice.slice(localPos));
+    }
+
+    return <React.Fragment key={keyPrefix}>{parts}</React.Fragment>;
+  };
+
+  const renderNode = (node: EpubNode, key: string): React.ReactNode => {
+    if (node.type === 'text') {
+      if (node.nonProse) {
+        return node.text;
+      }
+      const start = cursorRef.pos;
+      cursorRef.pos += node.text.length;
+      return renderTextSlice(node.text, start, key);
+    }
+
+    const tag = node.tag;
+    const props: Record<string, unknown> = { key };
+
+    for (const [k, v] of Object.entries(node.attrs)) {
+      if (k === 'data-archive-path') continue;
+      if (k === 'colspan') props.colSpan = Number(v) || undefined;
+      else if (k === 'rowspan') props.rowSpan = Number(v) || undefined;
+      else if (k === 'viewbox') props.viewBox = v;
+      else if (k === 'stroke-width') props.strokeWidth = v;
+      else if (k === 'stroke-linecap') props.strokeLinecap = v;
+      else if (k === 'stroke-linejoin') props.strokeLinejoin = v;
+      else if (k === 'text-anchor') props.textAnchor = v;
+      else if (k === 'font-size') props.fontSize = v;
+      else if (k === 'aria-label') props['aria-label'] = v;
+      else if (k === 'aria-hidden') props['aria-hidden'] = v;
+      else props[k] = v;
+    }
+
+    if (node.nonProse) {
+      props['data-epub-nonprose'] = 'true';
+    }
+
+    if (tag === 'img') {
+      const darkBacking = isDarkTheme ? 'bg-[#fcfbf9] p-1.5 rounded-md' : '';
+      props.className = node.inlineEquation
+        ? `inline-block align-middle max-h-12 w-auto mx-0.5 select-none ${darkBacking}`
+        : `max-w-full h-auto mx-auto my-3 rounded-lg select-none ${darkBacking}`;
+      return React.createElement('img', props);
+    }
+
+    if (tag === 'svg' || tag === 'math') {
+      const darkBacking = isDarkTheme ? 'bg-[#fcfbf9] text-[#1f1b18] p-2 rounded-lg' : '';
+      props.className = `max-w-full h-auto select-none ${darkBacking}`;
+    } else if (PROSE_TAG_CLASS_MAP[tag]) {
+      props.className = PROSE_TAG_CLASS_MAP[tag];
+    }
+
+    if (tag === 'a' && typeof node.attrs.href === 'string' && node.attrs.href.startsWith('#')) {
+      const targetId = node.attrs.href.slice(1);
+      props.onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+        e.preventDefault();
+        if (typeof document !== 'undefined') {
+          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      };
+    }
+
+    if (SELF_CLOSING_HTML_TAGS.has(tag)) {
+      return React.createElement(tag, props);
+    }
+
+    const renderedChildren = node.children.map((child, idx) => renderNode(child, `${key}-${idx}`));
+    return React.createElement(tag, props, renderedChildren);
+  };
+
+  return (
+    <div data-testid="epub-content-renderer" className="epub-rich-prose">
+      {nodes.map((node, idx) => renderNode(node, `epub-node-${idx}`))}
+    </div>
+  );
+};

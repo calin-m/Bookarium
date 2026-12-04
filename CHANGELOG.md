@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.132] - 2026-12-04
+### *In-Browser EPUB/HTML Reader, Binary Offline Caching & Client EPUB <-> HTML Cross-Conversion (Phase 2)*
+
+### Added
+- **Bounded Client-Side EPUB 2/3 & `-h.zip` Reader Engine (`src/lib/epub/epub-reader.ts`, `src/hooks/queries/useRichBookArchive.ts`, `src/components/reader/EpubContentRenderer.tsx`, co-located tests)**: Added `fflate` zip-bomb-bounded unpacking (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries, path-traversal rejection) and strict `DOMParser` allowlist sanitization into pure React JSX AST nodes (`nonProse: true` on `<svg>`, `<math>`, and `<img>`, raster-only `blob:` URLs with automatic unmount revocation, zero `dangerouslySetInnerHTML`/`<script>`/`<iframe>`/`@font-face`/external HTTP sinks), plus `EpubContentRenderer` supporting highlights, fellow `@username` marginalia badges, TTS sentence highlighting, and dark-mode illustration backing (`ADR-016`).
+- **Client-Side `EPUB <-> HTML` Rich Cross-Converter (`src/lib/epub/export-rich-formats.ts`, `src/components/presentation/DownloadDrawer.tsx`, co-located tests)**: Added lazy-imported `buildRichHtmlFromArchive` (Day/Sepia/Dark standalone `.html` with chunked Base64 raster images and zero `<script>`) and `buildEpubFromHtmlZipArchive` (valid EPUB 3 `.epub` with uncompressed entry-0 `mimetype`) so `.epub` and `.html.zip` fallback editions export natively between formats offline or online (`ADR-082`).
+- **Device-Local Offline Storage Limit (`src/stores/usePreferencesStore.ts`, `src/lib/offline-storage.ts`, `src/components/account/{AccountPreferencesSection,ConnectedAccountPreferencesSection}.tsx`)**: Added `offlineStorageLimitMb` (`50 | 100 | 250 | 500 | null`, default `100 MiB`, excluded from cloud sync) and `OfflineStorageLimitError` pre-checks with live quota meter and preset selector (`ADR-020`).
+
+### Changed
+- **Pure-JSX Reader Integration & Binary Offline Parity (`src/components/reader/*`, `src/hooks/reader/*`, `src/lib/reader-bookmark-geometry.ts`, `src/hooks/useOfflineBooks.ts`, `src/components/presentation/*`, `src/components/symposium/SymposiumInviteModal.tsx`, `src/app/{page,privacy/page}.tsx`)**: Wired `useRichBookArchive` and `key={readerKey}` reset into `BookReaderClient`, ignored `[data-epub-nonprose="true"]` during selection and bookmark-row geometry, coerced `3D Flip` -> `fade` on rich pages, enabled `archiveBlob` IndexedDB downloads for `.epub`/`.html.zip`, unlocked Phase 1 UI guards (keeping `contentFormat === 'none'` excluded and `.mobi` `Coming Soon`), and updated `/privacy` `offline_books` disclosures (`ADR-016`, `ADR-020`).
+
+
+## [2.9.131] - 2026-12-04
+### *Multi-Format R2 Fallback Archives (.epub / .html.zip), Partial Catalog Indexes & Format-Aware Reader/Download Parity (Phase 1)*
+
+### Added
+- **`public.books.content_format` Schema & 3 Partial Catalog Indexes (`supabase/schema.sql`, `src/types/{database.types,book.types}.ts`, `scripts/generate-architecture-matrix.js`)**: Added `content_format TEXT NOT NULL DEFAULT 'txt' CHECK (content_format IN ('txt', 'epub', 'html_zip', 'none'))` plus `idx_books_readable_download_count`, `idx_books_readable_id`, and `idx_books_non_txt_format` (`20 -> 23` explicit indexes) so public catalog queries, `sitemap.ts`, and `?mime_type=application/epub+zip|text/html` filters stay index-backed while excluding unarchived `'none'` records (`ADR-087`).
+- **Weekly & Manual R2 Multi-Format Archive Fallback (`scripts/sync-{r2-assets,gutenberg-catalog,featured-quotes}.js`, `scripts/lib/r2-sigv4.js`, `scripts/ingest-{catalog,translations}.js`, `.github/workflows/{catalog-sync,r2-sync,cache-purge,quotes-sync}.yml`)**: Added 4 format checkboxes (`sync_txt`, `sync_epub`, `sync_html`, `auto_fallback_rich_format`), RDF `<pgterms:file>` `pg_formats` caching inside `gutenberg-catalog-cache.json.gz`, `.txt` -> `.epub` -> `.html.zip` `::gutenberg-epub` rsync fallback capped at `MAX_R2_ARCHIVE_BYTES` (`25 MiB`) with ZIP `PK` magic-byte checks, Rule 2 multi-extension R2 pruning, and post-`r2_sync` reconciliation ahead of snapshot upload (`ADR-083`).
+- **Hardened `?type=epub|html_zip` R2 Streaming (`src/lib/{r2-client,api-utils}.ts`, `src/app/api/books/content/route.ts`, `scripts/lib/sast-validators.js`, `scripts/verify-build.js`)**: Exported `fetchR2BookArchiveStream` and `headR2AvailableArchiveFormat` (`PK\x03\x04` check, `maxDuration = 30`), streamed direct archive downloads with `Content-Disposition: attachment`, `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`, `s-maxage=86400`, and `Vercel-Cache-Tag: book-content`, and enriched plain-text `404` payloads with `availableFormat` (`ADR-087`).
+
+### Changed
+- **Format-Aware Catalog, Downloads, Reader, Previews, Guards, SEO & Legal Disclosures (`src/lib/{utils,book-metadata,adapters/book.adapter,bookshelf-cloud-sync}.ts`, `src/lib/catalog/*`, `src/hooks/*`, `src/stores/useBookshelfStore.ts`, `src/components/presentation/*`, `src/components/reader/*`, `src/components/symposium/SymposiumInviteModal.tsx`, `src/config/catalog-filters.ts`, `src/app/{sitemap.ts,privacy/page.tsx,copyright/page.tsx,read/[id]/*}`)**: Wired native `.epub`/`.html.zip` `fetch()` Blob downloads and `Unavailable` format states in `DownloadDrawer` (keeping `Coming Soon` on `.mobi`), added calm format notices on `NotablePassagesSpread`, `BookPreviewModal`, and `ReaderErrorView`, gated offline saves and Symposiums fail-closed to plain-text books, bumped SSR data caches (`v2`) with `noindex` for `none`, and updated `/privacy` and `/copyright` (`ADR-016`, `ADR-087`).
+
+
 ## [2.9.130] - 2026-12-04
 ### *Project Gutenberg ToS & Public Domain Precision, Per-Country Filtering Clarity, Export License Truthfulness & 78k+ Count Sync*
 

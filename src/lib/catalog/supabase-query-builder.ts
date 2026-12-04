@@ -1,13 +1,13 @@
 /**
  * @module src/lib/catalog/supabase-query-builder
  * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`) and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
- * @invariant Enforce `.eq('copyright', false)`, select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
+ * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
  * @adr ADR-036, ADR-037, ADR-080, ADR-086, ADR-087
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CatalogBook } from '@/types/book.types';
+import type { BookContentFormat, CatalogBook } from '@/types/book.types';
 import type { CatalogQueryOptions } from '@/types/catalog.types';
 import type { Database, DatabaseBook } from '@/types/database.types';
 import {
@@ -46,9 +46,28 @@ export function buildCatalogSearchQuery(
     : [];
   const searchVectorQuery = [cleanSearch, topicList.join(' or ')].filter(Boolean).join(' ');
 
+  const mimeTokens = options.mimeType
+    ? options.mimeType
+        .split(',')
+        .map((m) => m.split(';')[0].trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+  const includesCoverMime = mimeTokens.includes('image/jpeg');
+  const mappedFormats: BookContentFormat[] = [];
+  if (!includesCoverMime && mimeTokens.length > 0) {
+    for (const token of mimeTokens) {
+      if (token === 'text/plain' && !mappedFormats.includes('txt')) mappedFormats.push('txt');
+      else if (token === 'application/epub+zip' && !mappedFormats.includes('epub'))
+        mappedFormats.push('epub');
+      else if (token === 'text/html' && !mappedFormats.includes('html_zip'))
+        mappedFormats.push('html_zip');
+    }
+  }
+
   const hasSelectiveFilters = Boolean(
     searchVectorQuery ||
       (options.languages && options.languages.length > 0) ||
+      mappedFormats.length > 0 ||
       options.authorYearStart !== undefined ||
       options.authorYearEnd !== undefined
   );
@@ -63,6 +82,15 @@ export function buildCatalogSearchQuery(
 
   // Enforce zero-copyright
   query = query.eq('copyright', false);
+
+  // Content format filtering & public catalog availability exclusion
+  if (mappedFormats.length === 1) {
+    query = query.eq('content_format', mappedFormats[0]);
+  } else if (mappedFormats.length > 1) {
+    query = query.in('content_format', mappedFormats);
+  } else if (!options.ids && !options.includeRestrictedMetadata) {
+    query = query.neq('content_format', 'none');
+  }
 
   // IDs filter (comma-delimited)
   if (options.ids) {

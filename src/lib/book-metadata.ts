@@ -9,7 +9,13 @@
  * @adr ADR-016, ADR-070, ADR-074
  */
 
-import type { CatalogBook, CatalogResponse, Book, Author } from '@/types/book.types';
+import type {
+  CatalogBook,
+  CatalogResponse,
+  Book,
+  Author,
+  BookContentFormat,
+} from '@/types/book.types';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { SITE_CONFIG } from '@/config/site-config';
 import { buildR2CoverUrl, formatAuthorNames, formatPrimarySubject } from '@/lib/utils';
@@ -183,12 +189,15 @@ export function selectRicherCatalogBook(
   const existingHasTitle = !isPlaceholderTitle(existing.title);
   const candidateHasTitle = !isPlaceholderTitle(candidate.title);
   if (existingHasTitle && !candidateHasTitle) {
-    return existing;
+    return !existing.content_format && candidate.content_format
+      ? { ...existing, content_format: candidate.content_format }
+      : existing;
   }
   if (!existingHasTitle && candidateHasTitle) {
     return {
       ...existing,
       ...candidate,
+      content_format: candidate.content_format ?? existing.content_format,
       authors:
         hasAuthorLifespans(candidate.authors) || !hasAuthorLifespans(existing.authors)
           ? candidate.authors
@@ -198,14 +207,20 @@ export function selectRicherCatalogBook(
   const existingHasLifespans = hasAuthorLifespans(existing.authors);
   const candidateHasLifespans = hasAuthorLifespans(candidate.authors);
   if (existingHasLifespans && !candidateHasLifespans) {
-    return existing;
+    return !existing.content_format && candidate.content_format
+      ? { ...existing, content_format: candidate.content_format }
+      : existing;
   }
   const existingHasAuthors = hasAuthenticAuthors(existing.authors);
   const candidateHasAuthors = hasAuthenticAuthors(candidate.authors);
   if (existingHasAuthors && !candidateHasAuthors) {
-    return existing;
+    return !existing.content_format && candidate.content_format
+      ? { ...existing, content_format: candidate.content_format }
+      : existing;
   }
-  return candidate;
+  return !candidate.content_format && existing.content_format
+    ? { ...candidate, content_format: existing.content_format }
+    : candidate;
 }
 
 /**
@@ -375,6 +390,7 @@ export function featuredHeroToCatalogBook(
   options?: {
     formats?: Record<string, string>;
     downloadCount?: number;
+    contentFormat?: BookContentFormat;
   }
 ): CatalogBook {
   return {
@@ -393,6 +409,7 @@ export function featuredHeroToCatalogBook(
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
+    content_format: options?.contentFormat ?? 'txt',
     formats:
       options?.formats ??
       (buildR2CoverUrl(hero.id) ? { 'image/jpeg': buildR2CoverUrl(hero.id)! } : {}),

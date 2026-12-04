@@ -41,6 +41,7 @@ const mockCompleteBook: CatalogBook = {
   languages: ['en'],
   copyright: false,
   media_type: 'Text',
+  content_format: 'txt',
   formats: {},
   download_count: 1000,
 };

@@ -295,7 +295,9 @@ describe('DownloadDrawer component', () => {
       mockBooks[0].id,
       mockBooks[0].title,
       'Full text for offline cache',
-      mockBooks[0].authors
+      mockBooks[0].authors,
+      undefined,
+      expect.objectContaining({ contentFormat: 'txt' })
     );
 
     await waitFor(() => {
@@ -774,6 +776,87 @@ describe('DownloadDrawer component', () => {
       });
       HTMLAnchorElement.prototype.click = originalAnchorClick;
       appendSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('serves direct EPUB archive downloads, enables client HTML cross-conversion & Save Offline on epub books, and disables Save Offline on none books', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = vi.fn(() => 'blob:direct-epub');
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        })
+      );
+
+    try {
+      const epubBook = {
+        ...mockBooks[0],
+        id: 99001,
+        content_format: 'epub' as const,
+      };
+      const { rerender } = render(
+        <DownloadDrawer book={epubBook} isOpen={true} onClose={() => {}} />
+      );
+
+      // Save Offline enabled for epub in Phase 2
+      const offlineBtn = screen.getByRole('button', {
+        name: `Save ${epubBook.title} for offline reading`,
+      });
+      expect(offlineBtn).not.toBeDisabled();
+      expect(offlineBtn).toHaveTextContent('Save Offline');
+
+      // .txt shows Unavailable, .mobi shows Coming Soon, while .epub & .html are both active
+      expect(screen.getByTestId('download-format-row-.txt')).toHaveTextContent('Unavailable');
+      expect(screen.getByTestId('download-format-row-.mobi')).toHaveTextContent('Coming Soon');
+      expect(screen.getByRole('button', { name: /Web HTML \(\.html\)/i })).not.toBeDisabled();
+
+      // Clicking EPUB download fetches ?id=...&type=epub directly
+      const epubDownloadBtn = screen.getByRole('button', { name: /EPUB \(\.epub\)/i });
+      fireEvent.click(epubDownloadBtn);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'EPUB (.epub) e-book download started.'
+        );
+      });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`/api/books/content?id=${epubBook.id}&type=epub`)
+      );
+
+      // 'none' format disables Save Offline
+      rerender(
+        <DownloadDrawer
+          book={{ ...epubBook, content_format: 'none' as const }}
+          isOpen={true}
+          onClose={() => {}}
+        />
+      );
+      const disabledOfflineBtn = screen.getByRole('button', {
+        name: `Save ${epubBook.title} for offline reading`,
+      });
+      expect(disabledOfflineBtn).toBeDisabled();
+      expect(disabledOfflineBtn).toHaveTextContent('Unavailable');
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
       fetchSpy.mockRestore();
     }
   });

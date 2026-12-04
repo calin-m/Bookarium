@@ -38,12 +38,14 @@ export function useReaderTextSelection({
 
     try {
       const range = selection.getRangeAt(0);
-      // Strip any inline fellow username badges (@username) that may have been captured inside <mark>
+      // Strip any inline fellow username badges (@username) and non-prose SVG/MathML/img subtrees
       if (typeof range.cloneContents === 'function') {
         const cloned = range.cloneContents();
-        const badges = cloned.querySelectorAll?.('[data-testid="fellow-highlight-badge"]');
-        if (badges && badges.length > 0) {
-          badges.forEach((b) => b.remove());
+        const excluded = cloned.querySelectorAll?.(
+          '[data-testid="fellow-highlight-badge"], [data-epub-nonprose="true"]'
+        );
+        if (excluded && excluded.length > 0) {
+          excluded.forEach((node) => node.remove());
           const cleanedText = cloned.textContent?.trim();
           if (cleanedText && cleanedText.length >= 2) {
             text = cleanedText;

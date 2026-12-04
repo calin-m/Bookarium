@@ -775,7 +775,15 @@ function HomeContent() {
             isPreviewDownloading={Boolean(
               selectedPreviewBook && downloadingBookId === selectedPreviewBook.id
             )}
-            onTogglePreviewOffline={handleToggleOffline}
+            onTogglePreviewOffline={(targetBook) => {
+              if (
+                targetBook.content_format === 'none' &&
+                !isBookOffline(targetBook.id)
+              ) {
+                return;
+              }
+              return handleToggleOffline(targetBook);
+            }}
             onWillClosePreview={() => setActivePreviewBookId(null)}
             onClosePreview={closePreview}
             onReadPreviewBook={readPreviewBook}

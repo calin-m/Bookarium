@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/catalog-mappers
  * @scope Pure client+server catalog projection constants, R2 MIME filter predicates, statement-timeout detection, bibliographic sentinel filtering, and deterministic Quote Pool windowing & sorting helpers.
- * @invariant Never execute network/Supabase queries inside `catalog-mappers.ts`; always synthesize deterministic R2 `formats` and `'Text'` `media_type` via `buildR2BookFormats(row.id)`, strip 1-item bibliographic sentinel records cleanly, and enforce deterministic `(download_count DESC, id ASC)` tie-breaking in JS.
+ * @invariant Never execute network/Supabase queries inside `catalog-mappers.ts`; always synthesize deterministic R2 `formats` and `'Text'` `media_type` via `buildR2BookFormats(row.id, row.content_format ?? 'txt')`, strip 1-item bibliographic sentinel records cleanly, and enforce deterministic `(download_count DESC, id ASC)` tie-breaking in JS.
  * @rationale Isolating pure catalog mappers and column constants from `SupabaseCatalogProvider` prevents client hooks (`useBooks`) and stores from bundling server provider singletons or heavyweight static quote fixtures.
  * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087
  */
@@ -16,7 +16,7 @@ import { buildR2BookFormats } from '@/lib/utils';
  * retired template format/constant media_type columns, or internal indexing/timestamp columns.
  */
 export const CATALOG_METADATA_COLUMNS =
-  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count' as const;
+  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count, content_format' as const;
 
 /**
  * Extended catalog columns including full quote passages when specifically requested by options.hasQuotes.
@@ -28,7 +28,7 @@ export const CATALOG_WITH_QUOTES_COLUMNS =
  * 2-spread quota-sliced columns for high-efficiency Quote Pool discovery via PostgREST native JSON array element projection.
  */
 export const QUOTE_POOL_COLUMNS =
-  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count, quote0:quotes->0, quote1:quotes->1' as const;
+  'id, title, authors, translators, subjects, bookshelves, languages, copyright, download_count, content_format, quote0:quotes->0, quote1:quotes->1' as const;
 
 /**
  * Default number of quote-enriched books transferred per Quote Pool batch (~22 KB).
@@ -46,7 +46,8 @@ const FEATURED_HERO_ORDER_MAP = new Map<number, number>(
 
 /**
  * Checks whether any requested comma-delimited MIME type matches Bookarium's active R2 assets
- * (`text/plain` volumes or `image/jpeg` covers) so unsupported formats short-circuit with zero DB load.
+ * (`text/plain`, `application/epub+zip`, `text/html`, or `image/jpeg` covers) so unsupported
+ * formats short-circuit with zero DB load.
  */
 export function isSupportedR2MimeTypeFilter(mimeType?: string): boolean {
   if (!mimeType || !mimeType.trim()) return true;
@@ -55,7 +56,13 @@ export function isSupportedR2MimeTypeFilter(mimeType?: string): boolean {
     .map((m) => m.split(';')[0].trim().toLowerCase())
     .filter(Boolean);
   if (tokens.length === 0) return true;
-  return tokens.some((baseMime) => baseMime === 'text/plain' || baseMime === 'image/jpeg');
+  return tokens.some(
+    (baseMime) =>
+      baseMime === 'text/plain' ||
+      baseMime === 'application/epub+zip' ||
+      baseMime === 'text/html' ||
+      baseMime === 'image/jpeg'
+  );
 }
 
 /**
@@ -125,6 +132,7 @@ export function filterValidBookPassages(rawQuotes: unknown): BookPassage[] {
  * Maps a database row from `public.books` to standard CatalogBook format.
  */
 export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
+  const contentFormat = row.content_format ?? 'txt';
   const mapped: CatalogBook = {
     id: row.id,
     title: row.title,
@@ -135,7 +143,8 @@ export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
     languages: Array.isArray(row.languages) ? row.languages : [],
     copyright: row.copyright,
     media_type: 'Text',
-    formats: buildR2BookFormats(row.id),
+    content_format: contentFormat,
+    formats: buildR2BookFormats(row.id, contentFormat),
     download_count: row.download_count ?? 0,
   };
   if (Array.isArray(row.quotes) && row.quotes.length > 0) {

@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
 > **Last Synchronized**: `2026-12-04`  
-> **Target Subsystem**: `src/lib/gutenberg/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
+> **Target Subsystem**: `src/lib/gutenberg/` & `src/lib/epub/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
 
@@ -26,6 +26,8 @@ flowchart TD
     Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]
     ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]
     ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]
+    RichZip["EPUB / -h.zip Archive"] -->|"fflate + DOMParser Allowlist"| EpubReader["Sanitized Chapter AST (epub-reader.ts)"]
+    EpubReader --> RichConvert["Rich Cross-Converter (export-rich-formats.ts: EPUB <-> HTML)"]
 ```
 
 ---
@@ -171,6 +173,34 @@ Defines `ChapterSection`, `DynamicBookPassage`, and the immutable `GUTENBERG_PAR
 | Symbol | Signature | Contract / Rationale |
 |---|---|---|
 | `GUTENBERG_PARSER_CONFIG` | `constant` | Exported constant / dictionary |
+
+### `src/lib/epub/epub-reader.ts` — Bounded Client-Side EPUB / HTML-ZIP Reader Engine
+
+Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries) via `fflate`, enforces strict `DOMParser` allowlist sanitization into pure React JSX chapter ASTs (`nonProse: true` on `<svg>`/`<math>`/`<img>`, raster-only `blob:` URLs), and paginates blocks.
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `MAX_ARCHIVE_COMPRESSED_BYTES` | `constant` | Exported constant / dictionary |
+| `MAX_ARCHIVE_UNPACKED_BYTES` | `constant` | Exported constant / dictionary |
+| `MAX_ARCHIVE_ENTRY_COUNT` | `constant` | Exported constant / dictionary |
+| `unzipBoundedArchive` | `(bytes)` | Public subsystem function |
+| `extractProseTextFromNodes` | `(nodes)` | Public subsystem function |
+| `parseRichArchive` | `(bytes, format, options)` | Public subsystem function |
+| `paginateRichChapterBlocks` | `(blocks, fontSize (optional))` | Public subsystem function |
+| `buildPaginatedRichChapters` | `(chapters, fontSize (optional))` | Public subsystem function |
+
+### `src/lib/epub/export-rich-formats.ts` — Client-Side EPUB <-> HTML Rich Cross-Converter
+
+Converts rich EPUB 2/3 archives into standalone Day/Sepia/Dark `.html` files (`buildRichHtmlFromArchive`) and `-h.zip` archives into EPUB 3 `.epub` containers (`buildEpubFromHtmlZipArchive`) inside the browser.
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `buildRichHtmlFromArchive` | `(archiveBytes, sourceFormat, metadata, options)` | Converts a `.epub` or `.html.zip` archive into a self-contained single-file UTF-8 `.html` document with Day/Sepia/Dark theme switching, inline Base64 raster images, and preserved MathML/SVG. |
+| `buildEpubFromHtmlZipArchive` | `(archiveBytes, metadata)` | Converts a `.html.zip` archive into a valid EPUB 3 (`.epub`) package preserving sanitized XHTML chapters, embedded raster images, MathML, SVG geometry, and Bookarium colophon. |
 
 ---
 

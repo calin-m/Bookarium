@@ -324,6 +324,7 @@ export interface Database {
           download_count: number;
           max_author_death_year: number | null;
           min_author_birth_year: number | null;
+          content_format: 'txt' | 'epub' | 'html_zip' | 'none';
           quotes?: Json | null;
           search_vector?: string | null;
           created_at: string;
@@ -341,6 +342,7 @@ export interface Database {
           download_count?: number;
           max_author_death_year?: number | null;
           min_author_birth_year?: number | null;
+          content_format?: 'txt' | 'epub' | 'html_zip' | 'none';
           quotes?: Json | null;
           search_vector?: string | null;
           created_at?: string;
@@ -358,6 +360,7 @@ export interface Database {
           download_count?: number;
           max_author_death_year?: number | null;
           min_author_birth_year?: number | null;
+          content_format?: 'txt' | 'epub' | 'html_zip' | 'none';
           quotes?: Json | null;
           search_vector?: string | null;
           created_at?: string;

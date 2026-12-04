@@ -686,10 +686,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           }[];
           const editionBookIds = editions.map((e) => e.book_id);
 
-          // 3. Fetch title, download_count, copyright, and creator lifespans for discovered books
+          // 3. Fetch title, download_count, copyright, content_format, and creator lifespans for discovered books
           const { data: books, error: booksErr } = await supabase
             .from('books')
-            .select('id, title, download_count, copyright, authors, translators')
+            .select('id, title, download_count, copyright, content_format, authors, translators')
             .in('id', editionBookIds);
 
           if (booksErr || !books) {
@@ -701,13 +701,14 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             title: string;
             download_count: number;
             copyright?: boolean | null;
+            content_format?: DatabaseBook['content_format'] | null;
             authors?: DatabaseBook['authors'] | null;
             translators?: DatabaseBook['translators'] | null;
           }[];
 
-          // Filter out any edition that is under copyright or restricted in the caller's jurisdiction
+          // Filter out any edition that is under copyright, unarchived ('none'), or restricted in the caller's jurisdiction
           const allowedBooks = typedBooks.filter((b) => {
-            if (b.copyright === true) return false;
+            if (b.copyright === true || b.content_format === 'none') return false;
             const evaluation = isBookPublicDomainInJurisdiction(
               {
                 id: b.id,

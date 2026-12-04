@@ -142,7 +142,11 @@ export const ReaderTocDrawer: React.FC<ReaderTocDrawerProps> = ({
                             {ch.displayTitle || ch.title}
                           </span>
                           <span className={`text-[10px] block font-mono mt-0.5 ${isActive && theme === 'sepia' ? 'text-[#2b1d16]/80' : activeTheme.textMuted}`}>
-                            ~{calculateReadingTime(ch.content)} min read
+                            {(() => {
+                              const mins = calculateReadingTime(ch.content);
+                              if (!ch.content.trim()) return 'Illustration';
+                              return mins > 0 ? `~${mins} min read` : '< 1 min read';
+                            })()}
                           </span>
                         </div>
 

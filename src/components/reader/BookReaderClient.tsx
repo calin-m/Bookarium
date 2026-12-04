@@ -11,6 +11,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useBookContent } from '@/hooks/queries/useBookContent';
+import { useRichBookArchive } from '@/hooks/queries/useRichBookArchive';
+import { buildPaginatedRichChapters } from '@/lib/epub/epub-reader';
 import { useBookTranslations } from '@/hooks/queries/useBookTranslations';
 import { useReaderStore, useHydratedReader } from '@/stores/useReaderStore';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -256,13 +258,28 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     }
   }, [hasMounted]);
 
+  const knownFormat =
+    initialBook?.id === numericId && initialBook.content_format
+      ? initialBook.content_format
+      : currentBook?.id === numericId
+        ? ('content_format' in currentBook && currentBook.content_format
+            ? currentBook.content_format
+            : 'contentFormat' in currentBook && currentBook.contentFormat
+              ? currentBook.contentFormat
+              : undefined)
+        : undefined;
+  const isKnownNonTxtFormat = Boolean(knownFormat && knownFormat !== 'txt');
+
   // Queries
-  const { data: contentText, isLoading: isContentLoading, isError: isContentError, error: contentError, refetch } = useBookContent(undefined, numericId);
+  const { data: contentText, isLoading: isContentLoading, isError: isContentError, error: contentError, refetch } = useBookContent(undefined, numericId, {
+    enabled: !isKnownNonTxtFormat,
+  });
 
   const {
     booksData,
     resolvedIdentity,
     positionBookMetadata,
+    contentFormat,
     bookTitle,
     bookAuthor,
     loadingSubjects,
@@ -284,11 +301,40 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     !isOffline
   );
 
-  // Parse Chapters and Volume Spread via Web Worker
-  const { chaptersWithPagination, totalVolumePages } = useGutenbergParserWorker(
-    contentText,
-    fontSize
+  // Parse Chapters and Volume Spread via Web Worker (plain text) or sanitized EPUB/HTML-ZIP AST
+  const richArchiveFormat =
+    contentFormat === 'epub' || contentFormat === 'html_zip' ? contentFormat : null;
+  const {
+    data: richArchive,
+    isLoading: isRichLoading,
+    isError: isRichError,
+    error: richError,
+    refetch: refetchRich,
+  } = useRichBookArchive(numericId, richArchiveFormat);
+
+  const isRichMode = Boolean(richArchiveFormat);
+
+  const { chaptersWithPagination: textChapters, totalVolumePages: textTotalPages } =
+    useGutenbergParserWorker(isRichMode ? undefined : contentText, fontSize);
+
+  const richPagination = useMemo(
+    () => (richArchive ? buildPaginatedRichChapters(richArchive.chapters, fontSize) : null),
+    [richArchive, fontSize]
   );
+
+  const chaptersWithPagination = useMemo(
+    () => (isRichMode ? (richPagination?.chaptersWithPagination ?? []) : textChapters),
+    [isRichMode, richPagination, textChapters]
+  );
+  const totalVolumePages = isRichMode ? (richPagination?.totalVolumePages ?? 1) : textTotalPages;
+
+  const effectiveIsLoading = isRichMode ? isRichLoading : isContentLoading;
+  const effectiveIsError = isRichMode ? isRichError : isContentError;
+  const effectiveError = isRichMode ? richError : contentError;
+  const effectiveRefetch = isRichMode ? refetchRich : refetch;
+  const hasLoadedContent = isRichMode
+    ? Boolean(richArchive && richArchive.chapters.length > 0)
+    : Boolean(contentText);
 
   // Personal Curation: Reading Status & Ratings
   const readingStatus = useReadingStatus(numericId);
@@ -587,9 +633,10 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   } = useReaderHabitTelemetry({
     numericId,
     userId: user?.id,
-    isContentLoading,
-    isContentError,
+    isContentLoading: effectiveIsLoading,
+    isContentError: effectiveIsError,
     contentText,
+    hasLoadedContent,
     isPlayingTTS: speech.isPlaying,
     isAtEnd,
     readingStatus,
@@ -604,7 +651,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     syncSymposiumProgress,
     booksData,
     resolvedIdentity,
-    refetch,
+    refetch: effectiveRefetch,
     updateBookMetadata,
   });
 
@@ -628,6 +675,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     bookmarkRow,
     bookmarkText,
     currentPageText,
+    isRichFormat: isRichMode,
     chaptersWithPagination,
     readingStatus,
     exitBookmarkReminderEnabled,
@@ -713,12 +761,26 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         onBookmarkRowChange={setBookmarkRow}
         activeChapterIndex={activeChapterIndex}
         totalChapters={chaptersWithPagination.length || 1}
-        isLoading={isContentLoading}
-        isError={isContentError}
-        error={contentError}
-        onRetry={() => refetch()}
+        isLoading={effectiveIsLoading}
+        isError={effectiveIsError}
+        error={effectiveError}
+        onRetry={() => effectiveRefetch()}
         bookTitle={bookTitle}
         bookAuthor={bookAuthor}
+        bookId={numericId}
+        contentFormat={contentFormat}
+        richPageNodes={
+          isRichMode
+            ? richPagination?.richPagesByChapter[activeChapterIndex]?.[
+                Math.max(0, currentChapterPage - 1)
+              ]
+            : undefined
+        }
+        suppressChapterBanner={
+          isRichMode &&
+          Boolean(richArchive?.chapters[activeChapterIndex]?.startsWithHeading) &&
+          currentChapterPage === 1
+        }
         bookSubjects={loadingSubjects}
         openingHook={loadingOpeningHook}
         onPreviousPage={handlePrevPage}
@@ -988,6 +1050,11 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
 }
 
 export function BookReaderClient({ initialBook = null }: BookReaderClientProps) {
+  const params = useParams();
+  const rawId = params?.id;
+  const paramId = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : '';
+  const readerKey = paramId || (initialBook?.id ? String(initialBook.id) : 'reader');
+
   const initialIdentity = initialBook
     ? resolveBookMetadata({
         id: initialBook.id,
@@ -1015,7 +1082,7 @@ export function BookReaderClient({ initialBook = null }: BookReaderClientProps) 
         </div>
       }
     >
-      <BookReaderContent initialBook={initialBook} />
+      <BookReaderContent key={readerKey} initialBook={initialBook} />
     </React.Suspense>
   );
 }

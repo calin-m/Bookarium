@@ -19,7 +19,7 @@ import {
 import { getOfflineBookRecord, type OfflineBookRecord } from '@/lib/offline-storage';
 import { resolveBookTags } from '@/lib/book-tags';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
-import type { Book, CatalogBook } from '@/types/book.types';
+import type { Book, BookContentFormat, CatalogBook } from '@/types/book.types';
 
 export interface UseReaderBookIdentityParams {
   numericId: number;
@@ -214,10 +214,24 @@ export function useReaderBookIdentity({
     return truncateTextAtWordBoundary(rawSnippet, 160);
   }, [numericId, booksData, matchingInitialBook]);
 
+  const resolvedContentFormat: BookContentFormat =
+    booksData?.results?.find((b) => b.id === numericId)?.content_format ??
+    matchingInitialBook?.content_format ??
+    localShelfBook?.content_format ??
+    (currentBook?.id === numericId
+      ? ('content_format' in currentBook && currentBook.content_format
+          ? currentBook.content_format
+          : 'contentFormat' in currentBook && currentBook.contentFormat
+            ? currentBook.contentFormat
+            : undefined)
+      : undefined) ??
+    'txt';
+
   return {
     booksData,
     resolvedIdentity,
     positionBookMetadata,
+    contentFormat: resolvedContentFormat,
     bookTitle: resolvedIdentity.title,
     bookAuthor: resolvedIdentity.author,
     loadingSubjects,

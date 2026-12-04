@@ -3107,6 +3107,25 @@ async function probeCompiledNextServer(rootDirPath) {
       },
       {
         spec: {
+          path: '/api/books/content?id=1342&type=invalid (Unsupported asset type)',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=invalid'),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=epub (R2 EPUB archive stream/fail-closed check)',
+          expectedStatuses: [200, 404, 503],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=epub'),
+      },
+      {
+        spec: {
           path: '/covers/1342.jpg (Googlebot-Image crawler parity)',
           expectedStatuses: [200, 404],
           expectCrossOriginResourcePolicy: 'same-origin',

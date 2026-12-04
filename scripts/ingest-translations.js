@@ -413,7 +413,7 @@ async function filterValidCatalogBookIds(supabase, candidateIds = [], options = 
       try {
         const { data, error } = await supabase
           .from('books')
-          .select('id, copyright')
+          .select('id, copyright, content_format')
           .in('id', chunk);
 
         if (error) {
@@ -440,7 +440,7 @@ async function filterValidCatalogBookIds(supabase, candidateIds = [], options = 
     }
 
     chunkData.forEach((r) => {
-      if (r && Number.isInteger(r.id) && r.copyright !== true) {
+      if (r && Number.isInteger(r.id) && r.copyright !== true && r.content_format !== 'none') {
         validIds.add(r.id);
       }
     });
@@ -550,7 +550,7 @@ function generateAtomicSeedSql(translations = []) {
   sql += rows.join(',\n');
   sql += `\n) AS v(work_id, book_id, language, is_original)\n`;
   sql += `JOIN public.books b ON b.id = v.book_id\n`;
-  sql += `WHERE b.copyright = false\n`;
+  sql += `WHERE b.copyright = false AND b.content_format <> 'none'\n`;
   sql += `ON CONFLICT (work_id, book_id) DO UPDATE\n`;
   sql += `SET language = EXCLUDED.language;\n\n`;
   sql += `COMMIT;\n`;

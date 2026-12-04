@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cn,
+  buildR2BookFormats,
   extractBookFormats,
   sanitizeBookFormatUrl,
   formatDownloadCount,
@@ -283,6 +284,39 @@ describe('lib/utils', () => {
       expect(formatRelativeTime('')).toBe('Recently');
       expect(formatRelativeTime('invalid-date')).toBe('Recently');
       expect(formatRelativeTime(new Date(0).toISOString())).toBe('Recently');
+    });
+  });
+
+  describe('buildR2BookFormats & extractBookFormats multi-format parity', () => {
+    it('synthesizes native EPUB, HTML archive, and cover-only (none) R2 format maps', () => {
+      expect(buildR2BookFormats(1342, 'epub')).toEqual({
+        'application/epub+zip': '/api/books/content?id=1342&type=epub',
+        'image/jpeg': '/api/books/content?id=1342&type=cover',
+      });
+      expect(buildR2BookFormats(1342, 'html_zip')).toEqual({
+        'text/html': '/api/books/content?id=1342&type=html_zip',
+        'image/jpeg': '/api/books/content?id=1342&type=cover',
+      });
+      expect(buildR2BookFormats(1342, 'none')).toEqual({
+        'image/jpeg': '/api/books/content?id=1342&type=cover',
+      });
+    });
+
+    it('preserves internal epub/html paths without fabricating txt when contentFormat is non-txt', () => {
+      const epubExtracted = extractBookFormats(
+        { 'application/epub+zip': '/api/books/content?id=1342&type=epub' },
+        1342,
+        'epub'
+      );
+      expect(epubExtracted.epub).toBe('/api/books/content?id=1342&type=epub');
+      expect(epubExtracted.txt).toBeUndefined();
+      expect(epubExtracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
+
+      const noneExtracted = extractBookFormats({}, 1342, 'none');
+      expect(noneExtracted.txt).toBeUndefined();
+      expect(noneExtracted.epub).toBeUndefined();
+      expect(noneExtracted.html).toBeUndefined();
+      expect(noneExtracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
     });
   });
 });

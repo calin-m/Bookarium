@@ -486,7 +486,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
           />
         )}
 
-        {!isRestricted && (
+        {!isRestricted && book.contentFormat !== 'none' && (
           <button
             type="button"
             disabled={isNetworkOffline}

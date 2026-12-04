@@ -193,9 +193,23 @@ export function mergeCloudBookWithLocal(
     ? cloudCover
     : resolveBookCoverUrl(cloudBook.id, localCover || cloudCover);
 
+  const effectiveContentFormat = cloudBook.content_format ?? localBook.content_format;
+  const mergedFormats =
+    cloudBook.content_format && cloudBook.content_format !== 'txt'
+      ? {
+          ...cloudBook.formats,
+          ...(resolvedCover ? { 'image/jpeg': resolvedCover } : {}),
+        }
+      : {
+          ...cloudBook.formats,
+          ...localBook.formats,
+          ...(resolvedCover ? { 'image/jpeg': resolvedCover } : {}),
+        };
+
   return {
     ...localBook,
     ...cloudBook,
+    ...(effectiveContentFormat ? { content_format: effectiveContentFormat } : {}),
     title: resolvedTitle,
     authors,
     translators:
@@ -212,11 +226,7 @@ export function mergeCloudBookWithLocal(
         : cloudBook.bookshelves,
     languages: hasRichLocalLanguages ? localBook.languages : cloudBook.languages,
     copyright: localBook.copyright ?? cloudBook.copyright,
-    formats: {
-      ...cloudBook.formats,
-      ...localBook.formats,
-      ...(resolvedCover ? { 'image/jpeg': resolvedCover } : {}),
-    },
+    formats: mergedFormats,
     download_count:
       typeof localBook.download_count === 'number' &&
       localBook.download_count > 0 &&

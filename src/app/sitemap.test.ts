@@ -68,7 +68,8 @@ describe('sitemap() route handler', () => {
       .mockResolvedValueOnce({ data: secondBatch, error: null });
     const mockRange = vi.fn().mockReturnValue({ abortSignal: mockAbortSignal });
     const mockOrder = vi.fn().mockReturnValue({ range: mockRange });
-    const mockEq = vi.fn().mockReturnValue({ order: mockOrder });
+    const mockNeq = vi.fn().mockReturnValue({ order: mockOrder });
+    const mockEq = vi.fn().mockReturnValue({ neq: mockNeq });
     const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
     const mockFrom = vi.fn().mockReturnValue({ select: mockSelect });
 
@@ -81,6 +82,7 @@ describe('sitemap() route handler', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('books');
     expect(mockEq).toHaveBeenCalledWith('copyright', false);
+    expect(mockNeq).toHaveBeenCalledWith('content_format', 'none');
     expect(mockOrder).toHaveBeenCalledWith('download_count', { ascending: false });
     expect(mockRange).toHaveBeenNthCalledWith(1, 0, 999);
     expect(mockRange).toHaveBeenNthCalledWith(2, 1000, 1999);
@@ -94,8 +96,10 @@ describe('sitemap() route handler', () => {
       from: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockReturnValue({ abortSignal: mockFailAbort }),
+            neq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockReturnValue({ abortSignal: mockFailAbort }),
+              }),
             }),
           }),
         }),

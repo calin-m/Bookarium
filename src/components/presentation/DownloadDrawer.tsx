@@ -14,7 +14,7 @@ import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, Hard
 import type { CatalogBook } from '@/types/book.types';
 import { formatAuthorNames } from '@/lib/utils';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
-import { getOfflineBook, getOfflineBookCover } from '@/lib/offline-storage';
+import { getOfflineBook, getOfflineBookCover, getOfflineBookRecord } from '@/lib/offline-storage';
 import {
   buildExportFilename,
   type BookExportExtension,
@@ -53,6 +53,7 @@ interface DownloadOptionItem {
   extension: DownloadableExportExtension | '.mobi';
   recommended: boolean;
   isAvailable: boolean;
+  unavailableLabel?: 'Coming Soon' | 'Unavailable';
 }
 
 const MAX_EXPORT_COVER_BYTES = 2 * 1024 * 1024;
@@ -221,7 +222,7 @@ async function resolveCoverAssetForExport(
 export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, onClose }) => {
   const queryClient = React.useContext(QueryClientContext);
   const { country, isRestricted, ruleDescription, publicDomainYear } = useBookCopyright(book);
-  const { isBookOffline, downloadBook, removeBook, downloadingBookId } = useOfflineBooks();
+  const { isBookOffline, downloadBook, removeBook, downloadingBookId, offlineError, clearOfflineError } = useOfflineBooks();
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const activeTheme = useThemeStore((state) => state.theme);
   const {
@@ -264,10 +265,47 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
   const handleCloseDrawer = () => {
     setExportFeedback(null);
     setDownloadingExport(null);
+    clearOfflineError?.();
     onClose();
   };
 
   const contentAdvisory = evaluateContentAdvisory(book.subjects, book.bookshelves);
+
+  const contentFormat = book.content_format ?? 'txt';
+  const isPlainTextBook = contentFormat === 'txt';
+  const canSaveOffline = contentFormat !== 'none';
+
+  const resolveArchiveBytesForExport = async (
+    targetBookId: number,
+    archiveType: 'epub' | 'html_zip'
+  ): Promise<Uint8Array> => {
+    if (isOffline) {
+      const offlineRecord = await getOfflineBookRecord(targetBookId).catch(() => null);
+      if (offlineRecord?.archiveBlob && offlineRecord.archiveBlob.size > 0) {
+        return new Uint8Array(await offlineRecord.archiveBlob.arrayBuffer());
+      }
+    }
+    if (isNetworkOffline) {
+      throw new Error('Connect to the internet to download this volume.');
+    }
+    const res = await fetch(
+      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${targetBookId}&type=${archiveType}`
+    );
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(
+        payload?.error ||
+          (res.status === 451
+            ? 'This title is restricted in your region under local copyright law.'
+            : 'Unable to download archive right now. Please try again.')
+      );
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength === 0) {
+      throw new Error('Received empty archive from storage.');
+    }
+    return bytes;
+  };
 
   const handleDownloadFormat = async (extension: DownloadableExportExtension): Promise<void> => {
     if (isRestricted || isAnyExportDownloading) return;
@@ -279,23 +317,19 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
     setExportFeedback(null);
 
     try {
-      const [text, coverAsset] = await Promise.all([
-        resolvePlainTextForExport(targetBookId, isOffline, isNetworkOffline, queryClient),
-        extension === '.txt'
-          ? Promise.resolve<ExportCoverAsset | null>(null)
-          : resolveCoverAssetForExport(targetBookId, isOffline, isNetworkOffline),
-      ]);
-
       let triggered = false;
-      if (extension === '.txt') {
+
+      if (contentFormat === 'epub' && extension === '.epub') {
+        const bytes = await resolveArchiveBytesForExport(targetBookId, 'epub');
         triggered = triggerBlobDownload(
-          [text],
-          'text/plain;charset=utf-8',
-          buildExportFilename(targetBookId, book.title, '.txt')
+          [new Uint8Array(bytes)],
+          'application/epub+zip',
+          buildExportFilename(targetBookId, book.title, '.epub')
         );
-      } else if (extension === '.html') {
-        const { buildBookHtmlDocument } = await import('@/lib/gutenberg/export-html');
-        const htmlResult = buildBookHtmlDocument(text, exportMetadata, coverAsset, {
+      } else if (contentFormat === 'epub' && extension === '.html') {
+        const bytes = await resolveArchiveBytesForExport(targetBookId, 'epub');
+        const { buildRichHtmlFromArchive } = await import('@/lib/epub/export-rich-formats');
+        const htmlResult = await buildRichHtmlFromArchive(bytes, 'epub', exportMetadata, {
           theme: activeTheme,
         });
         triggered = triggerBlobDownload(
@@ -303,14 +337,55 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
           htmlResult.mimeType,
           htmlResult.filename
         );
-      } else {
-        const { buildBookEpubArchive } = await import('@/lib/gutenberg/export-epub');
-        const epubResult = buildBookEpubArchive(text, exportMetadata, coverAsset);
+      } else if (contentFormat === 'html_zip' && extension === '.html') {
+        const bytes = await resolveArchiveBytesForExport(targetBookId, 'html_zip');
+        triggered = triggerBlobDownload(
+          [new Uint8Array(bytes)],
+          'application/zip',
+          buildExportFilename(targetBookId, book.title, '.html').replace(/\.html$/, '.html.zip')
+        );
+      } else if (contentFormat === 'html_zip' && extension === '.epub') {
+        const bytes = await resolveArchiveBytesForExport(targetBookId, 'html_zip');
+        const { buildEpubFromHtmlZipArchive } = await import('@/lib/epub/export-rich-formats');
+        const epubResult = await buildEpubFromHtmlZipArchive(bytes, exportMetadata);
         triggered = triggerBlobDownload(
           [new Uint8Array(epubResult.bytes)],
           epubResult.mimeType,
           epubResult.filename
         );
+      } else {
+        const [text, coverAsset] = await Promise.all([
+          resolvePlainTextForExport(targetBookId, isOffline, isNetworkOffline, queryClient),
+          extension === '.txt'
+            ? Promise.resolve<ExportCoverAsset | null>(null)
+            : resolveCoverAssetForExport(targetBookId, isOffline, isNetworkOffline),
+        ]);
+
+        if (extension === '.txt') {
+          triggered = triggerBlobDownload(
+            [text],
+            'text/plain;charset=utf-8',
+            buildExportFilename(targetBookId, book.title, '.txt')
+          );
+        } else if (extension === '.html') {
+          const { buildBookHtmlDocument } = await import('@/lib/gutenberg/export-html');
+          const htmlResult = buildBookHtmlDocument(text, exportMetadata, coverAsset, {
+            theme: activeTheme,
+          });
+          triggered = triggerBlobDownload(
+            [htmlResult.content],
+            htmlResult.mimeType,
+            htmlResult.filename
+          );
+        } else {
+          const { buildBookEpubArchive } = await import('@/lib/gutenberg/export-epub');
+          const epubResult = buildBookEpubArchive(text, exportMetadata, coverAsset);
+          triggered = triggerBlobDownload(
+            [new Uint8Array(epubResult.bytes)],
+            epubResult.mimeType,
+            epubResult.filename
+          );
+        }
       }
 
       if (!triggered) {
@@ -342,19 +417,30 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
   const downloadOptions: DownloadOptionItem[] = [
     {
       format: 'Clean Plain Text',
-      description: 'Unabridged UTF-8 plain text served directly from Bookarium.',
+      description: isPlainTextBook
+        ? 'Unabridged UTF-8 plain text served directly from Bookarium.'
+        : 'Plain text is not archived for this volume.',
       icon: <FileText className="w-4 h-4 text-emerald-600" />,
       extension: '.txt',
-      recommended: true,
-      isAvailable: true,
+      recommended: isPlainTextBook,
+      isAvailable: isPlainTextBook,
+      unavailableLabel: 'Unavailable',
     },
     {
       format: 'EPUB E-Reader',
-      description: 'Standard EPUB 3 package with chapters, cover art & Bookarium colophon for Apple Books, Kobo & Calibre.',
+      description:
+        contentFormat === 'epub'
+          ? 'Original Project Gutenberg EPUB edition served directly from Bookarium.'
+          : contentFormat === 'html_zip'
+            ? 'Client-converted EPUB 3 package preserving illustrations, MathML, SVG & tables.'
+            : isPlainTextBook
+              ? 'Standard EPUB 3 package with chapters, cover art & Bookarium colophon for Apple Books, Kobo & Calibre.'
+              : 'EPUB edition is not archived for this volume.',
       icon: <Smartphone className="w-4 h-4 text-primary" />,
       extension: '.epub',
-      recommended: false,
-      isAvailable: true,
+      recommended: contentFormat === 'epub',
+      isAvailable: contentFormat !== 'none',
+      unavailableLabel: 'Unavailable',
     },
     {
       format: 'Kindle Format',
@@ -363,14 +449,23 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
       extension: '.mobi',
       recommended: false,
       isAvailable: false,
+      unavailableLabel: 'Coming Soon',
     },
     {
       format: 'Web HTML Archive',
-      description: 'Self-contained HTML edition inheriting your Bookarium theme with Day/Sepia/Dark switcher, TOC & cover.',
+      description:
+        contentFormat === 'html_zip'
+          ? 'Original Project Gutenberg HTML archive (.html.zip) served directly from Bookarium.'
+          : contentFormat === 'epub'
+            ? 'Client-converted standalone HTML edition with Day/Sepia/Dark theme, inline images & TOC.'
+            : isPlainTextBook
+              ? 'Self-contained HTML edition inheriting your Bookarium theme with Day/Sepia/Dark switcher, TOC & cover.'
+              : 'HTML archive is not archived for this volume.',
       icon: <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
       extension: '.html',
-      recommended: false,
-      isAvailable: true,
+      recommended: contentFormat === 'html_zip',
+      isAvailable: contentFormat !== 'none',
+      unavailableLabel: 'Unavailable',
     },
   ];
 
@@ -530,19 +625,33 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                     </Button>
                   ) : (
                     <Button
-                      variant={isNetworkOffline ? 'outline' : 'primary'}
+                      variant={isNetworkOffline || !canSaveOffline ? 'outline' : 'primary'}
                       size="sm"
-                      disabled={isNetworkOffline}
+                      disabled={isNetworkOffline || !canSaveOffline}
                       onClick={() => downloadBook(book)}
                       className="text-xs font-mono font-bold gap-1.5"
+                      title={
+                        !canSaveOffline
+                          ? 'No readable edition is currently archived for offline storage'
+                          : undefined
+                      }
                       aria-label={`Save ${book.title} for offline reading`}
                     >
                       <HardDriveDownload className="w-3.5 h-3.5" />
-                      <span>Save Offline</span>
+                      <span>{!canSaveOffline ? 'Unavailable' : 'Save Offline'}</span>
                     </Button>
                   )}
                 </div>
               </div>
+              {offlineError && (
+                <p
+                  role="alert"
+                  data-testid="download-offline-error"
+                  className="mt-2 text-xs text-destructive font-sans"
+                >
+                  {offlineError}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -609,9 +718,9 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                             size="sm"
                             disabled
                             className="text-xs font-mono opacity-75 cursor-not-allowed sm:w-full"
-                            aria-label={`${option.format} (${option.extension}) coming soon`}
+                            aria-label={`${option.format} (${option.extension}) ${(option.unavailableLabel || 'Coming Soon').toLowerCase()}`}
                           >
-                            Coming Soon
+                            {option.unavailableLabel || 'Coming Soon'}
                           </Button>
                         ) : isRowOfflineLocked ? (
                           <Button

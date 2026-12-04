@@ -1125,7 +1125,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       const changed1342 = runSummary.changedBooks.find((b: { id: number }) => b.id === 1342);
       expect(changed1342?.note).toBe('transcoded windows-1252 -> utf-8');
       const changed84 = runSummary.changedBooks.find((b: { id: number }) => b.id === 84);
-      expect(changed84?.textOutcome).toBe('⏭ skipped (oversized/invalid)');
+      expect(changed84?.textOutcome).toBe('⏭ unrecoverable (>25 MiB / missing)');
     });
   });
 });

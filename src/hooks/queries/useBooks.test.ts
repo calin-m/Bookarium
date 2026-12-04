@@ -648,9 +648,11 @@ describe('useBooks hook', () => {
       .mockRejectedValueOnce(new Error('Connection error'));
 
     const inEnrichedMock = vi.fn(() => ({
-      neq: vi.fn(() => ({
-        order: vi.fn(() => ({
-          limit: limitMock,
+      eq: vi.fn(() => ({
+        neq: vi.fn(() => ({
+          order: vi.fn(() => ({
+            limit: limitMock,
+          })),
         })),
       })),
     }));
@@ -666,9 +668,11 @@ describe('useBooks hook', () => {
               }
             : {
                 in: inEnrichedMock,
-                neq: vi.fn(() => ({
-                  order: vi.fn(() => ({
-                    limit: limitMock,
+                eq: vi.fn(() => ({
+                  neq: vi.fn(() => ({
+                    order: vi.fn(() => ({
+                      limit: limitMock,
+                    })),
                   })),
                 })),
               }

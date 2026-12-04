@@ -2649,6 +2649,8 @@ const TIER_1_CONTRACTED_MODULES = [
   'src/lib/sync-primitives.ts',
   'src/lib/catalog/supabase-query-builder.ts',
   'src/lib/catalog/catalog-mappers.ts',
+  'src/lib/epub/epub-reader.ts',
+  'src/lib/epub/export-rich-formats.ts',
 ];
 
 const TIER_2_CONTRACTED_MODULES = [
@@ -2696,6 +2698,7 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/hooks/useOfflineBooks.ts',
   'src/hooks/queries/useBooks.ts',
   'src/hooks/queries/useBookContent.ts',
+  'src/hooks/queries/useRichBookArchive.ts',
   'src/hooks/queries/useBookTranslations.ts',
   'src/hooks/useAccountSecurityActions.ts',
   'src/hooks/useNetworkStatus.ts',

@@ -2,8 +2,8 @@
  * Canonical Domain & Catalog DTO Types for Project Gutenberg Entities
  *
  * @module src/types/book.types
- * @scope Core domain TypeScript contracts (`Author`, `BookPassage`, `CatalogBook`, `CatalogResponse`, `ReadingStatus`, `BookCuration`, `Book`, `LedgerFilter`, `ActiveReadingVolume`).
- * @invariant Preserve optional contributor lifespan bounds (`birth_year`, `death_year`) on `Author`, nullable PostgreSQL `copyright` flags on `CatalogBook` and `Book`, and finite progress/bookmark coordinates on `ActiveReadingVolume`.
+ * @scope Core domain TypeScript contracts (`Author`, `BookContentFormat`, `BookPassage`, `CatalogBook`, `CatalogResponse`, `ReadingStatus`, `BookCuration`, `Book`, `LedgerFilter`, `ActiveReadingVolume`).
+ * @invariant Preserve optional contributor lifespan bounds (`birth_year`, `death_year`) on `Author`, nullable PostgreSQL `copyright` flags and `BookContentFormat` format discriminators on `CatalogBook` and `Book`, and finite progress/bookmark coordinates on `ActiveReadingVolume`.
  * @rationale Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
  * @adr ADR-036, ADR-071, ADR-087, ADR-088
  */
@@ -13,6 +13,8 @@ export interface Author {
   birth_year?: number | null;
   death_year?: number | null;
 }
+
+export type BookContentFormat = 'txt' | 'epub' | 'html_zip' | 'none';
 
 export interface BookPassage {
   chapterLabel: string;
@@ -37,6 +39,7 @@ export interface CatalogBook {
   media_type: string;
   formats: Record<string, string>;
   download_count: number;
+  content_format?: BookContentFormat;
   quotes?: BookPassage[];
 }
 
@@ -79,6 +82,7 @@ export interface Book {
   epubUrl: string | null;
   htmlUrl: string | null;
   txtUrl: string | null;
+  contentFormat?: BookContentFormat;
   downloadCount: number;
 }
 

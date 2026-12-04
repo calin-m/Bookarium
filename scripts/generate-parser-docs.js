@@ -194,6 +194,20 @@ function generateMarkdown() {
         'Defines `ChapterSection`, `DynamicBookPassage`, and the immutable `GUTENBERG_PARSER_CONFIG` parameter dictionary.',
       exports: extractModuleExports('types.ts'),
     },
+    {
+      file: 'src/lib/epub/epub-reader.ts',
+      title: 'Bounded Client-Side EPUB / HTML-ZIP Reader Engine',
+      description:
+        'Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries) via `fflate`, enforces strict `DOMParser` allowlist sanitization into pure React JSX chapter ASTs (`nonProse: true` on `<svg>`/`<math>`/`<img>`, raster-only `blob:` URLs), and paginates blocks.',
+      exports: extractModuleExports('../epub/epub-reader.ts'),
+    },
+    {
+      file: 'src/lib/epub/export-rich-formats.ts',
+      title: 'Client-Side EPUB <-> HTML Rich Cross-Converter',
+      description:
+        'Converts rich EPUB 2/3 archives into standalone Day/Sepia/Dark `.html` files (`buildRichHtmlFromArchive`) and `-h.zip` archives into EPUB 3 `.epub` containers (`buildEpubFromHtmlZipArchive`) inside the browser.',
+      exports: extractModuleExports('../epub/export-rich-formats.ts'),
+    },
   ];
 
   const lines = [
@@ -201,7 +215,7 @@ function generateMarkdown() {
     '',
     '> **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  ',
     `> **Last Synchronized**: \`${timestamp}\`  `,
-    `> **Target Subsystem**: \`src/lib/gutenberg/\` (100% Client/Worker Compatible, Zero Node.js Dependencies)`,
+    `> **Target Subsystem**: \`src/lib/gutenberg/\` & \`src/lib/epub/\` (100% Client/Worker Compatible, Zero Node.js Dependencies)`,
     '',
     '---',
     '',
@@ -225,6 +239,8 @@ function generateMarkdown() {
     '    Flow -->|"preserveItalicMarkers"| ExpShared["Shared XHTML Serializer (export-shared.ts)"]',
     '    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]',
     '    ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]',
+    '    RichZip["EPUB / -h.zip Archive"] -->|"fflate + DOMParser Allowlist"| EpubReader["Sanitized Chapter AST (epub-reader.ts)"]',
+    '    EpubReader --> RichConvert["Rich Cross-Converter (export-rich-formats.ts: EPUB <-> HTML)"]',
     '```',
     '',
     '---',

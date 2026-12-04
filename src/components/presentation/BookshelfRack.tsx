@@ -610,7 +610,13 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                       isDownloadingOffline={downloadingBookId === book.id}
                       onToggleSave={toggleSave}
                       onToggleFavorite={toggleFavorite}
-                      onToggleOffline={handleToggleOffline}
+                      onToggleOffline={
+                        !book.content_format ||
+                        book.content_format !== 'none' ||
+                        isBookOffline(book.id)
+                          ? handleToggleOffline
+                          : undefined
+                      }
                       onSpineClick={handleSpineClick}
                       onBookClick={onBookClick}
                       onDownloadClick={onDownloadClick}
@@ -646,7 +652,13 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
           isDownloadingOffline={downloadingBookId === selectedMobileBook.id}
           onToggleSave={toggleSave}
           onToggleFavorite={toggleFavorite}
-          onToggleOffline={handleToggleOffline}
+          onToggleOffline={
+            !selectedMobileBook.content_format ||
+            selectedMobileBook.content_format !== 'none' ||
+            isBookOffline(selectedMobileBook.id)
+              ? handleToggleOffline
+              : undefined
+          }
           onBookClick={onBookClick}
           onDownloadClick={onDownloadClick}
           cloudBookshelves={cloudBookshelves}

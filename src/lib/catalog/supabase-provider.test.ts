@@ -65,6 +65,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: ['Best Books Ever'],
         languages: ['en'],
         copyright: false,
+        content_format: 'txt',
         download_count: 54321,
         max_author_death_year: 1817,
         min_author_birth_year: 1775,
@@ -241,6 +242,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: ['Best Books Ever'],
         languages: ['en'],
         copyright: false,
+        content_format: 'txt',
         download_count: 50000,
         max_author_death_year: 1817,
         min_author_birth_year: 1775,
@@ -257,6 +259,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: ['Mystery'],
         languages: ['en'],
         copyright: false,
+        content_format: 'txt',
         download_count: 30000,
         max_author_death_year: 1976,
         min_author_birth_year: 1890,
@@ -315,9 +318,9 @@ describe('SupabaseCatalogProvider', () => {
       expect(result.jurisdictionRule).toBe('US_PUBLIC_DOMAIN');
       expect(client.from().select).toHaveBeenCalledWith(CATALOG_METADATA_COLUMNS, { count: 'planned' });
       expect(CATALOG_METADATA_COLUMNS).not.toContain('quotes');
-      expect(CATALOG_METADATA_COLUMNS).not.toContain('content');
+      expect(CATALOG_METADATA_COLUMNS).not.toMatch(/\bcontent\b/);
       expect(CATALOG_WITH_QUOTES_COLUMNS).toContain('quotes');
-      expect(CATALOG_WITH_QUOTES_COLUMNS).not.toContain('content');
+      expect(CATALOG_WITH_QUOTES_COLUMNS).not.toMatch(/\bcontent\b/);
       expect(QUOTE_POOL_COLUMNS).toContain('quote0:quotes->0');
       expect(QUOTE_POOL_COLUMNS).toContain('quote1:quotes->1');
       expect(builder.eq).toHaveBeenCalledWith('copyright', false);
@@ -494,7 +497,7 @@ describe('SupabaseCatalogProvider', () => {
       const singleUnsupported = await provider.searchBooks({
         page: 1,
         limit: 32,
-        mimeType: 'application/epub+zip',
+        mimeType: 'application/x-mobipocket-ebook',
         country: 'US',
       });
       expect(singleUnsupported.results).toEqual([]);
@@ -505,7 +508,7 @@ describe('SupabaseCatalogProvider', () => {
       const multiUnsupported = await provider.searchBooks({
         page: 1,
         limit: 32,
-        mimeType: 'application/epub+zip,text/html',
+        mimeType: 'application/x-mobipocket-ebook,application/pdf',
         country: 'US',
       });
       expect(multiUnsupported.results).toEqual([]);
@@ -1054,7 +1057,7 @@ describe('SupabaseCatalogProvider', () => {
       expect(translationsSelectMock).toHaveBeenNthCalledWith(2, 'book_id, language, is_original');
       expect(translationsInMock).toHaveBeenCalledWith('work_id', ['Q170583']);
       expect(booksSelectMock).toHaveBeenCalledWith(
-        'id, title, download_count, copyright, authors, translators'
+        'id, title, download_count, copyright, content_format, authors, translators'
       );
       expect(booksInMock).toHaveBeenCalledWith('id', [50001, 43647, 60002, 1342]);
 
@@ -1152,6 +1155,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: [],
         languages: ['en'],
         copyright: false,
+        content_format: 'txt',
         download_count: 1000,
         max_author_death_year: 1817,
         min_author_birth_year: 1775,
@@ -1334,6 +1338,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: [],
         languages: ['en'],
         copyright: valid ? false : true,
+        content_format: 'txt',
         download_count: 1000 - id,
         max_author_death_year: valid ? 1817 : 2005,
         min_author_birth_year: valid ? 1775 : 1940,
@@ -1393,6 +1398,7 @@ describe('SupabaseCatalogProvider', () => {
         };
         chain.select = vi.fn().mockReturnValue(chain);
         chain.eq = vi.fn().mockReturnValue(chain);
+        chain.neq = vi.fn().mockReturnValue(chain);
         chain.textSearch = vi.fn().mockReturnValue(chain);
         chain.lte = vi.fn().mockReturnValue(chain);
         chain.order = vi.fn().mockReturnValue(chain);
@@ -1553,6 +1559,7 @@ describe('SupabaseCatalogProvider', () => {
         bookshelves: [],
         languages: ['en'],
         copyright: false,
+        content_format: 'txt',
         download_count: 50000,
         max_author_death_year: 1817,
         min_author_birth_year: 1775,
@@ -1567,6 +1574,7 @@ describe('SupabaseCatalogProvider', () => {
       };
       searchChain.select = vi.fn().mockReturnValue(searchChain);
       searchChain.eq = vi.fn().mockReturnValue(searchChain);
+      searchChain.neq = vi.fn().mockReturnValue(searchChain);
       searchChain.lte = vi.fn().mockReturnValue(searchChain);
       searchChain.order = vi.fn().mockReturnValue(searchChain);
       const searchClient = { from: vi.fn(() => searchChain) };

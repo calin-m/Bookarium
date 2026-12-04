@@ -44,13 +44,16 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
       }))
     );
   const savedBooks = useBookshelfStore((s) => s.savedBooks);
+  const readableSavedBooks = savedBooks.filter(
+    (b) => b.content_format !== 'none'
+  );
 
   const acceptedFellows: AcceptedFellowSummary[] = getAcceptedFellows();
   const [selectedFellowId, setSelectedFellowId] = useState<string>(
     preselectedFellow?.fellowId || acceptedFellows[0]?.fellowId || ''
   );
   const [selectedBookId, setSelectedBookId] = useState<number>(
-    initialBookId || savedBooks[0]?.id || 1342
+    initialBookId || readableSavedBooks[0]?.id || 1342
   );
   const [newFellowHandle, setNewFellowHandle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,7 +139,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
               >
                 {initialBookTitle}
               </p>
-            ) : savedBooks.length > 0 ? (
+            ) : readableSavedBooks.length > 0 ? (
               <Select
                 wrapperClassName="mt-1"
                 aria-label="Select volume for Symposium"
@@ -147,7 +150,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
                   <ChevronDown className="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 }
               >
-                {savedBooks.map((book) => (
+                {readableSavedBooks.map((book) => (
                   <option key={book.id} value={book.id}>
                     {book.title}
                   </option>

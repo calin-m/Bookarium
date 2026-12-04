@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
- * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `redirect: 'manual'` on all outbound R2 requests, and bound streamed cover payloads (`MAX_R2_COVER_BYTES`) and gzip decompression output (`MAX_R2_BOOK_BYTES`).
+ * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `redirect: 'manual'` on all outbound R2 requests, and bound streamed cover payloads (`MAX_R2_COVER_BYTES`), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082
@@ -11,8 +11,10 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
 export const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
+export const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 export const R2_DEFAULT_TIMEOUT_MS = 10_000;
+export const R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS = 20_000;
 
 const R2_ACCOUNT_ID_REGEX = /^[a-z0-9]{16,64}$/i;
 const R2_BUCKET_NAME_REGEX = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -383,6 +385,209 @@ export async function fetchR2CoverBytes(
   }
 
   return result;
+}
+
+export type R2BookArchiveStreamResult =
+  | {
+      status: 'ok';
+      stream: ReadableStream<Uint8Array>;
+      contentType: 'application/epub+zip' | 'application/zip';
+      contentLength: number | null;
+    }
+  | { status: 'not_found' }
+  | { status: 'unconfigured' }
+  | { status: 'error' };
+
+function isValidZipLeadingBytes(chunk: Uint8Array): boolean {
+  return (
+    chunk.byteLength >= 4 &&
+    chunk[0] === 0x50 &&
+    chunk[1] === 0x4b &&
+    chunk[2] === 0x03 &&
+    chunk[3] === 0x04
+  );
+}
+
+/**
+ * Streams a validated `.epub` or `.html.zip` archive directly from private Cloudflare R2
+ * with ZIP magic-byte pre-validation and a strict `MAX_R2_ARCHIVE_BYTES` ceiling.
+ */
+export async function fetchR2BookArchiveStream(
+  bookId: number,
+  archiveType: 'epub' | 'html_zip',
+  externalSignal?: AbortSignal
+): Promise<R2BookArchiveStreamResult> {
+  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+    return { status: 'error' };
+  }
+
+  const normalizedId = Math.trunc(bookId);
+  const objectKey =
+    archiveType === 'epub'
+      ? `books/${normalizedId}.epub`
+      : `books/${normalizedId}.html.zip`;
+  const responseMime: 'application/epub+zip' | 'application/zip' =
+    archiveType === 'epub' ? 'application/epub+zip' : 'application/zip';
+
+  const reqResult = await executeSignedR2Request({
+    method: 'GET',
+    objectKey,
+    timeoutMs: R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS,
+    externalSignal,
+  });
+
+  if (reqResult.status !== 'ok') {
+    return reqResult;
+  }
+
+  const rawLengthHeader = reqResult.response.headers?.get('content-length');
+  let contentLength: number | null = null;
+  if (rawLengthHeader) {
+    const parsedLength = Number(rawLengthHeader);
+    if (!Number.isFinite(parsedLength) || parsedLength <= 0 || parsedLength > MAX_R2_ARCHIVE_BYTES) {
+      reqResult.cleanup();
+      return { status: 'error' };
+    }
+    contentLength = Math.trunc(parsedLength);
+  }
+
+  if (!reqResult.response.body) {
+    reqResult.cleanup();
+    return { status: 'error' };
+  }
+
+  const reader = reqResult.response.body.getReader();
+  const initialChunks: Uint8Array[] = [];
+  let initialBytes = 0;
+
+  try {
+    while (initialBytes < 4) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        initialChunks.push(value);
+        initialBytes += value.byteLength;
+        if (initialBytes > MAX_R2_ARCHIVE_BYTES) {
+          reqResult.controller.abort();
+          reqResult.cleanup();
+          return { status: 'error' };
+        }
+      }
+    }
+
+    if (initialBytes < 4) {
+      reqResult.cleanup();
+      return { status: 'error' };
+    }
+
+    const headerProbe = new Uint8Array(4);
+    let copied = 0;
+    for (const c of initialChunks) {
+      const take = Math.min(4 - copied, c.byteLength);
+      headerProbe.set(c.subarray(0, take), copied);
+      copied += take;
+      if (copied >= 4) break;
+    }
+
+    if (!isValidZipLeadingBytes(headerProbe)) {
+      reqResult.controller.abort();
+      reqResult.cleanup();
+      return { status: 'error' };
+    }
+  } catch {
+    reqResult.controller.abort();
+    reqResult.cleanup();
+    return { status: 'error' };
+  }
+
+  // Clear initial header timeout so long mobile archive streams rely on external/cancel signals
+  reqResult.cleanup();
+  let totalStreamedBytes = initialBytes;
+  let headFlushed = false;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!headFlushed) {
+        headFlushed = true;
+        for (const chunk of initialChunks) {
+          controller.enqueue(chunk);
+        }
+        return;
+      }
+
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        if (value && value.byteLength > 0) {
+          totalStreamedBytes += value.byteLength;
+          if (totalStreamedBytes > MAX_R2_ARCHIVE_BYTES) {
+            reqResult.controller.abort();
+            controller.error(new Error('Archive exceeded MAX_R2_ARCHIVE_BYTES'));
+            return;
+          }
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        reqResult.controller.abort();
+        controller.error(err instanceof Error ? err : new Error('R2 archive stream error'));
+      }
+    },
+    async cancel() {
+      reqResult.controller.abort();
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore reader cancel cleanup failures
+      }
+    },
+  });
+
+  return {
+    status: 'ok',
+    stream,
+    contentType: responseMime,
+    contentLength,
+  };
+}
+
+/**
+ * Probes Cloudflare R2 via signed `HEAD` requests to discover whether an `.epub` or `.html.zip`
+ * fallback archive exists when `books/<id>.txt.gz` is absent.
+ */
+export async function headR2AvailableArchiveFormat(
+  bookId: number,
+  externalSignal?: AbortSignal
+): Promise<'epub' | 'html_zip' | null> {
+  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+    return null;
+  }
+
+  const normalizedId = Math.trunc(bookId);
+  const candidates: Array<{ format: 'epub' | 'html_zip'; key: string }> = [
+    { format: 'epub', key: `books/${normalizedId}.epub` },
+    { format: 'html_zip', key: `books/${normalizedId}.html.zip` },
+  ];
+
+  for (const candidate of candidates) {
+    const reqResult = await executeSignedR2Request({
+      method: 'HEAD',
+      objectKey: candidate.key,
+      timeoutMs: Math.min(R2_DEFAULT_TIMEOUT_MS, 4000),
+      externalSignal,
+    });
+    if (reqResult.status === 'ok') {
+      reqResult.cleanup();
+      return candidate.format;
+    }
+    if (reqResult.status === 'unconfigured') {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 export async function fetchR2BookText(

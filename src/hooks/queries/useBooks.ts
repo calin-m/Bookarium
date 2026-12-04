@@ -595,6 +595,7 @@ export async function fetchQuoteEnrichedBooks(
         : baseSelect;
 
     const { data, error } = await scopedSelect
+      .eq('content_format', 'txt')
       .neq('quotes', '[]')
       .order('download_count', { ascending: false })
       .limit(boundedLimit);
@@ -606,7 +607,12 @@ export async function fetchQuoteEnrichedBooks(
     const books: CatalogBook[] = [];
     for (const row of data) {
       if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
-      if (row.copyright === true) continue;
+      if (
+        row.copyright === true ||
+        (row.content_format && row.content_format !== 'txt')
+      ) {
+        continue;
+      }
       const rowWithQuotes = row as { quotes?: unknown; quote0?: unknown; quote1?: unknown };
       const rawQuotes = Array.isArray(rowWithQuotes.quotes)
         ? rowWithQuotes.quotes
@@ -630,6 +636,7 @@ export async function fetchQuoteEnrichedBooks(
         languages: Array.isArray(row.languages) ? row.languages : ['en'],
         copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
         media_type: 'Text',
+        content_format: 'txt',
         formats: {},
         download_count: typeof row.download_count === 'number' ? row.download_count : 0,
         quotes: validPassages.slice(0, 2),

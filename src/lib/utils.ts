@@ -10,6 +10,7 @@
 import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
+import type { BookContentFormat } from '@/types/book.types';
 
 /**
  * Known Project Gutenberg & official mirror hostnames whose cover artwork is always served
@@ -44,14 +45,47 @@ export function buildR2TextUrl(bookId?: number | null): string | null {
 }
 
 /**
- * Synthesizes uniform R2-backed format URLs (`text/plain; charset=utf-8` & `image/jpeg`)
- * deterministically from `bookId` without storing duplicate format maps in PostgreSQL.
+ * Builds the canonical same-origin R2 EPUB archive proxy URL for a positive integer volume ID.
  */
-export function buildR2BookFormats(bookId?: number | null): Record<string, string> {
-  const textUrl = buildR2TextUrl(bookId);
+export function buildR2EpubUrl(bookId?: number | null): string | null {
+  if (typeof bookId !== 'number' || !Number.isInteger(bookId) || bookId <= 0) {
+    return null;
+  }
+  return `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${Math.trunc(bookId)}&type=epub`;
+}
+
+/**
+ * Builds the canonical same-origin R2 HTML zip archive proxy URL for a positive integer volume ID.
+ */
+export function buildR2HtmlZipUrl(bookId?: number | null): string | null {
+  if (typeof bookId !== 'number' || !Number.isInteger(bookId) || bookId <= 0) {
+    return null;
+  }
+  return `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${Math.trunc(bookId)}&type=html_zip`;
+}
+
+/**
+ * Synthesizes uniform R2-backed format URLs (`text/plain; charset=utf-8`, `application/epub+zip`,
+ * or `text/html`, plus `image/jpeg`) deterministically from `bookId` and `contentFormat`.
+ */
+export function buildR2BookFormats(
+  bookId?: number | null,
+  contentFormat: BookContentFormat = 'txt'
+): Record<string, string> {
   const coverUrl = buildR2CoverUrl(bookId);
+  const readingFormat: Record<string, string> = {};
+  if (contentFormat === 'txt') {
+    const textUrl = buildR2TextUrl(bookId);
+    if (textUrl) readingFormat['text/plain; charset=utf-8'] = textUrl;
+  } else if (contentFormat === 'epub') {
+    const epubUrl = buildR2EpubUrl(bookId);
+    if (epubUrl) readingFormat['application/epub+zip'] = epubUrl;
+  } else if (contentFormat === 'html_zip') {
+    const htmlUrl = buildR2HtmlZipUrl(bookId);
+    if (htmlUrl) readingFormat['text/html'] = htmlUrl;
+  }
   return {
-    ...(textUrl ? { 'text/plain; charset=utf-8': textUrl } : {}),
+    ...readingFormat,
     ...(coverUrl ? { 'image/jpeg': coverUrl } : {}),
   };
 }
@@ -177,26 +211,29 @@ export function sanitizeBookFormatUrl(
  */
 export function extractBookFormats(
   formats: Record<string, string> = {},
-  bookId?: number
+  bookId?: number,
+  contentFormat?: BookContentFormat
 ): BookFormatInfo {
   const result: BookFormatInfo = {};
 
   for (const [key, rawUrl] of Object.entries(formats || {})) {
     const isCoverKey = key.includes('image/jpeg') || key.includes('image/png');
     const isTextKey = key.includes('text/plain');
+    const isEpubKey = key.includes('epub');
+    const isHtmlKey = key.includes('text/html');
     const url = sanitizeBookFormatUrl(
       rawUrl,
       isCoverKey
         ? { allowBlob: true, allowInternalContentPath: true }
-        : isTextKey
+        : isTextKey || isEpubKey || isHtmlKey
           ? { allowInternalContentPath: true }
           : undefined
     );
     if (!url) continue;
 
-    if (key.includes('epub')) {
+    if (isEpubKey) {
       result.epub = url;
-    } else if (key.includes('text/html')) {
+    } else if (isHtmlKey) {
       result.html = url;
     } else if (isTextKey) {
       result.txt = url;
@@ -212,8 +249,16 @@ export function extractBookFormats(
 
   // Deterministic same-origin R2 defaults for active public domain assets
   if (bookId && bookId > 0) {
-    if (!result.txt) {
+    const effectiveFormat: BookContentFormat =
+      contentFormat ??
+      (result.epub && !result.txt ? 'epub' : result.html && !result.txt ? 'html_zip' : 'txt');
+
+    if (effectiveFormat === 'txt' && !result.txt) {
       result.txt = buildR2TextUrl(bookId) ?? undefined;
+    } else if (effectiveFormat === 'epub' && !result.epub) {
+      result.epub = buildR2EpubUrl(bookId) ?? undefined;
+    } else if (effectiveFormat === 'html_zip' && !result.html) {
+      result.html = buildR2HtmlZipUrl(bookId) ?? undefined;
     }
     if (!result.coverImage) {
       result.coverImage = buildR2CoverUrl(bookId) ?? undefined;

@@ -13,6 +13,7 @@ const zlib = require('zlib');
 
 const R2_DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
+const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 const MAX_R2_LIST_XML_BYTES = 10 * 1024 * 1024;
 const DEFAULT_R2_PUT_CONCURRENCY = 8;
 const R2_ACCOUNT_ID_REGEX = /^[a-z0-9]{16,64}$/i;
@@ -483,7 +484,7 @@ async function listR2PrefixIds(config, prefix, keyRegex, options = {}) {
     }
   }
 
-  return { ids, keyCount: result.keyCount, apiCalls: result.apiCalls };
+  return { ids, keyCount: result.keyCount, apiCalls: result.apiCalls, objects: result.objects };
 }
 
 async function fetchR2GzippedText(config, key, options = {}) {
@@ -610,6 +611,7 @@ function appendStepSummary(stepSummaryPath, reportMarkdown, fsImpl = fs) {
 module.exports = {
   R2_DEFAULT_TIMEOUT_MS,
   MAX_R2_BOOK_BYTES,
+  MAX_R2_ARCHIVE_BYTES,
   MAX_R2_LIST_XML_BYTES,
   DEFAULT_R2_PUT_CONCURRENCY,
   R2_ACCOUNT_ID_REGEX,

@@ -200,13 +200,18 @@ export async function fetchBookContent(url?: string, bookId?: number): Promise<s
   }
 }
 
-export function useBookContent(contentUrl?: string, bookId?: number) {
+export function useBookContent(
+  contentUrl?: string,
+  bookId?: number,
+  options?: { enabled?: boolean }
+) {
   const canonicalUrlKey = bookId && bookId > 0 ? undefined : contentUrl;
   const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
+  const isQueryEnabled = Boolean(contentUrl || bookId) && (options?.enabled ?? true);
   return useQuery({
     queryKey: ['book-content', canonicalUrlKey, bookId, effectiveCountry],
     queryFn: () => fetchBookContent(contentUrl, bookId),
-    enabled: Boolean(contentUrl || bookId),
+    enabled: isQueryEnabled,
     networkMode: 'always',
     staleTime: BOOK_CONTENT_CACHE_TTL_MS, // 1 hour caching for book text
     gcTime: BOOK_CONTENT_CACHE_TTL_MS,

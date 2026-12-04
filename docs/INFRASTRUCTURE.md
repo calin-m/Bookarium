@@ -88,7 +88,7 @@ flowchart TD
 
 ### 3.1 Cloudflare R2 Object Storage (Primary Paid Threshold for Full Corpus)
 
-Bookarium stores gzipped public-domain book texts (`books/<id>.txt.gz`), cover artwork (`covers/<id>.jpg`), and delta sync cooldown state (`_meta/r2-sync-state.json.gz`) in a **private Cloudflare R2 bucket** proxied exclusively through [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/covers/[file]/route.ts`](../src/app/covers/[file]/route.ts), and [`src/lib/r2-client.ts`](../src/lib/r2-client.ts) (`r2.dev` public URLs disabled, zero runtime Project Gutenberg fallback).
+Bookarium stores gzipped public-domain book texts (`books/<id>.txt.gz`), fallback original archives (`books/<id>.epub`, `books/<id>.html.zip`), cover artwork (`covers/<id>.jpg`), and delta sync cooldown state (`_meta/r2-sync-state.json.gz`) in a **private Cloudflare R2 bucket** proxied exclusively through [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/covers/[file]/route.ts`](../src/app/covers/[file]/route.ts), and [`src/lib/r2-client.ts`](../src/lib/r2-client.ts) (`r2.dev` public URLs disabled, zero runtime Project Gutenberg fallback).
 
 | Metric | R2 Free Tier (Standard Storage) | R2 Paid Standard Overages *(Approx.)* | Primary Bookarium Cost Driver & Mitigation |
 | :--- | :--- | :--- | :--- |

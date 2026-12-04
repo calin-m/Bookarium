@@ -11,6 +11,7 @@
  */
 
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import type { BookContentFormat } from '@/types/book.types';
 import { getBookPassages, hasCuratedBookPassages, type BookPassage } from '@/config/featured-books';
 import { extractDynamicBookPassages } from '@/lib/gutenberg/passages';
 import { useBookContent } from '@/hooks/queries/useBookContent';
@@ -119,6 +120,7 @@ export interface UseBookPassageShuffleParams {
   authors?: Array<{ name: string } | string> | string;
   subjects?: string[];
   contentUrl?: string;
+  contentFormat?: BookContentFormat;
   supabaseQuotes?: BookPassage[];
   enabled?: boolean;
   deferContentFallback?: boolean;
@@ -134,6 +136,7 @@ export function useBookPassageShuffle({
   authors = [],
   subjects = [],
   contentUrl,
+  contentFormat,
   supabaseQuotes,
   enabled = true,
   deferContentFallback = false,
@@ -156,15 +159,20 @@ export function useBookPassageShuffle({
     return hasCuratedBookPassages(id, title);
   }, [id, title]);
 
+  const isPlainTextBook = !contentFormat || contentFormat === 'txt';
   const hasMultiSpreadSupabaseQuotes = Array.isArray(supabaseQuotes) && supabaseQuotes.length >= 2;
   const cachedPassages = useMemo(
-    () => (id > 0 && !hasMultiSpreadSupabaseQuotes ? readCachedBookPassages(id) : undefined),
-    [id, hasMultiSpreadSupabaseQuotes]
+    () =>
+      id > 0 && isPlainTextBook && !hasMultiSpreadSupabaseQuotes
+        ? readCachedBookPassages(id)
+        : undefined,
+    [id, isPlainTextBook, hasMultiSpreadSupabaseQuotes]
   );
   const hasCachedPassages = Array.isArray(cachedPassages) && cachedPassages.length >= 2;
 
   const shouldFetchFullContent =
     enabled &&
+    isPlainTextBook &&
     !deferContentFallback &&
     !hasMultiSpreadSupabaseQuotes &&
     !hasCachedPassages &&
@@ -199,12 +207,15 @@ export function useBookPassageShuffle({
   }, [hasCachedPassages, cachedPassages, rawBookText, id, title, normalizedAuthors, subjects]);
 
   useEffect(() => {
-    if (!hasCachedPassages && rawBookText && id > 0 && dynamicPassages.length >= 2) {
+    if (isPlainTextBook && !hasCachedPassages && rawBookText && id > 0 && dynamicPassages.length >= 2) {
       writeCachedBookPassages(id, dynamicPassages);
     }
-  }, [hasCachedPassages, rawBookText, id, dynamicPassages]);
+  }, [isPlainTextBook, hasCachedPassages, rawBookText, id, dynamicPassages]);
 
   const passages: BookPassage[] = useMemo(() => {
+    if (!isPlainTextBook) {
+      return [];
+    }
     // Tier 1: Primary Supabase public.books.quotes (10–16 multi-quote spreads per book)
     if (Array.isArray(supabaseQuotes) && supabaseQuotes.length > 0) {
       if (dynamicPassages.length > 1) {
@@ -225,7 +236,7 @@ export function useBookPassageShuffle({
       return [...(curatedPassages.length > 0 ? curatedPassages : [baseFirstPassage]), ...dynamicPassages.slice(1)];
     }
     return curatedPassages.length > 0 ? curatedPassages : [baseFirstPassage];
-  }, [supabaseQuotes, isCuratedFeatured, curatedPassages, dynamicPassages]);
+  }, [isPlainTextBook, supabaseQuotes, isCuratedFeatured, curatedPassages, dynamicPassages]);
 
   const isLoadingPassages = Boolean(
     isFetching &&
