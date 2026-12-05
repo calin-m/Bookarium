@@ -20,8 +20,8 @@ Canonical reference for **deployment environments**, **free vs. paid provider ti
 | Deployment Profile | Target Audience | Required External Accounts | Approx. Monthly Cost | What Works & Key Constraints |
 | :--- | :--- | :--- | :--- | :--- |
 | **Mode 0 — Local Keyless Dev & Test Runner** | Contributors, UI reviewers, CI verification | **None** | **`$0`** | Runs `npm run dev` / `npm run dev:open`, bundled curated classics ([`src/lib/catalog/curated-fallback.ts`](../src/lib/catalog/curated-fallback.ts)), IndexedDB offline books ([`src/lib/offline-storage.ts`](../src/lib/offline-storage.ts)), all MSW v3 Vitest suites, and `npm run verify`. Uncached online `/api/books/content` text/cover calls fail closed cleanly (`503` / `404`). |
-| **Mode 1 — Partial / Starter Self-Hosting** | Personal forks, staging demos, curated libraries | Vercel Hobby + Supabase Free + Cloudflare R2 Free + Public GitHub Repo *(Turnstile optional)* | **`$0`** *(strictly personal / non-commercial)* | Hosts the **complete `78,000+` metadata catalog** in Supabase PostgreSQL (`< 500 MB`, because full book texts live outside PostgreSQL) **plus** a curated or top-popular subset of `covers/<id>.jpg` & `books/<id>.txt.gz` seeded into R2 via `npm run r2:sync -- --limit=...` or `--ids=...` within R2's **`10 GB-month`** free storage cap. Subject to Supabase Free's **7-day inactivity pause**. |
-| **Mode 2 — Full `78,000+` Corpus Production** | Full self-hosted public library | Vercel Hobby/Pro + Supabase Free/Pro + Cloudflare R2 Paid Standard + Public GitHub Repo *(Turnstile optional)* | **`~$0.25–$0.50/mo`** (R2 storage only on low-traffic personal hosts) up to **`~$45+/mo`** with Vercel Pro + Supabase Pro | Pre-seeding all **`78,000+`** gzipped texts and covers (`~12–25+ GB` total depending on JPEG cover footprint) crosses R2's **`10 GB`** free storage quota (`~$0.015/GB-month` overage with **`$0` egress fees**). Upgrade to **Vercel Pro** for commercial/team hosting or higher transfer/compute budgets, and **Supabase Pro** for zero-pause SLA, automatic backups, `> 500 MB` DB, or `> 5 GB` DB egress. |
+| **Mode 1 — Partial / Starter Self-Hosting** | Personal forks, staging demos, curated libraries | Vercel Hobby + Supabase Free + Cloudflare R2 Free + Public GitHub Repo *(Turnstile optional)* | **`$0`** *(strictly personal / non-commercial)* | Hosts the **complete `78,000+` metadata catalog** in Supabase PostgreSQL (`< 500 MB`, because full book texts & rich archives live outside PostgreSQL) **plus** a curated or top-popular subset of `covers/<id>.jpg`, `books/<id>.txt.gz`, and fallback `.epub`/`.html.zip` archives seeded into R2 via `npm run r2:sync -- --limit=...` or `--ids=...` within R2's **`10 GB-month`** free storage cap. Subject to Supabase Free's **7-day inactivity pause**. |
+| **Mode 2 — Full `78,000+` Corpus Production** | Full self-hosted public library | Vercel Hobby/Pro + Supabase Free/Pro + Cloudflare R2 Paid Standard + Public GitHub Repo *(Turnstile optional)* | **`~$0.25–$0.50/mo`** (R2 storage only on low-traffic personal hosts) up to **`~$45+/mo`** with Vercel Pro + Supabase Pro | Pre-seeding all **`78,000+`** gzipped texts, fallback `.epub`/`.html.zip` archives, and covers (`~12–25+ GB` total depending on archive & JPEG cover footprint) crosses R2's **`10 GB`** free storage quota (`~$0.015/GB-month` overage with **`$0` egress fees**). Upgrade to **Vercel Pro** for commercial/team hosting or higher transfer/compute budgets, and **Supabase Pro** for zero-pause SLA, automatic backups, `> 500 MB` DB, or `> 5 GB` DB egress. |
 
 ---
 
@@ -42,19 +42,19 @@ flowchart TD
     end
 
     subgraph OriginServices ["3. Persistent Origins, Database & Bot Protection"]
-        R2Bucket[("☁️ Private Cloudflare R2 Bucket (Standard)\ncovers/{id}.jpg • books/{id}.txt.gz\nFree <= 10 GB-month • $0 Egress Forever")]
+        R2Bucket[("☁️ Private Cloudflare R2 Bucket (Standard)\ncovers/{id}.jpg • books/{id}.txt.gz • .epub • .html.zip\nFree <= 10 GB-month • $0 Egress Forever")]
         SupaCloud[("🗄️ Supabase Cloud (PostgreSQL + Auth + RLS)\n15 RLS Tables • 500 MB Free / 8 GB Pro • anon 3s / auth 8s Timeout")]
         Turnstile["🛡️ Cloudflare Turnstile (Optional)\n(challenges.cloudflare.com • Free Unlimited Checks)"]
     end
 
     subgraph VercelPlane ["4. Application Delivery & Compute (Vercel Platform)"]
-        EdgeCDN["⚡ Vercel Global Edge CDN PoPs\ns-maxage: 12h quotes / 24h catalog, text & OG / 7d translations / 30d covers\nsrc/proxy.ts skips session refresh on stateless/prefetch/rsc routes & geo cookies on /api/* & sw.js"]
+        EdgeCDN["⚡ Vercel Global Edge CDN PoPs\ns-maxage: 12h quotes / 24h catalog, text/archives & OG / 7d translations / 30d covers\nsrc/proxy.ts skips session refresh on stateless/prefetch/rsc routes & geo cookies on /api/* & sw.js"]
         VercelOrigin["⚙️ Vercel Serverless Runtime (Pinned iad1 • maxDuration: 30s)\n/api/books/** & /auth/callback • Curated Fallback when DB Unset\n(Tokens: R2 Read-Only + Public Supabase Anon Key)"]
         VercelObs["📊 Vercel Web Analytics & Speed Insights\n(Cookie-Less Aggregate RUM Telemetry)"]
     end
 
     subgraph UserDevicePlane ["5. User Device, Offline PWA & Reader ($0 / Zero API Keys)"]
-        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v7) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books • 7-Store Outbox)"]
+        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v7) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books: .txt + archiveBlob, 100 MiB default • 7-Store Outbox)"]
         EndUser(["👤 Reader / End User\n($0 • Zero Keys • Zero Account Required)"])
     end
 
@@ -80,7 +80,7 @@ flowchart TD
 > **Key Isolation Boundaries Shown Above**:
 > - **Zero Runtime Project Gutenberg Traffic**: `VercelOrigin` and `BrowserPWA` **never** contact `PGMirrors` or `www.gutenberg.org` — only `GHActions` / local maintainer CLI runs read external mirrors.
 > - **Dual-Token Least Privilege**: `VercelOrigin` holds a **Read-Only** Cloudflare R2 token and never holds `SUPABASE_SERVICE_ROLE_KEY`; only `GHActions` holds Read/Write R2 and `service_role` admin credentials.
-> - **Direct vs. Edge-Proxied Browser Flows**: Anonymous catalog browsing, covers, plain-text streams, and FRBR translations flow through `EdgeCDN` (`12h`–`30d` `s-maxage`), whereas optional user sign-in and 7-store cloud synchronization connect directly from `BrowserPWA` to `SupaCloud` under strict Row Level Security (`(select auth.uid())`).
+> - **Direct vs. Edge-Proxied Browser Flows**: Anonymous catalog browsing, covers, plain-text/archive streams, and FRBR translations flow through `EdgeCDN` (`12h`–`30d` `s-maxage`), whereas optional user sign-in and 7-store cloud synchronization connect directly from `BrowserPWA` to `SupaCloud` under strict Row Level Security (`(select auth.uid())`).
 
 ---
 
@@ -92,10 +92,10 @@ Bookarium stores gzipped public-domain book texts (`books/<id>.txt.gz`), fallbac
 
 | Metric | R2 Free Tier (Standard Storage) | R2 Paid Standard Overages *(Approx.)* | Primary Bookarium Cost Driver & Mitigation |
 | :--- | :--- | :--- | :--- |
-| **Storage Capacity** | **`10 GB-month` / month** | `~$0.015 / GB-month` | **#1 Paid Threshold**: Full `78,000+` corpus (`~12–25+ GB` combined) exceeds `10 GB`; partial `--limit` seeding fits Free Tier. |
-| **Internet Egress Bandwidth** | **`$0` (Unlimited)** | **`$0` (Unlimited)** | Serving texts and covers from R2 to Vercel serverless routes or browsers incurs **zero egress fees**. |
+| **Storage Capacity** | **`10 GB-month` / month** | `~$0.015 / GB-month` | **#1 Paid Threshold**: Full `78,000+` corpus (`~12–25+ GB` combined across `.txt.gz`, `.epub`/`.html.zip`, & covers) exceeds `10 GB`; partial `--limit` seeding fits Free Tier. |
+| **Internet Egress Bandwidth** | **`$0` (Unlimited)** | **`$0` (Unlimited)** | Serving texts, archives, and covers from R2 to Vercel serverless routes or browsers incurs **zero egress fees**. |
 | **Class A Operations** *(Writes, Lists, `PutObject`, `ListObjectsV2`)* | **`1,000,000` / month** | `~$4.50 / million` | Full bucket scan via `ListObjectsV2` (`scripts/sync-r2-assets.js`) consumes `~157` calls across `~156,000+` R2 keys (`books/` + `covers/` across 78k volumes); missing-asset cooldown (`90 days`) prevents weekly repeat probes. |
-| **Class B Operations** *(Reads, `GetObject`)* | **`10,000,000` / month** | `~$0.36 / million` | Shielded upstream by Vercel Edge CDN (`s-maxage=2592000` `30d` for covers, `s-maxage=86400` for plain text) + 24h `unstable_cache` R2 `HEAD` probes + server 20-book LRU + client IndexedDB cache; manual `npm run r2:scan` content audits read `1` op per stored text (`< 0.8%` across 78k books; `0` under `--dry-run`). |
+| **Class B Operations** *(Reads, `GetObject`)* | **`10,000,000` / month** | `~$0.36 / million` | Shielded upstream by Vercel Edge CDN (`s-maxage=2592000` `30d` for covers, `s-maxage=86400` for plain text & rich archives) + 24h `unstable_cache` R2 `HEAD` probes + server 20-book plain-text LRU + client IndexedDB cache; manual `npm run r2:scan` content audits read `1` op per stored text (`< 0.8%` across 78k books; `0` under `--dry-run`). |
 | **Deletes** | **Free** | **Free** | Pruning withdrawn/copyrighted objects via `DeleteObject` adds zero operation charges. |
 
 > [!NOTE]
@@ -125,9 +125,9 @@ Bookarium pins serverless API functions to `iad1` (`us-east-1`, proximate to US 
 | Metric | Vercel Hobby (`$0` Approx.) | Vercel Pro (`~$20/mo/seat` Approx.) | Operational Impact on Bookarium |
 | :--- | :--- | :--- | :--- |
 | **License / ToS** | **Strictly personal, non-commercial use** | **Commercial, team & SaaS projects permitted** | Any commercial, monetized, or team-owned Bookarium instance must use Pro or self-host elsewhere. |
-| **Fast Data Transfer (CDN Egress)** | **`100 GB` / month** | **`1 TB` / month** *(metered overages)* | Cover JPEGs (`<= 2 MB` cap) and plain texts stream through `/api/books/content`; high traffic volumes scale directly against CDN egress. |
+| **Fast Data Transfer (CDN Egress)** | **`100 GB` / month** | **`1 TB` / month** *(metered overages)* | Cover JPEGs (`<= 2 MB` cap), gzipped plain texts (`<= 15 MB`), and fallback rich archives (`MAX_R2_ARCHIVE_BYTES = 25 MiB`) stream through `/api/books/content`; high traffic volumes scale directly against CDN egress. |
 | **Fast Origin Transfer (Compute -> CDN)** | **`10 GB` / month** | Included Pro allowance *(higher)* | Edge cache hits (`s-maxage`) and short `Vary` headers are mandatory to avoid burning Origin Transfer on repeated misses. |
-| **Serverless Duration & Memory** | Modern Fluid Compute **`2 GB / 1 vCPU`** default allocation (non-customizable), **`300s`** max duration | Customizable CPU/memory, **`800s`** Fluid Compute max *(beta up to `1,800s`)* | Bookarium explicitly sets `"maxDuration": 30` in [`vercel.json`](../vercel.json) (`src/app/api/books/route.ts`: `30s`; `src/app/api/books/translations/route.ts`: `15s`) so hung upstreams fail fast. |
+| **Serverless Duration & Memory** | Modern Fluid Compute **`2 GB / 1 vCPU`** default allocation (non-customizable), **`300s`** max duration | Customizable CPU/memory, **`800s`** Fluid Compute max *(beta up to `1,800s`)* | Bookarium explicitly sets `"maxDuration": 30` in [`vercel.json`](../vercel.json) (`src/app/api/books/route.ts` & `src/app/api/books/content/route.ts`: `30s`, plus `20s` `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`; `src/app/api/books/translations/route.ts`: `15s`) so hung upstreams fail fast. |
 | **Vercel Crons** | **Once per day max** *(sub-daily crons rejected at deploy)* | Minute-level crons (`100` crons/project) | Bookarium uses **zero Vercel crons**—scheduled weekly sync runs on GitHub Actions (`catalog-sync.yml`), bypassing Vercel cron limits completely. |
 | **Image Optimization (`/_next/image`)** | **`5,000` transforms / mo**, `300k` reads, `100k` writes | Usage-based metered past included pool | Bookarium sets `images: { remotePatterns: [] }` in [`next.config.ts`](../next.config.ts) and serves pre-sized R2 JPEGs directly via `/api/books/content?type=cover` (`0` Vercel Image Optimizer usage). |
 
@@ -163,7 +163,7 @@ All `11` automation pipelines (`.github/workflows/*.yml`, documented in full in 
 Every rule below maps directly to real platform ceilings. Violating these constraints risks **`3s` (`anon`) / `8s` (`authenticated`)** PostgreSQL timeouts, monthly Supabase egress exhaustion, Vercel origin/image billing spikes, R2 Class A/B overages, or Project Gutenberg ToS blocks.
 
 ### Guardrail 1 — Supabase `500 MB` Disk & Role-Scoped SQL `statement_timeout` (`anon: 3s` / `authenticated: 8s`) Invariants
-- **Never store full book texts in PostgreSQL (`public.books.content` retired under `ADR-087`)**: Route unabridged `.txt.gz` objects (`MAX_R2_BOOK_BYTES = 15 MB`) strictly through private Cloudflare R2 (`src/lib/r2-client.ts`) and browser IndexedDB without querying Supabase for plain text on cold reads.
+- **Never store full book texts in PostgreSQL (`public.books.content` retired under `ADR-087`)**: Route unabridged `.txt.gz` objects (`MAX_R2_BOOK_BYTES = 15 MB`) and fallback `.epub`/`.html.zip` archives (`MAX_R2_ARCHIVE_BYTES = 25 MiB`) strictly through private Cloudflare R2 (`src/lib/r2-client.ts`) and human-downloaded browser IndexedDB (`archiveBlob`, capped by device-local `offlineStorageLimitMb` at `100 MiB` default) without querying Supabase for book bodies on cold reads.
 - **Keep `public.books.quotes` bounded**: `scripts/sync-featured-quotes.js` caps the JSONB spread pool at **Top `500` Popular + Rolling `64` Most Recent** (`<= 564` rows, `~2 MB` total) and prunes out-of-window surplus (`DEFAULT_MAX_PRUNE_PER_RUN = 2000`).
 - **Never emit compound SQL `ORDER BY download_count DESC, id ASC`**: Across `78,000+` rows (`77,500+` tied at `download_count = 0`), chaining `.order('id')` forces PostgreSQL past its role-scoped `statement_timeout` (`anon: 3s` / `authenticated: 8s`) (`src/lib/catalog/supabase-provider.ts`). Sort ties deterministically **in JavaScript memory**.
 - **Never pair `.neq('quotes', '[]')` with `download_count DESC` without PK bounds**: Either query via `books_pkey` chunks (`.in('id', chunk).neq('quotes', '[]')`) or use partial index `idx_books_with_quotes_popular` (`supabase/schema.sql`).
@@ -176,7 +176,7 @@ Every rule below maps directly to real platform ceilings. Violating these constr
   - `GET /api/books?pool=quotes`: `s-maxage=43200` (`12h`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: quotes`.
   - `GET /api/books?include_restricted_metadata=true`: `s-maxage=604800` (`7d`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: catalog,quotes` (or `catalog` when `has_quotes` is unset).
   - `GET /api/books` (standard jurisdiction-filtered catalog & `?ids=...&has_quotes=true`): `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, x-bookarium-country, Accept-Encoding`, `Vercel-Cache-Tag: catalog` (`catalog,quotes` when `hasQuotes`).
-  - `GET /api/books/content` plain text & `type=card`: `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, Accept-Encoding`, `Vercel-Cache-Tag: book-content` on plain text (`type=card` and errors untagged).
+  - `GET /api/books/content` plain text, `type=epub|html_zip` archives, & `type=card`: `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, Accept-Encoding`, `Vercel-Cache-Tag: book-content` on plain text & binary archives (`type=card` and errors untagged).
   - `GET /api/books/content?type=cover` & `GET /covers/[file]`: `s-maxage=2592000` (`30d`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: covers` (crawler-allowed `/covers/<id>.jpg` preserves `guardContentAssetRequest` Fetch Metadata hotlink isolation).
   - `GET /og/books/[file]`: `s-maxage=86400` (`24h`), `CORP: cross-origin`, `Vary: x-vercel-ip-country, Accept-Encoding` (crawler-allowed stateless `1200×630` fallback OpenGraph image).
   - `GET /api/profiles/card`: `s-maxage=86400` (`24h` Edge CDN; `max-age=86400` `24h` confirmed public / `max-age=3600` `1h` neutral fallback, backed by `300s` `createOptionalDataCache` in `profile-layout-utils.ts`), `CORP: cross-origin`, `Vary: Accept-Encoding` (stateless `1200×630` Scholar Sanctuary OpenGraph card).
@@ -188,10 +188,10 @@ Every rule below maps directly to real platform ceilings. Violating these constr
 
 ### Guardrail 3 — Serverless Memory Caps, Ephemeral Isolates & Image Bypass
 - **Treat serverless RAM state as per-isolate protection, not global shared storage**: `bookContentLruCache` (`MAX_CACHED_BOOKS = 20`, `MAX_CACHEABLE_BOOK_CHARS = 1_800_000`, `24h` TTL in `src/app/api/books/content/metadata-cache.ts`) and `InMemoryRateLimiter` (`maxKeys = 10_000` anchored on `globalThis` in `src/lib/rate-limiter.ts`) prevent isolate OOMs and single-instance floods, while CDN caching shields origin across isolates.
-- **Keep covers off Vercel Image Optimization (`/_next/image`)**: Preserve `images: { remotePatterns: [] }` in `next.config.ts` and serve bounded JPEGs (`MAX_R2_COVER_BYTES = 2 MB`, `MAX_R2_BOOK_BYTES = 15 MB`) via `/api/books/content?type=cover` and `/covers/[file]` (`30d` CDN cache).
+- **Keep covers off Vercel Image Optimization (`/_next/image`)**: Preserve `images: { remotePatterns: [] }` in `next.config.ts` and serve bounded JPEGs (`MAX_R2_COVER_BYTES = 2 MB`, `MAX_R2_BOOK_BYTES = 15 MB`, `MAX_R2_ARCHIVE_BYTES = 25 MiB`) via `/api/books/content?type=cover` and `/covers/[file]` (`30d` CDN cache).
 
 ### Guardrail 4 — R2 Class A/B Budgets, GitHub Runner Ceilings & Custom WAF Warnings
-- **Preserve `_meta/r2-sync-state.json.gz` `90-day` missing-asset cooldown & checkpoint safety**: `scripts/sync-r2-assets.js` uses ~157 `ListObjectsV2` calls to audit the entire bucket in seconds, caches confirmed-missing covers/texts (`DEFAULT_MISSING_RECHECK_DAYS = 90`) using race-safe remote union merges + `try ... finally` state flushes and bounded parallel R2 `PutObject` workers (`DEFAULT_R2_PUT_CONCURRENCY = 8`, keeping `rsync` single-stream per PG etiquette), and refuses to overwrite `_meta/r2-sync-state.json.gz` if the initial read fails or transport errors abort a batch. Never bypass this cooldown by default or re-probe all missing IDs on weekly cron runs.
+- **Preserve `_meta/r2-sync-state.json.gz` `90-day` missing-asset cooldown & checkpoint safety**: `scripts/sync-r2-assets.js` uses ~157 `ListObjectsV2` calls to audit the entire bucket in seconds, caches confirmed-missing covers/texts/unrecoverable rich candidates (`DEFAULT_MISSING_RECHECK_DAYS = 90`) using race-safe remote union merges + `try ... finally` state flushes, Pass 3 `RICH_FALLBACK_BATCH_SIZE = 25` sub-chunking, preflight `--rsync-host=auto` `--list-only` freshness probing (`scripts/lib/gutenberg-rsync.js`), and bounded parallel R2 `PutObject` workers (`DEFAULT_R2_PUT_CONCURRENCY = 8`, keeping `rsync` single-stream per PG etiquette), and refuses to overwrite `_meta/r2-sync-state.json.gz` if the initial read fails or transport errors abort a batch. Never bypass this cooldown by default or re-probe all missing IDs on weekly cron runs.
 - **Keep bulk snapshots out of Actions cache & runtime out of PG**: Maintain `gutenberg-catalog-cache.json.gz` (`~4.5–6.4 MB` vs `2 GiB` Release limit) inside the `catalog-cache` GitHub Release, enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE = 50_000` before catalog/R2 pruning, keep zero-runtime PG checks active (`enforce-gutenberg-and-copyright-policy`), and preserve explicit workflow `timeout-minutes` bounds (`5m–90m`).
 
 > [!WARNING]

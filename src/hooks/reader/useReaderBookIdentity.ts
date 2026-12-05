@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderBookIdentity
+ * @scope Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
+ * @invariant Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), SSR `initialBook`, local shelf pools, raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels.
+ * @rationale Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
+ * @adr ADR-036, ADR-086, ADR-087
+ */
+
 import { useState, useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBooks } from '@/hooks/queries/useBooks';

@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-04`  
-> **Topology Health**: `327` Modules Analyzed • `1509` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-05`  
+> **Topology Health**: `327` Modules Analyzed • `1510` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -117,9 +117,9 @@ flowchart TD
 | **`useHabitsStore`** | `bookarium-habits-storage` (`localStorage`) | `public.user_reading_habits` | Union Merge of `activeDates[]` (`DATE[]`, `filterValidIsoDates`) + Max Streak/Minutes/Completed Books Reconciliation + `habitsSyncController` | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `resetHabits()` |
 | **`useAccoladesStore`** | `bookarium-accolades-storage` (`localStorage`) | `public.user_accolades` | Pending Pin Mutation Queue (`pendingPinUpdates`, `flushPendingPinUpdates`) + `accoladesSyncController` + Idempotent `(user_id, accolade_id)` Upsert | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `resetAccolades()` |
 | **`useAuthStore`** | `bookarium-auth-profile`, `bookarium-pending-store-cleanup`, `bookarium-consumed-recovery` (`localStorage`, 2h TTL) | `public.profiles`, `public.invite_rate_limit_events`, `auth.users`, `auth.sessions`, `storage.objects` | Profile & Credentials Modularization (`auth-payload-utils.ts`, `auth-profile-sync.ts`, `auth-credentials-actions.ts`), Pre-Sign-Out 7-Store Flush (`flushAllPendingWritesBeforeSignOut`), Passive Auth Cooldown (`authMinSyncIntervalMs` on mount & token refresh), Pre-Sync Active JWT Guard (`verifyActiveCloudSession` delegating teardowns to `resetClientAuthState`), Durable Interrupted-Reload Teardown Marker (`bookarium-pending-store-cleanup`), Fail-Closed JWT AMR, Server Deletion Challenge (`request_account_deletion_challenge()`), Cross-Tab Recovery (`auth-recovery.ts`), Remote Revocation Check (`verifyActiveSessionValidity`), Browser IP/UA Reconciliation, & Owner-Scoped Session Inspection/Revocation | 1. Atomic RPC-first fail-closed `delete_current_user()` (enforcing a fresh `<= 30 min` signed JWT `amr` `'otp'`/`'magiclink'` check and `extractSupabaseError`, offline pre-guard) purges all 12 user tables, `storage.objects`, and `auth.users` alongside best-effort `{ scope: 'global' }` sign-out; `sanitizePersistedAuthUser()` minimizes `bookarium-auth-profile` `localStorage` PII<br>2. Standard `signOut()`, `verifyActiveCloudSession` resets, and `verifyActiveSessionValidity` teardowns share coalesced `resetClientAuthState` (`scope: 'local'`) preserving IndexedDB `offline_books` while evicting `bookarium-app-shell-*` Cache Storage; guest `clearGuestDeviceData()` on `/account` invokes full `wipeDeviceStorage: true` reset without server calls |
-| **`usePreferencesStore` & `useThemeStore`** | `bookarium-navigation-preferences`, `bookarium-theme-preference` (`localStorage`) | `public.profiles.preferences` (`JSONB`) | 500ms Debounced (0ms Immediate Theme/Preset) LWW Timestamp (`preferencesUpdatedAt`) across `active` & `customDefaults` 15-key snapshots | Reset to `FACTORY_PREFERENCES` (`theme: "light"`, `stickyScrollEnabled: true`, default TTS) via `clearLocalUserStores({ wipeDeviceStorage: true })` |
-| **Quote Pool & Passage LRU Caches** | `bookarium-quote-enriched-books-v1`, `bookarium-extracted-passages-v1` (`localStorage`) | `public.books.quotes` (`JSONB`, Read-Only) | `12h` TTL 48-volume (`DEFAULT_QUOTE_POOL_LIMIT = 48`) 2-spread rotating pool (`useBooks.ts`) + `30-day` TTL / `100`-book LRU dynamically extracted passages (`useBookPassageShuffle.ts`) | Public domain literary quote caches (zero user PII); both `bookarium-extracted-passages-v1` (`clearCachedBookPassages()`) and `bookarium-quote-enriched-books-v1` (`clearCachedQuotePool()`) purged on `wipeDeviceStorage: true` |
-| **`offline-storage` (IndexedDB)** | `BookariumOfflineDB` (`v2`: `offline_books` + `cover_cache`) | _Device-Local Unabridged Cache_ | Offline-First Read (`networkMode: "always"`) + Asynchronous Author Lifespan Back-Fill (`patchOfflineBookAuthors`) + R2-Backed Canonical Cover Cache (`300` LRU / `30d` TTL) | Wiped completely via `clearAllOfflineBooks()` during `clearLocalUserStores({ wipeDeviceStorage: true })` |
+| **`usePreferencesStore` & `useThemeStore`** | `bookarium-navigation-preferences`, `bookarium-theme-preference` (`localStorage`) | `public.profiles.preferences` (`JSONB`) | 500ms Debounced (0ms Immediate Theme/Preset) LWW Timestamp (`preferencesUpdatedAt`) across `active` & `customDefaults` 15-key snapshots + device-local `offlineStorageLimitMb` (`100 MiB` default) | Reset to `FACTORY_PREFERENCES` (`theme: "light"`, `stickyScrollEnabled: true`, default TTS, `offlineStorageLimitMb: 100`) via `clearLocalUserStores({ wipeDeviceStorage: true })` |
+| **Quote Pool & Passage LRU Caches** | `bookarium-quote-enriched-books-v1`, `bookarium-extracted-passages-v1` (`localStorage`) | `public.books.quotes` (`JSONB`, Read-Only) | `12h` TTL 48-volume (`DEFAULT_QUOTE_POOL_LIMIT = 48`) 2-spread rotating pool (`useBooks.ts`) + `30-day` TTL / `100`-book LRU dynamically extracted passages (`useBookPassageShuffle.ts`, `useHasMounted()`-gated for zero SSR/client mismatch) | Public domain literary quote caches (zero user PII); both `bookarium-extracted-passages-v1` (`clearCachedBookPassages()`) and `bookarium-quote-enriched-books-v1` (`clearCachedQuotePool()`) purged on `wipeDeviceStorage: true` |
+| **`offline-storage` (IndexedDB)** | `BookariumOfflineDB` (`v2`: `offline_books` + `cover_cache`) | _Device-Local Unabridged & Rich Archive Cache_ | Human-initiated Offline Saves (`networkMode: "always"`, plain `.txt` & binary `archiveBlob` for `.epub` / `.html.zip` bounded by `offlineStorageLimitMb` 100 MiB default) + Asynchronous Author Lifespan Back-Fill (`patchOfflineBookAuthors`) + R2-Backed Canonical Cover Cache (`300` LRU / `30d` TTL) | Wiped completely via `clearAllOfflineBooks()` during `clearLocalUserStores({ wipeDeviceStorage: true })` |
 | **Reader Scroll, Recovery Guard & SSR Hydration Cookies** | `bookarium-reader-scroll-*` (`sessionStorage`), `bookarium-consumed-recovery` (`localStorage`, 2h TTL), `bookarium-geo-country`, `bookarium-theme-preference`, `bookarium-auth-hint`, `bookarium-client-ip-sync` (`maxAge=120`), `sb-*-auth-token` (`Cookie`, protocol-aware `Secure`) | _Ephemeral / Edge SSR Session_ | Synchronous Edge Geo-IP Stamping (`src/proxy.ts`), Zero-Flash SSR Theme/Auth Hint Hydration (`src/app/layout.tsx`), Post-Server-Login/Refresh IP Sync (`reconcileClientSessionOrigin`), Cross-Tab Single-Use Recovery Consumption Guard (`auth-recovery.ts`), & Per-Tab Scroll Offset Restoration | `sessionStorage` scroll & `localStorage` consumed-recovery keys purged on sign-out / account deletion (`clearConsumedRecoveryMarker`); `bookarium-auth-hint` reset to `guest`; `bookarium-client-ip-sync` expired (`max-age=0`); `bookarium-theme-preference` reset to `light`; `sb-*-auth-token` session cookies cleared |
 
 ---
@@ -186,16 +186,21 @@ sequenceDiagram
             API-->>Hook: HTTP 451 Unavailable For Legal Reasons
             Hook-->>Reader: Render ReaderErrorView with Declarative CopyrightNoticeBanner
         else Public Domain Verified
-            API->>Upstream: Fetch Content (20-Book LRU -> Tier 1: Strict Private Cloudflare R2 .txt.gz, .epub & .html.zip (404 + availableFormat / 503 fail-closed, 0 PG fallback))
-            Upstream-->>API: Plain-Text Stream (UTF-8)
+            API->>Upstream: Fetch Content (20-Book Text LRU -> Tier 1: Strict Private R2 .txt.gz, .epub & .html.zip (404 + availableFormat / 503 fail-closed, 0 PG fallback))
+            Upstream-->>API: UTF-8 Plain-Text Stream or Binary Archive (.epub / .html.zip)
             API-->>Hook: 200 OK (s-maxage=86400, Vary: x-vercel-ip-country, Accept-Encoding, Vercel-Cache-Tag: book-content)
-            Hook->>IDB: Auto-Cache Volume & Verified Author Lifespans in IndexedDB
+            Hook-->>IDB: Explicit human Download only (.txt or archiveBlob; 100 MiB default limit — zero auto-cache)
         end
     end
-    Hook->>Worker: postMessage({ id, contentText, fontSize })
-    Worker->>Worker: parseGutenbergChapters (reflow + TOC suppressor) -> calculateVolumePageSpread
-    Worker-->>Hook: GutenbergWorkerOutput ({ id, rawChapters, chaptersWithPagination, totalVolumePages })
-    Hook-->>Reader: Render ReaderSurface & Scroll to Canonical bookmarkText DOM Range
+    alt Plain-Text (.txt via useBookContent)
+        Hook->>Worker: postMessage({ id, contentText, fontSize })
+        Worker->>Worker: parseGutenbergChapters (reflow + TOC suppressor) -> calculateVolumePageSpread
+        Worker-->>Hook: GutenbergWorkerOutput ({ id, rawChapters, chaptersWithPagination, totalVolumePages })
+        Hook-->>Reader: Render ReaderSurface & Scroll to Canonical bookmarkText DOM Range
+    else Rich Archive (.epub / .html.zip via useRichBookArchive)
+        Hook->>Hook: parseRichArchive() (25/64 MiB, DOMParser allowlist) -> buildPaginatedRichChapters()
+        Hook-->>Reader: Render Pure-JSX EpubContentRenderer (Paginated / Scroll & EPUB <-> HTML Export)
+    end
 ```
 
 ### 3. Offline Mutation Queueing, Adaptive Offline Catalog & Reconnect Outbox Replay

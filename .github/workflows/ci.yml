@@ -49,6 +49,7 @@ jobs:
             ROADMAP.md \
             package.json \
             package-lock.json \
+            README.md \
             SECURITY.md \
             .github/workflows/release.yml \
             .github/ISSUE_TEMPLATE/bug_report.yml

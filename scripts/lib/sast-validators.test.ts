@@ -1034,27 +1034,32 @@ jobs:
           swCacheName: swMeta.cacheName,
           maxCachedCovers: runtimeSpec.caches.maxCachedCovers,
           coverCacheTtlDays: runtimeSpec.caches.coverCacheTtlDays,
+          defaultOfflineStorageLimitMb: runtimeSpec.stores.defaultOfflineStorageLimitMb,
           cdnTextSeconds: runtimeSpec.routeCache.contentText.sMaxAge,
           cdnCoverSeconds: runtimeSpec.routeCache.contentCover.sMaxAge,
         })
       ).toEqual([]);
     });
 
-    it('detects SW/cache/cookie/CDN TTL drift, stale claims, implied PG partnership phrasing, and missing AccountDeleteModal warnings', () => {
+    it('detects SW/cache/cookie/CDN TTL drift, bare 300 duration false-positives, missing offlineStorageLimitMb, and missing AccountDeleteModal warnings', () => {
       const violations: string[] = sastValidators.auditLegalDocumentationParity({
         privacySource:
-          '7. Infrastructure Partners Vercel Web Analytics cover_cache 300 30-day Clear All Local Data',
+          '7. Infrastructure Partners Vercel Web Analytics duration-300 cover_cache 30-day Clear All Local Data',
         copyrightSource:
-          'Works remain protected until at least 2026. Standard Ebooks 6. Open Cultural Preservation Partners cover_cache gutenberg.readingroo.ms aleph.pglaf.org gutenberg.pglaf.org fallback HTTP mirrors',
+          'Works remain protected until at least 2026. Standard Ebooks 6. Open Cultural Preservation Partners cover_cache duration-300 gutenberg.readingroo.ms aleph.pglaf.org gutenberg.pglaf.org fallback HTTP mirrors',
         deleteModalSource: 'We sent a confirmation link.',
         swCacheName: 'bookarium-app-shell-v99',
         maxCachedCovers: 300,
         coverCacheTtlDays: 30,
+        defaultOfflineStorageLimitMb: 100,
         cdnTextSeconds: 86400,
         cdnCoverSeconds: 2592000,
       });
 
       expect(violations.some((v) => v.includes('bookarium-app-shell-v99'))).toBe(true);
+      expect(violations.some((v) => v.includes('300 covers') && v.includes('privacy/page.tsx'))).toBe(true);
+      expect(violations.some((v) => v.includes('300 covers') && v.includes('copyright/page.tsx'))).toBe(true);
+      expect(violations.some((v) => v.includes('100 MiB'))).toBe(true);
       expect(violations.some((v) => v.includes('bookarium-geo-country'))).toBe(true);
       expect(violations.some((v) => v.includes('86400'))).toBe(true);
       expect(violations.some((v) => v.includes('2592000'))).toBe(true);

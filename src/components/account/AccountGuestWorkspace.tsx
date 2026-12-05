@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/components/account/AccountGuestWorkspace
+ * @scope Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
+ * @invariant Display the guest offline preferences and habits workspace when `isOffline` is true, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+ * @rationale Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
+ * @adr ADR-009, ADR-069, ADR-086
+ */
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Sliders, Trash2, Trophy, User as UserIcon } from 'lucide-react';

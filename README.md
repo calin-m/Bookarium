@@ -17,7 +17,7 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203208%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203209%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
 [![Code Coverage](https://img.shields.io/badge/Coverage-97.33%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
@@ -73,14 +73,14 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3208 tests across 336 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3209 tests across 336 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
-| 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–16`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`178` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`189` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
-| ⚖️ **Architecture Decision Records (ADRs)** | 88 validated ADRs (`ADR-001` through `ADR-088`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery, 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D reader & typography AST, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
+| ⚖️ **Architecture Decision Records (ADRs)** | 89 validated ADRs (`ADR-001` through `ADR-089`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery (`txt.gz`, `.epub`, `.html.zip`), 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D & pure-JSX rich readers, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
 | 🔒 **Security Policy & Responsible Disclosure** | Supported versions, vulnerability reporting protocols, and architectural safeguards. | [`SECURITY.md`](SECURITY.md) |
 | 🤝 **Contributor Guidelines** | Onboarding guide, local development quickstart, testing protocols, and conventional commits. | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 🕊️ **Code of Conduct** | Contributor Covenant v2.1 standards for an inclusive, welcoming community. | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
@@ -116,10 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.134)
+## 🛠️ Latest Improvements (v2.9.137)
 
-- **Unified Pipeline `$GITHUB_STEP_SUMMARY` Reporting (`scripts/{sync-gutenberg-catalog,ingest-translations,sync-featured-quotes,purge-vercel-cache}.js`, `scripts/lib/gutenberg-rsync.js`, tests & docs)**: Standardized `H2` step-summary headings across all ingestion steps, added PD `Catalog Format Breakdown`, `Withdrawn Books Pruned`, `Duration`, and `## 🔄 Post-R2 Format Reconciliation` (with final patched snapshot `SHA-256`) in `sync-gutenberg-catalog.js`, added `appendTranslationsStepSummary` in `ingest-translations.js`, and formatted `From R2` while removing retired `1.5h` cron ETA text in `sync-featured-quotes.js` (`ADR-083`, `ADR-085`).
-- **R2 Pass 3 Rich Sub-Batching, Freshness Ranking, Per-Book Logs & Coverage Accuracy (`scripts/sync-r2-assets.js`, `scripts/sync-r2-assets.test.ts`)**: Added `--rsync-host=auto` `--list-only --no-motd` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`), gated `rawNeedsText` on RDF `pg_formats` (bypassed on `--force`/`--recheck-missing`), skipped empty Pass 1 manifests, sub-chunked Pass 3 at `RICH_FALLBACK_BATCH_SIZE = 25` with live `rsync --progress` heartbeats (`parseRsyncProgressLine` + `cli-progress.js`) and per-book stdout outcomes, separated `.txt.gz`/`Readable Catalog`/multi-format prune metrics to eliminate phantom `Remaining` counts, and renamed telemetry to `Catalog Metadata Cache` (`ADR-083`).
+- **`ADR-089` Extraction, Historical ADR Pruning & Decommissioned Ledger Closure (`docs/DECISIONS.md`, `src/lib/epub/{epub-reader,export-rich-formats}.ts`, `src/hooks/queries/useRichBookArchive.ts`, `src/components/reader/EpubContentRenderer.tsx`)**: Consolidated multi-format rich archive parsing, pure-JSX rendering, `archiveBlob` offline limits, and `EPUB <-> HTML` cross-conversion into dedicated `ADR-089` (decoupling rich-reader `@adr` contracts from SEO directives), pruned stale claims across `13` historical decision records, and appended `5` missing `v2.9.120`–`v2.9.134` retirement entries to the Decommissioned Ledger (`ADR-089`).
+- **Slim C4 Diagram 1, Diagram Deduplication & Diagram 17 Rich Archive Lifecycle (`scripts/generate-architecture-matrix.js`, `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `README.md`)**: Slimmed Diagram `1` from `103` cluttered nodes into a ~17-node C4 Container diagram, split the oversized `BookmarkCard` node in Diagram `3`, wired `extractWorkflowSpecCatalog()` into Diagram `8` and `testHarness.scriptSuites` into Diagram `9`, collapsed repeated workflow/TTL blocks in Diagram `12` (`EdgeCDN` & `3` grouped CI/Ops nodes), and added Diagram `17` (*Multi-Format Rich Archive Lifecycle & Cross-Conversion*) (`ADR-079`, `ADR-089`).
+- **Canonical Guide Deduplication, Local-Dev Troubleshooting & Sub-22 KB Rules Compression (`README.md`, `CONTRIBUTING.md`, `DEVELOPMENT.md`, `AGENTS.md`, `.agents/AGENTS.md`)**: Trimmed duplicated R2/CI and 7-Gateway runbooks in `README.md` and `CONTRIBUTING.md` into canonical links, added Everyday Dev Commands, `?country=XX`/WSL `rsync` notes, and a Local-Dev/Supabase/R2 Troubleshooting table to `DEVELOPMENT.md`, compressed `.agents/AGENTS.md` below `22 KB` while preserving all `Pass 5` anchors, and formalized lightweight Stage `0c`, Stage `2->3`, and Stage `4a/4b/4c` checkpoints (`ADR-081`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -170,7 +171,7 @@ Bookarium is structured around six core engineering pillars:
 * **Synchronized W3C Voice Read-Aloud (Text-to-Speech)**: Offline-first narration (`window.speechSynthesis`, `useReaderSpeech.ts`) with automatic language-voice pairing, amber sentence highlight tracking, speed presets (`0.85x–2.0x`), and OS MediaSession lockscreen controls, plus native browser translation guidance.
 
 ### 4. ⚡ Offline-First Persistence, Cloud Sync & Data Sovereignty
-* **Native IndexedDB Offline Storage, Same-Origin R2 Cover LRU & Adaptive Offline Catalog**: Persists unabridged book texts (`offline_books`) and local binary cover `Blob`s (`BookariumOfflineDB` v2: downloaded `offline_books` + bounded `300`-entry / `30d` `cover_cache` LRU, resolved via `useOfflineCoverImage.ts` ahead of same-origin `/api/books/content?type=cover` R2 reads with zero external cover hotlinking) for `0ms` offline reading. Includes App Shell `v7` Service Worker caching (`public/sw.js`), an **Adaptive Offline Catalog** (`useOfflineCatalogFallback.ts`), the **`Downloaded (N)` Smart Shelf**, and unified `Downloaded` filtering across all personal collections.
+* **Native IndexedDB Offline Storage, Same-Origin R2 Cover LRU & Adaptive Offline Catalog**: Persists human-downloaded unabridged plain-text volumes and binary rich archives (`archiveBlob` `.epub`/`.html.zip`, bounded by configurable device-local `offlineStorageLimitMb` defaulting to `100 MiB` via `OfflineStorageLimitError`) in `offline_books` alongside local binary cover `Blob`s (`BookariumOfflineDB` v2: `offline_books` + bounded `300`-entry / `30d` `cover_cache` LRU, resolved via `useOfflineCoverImage.ts` ahead of same-origin `/api/books/content?type=cover` R2 reads with zero external cover hotlinking) for `0ms` offline reading. Includes App Shell `v7` Service Worker caching (`public/sw.js`), an **Adaptive Offline Catalog** (`useOfflineCatalogFallback.ts`), the **`Downloaded (N)` Smart Shelf**, and unified `Downloaded` filtering across all personal collections.
 * **Bookmarks & Continue Reading Ledger (`/bookmarks`)**: 2-column archival reading ledger with silk ribbon markers, live progress percentages, multi-attribute sorting, status filtering, completed book progress latching (`Read Again` flow), and 7-layer author lifespan self-healing (`isPlaceholderAuthor` guardrails).
 * **In-Reader Highlighting, Interactive Crop-Boundary Resizing, Dual-State Marginalia & Commonplace Notebook (`/notebook`)**: 7 archival highlighters (Yellow, Amber, Mint, Rose, Sky, Lavender, Indigo) with page-boundary partial span matching, a **Dual-State Read/Edit Marginalia Popover** (`TextHighlightPopover.tsx`) with Save-gated Start/End crop-handle resizing (`ReaderHighlightAdjustOverlay.tsx`, horizontal word-snapping, vertical row-snapping, `+ Sentence` / `+ Paragraph` quick-snap, and Supabase outbox sync), composite union cards for overlapping personal + Fellow Scholar highlights (`pairOverlappingAnnotations`), and 1-click academic citation export.
 * **7-Store Authoritative Cloud Sync & Multi-Tier Vercel Edge CDN Offloading**: Bi-directional Supabase outbox reconciliation across 7 synced stores (`useAuthStore` + `useBookshelfStore`, `useReaderStore`, `useAnnotationStore`, `useHabitsStore`, `useAccoladesStore`, and `useFellowshipStore`), plus unified `public.profiles.preferences` JSONB persistence across `usePreferencesStore`, `useThemeStore`, `useReaderStore` layout/narration settings, and `useAnnotationStore.spoilerShieldEnabled`, with passive `15s` mount/`TOKEN_REFRESHED` auth cooldown and unthrottled focus/reconnect wake-up, paired with `{ count: 'estimated' }` / `{ count: 'planned' }` planner scans, 10-column selective projection (`+ content_format`), per-key `inFlight` L4 coalescing, aligned `60m` reader text & archive caching, single-transaction IndexedDB cover reuse, `(select auth.uid())` RLS `InitPlan` policies (`48` policies across `15` RLS tables: `14` `public.*` + `supabase_migrations.schema_migrations`), and Multi-Tier Edge CDN caching (`12h` / `24h` / `7d` / `30d`) that cuts quote discovery egress by **>99% (`~44 KB/day`)**.
@@ -183,323 +184,75 @@ Bookarium is structured around six core engineering pillars:
 
 ### 6. ⚖️ 100% Airtight Jurisdictional Copyright Governance & Legal Compliance
 * **Autonomous Multi-Jurisdiction Engine (`src/lib/copyright-engine.ts` & `useBookCopyright.ts`)**: Enforces global Project Gutenberg `<dcterms:rights>` exclusion (`copyright === false`, synchronized from `rdf-files.tar.bz2`) alongside statutory public domain cutoffs by visitor country (year 2026): **United States** (`published <= 1930` and `copyright === false`), **Life + 70** (EU, UK, CA, AU, NZ, JP: `death <= 1955`), **Life + 80** (CO, ES pre-1987: `death <= 1945`), and **Life + 100** (MX, CI: `death <= 1925`), including Joint Authorship (Berne Art. 7bis), Translator Protection (Berne Art. 2(3)), and fail-closed longevity heuristics.
-* **Edge Geo-IP Seeding, Per-Request Nonce CSP, HTTP 451 Gatekeeper, Fetch Metadata Anti-Deeplink & Hyperlink Neutralization**: `src/proxy.ts` resolves `x-vercel-ip-country` / `cf-ipcountry` (or `?country=XX` in dev) for zero-flash SSR seeding, fast-rejects automated CMS/PHP/secret scanner probes (`isScannerProbePathname` -> cacheable `404`), scrubs client-supplied `x-nonce` and `x-bookarium-*` headers, stamps fresh 128-bit cryptographic CSP nonces (`'nonce-...' 'strict-dynamic'` + `worker-src 'self' blob:` via `src/lib/csp.ts`, zero `'unsafe-inline'` in production `script-src`) strictly onto HTML document navigations while leaving `/api/*`, `/covers/*`, and `/og/*` nonce-free for Edge CDN caching, and enforces Fetch Metadata anti-deeplink / cross-site isolation (`guardContentAssetRequest`: `403 no-store` on direct browser navigations and `cross-site` subresource hotlinks against `/api/books/content` and `/covers/[file]`, preserving `?type=card` / `/og/books/[file]` OpenGraph images, SEO crawlers, same-origin readers/offline saves, and shared `s-maxage` CDN keys); `/api/books/content` and `/og/books/[file]` enforce **`HTTP 451: Unavailable For Legal Reasons`** globally whenever `copyright === true` (including US) as well as for territorially restricted works; `DownloadDrawer`, `BookCard`, and `ReaderErrorView` neutralize restricted download links (`CopyrightNoticeBanner.tsx`); Edge routes emit targeted `Vary` headers per route mode (`/api/books` uses `Vary: x-vercel-ip-country, x-bookarium-country, Accept-Encoding` on regional queries including `?ids=...&has_quotes=true` vs. `Vary: Accept-Encoding` strictly on `?pool=quotes` and `include_restricted_metadata=true`; `/api/books/translations` uses `Vary: x-vercel-ip-country, Accept-Encoding`; `/api/books/content` uses `Vary: x-vercel-ip-country, Accept-Encoding` on plain text, `type=card`, and `HTTP 451` blocks vs. `Vary: Accept-Encoding` on `type=cover`; `/covers/[file]` and `/api/profiles/card` use `Vary: Accept-Encoding`; and `/og/books/[file]` uses `Vary: x-vercel-ip-country, Accept-Encoding`); and `/copyright` provides a confidential notice & takedown intake channel.
+* **Edge Geo-IP Seeding, Per-Request Nonce CSP, HTTP 451 Gatekeeper, Fetch Metadata Anti-Deeplink & Hyperlink Neutralization**: `src/proxy.ts` resolves `x-vercel-ip-country` / `cf-ipcountry` (or `?country=XX` in dev) for zero-flash SSR seeding, fast-rejects automated CMS/PHP/secret scanner probes (`isScannerProbePathname` -> cacheable `404`), scrubs client-supplied `x-nonce` and `x-bookarium-*` headers, stamps fresh 128-bit cryptographic CSP nonces (`'nonce-...' 'strict-dynamic'` + `worker-src 'self' blob:` via `src/lib/csp.ts`, zero `'unsafe-inline'` in production `script-src`) strictly onto HTML document navigations while leaving `/api/*`, `/covers/*`, and `/og/*` nonce-free for Edge CDN caching, and enforces Fetch Metadata anti-deeplink / cross-site isolation (`guardContentAssetRequest`: `403 no-store` on direct browser navigations and `cross-site` subresource hotlinks against `/api/books/content` and `/covers/[file]`, preserving `?type=card` / `/og/books/[file]` OpenGraph images, SEO crawlers, same-origin readers/offline saves, and shared `s-maxage` CDN keys); `/api/books/content` (text, `type=epub|html_zip` binary archives, & `type=card`) and `/og/books/[file]` enforce **`HTTP 451: Unavailable For Legal Reasons`** globally whenever `copyright === true` (including US) as well as for territorially restricted works; `DownloadDrawer`, `BookCard`, and `ReaderErrorView` neutralize restricted download links (`CopyrightNoticeBanner.tsx`); Edge routes emit targeted `Vary` headers per route mode (`/api/books` uses `Vary: x-vercel-ip-country, x-bookarium-country, Accept-Encoding` on regional queries including `?ids=...&has_quotes=true` vs. `Vary: Accept-Encoding` strictly on `?pool=quotes` and `include_restricted_metadata=true`; `/api/books/translations` uses `Vary: x-vercel-ip-country, Accept-Encoding`; `/api/books/content` uses `Vary: x-vercel-ip-country, Accept-Encoding` on plain text, `type=epub|html_zip` archives, `type=card`, and `HTTP 451` blocks vs. `Vary: Accept-Encoding` on `type=cover`; `/covers/[file]` and `/api/profiles/card` use `Vary: Accept-Encoding`; and `/og/books/[file]` uses `Vary: x-vercel-ip-country, Accept-Encoding`); and `/copyright` provides a confidential notice & takedown intake channel.
 
 ---
 
 <!-- BEGIN:architecture-diagrams -->
 ## 🏛️ System Architecture
 
-> For the modular architecture hub (`Diagram 1` + Subsystem TOC linking all 7 `docs/architecture/` specifications with `Diagrams 2–16`, C4 models, temporal sequence workflows, and failure recovery trees), see [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md).
+> For the modular architecture hub (`Diagram 1` + Subsystem TOC linking all 7 `docs/architecture/` specifications with `Diagrams 2–17`, C4 models, temporal sequence workflows, and failure recovery trees), see [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md).
 
 ### 1. End-to-End System Context & Data Flow
 
 ```mermaid
 flowchart TD
-    User["👤 Reader / Public Domain Scholar"]
-    
-    subgraph FrontendSPA ["Client SPA Layer (Next.js 16 App Router)"]
-        Providers["providers.tsx\n(QueryClient, MotionConfig reducedMotion, Auth Init, Cloud Sync, verifyActiveSessionValidity, IP/UA Reconciliation, GlobalTitleTooltip & Latched AuthModal)"]
-        SWReg["ServiceWorkerRegister.tsx & public/sw.js\n(App Shell v7, Static Asset Warmup & Offline Fallback)"]
-        AuthModalNode["AuthModal.tsx, EmailSentView.tsx, TurnstileChallengePanel.tsx & TurnstileWidget.tsx\n(Sign-In, Sign-Up, Turnstile CAPTCHA, Honeypot, OAuth, Magic Link & Reset)"]
-        Nav["Navbar.tsx\n(Brand Reset, View Switcher, Single-Phase Gliding Active Underline Cradle, Theme Cycler)"]
-        Hero["HeroSearch.tsx\n(Precision Viewport Fold Docking, 3D Rotating Spotlight, TypewriterPlaceholder & #ID Search)"]
-        Hero3D["HeroFeaturedBook3D.tsx\n(3D Open-Cover Hinge, Leaf-Flip Engine & Fluid Kinematics)"]
-        Toolbar["StickyCatalogToolbar.tsx\n(Desktop/Tablet Sticky Sub-Header, Flush Bottom Docking & Universal Ambient Capsule Dock)"]
-        FilterDrawer["AdvancedFilterDrawer.tsx\n(Universal Bottom Sliding Panel, Staged Filter Execution, Multi-Select Touch Chips)"]
-        EditorialQuote["EditorialQuoteSection.tsx\n(Classic of the Day, Collision & isPoolSettled Guard)"]
-        LiteraryQuotes["LiteraryQuotes.tsx\n(Words That Shaped Humanity, Safe Shuffling & isPoolSettled Guard)"]
-        CopyrightBanner["CopyrightNoticeBanner.tsx & OfflineUnavailableNotice.tsx\n(Declarative Territorial Restriction, Public Domain & Offline-Unavailable Notices)"]
-        ContentAdvisory["ContentAdvisoryBanner.tsx\n(Non-blocking Mature/Historical Context Advisory)"]
-        CollectionToolbarNode["CollectionToolbar.tsx\n(Responsive Workbench: Single-Row Mobile Layout, Typewriter Search Input, Desktop Favorites Preset, Sort & View Mode Toggles)"]
-        CollectionBottomDockNode["CollectionBottomDock.tsx • CollectionFloatingSearch.tsx • CollectionFilterDrawer.tsx\n(Universal Ambient Dock, Animated Light Aura, Floating Search & Bottom Sliding Drawer with Shelf, Monochrome Filter & Sort Controls)"]
-        CollectionEmptyStateNode["CollectionEmptyState.tsx\n(Unified Collection Empty State Card: p-12 Editorial Card, Section Icon Badge, Calm AmbientSanctuaryGlow, Explore Catalog & Iconless Sign-in Actions)"]
-        PaginationNode["Pagination.tsx\n(Accessible Numeric Page Navigation)"]
-        BookPreviewModalNode["BookPreviewModal.tsx & NotablePassagesSpread.tsx\n(3D Open-Book Preview Spread, Notable Passages & Jurisdictional Protection)"]
-        BookshelfRackNode["BookshelfRack.tsx & BookshelfSpine.tsx\n(Dynamic 2-Shelf Capacity, Sequential Left-to-Right Fill, showShelfControls Isolation, 3D Hardwood Shelf, Kinetic Strip, <1024px Touch Sheet & >=1024px Spines)"]
-        BookshelfMobileModalNode["BookshelfMobileModal.tsx\n(Mobile & Tablet <1024px Action & Curation Sheet)"]
-        RemoveOfflineModalNode["RemoveOfflineBookModal.tsx • RemoveCollectionBookModal.tsx\n(Offline Cache & Collection Eviction Confirmations)"]
-        CatalogOfflineNode["CatalogOfflineView.tsx\n(Offline Catalog Notice, Alert AmbientSanctuaryGlow & Collection Quick-Links)"]
-        SymposiumInviteModalNode["SymposiumInviteModal.tsx\n(1-on-1 Literary Symposium Companion Picker)"]
-        AccoladesEngine["accolades-engine.ts • ExLibrisBookplate.tsx • AccoladeCelebrationModal.tsx"]
-        PublicSanctuaryNodes["PublicProfileView.tsx • ProfileShareModal.tsx • PinnedAccoladesShelf.tsx • PrivateProfileNotice.tsx • AmbientSanctuaryGlow.tsx"]
-        
-        subgraph Views ["Primary Application Views (/ & Edge Rewrites)"]
-            Grid["Catalog View (/)\n(Smooth Scroll Navigation, Adaptive Offline Downloaded Dataset, 2-Col Mobile Grid & 3D Hardwood Shelf)"]
-            ShelfView["Bookshelf View (/bookshelf)\n(Curated Library, Dynamic 2-Shelf Capacity, Sequential Left-to-Right Shelf Fill, showShelfControls Isolation, Downloaded (N) Smart Shelf & Active-Shelf Clear)"]
-            FavView["Favorites View (/favorites)\n(Dedicated Cover Grid, Star Ratings & Personal Curation)"]
-            MarksView["Bookmarks View (/bookmarks)\n(Tactile Reading Ledger, 2-Col Archival Grid, Status Filter, Direction-Aware Sort, Format Downloads & Resume CTA)"]
-            NoteView["Commonplace Notebook (/notebook)\n(Highlights, Reflections, Tags, 2-Col Archival Grid, Tactile Scroll Focus (<1024px) & View Mode Scrubber)"]
-            AccView["Account Hub (/account)\n(4-Tab Scholar Profile-First Layout, AccountBottomDock & Cloud Sync)"]
-            PrivacyView["Privacy Architecture (/privacy)\n(Zero-Tracker Manifesto, Data Controller, Retention Schedule, GDPR Art. 15-21, UK/CA/CH/BR/AU Parity, DPA/SCC & COPPA)"]
-            CopyrightView["Copyright Governance (/copyright)\n(Public Domain Manifesto, Multi-Jurisdiction Rules & DMCA Channel)"]
-            ProfileCard["AccountPublicProfileSection.tsx, AccountScholarBioField.tsx, AccountSanctuaryVisibilityPanel.tsx, HighlightBioPickerModal.tsx & AccountSymposiumSection.tsx\n(View/Edit Scholar Profile Indicators, Highlight Motto Picker, Footer Edit/Cancel/Save & Symposium Pacts)"]
-            AccountDockNode["AccountBottomDock.tsx & AccountGuestWorkspace.tsx\n(Context-Aware Ambient Capsule, Section Jumps, Accolades Filter Popover & Guest Wipe Controls)"]
-            HabitsCard["AccountHabitsCard.tsx & AccountAccoladesCard.tsx\n(Reading Streaks, Annual Challenge, Showcase & Ex-Libris Bookplates)"]
-            SecurityCard["AccountSecuritySection.tsx, AccountPasswordFormCard.tsx, AccountConnectedAccountsCard.tsx & AccountActiveSessionsCard.tsx\n(Active Device Sessions, Turnstile Recovery, Google Disconnect & Confirm-Guarded Sign-Out)"]
-            PrefsCard["AccountPreferencesSection.tsx & ConnectedAccountPreferencesSection.tsx\n(Unified Appearance, AccountTypographySubPanel, AccountNarrationSubPanel & Custom Defaults)"]
-            ProfilePage["Public Scholar Sanctuary (/u/[username])\n(usePublicScholarProfile.ts • public-profile-queries.ts • Pinned Accolades & Fellowship CTA)"]
-            ReaderPage["Focus Reader Page (/read/[id])\n(Continuous Pagination, Subtitles, AST)"]
-        end
-        
-        subgraph ReaderDrawers ["Portaled Mutual-Exclusion Dialogs (z-10000)"]
-            TocDrawer["ReaderTocDrawer\n(Rich Subtitles & Page Numbers)"]
-            SearchDrawer["ReaderSearchDrawer\n(In-Volume Live Text Search)"]
-            ControlsDrawer["ReaderControls\n(Typography, Reading Mode & Themes)"]
-            LangDrawer["ReaderLanguageDrawer\n(International Editions Handoff)"]
-            AnnotDrawer["ReaderAnnotationsDrawer\n(In-Volume Highlights, Pinned Bookmark, Notes & Deep Links)"]
-            DownDrawer["DownloadDrawer\n(Download Hub: Offline Cache, R2 .txt/.epub/.html.zip, Web HTML & EPUB 3)"]
-        end
-        
-        subgraph StateStores ["Zustand Persistent State & Offline Engine"]
-            StoreShelf[("⚡ useBookshelfStore\n(saved, likes, queue, history, shelves, clearCustomShelfBooks)")]
-            StoreReader[("📖 useReaderStore\n(typography, progress map, coordinates)")]
-            StoreTheme[("🎨 useThemeStore\n(day, sepia, obsidian)")]
-            StoreAuth[("🔐 useAuthStore\n(session, cloud migration, profile)")]
-            StorePref[("⚙️ usePreferencesStore\n(sticky scroll, layout choices, customDefaults, device offlineStorageLimitMb)")]
-            StoreAnnot[("🖍️ useAnnotationStore\n(7-color highlights, notes, boundary updates, tags)")]
-            StoreHabits[("🔥 useHabitsStore\n(streak, 5m threshold, dual immersion, cloud)")]
-            StoreAccolades[("🎖️ useAccoladesStore\n(accolades, showcase pinning, celebrations, cloud)")]
-            StoreFellowship[("🤝 useFellowshipStore\n(reader circles, symposiums, companion progress, cloud)")]
-            SyncCoordinator["🔄 sync-utils.ts, sync-primitives.ts & preferences-sync.ts\n(7-Store Outbox/LWW, Pre-Sign-Out Flush & 15-Key Preferences Sync)"]
-            BookshelfSyncEngine["🔄 Domain Cloud-Sync Engines\n(bookshelf-outbox • bookshelf-shelf-crud • fellow-marginalia-sync • reader-cloud-sync • auth-profile-sync)"]
-            StoreJurisdiction[("🌐 useJurisdictionStore\n(country, rule, dev override, cookie sync)")]
-            StoreOffline[("📦 IndexedDB Engine\n(unabridged .txt & binary EPUB/HTML archiveBlob cache + cap)")]
-        end
-        
-        subgraph ReaderEngine ["Reader Runtime & Web Speech Subsystem"]
-            SessionHook["📖 useReaderSession & useReaderHabitTelemetry\n(Position Memory, Deep Links, Reflow Healing & Habit Telemetry)"]
-            SpeechHook["🔊 useReaderSpeech\n(SpeechSynthesis, Boundary Sync, Auto-Flip)"]
-            TimerHook["⏱️ useReadingTimer\n(Dual Immersion: 2-min Idle Guard + TTS Audio Bypass)"]
-            WorkerHook["⚙️ useGutenbergParserWorker\n(Persistent Worker Chapter AST)"]
-            LedgerHook["🔖 useContinueReadingLedger\n(Two-Way Hydration & 0ms Resume)"]
-            AnnotatorEngine["🖍️ reader-annotator.ts & reader-bookmark-geometry.ts\n(Interval Partitioning, Span Boundary Snapping & Row Geometry)"]
-        end
-        
-        HookCopyright["⚖️ useBookCopyright\n(Declarative Facade: Rules, Lifespans & Status)"]
-        HookNetwork["📡 useNetworkStatus & useOfflineCatalogFallback\n(Reactive Online/Offline Store & Adaptive Offline Catalog)"]
-        HookAutoHeal["🩺 useCollectionAutoHeal & useNotebookMetadataResolver\n(Author Lifespan & Marginalia Metadata Auto-Rehydration)"]
-        HookCatalogFilters["🎛️ useCatalogFilters & useAccountSecurityActions\n(Catalog Filter Staging & OWASP Account Security Workflows)"]
-        QueryBooks["🔄 useBooks, useFeaturedQuotes, useQuoteEnrichedBooks & usePrefetchNextPage\n(Windowed Sub-Pages, Primary Quotes JSONB, Live Enrichment & Predictive Prefetch)"]
-        QueryContent["🔄 useBookContent & useRichBookArchive\n(Offline-Always IndexedDB Text/Blob Check to CDN Stream)"]
-        QueryTranslate["🌐 useBookTranslations\n(International Editions Relational Handoff)"]
-        Telemetry["📊 Vercel Telemetry\n(Analytics & Speed Insights)"]
+    User["👤 Reader / Scholar"]
+
+    subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
+        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • ServiceWorkerRegister • v7 • Vercel Telemetry)"]
+        CatalogViews["📚 Catalog, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /bookshelf • /favorites • /bookmarks • /notebook • /u/[username])"]
+        ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
+        AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Copyright)"]
+        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 15-Key Prefs • 7-Store RLS Sync)"]
+        OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 100 MiB default • 300 covers)")]
+        TanStack["🔄 TanStack Query v5 Layer\n(useBooks • useBookContent • useRichBookArchive • useBookTranslations)"]
     end
 
-    subgraph ServerLayer ["Next.js Root Proxy & Edge Routing Layer"]
-        RootProxy["Next.js 16 Root Proxy (src/proxy.ts)\n(Edge Geo-IP: x-vercel-ip-country, Dev ?country=XX, Fetch Metadata Guard & Public RSC Bypass)"]
-        ProxyBooks["GET /api/books\n(Edge CDN: 12h Quote Pool • 24h Catalog • 7d Restricted-Meta IDs • Vercel-Cache-Tag, Rate Limit, Seam Controller)"]
-        CatalogSeam["Catalog Seam & Bundled Fallback (src/lib/catalog/)\n(supabase-provider.ts • supabase-query-builder.ts • catalog-mappers.ts • book-hydrator.ts • curated-fallback.ts)"]
-        ProxyContent["GET /api/books/content, /covers/[file], /og/books/[file]\n(24h Text [book-content] & OG Card • 30d R2 Cover Proxy [covers] • og-card-renderer.ts • Strict Private R2)"]
-        ProxyBookTranslations["GET /api/books/translations\n(7d Edge SWR Cache • s-maxage=604800 • Vary: x-vercel-ip-country, Accept-Encoding • Vercel-Cache-Tag: translations • FRBR Work Mapping)"]
-        AuthCallback["GET/POST /auth/callback & /auth/verify\n(PKCE Exchange • GET -> /auth/verify 307 • CSRF-Checked POST OTP • Strip Recovery & Conditional IP Sync Cookie)"]
-        LayoutServer["Server Layout & Page (/read/[id])\n(reader-layout-utils.ts • parseStrictReaderBookId • resolveReaderRequestBook/Context React.cache • 24h unstable_cache)"]
-        ProfileLayoutServer["Server Layout (/u/[username])\n(profile-layout-utils.ts • public-profile-queries.ts • 500-Entry 5m LRU • Zero-PII)"]
-        ProxyProfileCard["GET /api/profiles/card\n(Stateless 1200x630 Scholar OG PNG via profile-card-render.ts & og-card-renderer.ts • Pre-DB ?s= 307 • Neutral Fallback)"]
-        StaticSeoRoutes["SSR Metadata & Crawler Gateways\n(/privacy & /copyright Layouts • /auth/confirm-deletion & /auth/verify noindex • robots.ts • 5,000-Book Dynamic sitemap.ts)"]
+    subgraph EdgeLayer ["Vercel Global Edge, Proxy & Serverless Routes (iad1)"]
+        RootProxy["🛡️ Root Proxy (src/proxy.ts)\n(Geo-IP x-vercel-ip-country • Nonce CSP • Scanner Guard)"]
+        ApiCatalog["⚡ Catalog & Translation APIs\n(/api/books • /api/books/translations • /api/profiles/card • Sitemap)"]
+        ApiContent["📦 R2 Proxy & Auth Gateways\n(/api/books/content • /covers/[file] • /og/books/[file] • /auth/callback)"]
+        PolicyEngine["⚖️ Multi-Jurisdiction & Safety Engine\n(US 1930, Life+70/80/100 • Joint/Translator • 24h LRU • Advisories)"]
+        CuratedFallback["📚 Curated Fallback Archive\n(featured-books.ts • 27 Classics)"]
     end
 
-    subgraph LegalLayer ["Jurisdictional Copyright & Content Safety Engine"]
-        EngineCore["isBookPublicDomainInJurisdiction\n(US 1930 Cutoff, Life+70, Life+100, Life+80)"]
-        JointAuthors["Joint Authorship Guard (Berne Art. 7bis)"]
-        Translators["Translator Protection (Berne Art. 2(3))"]
-        ContributorFilter["Contributor Role Filter\n(Illustrator/Artist Non-Blocking Exclusion)"]
-        ContentScanner["Content Advisory Engine (src/lib/content-advisory.ts)\n(LOC Subject & Bookshelf Lexical Scanner)"]
-        CountryResolver["Country Resolver (src/lib/country-resolver.ts)\n(Edge Geo-IP, Cookie Sync, Timezone Inference)"]
-        MetaCache["Metadata Lifespan Cache\n(metadata-cache.ts • 24h LRU)"]
-    end
-
-    subgraph UpstreamServices ["100% Public Domain & Cloud Infrastructure"]
-        CuratedArchive["📚 Bundled Curated Archive\n(featured-books.ts • 27 Classics)"]
-        CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/{id}.jpg • books/{id}.txt.gz • .epub • .html.zip)")]
-        GutenbergCDN["🌐 Official PG rsync Mirrors (CLI Only)\n(ftp.ibiblio.org • aleph.gutenberg.org)"]
-        WikidataSPARQL["🌐 Wikidata SPARQL (CC0 1.0)\n(P2034 Gutenberg ID & P407/P424 Language Clusters)"]
-        SupabaseCloud[("⚡ Supabase Cloud (PostgreSQL)\n(public.books, book_translations, profiles, shelves, progress, habits, accolades)")]
-        SyncEngine["🔄 Gutenberg Catalog Sync Engine\n(scripts/sync-gutenberg-catalog.js • .github/workflows/catalog-sync.yml)"]
-        SyncR2["🔄 R2 Delta Asset Sync\n(scripts/sync-r2-assets.js • .github/workflows/r2-sync.yml)"]
-        ScanR2["🔍 R2 Content Integrity Scan\n(scripts/scan-r2-content.js • .github/workflows/r2-content-scan.yml)"]
-        SyncTranslations["🔄 Relational Translations Sync\n(scripts/ingest-translations.js • .github/workflows/translations-sync.yml)"]
-        SyncQuotes["🔄 Featured Quotes Sync Engine\n(scripts/sync-featured-quotes.js • .github/workflows/quotes-sync.yml)"]
-        PurgeVercel["🧹 Edge Cache Tag Purge CLI\n(scripts/purge-vercel-cache.js • .github/workflows/cache-purge.yml)"]
-        CISecurity["🛡️ SHA-Pinned CI, CodeQL & Dependency Review\n(.github/workflows/ci.yml • codeql.yml • dependency-review.yml • release.yml)"]
-        VercelEdge["⚡ Vercel Edge Platform\n(Edge CDN SWR, Cookie-less Analytics & Speed Insights)"]
+    subgraph InfraAndOps ["Cloud Persistence, Private R2 & Autonomous CLI Ops"]
+        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (15 RLS Tables • 23 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
+        CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/*.jpg • books/*.txt.gz • *.epub • *.html.zip • _meta state)")]
+        OpsPipelines["🔄 GitHub Actions & CLI Sync Engines\n(catalog-sync + Fault-Isolated R2/Trans/Quotes • Purge • 7-Gateway CI)"]
+        ExternalSources["🏛️ Official PG rsync & Wikidata CC0\n(ftp.ibiblio.org ↔ aleph • SPARQL • CLI Only)"]
     end
 
     User --> RootProxy
-    User --> LayoutServer
-    User --> ProfileLayoutServer
-    User -->|"Legal, Privacy & Sitemap"| StaticSeoRoutes
-    LayoutServer -->|"SSR Catalog/Hero Lookup (React.cache)"| SupabaseCloud
-    ProfileLayoutServer -->|"Zero-PII Public Handle Check"| SupabaseCloud
-    ProfileLayoutServer --> ProfilePage
-    ProfilePage -.->|"Client Public Profile & Shelves Query"| SupabaseCloud
-    ProfilePage -.->|"Edge-CDN-First Shelf Book IDs"| ProxyBooks
-    StaticSeoRoutes --> PrivacyView
-    StaticSeoRoutes --> CopyrightView
-    RootProxy --> CountryResolver
-    CountryResolver --> StoreJurisdiction
-    RootProxy --> Providers
-    Providers --> SWReg
-    Providers --> AuthModalNode
-    Providers --> SyncCoordinator
-    Providers -.-> Telemetry
-    RootProxy --> Nav
-    RootProxy --> Hero
-    Hero --> Hero3D
-    RootProxy --> Toolbar
-    RootProxy --> AuthCallback
-    AuthCallback -->|"Verified Session Exchange"| SupabaseCloud
-    Toolbar --> FilterDrawer
-    FilterDrawer --> HookCatalogFilters
-    HookCatalogFilters --> QueryBooks
-    Toolbar --> Grid
-    Grid --> CopyrightBanner
-    Grid --> ContentAdvisory
-    Grid --> HookCopyright
-    Grid --> HookNetwork
-    Grid -->|"Zero Offline Books"| CatalogOfflineNode
-    Nav --> HookNetwork
-    Grid --> EditorialQuote
-    Grid --> LiteraryQuotes
-    Grid --> BookPreviewModalNode
-    Grid --> BookshelfRackNode
-    ShelfView --> BookshelfRackNode
-    ShelfView --> CollectionEmptyStateNode
-    FavView --> CollectionEmptyStateNode
-    MarksView --> CollectionEmptyStateNode
-    NoteView --> CollectionEmptyStateNode
-    BookshelfRackNode --> CollectionEmptyStateNode
-    BookshelfRackNode --> BookshelfMobileModalNode
-    BookshelfRackNode --> BookPreviewModalNode
-    ShelfView --> RemoveOfflineModalNode
-    FavView --> RemoveOfflineModalNode
-    MarksView --> RemoveOfflineModalNode
-    BookPreviewModalNode --> SymposiumInviteModalNode
-    Nav -->|"Route / Tab Switch"| Grid
-    Nav --> ShelfView
-    Nav --> FavView
-    Nav --> MarksView
-    Nav --> NoteView
-    Nav --> AccView
-    FavView --> HookAutoHeal
-    ShelfView --> HookAutoHeal
-    MarksView --> HookAutoHeal
-    NoteView --> HookAutoHeal
-    HookCopyright --> EngineCore
-    ContentAdvisory --> ContentScanner
-    DownDrawer --> ContentAdvisory
-    AccView --> ProfileCard
-    AccView --> AccountDockNode
-    AccView --> HabitsCard
-    HabitsCard --> AccoladesEngine
-    AccView --> SecurityCard
-    AccView --> PrefsCard
-    ProfileCard --> StoreFellowship
-    ProfilePage --> PublicSanctuaryNodes
-    PublicSanctuaryNodes --> StoreFellowship
-    ProfileLayoutServer -.->|"OpenGraph summary_large_image"| ProxyProfileCard
-    ProxyProfileCard -->|"Live Public Summary (is_public=true)"| SupabaseCloud
-    SyncCoordinator --> StoreShelf
-    SyncCoordinator --> StoreReader
-    SyncCoordinator --> StoreAnnot
-    SyncCoordinator --> StoreHabits
-    SyncCoordinator --> StoreAccolades
-    SyncCoordinator --> StoreFellowship
-    StoreShelf --> BookshelfSyncEngine
-    BookshelfSyncEngine -->|"Cloud Sync via RLS"| SupabaseCloud
-    StoreFellowship -->|"Circles & Symposium Sync"| SupabaseCloud
-    StoreAnnot -->|"Marginalia & Symposium Sync"| SupabaseCloud
-    StoreOffline -->|"Adaptive Offline Catalog"| Grid
-    StoreOffline -->|"Offline Volumes & Smart Shelf"| ShelfView
-    StoreOffline -->|"Offline Volumes Filter"| LedgerHook
-    ShelfView --> CollectionToolbarNode
-    FavView --> CollectionToolbarNode
-    MarksView --> CollectionToolbarNode
-    NoteView --> CollectionToolbarNode
-    ShelfView --> CollectionBottomDockNode
-    FavView --> CollectionBottomDockNode
-    MarksView --> CollectionBottomDockNode
-    NoteView --> CollectionBottomDockNode
-    Grid --> PaginationNode
-    ShelfView --> PaginationNode
-    FavView --> PaginationNode
-    MarksView --> PaginationNode
-    NoteView --> PaginationNode
-    
-    Grid --> QueryBooks
-    QueryBooks --> ProxyBooks
-    ProxyBooks --> CatalogSeam
-    CatalogSeam --> EngineCore
-    CatalogSeam -->|"Primary: Planner/Estimated Fast Scan / 504 Timeout Shield"| SupabaseCloud
-    CatalogSeam -.->|"Fallback when Supabase unconfigured"| CuratedArchive
-    SyncEngine -->|"Weekly Cron Snapshot Diff & pg_catalog.csv.gz Stream"| SupabaseCloud
-    CISecurity -.->|"Verifies Builds, Gates & SemVer Releases"| SyncEngine
-    
-    ReaderPage --> QueryContent
-    ReaderPage --> TocDrawer
-    ReaderPage --> SearchDrawer
-    ReaderPage --> ControlsDrawer
-    ReaderPage --> AnnotDrawer
-    ReaderPage --> DownDrawer
-    ReaderPage --> SessionHook
-    ReaderPage --> SpeechHook
-    ReaderPage --> WorkerHook
-    ReaderPage --> LedgerHook
-    ReaderPage --> TimerHook
-    ReaderPage --> AnnotatorEngine
-    AnnotatorEngine --> StoreAnnot
-    SessionHook --> StoreReader
-    LedgerHook --> StoreReader
-    QueryContent --> ProxyContent
-    ProxyContent --> MetaCache
-    MetaCache -->|"1. Supabase public.books check"| SupabaseCloud
-    MetaCache -.->|"2. Fallback to Bundled Featured Fixtures"| CuratedArchive
-    MetaCache --> EngineCore
-    EngineCore --> JointAuthors
-    EngineCore --> Translators
-    EngineCore --> ContributorFilter
-    ProxyContent -->|"Tier 1: Strict R2 Covers, .txt.gz, .epub & .html.zip (404/503 Fail-Closed)"| CloudflareR2
-    ReaderPage --> QueryTranslate
-    LangDrawer --> QueryTranslate
-    QueryTranslate -->|"Tier 1: Relational Work Mapping"| ProxyBookTranslations
-    ProxyBookTranslations -->|"100% Precision Relational Query"| SupabaseCloud
-    QueryTranslate -.->|"Tier 2: Internal /api/books Author Search"| ProxyBooks
-    SyncTranslations -->|"Weekly & On-Demand Ingestion"| SupabaseCloud
-    SyncTranslations -.->|"Wikidata P2034 Query & Fallback Snapshot"| WikidataSPARQL
-    SyncR2 <-->|"ListObjectsV2 / PutObject / DeleteObject & Merged 90d State"| CloudflareR2
-    ScanR2 -.->|"Read-Only ListObjectsV2 / .txt.gz Term Audit"| CloudflareR2
-    SyncEngine -.->|"ibiblio ↔ aleph rsync ::gutenberg-epub/feeds/ (CLI Only)"| GutenbergCDN
-    SyncR2 -.->|"ibiblio ↔ aleph rsync --files-from (CLI Only)"| GutenbergCDN
-    SyncQuotes -->|"Weekly Delta & On-Demand Two-Tier Quotes JSONB Upsert"| SupabaseCloud
-    SyncQuotes -.->|"Strict R2-Only books/{id}.txt.gz Reads (0s External Delay)"| CloudflareR2
-    SyncEngine -.->|"Live Run: Purge catalog,quotes,translations[,r2-tags]"| PurgeVercel
-    SyncR2 -.->|"Delete/Force Overwrite: Conditional covers/book-content Purge"| PurgeVercel
-    SyncTranslations -.->|"Manual Live Run: Purge translations"| PurgeVercel
-    SyncQuotes -.->|"Manual Live Run: Purge quotes"| PurgeVercel
-    PurgeVercel -.->|"POST /v1/edge-cache/dangerously-delete-by-tags"| VercelEdge
-    
-    Grid --> StoreShelf
-    ShelfView --> StoreShelf
-    FavView --> StoreShelf
-    MarksView --> StoreReader
-    NoteView --> StoreAnnot
-    AccView --> StoreAuth
-    PrefsCard --> StorePref
-    PrefsCard --> StoreTheme
-    HabitsCard --> StoreHabits
-    HabitsCard --> StoreAccolades
-    TimerHook --> StoreHabits
-    StoreShelf -->|"Cloud Sync via RLS"| SupabaseCloud
-    StoreReader -->|"Progress Sync"| SupabaseCloud
-    StoreAuth -->|"Session Auth"| SupabaseCloud
-    StoreHabits -->|"Habits Sync via RLS"| SupabaseCloud
-    StoreAccolades -->|"Accolades Sync via RLS"| SupabaseCloud
-    Telemetry -.->|"Anonymous Metrics"| VercelEdge
+    RootProxy --> AppShell
+    AppShell --> CatalogViews
+    AppShell --> ReaderRuntime
+    AppShell --> AccountLegal
+    CatalogViews --> TanStack
+    ReaderRuntime --> TanStack
+    CatalogViews <--> Stores
+    ReaderRuntime <--> Stores
+    AccountLegal <--> Stores
+    ReaderRuntime <--> OfflineIDB
+    CatalogViews -->|"Adaptive Offline Catalog"| OfflineIDB
+    TanStack -->|"API & Metadata"| ApiCatalog
+    TanStack -->|"Text, EPUB, HTML-ZIP & Covers"| ApiContent
+    ApiCatalog --> PolicyEngine
+    ApiContent --> PolicyEngine
+    PolicyEngine --> SupabaseCloud
+    PolicyEngine -.->|"No-DB Fallback"| CuratedFallback
+    ApiContent -->|"SigV4 Zero-Egress"| CloudflareR2
+    Stores -->|"7-Store RLS Sync & Auth"| SupabaseCloud
+    OpsPipelines -->|"Weekly Delta, FRBR & Quotes"| SupabaseCloud
+    OpsPipelines <-->|"R2 Sync & Scans"| CloudflareR2
+    OpsPipelines -.->|"CLI-Only rsync & SPARQL"| ExternalSources
+    OpsPipelines -.->|"Selective Tag Purge"| RootProxy
 ```
 
 ---
 
-### 📚 Living Architecture Directory (16 Interactive Diagrams)
+### 📚 Living Architecture Directory (17 Interactive Diagrams)
 
 | # | Architectural Diagram | Primary Layer & Subsystem | Living Architecture Specification |
 |---|---|---|---|
@@ -519,6 +272,7 @@ flowchart TD
 | **14** | **Auth, Password Recovery, Session Revocation & Origin Flow** | Edge Refresh Bypass, PKCE/OTP, JWT AMR & Pre-Null Teardown | [docs/architecture/security-and-fellowship.md#3-authentication-password-recovery-session-revocation--origin-security-flow](docs/architecture/security-and-fellowship.md#3-authentication-password-recovery-session-revocation--origin-security-flow) |
 | **15** | **Literary Fellowship, Symposium & Marginalia Guard Topology** | Reader Circles, Symposiums, Fellow Highlights & DB Triggers | [docs/architecture/security-and-fellowship.md#1-reader-circles-symposium-lifecycle-fellow-marginalia--trigger-guards](docs/architecture/security-and-fellowship.md#1-reader-circles-symposium-lifecycle-fellow-marginalia--trigger-guards) |
 | **16** | **Technical SEO Crawler Routing & Structured Metadata** | Crawler vs. rsc=1 Bypass, /covers/, /og/books/, Sitemap & Schema.org | [docs/architecture/routes-hooks-and-engines.md#1-technical-seo-crawler-routing-and-structured-metadata-architecture](docs/architecture/routes-hooks-and-engines.md#1-technical-seo-crawler-routing-and-structured-metadata-architecture) |
+| **17** | **Multi-Format Rich Archive Lifecycle & Cross-Conversion** | R2 Pass 3 Fallback, Edge Stream, archiveBlob, Pure-JSX AST & EPUB/HTML Export | [docs/architecture/reader-components-and-state.md#17-multi-format-rich-archive-lifecycle--cross-conversion](docs/architecture/reader-components-and-state.md#17-multi-format-rich-archive-lifecycle--cross-conversion) |
 <!-- END:architecture-diagrams -->
 
 ---
@@ -556,7 +310,7 @@ Bookarium strictly enforces territorial copyright compliance in accordance with 
 
 ## 🗄️ Supabase & Cloudflare R2 Hosting Setup (Required Online / Optional Offline Preview)
 
-For local curated-fallback previews, IndexedDB offline reading, and running the Vitest test suite, no secrets are needed *(uncached online `/api/books/content` text/cover reads fail closed cleanly with `503`/`404`)*. For a full online deployment with 78,000+ titles, cloud user sync, covers, and plain-text streaming, configure **Supabase PostgreSQL** and a **private Cloudflare R2 bucket** *(see [**`docs/INFRASTRUCTURE.md`**](docs/INFRASTRUCTURE.md) for Mode `0`–`2` deployment profiles, Free vs. Paid provider tiers, and hard platform limits)*:
+For local curated-fallback previews, IndexedDB offline reading, and running the Vitest test suite, no secrets are needed *(uncached online `/api/books/content` text/archive/cover reads fail closed cleanly with `503`/`404`)*. For a full online deployment with 78,000+ titles, cloud user sync, covers, and plain-text/rich-archive streaming, configure **Supabase PostgreSQL** and a **private Cloudflare R2 bucket** *(see [**`docs/INFRASTRUCTURE.md`**](docs/INFRASTRUCTURE.md) for Mode `0`–`2` deployment profiles, Free vs. Paid provider tiers, and hard platform limits)*:
 
 ### Step 1: Create a Free Supabase Project & Configure `.env.local`
 1. Go to [supabase.com](https://supabase.com/) and create a new project.
@@ -569,7 +323,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
-# Private Cloudflare R2 Storage (Required for online covers & .txt reading; omit for offline/curated-only UI previews)
+# Private Cloudflare R2 Storage (Required for online covers, .txt & fallback .epub/.html.zip reading; omit for offline/curated-only UI previews)
 R2_ACCOUNT_ID=your-cloudflare-account-id
 R2_BUCKET_NAME=bookarium-assets
 R2_ACCESS_KEY_ID=your-r2-access-key-id
@@ -595,7 +349,7 @@ DEV_COUNTRY=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `15` RLS-enabled database tables (`14` `public.*` + `supabase_migrations.schema_migrations`), `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `20` explicit indexes, and `17` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
+3. The script is **100% idempotent** and safely provisions all `15` RLS-enabled database tables (`14` `public.*` + `supabase_migrations.schema_migrations`), `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `23` explicit indexes, and `17` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|
@@ -611,7 +365,7 @@ DEV_COUNTRY=
 | `public.reader_circles` | Table (RLS) | Two-way Fellow Scholar connections (`pending` / `accepted`) with `ON DELETE CASCADE` and participant-only RLS. |
 | `public.symposium_sessions` | Table (RLS) | Per-volume Literary Symposium pacts (`pending`, `active`, `completed`) with synchronized companion coordinates and monotonic state guards. |
 | `public.invite_rate_limit_events` | Table (RLS) | Append-only, zero-client-access server throttle ledger (`10/15m` global & `3/15m` per-target, 24h auto-pruned, `ON DELETE CASCADE`) preventing DELETE-reset invite enumeration. |
-| `public.books` | Table (RLS) | Dedicated 78,000+ book catalog with GIN `search_vector`, indexed languages, `download_count`, partial author lifespan bounds (`max_author_death_year`, `min_author_birth_year`), `quotes` JSONB (`10–16` spreads/volume), and public read RLS. |
+| `public.books` | Table (RLS) | Dedicated 78,000+ book catalog with GIN `search_vector`, indexed languages, `download_count`, `content_format` (`'txt'`, `'epub'`, `'html_zip'`, `'none'`), `3` format/readability partial indexes (`idx_books_readable_download_count`, `idx_books_readable_id`, `idx_books_non_txt_format`), partial author lifespan bounds (`max_author_death_year`, `min_author_birth_year`), `quotes` JSONB (`10–16` spreads/volume), and public read RLS. |
 | `public.book_translations` | Table (RLS) | Relational FRBR junction table linking Gutenberg volumes to canonical literary works across languages (`< 2.5 MB` for 78,000+ books). |
 | `supabase_migrations.schema_migrations` | Table (RLS) | Applied Supabase SQL migration ledger (`ENABLE ROW LEVEL SECURITY` with zero permissive client policies, keeping schema migration history strictly server/admin-only). |
 | `public.get_own_profile()` | RPC Function | Owner-scoped full profile hydration returning the signed-in scholar's `public.profiles` row (including private `preferences` JSONB locked via 15-column `GRANT SELECT`; `authenticated`-only, `SET search_path = ''`). |
@@ -631,7 +385,7 @@ DEV_COUNTRY=
 | `public.get_active_sessions()` | RPC Function | Owner-scoped (`(select auth.uid())`) active device session inspection returning masked IP addresses (IPv4 `.x`, IPv6 `/48 ::x`), user-agent strings, and `"isCurrent"` UUID claim matching (`authenticated`-only, `SET search_path = ''`). |
 | `public.revoke_user_session()` | RPC Function | Owner-scoped remote device session revocation deleting target `auth.sessions` rows for `(select auth.uid())` (`authenticated`-only, `SET search_path = ''`). |
 | `public.books_search_vector_trigger()` | Trigger | Maintains `search_vector` across `title`, `subjects`, and `bookshelves` with an `IS DISTINCT FROM` guard that skips recomputation on `download_count`-only updates (`SET search_path = ''`, execute revoked from `PUBLIC, anon, authenticated`). |
-| `public.rls_auto_enable()` | Event Trigger | Conditional `ddl_command_end` hardening guard automatically enabling Row Level Security (`ENABLE ROW LEVEL SECURITY`) on newly created `public.*` schema tables (`SET search_path = ''`). |
+| `public.rls_auto_enable()` | Event Trigger | Conditional `ddl_command_end` hardening guard (installed when Supabase event-trigger privileges allow) automatically enabling Row Level Security (`ENABLE ROW LEVEL SECURITY`) on newly created `public.*` schema tables (`SET search_path = ''`). |
 
 ### Step 3: Populate Public Domain Catalog & Private Cloudflare R2 Storage
 To activate the dedicated PostgreSQL book catalog, pre-seed private Cloudflare R2 assets (`books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, `covers/<id>.jpg`), and bypass third-party rate limits, run the ingestion pipelines below (see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for all 11 workflow triggers, secrets, `workflow_dispatch` inputs, `catalog-cache` setup, security scans, and manual tag purging, plus [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md#-autonomous-ingestion-pipelines--telemetry-reference) for console telemetry banners and run-report formats):
@@ -645,22 +399,9 @@ npm run catalog:sync -- --limit=100
 npm run catalog:sync -- --cache-file=gutenberg-catalog-cache.json.gz --diff-output=quote-diff.json
 ```
 > [!TIP]
-> **Hands-Free Weekly Sync & GitHub Actions Automation**: Add `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (and `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` using a bucket-scoped Read & Write R2 token for automated private asset seeding/syncing, `GUTENBERG_CONTACT_EMAIL` for outbound `User-Agent` attribution, plus optional `VERCEL_API_TOKEN` / `VERCEL_PROJECT_ID` / `VERCEL_TEAM_ID` for instant post-sync Vercel Edge tag invalidation) to **GitHub Secrets** (`Settings -> Secrets and variables -> Actions`):
->
-> 1. **Unified Sunday Ingestion Pipeline ([`.github/workflows/catalog-sync.yml`](.github/workflows/catalog-sync.yml))**:
->    - **Schedule**: Every Sunday at `02:00 UTC` (plus on-demand `workflow_dispatch`).
->    - **Sequential 5-Step Flow**:
->      1. **Catalog Sync (`catalog:sync`)**: Restores the permanent **`catalog-cache` GitHub Release snapshot** (`gutenberg-catalog-cache.json.gz` verified against its `.sha256` sidecar via `crypto.timingSafeEqual`, preserving cached/DB `copyright: true` flags and deferring unverified new entries under RDF outages via `reconcileBatchWithoutRdfRights`, while diffing all 78k+ catalog rows and withdrawn IDs 100% in RAM to save `~39 MB/week` of Supabase read egress), acquires `rdf-files.tar.bz2` (including `<pgterms:file>` `pg_formats` metadata) and `pg_catalog.csv.gz` strictly via `rsync` (`::gutenberg-epub/feeds/` across `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, with `--list-only` freshness ranking, live `--progress` telemetry, `< 64 KB/s` throttle failover past `45s`, exact `expectedBytes` truncation checks, HTML leading-byte rejection, fail-closed `tar`/`rsync` exits, and unified `H2` wire `SHA-256` + PD format-breakdown summary logging — zero HTTP requests), exact-diff upserts new/changed books (`content_format` resolved via `--formats`/`--auto-fallback`) and reconciles withdrawn IDs in `public.books`, emits `quote-diff.json`, reconciles post-`r2_sync` `r2-format-report.json` (`--reconcile-formats` appending `## 🔄 Post-R2 Format Reconciliation` with final patched snapshot `SHA-256`), and uploads verified snapshot + `.sha256` artifacts (`>= 50,000` floor) so the downstream secret-free `publish-cache` job (`permissions: contents: write`) publishes updated `catalog-cache` Release assets cleanly.
->      2. **Cloudflare R2 Delta Asset Sync (`r2:sync --source=rsync --rsync-host=auto --max-minutes=25 --format-report-out=r2-format-report.json`, `continue-on-error: true` fault-isolated)**: Audits R2 `books/` & `covers/` keys via `ListObjectsV2`, honors `90-day` TTL cooldowns in `_meta/r2-sync-state.json.gz` (gating both Pass 1/2 `.txt` probes and Pass 3 `.epub`/`.html.zip` fallback independently on `unrecoverableTexts` and RDF `pg_formats`, clearing stale keys via `clearBookTextCooldowns()`, and protecting state with HTTP/corrupt read guards, race-safe union merges, and `try ... finally` checkpoints), deletes copyrighted/withdrawn/superseded multi-extension items (`DeleteObject`), promotes strictly newer mirrors under `--rsync-host=auto` via `--list-only` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`), skips empty Pass 1 manifests, sub-chunks Pass 3 `.epub`/`.html.zip` archives (`<= 25 MiB`, `PK` magic-byte verified) at `RICH_FALLBACK_BATCH_SIZE = 25` with live `rsync --progress` heartbeats, per-book stdout logs, multi-host `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` failover + `DEFAULT_R2_PUT_CONCURRENCY = 8`, emits conditional `--purge-tags-file` tags on deletes/`--force` overwrites plus `r2-format-report.json`, and logs `Bucket Coverage` (`Readable Catalog`, per-format deletions), `Execution Telemetry` (`Catalog Metadata Cache`, `Active Formats`, `rsync Host Order / Used`), & bounded `Changed Volumes` (`Content (.txt.gz / Rich)`) tables to `$GITHUB_STEP_SUMMARY`. *(Skips `exit 0` only when all 4 `R2_*` secrets are unset; fails fast on partial/malformed configs).*
->      3. **Relational Translations Sync (`translations:sync`, `continue-on-error: true` fault-isolated)**: Queries Wikidata `P2034` (`45,000ms` socket timeout with offline snapshot fallback), runs retry-hardened FK pre-checks (`filterValidCatalogBookIds`) + bisected `upsertTranslationBatchesWithRetry` batches into `public.book_translations`, and writes unified `H2` cluster telemetry to `$GITHUB_STEP_SUMMARY`.
->      4. **Featured Quotes Delta Sync (`quotes:sync --source=r2 --diff-file=quote-diff.json`, `continue-on-error: true` fault-isolated)**: Consumes `quote-diff.json` and reads `books/<id>.txt.gz` strictly from private R2 (`0s` external mirror delay, skipping gracefully with `exit 0` when all 4 `R2_*` secrets are unset and recording uncached volumes as non-sentinel `r2-miss` skips) to ingest `10–16` multi-quote spreads across the **Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`)**, prunes Option-A `1-for-1` out-of-window surplus up to `2,000` books per run (`--max-prune`), publishes `From R2`, `Out-of-Window (Pruned)` & `🧹 Pruned` telemetry (`$GITHUB_STEP_SUMMARY`), and evaluates infra failure thresholds via `shouldFailFeaturedQuotesRun`.
->      5. **Vercel Edge Cache Purge (`node scripts/purge-vercel-cache.js --tags=catalog,quotes,translations[,r2-tags]`) & Final Outcome Verification**: Runs when `dry_run != 'true'` and catalog/translations/quotes succeeded (`if: always()`), followed by final step outcome verification so transient downstream failures surface clearly without blocking cache purges.
-> 2. **Automated `catalog-cache` Tag Sync & Manual Utility Workflows ([`catalog-tag-sync.yml`](.github/workflows/catalog-tag-sync.yml), [`r2-sync.yml`](.github/workflows/r2-sync.yml), [`r2-content-scan.yml`](.github/workflows/r2-content-scan.yml), [`translations-sync.yml`](.github/workflows/translations-sync.yml), [`quotes-sync.yml`](.github/workflows/quotes-sync.yml) & [`cache-purge.yml`](.github/workflows/cache-purge.yml))**:
->    - [`catalog-tag-sync.yml`](.github/workflows/catalog-tag-sync.yml) (`push` to `master` + `workflow_dispatch`) advances `refs/tags/catalog-cache` in place without touching `gutenberg-catalog-cache.json.gz` or `.sha256` (so GitHub Release `Source code (zip)`/`(tar.gz)` stay current alongside code pushes, while catalog snapshots only update on live `catalog-sync.yml` runs).
->    - [`r2-sync.yml`](.github/workflows/r2-sync.yml) provides a manual `workflow_dispatch` workflow (`90m` timeout / `max-minutes=75`) supporting selectable `catalog_source` (`auto`, `snapshot`, `supabase`), `source` (`auto`, `rsync` in GitHub UI; `wsl-rsync` supported via local Windows CLI), and `rsync_host` (`auto` / `ibiblio` = `ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org`, or `aleph` = `aleph.gutenberg.org` $\rightarrow$ `ftp.ibiblio.org`) for bulk initial R2 seeding or ID repairs strictly via multi-host `rsync` (zero bulk HTTP scraping), conditionally purging `covers`/`book-content` tags only when `r2-purge-tags.txt` is non-empty.
->    - [`r2-content-scan.yml`](.github/workflows/r2-content-scan.yml) (`workflow_dispatch`) provides a zero-`npm ci` manual `workflow_dispatch` audit (`60m` timeout) scanning stored `books/<id>.txt.gz` objects for configurable terms (`asiafilm` default) with `--dry-run` `0`-Class-B previews and `$GITHUB_STEP_SUMMARY` reports.
->    - Configured as `workflow_dispatch`-only manual utilities (no overlapping cron schedules and no 60-day GitHub Actions inactivity warnings) so you can trigger targeted translation updates or R2-only quote backfills (`limit`, `target_count`, `ids`, `force_refresh`, `dry_run` reading private R2 `books/<id>.txt.gz`), each automatically invalidating its corresponding Vercel Edge cache tag (`translations` or `quotes`) when `dry_run != 'true'`.
->    - [`cache-purge.yml`](.github/workflows/cache-purge.yml) (`Manual Cache Purge`) provides a zero-`npm ci` standalone workflow with unchecked-by-default tag checkboxes (`purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, `purge_book_content` requiring at least one selected via fail-fast validation), `target` (`production` / `preview`), and `dry_run`.
+> **Hands-Free Weekly Sync & GitHub Actions Automation**: Configure `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `R2_*` / `R2_READ_*` secrets, `GUTENBERG_CONTACT_EMAIL`, and optional `VERCEL_*` edge-purge tokens in **GitHub Secrets** (`Settings -> Secrets and variables -> Actions`).
+> - **Unified Sunday Pipeline ([`.github/workflows/catalog-sync.yml`](.github/workflows/catalog-sync.yml))**: Runs every Sunday at `02:00 UTC` via `rsync`-only PG feeds (`::gutenberg-epub/feeds/`, `ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org`), restores/verifies the `.sha256`-pinned `catalog-cache` snapshot (`>= 50,000`-row safety floor), runs fault-isolated `r2:sync` (plus `--reconcile-formats` for `.epub`/`.html.zip` fallbacks), `translations:sync`, and strict R2-only `quotes:sync`, purges Vercel Edge cache tags, and publishes updated snapshots via the secret-free `publish-cache` job (`contents: write`).
+> - **Manual & Snapshot Utility Workflows**: Trigger [`r2-sync.yml`](.github/workflows/r2-sync.yml), [`r2-content-scan.yml`](.github/workflows/r2-content-scan.yml), [`translations-sync.yml`](.github/workflows/translations-sync.yml), [`quotes-sync.yml`](.github/workflows/quotes-sync.yml), and [`cache-purge.yml`](.github/workflows/cache-purge.yml) on demand, while [`catalog-tag-sync.yml`](.github/workflows/catalog-tag-sync.yml) keeps `refs/tags/catalog-cache` current on `master` pushes. See [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) and [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for triggers, secrets, and CLI flags across all 11 workflows.
 
 #### Option B: Curated Masterworks Starter Seed (10 Books Metadata Only)
 ```bash
@@ -684,7 +425,7 @@ npm run quotes:sync -- --limit=50           # Live Two-Tier batch (40 Popular + 
 npm run quotes:sync -- --ids=1342 --force   # Re-extract & overwrite quotes for specific IDs from R2
 ```
 
-#### Option E: Provision & Synchronize Private Cloudflare R2 Covers & Gzipped Texts
+#### Option E: Provision & Synchronize Private Cloudflare R2 Covers, Gzipped Texts & Rich Archives
 1. In **Cloudflare Dashboard $\to$ R2**, create a private bucket (e.g. `bookarium-assets`) and keep public `r2.dev` / custom-domain exposure **disabled** so all traffic is proxied and jurisdiction-checked via `/api/books/content`.
 2. Create two API tokens under **Manage R2 API Tokens**:
    - **Object Read Only** (for Vercel Production Runtime & local `.env.local` web app reads).
@@ -724,7 +465,7 @@ Bookarium is architected for zero-config deployment on **[Vercel](https://vercel
    * **Required (Database, Catalog & Auth)**:
      * `NEXT_PUBLIC_SUPABASE_URL` = your Supabase project URL
      * `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your Supabase public anon key
-   * **Required (Online Covers & Plain-Text Streaming — missing `R2_*` fails closed with `404`/`503`)**:
+   * **Required (Online Covers, Plain-Text & Rich-Archive Streaming — missing `R2_*` fails closed with `404`/`503`)**:
      * `R2_ACCOUNT_ID` = your Cloudflare R2 account ID
      * `R2_BUCKET_NAME` = your private Cloudflare R2 bucket name (e.g., `bookarium-assets`; full 78k+ corpus exceeds Cloudflare R2's 10 GB free-tier limit)
      * `R2_ACCESS_KEY_ID` = your Read-Only R2 S3 access key ID

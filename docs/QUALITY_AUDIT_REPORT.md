@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 05 Dec 2026 11:13:57 GMT  
+**Last Generated**: Sat, 05 Dec 2026 14:14:18 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 336 passed  
-**Total Verified Tests**: 3208 passed  
+**Total Verified Tests**: 3209 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3208 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3209 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 178 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 189 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.33%** (20848/21419) — *Target: $\ge$ 95%*
-- **Statements**: **95.95%** (22358/23300) — *Target: $\ge$ 95%*
+- **Lines**: **97.33%** (20849/21420) — *Target: $\ge$ 95%*
+- **Statements**: **95.96%** (22360/23301) — *Target: $\ge$ 95%*
 - **Functions**: **96.03%** (4259/4435) — *Target: $\ge$ 92%*
-- **Branches**: **88.03%** (20806/23635) — *Target: $\ge$ 85%*
+- **Branches**: **88.04%** (20812/23637) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3208 Tests)
+## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3209 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 314 Tests)
 
@@ -2575,7 +2575,7 @@
 - ✔ `passes when SECURITY.md compiled markers cover all live ESLint rules, SAST exports, DB table count, and feed integrity tokens`
 - ✔ `flags missing markers, newly added undocumented ESLint rules or SAST exports, table-count drift, and missing feed integrity tokens`
 - ✔ `passes against live privacy/page.tsx, copyright/page.tsx, and AccountDeleteModal.tsx specs`
-- ✔ `detects SW/cache/cookie/CDN TTL drift, stale claims, implied PG partnership phrasing, and missing AccountDeleteModal warnings`
+- ✔ `detects SW/cache/cookie/CDN TTL drift, bare 300 duration false-positives, missing offlineStorageLimitMb, and missing AccountDeleteModal warnings`
 - ✔ `passes against live proxy, country-resolver, api-utils, auth callback, and supabase client modules`
 - ✔ `flags missing CSP header scrub, un-gated cf-ipcountry, missing callback no-store, or missing secure cookie binding`
 - ✔ `passes live src/lib/csp.ts and rejects missing nonce bypasses, unsafe-inline scripts, ungated eval, or raw JSON-LD`
@@ -3902,7 +3902,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (48 Suites · 401 Tests)
+### 🔄 Hooks & React Query (48 Suites · 402 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -4272,7 +4272,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useBookPassageShuffle.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/hooks/useBookPassageShuffle.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `initializes with curated fallback passages for known books`
 - ✔ `cycles to the next passage on shuffleNextPassage`
@@ -4281,6 +4281,7 @@
 - ✔ `automatically resets isTurningLeaf after 450ms safety timeout and normalizes string authors / id=0 fallback`
 - ✔ `persists dynamically extracted passages in 30-day localStorage LRU cache and serves them on subsequent opens without refetching`
 - ✔ `defers full-text useBookContent download while deferContentFallback is true and fetches once settled`
+- ✔ `defers localStorage passage cache reads and content fetches until useHasMounted is true for SSR hydration parity`
 
 </details>
 

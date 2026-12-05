@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.137] - 2026-12-05
+### *ADR-089 Extraction, Diagram Declutter & Diagram 17, Guide Deduplication & Rules Compression*
+
+### Changed
+- **`ADR-089` Extraction, Historical ADR Pruning & Decommissioned Ledger Closure (`docs/DECISIONS.md`, `src/lib/epub/{epub-reader,export-rich-formats}.ts`, `src/hooks/queries/useRichBookArchive.ts`, `src/components/reader/EpubContentRenderer.tsx`)**: Consolidated multi-format rich archive parsing, pure-JSX rendering, `archiveBlob` offline limits, and `EPUB <-> HTML` cross-conversion into dedicated `ADR-089` (decoupling rich-reader `@adr` contracts from SEO directives), pruned stale claims across `13` historical decision records, and appended `5` missing `v2.9.120`–`v2.9.134` retirement entries to the Decommissioned Ledger (`ADR-089`).
+- **Slim C4 Diagram 1, Diagram Deduplication & Diagram 17 Rich Archive Lifecycle (`scripts/generate-architecture-matrix.js`, `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `README.md`)**: Slimmed Diagram `1` from `103` cluttered nodes into a ~17-node C4 Container diagram, split the oversized `BookmarkCard` node in Diagram `3`, wired `extractWorkflowSpecCatalog()` into Diagram `8` and `testHarness.scriptSuites` into Diagram `9`, collapsed repeated workflow/TTL blocks in Diagram `12` (`EdgeCDN` & `3` grouped CI/Ops nodes), and added Diagram `17` (*Multi-Format Rich Archive Lifecycle & Cross-Conversion*) (`ADR-079`, `ADR-089`).
+- **Canonical Guide Deduplication, Local-Dev Troubleshooting & Sub-22 KB Rules Compression (`README.md`, `CONTRIBUTING.md`, `DEVELOPMENT.md`, `AGENTS.md`, `.agents/AGENTS.md`)**: Trimmed duplicated R2/CI and 7-Gateway runbooks in `README.md` and `CONTRIBUTING.md` into canonical links, added Everyday Dev Commands, `?country=XX`/WSL `rsync` notes, and a Local-Dev/Supabase/R2 Troubleshooting table to `DEVELOPMENT.md`, compressed `.agents/AGENTS.md` below `22 KB` while preserving all `Pass 5` anchors, and formalized lightweight Stage `0c`, Stage `2->3`, and Stage `4a/4b/4c` checkpoints (`ADR-081`).
+
+
+## [2.9.136] - 2026-12-05
+### *Documentation Accuracy, Contract Tier Upgrades (`178 -> 189`) & Pass 5 Drift-Gate Hardening*
+
+### Fixed
+- **Factual Documentation, Generator, Contract & CI Gate Alignment (`scripts/{generate-architecture-matrix,generate-parser-docs,generate-roadmap,generate-quality-report,verify-build}.js`, `.github/workflows/{ci,r2-sync}.yml`, `.env.example`, `src/components/reader/BookReaderClient.tsx`, `src/app/read/[id]/layout.tsx`, `src/hooks/useBookPassageShuffle.ts`, `src/app/privacy/page.tsx`, `docs/*.md`, `README.md`, `DEVELOPMENT.md`, `AGENTS.md`)**: Removed false plain-text fallback and auto-IDB-caching claims, aligned `.epub`/`.html.zip` (`parseRichArchive`, `MAX_R2_ARCHIVE_BYTES`, `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`), `offlineStorageLimitMb` (`100 MiB` default), `content_format <> 'none'` SEO gates, `catalog-sync.yml` two-job split (`contents: read` + `publish-cache`), `--rsync-host=auto` `--list-only` freshness ranking, `23` explicit indexes, and live suite counts; added full JSDoc to `src/lib/epub/epub-reader.ts` and README PR drift guarding in `ci.yml` (`ADR-081`, `ADR-083`, `ADR-087`).
+
+### Security
+- **Contract Tier Upgrades (`178 -> 189`), Fail-Loud AST Spec Extraction & Pass-5 Hardening (`scripts/lib/{ast-parser,sast-validators}.{js,test.ts}`, `scripts/verify-build.js`, `11` contracted modules)**: Promoted `gutenberg-rsync.js`, `auth/callback/route.ts`, and `EpubContentRenderer.tsx` while contracting `11` auth/reader/offline modules into `PROTECTED_CONTRACTED_MODULES`; separated `routeCache.contentArchive` and added `9` runtime constants + fail-loud `missingRuntimeConstants` tracking; replaced fragile regex checks with Babel TypeScript AST `database.types.ts` traversal, closed silent-skip `Pass 5` index/baseline/suite checks, and enforced cover-scoped `300 covers` + `100 MiB` offline quota legal parity in `auditLegalDocumentationParity` (`ADR-081`).
+
+
+## [2.9.135] - 2026-12-05
+### *Hydration-Safe Passage Cache Gating in useBookPassageShuffle*
+
+### Fixed
+- **SSR / Client Hydration Parity on Hero Shuffle Button (`src/hooks/useBookPassageShuffle.ts`, `src/hooks/useBookPassageShuffle.test.ts`, `docs/DECISIONS.md`)**: Gated synchronous `readCachedBookPassages()` `localStorage` reads and `shouldFetchFullContent` inside `useBookPassageShuffle` behind `useHasMounted()` (`useSyncExternalStore` server snapshot `false`), eliminating the `disabled=""` vs. `disabled={false}` React hydration mismatch on `HeroFeaturedBook3D`'s Shuffle `<Button>` and suppressing pre-mount `useBookContent` fetches (`ADR-074`, `ADR-081`).
+
+
 ## [2.9.134] - 2026-12-05
 ### *R2 Pass 3 Live Observability, Mirror Freshness Ranking, `pg_formats` Planning & Unified Step Summaries*
 
@@ -2197,3 +2223,4 @@ The following key architectural decisions are recorded in [`docs/DECISIONS.md`](
 - **ADR-086: Non-Breaking 5-Layer Caching Optimization, Jurisdictional Query Normalization, In-Flight Request Coalescing & Passive Auth Sync Deduplication**
 - **ADR-087: PostgreSQL Storage Quotas, NOT VALID Payload Ceilings, Duplicate Index Pruning, `public.books.formats` Retirement & Unified R2 Cover Normalization**
 - **ADR-088: Canonical `CatalogBook` & `CatalogResponse` Type System Rename (Completing `ADR-080`)**
+- **ADR-089: Multi-Format Rich Archive Fallback, Pure-JSX In-Browser EPUB/HTML-ZIP Reader, Cross-Conversion & Binary Offline Quotas**

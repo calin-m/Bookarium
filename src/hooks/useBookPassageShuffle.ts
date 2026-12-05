@@ -4,10 +4,10 @@
  * @module
  * @scope Interactive book preview passage coordinator managing three-tier quote sourcing,
  *        bounded `EXTRACTED_PASSAGES_CACHE_KEY` caching, and reduced-motion-safe 3D leaf-turn resets.
- * @invariant Prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present), falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
+ * @invariant Short-circuit non-plain-text volumes (`!isPlainTextBook`, i.e. `contentFormat` `'epub' | 'html_zip' | 'none'`) to empty `passages` without reading caches or fetching content, gate `readCachedBookPassages` and `shouldFetchFullContent` behind `useHasMounted()` so SSR and initial client hydration renders match identically without pre-mount network fetches, and prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present) before falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
  * @invariant Reset `isTurningLeaf` via timeout safety fallback so page-turn interactions never lock under `prefers-reduced-motion` or 2D mobile mode.
  * @rationale Avoiding unnecessary full-text fetches on quote-enriched Hero and Catalog volumes honors zero-pull homepage protection while preserving instant passage shuffling everywhere.
- * @adr ADR-074, ADR-080
+ * @adr ADR-074, ADR-080, ADR-081, ADR-087
  */
 
 import { useState, useMemo, useCallback, useEffect } from 'react';
@@ -15,6 +15,7 @@ import type { BookContentFormat } from '@/types/book.types';
 import { getBookPassages, hasCuratedBookPassages, type BookPassage } from '@/config/featured-books';
 import { extractDynamicBookPassages } from '@/lib/gutenberg/passages';
 import { useBookContent } from '@/hooks/queries/useBookContent';
+import { useHasMounted } from '@/hooks/useHasMounted';
 
 export const EXTRACTED_PASSAGES_CACHE_KEY = 'bookarium-extracted-passages-v1' as const;
 const EXTRACTED_PASSAGES_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -141,6 +142,7 @@ export function useBookPassageShuffle({
   enabled = true,
   deferContentFallback = false,
 }: UseBookPassageShuffleParams) {
+  const hasMounted = useHasMounted();
   const [activePassageIndex, setActivePassageIndex] = useState(0);
   const [prevPassageIndex, setPrevPassageIndex] = useState(0);
   const [isTurningLeaf, setIsTurningLeaf] = useState(false);
@@ -163,14 +165,15 @@ export function useBookPassageShuffle({
   const hasMultiSpreadSupabaseQuotes = Array.isArray(supabaseQuotes) && supabaseQuotes.length >= 2;
   const cachedPassages = useMemo(
     () =>
-      id > 0 && isPlainTextBook && !hasMultiSpreadSupabaseQuotes
+      hasMounted && id > 0 && isPlainTextBook && !hasMultiSpreadSupabaseQuotes
         ? readCachedBookPassages(id)
         : undefined,
-    [id, isPlainTextBook, hasMultiSpreadSupabaseQuotes]
+    [hasMounted, id, isPlainTextBook, hasMultiSpreadSupabaseQuotes]
   );
   const hasCachedPassages = Array.isArray(cachedPassages) && cachedPassages.length >= 2;
 
   const shouldFetchFullContent =
+    hasMounted &&
     enabled &&
     isPlainTextBook &&
     !deferContentFallback &&

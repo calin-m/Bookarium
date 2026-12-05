@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/components/account/AccountActiveSessionsCard
+ * @scope Account Security active session viewer listing parsed device labels, masked client IPs (`formatSessionIpAddress`), timestamps, and per-session / global / other-device sign-out triggers.
+ * @invariant Render parsed session fingerprints purely via `parseSessionDevice` and `formatSessionIpAddress` without exposing unmasked raw IP strings, disable mutation/refresh triggers when `isOffline` is true, and gate remote revocation actions through parent `ConfirmActionModal` callbacks (`onRequestRevokeSession`, `onRequestSignOutOthers`, `onRequestSignOutAll`).
+ * @rationale Separating session presentation from remote RPC revocation orchestration keeps security audit state deterministic while preventing accidental single-click session invalidation.
+ * @adr ADR-033, ADR-086
+ */
+
 import React from 'react';
 import { Globe, LogOut, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
 import { Button } from '@/components/ui/Button';

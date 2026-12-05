@@ -1,7 +1,7 @@
 /**
  * @module src/app/read/[id]/layout
  * @scope Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
- * @invariant Skip DB and R2 cover probes on client-side App Router transitions (`isClientSideNavigation`), gate `checkBookCoverAvailable` strictly on `Boolean(!isClientTransition && bookData)` so missing-ID `notFound()` paths never trigger R2 `HEAD` egress, validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
+ * @invariant Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates `checkBookCoverAvailable` strictly on confirmed non-transition books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
  * @rationale Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work and gates R2 `HEAD` checks on confirmed books without scanner-driven probe bursts.
  * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086
  */

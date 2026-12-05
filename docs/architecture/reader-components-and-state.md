@@ -1,8 +1,8 @@
 # Focus Reader, Components, Zustand State & Domain Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-04`  
-> **Topology Health**: `327` Modules Analyzed • `1509` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-05`  
+> **Topology Health**: `327` Modules Analyzed • `1510` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -130,7 +130,8 @@ flowchart TD
         Header["SectionHeader ('Continue Reading & Bookmarks')\n• Eyebrow, Flank lines, Clear Bookmarks modal\n• Mark as Finished modal (conditional bookmark-reset notice)"]
         Search["CollectionToolbar\n(Search, Sort & Status Filter)"]
         Tabs["Status Filter Options (All, In Progress, Completed, On Hold, Downloaded)"]
-        Cards["BookmarkCard.tsx\n• Top-anchored silk ribbon (origin-top scale-y-110)\n• Default compact text-only status pill (no icons/truncation popovers)\n• 2-column archival grid (~580px width) matching NotebookView\n• Single-column tactile scroll focus zone (< 1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied! Pill)\n• Reading coordinates & Line X badge\n• Download formats button (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & modal\n• Status dropdown selector (conditional bookmark-reset modal on Finished)\n• Desktop cursor-exit focus release (onDeactivate)"]
+        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
+        CardActions["Card Controls & Focus Release\n• Format downloads (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & eviction modal\n• Status dropdown (Finished bookmark reset modal) & cursor-exit release"]
         ResumeAction["Dedicated 1-Click Resume / Read Again CTA & Pre-Mounted DownloadDrawer\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
     end
 
@@ -152,8 +153,43 @@ flowchart TD
     Header --> Search
     Search --> FilterSort
     Tabs --> FilterSort
-    Cards --> ResumeAction
+    Cards --> CardActions
+    CardActions --> ResumeAction
     ResumeAction -->|"Warm Reader Transition (0 CLS)"| RS
+```
+
+---
+
+### 17. Multi-Format Rich Archive Lifecycle & Cross-Conversion
+
+```mermaid
+flowchart LR
+    subgraph IngestionPipeline ["CLI R2 Fallback & Metadata Reconciliation"]
+        R2Pass3["⚙️ scripts/sync-r2-assets.js Pass 3\n• Sub-chunks unrecoverableTexts (batch 25)\n• PK magic-byte check max 25 MiB (.epub / .html.zip)"]
+        FormatSync["🔄 sync-gutenberg-catalog.js (--reconcile-formats)\n• Sets public.books.content_format (txt, epub, html_zip, none)"]
+    end
+
+    subgraph DeliveryAndCache ["Edge R2 Delivery & Bounded Offline Storage"]
+        ApiStream["🛡️ /api/books/content?type=epub|html_zip\n• Strict Private R2 (MAX_R2_ARCHIVE_BYTES=25 MiB)\n• 20s Idle Timeout & Vercel-Cache-Tag: book-content"]
+        RichHook["🪝 useRichBookArchive.ts\n(Checks IndexedDB archiveBlob before Edge Stream)"]
+        OfflineBlob[("📦 IndexedDB archiveBlob\n(Bounded by offlineStorageLimitMb: 100 MiB default)")]
+    end
+
+    subgraph ParseRenderExport ["Pure-JSX Browser AST & Cross-Conversion"]
+        ZipParser["🧩 epub-reader.ts: parseRichArchive()\n• 25/64 MiB & 2,500-entry fflate zip bounds\n• DOMParser explicit tag allowlist (0 raw HTML)"]
+        JsxRenderer["🖼️ EpubContentRenderer.tsx\n• Pure React JSX AST + data: image blobs\n• Synchronous fontSize reflow (fade page-turn)"]
+        RichExport["📤 export-rich-formats.ts & DownloadDrawer\n• HTML-ZIP to/from EPUB 3 cross-conversion\n• Unwrapped single-root HTML & R2 Pass-Through"]
+    end
+
+    R2Pass3 -->|"r2-format-report.json"| FormatSync
+    FormatSync -->|"content_format Metadata"| ApiStream
+    R2Pass3 -->|"Private R2 Binary Archive"| ApiStream
+    ApiStream -->|"Attachment Stream"| RichHook
+    RichHook <-->|"Optional User Save"| OfflineBlob
+    RichHook -->|"Uint8Array Archive"| ZipParser
+    ZipParser -->|"Clean RichChapterAST"| JsxRenderer
+    OfflineBlob -.->|"Offline Rich Export"| RichExport
+    ApiStream -.->|"Online Rich Export"| RichExport
 ```
 
 ---

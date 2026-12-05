@@ -27,20 +27,20 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
 - **Total Scanned Executable Modules**: `352` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `178` (**50.6%** coverage; `26` Tier-1 + `38` Tier-2 + `54` Tier-3 + `60` Tier-4 = `178` Protected)
-- **Extracted Module Invariants**: `246`
+- **Annotated Contract Modules**: `189` (**53.7%** coverage; `28` Tier-1 + `45` Tier-2 + `58` Tier-3 + `58` Tier-4 = `189` Protected)
+- **Extracted Module Invariants**: `257`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `174` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `163` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
 | **Edge Proxy & API Routes** | `11` | `11` | `0` | 100.0% |
-| **Domain Engines & Adapters** | `71` | `69` | `2` | 97.2% |
+| **Domain Engines & Adapters** | `71` | `70` | `1` | 98.6% |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% |
-| **React Hooks & Queries** | `48` | `24` | `24` | 50.0% |
+| **React Hooks & Queries** | `48` | `27` | `21` | 56.3% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
 | **App Router Pages & Layouts** | `26` | `13` | `13` | 50.0% |
-| **UI & Feature Components** | `143` | `22` | `121` | 15.4% |
+| **UI & Feature Components** | `143` | `29` | `114` | 20.3% |
 | **Config & Type Contracts** | `18` | `12` | `6` | 66.7% |
 | **CLI Pipelines & Governance** | `23` | `15` | `8` | 65.2% |
 
@@ -140,7 +140,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/api/profiles/card/route.test.ts`](../src/app/api/profiles/card/route.test.ts) (3 tests)
 
-#### [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts) *(Tier-3 Protected)*
+#### [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts) *(Tier-1 Protected)*
 
 - **Intended Scope (`@scope`)**: OAuth PKCE code exchange (`GET /auth/callback`) and Login-CSRF-protected email OTP verification callback route (`GET` -> `/auth/verify` interstitial + `POST /auth/callback`).
 - **Behavioral Invariants (`@invariant`)**:
@@ -191,7 +191,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/proxy.test.ts`](../src/proxy.test.ts) (16 tests)
 
 
-### Layer: Domain Engines & Adapters (69 Contracted)
+### Layer: Domain Engines & Adapters (70 Contracted)
 
 #### [`src/lib/accolades-engine.ts`](../src/lib/accolades-engine.ts) *(Tier-3 Protected)*
 
@@ -510,7 +510,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
   - Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, and `..`/absolute ZIP path rejection; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
 - **Design Rationale (`@rationale`)**:
   - Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread eliminates XSS sinks, CSP `blob:` font/fetch violations, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-017](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 4 runtime, 2 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/hooks/queries/useRichBookArchive.ts`](../src/hooks/queries/useRichBookArchive.ts), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts), [`src/lib/epub/export-rich-formats.ts`](../src/lib/epub/export-rich-formats.ts), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx) *(type)*, [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx) *(type)*)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/epub/epub-reader.test.ts`](../src/lib/epub/epub-reader.test.ts) (5 tests)
@@ -522,7 +522,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
   - Reuse `parseRichArchive` (`epub-reader.ts`) strictly under `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`) and `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), escape every text node and attribute via single-pass `escapeXmlText`, restrict inline `data:` images to validated raster MIME types (`image/jpeg|png|gif|webp`) encoded in chunked Base64, store EPUB `mimetype` uncompressed (`level: 0`), emit zero inline `<script>` tags, and include the Bookarium closing attribution colophon.
 - **Design Rationale (`@rationale`)**:
   - Converting between `.epub` and `.html.zip` directly in-browser via `fflate` and sanitized AST serialization preserves diagrams, MathML equations, SVG vector art, and tables without inflating R2 storage or server compute.
-- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-082](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/epub/export-rich-formats.test.ts`](../src/lib/epub/export-rich-formats.test.ts) (2 tests)
@@ -663,6 +663,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/lib/gutenberg/export-shared.ts`](../src/lib/gutenberg/export-shared.ts), [`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/passages.ts`](../src/lib/gutenberg/passages.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/gutenberg/segmentation.test.ts`](../src/lib/gutenberg/segmentation.test.ts) (21 tests)
+
+#### [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Shared TypeScript interfaces (`ChapterSection`, `DynamicBookPassage`) and AST-parsed heuristic thresholds (`GUTENBERG_PARSER_CONFIG`) for Gutenberg parsing, pagination, and quote extraction.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `GUTENBERG_PARSER_CONFIG` as a frozen `as const` literal dictionary so `ast-parser.js` and `generate-parser-docs.js` extract single-source parser/pagination/quote bounds without hardcoded drift.
+- **Design Rationale (`@rationale`)**:
+  - Keeping structural types and numeric parser bounds isolated in a zero-dependency module prevents circular imports across worker, passage, reflow, and segmentation engines.
+- **Governing Decisions (`@adr`)**: [ADR-017](DECISIONS.md), [ADR-074](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **AST Blast Radius**: 5 runtime, 2 type-only ([`src/lib/gutenberg/index.ts`](../src/lib/gutenberg/index.ts), [`src/lib/gutenberg/metadata.ts`](../src/lib/gutenberg/metadata.ts), [`src/lib/gutenberg/pagination.ts`](../src/lib/gutenberg/pagination.ts), [`src/lib/gutenberg/passages.ts`](../src/lib/gutenberg/passages.ts), [`src/lib/epub/epub-reader.ts`](../src/lib/epub/epub-reader.ts) *(type)*, [`src/lib/gutenberg/export-shared.ts`](../src/lib/gutenberg/export-shared.ts) *(type)*, …)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: _Covered via runtime/verification harness_
 
 #### [`src/lib/in-book-search.ts`](../src/lib/in-book-search.ts) *(Tier-3 Protected)*
 
@@ -1191,7 +1203,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/stores/useThemeStore.test.ts`](../src/stores/useThemeStore.test.ts) (8 tests)
 
 
-### Layer: React Hooks & Queries (24 Contracted)
+### Layer: React Hooks & Queries (27 Contracted)
 
 #### [`src/hooks/queries/useBookContent.ts`](../src/hooks/queries/useBookContent.ts) *(Tier-3 Protected)*
 
@@ -1239,7 +1251,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
   - Read IndexedDB `record.archiveBlob` directly via `Blob.arrayBuffer()` (never `fetch(blobUrl)` to honor CSP `connect-src`), fall back to `/api/books/content?id=<bookId>&type=<epub|html_zip>` with `LegalRestrictionError` on `HTTP 451`, keep `parseRichArchive` one-time per volume (leaving font-size re-pagination pure in `useMemo`), and revoke all generated `blob:` image URLs deterministically on `bookId` changes and unmount.
 - **Design Rationale (`@rationale`)**:
   - Separating one-time archive unpacking from synchronous font-size pagination prevents `blob:` URL thrashing and memory leaks across typography adjustments and translation switches.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-020](DECISIONS.md), [ADR-084](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content`
 - **Test Contract**: [`src/hooks/queries/useRichBookArchive.test.tsx`](../src/hooks/queries/useRichBookArchive.test.tsx) (2 tests)
@@ -1268,6 +1280,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useGutenbergParserWorker.test.ts`](../src/hooks/reader/useGutenbergParserWorker.test.ts) (7 tests)
+
+#### [`src/hooks/reader/useReaderBookIdentity.ts`](../src/hooks/reader/useReaderBookIdentity.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), SSR `initialBook`, local shelf pools, raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels.
+- **Design Rationale (`@rationale`)**:
+  - Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
+- **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderBookIdentity.test.ts`](../src/hooks/reader/useReaderBookIdentity.test.ts) (2 tests)
 
 #### [`src/hooks/reader/useReaderCloudSync.ts`](../src/hooks/reader/useReaderCloudSync.ts) *(Tier-4 Protected)*
 
@@ -1318,6 +1342,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useReaderSession.test.ts`](../src/hooks/reader/useReaderSession.test.ts) (22 tests)
 
+#### [`src/hooks/reader/useReaderTextSelection.ts`](../src/hooks/reader/useReaderTextSelection.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Focus Reader DOM highlight selection listener (`useReaderTextSelection`) capturing quote text and multi-line popover anchor bounds across mouse and touch gestures.
+- **Behavioral Invariants (`@invariant`)**:
+  - Scope selections strictly inside `containerRef.current`, clone and strip `[data-testid="fellow-highlight-badge"]` and `[data-epub-nonprose="true"]` subtrees (plus trailing `@username` handle tokens) before emitting `onTextSelected`, and debounce mobile `selectionchange` capture cleanly with timer cleanup.
+- **Design Rationale (`@rationale`)**:
+  - Excluding inline marginalia badges and non-prose SVG/MathML/image nodes keeps saved annotation quotes 1:1 aligned with canonical plain-text and EPUB DOM prose offsets.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderTextSelection.test.ts`](../src/hooks/reader/useReaderTextSelection.test.ts) (3 tests)
+
 #### [`src/hooks/useAccountSecurityActions.ts`](../src/hooks/useAccountSecurityActions.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Headless Account Security controller managing current-password verified updates, email verification resends, OAuth identity linking/unlinking, deletion requests, and multi-device sessions.
@@ -1347,14 +1383,14 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Interactive book preview passage coordinator managing three-tier quote sourcing, bounded `EXTRACTED_PASSAGES_CACHE_KEY` caching, and reduced-motion-safe 3D leaf-turn resets.
 - **Behavioral Invariants (`@invariant`)**:
-  - Prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present), falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
+  - Short-circuit non-plain-text volumes (`!isPlainTextBook`, i.e. `contentFormat` `'epub' | 'html_zip' | 'none'`) to empty `passages` without reading caches or fetching content, gate `readCachedBookPassages` and `shouldFetchFullContent` behind `useHasMounted()` so SSR and initial client hydration renders match identically without pre-mount network fetches, and prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present) before falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
   - Reset `isTurningLeaf` via timeout safety fallback so page-turn interactions never lock under `prefers-reduced-motion` or 2D mobile mode.
 - **Design Rationale (`@rationale`)**:
   - Avoiding unnecessary full-text fetches on quote-enriched Hero and Catalog volumes honors zero-pull homepage protection while preserving instant passage shuffling everywhere.
-- **Governing Decisions (`@adr`)**: [ADR-074](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-074](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/HeroFeaturedBook3D.tsx`](../src/components/presentation/HeroFeaturedBook3D.tsx), [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts), [`src/stores/useAuthStore.ts`](../src/stores/useAuthStore.ts))
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-extracted-passages-v1`
-- **Test Contract**: [`src/hooks/useBookPassageShuffle.test.ts`](../src/hooks/useBookPassageShuffle.test.ts) (7 tests)
+- **Test Contract**: [`src/hooks/useBookPassageShuffle.test.ts`](../src/hooks/useBookPassageShuffle.test.ts) (8 tests)
 
 #### [`src/hooks/useCollectionAutoHeal.ts`](../src/hooks/useCollectionAutoHeal.ts) *(Tier-3 Protected)*
 
@@ -1401,7 +1437,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Guaranteeing identical SSR and initial client HTML prevents React hydration mismatch errors across persisted Zustand stores, localStorage caches, and responsive layout hooks.
 - **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-081](DECISIONS.md)
-- **AST Blast Radius**: 18 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/presentation/LiteraryQuotes.tsx`](../src/components/presentation/LiteraryQuotes.tsx), [`src/components/presentation/StickyCatalogToolbar.tsx`](../src/components/presentation/StickyCatalogToolbar.tsx), …)
+- **AST Blast Radius**: 19 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/presentation/LiteraryQuotes.tsx`](../src/components/presentation/LiteraryQuotes.tsx), [`src/components/presentation/StickyCatalogToolbar.tsx`](../src/components/presentation/StickyCatalogToolbar.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useHasMounted.test.ts`](../src/hooks/useHasMounted.test.ts) (1 test)
 
@@ -1429,6 +1465,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content` · Signals: emits `CustomEvent:bookarium:offline-downloading`; listens `CustomEvent:bookarium:offline-downloading`, `CustomEvent:bookarium:offline-updated`
 - **Test Contract**: [`src/hooks/useOfflineBooks.test.ts`](../src/hooks/useOfflineBooks.test.ts) (19 tests)
+
+#### [`src/hooks/useOfflineCatalogFallback.ts`](../src/hooks/useOfflineCatalogFallback.ts) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Adaptive offline catalog query, smart-search, topic/language/author-era filtering, sorting, and pagination hook over local IndexedDB books (`useOfflineCatalogFallback`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Activate filtering solely when `isOffline` is true (returning an empty list when online), mirror catalog `filterBooksSmart`, multi-topic, multi-language, author era, and `sort` semantics over `resolvedOfflineBooks`, and slice deterministic `(page - 1) * pageSize` pages locally without network traffic.
+- **Design Rationale (`@rationale`)**:
+  - Maintaining search, filter, and pagination parity for offline IndexedDB volumes preserves Core Principle 3 offline-first browsing resilience when connectivity drops.
+- **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useOfflineCatalogFallback.test.ts`](../src/hooks/useOfflineCatalogFallback.test.ts) (1 test)
 
 #### [`src/hooks/useOfflineCoverImage.ts`](../src/hooks/useOfflineCoverImage.ts) *(Tier-3 Protected)*
 
@@ -1597,7 +1645,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
 - **Behavioral Invariants (`@invariant`)**:
-  - Skip DB and R2 cover probes on client-side App Router transitions (`isClientSideNavigation`), gate `checkBookCoverAvailable` strictly on `Boolean(!isClientTransition && bookData)` so missing-ID `notFound()` paths never trigger R2 `HEAD` egress, validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
+  - Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates `checkBookCoverAvailable` strictly on confirmed non-transition books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
 - **Design Rationale (`@rationale`)**:
   - Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work and gates R2 `HEAD` checks on confirmed books without scanner-driven probe bursts.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md)
@@ -1679,7 +1727,31 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/app/u/[username]/profile-layout-utils.test.ts`](../src/app/u/[username]/profile-layout-utils.test.ts) (11 tests)
 
 
-### Layer: UI & Feature Components (22 Contracted)
+### Layer: UI & Feature Components (29 Contracted)
+
+#### [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Account Security active session viewer listing parsed device labels, masked client IPs (`formatSessionIpAddress`), timestamps, and per-session / global / other-device sign-out triggers.
+- **Behavioral Invariants (`@invariant`)**:
+  - Render parsed session fingerprints purely via `parseSessionDevice` and `formatSessionIpAddress` without exposing unmasked raw IP strings, disable mutation/refresh triggers when `isOffline` is true, and gate remote revocation actions through parent `ConfirmActionModal` callbacks (`onRequestRevokeSession`, `onRequestSignOutOthers`, `onRequestSignOutAll`).
+- **Design Rationale (`@rationale`)**:
+  - Separating session presentation from remote RPC revocation orchestration keeps security audit state deterministic while preventing accidental single-click session invalidation.
+- **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/AccountActiveSessionsCard.test.tsx`](../src/components/account/AccountActiveSessionsCard.test.tsx) (2 tests)
+
+#### [`src/components/account/AccountConnectedAccountsCard.tsx`](../src/components/account/AccountConnectedAccountsCard.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Account Security Google OAuth identity linking and unlink-lockout protection card (`AccountConnectedAccountsCard`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Disable both Google linking and disconnection when `isOffline` is true, enforce `!canUnlinkGoogle` lockout protection with `google-unlink-lockout-hint` so OAuth-only users cannot unlink their sole authentication method without setting a password first, and route disconnects through `onRequestDisconnect`.
+- **Design Rationale (`@rationale`)**:
+  - Enforcing identity-lockout guardrails directly in the UI alongside Supabase identity checks prevents users from stranding themselves outside their accounts.
+- **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/AccountConnectedAccountsCard.test.tsx`](../src/components/account/AccountConnectedAccountsCard.test.tsx) (2 tests)
 
 #### [`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx) *(Tier-2 Protected)*
 
@@ -1693,6 +1765,30 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountDeleteModal.test.tsx`](../src/components/account/AccountDeleteModal.test.tsx) (1 test)
 
+#### [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Display the guest offline preferences and habits workspace when `isOffline` is true, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+- **Design Rationale (`@rationale`)**:
+  - Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
+- **Governing Decisions (`@adr`)**: [ADR-009](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/AccountGuestWorkspace.test.tsx`](../src/components/account/AccountGuestWorkspace.test.tsx) (2 tests)
+
+#### [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Account Security password update, initial password setup (OAuth accounts), high-entropy password generator, and Turnstile-gated reset email card.
+- **Behavioral Invariants (`@invariant`)**:
+  - Require single-use Cloudflare Turnstile token verification (`requiresPasswordTurnstile = Boolean(turnstileSiteKey && !isRecoveryMode && hasPasswordIdentity)`) before submitting password updates, reset Turnstile widgets cleanly in `finally` blocks on both reset requests and password submissions, and keep offline hints/disabled states enforced when `isOffline` is true.
+- **Design Rationale (`@rationale`)**:
+  - Isolating Turnstile token lifecycle and password confirmation state from `AccountSecuritySection` prevents bot-protection regressions during security UI refactors.
+- **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/AccountPasswordFormCard.test.tsx`](../src/components/account/AccountPasswordFormCard.test.tsx) (3 tests)
+
 #### [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Account Hub Reader Typography, Layout, Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
@@ -1704,6 +1800,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountTypographySubPanel.test.tsx`](../src/components/account/AccountTypographySubPanel.test.tsx) (4 tests)
+
+#### [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Store-connected Account Preferences adapter synchronizing reader/speech preferences (`schedulePreferencesCloudSync`), custom preset snapshots, and device-local `offlineStorageLimitMb` quota telemetry.
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep persisted cloud-synced reader/narration preferences aligned with `schedulePreferencesCloudSync()`, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind device-local `offlineStorageLimitMb` + `useOfflineBooks().storageQuota` directly without scheduling cloud writes.
+- **Design Rationale (`@rationale`)**:
+  - Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
+- **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-020](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/ConnectedAccountPreferencesSection.test.tsx`](../src/components/account/ConnectedAccountPreferencesSection.test.tsx) (1 test)
 
 #### [`src/components/auth/TurnstileChallengePanel.tsx`](../src/components/auth/TurnstileChallengePanel.tsx) *(Tier-3 Protected)*
 
@@ -1781,7 +1889,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and reader drawer/surface state.
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes (and plain-text `availableFormat` fallbacks) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
+  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
 - **Design Rationale (`@rationale`)**:
   - Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, TTS narration, and offline content reads.
 - **Governing Decisions (`@adr`)**: [ADR-012](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-058](DECISIONS.md), [ADR-068](DECISIONS.md)
@@ -1789,17 +1897,29 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (58 tests)
 
-#### [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx) *(Tier-4 Protected)*
+#### [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
 - **Behavioral Invariants (`@invariant`)**:
   - Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and TTS; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
 - **Design Rationale (`@rationale`)**:
   - Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/reader/EpubContentRenderer.test.tsx`](../src/components/reader/EpubContentRenderer.test.tsx) (4 tests)
+
+#### [`src/components/reader/ReaderAnnotatedProse.tsx`](../src/components/reader/ReaderAnnotatedProse.tsx) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Wrapper-free plain-text prose renderer (`ReaderAnnotatedProse`) and archival chapter header (`ReaderSectionBanner`) for Focus Reader and 3D curl overlay sheets.
+- **Behavioral Invariants (`@invariant`)**:
+  - Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, and preserve exact character slicing for `computeAnnotationSpans`.
+- **Design Rationale (`@rationale`)**:
+  - Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and TTS narration spans.
+- **Governing Decisions (`@adr`)**: [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/reader/ReaderAnnotatedProse.test.tsx`](../src/components/reader/ReaderAnnotatedProse.test.tsx) (6 tests)
 
 #### [`src/components/reader/ReaderDrawerShell.tsx`](../src/components/reader/ReaderDrawerShell.tsx) *(Tier-4 Protected)*
 
@@ -1812,6 +1932,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 6 runtime, 0 type-only ([`src/components/reader/ReaderAnnotationsDrawer.tsx`](../src/components/reader/ReaderAnnotationsDrawer.tsx), [`src/components/reader/ReaderControls.tsx`](../src/components/reader/ReaderControls.tsx), [`src/components/reader/ReaderLanguageDrawer.tsx`](../src/components/reader/ReaderLanguageDrawer.tsx), [`src/components/reader/ReaderSearchDrawer.tsx`](../src/components/reader/ReaderSearchDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/reader/ReaderDrawerShell.test.tsx`](../src/components/reader/ReaderDrawerShell.test.tsx) (12 tests)
+
+#### [`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Focus Reader error, regional `HTTP 451` legal restriction, and non-plain-text archive fallback notice component (`ReaderErrorView`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
+- **Design Rationale (`@rationale`)**:
+  - Surfacing distinct legal-compliance, missing-format, and transient-error recovery paths keeps Core Principle 2 copyright enforcement transparent to readers.
+- **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: API Calls: `/api/books/content`
+- **Test Contract**: [`src/components/reader/ReaderErrorView.test.tsx`](../src/components/reader/ReaderErrorView.test.tsx) (7 tests)
 
 #### [`src/components/reader/ReaderPageCurlOverlay.tsx`](../src/components/reader/ReaderPageCurlOverlay.tsx) *(Tier-4 Protected)*
 
@@ -2172,7 +2304,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/lib/cli-progress.test.ts`](../scripts/lib/cli-progress.test.ts) (4 tests)
 
-#### [`scripts/lib/gutenberg-rsync.js`](../scripts/lib/gutenberg-rsync.js) *(Tier-4 Protected)*
+#### [`scripts/lib/gutenberg-rsync.js`](../scripts/lib/gutenberg-rsync.js) *(Tier-1 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared zero-dependency Project Gutenberg `rsync` host ordering (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), `--list-only` feed freshness probing, `--progress` telemetry parsing, transport-error detection, and throttled single-archive feed downloads across `sync-r2-assets.js` and `sync-gutenberg-catalog.js`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -2286,15 +2418,14 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (174 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (163 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
-### High-Coupling Priority Candidates (17 Modules, Score >= 8)
+### High-Coupling Priority Candidates (16 Modules, Score >= 8)
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
-| `16` | [`src/lib/gutenberg/types.ts`](../src/lib/gutenberg/types.ts) | Domain Engines & Adapters | `5` / `2` | Pure / internal |
 | `14` | [`src/config/accolades-config.ts`](../src/config/accolades-config.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
 | `12` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `11` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `5` / `1` | Pure / internal |
@@ -2312,7 +2443,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `2` | Pure / internal |
 | `8` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `3` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (157 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (147 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
@@ -2333,7 +2464,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `6` | [`src/components/presentation/ContentAdvisoryBanner.tsx`](../src/components/presentation/ContentAdvisoryBanner.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CopyrightNoticeBanner.tsx`](../src/components/presentation/CopyrightNoticeBanner.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/reader/DeleteAnnotationModal.tsx`](../src/components/reader/DeleteAnnotationModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
-| `6` | [`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx) | UI & Feature Components | `1` / `0` | API Calls: `/api/books/content` |
 | `6` | [`src/components/symposium/SymposiumInviteModal.tsx`](../src/components/symposium/SymposiumInviteModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/AmbientCapsuleDock.tsx`](../src/components/ui/AmbientCapsuleDock.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/BackToTop.tsx`](../src/components/ui/BackToTop.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
@@ -2352,23 +2482,19 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `5` | [`src/components/reader/ReaderAnnotationsDrawer.tsx`](../src/components/reader/ReaderAnnotationsDrawer.tsx) | UI & Feature Components | `1` / `3` | Leaf / pure |
 | `5` | [`src/hooks/reader/useHighlightAdjustSession.ts`](../src/hooks/reader/useHighlightAdjustSession.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderAnnotationActions.ts`](../src/hooks/reader/useReaderAnnotationActions.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
-| `5` | [`src/hooks/reader/useReaderBookIdentity.ts`](../src/hooks/reader/useReaderBookIdentity.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderDrawers.ts`](../src/hooks/reader/useReaderDrawers.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderExitBookmark.ts`](../src/hooks/reader/useReaderExitBookmark.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderKeyboardShortcuts.ts`](../src/hooks/reader/useReaderKeyboardShortcuts.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useReaderSurfaceAnnotations.ts`](../src/hooks/reader/useReaderSurfaceAnnotations.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
-| `5` | [`src/hooks/reader/useReaderTextSelection.ts`](../src/hooks/reader/useReaderTextSelection.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/reader/useRowBookmarkController.ts`](../src/hooks/reader/useRowBookmarkController.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useBookshelfCapacity.ts`](../src/hooks/useBookshelfCapacity.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useNotebookMetadataResolver.ts`](../src/hooks/useNotebookMetadataResolver.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
-| `5` | [`src/hooks/useOfflineCatalogFallback.ts`](../src/hooks/useOfflineCatalogFallback.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/usePersonalCollectionsController.ts`](../src/hooks/usePersonalCollectionsController.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `4` | [`src/app/account/page.tsx`](../src/app/account/page.tsx) | App Router Pages & Layouts | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/accolades/accolade-icons.ts`](../src/components/accolades/accolade-icons.ts) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
-| `4` | [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/auth/GoogleBrandIcon.tsx`](../src/components/auth/GoogleBrandIcon.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
@@ -2402,13 +2528,9 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `2` | [`src/app/privacy/layout.tsx`](../src/app/privacy/layout.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
 | `2` | [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
 | `2` | [`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/account/AccountConnectedAccountsCard.tsx`](../src/components/account/AccountConnectedAccountsCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountNarrationSubPanel.tsx`](../src/components/account/AccountNarrationSubPanel.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountSanctuaryVisibilityPanel.tsx`](../src/components/account/AccountSanctuaryVisibilityPanel.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
@@ -2451,7 +2573,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `2` | [`src/components/profile/ProfileShareModal.tsx`](../src/components/profile/ProfileShareModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/GutenbergInfoModal.tsx`](../src/components/reader/GutenbergInfoModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/QuoteDeletePreview.tsx`](../src/components/reader/QuoteDeletePreview.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/reader/ReaderAnnotatedProse.tsx`](../src/components/reader/ReaderAnnotatedProse.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderAnnotationCard.tsx`](../src/components/reader/ReaderAnnotationCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderControls.tsx`](../src/components/reader/ReaderControls.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderDrawerBookmarkCard.tsx`](../src/components/reader/ReaderDrawerBookmarkCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |

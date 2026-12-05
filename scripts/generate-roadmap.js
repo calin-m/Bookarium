@@ -23,6 +23,27 @@ function fileContains(relPath, pattern) {
   return typeof pattern === 'string' ? content.includes(pattern) : pattern.test(content);
 }
 
+// Helper to count active test suites cleanly without static literals
+function countTestSuites(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let count = 0;
+  for (const entry of fs.readdirSync(dir)) {
+    const fullPath = path.join(dir, entry);
+    const stat = fs.statSync(fullPath);
+    if (stat.isDirectory()) {
+      if (entry !== 'node_modules' && entry !== '.next') {
+        count += countTestSuites(fullPath);
+      }
+    } else if (entry.endsWith('.test.ts') || entry.endsWith('.test.tsx')) {
+      count++;
+    }
+  }
+  return count;
+}
+
+const totalSuitesCount =
+  countTestSuites(path.join(rootDir, 'src')) + countTestSuites(path.join(rootDir, 'scripts'));
+
 // Helper to create visual ASCII progress bar
 function renderProgressBar(completed, total) {
   const width = 20;
@@ -118,8 +139,11 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'IndexedDB Offline Book Storage',
-        description: 'Zero-dependency local caching of downloaded and saved book texts using native IndexedDB (`BookariumOfflineDB` v2, object stores `offline_books` and `cover_cache`), cross-instance event broadcast (`OFFLINE_BOOKS_UPDATED_EVENT`), Adaptive Offline Catalog (`CatalogOfflineView.tsx` & downloaded catalog fallback), Red Offline Account Indicator (`useNetworkStatus.ts`), offline-first outbox reconciliation across all personal stores, restriction-parity dimming/badges on undownloaded offline volumes, Bookshelf `Downloaded (N)` smart shelf pill (`DOWNLOADED_SHELF_ID`) with active-shelf-aware clearing (`Clear Downloaded Shelf`), unified `Downloaded` collection search filter, and removal confirmation modals (`RemoveOfflineBookModal.tsx`), enabling unabridged reading on airplanes or offline.',
-        check: () => fileContains('src/hooks/queries/useBookContent.ts', 'idb') || fileExists('src/lib/offline-storage.ts'),
+        description: 'Zero-dependency local caching of human-downloaded plain-text books and rich binary archives (`archiveBlob` for `.epub` / `.html.zip`, bounded by device-local `offlineStorageLimitMb` at `100 MiB` default via `OfflineStorageLimitError`) using native IndexedDB (`BookariumOfflineDB` v2, object stores `offline_books` and `cover_cache`), cross-instance event broadcast (`OFFLINE_BOOKS_UPDATED_EVENT`), Adaptive Offline Catalog (`CatalogOfflineView.tsx` & downloaded catalog fallback), Red Offline Account Indicator (`useNetworkStatus.ts`), offline-first outbox reconciliation across all personal stores, restriction-parity dimming/badges on undownloaded offline volumes, Bookshelf `Downloaded (N)` smart shelf pill (`DOWNLOADED_SHELF_ID`) with active-shelf-aware clearing (`Clear Downloaded Shelf`), unified `Downloaded` collection search filter, and removal confirmation modals (`RemoveOfflineBookModal.tsx`), enabling unabridged reading on airplanes or offline.',
+        check: () =>
+          fileContains('src/hooks/queries/useBookContent.ts', 'getOfflineBook') &&
+          fileExists('src/lib/offline-storage.ts') &&
+          fileContains('src/lib/offline-storage.ts', 'offline_books'),
       },
     ],
   },
@@ -362,7 +386,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)',
-        description: 'Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 12-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `332` suites (`95/95/92/85` V8 coverage floor).',
+        description: `Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (\`scripts/eslint-rules/bookarium-security.js\`), OWASP current-password re-authentication & inline recovery (\`useAccountSecurityActions.ts\`, \`AccountSecuritySection.tsx\`), atomic 12-table + \`storage.objects\` server-side erasure (\`public.delete_current_user()\`) with automated \`Pass 0.75\` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and \`100%\` 1:1 co-located test coverage across \`${totalSuitesCount}\` suites (\`95/95/92/85\` V8 coverage floor).`,
         check: () =>
           fileExists('scripts/eslint-rules/bookarium-security.js') &&
           fileExists('src/hooks/useAccountSecurityActions.ts') &&
@@ -401,9 +425,8 @@ const ROADMAP_MILESTONES = [
         targetMinVersion: '2.9.0',
         description: 'Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.',
         check: () =>
-          fileContains('src/components/reader/ReaderSurface.tsx', 'two-page') ||
-          fileContains('src/components/reader/ReaderSurface.tsx', 'dual-page') ||
-          fileContains('src/stores/useReaderStore.ts', 'spreadMode'),
+          fileContains('src/stores/useReaderStore.ts', 'spreadMode') &&
+          fileContains('src/components/reader/ReaderSurface.tsx', 'spreadMode'),
       },
       {
         title: '[v2.9.6] Shareable Reading Cards, Signed Share Tokens & Stateless OpenGraph Card Unfurling',
@@ -423,6 +446,17 @@ const ROADMAP_MILESTONES = [
           fileExists('src/lib/server-data-cache.ts') &&
           fileExists('src/components/reader/BookReaderClient.tsx') &&
           fileContains('src/app/sitemap.ts', 'SITEMAP_TOP_BOOKS_LIMIT'),
+      },
+      {
+        title: '[v2.9.132] Multi-Format Rich Reader (`.epub` / `.html.zip`), Rich Export Cross-Converter & Binary Offline Quotas',
+        targetMinVersion: '2.9.132',
+        description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`23` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`100 MiB` default, `OfflineStorageLimitError`) in IndexedDB `offline_books`.',
+        check: () =>
+          fileExists('src/lib/epub/epub-reader.ts') &&
+          fileExists('src/lib/epub/export-rich-formats.ts') &&
+          fileExists('src/hooks/queries/useRichBookArchive.ts') &&
+          fileExists('src/components/reader/EpubContentRenderer.tsx') &&
+          fileContains('src/stores/usePreferencesStore.ts', 'offlineStorageLimitMb'),
       },
       {
         title: '[Target: v2.9.x] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)',
@@ -454,8 +488,8 @@ const ROADMAP_MILESTONES = [
         targetMinVersion: '2.10.0',
         description: 'Curated literary agora showcasing public reading activity, active community reading challenges, and trending public-domain classics across the scholar network.',
         check: () =>
-          fileExists('src/components/presentation/CommunityView.tsx') ||
-          fileContains('src/config/routes.ts', 'community'),
+          fileExists('src/components/presentation/CommunityView.tsx') &&
+          fileContains('src/config/routes.ts', "'community'"),
       },
       {
         title: '[Target: v2.10.0] Community Reading Challenges & Seasonal Anthologies',
@@ -554,14 +588,14 @@ ${renderProgressBar(totalCompleted, totalFeatures)}
 
 | Proposed Vector | Status | Architectural Rationale |
 |---|---|---|
-| **Ephemeral Raw API JSON Cache** | 🚫 **Excluded (Architectural Decision ADR-038)** | Storing raw third-party JSON blobs in Postgres was rejected in favor of an authoritative, structured \`public.books\` PostgreSQL catalog with GIN indexing, precomputed author lifespans, and streaming bulk ingestion, backed by tiered Vercel Edge caching (\`43200s\` quote pool, \`86400s\` catalog/text/cards, \`604800s\` quote IDs/translations, \`2592000s\` covers). |
+| **Ephemeral Raw API JSON Cache** | 🚫 **Excluded (Architectural Decision ADR-038)** | Storing raw third-party JSON blobs in Postgres was rejected in favor of an authoritative, structured \`public.books\` PostgreSQL catalog with GIN indexing, precomputed author lifespans, and streaming bulk ingestion, backed by tiered Vercel Edge caching (\`43200s\` quote pool, \`86400s\` catalog/text/rich-archives/OG cards, \`604800s\` quote IDs/translations, \`2592000s\` covers). |
 | **Proprietary Third-Party TTS** | 🚫 **Excluded (End-User Keyless Policy)** | Paid cloud TTS APIs (ElevenLabs, Google Cloud TTS) violate **Rule 4 (Zero Paid API Keys for End Users)**. We strictly use native browser \`window.speechSynthesis\` for zero-cost, privacy-first read-aloud functionality. |
 | **Client-Side JSON/CSV Backup & File Import** | 🚫 **Retired (Architectural Decision ADR-072)** | Retired client-side file backup and JSON import (\`src/lib/library-backup.ts\`, originally \`ADR-023\`) to eliminate untrusted client-side payload ingestion, Last-Write-Wins (\`updatedAt\`) timestamp poisoning, semantic metadata spoofing on public scholar profiles, and offline restore ambiguity in favor of zero-trust Supabase PostgreSQL RLS synchronization and IndexedDB offline caching. |
 | **Batch Shelf Offline Downloader (\`downloadAll\`)** | 🚫 **Retired (Architectural Decision ADR-069)** | Retired batch "Download Shelf Offline" actions across \`BookshelfRack.tsx\` and \`useOfflineBooks.ts\` to strictly honor individual-only human offline downloads and archive usage etiquette. |
 | **Redundant Secondary Indexes (\`idx_books_subjects\` & \`idx_book_translations_work_id\`)** | 🚫 **Retired (Architectural Decision ADR-073)** | Consolidated \`subjects\` / \`bookshelves\` into the single composite \`idx_books_search_vector\` GIN index and consolidated \`idx_book_translations_work_id\` into the composite primary key \`book_translations_pkey(work_id, book_id)\` (\`0005_unused_index\`), while retaining \`idx_books_download_count\` + \`idx_books_with_quotes_popular\` (\`WHERE quotes <> '[]'::jsonb\`) and Primary-Key-Scoped \`books_pkey\` lookups (\`ADR-080\`). |
 | **External Gutendex REST API (\`gutendex-provider.ts\` & \`GUTENDEX_API_URL\`)** | 🚫 **Retired (Architectural Decision ADR-080)** | Decommissioned all runtime, UI, CSP, and CLI dependencies on external \`gutendex.com\` endpoints in favor of Supabase PostgreSQL (\`public.books\`), 2-tier local metadata resolution (\`metadata-cache.ts\`), and bundled zero-network \`curated-fallback.ts\` (\`FEATURED_HERO_BOOKS\`), eliminating third-party outages and licensing/rate-limit drift while subsequently migrating internal DTO symbols cleanly to \`CatalogBook\` / \`CatalogResponse\` (\`ADR-088\`). |
 | **Runtime Project Gutenberg Mirror Proxying (\`url-validator.ts\` & \`?url=\`) & HTTP/HTTPS Bulk Mirror Scrapers** | 🚫 **Retired (Architectural Decisions ADR-083 & ADR-084)** | Removed all runtime Project Gutenberg / PG mirror plain-text fallbacks, browser cover hotlinking (\`resolveGutenbergCoverCandidates\`), SSRF URL proxy routes, \`ingest-catalog.js --with-content\` HTTP text scraping, \`sync-r2-assets.js\` \`--source=https\` / \`--mirror=\` scraping, \`sync-featured-quotes.js\` \`--source=mirrors\` / \`--mirrors=\` scraping, HTTPS catalog feed downloads (\`aleph.pglaf.org\`, \`gutenberg.pglaf.org\`, \`--feed-source\`), and timed-out \`rsync.ibiblio.org\` — confining live traffic strictly to private Cloudflare R2 & IndexedDB and CLI PG transfers strictly to port-873 \`rsync\` (\`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\`). |
-| **Redundant Schema Columns, Surrogate UUID PKs, Duplicated Identity/Snapshot Data & Unaligned Indexes (\`books.{formats,content,media_type}\`, \`book_translations.{confidence_score,source,created_at}\`, \`profiles.{preferred_theme,font_size}\`, Fellowship \`*_username\`/\`*_display_name\` + cascade trigger, User-Table Book Snapshots, 4 Surrogate \`id UUID\` PKs, \`JSONB\` Habit Dates, 4 Duplicate Indexes)** | 🚫 **Retired (Architectural Decision ADR-087)** | Across \`v2.9.92\`–\`v2.9.94\`, dropped redundant \`public.books.formats\`, \`content\`, and constant \`media_type\` columns (\`11 -> 9\` catalog projection, zero cold-read DB text probes), trimmed \`book_translations\` to 4 core columns, consolidated \`profiles\` onto unified \`preferences\` JSONB with offline outbox sanitization, retired \`8\` duplicated identity columns + \`trg_profile_identity_sync\` on \`reader_circles\`/\`symposium_sessions\` via batched \`public.profiles\` hydration, dropped \`9\` duplicated \`book_title\`/\`book_authors\`/\`cover_url\` snapshot columns across user tables via batched \`books_pkey\` hydration, replaced \`4\` surrogate \`id UUID\` columns with natural composite PKs (\`bookshelf_items\`, \`reading_progress\`, \`user_book_curation\`, \`user_reading_habits\`), migrated \`user_reading_habits.active_dates\` from \`JSONB\` to native \`DATE[]\`, and tuned explicit indexes (\`20 -> 16 -> 19\` with partial era indexes, \`idx_user_annotations_book_user\`, undirected pair uniqueness, and \`pg_catalog.strip(...)\` on \`search_vector\`). |
+| **Redundant Schema Columns, Surrogate UUID PKs, Duplicated Identity/Snapshot Data & Unaligned Indexes (\`books.{formats,content,media_type}\`, \`book_translations.{confidence_score,source,created_at}\`, \`profiles.{preferred_theme,font_size}\`, Fellowship \`*_username\`/\`*_display_name\` + cascade trigger, User-Table Book Snapshots, 4 Surrogate \`id UUID\` PKs, \`JSONB\` Habit Dates, 4 Duplicate Indexes)** | 🚫 **Retired (Architectural Decision ADR-087)** | Across \`v2.9.92\`–\`v2.9.94\`, dropped redundant \`public.books.formats\`, \`content\`, and constant \`media_type\` columns (\`11 -> 9\` catalog projection, zero cold-read DB text probes), trimmed \`book_translations\` to 4 core columns, consolidated \`profiles\` onto unified \`preferences\` JSONB with offline outbox sanitization, retired \`8\` duplicated identity columns + \`trg_profile_identity_sync\` on \`reader_circles\`/\`symposium_sessions\` via batched \`public.profiles\` hydration, dropped \`9\` duplicated \`book_title\`/\`book_authors\`/\`cover_url\` snapshot columns across user tables via batched \`books_pkey\` hydration, replaced \`4\` surrogate \`id UUID\` columns with natural composite PKs (\`bookshelf_items\`, \`reading_progress\`, \`user_book_curation\`, \`user_reading_habits\`), migrated \`user_reading_habits.active_dates\` from \`JSONB\` to native \`DATE[]\`, tuned explicit indexes (\`20 -> 16 -> 19\` with partial era indexes, \`idx_user_annotations_book_user\`, undirected pair uniqueness, and \`pg_catalog.strip(...)\` on \`search_vector\`), and subsequently added \`public.books.content_format\` (\`9 -> 10\` catalog projection) + \`3\` format/readability partial indexes (\`19 -> 20 -> 23\` explicit indexes). |
 
 ---
 

@@ -5,7 +5,7 @@
  * @scope Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
  * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and TTS; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
  * @rationale Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
- * @adr ADR-016
+ * @adr ADR-089
  */
 
 import React, { useMemo } from 'react';

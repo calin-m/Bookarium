@@ -2474,6 +2474,7 @@ function auditLegalDocumentationParity({
   swCacheName = '',
   maxCachedCovers = 0,
   coverCacheTtlDays = 0,
+  defaultOfflineStorageLimitMb = 0,
   cdnTextSeconds = 0,
   cdnCoverSeconds = 0,
   requiredCookies = [
@@ -2503,14 +2504,25 @@ function auditLegalDocumentationParity({
         `Privacy documentation drift in src/app/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
       );
     }
-    if (maxCachedCovers > 0 && !privacySource.includes(String(maxCachedCovers))) {
+    if (
+      maxCachedCovers > 0 &&
+      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(privacySource)
+    ) {
       violations.push(
-        `Privacy documentation drift in src/app/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers}" matching MAX_CACHED_COVERS.`
+        `Privacy documentation drift in src/app/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
       );
     }
     if (coverCacheTtlDays > 0 && !privacySource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
         `Privacy documentation drift in src/app/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
+      );
+    }
+    if (
+      defaultOfflineStorageLimitMb > 0 &&
+      !new RegExp(`\\b${defaultOfflineStorageLimitMb}\\s*MiB\\b`, 'i').test(privacySource)
+    ) {
+      violations.push(
+        `Privacy documentation drift in src/app/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
       );
     }
     for (const cookieName of requiredCookies) {
@@ -2552,9 +2564,12 @@ function auditLegalDocumentationParity({
         `Copyright documentation drift in src/app/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
       );
     }
-    if (maxCachedCovers > 0 && !copyrightSource.includes(String(maxCachedCovers))) {
+    if (
+      maxCachedCovers > 0 &&
+      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(copyrightSource)
+    ) {
       violations.push(
-        `Copyright documentation drift in src/app/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers}".`
+        `Copyright documentation drift in src/app/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
       );
     }
     if (coverCacheTtlDays > 0 && !copyrightSource.includes(`${coverCacheTtlDays}-day`)) {

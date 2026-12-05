@@ -552,10 +552,15 @@ if (knipIssues.length > 0) {
   mdContent += `\n`;
 }
 
+const qualityGateSummaryText =
+  isQualityClean && isCoverageThresholdMet
+    ? 'All 7 Closed-Loop Quality Gateways passed with zero blockers. The application is release-ready.'
+    : 'Quality Gate verification flagged blockers above (ESLint/Knip issues or V8 coverage below floor). Resolve findings before release.';
+
 mdContent += `---
 
 ## Quality Gate Verification
-All 7 Closed-Loop Quality Gateways passed with zero blockers. The application is release-ready.
+${qualityGateSummaryText}
 `;
 
 const normalizedNewMd = mdContent

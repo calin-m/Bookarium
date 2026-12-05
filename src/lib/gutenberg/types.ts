@@ -1,3 +1,11 @@
+/**
+ * @module src/lib/gutenberg/types
+ * @scope Shared TypeScript interfaces (`ChapterSection`, `DynamicBookPassage`) and AST-parsed heuristic thresholds (`GUTENBERG_PARSER_CONFIG`) for Gutenberg parsing, pagination, and quote extraction.
+ * @invariant Export `GUTENBERG_PARSER_CONFIG` as a frozen `as const` literal dictionary so `ast-parser.js` and `generate-parser-docs.js` extract single-source parser/pagination/quote bounds without hardcoded drift.
+ * @rationale Keeping structural types and numeric parser bounds isolated in a zero-dependency module prevents circular imports across worker, passage, reflow, and segmentation engines.
+ * @adr ADR-017, ADR-074, ADR-081
+ */
+
 export interface ChapterSection {
   id: number;
   title: string;

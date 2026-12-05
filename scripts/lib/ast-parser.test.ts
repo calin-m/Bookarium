@@ -106,6 +106,7 @@ interface RuntimeSpecConstants {
     booksLookup: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
     booksSearch: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
     contentText: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
+    contentArchive: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
     contentCard: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
     contentCover: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
     profileCardPublic: { raw: string; maxAge: number | null; sMaxAge: number | null; swr: number | null };
@@ -118,6 +119,7 @@ interface RuntimeSpecConstants {
       vary: string;
     };
   };
+  missingRuntimeConstants: string[];
   featuredHeroBookCount: number;
   rateLimits: {
     booksApi: number;
@@ -165,14 +167,25 @@ interface RuntimeSpecConstants {
   stores: {
     maxPinnedAccolades: number;
     preferencesKeyCount: number;
+    defaultOfflineStorageLimitMb: number;
   };
   r2: {
     maxBookBytes: number;
     maxBookMb: number;
+    maxArchiveBytes: number;
+    maxArchiveMb: number;
     maxCoverBytes: number;
     maxCoverMb: number;
     defaultTimeoutMs: number;
+    archiveStreamIdleTimeoutMs: number;
     defaultPutConcurrency: number;
+  };
+  epub: {
+    maxCompressedBytes: number;
+    maxCompressedMb: number;
+    maxUnpackedBytes: number;
+    maxUnpackedMb: number;
+    maxEntryCount: number;
   };
   parser: {
     charsPerPageBase: number;
@@ -198,13 +211,16 @@ interface RuntimeSpecConstants {
     quoteRecentPoolSize: number;
     quoteMaxPrunePerRun: number;
     r2MissingRecheckDays: number;
+    r2RichFallbackBatchSize: number;
     r2MinActiveForPrune: number;
     r2MaxPrunePerRun: number;
     r2RsyncPrimaryHost: string;
     r2RsyncSecondaryHost: string;
+    feedThrottleWarmupMs: number;
     scanDefaultConcurrency: number;
     scanDefaultTerms: string[];
     wikidataSparqlTimeoutMs: number;
+    sitemapTopBooksLimit: number;
   };
   jurisdictionBaselines: {
     usPublicDomain: number;
@@ -944,11 +960,17 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const catalog = astParser.extractBehavioralContractsCatalog(repoSrc, repoRoot);
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
-    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(26);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(38);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(54);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(60);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(178);
+    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(28);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(45);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(58);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(58);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(189);
+    expect(astParser.TIER_1_CONTRACTED_MODULES).toEqual(
+      expect.arrayContaining(['scripts/lib/gutenberg-rsync.js', 'src/app/auth/callback/route.ts'])
+    );
+    expect(astParser.TIER_2_CONTRACTED_MODULES).toEqual(
+      expect.arrayContaining(['src/components/reader/EpubContentRenderer.tsx'])
+    );
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));
     expect(byFile.get('src/app/auth/callback/route.ts')?.layer).toBe('Edge Proxy & API Routes');
@@ -1475,7 +1497,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.caches.maxExtractedPassages).toBe(150);
     expect(spec.caches.extractedPassagesTtlDays).toBe(14);
     expect(spec.caches.bookContentCacheTtlMin).toBe(45);
-    expect(spec.stores).toEqual({ maxPinnedAccolades: 5, preferencesKeyCount: 3 });
+    expect(spec.stores).toEqual({
+      maxPinnedAccolades: 5,
+      preferencesKeyCount: 3,
+      defaultOfflineStorageLimitMb: 100,
+    });
     expect(spec.hooks.tooltipDelayMs).toBe(420);
     expect(spec.hooks.passiveSyncCooldownMs).toBe(22500);
     expect(spec.hooks.visibilitySyncCooldownMs).toBe(75000);
@@ -1658,11 +1684,28 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.caches.maxExtractedPassages).toBe(100);
     expect(liveSpec.caches.extractedPassagesTtlDays).toBe(30);
     expect(liveSpec.caches.bookContentCacheTtlMin).toBe(60);
-    expect(liveSpec.stores).toEqual({ maxPinnedAccolades: 3, preferencesKeyCount: 15 });
+    expect(liveSpec.missingRuntimeConstants).toEqual([]);
+    expect(liveSpec.stores).toEqual({
+      maxPinnedAccolades: 3,
+      preferencesKeyCount: 15,
+      defaultOfflineStorageLimitMb: 100,
+    });
+    expect(liveSpec.r2.maxArchiveBytes).toBe(25 * 1024 * 1024);
+    expect(liveSpec.r2.maxArchiveMb).toBe(25);
+    expect(liveSpec.r2.archiveStreamIdleTimeoutMs).toBe(20000);
+    expect(liveSpec.epub).toEqual({
+      maxCompressedBytes: 25 * 1024 * 1024,
+      maxCompressedMb: 25,
+      maxUnpackedBytes: 64 * 1024 * 1024,
+      maxUnpackedMb: 64,
+      maxEntryCount: 2500,
+    });
     expect(liveSpec.hooks.tooltipDelayMs).toBe(300);
     expect(liveSpec.hooks.passiveSyncCooldownMs).toBe(15000);
     expect(liveSpec.routeCache.booksQuotePool.sMaxAge).toBe(43200);
     expect(liveSpec.routeCache.booksLookup.sMaxAge).toBe(604800);
+    expect(liveSpec.routeCache.contentText.sMaxAge).toBe(86400);
+    expect(liveSpec.routeCache.contentArchive.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.contentCard.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.contentCover.sMaxAge).toBe(2592000);
     expect(liveSpec.routeCache.profileCardPublic.maxAge).toBe(86400);
@@ -1670,8 +1713,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.routeCache.profileCardNeutral.maxAge).toBe(3600);
     expect(liveSpec.routeCache.profileCardNeutral.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.translations.vary).toBe('x-vercel-ip-country, Accept-Encoding');
+    expect(liveSpec.cli.r2RichFallbackBatchSize).toBe(25);
+    expect(liveSpec.cli.feedThrottleWarmupMs).toBe(45000);
     expect(liveSpec.cli.r2MinActiveForPrune).toBe(50000);
     expect(liveSpec.cli.wikidataSparqlTimeoutMs).toBe(45000);
+    expect(liveSpec.cli.sitemapTopBooksLimit).toBe(5000);
     expect(liveSpec.jurisdictionBaselines).toEqual({
       usPublicDomain: 78086,
       life70: 55754,

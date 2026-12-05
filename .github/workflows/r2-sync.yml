@@ -24,7 +24,7 @@ on:
           - rsync
           - auto
       rsync_host:
-        description: 'Primary rsync host order (auto/ibiblio = ftp.ibiblio.org -> aleph.gutenberg.org; aleph = aleph.gutenberg.org -> ftp.ibiblio.org)'
+        description: "Primary rsync host order ('auto' probes --list-only mirror freshness, promoting aleph when strictly newer and tie-breaking ftp.ibiblio.org -> aleph; 'ibiblio'/'aleph' pin order)"
         required: false
         type: choice
         default: 'auto'

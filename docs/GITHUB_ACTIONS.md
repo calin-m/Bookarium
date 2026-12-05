@@ -49,10 +49,10 @@ Configure repository secrets under **GitHub Repository $\to$ Settings $\to$ Secr
 | **`VERCEL_PROJECT_ID`** | `catalog-sync.yml`, `r2-sync.yml`, `quotes-sync.yml`, `translations-sync.yml`, `cache-purge.yml` | *Optional* *(Required for live CDN purge)* | **Vercel Dashboard $\to$ Project $\to$ Settings $\to$ General $\to$ Project ID** (`prj_...`). Passed as `projectIdOrName`. |
 | **`VERCEL_TEAM_ID`** | `catalog-sync.yml`, `r2-sync.yml`, `quotes-sync.yml`, `translations-sync.yml`, `cache-purge.yml` | *Optional* *(Team scope only)* | **Vercel Dashboard $\to$ Team Settings $\to$ General $\to$ Team ID** (`team_...`). Appends `&teamId=...` for Vercel Team or Hobby personal team scopes. |
 | **`R2_ACCOUNT_ID`** | `catalog-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml` | **Required** for live deployments (`ADR-082`/`ADR-084`), R2 asset sync, content scan & R2-first quotes *(strict fail-fast in `quotes-sync.yml`; `catalog-sync.yml`, `r2-sync.yml` & `r2-content-scan.yml` skip R2 steps only if all 4 `R2_*` secrets are unset, while partial configs fail fast)* | **Cloudflare Dashboard $\to$ R2 Overview $\to$ *Account ID***. Identifies private bucket storage (`scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, `scripts/scan-r2-content.js`). |
-| **`R2_BUCKET_NAME`** | `catalog-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml` | **Required** for live deployments, R2 asset sync, content scan & R2-first quotes | Target private R2 bucket name (e.g. `bookarium-assets`) storing `books/<id>.txt.gz`, `covers/<id>.jpg`, and `_meta/r2-sync-state.json.gz`. *(Full 78k+ catalog exceeds R2's 10 GB free-tier allowance).* |
+| **`R2_BUCKET_NAME`** | `catalog-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml` | **Required** for live deployments, R2 asset sync, content scan & R2-first quotes | Target private R2 bucket name (e.g. `bookarium-assets`) storing `books/<id>.txt.gz`, fallback `books/<id>.epub` / `books/<id>.html.zip`, `covers/<id>.jpg`, and `_meta/r2-sync-state.json.gz`. *(Full 78k+ catalog exceeds R2's 10 GB free-tier allowance).* |
 | **`R2_ACCESS_KEY_ID`** | `catalog-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml` | **Required** for live deployments, R2 asset sync, content scan & R2-first quotes *(Read-Only sufficient for Vercel & `r2-content-scan.yml`; Read & Write bucket-scoped required for `r2-sync.yml` / `catalog-sync.yml`)* | **Cloudflare Dashboard $\to$ R2 $\to$ Manage R2 API Tokens**. Keep a separate Read-Only token in Vercel and a Read & Write bucket-scoped token in GitHub Secrets. |
 | **`R2_SECRET_ACCESS_KEY`** | `catalog-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml` | **Required** for live deployments, R2 asset sync, content scan & R2-first quotes | HMAC-SHA256 signing secret paired with `R2_ACCESS_KEY_ID` for AWS SigV4 R2 API operations (`ListObjectsV2`, `GetObject`, `PutObject`, `DeleteObject`). |
-| **`R2_READ_ACCESS_KEY_ID`** / **`R2_READ_SECRET_ACCESS_KEY`** | `quotes-sync.yml`, `r2-content-scan.yml`, `catalog-sync.yml` *(`quotes_sync` step)* | *Optional (Recommended)* *(Falls back to `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`)* | Optional bucket-scoped **Object Read only** R2 API credentials preferred by read-only CI workflows so quote extraction and content scans never receive write/delete R2 keys. |
+| **`R2_READ_ACCESS_KEY_ID`** / **`R2_READ_SECRET_ACCESS_KEY`** | `quotes-sync.yml`, `r2-content-scan.yml`, `catalog-sync.yml` *(`catalog_sync` + `quotes_sync` steps)* | *Optional (Recommended)* *(Falls back to `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`)* | Optional bucket-scoped **Object Read only** R2 API credentials preferred by read-only CI steps so preflight R2 checks, quote extraction, and content scans never receive write/delete R2 keys. |
 | **`GITHUB_TOKEN`** | `catalog-sync.yml`, `catalog-tag-sync.yml`, `r2-sync.yml`, `release.yml` | **Automatic** *(Built-in)* | Provisioned automatically by GitHub Actions; requires no manual secret creation. Must remain allowed to write releases and move tags (`contents: write`) in repository workflow permissions (used read-only in `r2-sync.yml` to download `catalog-cache` release snapshots). |
 
 ### 2.2 Permanent Release Snapshot Asset (`catalog-cache`)
@@ -61,7 +61,7 @@ Configure repository secrets under **GitHub Repository $\to$ Settings $\to$ Secr
 - **Snapshot vs. auto-generated Source Archives**: `gutenberg-catalog-cache.json.gz` and `.sha256` update **only** on live `catalog-sync.yml` runs, whereas GitHub auto-generates `Source code (zip)` / `(tar.gz)` from the `catalog-cache` Git tag (`.../archive/refs/tags/catalog-cache.zip`). Both [`catalog-tag-sync.yml`](../.github/workflows/catalog-tag-sync.yml) (on `push` to `master`) and live `catalog-sync.yml` uploads advance `refs/tags/catalog-cache` in place (`PATCH` API with `force: true`), keeping source archives current with `master` without touching the catalog snapshot assets.
 
 ### 2.3 Vercel Edge Cache Tag Invalidation (`Vercel-Cache-Tag`)
-- Live database and asset responses attach semantic CDN tags (`catalog`, `quotes`, or `catalog,quotes` on `GET /api/books`, `translations` on `GET /api/books/translations`, `covers` on `GET /api/books/content?type=cover` and `/covers/[file]`, and `book-content` on `GET /api/books/content` plain text), while fallback `"cache"`, `type=card`, and `no-store` error responses omit tags.
+- Live database and asset responses attach semantic CDN tags (`catalog`, `quotes`, or `catalog,quotes` on `GET /api/books`, `translations` on `GET /api/books/translations`, `covers` on `GET /api/books/content?type=cover` and `/covers/[file]`, and `book-content` on `GET /api/books/content` plain text & `type=epub|html_zip` binary archive delivery), while fallback `"cache"`, `type=card`, and `no-store` error responses omit tags.
 - On live runs (`dry_run != true`), the three ingestion workflows automatically invoke [`scripts/purge-vercel-cache.js`](../scripts/purge-vercel-cache.js) with exact scope tags (`catalog,quotes,translations[,r2-tags]`, `quotes`, or `translations`), `r2-sync.yml` conditionally purges `covers` / `book-content` whenever deletions or `--force` overwrites write `r2-purge-tags.txt`, and [`cache-purge.yml`](../.github/workflows/cache-purge.yml) lets operators invalidate any custom subset manually without re-syncing Supabase.
 
 ---
@@ -101,7 +101,7 @@ Consolidates all scheduled database synchronization into a single deterministic 
   7. Run `node scripts/ingest-translations.js` (`continue-on-error: true`, + `--dry-run`, `--update-existing`, and `--limit=N` or `--all` when `limit` is blank) with `45,000ms` Wikidata socket timeout, strict FK pre-checks, bisected batch upsert retries, and `H2` `$GITHUB_STEP_SUMMARY` reporting.
   8. If all 4 `R2_*` secrets exist, run `node scripts/sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json` (`continue-on-error: true`) reading `books/<id>.txt.gz` strictly from private Cloudflare R2 at `0s` external mirror delay (+ `--dry-run`, `--limit=N`); when all 4 `R2_*` secrets are unset, skip gracefully (`exit 0`).
   9. When `dry_run != 'true'` and at least one of `catalog_sync` / `trans_sync` / `quotes_sync` succeeded (`if: always()`): compose tags dynamically (`catalog,quotes` when `catalog_sync` succeeds—or `quotes` on standalone quote success—plus `translations` if `trans_sync` succeeds and any non-empty `r2-purge-tags.txt` tags) and run `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"`.
-  10. Run `Verify Downstream Step Outcomes` to exit `1` if `r2_sync`, `reconcile_formats`, `trans_sync`, or `quotes_sync` failed after retries so transient faults never pass silently even after Edge cache purging completes.
+  10. Run `Verify Downstream Step Outcomes` to exit `1` if `r2_sync`, `trans_sync`, or `quotes_sync` failed after retries so transient faults never pass silently even after Edge cache purging completes.
 - **Local CLI Equivalents**:
   ```bash
   # Dry-run catalog diff + inspect options (pin a specific rsync host if needed)
@@ -200,7 +200,7 @@ Lightweight, standalone `workflow_dispatch`-only utility for selectively invalid
 | `purge_quotes` | `boolean` | No | `false` | Purge `quotes` Edge tag (`/api/books?pool=quotes` & `has_quotes=true`). |
 | `purge_translations` | `boolean` | No | `false` | Purge `translations` Edge tag (`/api/books/translations` FRBR editions). |
 | `purge_covers` | `boolean` | No | `false` | Purge `covers` Edge tag (`/api/books/content?type=cover` & `/covers/[file]` private R2 JPEG proxies). |
-| `purge_book_content` | `boolean` | No | `false` | Purge `book-content` Edge tag (`/api/books/content` plain-text delivery). |
+| `purge_book_content` | `boolean` | No | `false` | Purge `book-content` Edge tag (`/api/books/content` plain-text and `type=epub|html_zip` binary archive delivery). |
 | `target` | `choice` (`production`, `preview`) | **Yes** | `'production'` | Target Vercel environment (`production` or `preview`). |
 | `dry_run` | `boolean` | No | `false` | Build target endpoint URL, log payload, and publish `$GITHUB_STEP_SUMMARY` without calling Vercel API. |
 
@@ -248,7 +248,7 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.134'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.137'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
@@ -309,7 +309,7 @@ Lightweight zero-checkout automation keeping the `catalog-cache` Release's auto-
 
 ### 3.10 `R2 Asset Delta & Backfill Sync` ([`.github/workflows/r2-sync.yml`](../.github/workflows/r2-sync.yml))
 
-On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping private Cloudflare R2 storage (`books/<id>.txt.gz`, `covers/<id>.jpg`, `_meta/r2-sync-state.json.gz`) synchronized with active public-domain catalog books strictly via fast targeted `rsync` / `wsl-rsync` `--files-from` (`ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` multi-host failover with selectable primary host) without re-downloading `rdf-files.tar.bz2`, updating Supabase catalog tables, or re-running quotes/translations.
+On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping private Cloudflare R2 storage (`books/<id>.txt.gz`, fallback `books/<id>.epub` / `books/<id>.html.zip`, `covers/<id>.jpg`, `_meta/r2-sync-state.json.gz`) synchronized with active public-domain catalog books strictly via fast targeted `rsync` / `wsl-rsync` `--files-from` (`ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` multi-host failover with `--list-only` freshness ranking under `'auto'`) without re-downloading `rdf-files.tar.bz2`, updating Supabase catalog tables, or re-running quotes/translations.
 
 - **Triggers**: `workflow_dispatch` only *(weekly automated delta runs execute as Step 2 inside `.github/workflows/catalog-sync.yml`)*
 - **Concurrency & Permissions**: `concurrency: r2-asset-sync` (`cancel-in-progress: false`), `permissions: contents: read`, `timeout-minutes: 90`
@@ -321,7 +321,7 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
 | `ids` | `string` | No | `''` | Comma-separated Gutenberg IDs for targeted repairs (blank scans active catalog vs live R2 inventory). |
 | `catalog_source` | `choice` | No | `'auto'` | Catalog input source (`auto` snapshot-first with Supabase fallback, `snapshot` release asset only, or `supabase` live `public.books` PK scan). |
 | `source` | `choice` | No | `'rsync'` | Transfer engine exposed in GitHub UI: `'rsync'` (`ftp.ibiblio.org` / `aleph.gutenberg.org` `::gutenberg-epub` / `::gutenberg`) or `'auto'` *(local Windows CLI additionally supports `--source=wsl-rsync`)*. |
-| `rsync_host` | `choice` | No | `'auto'` | Primary `rsync` host order: `'auto'` / `'ibiblio'` (`ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org` failover) or `'aleph'` (`aleph.gutenberg.org` $\rightarrow$ `ftp.ibiblio.org` failover). |
+| `rsync_host` | `choice` | No | `'auto'` | Primary `rsync` host order: `'auto'` (`--list-only` freshness ranking promoting `aleph.gutenberg.org` when strictly newer, tie-breaking to `ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org` failover), `'ibiblio'` (`ftp.ibiblio.org` $\rightarrow$ `aleph.gutenberg.org` failover), or `'aleph'` (`aleph.gutenberg.org` $\rightarrow$ `ftp.ibiblio.org` failover). |
 | `sync_txt` | `boolean` | No | `true` | Sync missing/targeted book plain texts as gzipped `.txt.gz` objects. |
 | `sync_epub` | `boolean` | No | `false` | Sync original `.epub` archives as primary format (`books/<id>.epub`). |
 | `sync_html` | `boolean` | No | `false` | Sync original `.html.zip` packages as primary format (`books/<id>.html.zip`). |
@@ -340,11 +340,11 @@ On-demand (`workflow_dispatch`) bulk backfill and ID repair workflow keeping pri
   4. When `dry_run != 'true'` and `r2-purge-tags.txt` is non-empty (`deleted > 0` or `--force` overwrites), invoke `node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"` for affected `covers`/`book-content` tags.
 - **Local CLI Equivalents**:
   ```bash
-  # Dry-run R2 coverage audit
-  npm run r2:sync -- --dry-run --limit=100
+  # Dry-run R2 coverage audit (respects --formats & --auto-fallback)
+  npm run r2:sync -- --dry-run --limit=100 --formats=txt --auto-fallback
 
-  # Repair specific classics from live Supabase or run local Windows WSL rsync sync (or aleph primary override)
-  npm run r2:sync -- --catalog-source=supabase --ids=1342,84 --force --source=rsync
+  # Repair specific classics from live Supabase or run local Windows WSL rsync sync
+  npm run r2:sync -- --catalog-source=supabase --ids=1342,84 --force --source=rsync --rsync-host=auto
   npm run r2:sync -- --cache-file=gutenberg-catalog-cache.json.gz --source=wsl-rsync --rsync-host=aleph --max-minutes=25
   ```
 

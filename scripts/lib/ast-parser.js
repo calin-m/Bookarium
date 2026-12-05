@@ -1716,13 +1716,13 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     R2_ACCOUNT_ID: {
       scope: 'Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`)',
-      fallback: 'Required in production for online covers and plain-text books. When any `R2_*` variable is omitted locally or in tests, `/api/books/content?type=cover` returns `404` (`dark typographic cover` fallback), uncached plain text fails closed with `HTTP 503` (zero runtime PG fallback), CI R2 sync/scan skips cleanly (`exit 0`), and `quotes:sync` fails fast on missing credentials (strict R2-only). *Operator note: Full 78k+ R2 storage exceeds Cloudflare R2 10 GB free-tier allowance.*',
+      fallback: 'Required in production for online covers, plain-text books, and `.epub`/`.html.zip` fallback archives. When any `R2_*` variable is omitted locally or in tests, `/api/books/content?type=cover` returns `404` (`dark typographic cover` fallback), uncached plain text and archive requests fail closed with `HTTP 503` (zero runtime PG fallback), CI R2 sync/scan skips cleanly (`exit 0`), and `quotes:sync` fails fast on missing credentials (strict R2-only). *Operator note: Full 78k+ R2 storage exceeds Cloudflare R2 10 GB free-tier allowance.*',
       purpose: 'Cloudflare account identifier building the private R2 S3 endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, and `scripts/scan-r2-content.js`.',
     },
     R2_BUCKET_NAME: {
       scope: 'Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`)',
-      fallback: 'Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured.',
-      purpose: 'Private Cloudflare R2 bucket name (`bookarium-assets`) storing `covers/<id>.jpg`, `books/<id>.txt.gz`, and `_meta/r2-sync-state.json.gz`.',
+      fallback: 'Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text/archive endpoints fail closed (`404`/`503`) until R2 is configured.',
+      purpose: 'Private Cloudflare R2 bucket name (`bookarium-assets`) storing `covers/<id>.jpg`, `books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, and `_meta/r2-sync-state.json.gz`.',
     },
     R2_ACCESS_KEY_ID: {
       scope: 'Server-Only & CI R2 S3 Credential (Vercel Read-Only Recommended, GitHub Secrets Read/Write & `.env.local`)',
@@ -2651,6 +2651,8 @@ const TIER_1_CONTRACTED_MODULES = [
   'src/lib/catalog/catalog-mappers.ts',
   'src/lib/epub/epub-reader.ts',
   'src/lib/epub/export-rich-formats.ts',
+  'scripts/lib/gutenberg-rsync.js',
+  'src/app/auth/callback/route.ts',
 ];
 
 const TIER_2_CONTRACTED_MODULES = [
@@ -2692,6 +2694,13 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/app/copyright/page.tsx',
   'src/components/account/AccountDeleteModal.tsx',
   'src/lib/content-advisory.ts',
+  'src/components/reader/EpubContentRenderer.tsx',
+  'src/components/account/AccountGuestWorkspace.tsx',
+  'src/components/account/AccountPasswordFormCard.tsx',
+  'src/components/account/AccountActiveSessionsCard.tsx',
+  'src/components/account/AccountConnectedAccountsCard.tsx',
+  'src/components/account/ConnectedAccountPreferencesSection.tsx',
+  'src/hooks/useOfflineCatalogFallback.ts',
 ];
 
 const TIER_3_CONTRACTED_MODULES = [
@@ -2717,7 +2726,6 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/app/sitemap.ts',
   'src/app/read/[id]/layout.tsx',
   'src/app/u/[username]/layout.tsx',
-  'src/app/auth/callback/route.ts',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
   'src/app/api/books/content/asset-renders.ts',
@@ -2749,6 +2757,11 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/lib/in-book-search.ts',
   'src/lib/notebook-sorting.ts',
   'src/components/reader/BookReaderClient.tsx',
+  'src/hooks/reader/useReaderBookIdentity.ts',
+  'src/hooks/reader/useReaderTextSelection.ts',
+  'src/components/reader/ReaderAnnotatedProse.tsx',
+  'src/components/reader/ReaderErrorView.tsx',
+  'src/lib/gutenberg/types.ts',
 ];
 
 const TIER_4_CONTRACTED_MODULES = [
@@ -2769,7 +2782,6 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/hooks/reader/useGutenbergParserWorker.ts',
   'src/hooks/reader/useReaderHabitTelemetry.ts',
   'src/components/reader/ReaderSurface.tsx',
-  'src/components/reader/EpubContentRenderer.tsx',
   'src/components/reader/ReaderPageCurlOverlay.tsx',
   'src/components/account/AccountTypographySubPanel.tsx',
   'src/types/book.types.ts',
@@ -2800,7 +2812,6 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/eslint-rules/bookarium-security.js',
   'scripts/lib/ast-parser.js',
   'scripts/lib/cli-progress.js',
-  'scripts/lib/gutenberg-rsync.js',
   'scripts/lib/sast-validators.js',
   'src/lib/tab-scrubber.ts',
   'src/hooks/useOfflineToggleConfirm.ts',
@@ -4647,7 +4658,7 @@ function extractRouteCacheDirectives(rootDirPath) {
     });
   }
 
-  const contentHeadersByMode = { textOrCard: null, cover: null };
+  const contentHeadersByMode = { textOrCard: null, archive: null, cover: null };
   if (contentRouteAst) {
     traverse(contentRouteAst, {
       ObjectExpression({ node }) {
@@ -4656,7 +4667,23 @@ function extractRouteCacheDirectives(rootDirPath) {
         if (fields['Vercel-Cache-Tag'] === 'covers') {
           contentHeadersByMode.cover = fields;
         } else if (fields['Vercel-Cache-Tag'] === 'book-content') {
-          contentHeadersByMode.textOrCard = fields;
+          const hasDispositionProp = Array.isArray(node.properties)
+            ? node.properties.some((prop) => {
+                if (prop.type !== 'ObjectProperty') return false;
+                const keyName =
+                  prop.key?.type === 'StringLiteral'
+                    ? prop.key.value
+                    : prop.key?.type === 'Identifier'
+                      ? prop.key.name
+                      : null;
+                return keyName === 'Content-Disposition';
+              })
+            : false;
+          if (hasDispositionProp || fields['Content-Security-Policy']) {
+            contentHeadersByMode.archive = fields;
+          } else {
+            contentHeadersByMode.textOrCard = fields;
+          }
         }
       },
     });
@@ -4717,6 +4744,9 @@ function extractRouteCacheDirectives(rootDirPath) {
   const contentTextCC =
     contentHeadersByMode.textOrCard?.['Cache-Control'] ||
     'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
+  const contentArchiveCC =
+    contentHeadersByMode.archive?.['Cache-Control'] ||
+    contentTextCC;
   const contentCardCC =
     assetRendersDecl.scalars.get('CONTENT_CARD_CACHE_CONTROL') ||
     'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
@@ -4758,6 +4788,12 @@ function extractRouteCacheDirectives(rootDirPath) {
       maxAge: extractMaxAge(contentTextCC),
       sMaxAge: extractSMaxAge(contentTextCC),
       swr: extractSwr(contentTextCC),
+    },
+    contentArchive: {
+      raw: contentArchiveCC,
+      maxAge: extractMaxAge(contentArchiveCC),
+      sMaxAge: extractSMaxAge(contentArchiveCC),
+      swr: extractSwr(contentArchiveCC),
     },
     contentCard: {
       raw: contentCardCC,
@@ -4869,7 +4905,25 @@ function extractRuntimeSpecConstants(rootDirPath) {
   );
   const r2ClientDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'lib', 'r2-client.ts'),
-    ['MAX_R2_BOOK_BYTES', 'MAX_R2_COVER_BYTES', 'R2_DEFAULT_TIMEOUT_MS']
+    [
+      'MAX_R2_BOOK_BYTES',
+      'MAX_R2_ARCHIVE_BYTES',
+      'MAX_R2_COVER_BYTES',
+      'R2_DEFAULT_TIMEOUT_MS',
+      'R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS',
+    ]
+  );
+  const epubReaderDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'lib', 'epub', 'epub-reader.ts'),
+    ['MAX_ARCHIVE_COMPRESSED_BYTES', 'MAX_ARCHIVE_UNPACKED_BYTES', 'MAX_ARCHIVE_ENTRY_COUNT']
+  );
+  const preferencesStoreDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'stores', 'usePreferencesStore.ts'),
+    ['DEFAULT_OFFLINE_STORAGE_LIMIT_MB']
+  );
+  const sitemapDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'app', 'sitemap.ts'),
+    ['SITEMAP_TOP_BOOKS_LIMIT']
   );
   const offlineStorageDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'lib', 'offline-storage.ts'),
@@ -4979,11 +5033,16 @@ function extractRuntimeSpecConstants(rootDirPath) {
   );
   const gutenbergRsyncDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'scripts', 'lib', 'gutenberg-rsync.js'),
-    ['RSYNC_HOSTS']
+    ['RSYNC_HOSTS', 'DEFAULT_FEED_THROTTLE_WARMUP_MS']
   );
   const syncR2Decl = collectDeclaredAstValues(
     path.join(rootDirPath, 'scripts', 'sync-r2-assets.js'),
-    ['DEFAULT_MISSING_RECHECK_DAYS', 'MIN_ACTIVE_CATALOG_FOR_PRUNE', 'DEFAULT_MAX_PRUNE_PER_RUN']
+    [
+      'DEFAULT_MISSING_RECHECK_DAYS',
+      'MIN_ACTIVE_CATALOG_FOR_PRUNE',
+      'DEFAULT_MAX_PRUNE_PER_RUN',
+      'RICH_FALLBACK_BATCH_SIZE',
+    ]
   );
   const scanR2Decl = collectDeclaredAstValues(
     path.join(rootDirPath, 'scripts', 'scan-r2-content.js'),
@@ -5002,6 +5061,15 @@ function extractRuntimeSpecConstants(rootDirPath) {
     ['WIKIDATA_SPARQL_TIMEOUT_MS']
   );
 
+  const missingRuntimeConstants = [];
+  const resolveTrackedScalar = (name, value, fallback) => {
+    if (value === undefined) {
+      missingRuntimeConstants.push(name);
+      return fallback;
+    }
+    return value;
+  };
+
   const parserCfg = parserTypesDecl.objects.get('GUTENBERG_PARSER_CONFIG') || {};
   const rsyncHostsObj = gutenbergRsyncDecl.objects.get('RSYNC_HOSTS') || {};
   const factoryPrefObj = preferencesSyncDecl.objects.get('FACTORY_PREFERENCES') || {};
@@ -5010,12 +5078,59 @@ function extractRuntimeSpecConstants(rootDirPath) {
     Object.keys(factoryPrefObj).length ||
     15;
 
+  const maxArchiveBytes = resolveTrackedScalar(
+    'r2-client.ts:MAX_R2_ARCHIVE_BYTES',
+    r2ClientDecl.scalars.get('MAX_R2_ARCHIVE_BYTES'),
+    25 * 1024 * 1024
+  );
+  const archiveStreamIdleTimeoutMs = resolveTrackedScalar(
+    'r2-client.ts:R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS',
+    r2ClientDecl.scalars.get('R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS'),
+    20000
+  );
+  const maxCompressedBytes = resolveTrackedScalar(
+    'epub-reader.ts:MAX_ARCHIVE_COMPRESSED_BYTES',
+    epubReaderDecl.scalars.get('MAX_ARCHIVE_COMPRESSED_BYTES'),
+    25 * 1024 * 1024
+  );
+  const maxUnpackedBytes = resolveTrackedScalar(
+    'epub-reader.ts:MAX_ARCHIVE_UNPACKED_BYTES',
+    epubReaderDecl.scalars.get('MAX_ARCHIVE_UNPACKED_BYTES'),
+    64 * 1024 * 1024
+  );
+  const maxEntryCount = resolveTrackedScalar(
+    'epub-reader.ts:MAX_ARCHIVE_ENTRY_COUNT',
+    epubReaderDecl.scalars.get('MAX_ARCHIVE_ENTRY_COUNT'),
+    2500
+  );
+  const defaultOfflineStorageLimitMb = resolveTrackedScalar(
+    'usePreferencesStore.ts:DEFAULT_OFFLINE_STORAGE_LIMIT_MB',
+    preferencesStoreDecl.scalars.get('DEFAULT_OFFLINE_STORAGE_LIMIT_MB'),
+    100
+  );
+  const r2RichFallbackBatchSize = resolveTrackedScalar(
+    'sync-r2-assets.js:RICH_FALLBACK_BATCH_SIZE',
+    syncR2Decl.scalars.get('RICH_FALLBACK_BATCH_SIZE'),
+    25
+  );
+  const feedThrottleWarmupMs = resolveTrackedScalar(
+    'gutenberg-rsync.js:DEFAULT_FEED_THROTTLE_WARMUP_MS',
+    gutenbergRsyncDecl.scalars.get('DEFAULT_FEED_THROTTLE_WARMUP_MS'),
+    45000
+  );
+  const sitemapTopBooksLimit = resolveTrackedScalar(
+    'sitemap.ts:SITEMAP_TOP_BOOKS_LIMIT',
+    sitemapDecl.scalars.get('SITEMAP_TOP_BOOKS_LIMIT'),
+    5000
+  );
+
   return {
     engines: pkgEngines,
     vercel,
     coverageThresholds,
     performanceTier,
     routeCache,
+    missingRuntimeConstants,
     featuredHeroBookCount: featuredDecl.arrayLengths.get('FEATURED_HERO_BOOKS') ?? 27,
     rateLimits: {
       booksApi: rateLimitDecl.rateLimiterRequests.get('booksApiRateLimiter') ?? 60,
@@ -5065,14 +5180,25 @@ function extractRuntimeSpecConstants(rootDirPath) {
     stores: {
       maxPinnedAccolades: accoladesStoreDecl.scalars.get('MAX_PINNED_ACCOLADES') ?? 3,
       preferencesKeyCount,
+      defaultOfflineStorageLimitMb,
     },
     r2: {
       maxBookBytes: r2ClientDecl.scalars.get('MAX_R2_BOOK_BYTES') ?? 15 * 1024 * 1024,
       maxBookMb: Math.round((r2ClientDecl.scalars.get('MAX_R2_BOOK_BYTES') ?? 15 * 1024 * 1024) / (1024 * 1024)),
+      maxArchiveBytes,
+      maxArchiveMb: Math.round(maxArchiveBytes / (1024 * 1024)),
       maxCoverBytes: r2ClientDecl.scalars.get('MAX_R2_COVER_BYTES') ?? 2 * 1024 * 1024,
       maxCoverMb: Math.round((r2ClientDecl.scalars.get('MAX_R2_COVER_BYTES') ?? 2 * 1024 * 1024) / (1024 * 1024)),
       defaultTimeoutMs: r2ClientDecl.scalars.get('R2_DEFAULT_TIMEOUT_MS') ?? r2SigV4Decl.scalars.get('R2_DEFAULT_TIMEOUT_MS') ?? 10000,
+      archiveStreamIdleTimeoutMs,
       defaultPutConcurrency: r2SigV4Decl.scalars.get('DEFAULT_R2_PUT_CONCURRENCY') ?? 8,
+    },
+    epub: {
+      maxCompressedBytes,
+      maxCompressedMb: Math.round(maxCompressedBytes / (1024 * 1024)),
+      maxUnpackedBytes,
+      maxUnpackedMb: Math.round(maxUnpackedBytes / (1024 * 1024)),
+      maxEntryCount,
     },
     parser: {
       charsPerPageBase: parserCfg.CHARS_PER_PAGE_BASE ?? 5600,
@@ -5099,13 +5225,16 @@ function extractRuntimeSpecConstants(rootDirPath) {
       quoteRecentPoolSize: syncQuotesDecl.scalars.get('DEFAULT_RECENT_POOL_SIZE') ?? syncCatalogDecl.scalars.get('DEFAULT_QUOTE_RECENT_POOL_SIZE') ?? 64,
       quoteMaxPrunePerRun: syncQuotesDecl.scalars.get('DEFAULT_MAX_PRUNE_PER_RUN') ?? 2000,
       r2MissingRecheckDays: syncR2Decl.scalars.get('DEFAULT_MISSING_RECHECK_DAYS') ?? 90,
+      r2RichFallbackBatchSize,
       r2MinActiveForPrune: syncR2Decl.scalars.get('MIN_ACTIVE_CATALOG_FOR_PRUNE') ?? 50000,
       r2MaxPrunePerRun: syncR2Decl.scalars.get('DEFAULT_MAX_PRUNE_PER_RUN') ?? 500,
       r2RsyncPrimaryHost: rsyncHostsObj.ibiblio || 'ftp.ibiblio.org',
       r2RsyncSecondaryHost: rsyncHostsObj.aleph || 'aleph.gutenberg.org',
+      feedThrottleWarmupMs,
       scanDefaultConcurrency: scanR2Decl.scalars.get('DEFAULT_SCAN_CONCURRENCY') ?? 32,
       scanDefaultTerms: scanR2Decl.arrays.get('DEFAULT_SCAN_TERMS') || ['asiafilm'],
       wikidataSparqlTimeoutMs: ingestTransDecl.scalars.get('WIKIDATA_SPARQL_TIMEOUT_MS') ?? 45000,
+      sitemapTopBooksLimit,
     },
     jurisdictionBaselines: (() => {
       const counts = copyrightEngineDecl.objects.get('JURISDICTION_BASELINE_COUNTS') || {};

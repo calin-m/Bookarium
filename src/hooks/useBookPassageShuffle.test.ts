@@ -10,6 +10,7 @@ import {
   EXTRACTED_PASSAGES_CACHE_KEY,
 } from './useBookPassageShuffle';
 import * as useBookContentModule from '@/hooks/queries/useBookContent';
+import * as useHasMountedModule from '@/hooks/useHasMounted';
 
 vi.mock('@/lib/offline-storage', () => ({
   getOfflineBook: vi.fn().mockResolvedValue(null),
@@ -294,5 +295,41 @@ describe('useBookPassageShuffle', () => {
     rerender({ defer: false });
     expect(contentSpy).toHaveBeenLastCalledWith(undefined, 90909);
     contentSpy.mockRestore();
+  });
+
+  it('defers localStorage passage cache reads and content fetches until useHasMounted is true for SSR hydration parity', () => {
+    writeCachedBookPassages(1342, mockSupabasePassages);
+
+    let mounted = false;
+    const mountedSpy = vi.spyOn(useHasMountedModule, 'useHasMounted').mockImplementation(() => mounted);
+    const contentSpy = vi.spyOn(useBookContentModule, 'useBookContent');
+
+    try {
+      const { result, rerender } = renderHook(
+        () =>
+          useBookPassageShuffle({
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [{ name: 'Jane Austen' }],
+            subjects: ['Classic Romance & Social Satire'],
+            enabled: true,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      // Pre-mount hydration pass matches SSR fallback (single spread) with zero pre-mount fetch
+      expect(result.current.passages).toHaveLength(1);
+      expect(contentSpy).toHaveBeenLastCalledWith(undefined, undefined);
+
+      // Post-mount frame hydrates cached passages without hitting useBookContent
+      mounted = true;
+      rerender();
+
+      expect(result.current.passages.length).toBeGreaterThanOrEqual(2);
+      expect(contentSpy).toHaveBeenLastCalledWith(undefined, undefined);
+    } finally {
+      contentSpy.mockRestore();
+      mountedSpy.mockRestore();
+    }
   });
 });

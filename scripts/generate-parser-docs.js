@@ -24,7 +24,28 @@ function parseAst(filePath) {
 }
 
 /**
- * Programmatically extracts configuration constants from types.ts
+ * Evaluates simple numeric literal & binary arithmetic expressions in AST
+ */
+function evaluateNumericAst(node) {
+  if (!node) return null;
+  if (node.type === 'NumericLiteral') return node.value;
+  if (node.type === 'UnaryExpression' && node.operator === '-' && node.argument?.type === 'NumericLiteral') {
+    return -node.argument.value;
+  }
+  if (node.type === 'BinaryExpression') {
+    const left = evaluateNumericAst(node.left);
+    const right = evaluateNumericAst(node.right);
+    if (left === null || right === null) return null;
+    if (node.operator === '*') return left * right;
+    if (node.operator === '+') return left + right;
+    if (node.operator === '-') return left - right;
+    if (node.operator === '/' && right !== 0) return left / right;
+  }
+  return null;
+}
+
+/**
+ * Programmatically extracts configuration constants from types.ts & epub-reader.ts
  */
 function extractConfig() {
   const typesPath = path.join(gutenbergDir, 'types.ts');
@@ -39,8 +60,9 @@ function extractConfig() {
           for (const prop of init.properties) {
             if (prop.type === 'ObjectProperty') {
               const key = prop.key.name || prop.key.value;
+              const numVal = evaluateNumericAst(prop.value);
               let val = '';
-              if (prop.value.type === 'NumericLiteral') val = prop.value.value;
+              if (numVal !== null) val = numVal;
               else if (prop.value.type === 'StringLiteral') val = `"${prop.value.value}"`;
               else val = 'expression';
               config.push({ key, val });
@@ -50,6 +72,26 @@ function extractConfig() {
       }
     },
   });
+
+  const epubReaderPath = path.join(rootDir, 'src', 'lib', 'epub', 'epub-reader.ts');
+  if (fs.existsSync(epubReaderPath)) {
+    const { ast: epubAst } = parseAst(epubReaderPath);
+    const targetNames = new Set([
+      'MAX_ARCHIVE_COMPRESSED_BYTES',
+      'MAX_ARCHIVE_UNPACKED_BYTES',
+      'MAX_ARCHIVE_ENTRY_COUNT',
+    ]);
+    traverse(epubAst, {
+      VariableDeclarator(p) {
+        if (p.node.id?.type === 'Identifier' && targetNames.has(p.node.id.name)) {
+          const numVal = evaluateNumericAst(p.node.init);
+          if (numVal !== null) {
+            config.push({ key: p.node.id.name, val: numVal });
+          }
+        }
+      },
+    });
+  }
 
   return config;
 }
@@ -123,7 +165,7 @@ function extractModuleExports(filename) {
 function generateMarkdown() {
   const config = extractConfig();
   const configMap = new Map(config.map((c) => [c.key, c.val]));
-  const { caches } = extractRuntimeSpecConstants(rootDir);
+  const { caches, epub } = extractRuntimeSpecConstants(rootDir);
   const paginationLruMax = caches.maxPaginationCacheEntries || 500;
   const wordsPerMin = configMap.get('ESTIMATED_WORDS_PER_MINUTE') || 200;
   const headerScanBytes = Number(configMap.get('HEADER_SCAN_BYTES') || 5000).toLocaleString('en-US');
@@ -198,7 +240,7 @@ function generateMarkdown() {
       file: 'src/lib/epub/epub-reader.ts',
       title: 'Bounded Client-Side EPUB / HTML-ZIP Reader Engine',
       description:
-        'Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries) via `fflate`, enforces strict `DOMParser` allowlist sanitization into pure React JSX chapter ASTs (`nonProse: true` on `<svg>`/`<math>`/`<img>`, raster-only `blob:` URLs), and paginates blocks.',
+        `Unpacks EPUB 2/3 & \`-h.zip\` archives (\`${epub.maxCompressedMb} MiB\` compressed / \`${epub.maxUnpackedMb} MiB\` unpacked / \`${epub.maxEntryCount.toLocaleString('en-US')}\` entries) via \`fflate\`, enforces strict \`DOMParser\` allowlist sanitization into pure React JSX chapter ASTs (\`nonProse: true\` on \`<svg>\`/\`<math>\`/\`<img>\`, raster-only \`blob:\` URLs), and paginates blocks.`,
       exports: extractModuleExports('../epub/epub-reader.ts'),
     },
     {
@@ -240,6 +282,7 @@ function generateMarkdown() {
     '    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]',
     '    ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]',
     '    RichZip["EPUB / -h.zip Archive"] -->|"fflate + DOMParser Allowlist"| EpubReader["Sanitized Chapter AST (epub-reader.ts)"]',
+    '    EpubReader --> EpubRenderer["Pure-JSX Rich Reader (EpubContentRenderer.tsx)"]',
     '    EpubReader --> RichConvert["Rich Cross-Converter (export-rich-formats.ts: EPUB <-> HTML)"]',
     '```',
     '',
@@ -309,6 +352,15 @@ function generateMarkdown() {
         break;
       case 'DEFAULT_QUOTE_MAX_LEN':
         purpose = 'Maximum excerpt length before adding ellipses truncation';
+        break;
+      case 'MAX_ARCHIVE_COMPRESSED_BYTES':
+        purpose = `Maximum compressed EPUB / HTML-ZIP payload byte cap (${epub.maxCompressedMb} MiB) enforced in \`unzipBoundedArchive\``;
+        break;
+      case 'MAX_ARCHIVE_UNPACKED_BYTES':
+        purpose = `Maximum total unpacked archive byte cap (${epub.maxUnpackedMb} MiB) preventing ZIP-bomb expansion`;
+        break;
+      case 'MAX_ARCHIVE_ENTRY_COUNT':
+        purpose = `Maximum ZIP entry count (${epub.maxEntryCount.toLocaleString('en-US')}) permitted before aborting decompression`;
         break;
       default:
         purpose = 'Pipeline threshold';
@@ -388,6 +440,11 @@ function generateMarkdown() {
     '### 7. Single-Section Colophon & Verbatim License Preservation (`parseGutenbergChapters`)',
     '- When an unabridged volume contains no recognizable structural chapter headings (`validMatches.length === 0`) and falls back to a single `Complete Volume` section at `id: 0` (preserving `chapterIndex: 0` bookmark/highlight section coordinates), any `preBody` header notice preceding `*** START OF THE PROJECT GUTENBERG EBOOK ... ***` (including Project Gutenberg Section `1.E.1`) is prepended verbatim (`preserveVerbatimTypography: true`) at the top of `Complete Volume` ahead of the reflowed `mainBody`.',
     '- Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and serialized via `isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, and `renderBookTitlePageXhtml` with verbatim escaping inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.',
+    '',
+    '### 8. Rich Archive (`.epub` / `.html.zip`) Parsing, Sanitization & Cross-Conversion (`src/lib/epub/`)',
+    `- **Zip-Bomb & Path-Traversal Defense (\`unzipBoundedArchive\`)**: Rejects compressed payloads exceeding \`MAX_ARCHIVE_COMPRESSED_BYTES\` (\`${epub.maxCompressedMb} MiB\`), unpacked totals above \`MAX_ARCHIVE_UNPACKED_BYTES\` (\`${epub.maxUnpackedMb} MiB\`), archives above \`MAX_ARCHIVE_ENTRY_COUNT\` (\`${epub.maxEntryCount.toLocaleString('en-US')}\` entries), and any \`..\`, backslash, or drive/root-prefixed ZIP entry paths.`,
+    '- **Pure-JSX `DOMParser` Allowlist & Raster-Only Images (`parseRichArchive`, `EpubContentRenderer.tsx`)**: Parses EPUB OPF/NCX/NAV spines and HTML-ZIP chapters strictly through an explicit HTML element/attribute allowlist into pure React JSX AST nodes (zero `dangerouslySetInnerHTML`, `<script>`, `<iframe>`, `on*` handlers, `@font-face`, or external `http(s):` media); tags `<svg>`, `<math>`, and `<img>` elements as `nonProse: true` so prose quote/TTS extractors (`extractProseTextFromNodes`) skip graphic/math markup; and maps safe raster images (`jpeg`/`png`/`gif`/`webp`) to tracked `blob:` URLs revoked cleanly by `useRichBookArchive` on unmount.',
+    '- **Paginated Rich Virtual Spread & Browser Cross-Conversion (`buildPaginatedRichChapters`, `export-rich-formats.ts`)**: Paginates sanitized chapter block trees to fit dynamic `fontSize` / reading mode without splitting atomic figures/tables, and cross-converts cached/fetched `.epub` and `-h.zip` archives into offline `.html` (`buildRichHtmlFromArchive`) or EPUB 3 `.epub` (`buildEpubFromHtmlZipArchive`) packages.',
     '',
     '---',
     '',

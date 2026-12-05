@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderTextSelection
+ * @scope Focus Reader DOM highlight selection listener (`useReaderTextSelection`) capturing quote text and multi-line popover anchor bounds across mouse and touch gestures.
+ * @invariant Scope selections strictly inside `containerRef.current`, clone and strip `[data-testid="fellow-highlight-badge"]` and `[data-epub-nonprose="true"]` subtrees (plus trailing `@username` handle tokens) before emitting `onTextSelected`, and debounce mobile `selectionchange` capture cleanly with timer cleanup.
+ * @rationale Excluding inline marginalia badges and non-prose SVG/MathML/image nodes keeps saved annotation quotes 1:1 aligned with canonical plain-text and EPUB DOM prose offsets.
+ * @adr ADR-016, ADR-086
+ */
+
 import { useCallback, useEffect } from 'react';
 
 export interface UseReaderTextSelectionParams {

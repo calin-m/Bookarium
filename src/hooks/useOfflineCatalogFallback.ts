@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/hooks/useOfflineCatalogFallback
+ * @scope Adaptive offline catalog query, smart-search, topic/language/author-era filtering, sorting, and pagination hook over local IndexedDB books (`useOfflineCatalogFallback`).
+ * @invariant Activate filtering solely when `isOffline` is true (returning an empty list when online), mirror catalog `filterBooksSmart`, multi-topic, multi-language, author era, and `sort` semantics over `resolvedOfflineBooks`, and slice deterministic `(page - 1) * pageSize` pages locally without network traffic.
+ * @rationale Maintaining search, filter, and pagination parity for offline IndexedDB volumes preserves Core Principle 3 offline-first browsing resilience when connectivity drops.
+ * @adr ADR-020, ADR-069, ADR-086
+ */
+
 import { useMemo } from 'react';
 import type { CatalogBook } from '@/types/book.types';
 import { filterBooksSmart } from '@/lib/smart-search';

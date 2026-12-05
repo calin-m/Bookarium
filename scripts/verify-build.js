@@ -10,6 +10,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
+const parser = require('@babel/parser');
 const { execSync, execFileSync, spawn } = require('child_process');
 const {
   collectScriptFiles,
@@ -1404,27 +1405,73 @@ function pass5AdrValidation() {
       sqlTablesMap.set(tableName, cols);
     }
 
-    // Extract TypeScript Database['public']['Tables'][<name>]['Row'] properties
+    // Extract TypeScript Database['public']['Tables'][<name>]['Row'] properties via Babel TS AST
     const tsTablesMap = new Map();
-    const tsTableBlockRegex =
-      /^\s{6}([a-z0-9_]+):\s*\{\s*\r?\n\s{8}Row:\s*\{([\s\S]*?)\r?\n\s{8}\};/gm;
-    let tsMatch;
-    while ((tsMatch = tsTableBlockRegex.exec(dbTypesCode)) !== null) {
-      const tableName = tsMatch[1];
-      const rowBody = tsMatch[2];
-      const allProps = new Set();
-      const requiredProps = new Set();
-      for (const rawLine of rowBody.split(/\r?\n/)) {
-        const cleaned = rawLine.replace(/\/\/.*$/, '').trim();
-        const propMatch = cleaned.match(/^([a-z0-9_]+)(\?)?\s*:/i);
-        if (propMatch) {
-          allProps.add(propMatch[1]);
-          if (!propMatch[2]) {
-            requiredProps.add(propMatch[1]);
-          }
+    const getTsMemberKey = (member) =>
+      member?.type === 'TSPropertySignature' && !member.computed
+        ? member.key?.name || member.key?.value || null
+        : null;
+    const getTsMembers = (typeNode) => {
+      if (!typeNode) return [];
+      if (typeNode.type === 'TSInterfaceBody') return typeNode.body || [];
+      if (typeNode.type === 'TSTypeLiteral') return typeNode.members || [];
+      return [];
+    };
+    const findTsMemberType = (typeNode, targetKey) => {
+      for (const member of getTsMembers(typeNode)) {
+        if (getTsMemberKey(member) === targetKey) {
+          return member.typeAnnotation?.typeAnnotation || null;
         }
       }
-      tsTablesMap.set(tableName, { allProps, requiredProps });
+      return null;
+    };
+
+    try {
+      const dbAst = parser.parse(dbTypesCode, {
+        sourceType: 'module',
+        plugins: ['typescript'],
+      });
+      let databaseTypeNode = null;
+      for (const stmt of dbAst.program.body) {
+        const decl = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
+        if (
+          decl?.type === 'TSInterfaceDeclaration' &&
+          decl.id?.name === 'Database'
+        ) {
+          databaseTypeNode = decl.body;
+          break;
+        }
+        if (
+          decl?.type === 'TSTypeAliasDeclaration' &&
+          decl.id?.name === 'Database'
+        ) {
+          databaseTypeNode = decl.typeAnnotation;
+          break;
+        }
+      }
+
+      const publicNode = findTsMemberType(databaseTypeNode, 'public');
+      const tablesNode = findTsMemberType(publicNode, 'Tables');
+      for (const tableMember of getTsMembers(tablesNode)) {
+        const tableName = getTsMemberKey(tableMember);
+        if (!tableName) continue;
+        const rowNode = findTsMemberType(tableMember.typeAnnotation?.typeAnnotation, 'Row');
+        const allProps = new Set();
+        const requiredProps = new Set();
+        for (const colMember of getTsMembers(rowNode)) {
+          const propName = getTsMemberKey(colMember);
+          if (!propName) continue;
+          allProps.add(propName);
+          if (!colMember.optional) {
+            requiredProps.add(propName);
+          }
+        }
+        tsTablesMap.set(tableName, { allProps, requiredProps });
+      }
+    } catch (astErr) {
+      docViolations.push(
+        `Rule 9 Schema Drift: Failed to parse src/types/database.types.ts via Babel AST (${astErr.message}).`
+      );
     }
 
     for (const [sqlTable, sqlCols] of sqlTablesMap.entries()) {
@@ -1813,7 +1860,16 @@ function pass5AdrValidation() {
     }
   }
 
-  const { coverageThresholds, jurisdictionBaselines } = extractRuntimeSpecConstants(rootDir);
+  const {
+    coverageThresholds,
+    jurisdictionBaselines,
+    missingRuntimeConstants,
+  } = extractRuntimeSpecConstants(rootDir);
+  if (Array.isArray(missingRuntimeConstants) && missingRuntimeConstants.length > 0) {
+    docViolations.push(
+      `AST runtime constant extraction fell back to hardcoded defaults (${missingRuntimeConstants.join(', ')}). Update extractRuntimeSpecConstants in scripts/lib/ast-parser.js.`
+    );
+  }
   const expectedLineCovToken = `${coverageThresholds.lines}%`;
   for (const coverageTpl of [
     '.github/ISSUE_TEMPLATE/good_first_issue.yml',
@@ -1880,7 +1936,11 @@ function pass5AdrValidation() {
     if (!fs.existsSync(fullDoc)) continue;
     const docText = fs.readFileSync(fullDoc, 'utf-8');
     const matchSuite = docText.match(check.regex);
-    if (matchSuite && parseInt(matchSuite[1], 10) !== actualSuiteCount) {
+    if (!matchSuite) {
+      docViolations.push(
+        `Missing expected test suite count pattern in ${check.rel} (expected regex ${check.regex} matching live ${actualSuiteCount} suites).`
+      );
+    } else if (parseInt(matchSuite[1], 10) !== actualSuiteCount) {
       docViolations.push(
         `Stale test suite count in ${check.rel}: found ${matchSuite[1]}, expected ${actualSuiteCount} (run "npm run docs:sync").`
       );
@@ -1893,13 +1953,20 @@ function pass5AdrValidation() {
     : null;
   const liveIndexCount = liveSqlEntities?.indexes?.length ?? 0;
   if (liveIndexCount > 0) {
+    const docsRequiringExplicitIndexCount = new Set(['README.md', '.agents/AGENTS.md']);
     for (const idxDocRel of ['AGENTS.md', '.agents/AGENTS.md', 'README.md']) {
       const absIdxDoc = path.join(rootDir, idxDocRel);
       if (!fs.existsSync(absIdxDoc)) continue;
       const idxDocText = fs.readFileSync(absIdxDoc, 'utf-8');
-      for (const idxMatch of idxDocText.matchAll(
-        /(\d+)\s+explicit\s+(?:GIN\/B-Tree\/unique\s+)?indexes/gi
-      )) {
+      const idxMatches = Array.from(
+        idxDocText.matchAll(/[*_`]*(\d+)[*_`]*\s+explicit\s+(?:GIN\/B-Tree\/unique\s+)?indexes/gi)
+      );
+      if (docsRequiringExplicitIndexCount.has(idxDocRel) && idxMatches.length === 0) {
+        docViolations.push(
+          `Missing expected SQL explicit index count in ${idxDocRel}: expected ${liveIndexCount} matching supabase/schema.sql.`
+        );
+      }
+      for (const idxMatch of idxMatches) {
         const declaredIndexes = parseInt(idxMatch[1], 10);
         if (declaredIndexes !== liveIndexCount) {
           docViolations.push(
@@ -1915,7 +1982,11 @@ function pass5AdrValidation() {
     const baselineMatch = readmeBaselineText.match(
       /([\d,]+)\s+volumes\s+in\s+the\s+EU\s+vs\.\s+([\d,]+)\s+in\s+the\s+U\.S\./
     );
-    if (baselineMatch) {
+    if (!baselineMatch) {
+      docViolations.push(
+        `Missing jurisdiction catalog baseline counts in README.md: expected EU=${jurisdictionBaselines.life70}, US=${jurisdictionBaselines.usPublicDomain} (from src/lib/copyright-engine.ts).`
+      );
+    } else {
       const docEu = parseInt(baselineMatch[1].replace(/,/g, ''), 10);
       const docUs = parseInt(baselineMatch[2].replace(/,/g, ''), 10);
       if (
@@ -2676,6 +2747,7 @@ function pass5AdrValidation() {
           swCacheName: swMeta.cacheName,
           maxCachedCovers: legalSpec.caches.maxCachedCovers,
           coverCacheTtlDays: legalSpec.caches.coverCacheTtlDays,
+          defaultOfflineStorageLimitMb: legalSpec.stores.defaultOfflineStorageLimitMb,
           cdnTextSeconds: legalSpec.routeCache.contentText.sMaxAge,
           cdnCoverSeconds: legalSpec.routeCache.contentCover.sMaxAge,
         });

@@ -3,7 +3,7 @@
 /**
  * @module src/components/reader/BookReaderClient
  * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and reader drawer/surface state.
- * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes (and plain-text `availableFormat` fallbacks) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
+ * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
  * @rationale Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, TTS narration, and offline content reads.
  * @adr ADR-012, ADR-016, ADR-058, ADR-068
  */

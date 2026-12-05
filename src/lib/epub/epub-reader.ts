@@ -3,7 +3,7 @@
  * @scope Client-side bounded ZIP unpacker and DOMParser AST sanitizer (`parseRichArchive`, `paginateRichChapterBlocks`, `buildPaginatedRichChapters`) converting `.epub` and `-h.zip` packages into pure React-renderable `EpubNode` trees and aligned `ChapterSection[]` pagination slices.
  * @invariant Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, and `..`/absolute ZIP path rejection; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
  * @rationale Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread eliminates XSS sinks, CSP `blob:` font/fetch violations, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
- * @adr ADR-016, ADR-017
+ * @adr ADR-017, ADR-089
  */
 
 import type { ChapterSection } from '@/lib/gutenberg/types';
@@ -306,6 +306,11 @@ function getRasterMimeType(filePath: string): EmbeddedRasterImage['mimeType'] | 
   return null;
 }
 
+/**
+ * Decompresses `.epub` or `-h.zip` bytes via dynamically imported `fflate` under strict
+ * compressed (`MAX_ARCHIVE_COMPRESSED_BYTES`), unpacked (`MAX_ARCHIVE_UNPACKED_BYTES`),
+ * entry-count (`MAX_ARCHIVE_ENTRY_COUNT`), and path-traversal bounds.
+ */
 export async function unzipBoundedArchive(
   bytes: Uint8Array
 ): Promise<Record<string, Uint8Array>> {
@@ -563,6 +568,10 @@ function sanitizeDomNode(
   ];
 }
 
+/**
+ * Collects normalized inline prose text from an `EpubNode[]` tree while excluding
+ * `nonProse` subtrees (`svg`, `math`, `img`) so annotation and TTS offsets stay 1:1.
+ */
 export function extractProseTextFromNodes(nodes: EpubNode[]): string {
   const parts: string[] = [];
   for (const node of nodes) {
@@ -755,6 +764,10 @@ function deriveChapterHeadingFromBlocks(blocks: EpubBlock[], fallbackLabel: stri
   return { title: fallbackLabel, startsWithHeading: false };
 }
 
+/**
+ * Unpacks and parses an `.epub` (OPF spine, NAV/NCX TOC) or `.html.zip` archive into
+ * allowlist-sanitized `EpubNode[]` chapters, optional embedded raster assets, and `revokeAssetUrls()`.
+ */
 export async function parseRichArchive(
   bytes: Uint8Array,
   format: 'epub' | 'html_zip',
@@ -916,6 +929,10 @@ export async function parseRichArchive(
   }
 }
 
+/**
+ * Paginates a rich chapter's `EpubBlock[]` AST sequence by character budget into
+ * synchronized plain-text `pages` and JSX `richPages` arrays.
+ */
 export function paginateRichChapterBlocks(
   blocks: EpubBlock[],
   fontSize: number = 18
@@ -973,6 +990,10 @@ export function paginateRichChapterBlocks(
   };
 }
 
+/**
+ * Maps parsed rich chapters through `paginateRichChapterBlocks` into `ChapterSection[]`
+ * with global cumulative `startPageNumber` coordinates and `richPagesByChapter`.
+ */
 export function buildPaginatedRichChapters(
   chapters: ParsedRichChapter[],
   fontSize: number = 18

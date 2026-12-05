@@ -1,5 +1,13 @@
 'use client';
 
+/**
+ * @module src/components/reader/ReaderAnnotatedProse
+ * @scope Wrapper-free plain-text prose renderer (`ReaderAnnotatedProse`) and archival chapter header (`ReaderSectionBanner`) for Focus Reader and 3D curl overlay sheets.
+ * @invariant Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, and preserve exact character slicing for `computeAnnotationSpans`.
+ * @rationale Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and TTS narration spans.
+ * @adr ADR-019, ADR-068, ADR-086
+ */
+
 import React from 'react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import type { FellowAnnotation } from '@/stores/useAnnotationStore';
