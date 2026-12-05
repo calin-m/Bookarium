@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.138] - 2026-12-05
+### *CI README Coverage-Badge Drift Exemption & Live Full-Suite V8 Coverage Sync*
+
+### Fixed
+- **CI Living Docs Check & Full V8 Coverage Refresh (`.github/workflows/ci.yml`, `docs/{GITHUB_ACTIONS,PIPELINE_GUIDE,QUALITY_AUDIT_REPORT}.md`, `README.md`)**: Isolated `README.md` inside `.github/workflows/ci.yml` (`set -euo pipefail`) behind `git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md` so CI continues blocking real Diagram 1, Latest Release, or telemetry drift while tolerating sub-percent V8 coverage-badge floats across runs, aligned the CI workflow runbooks in `GITHUB_ACTIONS.md` and `PIPELINE_GUIDE.md`, and refreshed live `336`-suite V8 coverage metrics via full `npm test` (`ADR-081`).
+
+
 ## [2.9.137] - 2026-12-05
 ### *ADR-089 Extraction, Diagram Declutter & Diagram 17, Guide Deduplication & Rules Compression*
 

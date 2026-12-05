@@ -19,7 +19,7 @@
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203209%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.33%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.32%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -116,11 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.137)
+## 🛠️ Latest Improvements (v2.9.138)
 
-- **`ADR-089` Extraction, Historical ADR Pruning & Decommissioned Ledger Closure (`docs/DECISIONS.md`, `src/lib/epub/{epub-reader,export-rich-formats}.ts`, `src/hooks/queries/useRichBookArchive.ts`, `src/components/reader/EpubContentRenderer.tsx`)**: Consolidated multi-format rich archive parsing, pure-JSX rendering, `archiveBlob` offline limits, and `EPUB <-> HTML` cross-conversion into dedicated `ADR-089` (decoupling rich-reader `@adr` contracts from SEO directives), pruned stale claims across `13` historical decision records, and appended `5` missing `v2.9.120`–`v2.9.134` retirement entries to the Decommissioned Ledger (`ADR-089`).
-- **Slim C4 Diagram 1, Diagram Deduplication & Diagram 17 Rich Archive Lifecycle (`scripts/generate-architecture-matrix.js`, `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `README.md`)**: Slimmed Diagram `1` from `103` cluttered nodes into a ~17-node C4 Container diagram, split the oversized `BookmarkCard` node in Diagram `3`, wired `extractWorkflowSpecCatalog()` into Diagram `8` and `testHarness.scriptSuites` into Diagram `9`, collapsed repeated workflow/TTL blocks in Diagram `12` (`EdgeCDN` & `3` grouped CI/Ops nodes), and added Diagram `17` (*Multi-Format Rich Archive Lifecycle & Cross-Conversion*) (`ADR-079`, `ADR-089`).
-- **Canonical Guide Deduplication, Local-Dev Troubleshooting & Sub-22 KB Rules Compression (`README.md`, `CONTRIBUTING.md`, `DEVELOPMENT.md`, `AGENTS.md`, `.agents/AGENTS.md`)**: Trimmed duplicated R2/CI and 7-Gateway runbooks in `README.md` and `CONTRIBUTING.md` into canonical links, added Everyday Dev Commands, `?country=XX`/WSL `rsync` notes, and a Local-Dev/Supabase/R2 Troubleshooting table to `DEVELOPMENT.md`, compressed `.agents/AGENTS.md` below `22 KB` while preserving all `Pass 5` anchors, and formalized lightweight Stage `0c`, Stage `2->3`, and Stage `4a/4b/4c` checkpoints (`ADR-081`).
+- **CI Living Docs Check & Full V8 Coverage Refresh (`.github/workflows/ci.yml`, `docs/{GITHUB_ACTIONS,PIPELINE_GUIDE,QUALITY_AUDIT_REPORT}.md`, `README.md`)**: Isolated `README.md` inside `.github/workflows/ci.yml` (`set -euo pipefail`) behind `git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md` so CI continues blocking real Diagram 1, Latest Release, or telemetry drift while tolerating sub-percent V8 coverage-badge floats across runs, aligned the CI workflow runbooks in `GITHUB_ACTIONS.md` and `PIPELINE_GUIDE.md`, and refreshed live `336`-suite V8 coverage metrics via full `npm test` (`ADR-081`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->

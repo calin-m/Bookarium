@@ -39,6 +39,7 @@ jobs:
 
       - name: Enforce Deterministic Living Documentation Sync (Zero Unsynced PR Drift)
         run: |
+          set -euo pipefail
           git diff --exit-code -- \
             docs/ARCHITECTURE.md \
             docs/architecture/ \
@@ -49,8 +50,8 @@ jobs:
             ROADMAP.md \
             package.json \
             package-lock.json \
-            README.md \
             SECURITY.md \
             .github/workflows/release.yml \
             .github/ISSUE_TEMPLATE/bug_report.yml
+          git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md
 

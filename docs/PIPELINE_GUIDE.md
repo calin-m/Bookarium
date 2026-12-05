@@ -116,6 +116,7 @@ steps:
   - run: npm run verify:build
   - name: Enforce Deterministic Living Documentation Sync (Zero Unsynced PR Drift)
     run: |
+      set -euo pipefail
       git diff --exit-code -- \
         docs/ARCHITECTURE.md \
         docs/architecture/ \
@@ -129,6 +130,7 @@ steps:
         SECURITY.md \
         .github/workflows/release.yml \
         .github/ISSUE_TEMPLATE/bug_report.yml
+      git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md
 ```
 
 > ⚡ **Complete Workflows Catalog**: See [**`docs/GITHUB_ACTIONS.md`**](GITHUB_ACTIONS.md) for all **11** workflows (`catalog-sync.yml`, `catalog-tag-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml`, `translations-sync.yml`, `cache-purge.yml`, `ci.yml`, `codeql.yml`, `dependency-review.yml`, `release.yml`), [`.github/dependabot.yml`](../.github/dependabot.yml), secret setup checklists, and local CLI parity commands.
