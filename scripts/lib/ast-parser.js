@@ -2769,6 +2769,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/hooks/reader/useGutenbergParserWorker.ts',
   'src/hooks/reader/useReaderHabitTelemetry.ts',
   'src/components/reader/ReaderSurface.tsx',
+  'src/components/reader/EpubContentRenderer.tsx',
   'src/components/reader/ReaderPageCurlOverlay.tsx',
   'src/components/account/AccountTypographySubPanel.tsx',
   'src/types/book.types.ts',

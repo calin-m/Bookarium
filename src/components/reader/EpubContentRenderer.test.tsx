@@ -97,4 +97,196 @@ describe('EpubContentRenderer', () => {
 
     expect(screen.getByTestId('speech-highlight')).toHaveTextContent('Second sentence.');
   });
+
+  it('renders block and inlineEquation images without leaking data-archive-path, maps SVG/table attrs, and scrolls fragment links', () => {
+    const scrollIntoViewMock = vi.fn();
+    const targetAnchorEl = document.createElement('div');
+    targetAnchorEl.id = 'sec-target';
+    targetAnchorEl.scrollIntoView = scrollIntoViewMock;
+    document.body.appendChild(targetAnchorEl);
+
+    try {
+      const richNodes: EpubNode[] = [
+        {
+          type: 'element',
+          tag: 'p',
+          attrs: {},
+          children: [
+            { type: 'text', text: '' },
+            {
+              type: 'element',
+              tag: 'img',
+              nonProse: true,
+              inlineEquation: true,
+              attrs: {
+                src: 'blob:eq-1',
+                alt: 'E=mc2',
+                'data-archive-path': 'OEBPS/images/eq.png',
+              },
+              children: [],
+            },
+            { type: 'text', text: ' ' },
+            {
+              type: 'element',
+              tag: 'a',
+              attrs: { href: '#sec-target' },
+              children: [{ type: 'text', text: 'Jump to target' }],
+            },
+            { type: 'element', tag: 'br', attrs: {}, children: [] },
+          ],
+        },
+        {
+          type: 'element',
+          tag: 'img',
+          nonProse: true,
+          attrs: {
+            src: 'blob:plate-1',
+            alt: 'Plate',
+            'data-archive-path': 'OEBPS/images/plate.jpg',
+          },
+          children: [],
+        },
+        {
+          type: 'element',
+          tag: 'hr',
+          attrs: {},
+          children: [],
+        },
+        {
+          type: 'element',
+          tag: 'svg',
+          nonProse: true,
+          attrs: {
+            viewbox: '0 0 20 20',
+            'stroke-width': '2',
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'miter',
+            'text-anchor': 'middle',
+            'font-size': '10',
+          },
+          children: [],
+        },
+        {
+          type: 'element',
+          tag: 'table',
+          attrs: { 'aria-label': 'Summary table' },
+          children: [
+            {
+              type: 'element',
+              tag: 'tbody',
+              attrs: {},
+              children: [
+                {
+                  type: 'element',
+                  tag: 'tr',
+                  attrs: { 'aria-hidden': 'false' },
+                  children: [
+                    {
+                      type: 'element',
+                      tag: 'td',
+                      attrs: { colspan: '2', rowspan: '1' },
+                      children: [{ type: 'text', text: 'Cell data' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ];
+
+      render(<EpubContentRenderer nodes={richNodes} theme="dark" annotations={[]} />);
+
+      const eqImg = screen.getByAltText('E=mc2');
+      expect(eqImg).toHaveAttribute('data-epub-nonprose', 'true');
+      expect(eqImg).not.toHaveAttribute('data-archive-path');
+      expect(eqImg.className).toContain('inline-block');
+      expect(eqImg.className).toContain('bg-[#fcfbf9]');
+
+      const plateImg = screen.getByAltText('Plate');
+      expect(plateImg.className).toContain('max-w-full');
+      expect(plateImg.className).toContain('bg-[#fcfbf9]');
+
+      const tableCell = screen.getByText('Cell data').closest('td');
+      expect(tableCell).toHaveAttribute('colspan', '2');
+      expect(screen.getByRole('table', { name: 'Summary table' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Jump to target'));
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    } finally {
+      document.body.removeChild(targetAnchorEl);
+    }
+  });
+
+  it('renders overlapping personal + fellow highlights with trailing prose and ignores clicks during active text selection', () => {
+    const onSelectAnnotation = vi.fn();
+    const getSelectionSpy = vi.spyOn(window, 'getSelection');
+
+    try {
+      render(
+        <EpubContentRenderer
+          nodes={[
+            {
+              type: 'element',
+              tag: 'p',
+              attrs: {},
+              children: [{ type: 'text', text: 'Shared luminous passage followed by trailing prose.' }],
+            },
+          ]}
+          theme="light"
+          annotations={[
+            {
+              id: 'self-1',
+              bookId: 100,
+              chapterIndex: 0,
+              chapterPage: 1,
+              selectedText: 'Shared luminous',
+              note: 'My note',
+              color: 'mint',
+              createdAt: '2026-12-04T00:00:00Z',
+              updatedAt: '2026-12-04T00:00:00Z',
+            },
+            {
+              id: 'fellow-2',
+              bookId: 100,
+              chapterIndex: 0,
+              chapterPage: 1,
+              selectedText: 'Shared luminous',
+              note: 'Fellow note',
+              color: 'sky',
+              createdAt: '2026-12-04T00:00:00Z',
+              updatedAt: '2026-12-04T00:00:00Z',
+              isFellow: true,
+              fellowUsername: 'curie',
+              fellowDisplayName: 'Marie Curie',
+            },
+          ]}
+          onSelectAnnotation={onSelectAnnotation}
+        />
+      );
+
+      expect(screen.getByTestId('overlapping-inner-highlight')).toHaveTextContent('Shared luminous');
+      expect(screen.getByText(/followed by trailing prose\./)).toBeInTheDocument();
+
+      // Active text selection (>= 2 chars) suppresses popover trigger
+      getSelectionSpy.mockReturnValueOnce({
+        isCollapsed: false,
+        toString: () => 'Selected phrase',
+      } as unknown as Selection);
+      fireEvent.click(screen.getByTestId('user-annotation-highlight'));
+      expect(onSelectAnnotation).not.toHaveBeenCalled();
+
+      // Normal click delivers both self and fellow annotation arguments
+      getSelectionSpy.mockReturnValueOnce({
+        isCollapsed: true,
+        toString: () => '',
+      } as unknown as Selection);
+      fireEvent.click(screen.getByTestId('user-annotation-highlight'));
+      expect(onSelectAnnotation).toHaveBeenCalledTimes(1);
+      expect(onSelectAnnotation.mock.calls[0][0].id).toBe('self-1');
+      expect(onSelectAnnotation.mock.calls[0][2]?.id).toBe('fellow-2');
+    } finally {
+      getSelectionSpy.mockRestore();
+    }
+  });
 });

@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/presentation/DownloadDrawer
- * @scope Jurisdictional-gated book export and IndexedDB offline-bundle management modal (`DownloadDrawer`) supporting `.txt`, `.html`, and `.epub` downloads.
- * @invariant Enforce `useBookCopyright` clearance before exposing export formats, check offline IndexedDB text/cover caches before network requests to `API_ENDPOINTS.INTERNAL_API_CONTENT` (bounded by `MAX_EXPORT_COVER_BYTES` and `COVER_FETCH_TIMEOUT_MS`), render `ContentAdvisoryBanner` non-blockingly, and confirm offline eviction via `RemoveOfflineBookModal`.
- * @rationale Unifying browser exports and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches and accidental local library deletion.
- * @adr ADR-020, ADR-069, ADR-084
+ * @scope Jurisdictional-gated book export and IndexedDB offline-bundle management modal (`DownloadDrawer`) supporting `.txt`, `.html`, `.epub`, and `.html.zip` downloads plus client-side `EPUB <-> HTML` cross-conversion (`src/lib/epub/export-rich-formats.ts`).
+ * @invariant Enforce `useBookCopyright` clearance before exposing export formats, read IndexedDB `.txt`/`archiveBlob`/`coverBlob` caches before network requests to `API_ENDPOINTS.INTERNAL_API_CONTENT` (bounded by `MAX_EXPORT_COVER_BYTES` and `COVER_FETCH_TIMEOUT_MS`), distinguish `contentFormat`-unavailable formats (`Unavailable`) from `.mobi` (`Coming Soon`), surface `OfflineStorageLimitError` cleanly, render `ContentAdvisoryBanner` non-blockingly, and confirm offline eviction via `RemoveOfflineBookModal`.
+ * @rationale Unifying browser exports, rich cross-conversion, and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches and accidental local library deletion.
+ * @adr ADR-016, ADR-020, ADR-069, ADR-082, ADR-084
  */
 
 import React from 'react';

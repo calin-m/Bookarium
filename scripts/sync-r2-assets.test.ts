@@ -296,6 +296,92 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         { id: 999999, key: 'covers/999999.jpg', reason: 'withdrawn' },
       ]);
     });
+
+    it('automates rich fallback for missingTexts entries with eligible pg_formats unless cooled down in unrecoverableTexts or already cached', () => {
+      const books = [
+        { id: 101, title: 'Missing Txt With Epub', copyright: false, download_count: 900, pg_formats: ['epub'] },
+        { id: 102, title: 'Unrecoverable Book', copyright: false, download_count: 800, pg_formats: ['epub', 'html_zip'] },
+        { id: 103, title: 'Txt Only Missing', copyright: false, download_count: 700, pg_formats: ['txt'] },
+        { id: 104, title: 'Empty Formats Missing', copyright: false, download_count: 600, pg_formats: [] },
+        { id: 105, title: 'Already Cached Epub', copyright: false, download_count: 500, pg_formats: ['epub'] },
+        { id: 106, title: 'Already Cached HtmlZip', copyright: false, download_count: 400, pg_formats: ['html_zip'] },
+      ];
+
+      const defaultPlan = syncR2Assets.buildR2DeltaPlan({
+        books,
+        existingBookIds: new Set([105, 106]),
+        existingTxtIds: new Set(),
+        existingEpubIds: new Set([105]),
+        existingHtmlZipIds: new Set([106]),
+        existingCoverIds: new Set([101, 102, 103, 104, 105, 106]),
+        syncState: {
+          missingCovers: {},
+          missingTexts: {
+            '101': '2026-11-18T10:00:00.000Z',
+            '102': '2026-11-18T10:00:00.000Z',
+            '103': '2026-11-18T10:00:00.000Z',
+            '104': '2026-11-18T10:00:00.000Z',
+          },
+          oversizedTexts: {},
+          unrecoverableTexts: {
+            '102': '2026-11-18T10:00:00.000Z',
+          },
+        },
+        options: {
+          formats: new Set(['txt']),
+          autoFallback: true,
+          force: false,
+          recheckMissing: false,
+        },
+      });
+
+      expect(defaultPlan.uploadQueue).toEqual([
+        expect.objectContaining({
+          id: 101,
+          needsText: false,
+          needsRichFallback: true,
+          allowEpub: true,
+          allowHtmlZip: true,
+        }),
+      ]);
+      // Only #102 (unrecoverableTexts), #103 (txt-only pg_formats), and #104 (empty pg_formats) count as skipped;
+      // #101 is queued for Pass 3 rich fallback so it is not counted in cooldownSkippedTexts.
+      expect(defaultPlan.cooldownSkippedTexts).toBe(3);
+
+      // Rechecking missing or forcing bypasses unrecoverableTexts cooldown on #102 while leaving #105/#106 cached
+      const recheckPlan = syncR2Assets.buildR2DeltaPlan({
+        books,
+        existingBookIds: new Set([105, 106]),
+        existingTxtIds: new Set(),
+        existingEpubIds: new Set([105]),
+        existingHtmlZipIds: new Set([106]),
+        existingCoverIds: new Set([101, 102, 103, 104, 105, 106]),
+        syncState: {
+          missingCovers: {},
+          missingTexts: {
+            '101': '2026-11-18T10:00:00.000Z',
+            '102': '2026-11-18T10:00:00.000Z',
+            '103': '2026-11-18T10:00:00.000Z',
+            '104': '2026-11-18T10:00:00.000Z',
+          },
+          oversizedTexts: {},
+          unrecoverableTexts: {
+            '102': '2026-11-18T10:00:00.000Z',
+          },
+        },
+        options: {
+          formats: new Set(['txt']),
+          autoFallback: true,
+          recheckMissing: true,
+        },
+      });
+
+      expect(recheckPlan.uploadQueue.map((item: { id: number }) => item.id)).toEqual([101, 102, 103, 104]);
+      const item102 = recheckPlan.uploadQueue.find((item: { id: number }) => item.id === 102);
+      expect(item102).toEqual(
+        expect.objectContaining({ needsText: true, needsRichFallback: true })
+      );
+    });
   });
 
   describe('runR2AssetSync end-to-end rsync, HTTPS & bounded Markdown reporting', () => {

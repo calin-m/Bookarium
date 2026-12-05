@@ -9,6 +9,20 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.133',
+    date: '2026-12-04',
+    title: 'Automatic Rich Fallback Backfill (`sync-r2-assets`) & Full Phase 1–2 Architecture, Contract & Docs Sync',
+    sections: {
+      Fixed: [
+        '**Independent Rich-Fallback Cooldown & RDF Format Pre-Filtering (`scripts/sync-r2-assets.js`, `scripts/sync-r2-assets.test.ts`)**: Gated Pass 3 `.epub`/`.html.zip` fallback in `buildR2DeltaPlan()` on `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`) and eligible RDF `book.pg_formats` (`epub`/`html_zip`) rather than `.txt`-only `missingTexts` cooldowns, extracted `clearBookTextCooldowns()` to clear stale `missingTexts`/`oversizedTexts`/`unrecoverableTexts` keys upon any successful R2 upload, and excluded queued rich-fallback books from `cooldownSkippedTexts` so default `catalog-sync.yml` runs automatically backfill untried missing-`.txt` books without manual checkboxes (`ADR-083`).',
+      ],
+      Changed: [
+        '**Phase 1–2 Statement Coverage Hardening (`src/lib/{r2-client,epub/epub-reader}.test.ts`, `src/app/api/books/content/route.test.ts`, `src/components/reader/{EpubContentRenderer,BookReaderClient}.test.tsx`, `src/components/presentation/DownloadDrawer.test.tsx`)**: Expanded direct unit and component coverage for `fetchR2BookArchiveStream`, `headR2AvailableArchiveFormat`, `/api/books/content?type=epub|html_zip` streaming & `availableFormat` `404` discovery, EPUB 2 `.ncx`/container fallbacks & ZIP bounds, pure-JSX image/SVG/overlap rendering, `.html.zip` cross-conversions, and reader chrome/drawer callbacks (`ADR-016`, `ADR-087`).',
+        '**Phase 1–2 Architecture Diagrams, Index Parity, Tier-4 Contracts & Guides (`scripts/generate-architecture-matrix.js`, `scripts/lib/{ast-parser.js,ast-parser.test.ts}`, JSDoc contracts, `docs/{DECISIONS,PIPELINE_GUIDE}.md`, `README.md`, `CONTRIBUTING.md`, `DEVELOPMENT.md`, `AGENTS.md`, `.agents/AGENTS.md`)**: Aligned `10-column` catalog projections, `idx_books_readable_*` / `idx_books_non_txt_format` index contracts, `r2-sync.yml` (`sync_txt`/`sync_epub`/`sync_html`/`auto_fallback_rich_format`), Diagrams `1`/`2`/`6`/`8`/`12`/`13`, and `SECURITY.md` archive limits (`25 MiB`); promoted `EpubContentRenderer.tsx` into `TIER_4_CONTRACTED_MODULES` (`177 -> 178`) and refreshed Phase 1–2 `@scope`/`@invariant` contracts (`ADR-016`, `ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.132',
     date: '2026-12-04',
     title: 'In-Browser EPUB/HTML Reader, Binary Offline Caching & Client EPUB <-> HTML Cross-Conversion (Phase 2)',

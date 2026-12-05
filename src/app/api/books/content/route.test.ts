@@ -1017,4 +1017,103 @@ describe('GET /api/books/content', () => {
       expect(verifiedRes.status).toBe(200);
     });
   });
+
+  describe('Binary Rich Archive Streaming (?type=epub|html_zip) & Fallback Discovery', () => {
+    function stubR2Env() {
+      vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+      vi.stubEnv('R2_ACCESS_KEY_ID', 'test-r2-access-key');
+      vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-r2-secret-key');
+    }
+
+    it('returns 503 when R2 is unconfigured and streams validated .epub / .html.zip archives with sandboxed headers', async () => {
+      const unconfRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=epub')
+      );
+      expect(unconfRes.status).toBe(503);
+      expect(unconfRes.headers.get('Vercel-Cache-Tag')).toBeNull();
+
+      stubR2Env();
+      const zipMagicPayload = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x01, 0x02]);
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(zipMagicPayload, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/epub+zip',
+              'Content-Length': String(zipMagicPayload.byteLength),
+            },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(zipMagicPayload, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/zip',
+              'Content-Length': String(zipMagicPayload.byteLength),
+            },
+          })
+        )
+        .mockResolvedValueOnce(new Response('NoSuchKey', { status: 404 }))
+        .mockResolvedValueOnce(new Response('Upstream error', { status: 500 }));
+
+      const epubRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=epub')
+      );
+      expect(epubRes.status).toBe(200);
+      expect(epubRes.headers.get('Content-Type')).toBe('application/epub+zip');
+      expect(epubRes.headers.get('Content-Disposition')).toBe(
+        'attachment; filename="bookarium-1342.epub"'
+      );
+      expect(epubRes.headers.get('Content-Security-Policy')).toBe(
+        "default-src 'none'; sandbox; frame-ancestors 'none'"
+      );
+      expect(epubRes.headers.get('Content-Length')).toBe(String(zipMagicPayload.byteLength));
+      expect(epubRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(epubRes.headers.get('X-Bookarium-Source')).toBe('r2');
+      expect(new Uint8Array(await epubRes.arrayBuffer())).toEqual(zipMagicPayload);
+
+      const htmlZipRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=html_zip')
+      );
+      expect(htmlZipRes.status).toBe(200);
+      expect(htmlZipRes.headers.get('Content-Type')).toBe('application/zip');
+      expect(htmlZipRes.headers.get('Content-Disposition')).toBe(
+        'attachment; filename="bookarium-1342.html.zip"'
+      );
+
+      const missingRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=epub')
+      );
+      expect(missingRes.status).toBe(404);
+      expect(missingRes.headers.get('Vercel-Cache-Tag')).toBeNull();
+
+      const upstreamErrRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=epub')
+      );
+      expect(upstreamErrRes.status).toBe(502);
+      expect(upstreamErrRes.headers.get('Vercel-Cache-Tag')).toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+    });
+
+    it('enriches plain-text 404 responses with availableFormat when a fallback archive exists in R2', async () => {
+      stubR2Env();
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('NoSuchKey', { status: 404 }))
+        .mockResolvedValueOnce(
+          new Response(null, { status: 200, headers: { 'Content-Type': 'application/epub+zip' } })
+        );
+
+      const res = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
+      expect(res.status).toBe(404);
+      expect(res.headers.get('Vercel-Cache-Tag')).toBeNull();
+      expect(await res.json()).toEqual({
+        error: 'Book text is not available in R2 asset storage.',
+        availableFormat: 'epub',
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
 });

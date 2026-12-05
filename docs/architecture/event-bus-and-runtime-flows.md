@@ -186,7 +186,7 @@ sequenceDiagram
             API-->>Hook: HTTP 451 Unavailable For Legal Reasons
             Hook-->>Reader: Render ReaderErrorView with Declarative CopyrightNoticeBanner
         else Public Domain Verified
-            API->>Upstream: Fetch Text (20-Book LRU -> Tier 1: Strict Private Cloudflare R2 .txt.gz (404/503 fail-closed, 0 PG fallback))
+            API->>Upstream: Fetch Content (20-Book LRU -> Tier 1: Strict Private Cloudflare R2 .txt.gz, .epub & .html.zip (404 + availableFormat / 503 fail-closed, 0 PG fallback))
             Upstream-->>API: Plain-Text Stream (UTF-8)
             API-->>Hook: 200 OK (s-maxage=86400, Vary: x-vercel-ip-country, Accept-Encoding, Vercel-Cache-Tag: book-content)
             Hook->>IDB: Auto-Cache Volume & Verified Author Lifespans in IndexedDB

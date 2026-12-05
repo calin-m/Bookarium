@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { DownloadDrawer } from './DownloadDrawer';
 import { mockBooks } from '@/mocks/handlers';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
@@ -15,6 +15,7 @@ vi.mock('@/lib/offline-storage', async (importOriginal) => {
     getOfflineBookIds: vi.fn().mockResolvedValue([]),
     getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
     getOfflineBook: vi.fn().mockResolvedValue(null),
+    getOfflineBookRecord: vi.fn().mockResolvedValue(null),
     getOfflineBookCover: vi.fn().mockResolvedValue(null),
     saveOfflineBook: vi.fn().mockResolvedValue(undefined),
     removeOfflineBook: vi.fn().mockResolvedValue(undefined),
@@ -32,6 +33,7 @@ describe('DownloadDrawer component', () => {
     const storage = await import('@/lib/offline-storage');
     vi.mocked(storage.getOfflineBookIds).mockResolvedValue([]);
     vi.mocked(storage.getOfflineBook).mockResolvedValue(null);
+    vi.mocked(storage.getOfflineBookRecord).mockResolvedValue(null);
     vi.mocked(storage.getOfflineBookCover).mockResolvedValue(null);
     useJurisdictionStore.setState({
       country: 'US',
@@ -858,6 +860,266 @@ describe('DownloadDrawer component', () => {
       });
       HTMLAnchorElement.prototype.click = originalAnchorClick;
       fetchSpy.mockRestore();
+    }
+  });
+
+  it('serves html_zip downloads, offline archiveBlob exports, client html_zip->epub conversion, and fail-closed archive error states', async () => {
+    const htmlZipBytes = zipSync({
+      'book-h.html': strToU8(
+        '<!DOCTYPE html><html><head><title>HTML-ZIP Sample</title></head><body><h1>Chapter 1</h1><p>Rich formatted prose for conversion.</p></body></html>'
+      ),
+    });
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    const originalAppendChild = document.body.appendChild.bind(document.body);
+    const downloadedFiles: Array<{ filename: string; type: string; blob: Blob }> = [];
+
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        downloadedFiles.push({ filename: '', type: blob.type, blob });
+      }
+      return 'blob:html-zip-test';
+    });
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation((node) => {
+      if (node instanceof HTMLAnchorElement && downloadedFiles.length > 0) {
+        downloadedFiles[downloadedFiles.length - 1].filename = node.download;
+      }
+      return originalAppendChild(node);
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // 1. Direct html_zip Web HTML download
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(htmlZipBytes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/zip' },
+        })
+      )
+      // 2. Cross-conversion html_zip -> .epub
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(htmlZipBytes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/zip' },
+        })
+      )
+      // 3. HTTP 451 error on epub archive export
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({}), { status: 451, headers: { 'Content-Type': 'application/json' } })
+      )
+      // 4. Empty 0-byte archive error
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(0), { status: 200, headers: { 'Content-Type': 'application/epub+zip' } })
+      );
+
+    try {
+      const htmlZipBook = {
+        ...mockBooks[0],
+        id: 99002,
+        content_format: 'html_zip' as const,
+      };
+      const { rerender, unmount } = render(
+        <DownloadDrawer book={htmlZipBook} isOpen={true} onClose={() => {}} />
+      );
+
+      // Direct html_zip archive download produces .html.zip file
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Web HTML \(\.html\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'Web HTML (.html) edition download started.'
+        );
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
+      expect(downloadedFiles[0].filename).toMatch(/\.html\.zip$/);
+      expect(fetchSpy.mock.calls[0][0]).toContain(`/api/books/content?id=${htmlZipBook.id}&type=html_zip`);
+
+      // html_zip -> EPUB cross-conversion builds valid EPUB 3 package
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /EPUB \(\.epub\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+          'EPUB (.epub) e-book download started.'
+        );
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
+      const convertedBytes = new Uint8Array(
+        await new Response(downloadedFiles[1].blob).arrayBuffer()
+      );
+      expect(strFromU8(unzipSync(convertedBytes).mimetype)).toBe('application/epub+zip');
+
+      // Archived error states on epub edition: 451 & 0-byte empty payload
+      const epubBook = { ...mockBooks[0], id: 99003, content_format: 'epub' as const };
+      rerender(<DownloadDrawer book={epubBook} isOpen={true} onClose={() => {}} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /EPUB \(\.epub\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          /restricted in your region/i
+        );
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /EPUB \(\.epub\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(/empty archive/i);
+      });
+
+      // Unmount before toggling offline status so React hook call counts remain identical
+      unmount();
+
+      // Offline archiveBlob path serves offline export with zero network fetches
+      const storage = await import('@/lib/offline-storage');
+      vi.mocked(storage.getOfflineBookIds).mockResolvedValue([htmlZipBook.id]);
+      vi.mocked(storage.getOfflineBookRecord).mockResolvedValue({
+        bookId: htmlZipBook.id,
+        title: htmlZipBook.title,
+        authors: htmlZipBook.authors,
+        text: '',
+        contentFormat: 'html_zip',
+        archiveBlob: new Blob([new Uint8Array(htmlZipBytes)], { type: 'application/zip' }),
+        downloadedAt: '2026-12-04T00:00:00Z',
+        byteSize: htmlZipBytes.byteLength,
+      });
+
+      const onlineGetterSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      try {
+        await act(async () => {
+          window.dispatchEvent(new Event('offline'));
+        });
+        const prevFetchCount = fetchSpy.mock.calls.length;
+
+        render(<DownloadDrawer book={htmlZipBook} isOpen={true} onClose={() => {}} />);
+        const offlineHtmlBtn = await screen.findByRole('button', {
+          name: /Web HTML \(\.html\)/i,
+        });
+        await act(async () => {
+          fireEvent.click(offlineHtmlBtn);
+        });
+        await waitFor(() => {
+          expect(screen.getByTestId('download-export-success')).toHaveTextContent(
+            'Web HTML (.html) edition download started.'
+          );
+        }, ASYNC_EXPORT_WAIT_OPTIONS);
+        expect(fetchSpy.mock.calls.length).toBe(prevFetchCount);
+      } finally {
+        onlineGetterSpy.mockRestore();
+        await act(async () => {
+          window.dispatchEvent(new Event('online'));
+        });
+      }
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
+      appendSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('handles cover MIME header fallback, oversized cover rejection, cover abort fallback, and clears offlineError on close', async () => {
+    const sampleText = 'CHAPTER I.\n\nCalm prose export without cover dependencies.';
+    const offlineHook = await import('@/hooks/useOfflineBooks');
+    const clearErrMock = vi.fn();
+    const useOfflineSpy = vi.spyOn(offlineHook, 'useOfflineBooks').mockReturnValue({
+      offlineBookIds: [],
+      offlineBooks: [],
+      isLoaded: true,
+      isBookOffline: () => false,
+      downloadBook: vi.fn().mockResolvedValue(false),
+      removeBook: vi.fn().mockResolvedValue(undefined),
+      removeAll: vi.fn().mockResolvedValue(undefined),
+      downloadingBookId: null,
+      offlineError: 'Storage quota exceeded (100 MiB).',
+      clearOfflineError: clearErrMock,
+      storageQuota: null,
+      refreshStorageQuota: vi.fn().mockResolvedValue(undefined),
+      refreshOfflineIds: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = vi.fn(() => 'blob:cover-fallback-test');
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // Run 1: plain text 200 + oversized Content-Length header on cover
+      .mockResolvedValueOnce(new Response(sampleText, { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0xff, 0xd8]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(10 * 1024 * 1024) },
+        })
+      )
+      // Run 2: plain text 200 + rejected cover fetch
+      .mockResolvedValueOnce(new Response(sampleText, { status: 200 }))
+      .mockRejectedValueOnce(new Error('Cover timeout'));
+
+    const onCloseMock = vi.fn();
+    try {
+      const storage = await import('@/lib/offline-storage');
+      vi.mocked(storage.getOfflineBookCover).mockResolvedValueOnce(
+        new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpg' })
+      );
+
+      render(<DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={onCloseMock} />);
+      expect(screen.getByTestId('download-offline-error')).toHaveTextContent(
+        'Storage quota exceeded (100 MiB).'
+      );
+
+      // Run 1 uses cached header-detected image/jpg cover cleanly
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Web HTML \(\.html\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toBeInTheDocument();
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
+
+      // Run 2 falls back cleanly when online cover fetch has oversized Content-Length or rejects
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Web HTML \(\.html\)/i }));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('download-export-success')).toBeInTheDocument();
+      }, ASYNC_EXPORT_WAIT_OPTIONS);
+
+      // Closing drawer clears offlineError via clearOfflineError()
+      fireEvent.click(screen.getByLabelText('Close modal'));
+      expect(clearErrMock).toHaveBeenCalledTimes(1);
+      expect(onCloseMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
+      fetchSpy.mockRestore();
+      useOfflineSpy.mockRestore();
     }
   });
 });

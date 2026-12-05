@@ -9,7 +9,10 @@ import {
   fetchR2CoverBytes,
   headR2CoverExists,
   fetchR2BookText,
+  fetchR2BookArchiveStream,
+  headR2AvailableArchiveFormat,
   MAX_R2_COVER_BYTES,
+  MAX_R2_ARCHIVE_BYTES,
 } from './r2-client';
 
 describe('r2-client', () => {
@@ -253,5 +256,257 @@ describe('r2-client', () => {
     expect(await headR2CoverExists(1342)).toBe('error');
     expect(await headR2CoverExists(1342)).toBe('error');
     expect(await headR2CoverExists(1342)).toBe('error');
+  });
+
+  it('aborts signed R2 fetches on request timeout, mid-flight AbortSignal, and stream read errors', async () => {
+    stubValidR2Env();
+    vi.useFakeTimers();
+    try {
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation((_url, init) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+        });
+      });
+
+      const timeoutPromise = headR2CoverExists(1342);
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(await timeoutPromise).toBe('error');
+
+      const externalController = new AbortController();
+      const abortPromise = headR2CoverExists(1342, externalController.signal);
+      externalController.abort();
+      expect(await abortPromise).toBe('error');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const failingStream = new ReadableStream<Uint8Array>({
+      pull() {
+        return Promise.reject(new Error('Stream read failure'));
+      },
+    });
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(failingStream, { status: 200, headers: { 'Content-Type': 'application/gzip' } })
+    );
+    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+  });
+
+  it('streams validated .epub and .html.zip archives from R2 and enforces ZIP magic bytes, headers, and byte limits', async () => {
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'unconfigured' });
+
+    stubValidR2Env();
+    expect(await fetchR2BookArchiveStream(0, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(10_000_001, 'html_zip')).toEqual({ status: 'error' });
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    expect(await fetchR2BookArchiveStream(1342, 'epub', preAborted.signal)).toEqual({
+      status: 'error',
+    });
+
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('NoSuchKey', { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 302 }))
+      .mockResolvedValueOnce(
+        new Response('<html>bad</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/epub+zip',
+            'Content-Length': String(MAX_R2_ARCHIVE_BYTES + 1),
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip', 'Content-Length': '0' },
+        })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: null,
+        headers: new Headers({ 'Content-Type': 'application/epub+zip' }),
+      } as unknown as Response)
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x50, 0x4b]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        })
+      );
+
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'not_found' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(fetchSpy).toHaveBeenCalledTimes(8);
+
+    // Oversized initial header chunk (> MAX_R2_ARCHIVE_BYTES) & initial read rejection
+    const oversizedInitialStream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(new Uint8Array(MAX_R2_ARCHIVE_BYTES + 1));
+        ctrl.close();
+      },
+    });
+    const rejectingInitialStream = new ReadableStream<Uint8Array>({
+      pull() {
+        return Promise.reject(new Error('Initial read error'));
+      },
+    });
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(oversizedInitialStream, { status: 200 }))
+      .mockResolvedValueOnce(new Response(rejectingInitialStream, { status: 200 }));
+
+    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toEqual({ status: 'error' });
+  });
+
+  it('stitches split ZIP headers across stream pulls, detects mid-stream limits, and supports stream cancellation', async () => {
+    stubValidR2Env();
+
+    // Split PK\x03\x04 header across 2 chunks (2 bytes + 2 bytes) followed by trailing data chunk
+    const splitHeaderStream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(new Uint8Array([0x50, 0x4b]));
+        ctrl.enqueue(new Uint8Array([0x03, 0x04]));
+        ctrl.enqueue(new Uint8Array([0x0a, 0x0b]));
+        ctrl.close();
+      },
+    });
+
+    // Stream that passes initial PK\x03\x04 probe and later overflows MAX_R2_ARCHIVE_BYTES
+    const overflowingTailStream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+        ctrl.enqueue(new Uint8Array(MAX_R2_ARCHIVE_BYTES));
+        ctrl.close();
+      },
+    });
+
+    // Stream that rejects after passing the initial 4-byte header probe
+    let pullCount = 0;
+    const midErrorStream = new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        pullCount++;
+        if (pullCount === 1) {
+          ctrl.enqueue(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+        } else {
+          ctrl.error(new Error('Mid-stream drop'));
+        }
+      },
+    });
+
+    // Stream with throwing reader.cancel() to ensure cancel() aborts safely without unhandled rejection
+    const cancelSpy = vi.fn().mockRejectedValue(new Error('Cancel ignored'));
+    const cancelableBody = {
+      getReader: () => ({
+        read: vi
+          .fn()
+          .mockResolvedValueOnce({ done: false, value: new Uint8Array([0x50, 0x4b, 0x03, 0x04]) })
+          .mockResolvedValue({ done: true, value: undefined }),
+        cancel: cancelSpy,
+      }),
+    };
+
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(splitHeaderStream, {
+          status: 200,
+          headers: { 'Content-Type': 'application/zip', 'Content-Length': '6' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(overflowingTailStream, {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(midErrorStream, {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip' },
+        })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: cancelableBody,
+        headers: new Headers({ 'Content-Type': 'application/epub+zip' }),
+      } as unknown as Response);
+
+    const htmlZipRes = await fetchR2BookArchiveStream(84, 'html_zip');
+    expect(htmlZipRes.status).toBe('ok');
+    if (htmlZipRes.status === 'ok') {
+      expect(htmlZipRes.contentType).toBe('application/zip');
+      expect(htmlZipRes.contentLength).toBe(6);
+      const streamedBytes = new Uint8Array(await new Response(htmlZipRes.stream).arrayBuffer());
+      expect(streamedBytes).toEqual(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x0a, 0x0b]));
+    }
+    expect(fetchSpy.mock.calls[0][0]).toContain('/bookarium-assets/books/84.html.zip');
+
+    const overflowRes = await fetchR2BookArchiveStream(84, 'epub');
+    expect(overflowRes.status).toBe('ok');
+    if (overflowRes.status === 'ok') {
+      await expect(new Response(overflowRes.stream).arrayBuffer()).rejects.toThrow(
+        /MAX_R2_ARCHIVE_BYTES/
+      );
+    }
+
+    const midErrRes = await fetchR2BookArchiveStream(84, 'epub');
+    expect(midErrRes.status).toBe('ok');
+    if (midErrRes.status === 'ok') {
+      await expect(new Response(midErrRes.stream).arrayBuffer()).rejects.toThrow(/Mid-stream drop/);
+    }
+
+    const cancelRes = await fetchR2BookArchiveStream(84, 'epub');
+    expect(cancelRes.status).toBe('ok');
+    if (cancelRes.status === 'ok') {
+      await cancelRes.stream.cancel();
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('probes R2 fallback archive formats in preference order via headR2AvailableArchiveFormat', async () => {
+    expect(await headR2AvailableArchiveFormat(1342)).toBeNull();
+
+    stubValidR2Env();
+    expect(await headR2AvailableArchiveFormat(0)).toBeNull();
+
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      // Case 1: .epub exists -> returns 'epub' without checking .html.zip
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { 'Content-Type': 'application/epub+zip' } }))
+      // Case 2: .epub 404, .html.zip exists -> returns 'html_zip'
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { 'Content-Type': 'application/zip' } }))
+      // Case 3: both 404 -> returns null
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+    expect(await headR2AvailableArchiveFormat(1342)).toBe('epub');
+    expect(await headR2AvailableArchiveFormat(1342)).toBe('html_zip');
+    expect(await headR2AvailableArchiveFormat(1342)).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(5);
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('/bookarium-assets/books/1342.epub');
+    expect(String(fetchSpy.mock.calls[2][0])).toContain('/bookarium-assets/books/1342.html.zip');
   });
 });

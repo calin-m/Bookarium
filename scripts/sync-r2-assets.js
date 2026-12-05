@@ -1,7 +1,7 @@
 /**
  * @module scripts/sync-r2-assets
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, multi-format fallback archives (`books/<id>.epub`, `books/<id>.html.zip`), `covers/<id>.jpg`, and missing-asset/oversized cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
- * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
+ * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating Pass 3 rich fallback independently on `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`) and RDF `pg_formats` availability (rather than `.txt`-only `missingTexts`) and capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
  * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) requesting canonical `pg<id>.txt` and normalizing legacy `ISO-8859-1`/`Windows-1252` fallback texts to UTF-8 complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests or browser mojibake, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
  * @adr ADR-083, ADR-085
  */
@@ -379,6 +379,18 @@ function mergeR2SyncStates(localState, remoteState, clearedKeys = {}, options = 
     oversizedTexts: oversizedClean,
     unrecoverableTexts: unrecoverableClean,
   };
+}
+
+function clearBookTextCooldowns(syncState, clearedKeys, idKey) {
+  let dirty = false;
+  for (const mapName of ['missingTexts', 'oversizedTexts', 'unrecoverableTexts']) {
+    if (syncState[mapName] && Object.prototype.hasOwnProperty.call(syncState[mapName], idKey)) {
+      delete syncState[mapName][idKey];
+      dirty = true;
+    }
+  }
+  clearedKeys.texts.add(idKey);
+  return dirty;
 }
 
 async function writeR2SyncState(config, state, options = {}) {
@@ -803,6 +815,7 @@ function buildR2DeltaPlan({
     const textCooldown = Boolean(!force && !recheckMissing && syncState?.missingTexts?.[idKey]);
     const coverCooldown = Boolean(!force && !recheckMissing && syncState?.missingCovers?.[idKey]);
     const isKnownOversizedTxt = Boolean(!force && !recheckMissing && syncState?.oversizedTexts?.[idKey]);
+    const isKnownUnrecoverable = Boolean(!force && !recheckMissing && syncState?.unrecoverableTexts?.[idKey]);
 
     const rawNeedsText =
       allowTxt && (force || (!hasTxtInR2 && !hasRichInR2 && !isKnownOversizedTxt));
@@ -811,19 +824,23 @@ function buildR2DeltaPlan({
       (allowEpub || allowHtmlZip) &&
       (!hasTxtInR2 || (hasExplicitIds && force)) &&
       (force || !hasRichInR2);
+    const hasEligiblePgRichFormat =
+      !Array.isArray(book.pg_formats) ||
+      (allowEpub && book.pg_formats.includes('epub')) ||
+      (allowHtmlZip && book.pg_formats.includes('html_zip'));
     const rawNeedsRichFallback =
       canFallbackRich &&
       (!allowTxt || !hasTxtInR2) &&
-      (!textCooldown || !hasRichInR2);
+      hasEligiblePgRichFormat;
 
     const rawNeedsCover = syncCovers && (force || !hasCoverInR2);
 
-    if (rawNeedsText && textCooldown) cooldownSkippedTexts++;
-    if (rawNeedsCover && coverCooldown) cooldownSkippedCovers++;
-
     const needsText = rawNeedsText && !textCooldown;
-    const needsRichFallback = rawNeedsRichFallback && (!textCooldown || isKnownOversizedTxt || explicitRichRequested);
+    const needsRichFallback = rawNeedsRichFallback && !isKnownUnrecoverable;
     const needsCover = rawNeedsCover && !coverCooldown;
+
+    if (rawNeedsText && textCooldown && !needsRichFallback) cooldownSkippedTexts++;
+    if (rawNeedsCover && coverCooldown) cooldownSkippedCovers++;
 
     if (rawNeedsText) totalMissingTexts++;
     if (rawNeedsCover) totalMissingCovers++;
@@ -1618,11 +1635,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   if (textOutcome.transcodedFrom) {
                     summary.textsTranscoded++;
                   }
-                  if (Object.prototype.hasOwnProperty.call(syncState.missingTexts, idKey)) {
-                    delete syncState.missingTexts[idKey];
+                  if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
                     stateDirty = true;
                   }
-                  clearedKeys.texts.add(idKey);
                   reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
                   if (options.force && booksInv.ids.has(item.id)) {
                     purgedTagsSet.add('book-content');
@@ -1738,19 +1753,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     if (mainOutcome.transcodedFrom) {
                       summary.textsTranscoded++;
                     }
-                    if (Object.prototype.hasOwnProperty.call(syncState.missingTexts, idKey)) {
-                      delete syncState.missingTexts[idKey];
+                    if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
                       stateDirty = true;
                     }
-                    if (Object.prototype.hasOwnProperty.call(syncState.oversizedTexts, idKey)) {
-                      delete syncState.oversizedTexts[idKey];
-                      stateDirty = true;
-                    }
-                    if (Object.prototype.hasOwnProperty.call(syncState.unrecoverableTexts, idKey)) {
-                      delete syncState.unrecoverableTexts[idKey];
-                      stateDirty = true;
-                    }
-                    clearedKeys.texts.add(idKey);
                     reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
                     if (options.force && booksInv.ids.has(item.id)) {
                       purgedTagsSet.add('book-content');
@@ -1909,11 +1914,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     summary.r2ApiCalls++;
                     if (richOutcome.format === 'epub') summary.epubsUploaded++;
                     else summary.htmlZipsUploaded++;
-                    if (Object.prototype.hasOwnProperty.call(syncState.unrecoverableTexts, idKey)) {
-                      delete syncState.unrecoverableTexts[idKey];
+                    if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
                       stateDirty = true;
                     }
-                    clearedKeys.texts.add(idKey);
                     reconciledFormatsMap.set(item.id, {
                       id: item.id,
                       content_format: richOutcome.format,

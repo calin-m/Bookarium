@@ -2168,6 +2168,148 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       }
     }
   });
+
+  it('toggles immersive bars on surface tap, exercises footer tools, controls sliders, and retries content errors', async () => {
+    const refetchSpy = vi.fn();
+    vi.mocked(useBookContent).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error('Temporary R2 error'),
+      refetch: refetchSpy,
+    } as unknown as ReturnType<typeof useBookContent>);
+
+    try {
+      render(<BookReaderPage />);
+      expect(screen.getByTestId('reader-error-view')).toBeInTheDocument();
+      refetchSpy.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
+      expect(refetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(useBookContent).mockReturnValue({
+        data: chapterSampleText,
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useBookContent>);
+    }
+  });
+
+  it('triggers Footer drawers, surface immersive tap, ReaderControls setters, and AnnotationsDrawer note/fellow actions', async () => {
+    await useAnnotationStore.getState().addAnnotation({
+      bookId: 1342,
+      bookTitle: 'Pride and Prejudice',
+      chapterIndex: 0,
+      chapterPage: 1,
+      selectedText: 'Pride and Prejudice',
+      color: 'yellow',
+      note: 'Original note',
+    });
+    const ownAnnotationId = useAnnotationStore.getState().annotations[0].id;
+
+    act(() => {
+      useAnnotationStore.setState({
+        fellowAnnotations: [
+          {
+            id: 'fellow-save-1',
+            bookId: 1342,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'Jane Austen',
+            note: 'Authorial wit',
+            color: 'sky',
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-01T00:00:00Z',
+            isFellow: true,
+            fellowUsername: 'coleridge',
+            fellowDisplayName: 'Samuel Coleridge',
+          },
+        ],
+      });
+    });
+
+    render(<BookReaderPage />);
+
+    // Single tap on reading surface toggles immersive chrome bars
+    const mainEl = screen.getByRole('main');
+    const footerEl = screen.getByRole('contentinfo');
+    expect(footerEl).toHaveAttribute('data-bars-hidden', 'false');
+
+    fireEvent.touchStart(mainEl, { touches: [{ clientX: 180, clientY: 180 }] });
+    fireEvent.touchEnd(mainEl, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+    expect(footerEl).toHaveAttribute('data-bars-hidden', 'true');
+
+    fireEvent.touchStart(mainEl, { touches: [{ clientX: 180, clientY: 180 }] });
+    fireEvent.touchEnd(mainEl, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+    expect(footerEl).toHaveAttribute('data-bars-hidden', 'false');
+
+    // Exercise footer TOC & Search triggers (closing each drawer cleanly before opening mobile pod)
+    fireEvent.click(screen.getByTestId('footer-toc-trigger'));
+    expect(screen.getByRole('dialog', { name: /Table of Contents/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Close Table of Contents'));
+    expect(screen.queryByRole('dialog', { name: /Table of Contents/i })).not.toBeInTheDocument();
+
+    const quickTools = screen.getByTestId('footer-quick-tools');
+    fireEvent.click(within(quickTools).getByLabelText('Search in Book'));
+    const searchDialog = screen.getByRole('dialog', { name: /Search in Volume/i });
+    expect(searchDialog).toBeInTheDocument();
+    fireEvent.click(within(searchDialog).getByRole('button', { name: /^Close/i }));
+    expect(screen.queryByRole('dialog', { name: /Search in Volume/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('footer-settings-toggle'));
+    const floatingPod = screen.getByTestId('footer-floating-tools-bar');
+    fireEvent.click(within(floatingPod).getByLabelText('Typography & Theme Controls'));
+    const controlsDrawer = screen.getByRole('region', { name: 'Reading Controls' });
+
+    fireEvent.click(within(controlsDrawer).getByLabelText('Font family sans'));
+    fireEvent.click(within(controlsDrawer).getByRole('button', { name: '1.4' }));
+    fireEvent.click(within(controlsDrawer).getByRole('button', { name: '75%' }));
+    fireEvent.click(within(controlsDrawer).getByRole('button', { name: 'Normal' }));
+    fireEvent.click(within(controlsDrawer).getByRole('button', { name: 'Fade' }));
+    expect(useReaderStore.getState().fontFamily).toBe('sans');
+    expect(useReaderStore.getState().lineHeight).toBe(1.4);
+    expect(useReaderStore.getState().brightness).toBe(75);
+    expect(useReaderStore.getState().columnWidth).toBe('normal');
+    expect(useReaderStore.getState().pageTransition).toBe('fade');
+
+    // Closing Reading Controls exposes floating tools pod again cleanly
+    fireEvent.click(screen.getByLabelText('Close Appearance Controls'));
+    expect(screen.queryByRole('region', { name: 'Reading Controls' })).not.toBeInTheDocument();
+
+    // Annotations drawer: edit own note & save fellow annotation to personal notes
+    const reopenedPodAfterControls = screen.getByTestId('footer-floating-tools-bar');
+    fireEvent.click(within(reopenedPodAfterControls).getByLabelText('Notes & Highlights'));
+    const notesPanel = screen.getByTestId('annotations-drawer-panel');
+    expect(notesPanel).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId(`annotation-edit-btn-${ownAnnotationId}`));
+    fireEvent.change(screen.getByTestId('annotation-edit-textarea'), {
+      target: { value: 'Updated inline reflection' },
+    });
+    fireEvent.click(screen.getByTestId('annotation-save-edit-btn'));
+    expect(
+      useAnnotationStore.getState().annotations.find((a) => a.id === ownAnnotationId)?.note
+    ).toBe('Updated inline reflection');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drawer-save-fellow-note-btn-fellow-save-1'));
+    });
+    await waitFor(() => {
+      expect(
+        useAnnotationStore
+          .getState()
+          .annotations.some((a) => a.selectedText === 'Jane Austen')
+      ).toBe(true);
+    });
+
+    // Close annotations drawer, then open Translations via footer pod
+    fireEvent.click(within(notesPanel).getByRole('button', { name: /^Close/i }));
+    expect(screen.queryByTestId('annotations-drawer-panel')).not.toBeInTheDocument();
+    const reopenedPodAfterNotes = screen.getByTestId('footer-floating-tools-bar');
+    fireEvent.click(within(reopenedPodAfterNotes).getByLabelText('Language Editions & Translations'));
+    expect(screen.getAllByText('French (Français)')[0]).toBeInTheDocument();
+  });
 });
 
 

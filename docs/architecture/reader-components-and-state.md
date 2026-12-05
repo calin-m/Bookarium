@@ -27,13 +27,14 @@ flowchart LR
         FellowState["Active Symposium & Companion Coordinates\n(useFellowshipStore)"]
     end
 
-    subgraph ParsingEngine ["Gutenberg Typography & Segmentation AST"]
+    subgraph ParsingEngine ["Gutenberg Plain-Text & Rich Archive AST"]
         RawText["Raw Plain Text Stream"]
         WorkerPool["Persistent Web Worker Thread\n(useGutenbergParserWorker)\n• Kept alive across font/spacing tweaks\n• Synchronous useMemo main-thread fallback"]
         Reflow["reflowGutenbergParagraphs\n(Normalizes 70-col hard wraps)"]
         TOCFilter["Front-Matter TOC Suppressor"]
         Segmentation["Chapter Section Segmentation"]
         VirtualPages["Virtual Continuous Page Spread (5600 chars/pg)"]
+        RichArchive["EPUB / -h.zip Archive Engine\n(useRichBookArchive -> epub-reader.ts)\n• 25 MiB Zip Bounds & DOMParser Allowlist\n• Synchronous Font-Size Reflow"]
         
         RawText --> WorkerPool
         WorkerPool --> Reflow
@@ -45,7 +46,7 @@ flowchart LR
     subgraph ReaderView ["Dedicated Focus Reader (src/app/read/[id]/page.tsx -> BookReaderClient.tsx • useReaderBookIdentity • useReaderCloudSync • useReaderKeyboardShortcuts • useReaderSurfaceAnnotations • useReaderHabitTelemetry)"]
         Toolbar["Top Editorial Reader Bar & Sliding Tray (ReaderHeader • Share Action + Desktop lg: Tools • Tactile Slide)"]
         SubHeader["Sub-Header Status Ribbon (ReaderSubHeaderRibbon • AnimatePresence)"]
-        ContentArea["Book Page Rendering Area (ReaderSurface • useHighlightAdjustSession • useRowBookmarkController • useReaderTextSelection • ReaderAnnotatedProse • ReaderPageCurlOverlay • reader-bookmark-geometry.ts)"]
+        ContentArea["Book Page Rendering Area (ReaderSurface • EpubContentRenderer • data-epub-nonprose • useHighlightAdjustSession • useRowBookmarkController • useReaderTextSelection • ReaderAnnotatedProse • ReaderPageCurlOverlay • reader-bookmark-geometry.ts)"]
         ProgressBar["Top Reading Progress Indicator"]
         ResumeToast["Exact-Page Auto-Resume Toast"]
         FooterBar["Sticky Bottom Pagination, Page Jump & Unified Mobile/Tablet (<1024px) Tools Pod (ReaderFooter • ReaderFloatingToolsPod)"]
@@ -77,6 +78,7 @@ flowchart LR
     SearchDrawer -->|"Jump to Match (p. X)"| Positions
     LangDrawer -->|"Switch Translation"| ActiveBook
     VirtualPages --> ContentArea
+    RichArchive -->|"Pure JSX AST (3d -> fade)"| ContentArea
     ActiveBook --> ContentArea
     FontSize --> ContentArea
     FontFamily --> ContentArea

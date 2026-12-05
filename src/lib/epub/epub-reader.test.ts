@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import {
   MAX_ARCHIVE_COMPRESSED_BYTES,
+  MAX_ARCHIVE_ENTRY_COUNT,
+  MAX_ARCHIVE_UNPACKED_BYTES,
+  unzipBoundedArchive,
   parseRichArchive,
   paginateRichChapterBlocks,
   buildPaginatedRichChapters,
@@ -150,5 +153,150 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
       '../evil.html': strToU8('<p>escape</p>'),
     });
     await expect(parseRichArchive(traversalZip, 'html_zip')).rejects.toThrow(/Unsafe ZIP entry/i);
+
+    await expect(unzipBoundedArchive(new Uint8Array(0))).rejects.toThrow(/empty/i);
+
+    const macOsFiltered = await unzipBoundedArchive(
+      zipSync({
+        'OEBPS/': new Uint8Array(0),
+        '__MACOSX/._ch1.xhtml': strToU8('junk'),
+        'OEBPS/ch1.xhtml': strToU8('<p>valid</p>'),
+      })
+    );
+    expect(Object.keys(macOsFiltered)).toEqual(['OEBPS/ch1.xhtml']);
+
+    const tooManyEntries: Record<string, Uint8Array> = {};
+    for (let i = 0; i <= MAX_ARCHIVE_ENTRY_COUNT; i++) {
+      tooManyEntries[`f${i}.txt`] = new Uint8Array(0);
+    }
+    await expect(unzipBoundedArchive(zipSync(tooManyEntries, { level: 0 }))).rejects.toThrow(
+      /entry count limit/i
+    );
+
+    const oversizedUnpacked = zipSync(
+      { 'big.xhtml': new Uint8Array(MAX_ARCHIVE_UNPACKED_BYTES + 128) },
+      { level: 1 }
+    );
+    await expect(unzipBoundedArchive(oversizedUnpacked)).rejects.toThrow(/64 MiB/i);
+  });
+
+  it('supports EPUB2 NCX TOCs, OPF discovery fallbacks, empty-spine fallback, and multi-page pagination', async () => {
+    const ncxEpub = zipSync({
+      'META-INF/container.xml': strToU8(
+        '<container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>'
+      ),
+      'OEBPS/book.opf': strToU8(`<?xml version="1.0" encoding="utf-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>NCX Work</dc:title>
+            <dc:creator>Ada Lovelace</dc:creator>
+            <dc:language>en</dc:language>
+          </metadata>
+          <manifest>
+            <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+            <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+            <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+          </manifest>
+          <spine toc="ncx"></spine>
+        </package>`),
+      'OEBPS/toc.ncx': strToU8(`<?xml version="1.0" encoding="utf-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/">
+          <navMap>
+            <navPoint id="np1"><navLabel><text>Note A</text></navLabel><content src="text/ch1.xhtml#s1"/></navPoint>
+            <navPoint id="np2"><navLabel><text>Note B</text></navLabel><content src="text/ch2.xhtml"/></navPoint>
+          </navMap>
+        </ncx>`),
+      'OEBPS/text/ch1.xhtml': strToU8(
+        `<html><body><p>${'Long paragraph sentence '.repeat(80)}</p><p>${'Second page paragraph '.repeat(80)}</p></body></html>`
+      ),
+      'OEBPS/text/ch2.xhtml': strToU8('<html><body><p>Brief closing note.</p></body></html>'),
+    });
+
+    const parsedNcx = await parseRichArchive(ncxEpub, 'epub', { createBlobUrls: false });
+    expect(parsedNcx.title).toBe('NCX Work');
+    expect(parsedNcx.chapters.map((c) => c.title)).toEqual(['Note A', 'Note B']);
+
+    const multiPage = paginateRichChapterBlocks(parsedNcx.chapters[0].blocks, 28);
+    expect(multiPage.pageCount).toBeGreaterThan(1);
+
+    // Fallback when container.xml is absent -> discovers root .opf automatically
+    const rootOpfOnly = zipSync({
+      'package.opf': strToU8(`<?xml version="1.0"?>
+        <package><manifest><item id="a" href="sec1.html" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`),
+      'sec1.html': strToU8('<html><body><h1>Root OPF Found</h1><p>Body</p></body></html>'),
+    });
+    const parsedRootOpf = await parseRichArchive(rootOpfOnly, 'epub', { createBlobUrls: false });
+    expect(parsedRootOpf.chapters[0].title).toBe('Root OPF Found');
+
+    // Fallback when neither container.xml nor .opf exists -> sorted .html/.xhtml entries
+    const noOpfZip = zipSync({
+      'b.html': strToU8('<html><body><p>B Section</p></body></html>'),
+      'a.html': strToU8('<html><body><p>A Section</p></body></html>'),
+    });
+    const parsedNoOpf = await parseRichArchive(noOpfZip, 'epub', { createBlobUrls: false });
+    expect(parsedNoOpf.chapters).toHaveLength(2);
+    expect(parsedNoOpf.chapters[0].title).toBe('Front Matter');
+    expect(parsedNoOpf.chapters[1].title).toBe('Section 2');
+  });
+
+  it('unwraps unknown wrappers, flattens nested sections, detects inline equations, and revokes blobs on empty-chapter errors', async () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:inline-eq-1');
+
+    try {
+      const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+      const archive = zipSync({
+        'OEBPS/package.opf': strToU8(
+          '<package><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>'
+        ),
+        'OEBPS/Images/Eq.GIF': gifBytes,
+        'OEBPS/ch.xhtml': strToU8(`<html><body>
+          <section>
+            <div>
+              <p id="p-1" class="intro">First line<br/>with <font size="3"><span>unwrapped inline</span></font> <img src="images/eq.gif" alt="a=b" width="40" height="20" /> and missing <img src="images/missing.png" alt="Missing" /> plus <img src="https://bad.invalid/x.png" alt="Remote"/> and <img src="../../etc/passwd" />.</p>
+              <img src="images/eq.gif%ZZ" width="48" height="24" />
+            </div>
+          </section>
+          <table><tr><td colspan="2" rowspan="1">Cell</td></tr></table>
+        </body></html>`),
+      });
+
+      const parsed = await parseRichArchive(archive, 'epub', { collectInlineImages: true });
+      const allNodes = parsed.chapters[0].blocks.flatMap((b) => b.nodes);
+      expect(extractProseTextFromNodes(allNodes)).toContain('First line with unwrapped inline');
+      expect(parsed.inlineImages?.['OEBPS/Images/Eq.GIF']).toBeDefined();
+      expect(JSON.stringify(allNodes)).toContain('"inlineEquation":true');
+      expect(JSON.stringify(allNodes)).not.toContain('missing.png');
+
+      // Malformed/empty archive fails with clear chapter error
+      const emptyArchive = zipSync({
+        'empty.html': strToU8('<html><body><script>onlyBlocked()</script></body></html>'),
+      });
+      await expect(parseRichArchive(emptyArchive, 'html_zip')).rejects.toThrow(/No readable chapters/);
+
+      // Unexpected error after creating a raster blob URL must revoke already-allocated URLs
+      const imgBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const multiImgZip = zipSync({
+        'OEBPS/package.opf': strToU8(
+          '<package><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>'
+        ),
+        'OEBPS/images/a.png': imgBytes,
+        'OEBPS/images/b.png': imgBytes,
+        'OEBPS/ch.xhtml': strToU8(
+          '<html><body><p><img src="images/a.png" alt="a"/><img src="images/b.png" alt="b"/></p></body></html>'
+        ),
+      });
+      createSpy.mockReset();
+      createSpy
+        .mockReturnValueOnce('blob:revoke-me-1')
+        .mockImplementationOnce(() => {
+          throw new Error('Blob quota failure');
+        });
+      await expect(parseRichArchive(multiImgZip, 'epub')).rejects.toThrow(/Blob quota failure/);
+      expect(revokeSpy).toHaveBeenCalledWith('blob:revoke-me-1');
+    } finally {
+      createSpy.mockRestore();
+      revokeSpy.mockRestore();
+    }
   });
 });

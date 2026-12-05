@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 04 Dec 2026 15:07:03 GMT  
+**Last Generated**: Sat, 05 Dec 2026 09:21:25 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 336 passed  
-**Total Verified Tests**: 3189 passed  
+**Total Verified Tests**: 3204 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3189 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3204 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 177 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 178 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.46%** (20661/21419) — *Target: $\ge$ 95%*
-- **Statements**: **95.05%** (22148/23300) — *Target: $\ge$ 95%*
-- **Functions**: **95.51%** (4236/4435) — *Target: $\ge$ 92%*
-- **Branches**: **87.23%** (20618/23635) — *Target: $\ge$ 85%*
+- **Lines**: **97.32%** (20847/21419) — *Target: $\ge$ 95%*
+- **Statements**: **95.95%** (22358/23300) — *Target: $\ge$ 95%*
+- **Functions**: **96.03%** (4259/4435) — *Target: $\ge$ 92%*
+- **Branches**: **88.03%** (20808/23635) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3189 Tests)
+## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3204 Tests)
 
-### 🚀 App Routes & Pages (37 Suites · 312 Tests)
+### 🚀 App Routes & Pages (37 Suites · 314 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -121,7 +121,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (31 tests)</summary>
+<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (33 tests)</summary>
 
 - ✔ `should return 429 when client exceeds rate limits`
 - ✔ `should return 400 if neither url nor id is provided`
@@ -154,6 +154,8 @@
 - ✔ `rejects browser document navigations and cross-site subresources with 403 no-store without burning rate limits or contacting R2`
 - ✔ `keeps same-origin reader/cover fetches and cross-site type=card OG previews functional`
 - ✔ `blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations`
+- ✔ `returns 503 when R2 is unconfigured and streams validated .epub / .html.zip archives with sandboxed headers`
+- ✔ `enriches plain-text 404 responses with availableFormat when a fallback archive exists in R2`
 
 </details>
 
@@ -572,7 +574,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 601 Tests)
+### 🎨 Catalog & Presentation (42 Suites · 603 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -1034,7 +1036,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (15 tests)</summary>
+<summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (17 tests)</summary>
 
 - ✔ `should render active plain-text export and disabled Coming Soon formats with zero external Gutenberg hotlinks`
 - ✔ `should return null when book is null`
@@ -1051,6 +1053,8 @@
 - ✔ `exports standalone Web HTML (.html) with fetched PNG cover artwork and Bookarium closing colophon`
 - ✔ `exports valid EPUB 3 archive online when cover returns 404 and uses IndexedDB cached cover when offline`
 - ✔ `serves direct EPUB archive downloads, enables client HTML cross-conversion & Save Offline on epub books, and disables Save Offline on none books`
+- ✔ `serves html_zip downloads, offline archiveBlob exports, client html_zip->epub conversion, and fail-closed archive error states`
+- ✔ `handles cover MIME header fallback, oversized cover rejection, cover abort fallback, and clears offlineError on close`
 
 </details>
 
@@ -1427,10 +1431,10 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 294 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 298 Tests)
 
 <details>
-<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (56 tests)</summary>
+<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (58 tests)</summary>
 
 - ✔ `renders SSR initialBook heading and opening excerpt inside loading state before text stream finishes`
 - ✔ `renders header, reading surface, and sticky footer with metadata`
@@ -1488,6 +1492,8 @@
 - ✔ `unlocks mid-chapter Fellow highlights by page navigation in Notes & Highlights and retains them when stepping backward`
 - ✔ `forwards prevPageBookmarkRow into ReaderSurface incoming-unfurl curls when scrubbing back to a bookmarked page`
 - ✔ `stops active speech narration when toggled off via mobile floating tools pod button`
+- ✔ `toggles immersive bars on surface tap, exercises footer tools, controls sliders, and retries content errors`
+- ✔ `triggers Footer drawers, surface immersive tap, ReaderControls setters, and AnnotationsDrawer note/fellow actions`
 
 </details>
 
@@ -1502,10 +1508,12 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/EpubContentRenderer.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/EpubContentRenderer.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders pure React JSX prose, highlights across nested inline tags with fellow badge, and marks SVG nonProse`
 - ✔ `renders TTS speech sentence highlights across prose text`
+- ✔ `renders block and inlineEquation images without leaking data-archive-path, maps SVG/table attrs, and scrolls fragment links`
+- ✔ `renders overlapping personal + fellow highlights with trailing prose and ignores clicks during active text selection`
 
 </details>
 
@@ -3073,7 +3081,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 525 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 531 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3370,11 +3378,13 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `parses EPUB3 spine, TOC labels, raster blob URLs, MathML, and SVG while stripping XSS sinks`
 - ✔ `splits single-file HTML-ZIP archives on H1/H2 headings and preserves plate-only sections`
 - ✔ `rejects oversized compressed payloads and directory traversal entries`
+- ✔ `supports EPUB2 NCX TOCs, OPF discovery fallbacks, empty-spine fallback, and multi-page pagination`
+- ✔ `unwraps unknown wrappers, flattens nested sections, detects inline equations, and revokes blobs on empty-chapter errors`
 
 </details>
 
@@ -3591,7 +3601,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/r2-client.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/r2-client.test.ts</code></b> (11 tests)</summary>
 
 - ✔ `validates R2 env configuration and rejects malformed account IDs or bucket names`
 - ✔ `generates deterministic AWS Signature V4 GET request headers for private R2 paths`
@@ -3600,6 +3610,10 @@
 - ✔ `fetches and decompresses .txt.gz book payloads while guarding invalid or corrupt bodies`
 - ✔ `guards pre-aborted signals, empty or oversized streams, and null-body arrayBuffer fallbacks`
 - ✔ `signs HEAD requests cleanly and probes cover existence via headR2CoverExists without downloading JPEG bytes`
+- ✔ `aborts signed R2 fetches on request timeout, mid-flight AbortSignal, and stream read errors`
+- ✔ `streams validated .epub and .html.zip archives from R2 and enforces ZIP magic bytes, headers, and byte limits`
+- ✔ `stitches split ZIP headers across stream pulls, detects mid-stream limits, and supports stream cancellation`
+- ✔ `probes R2 fallback archive formats in preference order via headR2AvailableArchiveFormat`
 
 </details>
 
@@ -4579,7 +4593,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (11 Suites · 154 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (11 Suites · 155 Tests)
 
 <details>
 <summary><b><code>scripts/ingest-catalog.test.ts</code></b> (8 tests)</summary>
@@ -4779,7 +4793,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/sync-r2-assets.test.ts</code></b> (17 tests)</summary>
+<summary><b><code>scripts/sync-r2-assets.test.ts</code></b> (18 tests)</summary>
 
 - ✔ `validates server-only R2 credentials strictly and rejects malformed identifiers`
 - ✔ `restricts R2 endpoints strictly to HTTPS allowlisted hosts`
@@ -4790,6 +4804,7 @@
 - ✔ `reads and prunes expired 90-day entries from _meta/r2-sync-state.json.gz`
 - ✔ `prioritizes 27 hero classics then popularity DESC, honors cooldowns, excludes copyrighted uploads, and enforces 50k prune safety floor`
 - ✔ `permits withdrawn ID deletion cleanly when full >= 50,000 catalog is verified within prune cap`
+- ✔ `automates rich fallback for missingTexts entries with eligible pg_formats unless cooled down in unrecoverableTexts or already cached`
 - ✔ `executes shell-free rsync --files-from batches, compresses texts, uploads R2 assets, records misses, and writes bounded summary tables`
 - ✔ `rejects retired HTTPS fallback mode, requires rsync/wsl-rsync binaries, caps huge ledgers cleanly, and skips unconfigured runs`
 - ✔ `decodes ListObjectsV2 XML entities in a single pass without double-unescaping doubly-encoded payloads`

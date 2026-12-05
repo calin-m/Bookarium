@@ -947,8 +947,8 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(26);
     expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(38);
     expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(54);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(59);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(177);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(60);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(178);
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));
     expect(byFile.get('src/app/auth/callback/route.ts')?.layer).toBe('Edge Proxy & API Routes');
