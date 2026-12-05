@@ -10,7 +10,7 @@
  * @module scripts/ingest-translations
  * @scope Wikidata SPARQL (`P2034` / `P407`) FRBR work-clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
  * @invariant Enforce all anti-collision clustering defenses (`isOmnibusOrAnthology`, surname compatibility, significant keyword matching, singleton pruning), enforce bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout cleanly triggering `Defense 3` snapshot fallback, validate `book_id` public-domain catalog presence (`copyright !== true` via `filterValidCatalogBookIds` and `WHERE b.copyright = false` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
- * @invariant Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent.
+ * @invariant Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent, and append `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
  * @rationale Strict anthology rejection, socket-bounded Wikidata queries, catalog FK pre-validation, bisected batch retries, and public-domain `copyright !== true` filtering eliminate stalled CI runners, silent upsert drops, spurious cross-author translation links, and copyrighted volume associations.
  * @adr ADR-010, ADR-038, ADR-080, ADR-085, ADR-087
  * 
@@ -606,6 +606,7 @@ Options:
 
   console.log('\n📡 Querying upstream Wikidata SPARQL endpoint...');
   let rawBindings = [];
+  let dataSource = 'Wikidata SPARQL';
   try {
     rawBindings = await fetchWikidataTranslations(limit);
     console.log(`  ✅ Received ${rawBindings.length} Wikidata work statements.`);
@@ -616,6 +617,7 @@ Options:
       throw new Error('Upstream volume below threshold');
     }
   } catch (err) {
+    dataSource = 'Local Snapshot Fallback';
     console.warn(`\n⚠ Notice: Live Wikidata query failed (${err.message}). Engaging Defense 3 (Offline Snapshot).`);
     const snapshot = loadFallbackSnapshot();
     console.log(`  Loaded ${snapshot.length} canonical works from local snapshot.`);
@@ -683,6 +685,10 @@ Options:
     console.log(`\n💾 Saved atomic SQL seed file: ${resolvedPath} (${(fs.statSync(resolvedPath).size / 1024).toFixed(2)} KB)`);
   }
 
+  let verifiedCount = translationsToInsert.length;
+  let skippedFkCount = 0;
+  let upsertedCount = 0;
+
   // Live Supabase Upsert
   if (supabase && !isDryRun) {
     console.log('\n🚀 Verifying foreign-key catalog integrity against public.books...');
@@ -697,9 +703,10 @@ Options:
     let finalTranslations = translationsToInsert;
     if (validBookIds instanceof Set && validBookIds.size !== uniqueCandidateCount) {
       finalTranslations = translationsToInsert.filter((t) => validBookIds.has(t.book_id));
-      const skippedCount = translationsToInsert.length - finalTranslations.length;
+      skippedFkCount = translationsToInsert.length - finalTranslations.length;
+      verifiedCount = finalTranslations.length;
       console.log(`  • Verified in Catalog:  ${finalTranslations.length} rows`);
-      console.log(`  • Safely Skipped (FK):  ${skippedCount} rows not present or copyrighted in public.books`);
+      console.log(`  • Safely Skipped (FK):  ${skippedFkCount} rows not present or copyrighted in public.books`);
     } else {
       console.log(`  • Verified in Catalog:  ${finalTranslations.length} rows (100% catalog coverage)`);
     }
@@ -712,6 +719,7 @@ Options:
         batchSize: 250,
         ignoreDuplicates: !shouldUpdateExisting,
       });
+      upsertedCount = upsertRes.upsertedCount;
       console.log(`  ✅ Successfully synced ${upsertRes.upsertedCount} translation rows to Supabase.`);
       if (upsertRes.failedRowCount > 0) {
         throw new Error(
@@ -721,7 +729,46 @@ Options:
     }
   }
 
+  appendTranslationsStepSummary({
+    mode: isDryRun ? 'DRY-RUN' : 'LIVE',
+    strategy: shouldUpdateExisting ? 'OVERWRITE' : 'IDEMPOTENT MERGE',
+    dataSource,
+    canonicalWorks: clusters.size,
+    singletonsPruned: singletonsCount,
+    multiEditionRows: translationsToInsert.length,
+    verifiedCount: supabase && !isDryRun ? verifiedCount : null,
+    skippedFkCount,
+    upsertedCount: supabase && !isDryRun ? upsertedCount : null,
+  });
+
   console.log('\n🎉 Translation Ingestion completed successfully!');
+}
+
+function appendTranslationsStepSummary(summaryData, options = {}) {
+  const stepSummaryPath =
+    options.stepSummaryPath !== undefined ? options.stepSummaryPath : process.env.GITHUB_STEP_SUMMARY;
+  if (!stepSummaryPath || !summaryData) return false;
+  const fsImpl = options.fsImpl || fs;
+  const rows = [
+    '| Metric | Value |',
+    '| :--- | :--- |',
+    `| Mode | \`${summaryData.mode || 'LIVE'}\` (${summaryData.strategy || 'IDEMPOTENT MERGE'}) |`,
+    `| Data Source | \`${summaryData.dataSource || 'Wikidata SPARQL'}\` |`,
+    `| Canonical Works | \`${(summaryData.canonicalWorks || 0).toLocaleString()}\` |`,
+    `| Singletons Pruned (Def 6) | \`${(summaryData.singletonsPruned || 0).toLocaleString()}\` |`,
+    `| Multi-Edition Translation Rows | \`${(summaryData.multiEditionRows || 0).toLocaleString()}\` |`,
+    ...(typeof summaryData.verifiedCount === 'number'
+      ? [
+          `| Verified in Catalog / FK Skipped | \`${summaryData.verifiedCount.toLocaleString()}\` verified / \`${(summaryData.skippedFkCount || 0).toLocaleString()}\` skipped |`,
+        ]
+      : []),
+    ...(typeof summaryData.upsertedCount === 'number'
+      ? [`| Rows Upserted (Supabase) | \`${summaryData.upsertedCount.toLocaleString()}\` |`]
+      : []),
+  ];
+  const block = `\n## 🌐 Relational Translations Sync — Run Report\n\n${rows.join('\n')}\n`;
+  fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
+  return true;
 }
 
 if (require.main === module) {
@@ -748,5 +795,6 @@ module.exports = {
   filterValidCatalogBookIds,
   upsertTranslationBatchesWithRetry,
   generateAtomicSeedSql,
+  appendTranslationsStepSummary,
 };
 

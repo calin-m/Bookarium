@@ -9,7 +9,7 @@
  *
  * @module scripts/sync-featured-quotes
  * @scope Bounded Two-Tier quote extraction worker maintaining the `Top 500 Popular + Rolling 64 Most Recent` JSONB spread pool in `public.books.quotes`.
- * @invariant Enforce strict Cloudflare R2-only text retrieval (`books/<id>.txt.gz` via `fetchBookTextFromR2`, `0s` delay, zero Project Gutenberg mirror scraping fallback), failing fast when partial/malformed `R2_*` credentials exist or when `R2_*` is unconfigured (`assertValidR2ConfigIfPresent`), failing non-zero via `shouldFailFeaturedQuotesRun` when `failed > 0 && (updated === 0 || failed / (updated + failed) >= 0.5)`, and recording uncached R2 volumes as non-sentinel `r2-miss` skips without writing false `[]`/placeholder entries or counting failures, while enforcing `MAX_BOOK_TEXT_BYTES` (`15 MB`) text limit, `row.copyright !== true` exclusion across both automated Two-Tier pools and manual `--ids` runs, and 1-item sentinel guard (`buildSentinelQuoteSpread`) when available R2 text yields 0 extractable spreads.
+ * @invariant Enforce strict Cloudflare R2-only text retrieval (`books/<id>.txt.gz` via `fetchBookTextFromR2`, `0s` delay, zero Project Gutenberg mirror scraping fallback), failing fast when partial/malformed `R2_*` credentials exist or when `R2_*` is unconfigured (`assertValidR2ConfigIfPresent`), failing non-zero via `shouldFailFeaturedQuotesRun` when `failed > 0 && (updated === 0 || failed / (updated + failed) >= 0.5)`, and recording uncached R2 volumes as non-sentinel `r2-miss` skips without writing false `[]`/placeholder entries or counting failures, while enforcing `MAX_BOOK_TEXT_BYTES` (`15 MB`) text limit, `row.copyright !== true` exclusion across both automated Two-Tier pools and manual `--ids` runs, 1-item sentinel guard (`buildSentinelQuoteSpread`) when available R2 text yields 0 extractable spreads, and clean `$GITHUB_STEP_SUMMARY` Markdown telemetry (`formatRunReport`).
  * @invariant Query quoted pool membership strictly via Primary-Key chunked `.in('id', chunk).neq('quotes', '[]')` (`books_pkey`) or partial index `idx_books_with_quotes_popular`, and prune out-of-window surplus via Option-A 1-for-1 sliding window up to `DEFAULT_MAX_PRUNE_PER_RUN` (`2,000`).
  * @rationale Keeps database `quotes` footprint bounded (`<= 564` active books / ~2 MB), eliminates 100% of automated HTTP mirror scraping against Project Gutenberg servers during CI quote extraction, avoids 78k-row PostgreSQL statement timeouts, and ensures uncached volumes cleanly retry on later runs after `r2:sync` populates R2.
  * @adr ADR-074, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087
@@ -1425,7 +1425,7 @@ function formatRunReport(summary, context = {}) {
     lines.push(
       progress.total.remaining === 0
         ? '✅ Both pools are fully ingested.'
-        : `Estimated completion: ~${progress.etaRuns} more run(s) (≈${progress.etaHours}h at a 1.5h average window).`
+        : `Estimated completion: ~${progress.etaRuns} more run(s).`
     );
     if (pruneStats && pruneStats.remaining > 0) {
       lines.push(
@@ -1460,7 +1460,7 @@ function formatRunReport(summary, context = {}) {
   }
   lines.push(thisRunMetrics.join(' · '), '');
   if (summary.fromR2 > 0) {
-    lines.push(`Cloudflare R2 ${summary.fromR2}`, '');
+    lines.push(`**From R2**: \`${summary.fromR2}\` volume(s) (Cloudflare R2, 0 external requests)`, '');
   }
 
   lines.push('### Books Processed', '');

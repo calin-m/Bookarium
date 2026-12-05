@@ -344,9 +344,12 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
           allowHtmlZip: true,
         }),
       ]);
-      // Only #102 (unrecoverableTexts), #103 (txt-only pg_formats), and #104 (empty pg_formats) count as skipped;
-      // #101 is queued for Pass 3 rich fallback so it is not counted in cooldownSkippedTexts.
-      expect(defaultPlan.cooldownSkippedTexts).toBe(3);
+      // Only #103 (txt-only pg_formats) counts as a missingTexts .txt cooldown skip:
+      // #101 is queued for Pass 3 rich fallback, #102 (epub/html_zip only) is gated by unrecoverableTexts without probing .txt,
+      // and #104 (empty pg_formats) is counted under noReadablePgFormatCount instead of missing .txt backlog.
+      expect(defaultPlan.cooldownSkippedTexts).toBe(1);
+      expect(defaultPlan.noReadablePgFormatCount).toBe(1);
+      expect(defaultPlan.noReadableUnmarkedCount).toBe(0);
 
       // Rechecking missing or forcing bypasses unrecoverableTexts cooldown on #102 while leaving #105/#106 cached
       const recheckPlan = syncR2Assets.buildR2DeltaPlan({
@@ -1212,6 +1215,334 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       expect(changed1342?.note).toBe('transcoded windows-1252 -> utf-8');
       const changed84 = runSummary.changedBooks.find((b: { id: number }) => b.id === 84);
       expect(changed84?.textOutcome).toBe('⏭ unrecoverable (>25 MiB / missing)');
+    });
+  });
+
+  describe('v2.9.134 Pass 3 sub-batching, --progress heartbeats, mirror freshness, pg_formats .txt gating & Bucket Coverage accuracy', () => {
+    it('gates rawNeedsText on RDF pg_formats, separates existingTextsCount from existingReadableCount, and eliminates phantom Remaining counts', () => {
+      const books = [
+        { id: 101, title: 'EPUB Only Book', copyright: false, download_count: 900, pg_formats: ['epub'] },
+        { id: 102, title: 'HTML Only Book', copyright: false, download_count: 800, pg_formats: ['html_zip'] },
+        { id: 103, title: 'PDF Non-Readable', copyright: false, download_count: 700, pg_formats: [] },
+        { id: 104, title: 'Plain Text Book', copyright: false, download_count: 600, pg_formats: ['txt', 'epub'] },
+      ];
+
+      const plan = syncR2Assets.buildR2DeltaPlan({
+        books,
+        existingBookIds: new Set([101, 104]),
+        existingTxtIds: new Set([104]),
+        existingEpubIds: new Set([101]),
+        existingHtmlZipIds: new Set(),
+        existingCoverIds: new Set([101, 102, 103, 104]),
+        syncState: { missingCovers: {}, missingTexts: {}, oversizedTexts: {}, unrecoverableTexts: {} },
+        options: { formats: new Set(['txt']), autoFallback: true },
+      });
+
+      // #104 only counts toward existingTextsCount (not inflated to 2 by EPUB-only #101)
+      expect(plan.existingTextsCount).toBe(1);
+      expect(plan.existingReadableCount).toBe(2);
+      expect(plan.noReadablePgFormatCount).toBe(1);
+      expect(plan.noReadableUnmarkedCount).toBe(1);
+      // Only #102 needs rich fallback without wasting Pass 1/Pass 2 .txt probes; #103 (PDF []) is skipped cleanly
+      expect(plan.uploadQueue).toEqual([
+        expect.objectContaining({
+          id: 102,
+          needsText: false,
+          needsRichFallback: true,
+        }),
+      ]);
+      expect(plan.queuedTextsCount).toBe(0);
+      expect(plan.queuedRichFallbackCount).toBe(1);
+
+      // Single-format EPUB-only book still not cached queues rich fallback directly without needsText=true
+      const uncachedEpubPlan = syncR2Assets.buildR2DeltaPlan({
+        books: [books[0]],
+        existingBookIds: new Set(),
+        existingTxtIds: new Set(),
+        existingEpubIds: new Set(),
+        existingCoverIds: new Set([101]),
+        syncState: { missingCovers: {}, missingTexts: {}, oversizedTexts: {}, unrecoverableTexts: {} },
+        options: { formats: new Set(['txt']), autoFallback: true },
+      });
+      expect(uncachedEpubPlan.uploadQueue).toEqual([
+        expect.objectContaining({ id: 101, needsText: false, needsRichFallback: true }),
+      ]);
+
+      // --recheck-missing bypasses pg_formats text suppression on #101/#103 for manual diagnostics
+      const recheckPlan = syncR2Assets.buildR2DeltaPlan({
+        books: [books[0], books[2]],
+        existingBookIds: new Set(),
+        existingTxtIds: new Set(),
+        existingEpubIds: new Set(),
+        existingCoverIds: new Set([101, 103]),
+        syncState: { missingCovers: {}, missingTexts: {}, oversizedTexts: {}, unrecoverableTexts: {} },
+        options: { formats: new Set(['txt']), autoFallback: true, recheckMissing: true },
+      });
+      expect(recheckPlan.uploadQueue.map((q: { id: number; needsText: boolean }) => [q.id, q.needsText])).toEqual([
+        [101, true],
+        [103, true],
+      ]);
+
+      // Run #28 Bucket Coverage parity: 78,093 PD, 77,912 txt, +52 epub, 129 cooldown missing => Remaining = 0 (not phantom 52)
+      const run28Report = syncR2Assets.formatR2RunReport({
+        eligibleBookCount: 78093,
+        existingTextsBefore: 77912,
+        existingReadableBefore: 77912,
+        existingEpubsBefore: 0,
+        existingHtmlZipsBefore: 0,
+        existingCoversBefore: 78089,
+        textsUploaded: 0,
+        epubsUploaded: 52,
+        htmlZipsUploaded: 0,
+        richCoveredNewCount: 52,
+        coversUploaded: 0,
+        textsDeleted: 0,
+        epubsDeleted: 0,
+        htmlZipsDeleted: 0,
+        deletedReadableUniqueCount: 0,
+        coversDeleted: 0,
+        deletedCopyrightedCount: 0,
+        deletedWithdrawnCount: 0,
+        noReadablePgFormatCount: 95,
+        noReadableUnmarkedCount: 0,
+        activeFormatsLabel: 'txt + auto-fallback (epub, html_zip)',
+        skippedCopyrightCount: 0,
+        skippedUnverifiedCount: 0,
+        knownMissingTextsCount: 129,
+        knownOversizedTextsCount: 0,
+        knownUnrecoverableTextsCount: 0,
+        knownMissingCoversCount: 4,
+        textsTranscoded: 2,
+        failedCount: 0,
+        r2ApiCalls: 250,
+        engine: 'rsync',
+        catalogSource: 'gutenberg-catalog-cache.json.gz',
+        elapsedSeconds: 45.2,
+        changedBooks: [
+          {
+            id: 5001,
+            title: 'Rich Classic',
+            downloadCount: 300,
+            textOutcome: '✅ uploaded (epub)',
+            coverOutcome: '—',
+            note: '1.25 MiB',
+          },
+        ],
+      });
+      expect(run28Report).toContain('| Books (`.txt.gz`) | 78,093 | 77,912 | +0 | 129 | 0 | 0 | 99.8% |');
+      expect(run28Report).toContain('| Readable Catalog (`.txt.gz` + Rich) | 78,093 | 77,912 | +52 | 129 | 0 | 0 | 99.8% |');
+      expect(run28Report).toContain('| Catalog Metadata Cache | `gutenberg-catalog-cache.json.gz` (local snapshot cache) |');
+      expect(run28Report).toContain('| Active Formats | `txt + auto-fallback (epub, html_zip)` |');
+      expect(run28Report).toContain('| No Readable Format in PG RDF | `95` volume(s) (`pg_formats = []`) |');
+      expect(run28Report).toContain('| Texts Transcoded (Win-1252 -> UTF-8) | `2` |');
+      expect(run28Report).toContain('| # | ID | Title | Downloads | Content (`.txt.gz` / Rich) | Cover (`.jpg`) | Notes |');
+    });
+
+    it('sub-chunks Pass 3 at richBatchSize, skips empty Pass 1 manifests, parses --progress telemetry, logs per-book outcomes, promotes fresh aleph mirror, and stops cleanly on budget', async () => {
+      // 1) runRsyncCommand parses stdout filename + --progress when stdout exists and tolerates missing stdout
+      const progressEvents: Array<{ file: string; percent: number; speedLabel: string }> = [];
+      const progressSpawn = vi.fn((_cmd: string, args: string[]) => {
+        expect(args).toContain('--progress');
+        expect(args).toContain('--no-motd');
+        const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
+        proc.stdout = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        queueMicrotask(() => {
+          proc.stdout.emit('data', Buffer.from('1342/pg1342-images.epub\n   1,048,576  50%  2.00MB/s    0:00:01\n'));
+          proc.stdout.emit('end');
+          proc.emit('close', 0);
+        });
+        return proc;
+      });
+      await syncR2Assets.runRsyncCommand({
+        manifestFile: 'manifest-rich.txt',
+        cwd: os.tmpdir(),
+        spawnFn: progressSpawn,
+        onProgress: (ev: { file: string; percent: number; speedLabel: string }) => progressEvents.push(ev),
+      });
+      expect(progressEvents).toEqual([
+        expect.objectContaining({
+          file: '1342/pg1342-images.epub',
+          percent: 50,
+          speedLabel: '2.00MB/s',
+        }),
+      ]);
+
+      // 2) Full run: freshness check promotes aleph, skips empty Pass 1, runs 2-chunk Pass 3, handles budget cutoff safely
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-r2-rich-obs-'));
+      try {
+        const snapshotPath = path.join(tmpDir, 'catalog.json.gz');
+        fs.writeFileSync(
+          snapshotPath,
+          zlib.gzipSync(
+            Buffer.from(
+              JSON.stringify({
+                version: 1,
+                books: [
+                  { id: 101, title: 'Book Epub One', copyright: false, download_count: 900, pg_formats: ['epub'] },
+                  { id: 102, title: 'Book HtmlZip Two', copyright: false, download_count: 800, pg_formats: ['html_zip'] },
+                  { id: 103, title: 'Book Missing Rich Three', copyright: false, download_count: 700, pg_formats: ['epub'] },
+                ],
+              }),
+              'utf8'
+            )
+          )
+        );
+
+        const putKeys: string[] = [];
+        const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+          const parsed = new URL(url);
+          const method = String(init.method || 'GET').toUpperCase();
+          if (method === 'GET' && parsed.searchParams.get('prefix') === 'books/') {
+            return makeTextResponse(200, '<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
+          }
+          if (method === 'GET' && parsed.searchParams.get('prefix') === 'covers/') {
+            return makeTextResponse(
+              200,
+              '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>covers/101.jpg</Key><Size>100</Size></Contents><Contents><Key>covers/102.jpg</Key><Size>100</Size></Contents><Contents><Key>covers/103.jpg</Key><Size>100</Size></Contents></ListBucketResult>'
+            );
+          }
+          if (method === 'PUT') {
+            putKeys.push(parsed.pathname);
+            return makeTextResponse(200, '');
+          }
+          return makeTextResponse(404, 'Not Found');
+        });
+
+        const manifestsSeen: string[] = [];
+        const remoteSourcesSeen: string[] = [];
+        const zipPayload = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+        const spawnMock = vi.fn((_cmd: string, args: string[], opts: { cwd: string }) => {
+          const filesArg = args.find((a) => a.startsWith('--files-from=')) || '';
+          const mf = filesArg.slice('--files-from='.length);
+          manifestsSeen.push(mf);
+          remoteSourcesSeen.push(args[args.length - 2]);
+          const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          queueMicrotask(() => {
+            if (mf === 'manifest-rich.txt') {
+              const content = fs.readFileSync(path.join(opts.cwd, mf), 'utf8');
+              if (content.includes('101/pg101.epub')) {
+                fs.mkdirSync(path.join(opts.cwd, '101'), { recursive: true });
+                fs.writeFileSync(path.join(opts.cwd, '101', 'pg101.epub'), zipPayload);
+              }
+              if (content.includes('102/pg102-h.zip')) {
+                fs.mkdirSync(path.join(opts.cwd, '102'), { recursive: true });
+                fs.writeFileSync(path.join(opts.cwd, '102', 'pg102-h.zip'), zipPayload);
+              }
+              // #103 intentionally absent -> unrecoverable
+            }
+            proc.emit('close', 0);
+          });
+          return proc;
+        });
+
+        const logs: string[] = [];
+        const probeFn = vi.fn(async ({ host }: { host: string }) => ({
+          ok: true,
+          host,
+          fileName: 'pg_catalog.csv.gz',
+          sizeBytes: 1000,
+          mtimeMs: host === 'aleph.gutenberg.org' ? 2000 : 1000,
+          mtimeLabel: '2026/12/05 01:00:00',
+        }));
+
+        const summary = await syncR2Assets.runR2AssetSync(
+          { cacheFile: snapshotPath, source: 'rsync', rsyncHost: 'auto' },
+          {
+            env: TEST_R2_ENV,
+            fetchFn: fetchMock,
+            spawnFn: spawnMock,
+            probeFn,
+            richBatchSize: 2,
+            logger: { log: (m: string) => logs.push(m), warn: vi.fn(), error: vi.fn() },
+          }
+        );
+
+        // Freshness probe promoted aleph first; empty Pass 1 manifest.txt was skipped completely
+        expect(probeFn).toHaveBeenCalledTimes(2);
+        expect(summary.rsyncHostOrder).toEqual(['aleph.gutenberg.org', 'ftp.ibiblio.org']);
+        expect(remoteSourcesSeen.every((s) => s.startsWith('aleph.gutenberg.org::'))).toBe(true);
+        expect(manifestsSeen).toEqual(['manifest-rich.txt', 'manifest-rich.txt']);
+        expect(summary.epubsUploaded).toBe(1);
+        expect(summary.htmlZipsUploaded).toBe(1);
+        expect(summary.richCoveredNewCount).toBe(2);
+        expect(summary.knownUnrecoverableTextsCount).toBe(1);
+        expect(putKeys).toContain('/bookarium-test-bucket/books/101.epub');
+        expect(putKeys).toContain('/bookarium-test-bucket/books/102.html.zip');
+        const fullLog = logs.join('\n');
+        expect(fullLog).toContain('Freshness probe promoted aleph.gutenberg.org');
+        expect(fullLog).toContain('Pass 3 Rich Fallback (1–2/3 · chunk 1/2)');
+        expect(fullLog).toContain('Pass 3 Rich Fallback (3–3/3 · chunk 2/2)');
+        expect(fullLog).toContain('✅ #101 (Book Epub One): uploaded epub');
+        expect(fullLog).toContain('✅ #102 (Book HtmlZip Two): uploaded html_zip');
+        expect(fullLog).toContain('⏭ #103 (Book Missing Rich Three): unrecoverable');
+        expect(fullLog).toContain('+0 texts, +1 epub, +1 html.zip, +0 covers');
+
+        // Mid-Pass-3 budget cutoff stops before chunk 2 while preserving chunk 1 state/uploads without poisoning #103
+        let budgetNowMs = 1_700_000_000_000;
+        let richChunkCalls = 0;
+        const budgetPutKeys: string[] = [];
+        const budgetFetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+          const parsed = new URL(url);
+          const method = String(init.method || 'GET').toUpperCase();
+          if (method === 'GET' && parsed.searchParams.get('prefix') === 'books/') {
+            return makeTextResponse(200, '<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
+          }
+          if (method === 'GET' && parsed.searchParams.get('prefix') === 'covers/') {
+            return makeTextResponse(
+              200,
+              '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>covers/101.jpg</Key><Size>100</Size></Contents><Contents><Key>covers/102.jpg</Key><Size>100</Size></Contents><Contents><Key>covers/103.jpg</Key><Size>100</Size></Contents></ListBucketResult>'
+            );
+          }
+          if (method === 'PUT') {
+            budgetPutKeys.push(parsed.pathname);
+            if (parsed.pathname.endsWith('/books/102.html.zip')) {
+              budgetNowMs += 120_000; // Crosses 1-minute maxMinutes right after chunk 1 finishes uploading
+            }
+            return makeTextResponse(200, '');
+          }
+          return makeTextResponse(404, 'Not Found');
+        });
+        const budgetSpawn = vi.fn((_cmd: string, args: string[], opts: { cwd: string }) => {
+          richChunkCalls++;
+          const mf = (args.find((a) => a.startsWith('--files-from=')) || '').slice('--files-from='.length);
+          const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          queueMicrotask(() => {
+            if (mf === 'manifest-rich.txt') {
+              fs.mkdirSync(path.join(opts.cwd, '101'), { recursive: true });
+              fs.writeFileSync(path.join(opts.cwd, '101', 'pg101.epub'), zipPayload);
+              fs.mkdirSync(path.join(opts.cwd, '102'), { recursive: true });
+              fs.writeFileSync(path.join(opts.cwd, '102', 'pg102-h.zip'), zipPayload);
+            }
+            proc.emit('close', 0);
+          });
+          return proc;
+        });
+        const budgetSummary = await syncR2Assets.runR2AssetSync(
+          { cacheFile: snapshotPath, source: 'rsync', rsyncHost: 'ibiblio', maxMinutes: 1 },
+          {
+            env: TEST_R2_ENV,
+            fetchFn: budgetFetch,
+            spawnFn: budgetSpawn,
+            nowFn: () => budgetNowMs,
+            richBatchSize: 2,
+            logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+          }
+        );
+        expect(richChunkCalls).toBe(1);
+        expect(budgetSummary.stoppedByTimeBudget).toBe(true);
+        expect(budgetSummary.epubsUploaded).toBe(1);
+        expect(budgetSummary.htmlZipsUploaded).toBe(1);
+        expect(budgetSummary.knownUnrecoverableTextsCount).toBe(0);
+        expect(budgetPutKeys).toContain('/bookarium-test-bucket/books/101.epub');
+        expect(budgetPutKeys).toContain('/bookarium-test-bucket/books/102.html.zip');
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
     });
   });
 });

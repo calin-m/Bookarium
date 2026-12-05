@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.134] - 2026-12-05
+### *R2 Pass 3 Live Observability, Mirror Freshness Ranking, `pg_formats` Planning & Unified Step Summaries*
+
+### Fixed
+- **R2 Pass 3 Rich Sub-Batching, Freshness Ranking, Per-Book Logs & Coverage Accuracy (`scripts/sync-r2-assets.js`, `scripts/sync-r2-assets.test.ts`)**: Added `--rsync-host=auto` `--list-only --no-motd` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`), gated `rawNeedsText` on RDF `pg_formats` (bypassed on `--force`/`--recheck-missing`), skipped empty Pass 1 manifests, sub-chunked Pass 3 at `RICH_FALLBACK_BATCH_SIZE = 25` with live `rsync --progress` heartbeats (`parseRsyncProgressLine` + `cli-progress.js`) and per-book stdout outcomes, separated `.txt.gz`/`Readable Catalog`/multi-format prune metrics to eliminate phantom `Remaining` counts, and renamed telemetry to `Catalog Metadata Cache` (`ADR-083`).
+
+### Changed
+- **Unified Pipeline `$GITHUB_STEP_SUMMARY` Reporting (`scripts/{sync-gutenberg-catalog,ingest-translations,sync-featured-quotes,purge-vercel-cache}.js`, `scripts/lib/gutenberg-rsync.js`, tests & docs)**: Standardized `H2` step-summary headings across all ingestion steps, added PD `Catalog Format Breakdown`, `Withdrawn Books Pruned`, `Duration`, and `## 🔄 Post-R2 Format Reconciliation` (with final patched snapshot `SHA-256`) in `sync-gutenberg-catalog.js`, added `appendTranslationsStepSummary` in `ingest-translations.js`, and formatted `From R2` while removing retired `1.5h` cron ETA text in `sync-featured-quotes.js` (`ADR-083`, `ADR-085`).
+
+
 ## [2.9.133] - 2026-12-04
 ### *Automatic Rich Fallback Backfill (`sync-r2-assets`) & Full Phase 1–2 Architecture, Contract & Docs Sync*
 

@@ -1,7 +1,7 @@
 /**
  * @module scripts/sync-r2-assets
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, multi-format fallback archives (`books/<id>.epub`, `books/<id>.html.zip`), `covers/<id>.jpg`, and missing-asset/oversized cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
- * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`), honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating Pass 3 rich fallback independently on `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`) and RDF `pg_formats` availability (rather than `.txt`-only `missingTexts`) and capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
+ * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`) and automatically promote `aleph.gutenberg.org` under `--rsync-host=auto` via `--list-only --no-motd` `pg_catalog.csv.gz` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`) whenever strictly newer, honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating both Pass 1/2 `.txt` probes (bypassed on `--force`/`--recheck-missing`) and Pass 3 rich fallback independently on RDF `pg_formats` + `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`), sub-chunking Pass 3 at `RICH_FALLBACK_BATCH_SIZE` (`25`), skipping empty Pass 1 `manifest.txt` handshakes, streaming `rsync --progress` telemetry into `cli-progress.js` heartbeats + per-book stdout status lines, and reporting accurate `Readable Catalog` + `Catalog Metadata Cache` + per-format deletion telemetry alongside `content_format = 'none'` reconciliation on oversized `.txt`-only misses while capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
  * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) requesting canonical `pg<id>.txt` and normalizing legacy `ISO-8859-1`/`Windows-1252` fallback texts to UTF-8 complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests or browser mojibake, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
  * @adr ADR-083, ADR-085
  */
@@ -49,6 +49,9 @@ const {
   buildRsyncSourcesForOrder,
   resolveTransferEngine,
   isRsyncTransportError,
+  probeRsyncFeedMetadata,
+  rankFeedHostsByFreshness,
+  parseRsyncProgressLine,
 } = require('./lib/gutenberg-rsync');
 
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
@@ -154,6 +157,7 @@ function readVerifiedLocalBatchFile(batchDir, targetPath, fsImpl = fs) {
 }
 const DEFAULT_MISSING_RECHECK_DAYS = 90;
 const RSYNC_BATCH_SIZE = 200;
+const RICH_FALLBACK_BATCH_SIZE = 25;
 const R2_MIN_ATTEMPTS_FOR_RATIO_FAIL = 5;
 const R2_MAX_FAILURE_RATIO = 0.5;
 const DEFAULT_MAX_PRUNE_PER_RUN = 500;
@@ -803,6 +807,8 @@ function buildR2DeltaPlan({
   let totalMissingCovers = 0;
   let cooldownSkippedTexts = 0;
   let cooldownSkippedCovers = 0;
+  let noReadablePgFormatCount = 0;
+  let noReadableUnmarkedCount = 0;
 
   const uploadQueue = [];
   for (const book of orderedCandidates) {
@@ -816,16 +822,26 @@ function buildR2DeltaPlan({
     const coverCooldown = Boolean(!force && !recheckMissing && syncState?.missingCovers?.[idKey]);
     const isKnownOversizedTxt = Boolean(!force && !recheckMissing && syncState?.oversizedTexts?.[idKey]);
     const isKnownUnrecoverable = Boolean(!force && !recheckMissing && syncState?.unrecoverableTexts?.[idKey]);
+    const hasPgFormats = Array.isArray(book.pg_formats);
+    const hasEligiblePgTxtFormat = !hasPgFormats || book.pg_formats.includes('txt');
+
+    if (!hasTxtInR2 && !hasRichInR2 && hasPgFormats && book.pg_formats.length === 0) {
+      noReadablePgFormatCount++;
+      if (!syncState?.missingTexts?.[idKey]) {
+        noReadableUnmarkedCount++;
+      }
+    }
 
     const rawNeedsText =
-      allowTxt && (force || (!hasTxtInR2 && !hasRichInR2 && !isKnownOversizedTxt));
+      allowTxt &&
+      (force || (!hasTxtInR2 && !hasRichInR2 && !isKnownOversizedTxt && (recheckMissing || hasEligiblePgTxtFormat)));
     // Anti-150GB bloat guardrail: never bulk-replace existing .txt.gz with rich formats unless explicit --ids + --force
     const canFallbackRich =
       (allowEpub || allowHtmlZip) &&
       (!hasTxtInR2 || (hasExplicitIds && force)) &&
       (force || !hasRichInR2);
     const hasEligiblePgRichFormat =
-      !Array.isArray(book.pg_formats) ||
+      !hasPgFormats ||
       (allowEpub && book.pg_formats.includes('epub')) ||
       (allowHtmlZip && book.pg_formats.includes('html_zip'));
     const rawNeedsRichFallback =
@@ -850,7 +866,7 @@ function buildR2DeltaPlan({
         id: book.id,
         title: book.title || `Gutenberg #${book.id}`,
         downloadCount: book.download_count || 0,
-        pgFormats: Array.isArray(book.pg_formats) ? book.pg_formats : null,
+        pgFormats: hasPgFormats ? book.pg_formats : null,
         needsText,
         needsRichFallback,
         allowEpub,
@@ -861,6 +877,14 @@ function buildR2DeltaPlan({
   }
 
   const targetedQueue = limit ? uploadQueue.slice(0, limit) : uploadQueue;
+  let queuedTextsCount = 0;
+  let queuedCoversCount = 0;
+  let queuedRichFallbackCount = 0;
+  for (const item of targetedQueue) {
+    if (item.needsText) queuedTextsCount++;
+    if (item.needsCover) queuedCoversCount++;
+    if (item.needsRichFallback) queuedRichFallbackCount++;
+  }
 
   const copyrightedDeleteKeys = [];
   const withdrawnDeleteKeys = [];
@@ -913,14 +937,20 @@ function buildR2DeltaPlan({
 
   return {
     eligibleBookCount: eligibleBooks.length,
-    existingTextsCount: Math.max(existingBookIds.size, txtIdsSet.size),
+    existingTextsCount: existingTxtIds instanceof Set ? txtIdsSet.size : existingBookIds.size,
+    existingReadableCount: existingBookIds.size,
     existingEpubsCount: epubIdsSet.size,
     existingHtmlZipsCount: htmlZipIdsSet.size,
     existingCoversCount: existingCoverIds.size,
+    noReadablePgFormatCount,
+    noReadableUnmarkedCount,
     totalMissingTexts,
     totalMissingCovers,
     cooldownSkippedTexts,
     cooldownSkippedCovers,
+    queuedTextsCount,
+    queuedCoversCount,
+    queuedRichFallbackCount,
     skippedCopyrightIds,
     skippedUnverifiedIds,
     uploadQueue: targetedQueue,
@@ -932,14 +962,48 @@ function buildR2DeltaPlan({
   };
 }
 
+function formatCompactBookTitle(title, maxLen = 48) {
+  const clean = String(title || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+function formatActiveFormatsSummary(options = {}) {
+  if (options.syncBooks === false) return 'covers-only';
+  const formatsSet = options.formats instanceof Set ? options.formats : new Set(['txt']);
+  const list = Array.from(formatsSet);
+  if (list.length === 0) return 'covers-only';
+  const explicitRich = formatsSet.has('epub') || formatsSet.has('html_zip');
+  if (!explicitRich && options.autoFallback !== false && formatsSet.has('txt')) {
+    return `${list.join(', ')} + auto-fallback (epub, html_zip)`;
+  }
+  return list.join(', ');
+}
+
+function hasEligiblePgRichFallback(item) {
+  if (!item || (!item.allowEpub && !item.allowHtmlZip)) return false;
+  if (Array.isArray(item.pgFormats)) {
+    return (
+      (item.allowEpub && item.pgFormats.includes('epub')) ||
+      (item.allowHtmlZip && item.pgFormats.includes('html_zip'))
+    );
+  }
+  return true;
+}
+
 function runRsyncCommand({
   useWsl = false,
   manifestFile = 'manifest.txt',
   remoteSource = RSYNC_EPUB_SOURCE,
   cwd,
   spawnFn = spawn,
+  onProgress = null,
 }) {
   return new Promise((resolve, reject) => {
+    const enableProgress = typeof onProgress === 'function';
     const rsyncArgs = [
       '-tz',
       '--no-links',
@@ -947,6 +1011,7 @@ function runRsyncCommand({
       '--no-specials',
       '--no-perms',
       '--ignore-missing-args',
+      ...(enableProgress ? ['--no-motd', '--progress'] : []),
       '--contimeout=20',
       '--timeout=45',
       `--files-from=${manifestFile}`,
@@ -957,11 +1022,39 @@ function runRsyncCommand({
     const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
 
     let stderr = '';
+    let stdoutTail = '';
+    let currentFile = '';
     const child = spawnFn(cmd, args, {
       cwd,
       shell: false,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', enableProgress ? 'pipe' : 'ignore', 'pipe'],
     });
+    if (child.stdout && enableProgress) {
+      const handleStdoutChunk = (chunkText) => {
+        const combined = stdoutTail + chunkText;
+        const parts = combined.split(/[\r\n]+/);
+        stdoutTail = combined.endsWith('\r') || combined.endsWith('\n') ? '' : parts.pop() || '';
+        for (const rawPart of parts) {
+          const part = rawPart.trim();
+          if (!part) continue;
+          const parsed = parseRsyncProgressLine(part);
+          if (parsed) {
+            onProgress({ file: currentFile, ...parsed });
+          } else if (
+            !part.includes('%') &&
+            /\.(?:txt(?:\.utf-?8)?|jpe?g|epub|zip)$/i.test(part)
+          ) {
+            currentFile = part;
+          }
+        }
+      };
+      child.stdout.on('data', (chunk) => handleStdoutChunk(chunk.toString('utf8')));
+      child.stdout.on('end', () => {
+        if (stdoutTail) {
+          handleStdoutChunk('\n');
+        }
+      });
+    }
     if (child.stderr) {
       child.stderr.on('data', (chunk) => {
         if (stderr.length < 4096) stderr += chunk.toString('utf8');
@@ -1042,6 +1135,14 @@ function shouldFailR2SyncRun(summary = {}) {
 }
 
 function formatR2CoverageBanner(plan, context = {}) {
+  const existingReadable =
+    typeof plan.existingReadableCount === 'number'
+      ? plan.existingReadableCount
+      : plan.existingTextsCount;
+  const readablePct =
+    plan.eligibleBookCount > 0
+      ? ((existingReadable / plan.eligibleBookCount) * 100).toFixed(1)
+      : '0.0';
   const textPct =
     plan.eligibleBookCount > 0
       ? ((plan.existingTextsCount / plan.eligibleBookCount) * 100).toFixed(1)
@@ -1056,24 +1157,62 @@ function formatR2CoverageBanner(plan, context = {}) {
     context.rsyncHostOrder.length > 0
       ? ` · hosts: ${context.rsyncHostOrder.join(' -> ')}`
       : '';
+  const richTotal = (plan.existingEpubsCount || 0) + (plan.existingHtmlZipsCount || 0);
+  const queuedTexts =
+    typeof plan.queuedTextsCount === 'number' ? plan.queuedTextsCount : 0;
+  const queuedCovers =
+    typeof plan.queuedCoversCount === 'number' ? plan.queuedCoversCount : 0;
+  const queuedRich =
+    typeof plan.queuedRichFallbackCount === 'number' ? plan.queuedRichFallbackCount : 0;
+  const queueBreakdown =
+    plan.uploadQueue.length > 0
+      ? `${queuedTexts.toLocaleString()} txt, ${queuedCovers.toLocaleString()} cover, ${queuedRich.toLocaleString()} rich fallback · `
+      : '';
   const lines = [
     `📊 Cloudflare R2 Inventory Status (Pre-Batch${context.dryRun ? ' · DRY RUN' : ''}):`,
     `  • Active PD Books:     ${plan.eligibleBookCount.toLocaleString()} eligible (copyright = false)`,
     `  • Texts Cached (R2):   ${plan.existingTextsCount.toLocaleString()} / ${plan.eligibleBookCount.toLocaleString()} (${textPct}% · ${plan.totalMissingTexts.toLocaleString()} missing · ${plan.cooldownSkippedTexts.toLocaleString()} cooldown skip)`,
+    ...(richTotal > 0 || (plan.noReadablePgFormatCount || 0) > 0
+      ? [
+          `  • Readable Cached:     ${existingReadable.toLocaleString()} / ${plan.eligibleBookCount.toLocaleString()} (${readablePct}% · ${plan.existingEpubsCount || 0} epub, ${plan.existingHtmlZipsCount || 0} html.zip${(plan.noReadablePgFormatCount || 0) > 0 ? ` · ${plan.noReadablePgFormatCount.toLocaleString()} non-readable RDF` : ''})`,
+        ]
+      : []),
     `  • Covers Cached (R2):  ${plan.existingCoversCount.toLocaleString()} / ${plan.eligibleBookCount.toLocaleString()} (${coverPct}% · ${plan.totalMissingCovers.toLocaleString()} missing · ${plan.cooldownSkippedCovers.toLocaleString()} confirmed coverless)`,
     `  • Cleanup Candidates:  ${plan.copyrightedDeleteCount.toLocaleString()} copyrighted / ${plan.withdrawnCandidateCount.toLocaleString()} withdrawn${plan.pruneBreakerTriggered ? ' (breaker triggered)' : ''}`,
-    `  • This Batch Queued:   ${plan.uploadQueue.length.toLocaleString()} volume(s) (engine: ${context.engine || 'auto'}${hostSuffix})`,
+    `  • This Batch Queued:   ${plan.uploadQueue.length.toLocaleString()} volume(s) (${queueBreakdown}engine: ${context.engine || 'auto'}${hostSuffix})`,
   ];
   return lines.join('\n');
 }
 
 function formatR2RunReport(summary, context = {}) {
   const fmtPct = (done, total) => (total > 0 ? `${Math.min(100, (done / total) * 100).toFixed(1)}%` : '0.0%');
-  const textsAfter = summary.existingTextsBefore + summary.textsUploaded - summary.textsDeleted;
-  const coversAfter = summary.existingCoversBefore + summary.coversUploaded - summary.coversDeleted;
+  const existingReadableBefore =
+    typeof summary.existingReadableBefore === 'number'
+      ? summary.existingReadableBefore
+      : summary.existingTextsBefore;
+  const richCoveredNewCount =
+    typeof summary.richCoveredNewCount === 'number'
+      ? summary.richCoveredNewCount
+      : (summary.epubsUploaded || 0) + (summary.htmlZipsUploaded || 0);
+  const deletedReadableUniqueCount =
+    typeof summary.deletedReadableUniqueCount === 'number'
+      ? summary.deletedReadableUniqueCount
+      : summary.textsDeleted;
+  const epubsDeleted = summary.epubsDeleted || 0;
+  const htmlZipsDeleted = summary.htmlZipsDeleted || 0;
+  const richDeleted = epubsDeleted + htmlZipsDeleted;
+  const noReadableUnmarkedCount = summary.noReadableUnmarkedCount || 0;
+  const noReadablePgFormatCount = summary.noReadablePgFormatCount || 0;
+  const textsAfter = Math.max(0, summary.existingTextsBefore + summary.textsUploaded - summary.textsDeleted);
+  const readableAfter = Math.max(
+    0,
+    existingReadableBefore + summary.textsUploaded + richCoveredNewCount - deletedReadableUniqueCount
+  );
+  const distinctUnavailable = summary.knownMissingTextsCount + noReadableUnmarkedCount;
+  const coversAfter = Math.max(0, summary.existingCoversBefore + summary.coversUploaded - summary.coversDeleted);
   const textsRemaining = Math.max(
     0,
-    summary.eligibleBookCount - textsAfter - summary.knownMissingTextsCount
+    summary.eligibleBookCount - readableAfter - distinctUnavailable
   );
   const coversRemaining = Math.max(
     0,
@@ -1100,15 +1239,26 @@ function formatR2RunReport(summary, context = {}) {
     Array.isArray(summary.rsyncHostsUsed) && summary.rsyncHostsUsed.length > 0
       ? summary.rsyncHostsUsed.join(', ')
       : 'none';
+  const catalogCacheLabel =
+    summary.catalogSource === 'supabase'
+      ? `\`${summary.catalogSource}\` (live DB fallback)`
+      : `\`${summary.catalogSource}\` (local snapshot cache)`;
 
   lines.push(
     '### Bucket Coverage',
     '',
     '| Asset Type | Eligible PD | Before | Uploaded (+) | Known Missing (TTL) | Pruned | Remaining | Coverage |',
     '|---|---:|---:|---:|---:|---:|---:|---:|',
-    `| Books (\`.txt.gz\`) | ${summary.eligibleBookCount.toLocaleString()} | ${summary.existingTextsBefore.toLocaleString()} | +${summary.textsUploaded.toLocaleString()} | ${summary.knownMissingTextsCount.toLocaleString()} | ${summary.textsDeleted.toLocaleString()} | ${textsRemaining.toLocaleString()} | ${fmtPct(textsAfter + summary.knownMissingTextsCount, summary.eligibleBookCount)} |`,
-    `| Rich Editions (\`.epub\` / \`.html.zip\`) | — | ${((summary.existingEpubsBefore || 0) + (summary.existingHtmlZipsBefore || 0)).toLocaleString()} | +${((summary.epubsUploaded || 0) + (summary.htmlZipsUploaded || 0)).toLocaleString()} (\`${summary.epubsUploaded || 0}\` epub / \`${summary.htmlZipsUploaded || 0}\` html.zip) | ${((summary.knownOversizedTextsCount || 0) + (summary.knownUnrecoverableTextsCount || 0)).toLocaleString()} (\`${summary.knownOversizedTextsCount || 0}\` oversized / \`${summary.knownUnrecoverableTextsCount || 0}\` unrecoverable) | — | — | — |`,
-    `| Covers (\`.jpg\`) | ${summary.eligibleBookCount.toLocaleString()} | ${summary.existingCoversBefore.toLocaleString()} | +${summary.coversUploaded.toLocaleString()} | ${summary.knownMissingCoversCount.toLocaleString()} | ${summary.coversDeleted.toLocaleString()} | ${coversRemaining.toLocaleString()} | ${fmtPct(coversAfter + summary.knownMissingCoversCount, summary.eligibleBookCount)} |`,
+    `| Books (\`.txt.gz\`) | ${summary.eligibleBookCount.toLocaleString()} | ${summary.existingTextsBefore.toLocaleString()} | +${summary.textsUploaded.toLocaleString()} | ${summary.knownMissingTextsCount.toLocaleString()} | ${summary.textsDeleted.toLocaleString()} | ${textsRemaining.toLocaleString()} | ${fmtPct(textsAfter, summary.eligibleBookCount)} |`,
+    `| Rich Editions (\`.epub\` / \`.html.zip\`) | — | ${((summary.existingEpubsBefore || 0) + (summary.existingHtmlZipsBefore || 0)).toLocaleString()} | +${((summary.epubsUploaded || 0) + (summary.htmlZipsUploaded || 0)).toLocaleString()} (\`${summary.epubsUploaded || 0}\` epub / \`${summary.htmlZipsUploaded || 0}\` html.zip) | ${((summary.knownOversizedTextsCount || 0) + (summary.knownUnrecoverableTextsCount || 0)).toLocaleString()} (\`${summary.knownOversizedTextsCount || 0}\` oversized / \`${summary.knownUnrecoverableTextsCount || 0}\` unrecoverable) | ${richDeleted.toLocaleString()} | — | — |`,
+    `| Readable Catalog (\`.txt.gz\` + Rich) | ${summary.eligibleBookCount.toLocaleString()} | ${existingReadableBefore.toLocaleString()} | +${(summary.textsUploaded + richCoveredNewCount).toLocaleString()} | ${distinctUnavailable.toLocaleString()} | ${deletedReadableUniqueCount.toLocaleString()} | ${textsRemaining.toLocaleString()} | ${fmtPct(readableAfter, summary.eligibleBookCount)} |`,
+    `| Covers (\`.jpg\`) | ${summary.eligibleBookCount.toLocaleString()} | ${summary.existingCoversBefore.toLocaleString()} | +${summary.coversUploaded.toLocaleString()} | ${summary.knownMissingCoversCount.toLocaleString()} | ${summary.coversDeleted.toLocaleString()} | ${coversRemaining.toLocaleString()} | ${fmtPct(coversAfter, summary.eligibleBookCount)} |`,
+    ...(noReadablePgFormatCount > 0
+      ? [
+          '',
+          `_Note: ${noReadablePgFormatCount.toLocaleString()} eligible catalog entry/entries list no supported text/EPUB/HTML archive in Project Gutenberg RDF (\`pg_formats = []\`, e.g., PDF/TeX/audio-only)._`,
+        ]
+      : []),
     '',
     '### Execution Telemetry',
     '',
@@ -1119,7 +1269,19 @@ function formatR2RunReport(summary, context = {}) {
     ...(showRsyncHostRow
       ? [`| rsync Host Order / Used | \`${rsyncHostOrderLabel}\` / \`${rsyncHostsUsedLabel}\` |`]
       : []),
-    `| Catalog Source | \`${summary.catalogSource}\` |`,
+    `| Catalog Metadata Cache | ${catalogCacheLabel} |`,
+    ...(summary.activeFormatsLabel
+      ? [`| Active Formats | \`${summary.activeFormatsLabel}\` |`]
+      : []),
+    ...(noReadablePgFormatCount > 0
+      ? [`| No Readable Format in PG RDF | \`${noReadablePgFormatCount.toLocaleString()}\` volume(s) (\`pg_formats = []\`) |`]
+      : []),
+    ...((summary.textsTranscoded || 0) > 0
+      ? [`| Texts Transcoded (Win-1252 -> UTF-8) | \`${summary.textsTranscoded.toLocaleString()}\` |`]
+      : []),
+    ...((summary.skippedUnverifiedCount || 0) > 0
+      ? [`| Unverified --ids Skipped | \`${summary.skippedUnverifiedCount.toLocaleString()}\` |`]
+      : []),
     `| Copyrighted Skipped / Pruned | \`${summary.skippedCopyrightCount}\` skipped / \`${summary.deletedCopyrightedCount}\` object(s) deleted |`,
     `| Withdrawn Objects Pruned | \`${summary.deletedWithdrawnCount}\` deleted |`,
     `| Failed Asset Transfers | \`${summary.failedCount}\` |`,
@@ -1138,7 +1300,7 @@ function formatR2RunReport(summary, context = {}) {
       changed.length <= FULL_LEDGER_THRESHOLD ? changed.length : BULK_LEDGER_PREVIEW_ROWS;
     const displayed = changed.slice(0, previewLimit);
     lines.push(
-      '| # | ID | Title | Downloads | Text (`.txt.gz`) | Cover (`.jpg`) | Notes |',
+      '| # | ID | Title | Downloads | Content (`.txt.gz` / Rich) | Cover (`.jpg`) | Notes |',
       '|---:|---:|---|---:|---|---|---|'
     );
     displayed.forEach((entry, idx) => {
@@ -1150,8 +1312,8 @@ function formatR2RunReport(summary, context = {}) {
       lines.push(
         '',
         `_Showing first ${displayed.length} of ${changed.length.toLocaleString()} changed volumes (` +
-          `+${summary.textsUploaded.toLocaleString()} texts, +${summary.coversUploaded.toLocaleString()} covers, ` +
-          `${summary.textsDeleted + summary.coversDeleted} deleted)._`
+          `+${summary.textsUploaded.toLocaleString()} texts, +${(summary.epubsUploaded || 0).toLocaleString()} epub, +${(summary.htmlZipsUploaded || 0).toLocaleString()} html.zip, +${summary.coversUploaded.toLocaleString()} covers, ` +
+          `${summary.textsDeleted + epubsDeleted + htmlZipsDeleted + summary.coversDeleted} deleted)._`
       );
     }
     lines.push('');
@@ -1207,7 +1369,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     };
   }
 
-  const rsyncHostOrder = resolveRsyncHostOrder(options.rsyncHost);
+  let rsyncHostOrder = resolveRsyncHostOrder(options.rsyncHost);
   const engine =
     deps.engine ||
     resolveTransferEngine(options.source, deps.platform || process.platform, spawnSyncFn);
@@ -1339,6 +1501,38 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     );
   }
 
+  if (
+    options.rsyncHost === 'auto' &&
+    plan.uploadQueue.length > 0 &&
+    !options.dryRun &&
+    (engine === 'rsync' || engine === 'wsl-rsync') &&
+    (typeof deps.probeFn === 'function' || !deps.spawnFn)
+  ) {
+    try {
+      const initialOrder = [...rsyncHostOrder];
+      const probeFn = deps.probeFn || probeRsyncFeedMetadata;
+      const rankFn = deps.rankFn || rankFeedHostsByFreshness;
+      const probes = await Promise.all(
+        rsyncHostOrder.map((host) =>
+          probeFn({
+            fileName: 'pg_catalog.csv.gz',
+            host,
+            useWsl: engine === 'wsl-rsync',
+            spawnFn,
+          })
+        )
+      );
+      rsyncHostOrder = rankFn(rsyncHostOrder, probes);
+      if (rsyncHostOrder[0] && rsyncHostOrder[0] !== initialOrder[0]) {
+        logger.log(
+          `  ℹ Freshness probe promoted ${rsyncHostOrder[0]} ahead of ${initialOrder[0]} (strictly newer pg_catalog.csv.gz mtime).`
+        );
+      }
+    } catch {
+      // Non-blocking fallback to default host order when --list-only probe fails
+    }
+  }
+
   logger.log(
     formatR2CoverageBanner(plan, {
       dryRun: options.dryRun,
@@ -1352,18 +1546,26 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     skippedUnconfigured: false,
     eligibleBookCount: plan.eligibleBookCount,
     existingTextsBefore: plan.existingTextsCount,
-    existingEpubsBefore: plan.existingEpubIds ? plan.existingEpubIds.size : plan.existingEpubsCount || 0,
+    existingReadableBefore: plan.existingReadableCount ?? plan.existingTextsCount,
+    existingEpubsBefore: plan.existingEpubsCount || 0,
     existingHtmlZipsBefore: plan.existingHtmlZipsCount || 0,
     existingCoversBefore: plan.existingCoversCount,
     textsUploaded: 0,
     epubsUploaded: 0,
     htmlZipsUploaded: 0,
+    richCoveredNewCount: 0,
     textsTranscoded: 0,
     coversUploaded: 0,
     textsDeleted: 0,
+    epubsDeleted: 0,
+    htmlZipsDeleted: 0,
+    deletedReadableUniqueCount: 0,
     coversDeleted: 0,
     deletedCopyrightedCount: 0,
     deletedWithdrawnCount: 0,
+    noReadablePgFormatCount: plan.noReadablePgFormatCount || 0,
+    noReadableUnmarkedCount: plan.noReadableUnmarkedCount || 0,
+    activeFormatsLabel: formatActiveFormatsSummary(options),
     skippedCopyrightCount: plan.skippedCopyrightIds.length,
     skippedUnverifiedCount: plan.skippedUnverifiedIds.length,
     knownMissingTextsCount: Object.keys(syncState.missingTexts).length,
@@ -1383,6 +1585,20 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     changedBooks: [],
   };
   const rsyncHostsUsedSet = new Set();
+  const deletedBookIdsSet = new Set();
+  const applyDeletedKeyTelemetry = (target) => {
+    if (target.key.startsWith('books/')) {
+      if (target.key.endsWith('.epub')) summary.epubsDeleted++;
+      else if (target.key.endsWith('.html.zip')) summary.htmlZipsDeleted++;
+      else summary.textsDeleted++;
+      deletedBookIdsSet.add(target.id);
+      summary.deletedReadableUniqueCount = deletedBookIdsSet.size;
+    } else {
+      summary.coversDeleted++;
+    }
+    if (target.reason === 'copyrighted') summary.deletedCopyrightedCount++;
+    else summary.deletedWithdrawnCount++;
+  };
 
   const bookMetaById = new Map(books.map((b) => [b.id, b]));
   const changedMap = new Map();
@@ -1423,10 +1639,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
         break;
       }
       if (options.dryRun) {
-        if (target.key.startsWith('books/')) summary.textsDeleted++;
-        else summary.coversDeleted++;
-        if (target.reason === 'copyrighted') summary.deletedCopyrightedCount++;
-        else summary.deletedWithdrawnCount++;
+        applyDeletedKeyTelemetry(target);
         recordChanged(
           { id: target.id },
           target.key.startsWith('books/')
@@ -1439,15 +1652,12 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
       try {
         await deleteR2Object(r2Config, target.key, { fetchFn });
         summary.r2ApiCalls++;
+        applyDeletedKeyTelemetry(target);
         if (target.key.startsWith('books/')) {
-          summary.textsDeleted++;
           purgedTagsSet.add('book-content');
         } else {
-          summary.coversDeleted++;
           purgedTagsSet.add('covers');
         }
-        if (target.reason === 'copyrighted') summary.deletedCopyrightedCount++;
-        else summary.deletedWithdrawnCount++;
         recordChanged(
           { id: target.id },
           target.key.startsWith('books/')
@@ -1468,8 +1678,57 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
       if (engine === 'rsync' || engine === 'wsl-rsync') {
         const useWsl = engine === 'wsl-rsync';
         const batchSize = deps.rsyncBatchSize || RSYNC_BATCH_SIZE;
+        const richBatchSize = deps.richBatchSize || RICH_FALLBACK_BATCH_SIZE;
         const epubRemoteSources = buildRsyncSourcesForOrder(rsyncHostOrder, 'gutenberg-epub');
         const mainRemoteSources = buildRsyncSourcesForOrder(rsyncHostOrder, 'gutenberg');
+        const runBatchRsyncWithProgress = async ({
+          label,
+          manifestFile,
+          remoteSources,
+          cwd,
+          failoverTag,
+        }) => {
+          const progress = createCliProgressReporter({
+            enabled: true,
+            env,
+            logger,
+            nowFn,
+            ...(deps.progressOptions || {}),
+          });
+          try {
+            return await runRsyncCommandWithRetry(
+              {
+                useWsl,
+                manifestFile,
+                remoteSources,
+                cwd,
+                spawnFn,
+                onProgress: ({ file, percent, speedLabel, eta }) => {
+                  const filePart = file ? `${file} · ` : '';
+                  const etaPart = eta ? ` · ETA ${eta}` : '';
+                  progress.update(
+                    percent,
+                    `  ⏳ ${label}: ${filePart}${percent}% · ${speedLabel}${etaPart}`
+                  );
+                },
+              },
+              {
+                maxRetries: deps.rsyncRetries,
+                baseDelayMs: deps.rsyncRetryDelayMs,
+                sleepFn,
+                onRetry: ({ attempt, maxRetries, prevSource, nextSource, error }) => {
+                  progress.finish();
+                  logger.log(
+                    `  ⚠ rsync failover (${failoverTag}): ${extractRsyncHost(prevSource) || prevSource} failed (${error.message}); switching to ${extractRsyncHost(nextSource) || nextSource} (retry ${attempt}/${maxRetries})`
+                  );
+                },
+              }
+            );
+          } finally {
+            progress.finish();
+          }
+        };
+
         for (let i = 0; i < plan.uploadQueue.length; i += batchSize) {
           if (isOverBudget()) {
             summary.stoppedByTimeBudget = true;
@@ -1485,84 +1744,38 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               if (item.needsCover) epubManifestLines.push(`${item.id}/pg${item.id}.cover.medium.jpg`);
               if (item.needsText) epubManifestLines.push(`${item.id}/pg${item.id}.txt`);
             }
-            fsImpl.writeFileSync(path.join(batchDir, 'manifest.txt'), `${epubManifestLines.join('\n')}\n`, 'utf8');
-            const epubRes = await runRsyncCommandWithRetry(
-              {
-                useWsl,
+            let epubRes = null;
+            const missingMainTexts = [];
+            if (epubManifestLines.length > 0) {
+              fsImpl.writeFileSync(path.join(batchDir, 'manifest.txt'), `${epubManifestLines.join('\n')}\n`, 'utf8');
+              epubRes = await runBatchRsyncWithProgress({
+                label: `Batch ${batchNum}/${totalBatches} rsync (epub/txt/cover)`,
                 manifestFile: 'manifest.txt',
                 remoteSources: epubRemoteSources,
                 cwd: batchDir,
-                spawnFn,
-              },
-              {
-                maxRetries: deps.rsyncRetries,
-                baseDelayMs: deps.rsyncRetryDelayMs,
-                sleepFn,
-                onRetry: ({ attempt, maxRetries, prevSource, nextSource, error }) => {
-                  logger.log(
-                    `  ⚠ rsync failover (Batch ${batchNum}/${totalBatches} · epub): ${extractRsyncHost(prevSource) || prevSource} failed (${error.message}); switching to ${extractRsyncHost(nextSource) || nextSource} (retry ${attempt}/${maxRetries})`
-                  );
-                },
-              }
-            );
-            if (epubRes?.host) rsyncHostsUsedSet.add(epubRes.host);
+                failoverTag: `Batch ${batchNum}/${totalBatches} · epub`,
+              });
+              if (epubRes?.host) rsyncHostsUsedSet.add(epubRes.host);
 
-            const missingMainTexts = [];
-            const missingCoverIdxs = new Set();
-            const coverResults = new Array(batch.length).fill(null);
-            const textResults = new Array(batch.length).fill(null);
-            const epubUploadTasks = [];
-            let anyEpubFileFound = false;
+              const missingCoverIdxs = new Set();
+              const coverResults = new Array(batch.length).fill(null);
+              const textResults = new Array(batch.length).fill(null);
+              const epubUploadTasks = [];
+              let anyEpubFileFound = false;
 
-            for (let idx = 0; idx < batch.length; idx++) {
-              const item = batch[idx];
-              const idKey = String(item.id);
-              if (item.needsCover) {
-                const localCover = path.join(batchDir, idKey, `pg${item.id}.cover.medium.jpg`);
-                const rawCover = readVerifiedLocalBatchFile(batchDir, localCover, fsImpl);
-                if (rawCover) {
-                  anyEpubFileFound = true;
-                  if (
-                    rawCover.byteLength > 0 &&
-                    rawCover.byteLength <= MAX_R2_COVER_BYTES &&
-                    isValidJpegBuffer(rawCover) &&
-                    !isHtmlPayload(null, rawCover.subarray(0, 256).toString('utf8'))
-                  ) {
-                    epubUploadTasks.push(async () => {
-                      if (isOverBudget()) {
-                        summary.stoppedByTimeBudget = true;
-                        return;
-                      }
-                      try {
-                        await putR2Object(r2Config, `covers/${item.id}.jpg`, rawCover, 'image/jpeg', { fetchFn });
-                        coverResults[idx] = { ok: true, idKey };
-                      } catch (err) {
-                        coverResults[idx] = { ok: false, error: err.message };
-                      }
-                    });
-                  } else if (
-                    rawCover.byteLength === 0 ||
-                    rawCover.byteLength > MAX_R2_COVER_BYTES ||
-                    !isValidJpegBuffer(rawCover)
-                  ) {
-                    missingCoverIdxs.add(idx);
-                  }
-                } else {
-                  missingCoverIdxs.add(idx);
-                }
-              }
-
-              if (item.needsText) {
-                const plainTxt = path.join(batchDir, idKey, `pg${item.id}.txt`);
-                const rawTxt = readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
-                if (rawTxt) {
-                  anyEpubFileFound = true;
-                  if (rawTxt.byteLength > 0 && rawTxt.byteLength <= MAX_R2_BOOK_BYTES) {
-                    const { buffer: normalizedTxt, transcodedFrom } = normalizeTextBufferToUtf8(rawTxt);
+              for (let idx = 0; idx < batch.length; idx++) {
+                const item = batch[idx];
+                const idKey = String(item.id);
+                if (item.needsCover) {
+                  const localCover = path.join(batchDir, idKey, `pg${item.id}.cover.medium.jpg`);
+                  const rawCover = readVerifiedLocalBatchFile(batchDir, localCover, fsImpl);
+                  if (rawCover) {
+                    anyEpubFileFound = true;
                     if (
-                      normalizedTxt.byteLength > 0 &&
-                      normalizedTxt.byteLength <= MAX_R2_BOOK_BYTES &&
-                      !isHtmlPayload(null, normalizedTxt.subarray(0, 512).toString('utf8'))
+                      rawCover.byteLength > 0 &&
+                      rawCover.byteLength <= MAX_R2_COVER_BYTES &&
+                      isValidJpegBuffer(rawCover) &&
+                      !isHtmlPayload(null, rawCover.subarray(0, 256).toString('utf8'))
                     ) {
                       epubUploadTasks.push(async () => {
                         if (isOverBudget()) {
@@ -1570,86 +1783,127 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                           return;
                         }
                         try {
-                          const gzTxt = zlib.gzipSync(normalizedTxt, { level: 9 });
-                          await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
-                          textResults[idx] = { ok: true, idKey, transcodedFrom };
+                          await putR2Object(r2Config, `covers/${item.id}.jpg`, rawCover, 'image/jpeg', { fetchFn });
+                          coverResults[idx] = { ok: true, idKey };
                         } catch (err) {
-                          textResults[idx] = { ok: false, error: err.message };
+                          coverResults[idx] = { ok: false, error: err.message };
                         }
                       });
+                    } else if (
+                      rawCover.byteLength === 0 ||
+                      rawCover.byteLength > MAX_R2_COVER_BYTES ||
+                      !isValidJpegBuffer(rawCover)
+                    ) {
+                      missingCoverIdxs.add(idx);
+                    }
+                  } else {
+                    missingCoverIdxs.add(idx);
+                  }
+                }
+
+                if (item.needsText) {
+                  const plainTxt = path.join(batchDir, idKey, `pg${item.id}.txt`);
+                  const rawTxt = readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
+                  if (rawTxt) {
+                    anyEpubFileFound = true;
+                    if (rawTxt.byteLength > 0 && rawTxt.byteLength <= MAX_R2_BOOK_BYTES) {
+                      const { buffer: normalizedTxt, transcodedFrom } = normalizeTextBufferToUtf8(rawTxt);
+                      if (
+                        normalizedTxt.byteLength > 0 &&
+                        normalizedTxt.byteLength <= MAX_R2_BOOK_BYTES &&
+                        !isHtmlPayload(null, normalizedTxt.subarray(0, 512).toString('utf8'))
+                      ) {
+                        epubUploadTasks.push(async () => {
+                          if (isOverBudget()) {
+                            summary.stoppedByTimeBudget = true;
+                            return;
+                          }
+                          try {
+                            const gzTxt = zlib.gzipSync(normalizedTxt, { level: 9 });
+                            await putR2Object(r2Config, `books/${item.id}.txt.gz`, gzTxt, 'application/gzip', { fetchFn });
+                            textResults[idx] = { ok: true, idKey, transcodedFrom };
+                          } catch (err) {
+                            textResults[idx] = { ok: false, error: err.message };
+                          }
+                        });
+                      } else {
+                        missingMainTexts.push(item);
+                      }
                     } else {
                       missingMainTexts.push(item);
                     }
                   } else {
                     missingMainTexts.push(item);
                   }
-                } else {
-                  missingMainTexts.push(item);
-                }
-              }
-            }
-
-            await runWithConcurrency(epubUploadTasks, options.concurrency);
-
-            const epubSuspiciousZeroTransfer =
-              (epubRes?.exitCode === 23 || epubRes?.exitCode === 24) &&
-              batch.length >= 10 &&
-              !anyEpubFileFound;
-
-            for (let idx = 0; idx < batch.length; idx++) {
-              const item = batch[idx];
-              const idKey = String(item.id);
-              const coverOutcome = coverResults[idx];
-              if (coverOutcome) {
-                if (coverOutcome.ok) {
-                  summary.r2ApiCalls++;
-                  summary.coversUploaded++;
-                  if (Object.prototype.hasOwnProperty.call(syncState.missingCovers, idKey)) {
-                    delete syncState.missingCovers[idKey];
-                    stateDirty = true;
-                  }
-                  clearedKeys.covers.add(idKey);
-                  if (options.force && coversInv.ids.has(item.id)) {
-                    purgedTagsSet.add('covers');
-                  }
-                  recordChanged(item, { coverOutcome: '✅ uploaded' });
-                } else {
-                  summary.failedCount++;
-                  recordChanged(item, { coverOutcome: '❌ upload error', note: coverOutcome.error });
-                }
-              } else if (missingCoverIdxs.has(idx)) {
-                if (epubSuspiciousZeroTransfer) {
-                  summary.failedCount++;
-                  recordChanged(item, { coverOutcome: '❌ rsync error', note: 'zero-transfer exit 23' });
-                } else {
-                  syncState.missingCovers[idKey] = new Date(nowFn()).toISOString();
-                  stateDirty = true;
                 }
               }
 
-              const textOutcome = textResults[idx];
-              if (textOutcome) {
-                if (textOutcome.ok) {
-                  summary.r2ApiCalls++;
-                  summary.textsUploaded++;
-                  if (textOutcome.transcodedFrom) {
-                    summary.textsTranscoded++;
+              await runWithConcurrency(epubUploadTasks, options.concurrency);
+
+              const epubSuspiciousZeroTransfer =
+                (epubRes?.exitCode === 23 || epubRes?.exitCode === 24) &&
+                batch.length >= 10 &&
+                !anyEpubFileFound;
+
+              for (let idx = 0; idx < batch.length; idx++) {
+                const item = batch[idx];
+                const idKey = String(item.id);
+                const coverOutcome = coverResults[idx];
+                if (coverOutcome) {
+                  if (coverOutcome.ok) {
+                    summary.r2ApiCalls++;
+                    summary.coversUploaded++;
+                    if (Object.prototype.hasOwnProperty.call(syncState.missingCovers, idKey)) {
+                      delete syncState.missingCovers[idKey];
+                      stateDirty = true;
+                    }
+                    clearedKeys.covers.add(idKey);
+                    if (options.force && coversInv.ids.has(item.id)) {
+                      purgedTagsSet.add('covers');
+                    }
+                    recordChanged(item, { coverOutcome: '✅ uploaded' });
+                  } else {
+                    summary.failedCount++;
+                    recordChanged(item, { coverOutcome: '❌ upload error', note: coverOutcome.error });
                   }
-                  if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
+                } else if (missingCoverIdxs.has(idx)) {
+                  if (epubSuspiciousZeroTransfer) {
+                    summary.failedCount++;
+                    recordChanged(item, { coverOutcome: '❌ rsync error', note: 'zero-transfer exit 23' });
+                  } else {
+                    syncState.missingCovers[idKey] = new Date(nowFn()).toISOString();
                     stateDirty = true;
                   }
-                  reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
-                  if (options.force && booksInv.ids.has(item.id)) {
-                    purgedTagsSet.add('book-content');
-                  }
-                  recordChanged(item, {
-                    textOutcome: '✅ uploaded',
-                    ...(textOutcome.transcodedFrom ? { note: `transcoded ${textOutcome.transcodedFrom} -> utf-8` } : {}),
-                  });
-                } else {
-                  summary.failedCount++;
-                  recordChanged(item, { textOutcome: '❌ upload error', note: textOutcome.error });
                 }
+
+                const textOutcome = textResults[idx];
+                if (textOutcome) {
+                  if (textOutcome.ok) {
+                    summary.r2ApiCalls++;
+                    summary.textsUploaded++;
+                    if (textOutcome.transcodedFrom) {
+                      summary.textsTranscoded++;
+                    }
+                    if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
+                      stateDirty = true;
+                    }
+                    reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
+                    if (options.force && booksInv.ids.has(item.id)) {
+                      purgedTagsSet.add('book-content');
+                    }
+                    recordChanged(item, {
+                      textOutcome: '✅ uploaded',
+                      ...(textOutcome.transcodedFrom ? { note: `transcoded ${textOutcome.transcodedFrom} -> utf-8` } : {}),
+                    });
+                  } else {
+                    summary.failedCount++;
+                    recordChanged(item, { textOutcome: '❌ upload error', note: textOutcome.error });
+                  }
+                }
+              }
+            } else {
+              for (const item of batch) {
+                if (item.needsText) missingMainTexts.push(item);
               }
             }
 
@@ -1661,25 +1915,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 mainManifestLines.push(`${dir}/${item.id}-0.txt`, `${dir}/${item.id}.txt`, `${dir}/${item.id}-8.txt`);
               }
               fsImpl.writeFileSync(path.join(batchDir, 'manifest-main.txt'), `${mainManifestLines.join('\n')}\n`, 'utf8');
-              mainRes = await runRsyncCommandWithRetry(
-                {
-                  useWsl,
-                  manifestFile: 'manifest-main.txt',
-                  remoteSources: mainRemoteSources,
-                  cwd: batchDir,
-                  spawnFn,
-                },
-                {
-                  maxRetries: deps.rsyncRetries,
-                  baseDelayMs: deps.rsyncRetryDelayMs,
-                  sleepFn,
-                  onRetry: ({ attempt, maxRetries, prevSource, nextSource, error }) => {
-                    logger.log(
-                      `  ⚠ rsync failover (Batch ${batchNum}/${totalBatches} · main): ${extractRsyncHost(prevSource) || prevSource} failed (${error.message}); switching to ${extractRsyncHost(nextSource) || nextSource} (retry ${attempt}/${maxRetries})`
-                    );
-                  },
-                }
-              );
+              mainRes = await runBatchRsyncWithProgress({
+                label: `Batch ${batchNum}/${totalBatches} rsync (main txt fallback)`,
+                manifestFile: 'manifest-main.txt',
+                remoteSources: mainRemoteSources,
+                cwd: batchDir,
+                failoverTag: `Batch ${batchNum}/${totalBatches} · main`,
+              });
               if (mainRes?.host) rsyncHostsUsedSet.add(mainRes.host);
 
               const mainResults = new Array(missingMainTexts.length).fill(null);
@@ -1772,6 +2014,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   syncState.oversizedTexts[idKey] = new Date(nowFn()).toISOString();
                   syncState.missingTexts[idKey] = new Date(nowFn()).toISOString();
                   stateDirty = true;
+                  if (!hasEligiblePgRichFallback(item)) {
+                    reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'none' });
+                  }
                   recordChanged(item, { textOutcome: '⏭ skipped (.txt oversized/invalid)' });
                 } else if (missingMainIdxs.has(j)) {
                   if (mainSuspiciousZeroTransfer) {
@@ -1785,162 +2030,176 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               }
             }
 
-            // Pass 3 (::gutenberg-epub Rich Fallback): EPUB -> HTML ZIP for missing or > 15 MiB .txt volumes
+            // Pass 3 (::gutenberg-epub Rich Fallback): EPUB -> HTML ZIP sub-chunked for live telemetry & bounded disk
             const richCandidates = batch.filter((item) => {
-              if (!item.allowEpub && !item.allowHtmlZip) return false;
               const txtUploadedNow = reconciledFormatsMap.get(item.id)?.content_format === 'txt';
               if ((item.needsText && !txtUploadedNow) || (item.needsRichFallback && !item.needsText)) {
-                if (Array.isArray(item.pgFormats)) {
-                  return (
-                    (item.allowEpub && item.pgFormats.includes('epub')) ||
-                    (item.allowHtmlZip && item.pgFormats.includes('html_zip'))
-                  );
-                }
-                return true;
+                return hasEligiblePgRichFallback(item);
               }
               return false;
             });
 
             let richRes = null;
             if (richCandidates.length > 0 && !isOverBudget() && !summary.stoppedByTimeBudget) {
-              const richManifestLines = [];
-              for (const item of richCandidates) {
-                if (item.allowEpub) {
-                  richManifestLines.push(
-                    `${item.id}/pg${item.id}-images.epub`,
-                    `${item.id}/pg${item.id}-images-3.epub`,
-                    `${item.id}/pg${item.id}.epub`
-                  );
+              const totalRichChunks = Math.ceil(richCandidates.length / richBatchSize);
+              for (let rStart = 0; rStart < richCandidates.length; rStart += richBatchSize) {
+                if (isOverBudget() || summary.stoppedByTimeBudget) {
+                  summary.stoppedByTimeBudget = true;
+                  break;
                 }
-                if (item.allowHtmlZip) {
-                  richManifestLines.push(`${item.id}/pg${item.id}-h.zip`);
-                }
-              }
-              fsImpl.writeFileSync(
-                path.join(batchDir, 'manifest-rich.txt'),
-                `${richManifestLines.join('\n')}\n`,
-                'utf8'
-              );
-              richRes = await runRsyncCommandWithRetry(
-                {
-                  useWsl,
-                  manifestFile: 'manifest-rich.txt',
-                  remoteSources: epubRemoteSources,
-                  cwd: batchDir,
-                  spawnFn,
-                },
-                {
-                  maxRetries: deps.rsyncRetries,
-                  baseDelayMs: deps.rsyncRetryDelayMs,
-                  sleepFn,
-                  onRetry: ({ attempt, maxRetries, prevSource, nextSource, error }) => {
-                    logger.log(
-                      `  ⚠ rsync failover (Batch ${batchNum}/${totalBatches} · rich): ${extractRsyncHost(prevSource) || prevSource} failed (${error.message}); switching to ${extractRsyncHost(nextSource) || nextSource} (retry ${attempt}/${maxRetries})`
-                    );
-                  },
-                }
-              );
-              if (richRes?.host) rsyncHostsUsedSet.add(richRes.host);
+                const richChunk = richCandidates.slice(rStart, rStart + richBatchSize);
+                const chunkNum = Math.floor(rStart / richBatchSize) + 1;
+                const rangeStart = rStart + 1;
+                const rangeEnd = rStart + richChunk.length;
+                logger.log(
+                  `  📦 Pass 3 Rich Fallback (${rangeStart}–${rangeEnd}/${richCandidates.length} · chunk ${chunkNum}/${totalRichChunks})...`
+                );
 
-              const richResults = new Array(richCandidates.length).fill(null);
-              const richUploadTasks = [];
-
-              for (let k = 0; k < richCandidates.length; k++) {
-                const item = richCandidates[k];
-                const idKey = String(item.id);
-                const candidateFiles = [];
-                if (item.allowEpub) {
-                  candidateFiles.push(
-                    { rel: `pg${item.id}-images.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' },
-                    { rel: `pg${item.id}-images-3.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' },
-                    { rel: `pg${item.id}.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' }
-                  );
-                }
-                if (item.allowHtmlZip) {
-                  candidateFiles.push({
-                    rel: `pg${item.id}-h.zip`,
-                    format: 'html_zip',
-                    ext: 'html.zip',
-                    mime: 'application/zip',
-                  });
-                }
-
-                let selectedArchive = null;
-                for (const cand of candidateFiles) {
-                  const localPath = path.join(batchDir, idKey, cand.rel);
-                  const rawArchive = readVerifiedLocalBatchFile(batchDir, localPath, fsImpl);
-                  if (
-                    rawArchive &&
-                    rawArchive.byteLength > 0 &&
-                    rawArchive.byteLength <= MAX_R2_ARCHIVE_BYTES &&
-                    isValidZipBuffer(rawArchive)
-                  ) {
-                    selectedArchive = { ...cand, buffer: rawArchive };
-                    break;
-                  }
-                }
-
-                if (selectedArchive) {
-                  richUploadTasks.push(async () => {
-                    if (isOverBudget()) {
-                      summary.stoppedByTimeBudget = true;
-                      return;
+                const richChunkDir = path.join(batchDir, `rich-chunk-${chunkNum}`);
+                fsImpl.mkdirSync(richChunkDir, { recursive: true });
+                try {
+                  const richManifestLines = [];
+                  for (const item of richChunk) {
+                    if (item.allowEpub) {
+                      richManifestLines.push(
+                        `${item.id}/pg${item.id}-images.epub`,
+                        `${item.id}/pg${item.id}-images-3.epub`,
+                        `${item.id}/pg${item.id}.epub`
+                      );
                     }
-                    try {
-                      const r2Key = `books/${item.id}.${selectedArchive.ext}`;
-                      await putR2Object(r2Config, r2Key, selectedArchive.buffer, selectedArchive.mime, {
-                        fetchFn,
+                    if (item.allowHtmlZip) {
+                      richManifestLines.push(`${item.id}/pg${item.id}-h.zip`);
+                    }
+                  }
+                  fsImpl.writeFileSync(
+                    path.join(richChunkDir, 'manifest-rich.txt'),
+                    `${richManifestLines.join('\n')}\n`,
+                    'utf8'
+                  );
+                  richRes = await runBatchRsyncWithProgress({
+                    label: `Pass 3 rich rsync (${chunkNum}/${totalRichChunks})`,
+                    manifestFile: 'manifest-rich.txt',
+                    remoteSources: epubRemoteSources,
+                    cwd: richChunkDir,
+                    failoverTag: `Batch ${batchNum}/${totalBatches} · rich ${chunkNum}/${totalRichChunks}`,
+                  });
+                  if (richRes?.host) rsyncHostsUsedSet.add(richRes.host);
+
+                  const richResults = new Array(richChunk.length).fill(null);
+                  const richUploadTasks = [];
+
+                  for (let k = 0; k < richChunk.length; k++) {
+                    const item = richChunk[k];
+                    const idKey = String(item.id);
+                    const candidateFiles = [];
+                    if (item.allowEpub) {
+                      candidateFiles.push(
+                        { rel: `pg${item.id}-images.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' },
+                        { rel: `pg${item.id}-images-3.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' },
+                        { rel: `pg${item.id}.epub`, format: 'epub', ext: 'epub', mime: 'application/epub+zip' }
+                      );
+                    }
+                    if (item.allowHtmlZip) {
+                      candidateFiles.push({
+                        rel: `pg${item.id}-h.zip`,
+                        format: 'html_zip',
+                        ext: 'html.zip',
+                        mime: 'application/zip',
                       });
-                      richResults[k] = {
-                        ok: true,
-                        format: selectedArchive.format,
-                        bytes: selectedArchive.buffer.byteLength,
-                      };
-                    } catch (err) {
-                      richResults[k] = { ok: false, error: err.message };
                     }
-                  });
-                }
-              }
 
-              await runWithConcurrency(richUploadTasks, options.concurrency);
+                    let selectedArchive = null;
+                    for (const cand of candidateFiles) {
+                      const localPath = path.join(richChunkDir, idKey, cand.rel);
+                      const rawArchive = readVerifiedLocalBatchFile(richChunkDir, localPath, fsImpl);
+                      if (
+                        rawArchive &&
+                        rawArchive.byteLength > 0 &&
+                        rawArchive.byteLength <= MAX_R2_ARCHIVE_BYTES &&
+                        isValidZipBuffer(rawArchive)
+                      ) {
+                        selectedArchive = { ...cand, buffer: rawArchive };
+                        break;
+                      }
+                    }
 
-              for (let k = 0; k < richCandidates.length; k++) {
-                const item = richCandidates[k];
-                const idKey = String(item.id);
-                const richOutcome = richResults[k];
-                if (richOutcome) {
-                  if (richOutcome.ok) {
-                    summary.r2ApiCalls++;
-                    if (richOutcome.format === 'epub') summary.epubsUploaded++;
-                    else summary.htmlZipsUploaded++;
-                    if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
-                      stateDirty = true;
+                    if (selectedArchive) {
+                      richUploadTasks.push(async () => {
+                        if (isOverBudget()) {
+                          summary.stoppedByTimeBudget = true;
+                          richResults[k] = { ok: false, abortedByBudget: true };
+                          return;
+                        }
+                        try {
+                          const r2Key = `books/${item.id}.${selectedArchive.ext}`;
+                          await putR2Object(r2Config, r2Key, selectedArchive.buffer, selectedArchive.mime, {
+                            fetchFn,
+                          });
+                          richResults[k] = {
+                            ok: true,
+                            format: selectedArchive.format,
+                            bytes: selectedArchive.buffer.byteLength,
+                          };
+                        } catch (err) {
+                          richResults[k] = { ok: false, error: err.message };
+                        }
+                      });
                     }
-                    reconciledFormatsMap.set(item.id, {
-                      id: item.id,
-                      content_format: richOutcome.format,
-                    });
-                    if (options.force && booksInv.ids.has(item.id)) {
-                      purgedTagsSet.add('book-content');
-                    }
-                    recordChanged(item, {
-                      textOutcome: `✅ uploaded (${richOutcome.format})`,
-                      note: `${(richOutcome.bytes / (1024 * 1024)).toFixed(2)} MiB`,
-                    });
-                  } else {
-                    summary.failedCount++;
-                    recordChanged(item, {
-                      textOutcome: '❌ rich upload error',
-                      note: richOutcome.error,
-                    });
                   }
-                } else {
-                  syncState.unrecoverableTexts[idKey] = new Date(nowFn()).toISOString();
-                  syncState.missingTexts[idKey] = new Date(nowFn()).toISOString();
-                  stateDirty = true;
-                  reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'none' });
-                  recordChanged(item, { textOutcome: '⏭ unrecoverable (>25 MiB / missing)' });
+
+                  await runWithConcurrency(richUploadTasks, options.concurrency);
+
+                  for (let k = 0; k < richChunk.length; k++) {
+                    const item = richChunk[k];
+                    const idKey = String(item.id);
+                    const safeTitle = formatCompactBookTitle(item.title);
+                    const richOutcome = richResults[k];
+                    if (richOutcome) {
+                      if (richOutcome.abortedByBudget) {
+                        continue;
+                      }
+                      if (richOutcome.ok) {
+                        summary.r2ApiCalls++;
+                        if (richOutcome.format === 'epub') summary.epubsUploaded++;
+                        else summary.htmlZipsUploaded++;
+                        if (!booksInv.ids.has(item.id)) {
+                          summary.richCoveredNewCount++;
+                        }
+                        if (clearBookTextCooldowns(syncState, clearedKeys, idKey)) {
+                          stateDirty = true;
+                        }
+                        reconciledFormatsMap.set(item.id, {
+                          id: item.id,
+                          content_format: richOutcome.format,
+                        });
+                        if (options.force && booksInv.ids.has(item.id)) {
+                          purgedTagsSet.add('book-content');
+                        }
+                        const sizeMb = (richOutcome.bytes / (1024 * 1024)).toFixed(2);
+                        recordChanged(item, {
+                          textOutcome: `✅ uploaded (${richOutcome.format})`,
+                          note: `${sizeMb} MiB`,
+                        });
+                        logger.log(`    ✅ #${item.id} (${safeTitle}): uploaded ${richOutcome.format} (${sizeMb} MiB)`);
+                      } else {
+                        summary.failedCount++;
+                        recordChanged(item, {
+                          textOutcome: '❌ rich upload error',
+                          note: richOutcome.error,
+                        });
+                        logger.log(`    ❌ #${item.id} (${safeTitle}): rich upload error (${richOutcome.error})`);
+                      }
+                    } else {
+                      syncState.unrecoverableTexts[idKey] = new Date(nowFn()).toISOString();
+                      syncState.missingTexts[idKey] = new Date(nowFn()).toISOString();
+                      stateDirty = true;
+                      reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'none' });
+                      recordChanged(item, { textOutcome: '⏭ unrecoverable (>25 MiB / missing)' });
+                      logger.log(`    ⏭ #${item.id} (${safeTitle}): unrecoverable (>25 MiB / missing)`);
+                    }
+                  }
+                } finally {
+                  fsImpl.rmSync(richChunkDir, { recursive: true, force: true });
                 }
               }
             }
@@ -1949,8 +2208,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
               (host, idx, arr) => host && arr.indexOf(host) === idx
             );
             const hostTag = batchHosts.length > 0 ? ` [${batchHosts.join(', ')}]` : '';
+            const showRichCounts =
+              richCandidates.length > 0 || summary.epubsUploaded > 0 || summary.htmlZipsUploaded > 0;
+            const richTag = showRichCounts
+              ? `, +${summary.epubsUploaded} epub, +${summary.htmlZipsUploaded} html.zip`
+              : '';
             logger.log(
-              `  ↳ Batch ${batchNum}/${totalBatches}${hostTag}: +${summary.textsUploaded} texts, +${summary.coversUploaded} covers | ${((nowFn() - startMs) / 1000).toFixed(1)}s elapsed`
+              `  ↳ Batch ${batchNum}/${totalBatches}${hostTag}: +${summary.textsUploaded} texts${richTag}, +${summary.coversUploaded} covers | ${((nowFn() - startMs) / 1000).toFixed(1)}s elapsed`
             );
           } finally {
             fsImpl.rmSync(batchDir, { recursive: true, force: true });
@@ -2085,6 +2349,7 @@ module.exports = {
   MAX_R2_STATE_BYTES,
   DEFAULT_MISSING_RECHECK_DAYS,
   RSYNC_BATCH_SIZE,
+  RICH_FALLBACK_BATCH_SIZE,
   DEFAULT_R2_PUT_CONCURRENCY,
   R2_MIN_ATTEMPTS_FOR_RATIO_FAIL,
   R2_MAX_FAILURE_RATIO,

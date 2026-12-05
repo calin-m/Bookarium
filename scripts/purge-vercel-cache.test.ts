@@ -173,6 +173,7 @@ describe('purge-vercel-cache pipeline', () => {
       expect(sleepFn).toHaveBeenNthCalledWith(2, 20);
 
       const summaryMd = fs.readFileSync(summaryPath, 'utf8');
+      expect(summaryMd).toContain('## 🧹 Vercel Edge Cache Purge');
       expect(summaryMd).toContain('| Status | Purged |');
       expect(summaryMd).toContain('HTTP 200 after 3 attempt(s).');
     } finally {

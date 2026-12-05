@@ -43,6 +43,8 @@ const {
   parseSha256SidecarText,
   isSha256TimingSafeEqual,
   loadCatalogSnapshotCache,
+  appendFormatReconciliationStepSummary,
+  reconcileFormatsFromReport,
   saveCatalogSnapshotCache,
   appendCatalogStepSummary,
   computeCatalogQuotePoolDiff,
@@ -1512,6 +1514,10 @@ describe('sync-gutenberg-catalog parser', () => {
               totalInserted: 2,
               totalUpdated: 3,
               totalUnchanged: 90,
+              totalDeferredNew: 1,
+              withdrawnPruned: 4,
+              formatBreakdown: { txt: 90, epub: 3, html_zip: 1, none: 1 },
+              durationSeconds: '12.4',
               csvSha256: 'a'.repeat(64),
               rdfSha256: 'b'.repeat(64),
               restoredCacheSha256: 'c'.repeat(64),
@@ -1523,11 +1529,60 @@ describe('sync-gutenberg-catalog parser', () => {
           )
         ).toBe(true);
         const written = fs.readFileSync(summaryFile, 'utf8');
-        expect(written).toContain('Gutenberg Catalog Sync Integrity Summary');
+        expect(written).toContain('## 📚 Gutenberg Catalog Sync Integrity Summary');
+        expect(written).toContain('`txt`: 90 · `epub`: 3 · `html_zip`: 1 · `none`: 1');
+        expect(written).toContain('| Withdrawn Books Pruned | `4` removed |');
+        expect(written).toContain('| Deferred New (RDF Outage) | `1` deferred |');
+        expect(written).toContain('| Duration | `12.4s` |');
         expect(written).toContain('a'.repeat(64));
         expect(written).toContain('d'.repeat(64));
         expect(written).toContain('rsync://ftp.ibiblio.org');
         expect(written).toContain('rsync://aleph.gutenberg.org');
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('writes H2 Post-R2 Format Reconciliation summary with final patched snapshot SHA-256', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-cat-reconcile-'));
+      try {
+        const cachePath = path.join(tmpDir, 'catalog.json.gz');
+        const reportPath = path.join(tmpDir, 'r2-format-report.json');
+        const summaryPath = path.join(tmpDir, 'summary.md');
+        const seedMap = new Map([
+          [101, { id: 101, title: 'Book One', copyright: false, content_format: 'txt' }],
+          [102, { id: 102, title: 'Book Two', copyright: false, content_format: 'txt' }],
+        ]);
+        const initialMeta = saveCatalogSnapshotCache(cachePath, seedMap, [], { minCatalogSize: 1 });
+        fs.writeFileSync(
+          reportPath,
+          JSON.stringify({
+            updatedAt: '2026-12-05T00:00:00.000Z',
+            formats: [
+              { id: 101, content_format: 'epub' },
+              { id: 102, content_format: 'none' },
+            ],
+          }),
+          'utf8'
+        );
+
+        const res = await reconcileFormatsFromReport(reportPath, {
+          cacheFilePath: cachePath,
+          requireChecksum: true,
+          stepSummaryPath: summaryPath,
+          minCatalogSize: 1,
+          logger: { log: vi.fn(), warn: vi.fn() },
+        });
+        expect(res.updated).toBe(2);
+        expect(res.cachePatched).toBe(2);
+        expect(res.finalCacheSha256).toBeTruthy();
+        expect(res.finalCacheSha256).not.toBe(initialMeta.sha256);
+
+        const summaryMd = fs.readFileSync(summaryPath, 'utf8');
+        expect(summaryMd).toContain('## 🔄 Post-R2 Format Reconciliation');
+        expect(summaryMd).toContain('`txt`: 0 · `epub`: 1 · `html_zip`: 0 · `none`: 1');
+        expect(summaryMd).toContain(res.finalCacheSha256!);
+        expect(appendFormatReconciliationStepSummary(null, { stepSummaryPath: summaryPath })).toBe(false);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }

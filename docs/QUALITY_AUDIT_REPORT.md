@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 05 Dec 2026 09:21:25 GMT  
+**Last Generated**: Sat, 05 Dec 2026 11:13:57 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 336 passed  
-**Total Verified Tests**: 3204 passed  
+**Total Verified Tests**: 3208 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3204 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3208 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 88 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 178 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.32%** (20847/21419) — *Target: $\ge$ 95%*
+- **Lines**: **97.33%** (20848/21419) — *Target: $\ge$ 95%*
 - **Statements**: **95.95%** (22358/23300) — *Target: $\ge$ 95%*
 - **Functions**: **96.03%** (4259/4435) — *Target: $\ge$ 92%*
-- **Branches**: **88.03%** (20808/23635) — *Target: $\ge$ 85%*
+- **Branches**: **88.03%** (20806/23635) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3204 Tests)
+## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3208 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 314 Tests)
 
@@ -4593,7 +4593,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (11 Suites · 155 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (11 Suites · 159 Tests)
 
 <details>
 <summary><b><code>scripts/ingest-catalog.test.ts</code></b> (8 tests)</summary>
@@ -4610,7 +4610,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/ingest-translations.test.ts</code></b> (19 tests)</summary>
+<summary><b><code>scripts/ingest-translations.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `normalizes common language names and variants to ISO codes`
 - ✔ `extracts primary identifying surname across various international conventions`
@@ -4631,6 +4631,7 @@
 - ✔ `aborts hung Wikidata SPARQL requests via WIKIDATA_SPARQL_TIMEOUT_MS socket timeout handler`
 - ✔ `retries transient FK pre-checks, honors throwOnError, and returns empty Set when catalog is empty`
 - ✔ `retries transient batch upserts, bisects failing chunks down to failing rows, and tracks failedRowCount`
+- ✔ `appends unified H2 translation run summary to GITHUB_STEP_SUMMARY when path is provided`
 
 </details>
 
@@ -4748,7 +4749,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (39 tests)</summary>
+<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (40 tests)</summary>
 
 - ✔ `parses empty or missing strings safely`
 - ✔ `parses single author with standard birth and death years`
@@ -4788,12 +4789,13 @@
 - ✔ `promotes strictly newer rsync mirrors via --list-only probes under auto, verifies exact size & SHA-256, and streams --progress telemetry`
 - ✔ `rejects truncated rsync transfers & HTML outage files, aborts throttled hosts <64 KB/s past 45s, and fails over across mirrors`
 - ✔ `appends Markdown rsync transport & SHA-256 summary rows to GITHUB_STEP_SUMMARY when configured`
+- ✔ `writes H2 Post-R2 Format Reconciliation summary with final patched snapshot SHA-256`
 - ✔ `preserves cached and live-DB copyright=true flags and defers brand-new unverified volumes during RDF outages`
 
 </details>
 
 <details>
-<summary><b><code>scripts/sync-r2-assets.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>scripts/sync-r2-assets.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `validates server-only R2 credentials strictly and rejects malformed identifiers`
 - ✔ `restricts R2 endpoints strictly to HTTPS allowlisted hosts`
@@ -4813,6 +4815,8 @@
 - ✔ `passes valid UTF-8 (including ASCII, multi-byte, and UTF-8 BOM) through untouched`
 - ✔ `transcodes legacy ISO-8859-1 and Windows-1252 bytes cleanly to UTF-8 without replacement chars`
 - ✔ `omits retired pg<id>.txt.utf8 from ::gutenberg-epub manifests, transcodes legacy -8.txt fallbacks, and enforces MAX_R2_BOOK_BYTES post-transcode`
+- ✔ `gates rawNeedsText on RDF pg_formats, separates existingTextsCount from existingReadableCount, and eliminates phantom Remaining counts`
+- ✔ `sub-chunks Pass 3 at richBatchSize, skips empty Pass 1 manifests, parses --progress telemetry, logs per-book outcomes, promotes fresh aleph mirror, and stops cleanly on budget`
 
 </details>
 

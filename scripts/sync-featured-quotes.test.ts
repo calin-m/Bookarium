@@ -766,9 +766,10 @@ describe('sync-featured-quotes run report: tier progress & per-book ledger', () 
     expect(report).toContain('_Dry run: no database writes were made._');
     expect(report).toContain('| Top Popular | 4 | 2 (+1) | 2 | 50% |');
     expect(report).toContain('| Rolling Recent | 1 | 0 | 1 | 0% |');
-    expect(report).toContain('Estimated completion: ~1 more run(s)');
+    expect(report).toContain('Estimated completion: ~1 more run(s).');
+    expect(report).not.toContain('1.5h average window');
     expect(report).toContain('Saved: 1 · Refreshed: 0 · No quotes (placeholder): 0 · Already quoted: 1 · Not found: 1 · Failed: 0 · Pruned: 2');
-    expect(report).toContain('Cloudflare R2 1');
+    expect(report).toContain('**From R2**: `1` volume(s) (Cloudflare R2, 0 external requests)');
     expect(report).toContain(
       '| 1 | Top | 84 | Frankenstein \\| Or The Modern Prometheus | Cloudflare R2 | ✅ Saved | 6 → 14 |'
     );
@@ -1494,7 +1495,7 @@ describe('sync-featured-quotes run report: tier progress & per-book ledger', () 
     expect(summary.r2Missing).toBe(1);
     expect(summary.sentinelMarked).toBe(0);
     expect(summary.updated).toBe(1);
-    expect(summary.report).toContain('Cloudflare R2 1');
+    expect(summary.report).toContain('**From R2**: `1` volume(s) (Cloudflare R2, 0 external requests)');
     expect(summary.books.find((b: { id: number }) => b.id === 1342)?.source).toBe('r2');
     expect(summary.books.find((b: { id: number }) => b.id === 84)?.outcome).toBe('r2-miss');
   });

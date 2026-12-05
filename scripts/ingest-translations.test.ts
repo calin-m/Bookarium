@@ -19,6 +19,7 @@ const {
   filterValidCatalogBookIds,
   upsertTranslationBatchesWithRetry,
   generateAtomicSeedSql,
+  appendTranslationsStepSummary,
 } = ingestTranslations;
 
 describe('scripts/ingest-translations Engine', () => {
@@ -435,6 +436,36 @@ describe('scripts/ingest-translations Engine', () => {
       expect(res.failedBatchCount).toBe(1);
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(res.errors[0]).toContain('foreign key constraint');
+    });
+
+    it('appends unified H2 translation run summary to GITHUB_STEP_SUMMARY when path is provided', () => {
+      const files: Record<string, string> = {};
+      const mockFs = {
+        appendFileSync: (filePath: string, data: string) => {
+          files[filePath] = (files[filePath] || '') + data;
+        },
+      };
+      expect(appendTranslationsStepSummary({ canonicalWorks: 10 }, { stepSummaryPath: '', fsImpl: mockFs })).toBe(false);
+      expect(
+        appendTranslationsStepSummary(
+          {
+            mode: 'LIVE',
+            strategy: 'IDEMPOTENT MERGE',
+            dataSource: 'Local Snapshot Fallback',
+            canonicalWorks: 120,
+            singletonsPruned: 15,
+            multiEditionRows: 340,
+            verifiedCount: 330,
+            skippedFkCount: 10,
+            upsertedCount: 330,
+          },
+          { stepSummaryPath: '/tmp/summary.md', fsImpl: mockFs }
+        )
+      ).toBe(true);
+      expect(files['/tmp/summary.md']).toContain('## 🌐 Relational Translations Sync — Run Report');
+      expect(files['/tmp/summary.md']).toContain('Local Snapshot Fallback');
+      expect(files['/tmp/summary.md']).toContain('`330` verified / `10` skipped');
+      expect(files['/tmp/summary.md']).toContain('| Rows Upserted (Supabase) | `330` |');
     });
   });
 });

@@ -9,7 +9,7 @@
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, and R2 `content_format` into `public.books`.
  * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
- * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`) and emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync.
+ * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087
@@ -2403,12 +2403,26 @@ Options:
       );
     }
 
+    const formatBreakdown = { txt: 0, epub: 0, html_zip: 0, none: 0 };
+    for (const book of nextSnapshotBooksById.values()) {
+      if (book && book.copyright !== true) {
+        const fmt = book.content_format || 'txt';
+        if (Object.prototype.hasOwnProperty.call(formatBreakdown, fmt)) {
+          formatBreakdown[fmt]++;
+        }
+      }
+    }
+
     appendCatalogStepSummary({
       totalParsed,
       totalAccepted,
       totalInserted,
       totalUpdated,
       totalUnchanged,
+      totalDeferredNew,
+      withdrawnPruned: reconcileResult ? reconcileResult.prunedCount : null,
+      formatBreakdown: nextSnapshotBooksById.size > 0 ? formatBreakdown : null,
+      durationSeconds: ((Date.now() - startTime) / 1000).toFixed(1),
       rdfSha256: rdfSignals && rdfSignals.archiveSha256 ? rdfSignals.archiveSha256 : null,
       csvSha256: csvArchiveMeta && csvArchiveMeta.archiveSha256 ? csvArchiveMeta.archiveSha256 : null,
       rdfTransport: rdfSignals && rdfSignals.transportSource ? rdfSignals.transportSource : null,
@@ -2446,6 +2460,20 @@ function appendCatalogStepSummary(summaryData, options = {}) {
     '| :--- | :--- |',
     `| Rows Scanned / Accepted | \`${(summaryData.totalParsed || 0).toLocaleString()}\` scanned / \`${(summaryData.totalAccepted || 0).toLocaleString()}\` valid |`,
     `| Writes (New / Diff / Unchanged) | \`${(summaryData.totalInserted || 0).toLocaleString()}\` / \`${(summaryData.totalUpdated || 0).toLocaleString()}\` / \`${(summaryData.totalUnchanged || 0).toLocaleString()}\` |`,
+    ...(summaryData.formatBreakdown
+      ? [
+          `| Catalog Format Breakdown (PD) | \`txt\`: ${(summaryData.formatBreakdown.txt || 0).toLocaleString()} · \`epub\`: ${(summaryData.formatBreakdown.epub || 0).toLocaleString()} · \`html_zip\`: ${(summaryData.formatBreakdown.html_zip || 0).toLocaleString()} · \`none\`: ${(summaryData.formatBreakdown.none || 0).toLocaleString()} |`,
+        ]
+      : []),
+    ...(typeof summaryData.withdrawnPruned === 'number'
+      ? [`| Withdrawn Books Pruned | \`${summaryData.withdrawnPruned.toLocaleString()}\` removed |`]
+      : []),
+    ...((summaryData.totalDeferredNew || 0) > 0
+      ? [`| Deferred New (RDF Outage) | \`${summaryData.totalDeferredNew.toLocaleString()}\` deferred |`]
+      : []),
+    ...(summaryData.durationSeconds
+      ? [`| Duration | \`${summaryData.durationSeconds}s\` |`]
+      : []),
     `| CSV Archive Wire SHA-256 | \`${summaryData.csvSha256 || 'n/a'}\` |`,
     `| RDF Archive Wire SHA-256 | \`${summaryData.rdfSha256 || 'skipped / n/a'}\` |`,
     `| Restored Cache SHA-256 | \`${summaryData.restoredCacheSha256 || 'cold start'}\` |`,
@@ -2457,7 +2485,25 @@ function appendCatalogStepSummary(summaryData, options = {}) {
   if (summaryData.rdfTransport) {
     rows.push(`| RDF Feed Transport | \`${summaryData.rdfTransport}\` |`);
   }
-  const block = `\n### 📚 Gutenberg Catalog Sync Integrity Summary\n\n${rows.join('\n')}\n`;
+  const block = `\n## 📚 Gutenberg Catalog Sync Integrity Summary\n\n${rows.join('\n')}\n`;
+  fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
+  return true;
+}
+
+function appendFormatReconciliationStepSummary(reconcileData, options = {}) {
+  const stepSummaryPath =
+    options.stepSummaryPath !== undefined ? options.stepSummaryPath : process.env.GITHUB_STEP_SUMMARY;
+  if (!stepSummaryPath || !reconcileData) return false;
+  const fsImpl = options.fsImpl || fs;
+  const c = reconcileData.formatCounts || {};
+  const rows = [
+    '| Reconciliation Metric | Details |',
+    '| :--- | :--- |',
+    `| Volumes Reconciled | \`${(reconcileData.updated || 0).toLocaleString()}\` (\`txt\`: ${(c.txt || 0).toLocaleString()} · \`epub\`: ${(c.epub || 0).toLocaleString()} · \`html_zip\`: ${(c.html_zip || 0).toLocaleString()} · \`none\`: ${(c.none || 0).toLocaleString()}) |`,
+    `| DB / Snapshot Patched | \`${(reconcileData.dbUpdated || 0).toLocaleString()}\` DB row(s) / \`${(reconcileData.cachePatched || 0).toLocaleString()}\` snapshot row(s) |`,
+    `| Final Snapshot SHA-256 | \`${reconcileData.finalCacheSha256 || 'unchanged / n/a'}\` |`,
+  ];
+  const block = `\n## 🔄 Post-R2 Format Reconciliation\n\n${rows.join('\n')}\n`;
   fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
   return true;
 }
@@ -2536,7 +2582,16 @@ async function fetchR2FormatSignals(env = process.env, logger = console) {
 
 async function reconcileFormatsFromReport(
   reportPath,
-  { supabase = null, cacheFilePath = null, requireChecksum = false, isDryRun = false, logger = console, fsImpl = fs } = {}
+  {
+    supabase = null,
+    cacheFilePath = null,
+    requireChecksum = false,
+    isDryRun = false,
+    logger = console,
+    fsImpl = fs,
+    stepSummaryPath = undefined,
+    minCatalogSize = undefined,
+  } = {}
 ) {
   if (!reportPath || !fsImpl.existsSync(reportPath)) return { updated: 0 };
   const raw = JSON.parse(fsImpl.readFileSync(reportPath, 'utf8'));
@@ -2545,10 +2600,20 @@ async function reconcileFormatsFromReport(
 
   const byFormat = new Map();
   const updatesById = new Map();
+  const formatCounts = { txt: 0, epub: 0, html_zip: 0, none: 0 };
   for (const item of entries) {
     if (!item || !Number.isInteger(item.id) || item.id <= 0) continue;
     const fmt = item.content_format;
     if (fmt !== 'txt' && fmt !== 'epub' && fmt !== 'html_zip' && fmt !== 'none') continue;
+    if (!updatesById.has(item.id)) {
+      formatCounts[fmt]++;
+    } else {
+      const prevFmt = updatesById.get(item.id);
+      if (prevFmt !== fmt) {
+        formatCounts[prevFmt] = Math.max(0, (formatCounts[prevFmt] || 0) - 1);
+        formatCounts[fmt]++;
+      }
+    }
     updatesById.set(item.id, fmt);
     const list = byFormat.get(fmt) || [];
     list.push(item.id);
@@ -2572,10 +2637,12 @@ async function reconcileFormatsFromReport(
     }
   }
 
+  let cachePatched = 0;
+  let finalCacheSha256 = null;
   if (!isDryRun && cacheFilePath && fsImpl.existsSync(cacheFilePath)) {
     const snap = loadCatalogSnapshotCache(cacheFilePath, { logger, requireChecksum, fsImpl });
     if (snap.loaded && snap.booksById.size > 0) {
-      let cachePatched = 0;
+      finalCacheSha256 = snap.sha256 || null;
       for (const [id, fmt] of updatesById.entries()) {
         const existing = snap.booksById.get(id);
         if (existing && existing.content_format !== fmt) {
@@ -2584,18 +2651,45 @@ async function reconcileFormatsFromReport(
         }
       }
       if (cachePatched > 0) {
-        saveCatalogSnapshotCache(cacheFilePath, snap.booksById, Array.from(snap.candidatePoolIds), {
-          logger,
-          fsImpl,
-        });
+        const savedMeta = saveCatalogSnapshotCache(
+          cacheFilePath,
+          snap.booksById,
+          Array.from(snap.candidatePoolIds),
+          {
+            logger,
+            fsImpl,
+            ...(typeof minCatalogSize === 'number' ? { minCatalogSize } : {}),
+          }
+        );
+        if (savedMeta && savedMeta.sha256) {
+          finalCacheSha256 = savedMeta.sha256;
+        }
       }
     }
   }
 
   if (logger) {
-    logger.log(`  ✔ Reconciled ${updatesById.size.toLocaleString()} fallback content_format update(s) (${dbUpdated} DB rows).`);
+    logger.log(
+      `  ✔ Reconciled ${updatesById.size.toLocaleString()} fallback content_format update(s) (${dbUpdated} DB rows).`
+    );
   }
-  return { updated: updatesById.size, dbUpdated };
+  appendFormatReconciliationStepSummary(
+    {
+      updated: updatesById.size,
+      formatCounts,
+      dbUpdated,
+      cachePatched,
+      finalCacheSha256,
+    },
+    { stepSummaryPath, fsImpl }
+  );
+  return {
+    updated: updatesById.size,
+    dbUpdated,
+    cachePatched,
+    formatCounts,
+    finalCacheSha256,
+  };
 }
 
 // Export for unit tests
@@ -2647,6 +2741,7 @@ module.exports = {
   loadCatalogSnapshotCache,
   saveCatalogSnapshotCache,
   appendCatalogStepSummary,
+  appendFormatReconciliationStepSummary,
   computeCatalogQuotePoolDiff,
   loadEnv,
 };
