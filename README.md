@@ -3,7 +3,7 @@
 > **Pure Literature. Zero Paywalls. Zero Reader API Keys Required.**
 
 [![Developed with Antigravity](https://img.shields.io/badge/Developed%20with-Google%20AI%20%2F%20Antigravity-4285F4?style=flat-square&logo=google)](https://antigravity.google)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.6%20(Turbopack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5.0%20(Turbopack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.1-blue?style=flat-square&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4.3.5-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
@@ -116,10 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.139)
+## 🛠️ Latest Improvements (v2.9.140)
 
-- **Bookmark- & Scroll-Aware Read Aloud Start + Optional `"Bookmark p. X"` Jump CTA (`src/lib/{speech-utils,reader-bookmark-geometry}.ts`, `src/hooks/reader/useReaderSpeech.ts`, `src/components/reader/{BookReaderClient,ReaderSpeechBar,ReaderSurface}.tsx`)**: Added raw-offset `segmentTextIntoSentenceSpans`, lazy viewport source-offset probing (`resolveFirstVisibleSourceOffset`), and `resolveSpeechStartSentenceIndex` so opening or playing Read Aloud begins from an active silk bookmark on the current page (or visible viewport line in plain-text scroll mode, defaulting to sentence `0` on unbookmarked pages), paired with a themed `"Bookmark p. X"` pill button in `ReaderSpeechBar` to jump directly to a remote bookmark and begin narration there (`ADR-018`).
-- **Canonical Read Aloud Highlight Parity, Annotation/EPUB Overlap Slicing, Pause Retention & Safe-Band Auto-Scroll (`src/lib/reader-annotator.ts`, `src/components/reader/{ReaderAnnotatedProse,EpubContentRenderer,ReaderSurface,BookReaderClient}.tsx`)**: Aligned `BookReaderClient` narration text 1:1 with rendered prose (`formatReaderDisplayContent` for plain text and active `richPagination` pages for rich editions), introduced `resolveHighlightedSentenceSpan` and `splitSliceWithSpeechRange` so active speech highlights track across hard wraps, dashes, italics, inline EPUB elements, and personal/fellow annotations with `currentSentenceOffsetRatio` duplicate disambiguation, retained active `<mark data-testid="speech-highlight">` spans while paused, isolated forward 3D curl underlays (`underlayHighlightedSentence: undefined`), and added safe-band viewport auto-scrolling above `ReaderSpeechBar` (`ADR-018`, `ADR-089`).
+- **Lockstep Dependency, GitHub Actions & Dependabot Grouping Maintenance (`package.json`, `package-lock.json`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `docs/{PIPELINE_GUIDE,GITHUB_ACTIONS}.md`)**: Upgraded `next` + `eslint-config-next` (`16.5.0`), `tailwind-merge` (`3.7.3`), `@babel/parser` + `@babel/traverse` (`8.1.5`), and `concurrently` (`10.1.0`), bumped pinned SHAs to `actions/setup-node@v7.2.0` (`8` workflows), `actions/upload-artifact@v7.0.2`, and `actions/download-artifact@v8.0.2` (`catalog-sync.yml` `node24` pair), and added lockstep `groups:` (`nextjs`, `babel`, `vitest-testing`, `tailwind`, `github-artifacts`) to `.github/dependabot.yml` resolving Dependabot PRs `#39`–`#46` (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->

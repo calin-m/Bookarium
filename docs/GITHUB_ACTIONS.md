@@ -228,7 +228,7 @@ Continuous integration quality gate verifying every branch push and pull request
 - **Concurrency & Permissions**: `concurrency: ci-${{ github.workflow }}-${{ github.ref }}` (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`), `permissions: contents: read`, `timeout-minutes: 25`
 - **Required Secrets**: **None** (runs hermetically with MSW v3 network mocks and bundled test fixtures)
 - **CI Execution Sequence**:
-  1. Checkout repo (`actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1` with `persist-credentials: false`), setup Node `24` with npm cache (`actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0`), run `npm ci --ignore-scripts`.
+  1. Checkout repo (`actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1` with `persist-credentials: false`), setup Node `24` with npm cache (`actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0`), run `npm ci --ignore-scripts`.
   2. Execute `npm run verify:build` (Pass 0.5 secret/env/AST boundary scan $\to$ Pass 0.75 7-Pillar OWASP/SAST/License-SCA/Workflow/AST taint suite $\to$ Pass 1 TypeScript $\to$ Pass 2 & 3 Vitest with `95/95/92/85` V8 coverage $\to$ Pass 4 AST doc sync parity incl. `SECURITY.md` $\to$ Pass 5 ADR, 19 governance docs, circular `SECURITY.md` parity, 1:1 SQL$\leftrightarrow$TS parity, 1:1 workflow/cron parity & co-location $\to$ Pass 6 ESLint zero-warning + Knip $\to$ Pass 7 Next.js production build + compiled `.next/routes-manifest.json` & live `127.0.0.1` HTTP smoke probe).
   3. Execute `git diff --exit-code` across the deterministic AST/SemVer/contract living-documentation artifacts (`docs/ARCHITECTURE.md`, `7` modular specs under `docs/architecture/`, `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/GITHUB_ACTIONS.md`, `CHANGELOG.md`, `ROADMAP.md`, `package.json`, `package-lock.json`, `SECURITY.md`, `.github/workflows/release.yml`, and `.github/ISSUE_TEMPLATE/bug_report.yml`), plus `git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md` to reject unsynchronized PR drift across `README.md` (Diagram 1, Latest Release, suite/contract telemetry) while tolerating `0.01%` V8 coverage-badge floats (and deliberately excluding `docs/QUALITY_AUDIT_REPORT.md`, `docs/quality-audit-results.json`, and `next-env.d.ts`).
 - **Local CLI Equivalents**:
@@ -248,7 +248,7 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.139'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.140'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
@@ -394,12 +394,12 @@ Manual-only (`workflow_dispatch`), zero-`npm ci` read-only audit scanning stored
 | :--- | :--- | :--- |
 | **Dependabot** | [`.github/dependabot.yml`](../.github/dependabot.yml) | Automated `weekly` PRs targeting `master` for `npm` dependencies (`open-pull-requests-limit: 5`, `chore(deps)`) and `github-actions` commit-SHA updates (`open-pull-requests-limit: 3`, `chore(ci)`). |
 | **Checkout Action** | `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (`v7.0.1`) | Used across `10` workflows (`fetch-depth: 0` in `release.yml` for tag/changelog extraction; omitted in `catalog-tag-sync.yml`). |
-| **Node.js Setup** | `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1` (`v7.1.0`) | Pins `node-version: '24'` across 8 Node.js workflows (enables `cache: 'npm'` except `r2-content-scan.yml` and `cache-purge.yml`, which need zero npm dependencies). |
+| **Node.js Setup** | `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (`v7.2.0`) | Pins `node-version: '24'` across 8 Node.js workflows (enables `cache: 'npm'` except `r2-content-scan.yml` and `cache-purge.yml`, which need zero npm dependencies). |
 | **CodeQL Action (`init` / `analyze`)** | `github/codeql-action/*@915412ff23e8b7659517e607487dbeae018f2934` (`v4.39.5`) | Executes multi-target `javascript-typescript` and `actions` SARIF analysis inside `codeql.yml`. |
 | **Dependency Review Action** | `actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec` (`v5.0.1`) | Enforces `high` CVE and `GPL`/`AGPL` license checks on PR dependency changes inside `dependency-review.yml`. |
 | **Release Publisher** | `softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3` (`v3.0.4`) | Publishes GitHub Releases from extracted `CHANGELOG.md` notes inside `release.yml`. |
-| **`actions/download-artifact`** | `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093` (`v4.3.0`) | Pinned SHA action executed inside `catalog-sync.yml`. |
-| **`actions/upload-artifact`** | `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02` (`v4.6.2`) | Pinned SHA action executed inside `catalog-sync.yml`. |
+| **`actions/download-artifact`** | `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (`v8.0.2`) | Pinned SHA action executed inside `catalog-sync.yml`. |
+| **`actions/upload-artifact`** | `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9` (`v7.0.2`) | Pinned SHA action executed inside `catalog-sync.yml`. |
 
 > **Workflow Security Posture (Pass 0.75 Enforced)**: All 11 workflows declare explicit least-privilege `permissions:`, pin every external `uses:` step to a 40-character immutable commit SHA (`/@[0-9a-f]{40}$/`), set `persist-credentials: false` on every `actions/checkout` step, run `npm ci --ignore-scripts` where npm dependencies are installed, forbid combining `pull_request_target` with write permissions, and bind inputs via `env:` instead of directly interpolating `${{ github.event.* }}` or `${{ inputs.* }}` inside `run:` shell scripts (including YAML chomping block scalars `|-`/`>-`).
 <!-- END:actions-pins -->

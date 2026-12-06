@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.140] - 2026-12-06
+### *Non-Breaking Dependabot Batch (#39–#46), Lockstep Next.js 16.5.0 & Dependabot Grouping*
+
+### Changed
+- **Lockstep Dependency, GitHub Actions & Dependabot Grouping Maintenance (`package.json`, `package-lock.json`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `docs/{PIPELINE_GUIDE,GITHUB_ACTIONS}.md`)**: Upgraded `next` + `eslint-config-next` (`16.5.0`), `tailwind-merge` (`3.7.3`), `@babel/parser` + `@babel/traverse` (`8.1.5`), and `concurrently` (`10.1.0`), bumped pinned SHAs to `actions/setup-node@v7.2.0` (`8` workflows), `actions/upload-artifact@v7.0.2`, and `actions/download-artifact@v8.0.2` (`catalog-sync.yml` `node24` pair), and added lockstep `groups:` (`nextjs`, `babel`, `vitest-testing`, `tailwind`, `github-artifacts`) to `.github/dependabot.yml` resolving Dependabot PRs `#39`–`#46` (`ADR-080`).
+
+
 ## [2.9.139] - 2026-12-06
 ### *Canonical Read Aloud Highlighting, Safe-Band Auto-Scroll & Bookmark/Scroll-Aware Playback*
 
