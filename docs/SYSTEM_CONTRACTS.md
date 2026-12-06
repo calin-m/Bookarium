@@ -28,7 +28,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Total Scanned Executable Modules**: `352` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
 - **Annotated Contract Modules**: `189` (**53.7%** coverage; `28` Tier-1 + `45` Tier-2 + `58` Tier-3 + `58` Tier-4 = `189` Protected)
-- **Extracted Module Invariants**: `257`
+- **Extracted Module Invariants**: `258`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `163` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
@@ -803,29 +803,29 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/reader-annotator.ts`](../src/lib/reader-annotator.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Canonical text span matching (`findAllCanonicalTextSpans`), reflow page lookup (`resolveReflowedChapterPage`), Spoiler Shield visibility predicates (`resolveSpoilerShieldBoundary`, `isFellowAnnotationVisibleUnderShield`), dual-band self+fellow overlap interval slicing, word/sentence/paragraph selection boundary helpers, and highlight reconciliation utilities.
+- **Intended Scope (`@scope`)**: Canonical text span matching (`findAllCanonicalTextSpans`), canonical speech-sentence matching & slice splitting (`resolveHighlightedSentenceSpan`, `splitSliceWithSpeechRange`), reflow page lookup (`resolveReflowedChapterPage`), Spoiler Shield visibility predicates (`resolveSpoilerShieldBoundary`, `isFellowAnnotationVisibleUnderShield`), dual-band self+fellow overlap interval slicing, word/sentence/paragraph selection boundary helpers, and highlight reconciliation utilities.
 - **Behavioral Invariants (`@invariant`)**:
-  - Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence) so saved annotations and bookmarks remain resilient across typography updates.
+  - Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
   - Slice overlapping personal and fellow marginalia into non-overlapping `AnnotationSpan` segments while filtering PII (`isFellowAnnotation`) cleanly, honoring `priorityAnnotationId` precedence during live crop previews, and keeping adjusted selections word-aligned and clamped cleanly within `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]`.
 - **Design Rationale (`@rationale`)**:
-  - Character-index-mapped canonical search and pure boundary-snapping helpers prevent annotation orphaning across reflow changes and keep interactive highlight resizing deterministic and zero-DOM.
-- **Governing Decisions (`@adr`)**: [ADR-019](DECISIONS.md), [ADR-059](DECISIONS.md), [ADR-060](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 16 runtime, 1 type-only ([`src/components/presentation/NotebookQuoteCard.tsx`](../src/components/presentation/NotebookQuoteCard.tsx), [`src/components/presentation/NotebookView.tsx`](../src/components/presentation/NotebookView.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx) *(type)*, …)
+  - Character-index-mapped canonical search and pure boundary-snapping helpers prevent annotation orphaning across reflow changes and keep interactive highlight resizing and Read Aloud spans deterministic and zero-DOM.
+- **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-019](DECISIONS.md), [ADR-059](DECISIONS.md), [ADR-060](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 17 runtime, 1 type-only ([`src/components/presentation/NotebookQuoteCard.tsx`](../src/components/presentation/NotebookQuoteCard.tsx), [`src/components/presentation/NotebookView.tsx`](../src/components/presentation/NotebookView.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/reader-annotator.test.ts`](../src/lib/reader-annotator.test.ts) (31 tests)
+- **Test Contract**: [`src/lib/reader-annotator.test.ts`](../src/lib/reader-annotator.test.ts) (33 tests)
 
 #### [`src/lib/reader-bookmark-geometry.ts`](../src/lib/reader-bookmark-geometry.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: DOM `Range` row-geometry engine measuring per-line bookmark placement (`extractRowTextFromElement`), duplicate-line reflow resolution (`resolveTextRowSpanInElement`), and interactive highlight crop handle hit-testing (`resolveTextOffsetFromClientPoint`, `measureSelectionEndpointRects`).
+- **Intended Scope (`@scope`)**: DOM `Range` row-geometry engine measuring per-line bookmark placement (`extractRowTextFromElement`), duplicate-line reflow resolution (`resolveTextRowSpanInElement`), visible scroll-viewport source offset resolution (`resolveFirstVisibleSourceOffset`), and interactive highlight crop handle hit-testing (`resolveTextOffsetFromClientPoint`, `measureSelectionEndpointRects`).
 - **Behavioral Invariants (`@invariant`)**:
   - Exclude injected `[data-testid="fellow-highlight-badge"]` DOM superscripts and `[data-epub-nonprose="true"]` SVG/MathML/image subtrees inside `collectContentTextSegments` (`TreeWalker`) so character offsets stay aligned with pure canonical page text (`buildSourceToDomOffsetMap`).
-  - Binary-search rendered character bounding rectangles (`measureCharRect`), resolve vertical row-snapped drag points via visual line grouping (`DEFAULT_ROW_Y_TOLERANCE_PX`), and disambiguate duplicate phrases on the same page by shortest row distance to `fallbackRow` with relative ratio tiebreaking.
+  - Binary-search rendered character bounding rectangles (`measureCharRect`), resolve vertical row-snapped drag points via visual line grouping (`DEFAULT_ROW_Y_TOLERANCE_PX`), resolve top-visible scroll offsets with a proportional layoutless fallback (`resolveFirstVisibleSourceOffset`), and disambiguate duplicate phrases on the same page by shortest row distance to `fallbackRow` with relative ratio tiebreaking.
 - **Design Rationale (`@rationale`)**:
-  - Separating pure DOM `Range` geometry from React components allows reflow-resilient multi-row bookmark snapping and row-snapping crop handles to remain fast and deterministically unit-tested.
-- **Governing Decisions (`@adr`)**: [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/hooks/reader/useHighlightAdjustSession.ts`](../src/hooks/reader/useHighlightAdjustSession.ts), [`src/hooks/reader/useReaderExitBookmark.ts`](../src/hooks/reader/useReaderExitBookmark.ts), [`src/hooks/reader/useRowBookmarkController.ts`](../src/hooks/reader/useRowBookmarkController.ts))
+  - Separating pure DOM `Range` geometry from React components allows reflow-resilient multi-row bookmark snapping, scroll-aware Read Aloud anchors, and row-snapping crop handles to remain fast and deterministically unit-tested.
+- **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx), [`src/hooks/reader/useHighlightAdjustSession.ts`](../src/hooks/reader/useHighlightAdjustSession.ts), [`src/hooks/reader/useReaderExitBookmark.ts`](../src/hooks/reader/useReaderExitBookmark.ts), [`src/hooks/reader/useRowBookmarkController.ts`](../src/hooks/reader/useRowBookmarkController.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/reader-bookmark-geometry.test.ts`](../src/lib/reader-bookmark-geometry.test.ts) (9 tests)
+- **Test Contract**: [`src/lib/reader-bookmark-geometry.test.ts`](../src/lib/reader-bookmark-geometry.test.ts) (10 tests)
 
 #### [`src/lib/reader-cloud-sync.ts`](../src/lib/reader-cloud-sync.ts) *(Tier-2 Protected)*
 
@@ -963,15 +963,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/speech-utils.ts`](../src/lib/speech-utils.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Pure Web Speech API voice ranking and selection engine (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`).
+- **Intended Scope (`@scope`)**: Pure Web Speech API voice ranking (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`), sentence-span segmentation (`segmentTextIntoSentenceSpans`), and bookmark/scroll-aware Read Aloud start resolution (`resolveSpeechStartSentenceIndex`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers (`natural`/`online`/`neural`/`wavenet`/`enhanced`/`siri`/`google` minus `espeak`/`desktop` penalties) and honor an explicit `preferredVoiceURI` across compatible and sorted pools before falling back to `pool[0]`.
+  - Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers and honor `preferredVoiceURI` across compatible/sorted pools.
+  - Segment raw prose into trimmed non-empty `SpeechSentenceSpan` records preserving canonical text + raw `{ start, end }` bounds, and resolve start indices deterministically in strict priority order (active silk bookmark -> scroll viewport offset -> page start `0`).
 - **Design Rationale (`@rationale`)**:
-  - Browser `speechSynthesis.getVoices()` enumerations vary arbitrarily by OS and locale, so deterministic quality scoring prevents robotic default narrators when higher-fidelity voices exist.
+  - Deterministic voice scoring, raw offset preservation, and pure start-index resolution prevent robotic default narrators and keep Read Aloud anchored to bookmarks or visible lines without DOM coupling.
 - **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-054](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/components/account/AccountNarrationSubPanel.tsx`](../src/components/account/AccountNarrationSubPanel.tsx), [`src/components/reader/SpeechVoiceAndSpeedControls.tsx`](../src/components/reader/SpeechVoiceAndSpeedControls.tsx), [`src/hooks/reader/useReaderSpeech.ts`](../src/hooks/reader/useReaderSpeech.ts))
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/account/AccountNarrationSubPanel.tsx`](../src/components/account/AccountNarrationSubPanel.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/SpeechVoiceAndSpeedControls.tsx`](../src/components/reader/SpeechVoiceAndSpeedControls.tsx), [`src/hooks/reader/useReaderSpeech.ts`](../src/hooks/reader/useReaderSpeech.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/speech-utils.test.ts`](../src/lib/speech-utils.test.ts) (8 tests)
+- **Test Contract**: [`src/lib/speech-utils.test.ts`](../src/lib/speech-utils.test.ts) (10 tests)
 
 #### [`src/lib/supabase/client.ts`](../src/lib/supabase/client.ts) *(Tier-3 Protected)*
 
@@ -1887,39 +1888,39 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and reader drawer/surface state.
+- **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, bookmark/viewport-aware Read Aloud orchestration, and reader drawer/surface state.
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
+  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, align `textToRead` with `ReaderSurface`'s formatted/paginated prose while anchoring playback to active silk bookmarks or scroll viewports (`resolveSpeechStartSentenceIndex`, remote `"Bookmark p. X"` jump orchestration, and retained paused speech highlights), and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
 - **Design Rationale (`@rationale`)**:
-  - Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, TTS narration, and offline content reads.
-- **Governing Decisions (`@adr`)**: [ADR-012](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-058](DECISIONS.md), [ADR-068](DECISIONS.md)
+  - Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, bookmark/scroll-aware TTS narration, and offline content reads.
+- **Governing Decisions (`@adr`)**: [ADR-012](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-058](DECISIONS.md), [ADR-068](DECISIONS.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx), [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (58 tests)
+- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (59 tests)
 
 #### [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
 - **Behavioral Invariants (`@invariant`)**:
-  - Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and TTS; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
+  - Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
 - **Design Rationale (`@rationale`)**:
   - Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
-- **Governing Decisions (`@adr`)**: [ADR-089](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/EpubContentRenderer.test.tsx`](../src/components/reader/EpubContentRenderer.test.tsx) (4 tests)
+- **Test Contract**: [`src/components/reader/EpubContentRenderer.test.tsx`](../src/components/reader/EpubContentRenderer.test.tsx) (5 tests)
 
 #### [`src/components/reader/ReaderAnnotatedProse.tsx`](../src/components/reader/ReaderAnnotatedProse.tsx) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Wrapper-free plain-text prose renderer (`ReaderAnnotatedProse`) and archival chapter header (`ReaderSectionBanner`) for Focus Reader and 3D curl overlay sheets.
 - **Behavioral Invariants (`@invariant`)**:
-  - Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, and preserve exact character slicing for `computeAnnotationSpans`.
+  - Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, resolve spoken sentences canonically via `resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange` across wrapped prose and personal/fellow annotations, and preserve exact character slicing for `computeAnnotationSpans`.
 - **Design Rationale (`@rationale`)**:
-  - Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and TTS narration spans.
-- **Governing Decisions (`@adr`)**: [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-086](DECISIONS.md)
+  - Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and canonical TTS narration spans.
+- **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderAnnotatedProse.test.tsx`](../src/components/reader/ReaderAnnotatedProse.test.tsx) (6 tests)
+- **Test Contract**: [`src/components/reader/ReaderAnnotatedProse.test.tsx`](../src/components/reader/ReaderAnnotatedProse.test.tsx) (7 tests)
 
 #### [`src/components/reader/ReaderDrawerShell.tsx`](../src/components/reader/ReaderDrawerShell.tsx) *(Tier-4 Protected)*
 
@@ -1959,15 +1960,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/reader/ReaderSurface.tsx`](../src/components/reader/ReaderSurface.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, synchronous render-phase 3D curl state (`ReaderPageCurlOverlay` / `.animate-page-turn`), and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, and `ReaderSectionBanner`.
+- **Intended Scope (`@scope`)**: Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, safe-band Read Aloud auto-scrolling and lazy viewport-offset metrics (`onRegisterViewportMetricsGetter`), synchronous render-phase 3D curl state (`ReaderPageCurlOverlay` / `.animate-page-turn`), and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, and `ReaderSectionBanner`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside in-memory `pageScrollTopCacheRef` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+  - Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside in-memory `pageScrollTopCacheRef` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, `underlayHighlightedSentence: undefined` isolation on forward underlays, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; keep Read Aloud's active `[data-testid="speech-highlight"]` inside the safe visible band above `ReaderSpeechBar` (`resolveFirstVisibleSourceOffset` + smooth auto-scroll guarded by `!isFlipping3d && !isDraggingBookmark && !targetAnnotationId && !adjustingAnnotation && mainEl.clientHeight > 0 && markRect.height > 0` while honoring `prefersReducedMotion`); allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
 - **Design Rationale (`@rationale`)**:
-  - Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
-- **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md)
+  - Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, lazy viewport-metrics callbacks and safe-band speech auto-scrolling keep Read Aloud synchronized without scroll-listener thrash, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
+- **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-019](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../src/components/reader/ReaderSurface.test.tsx) (41 tests)
+- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../src/components/reader/ReaderSurface.test.tsx) (42 tests)
 
 #### [`src/components/ui/AmbientSanctuaryGlow.tsx`](../src/components/ui/AmbientSanctuaryGlow.tsx) *(Tier-4 Protected)*
 

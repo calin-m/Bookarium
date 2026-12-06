@@ -176,4 +176,62 @@ describe('ReaderAnnotatedProse', () => {
     fireEvent.click(curlMark);
     expect(onSelectAnnotation).not.toHaveBeenCalled();
   });
+
+  it('highlights canonical speech sentences across line breaks, overlapping user/fellow annotations, and duplicate offset ratios', () => {
+    const prose =
+      'Echo line.\nCall me Ishmael across\na hard wrap. Some years\n_ago_--we sailed. Echo line.';
+    const overlapOwn = makeOwnAnnotation({
+      id: 'own-wrap',
+      selectedText: 'Call me Ishmael across\na hard wrap.',
+    });
+    const overlapFellow = makeFellowAnnotation({
+      id: 'fellow-wrap',
+      selectedText: 'across\na hard wrap.',
+      fellowUsername: 'tashtego',
+      fellowDisplayName: 'Tashtego',
+    });
+
+    const { rerender } = render(
+      <ReaderAnnotatedProse
+        text={prose}
+        annotations={[overlapOwn, overlapFellow]}
+        highlightedSentence="Call me Ishmael across a hard wrap."
+        theme="sepia"
+      />
+    );
+
+    const speechParts = screen.getAllByTestId('speech-highlight');
+    expect(speechParts.length).toBeGreaterThanOrEqual(1);
+    expect(speechParts.map((el) => el.textContent).join('')).toBe(
+      'Call me Ishmael across\na hard wrap.'
+    );
+    expect(speechParts.some((el) => el.className.includes('ring-1'))).toBe(true);
+
+    // Italic/dash canonical equivalence without overlapping annotations
+    rerender(
+      <ReaderAnnotatedProse
+        text={prose}
+        annotations={[]}
+        highlightedSentence="Some years ago—we sailed."
+        theme="light"
+      />
+    );
+    expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+      'Some years _ago_--we sailed.'
+    );
+
+    // Duplicate sentence selection highlights only the matching occurrence indicated by offset ratio
+    rerender(
+      <ReaderAnnotatedProse
+        text={prose}
+        annotations={[]}
+        highlightedSentence="Echo line."
+        highlightedSentenceOffsetRatio={0.85}
+        theme="light"
+      />
+    );
+    const marks = screen.getAllByTestId('speech-highlight');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveTextContent('Echo line.');
+  });
 });

@@ -2310,6 +2310,177 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fireEvent.click(within(reopenedPodAfterNotes).getByLabelText('Language Editions & Translations'));
     expect(screen.getAllByText('French (Français)')[0]).toBeInTheDocument();
   });
+
+  it('aligns Read Aloud with stripped chapter headings, preserves highlight while paused, starts from bookmarks or scroll viewport, and supports remote Bookmark p. X jump', async () => {
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    const originalUtterance = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'SpeechSynthesisUtterance'
+    );
+
+    class MockSpeechSynthesisUtterance {
+      text: string;
+      rate = 1;
+      pitch = 1;
+      lang = '';
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    const spokenUtterances: MockSpeechSynthesisUtterance[] = [];
+    const speechState = { paused: false };
+    const mockSpeechSynthesis = {
+      speaking: false,
+      get paused() {
+        return speechState.paused;
+      },
+      pending: false,
+      getVoices: () => [
+        {
+          voiceURI: 'voice-natural-en',
+          name: 'Microsoft Jenny Natural',
+          lang: 'en-US',
+          default: true,
+          localService: false,
+        } as SpeechSynthesisVoice,
+      ],
+      speak: vi.fn((utterance: MockSpeechSynthesisUtterance) => {
+        speechState.paused = false;
+        spokenUtterances.push(utterance);
+        utterance.onstart?.();
+      }),
+      cancel: vi.fn(),
+      pause: vi.fn(() => {
+        speechState.paused = true;
+      }),
+      resume: vi.fn(() => {
+        speechState.paused = false;
+      }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      onvoiceschanged: null,
+    };
+
+    Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
+      configurable: true,
+      value: MockSpeechSynthesisUtterance,
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: mockSpeechSynthesis as unknown as SpeechSynthesis,
+    });
+
+    try {
+      // 1. Chapter 2 (index 2) Page 1 without bookmark strips "CHAPTER 2", highlights sentence 0, and retains highlight when paused
+      mockSearchParams = new URLSearchParams('chapter=2&page=1');
+      const { unmount: unmountOne } = render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByLabelText('Read Aloud Narration')[0]);
+      expect(spokenUtterances.at(-1)?.text).toBe('Mr.');
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent('Mr.');
+
+      // Pausing keeps <mark data-testid="speech-highlight"> visible
+      fireEvent.click(screen.getByRole('button', { name: 'Pause narration' }));
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent('Mr.');
+      unmountOne();
+
+      // 2. Bookmarked Chapter 2 (index 2) opens Read Aloud directly from the bookmarked sentence
+      spokenUtterances.length = 0;
+      mockSearchParams = new URLSearchParams();
+      useReaderStore.setState({
+        readingPositions: {
+          1342: {
+            chapterIndex: 2,
+            chapterPage: 1,
+            globalPage: 3,
+            bookmarkRow: 5,
+            bookmarkText: 'He had always intended to visit him',
+            lastReadAt: '2026-12-06T00:00:00Z',
+          },
+        },
+      });
+      const { unmount: unmountTwo } = render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/He had always intended to visit him/)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByLabelText('Read Aloud Narration')[0]);
+      expect(spokenUtterances.at(-1)?.text).toContain('He had always intended to visit him');
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+        'He had always intended to visit him'
+      );
+      unmountTwo();
+
+      // 3. Remote bookmark on Chapter 2 while viewing Chapter 1 -> starts on Chapter 1 sentence 0 and shows "Bookmark p. 1" jump CTA
+      spokenUtterances.length = 0;
+      mockSearchParams = new URLSearchParams('chapter=1&page=1');
+      const { unmount: unmountThree } = render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/It is a truth universally acknowledged/)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByLabelText('Read Aloud Narration')[0]);
+      expect(spokenUtterances.at(-1)?.text).toContain(
+        'It is a truth universally acknowledged'
+      );
+
+      const jumpPill = screen.getByTestId('speech-start-from-bookmark-btn');
+      expect(jumpPill).toHaveTextContent('Bookmark p. 1');
+      fireEvent.click(jumpPill);
+
+      await waitFor(() => {
+        expect(spokenUtterances.at(-1)?.text).toContain('He had always intended to visit him');
+        expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+          'He had always intended to visit him'
+        );
+      });
+      unmountThree();
+
+      // 4. Scroll mode without bookmark starts at the visible viewport sentence
+      spokenUtterances.length = 0;
+      useReaderStore.setState({ readingPositions: {} });
+      useReaderStore.getState().setReadingMode('scroll');
+      mockSearchParams = new URLSearchParams('chapter=1&page=1');
+      render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/However little known the feelings/)).toBeInTheDocument();
+      });
+
+      const scrollMain = screen.getByRole('main');
+      Object.defineProperty(scrollMain, 'scrollTop', { value: 180, configurable: true });
+      Object.defineProperty(scrollMain, 'scrollHeight', { value: 400, configurable: true });
+
+      fireEvent.click(screen.getAllByLabelText('Read Aloud Narration')[0]);
+      expect(spokenUtterances.at(-1)?.text).toContain('However little known the feelings');
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+        'However little known the feelings'
+      );
+    } finally {
+      useReaderStore.getState().setReadingMode('paginated');
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis);
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      }
+      if (originalUtterance) {
+        Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', originalUtterance);
+      } else {
+        delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance;
+      }
+    }
+  });
 });
 
 

@@ -309,7 +309,10 @@ describe('ReaderSpeechBar', () => {
       currentSentenceIndex: 2,
       totalSentences: 10,
       sentences: [],
+      sentenceSpans: [],
       currentSentence: '',
+      currentSentenceSpan: null,
+      currentSentenceOffsetRatio: 0,
       rate: 1.0,
       availableVoices: mockVoices,
       naturalVoices: [],
@@ -591,5 +594,44 @@ describe('ReaderSpeechBar', () => {
       dragProps.onDragEnd(null, { offset: { y: -55 }, velocity: { y: -400 } });
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders optional "Bookmark p. X" jump pill in expanded and minimized modes and hides when docked above drawer or omitted', () => {
+    const onStartFromRemoteBookmark = vi.fn();
+    const { rerender } = render(
+      <ReaderSpeechBar
+        {...defaultProps}
+        remoteBookmarkPage={7}
+        onStartFromRemoteBookmark={onStartFromRemoteBookmark}
+      />
+    );
+
+    const jumpBtn = screen.getByTestId('speech-start-from-bookmark-btn');
+    expect(jumpBtn).toHaveTextContent('Bookmark p. 7');
+    fireEvent.click(jumpBtn);
+    expect(onStartFromRemoteBookmark).toHaveBeenCalledTimes(1);
+
+    // Minimized mini-pill preserves the remote bookmark CTA
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize narration controls' }));
+    expect(screen.getByTestId('speech-bar-minimized')).toBeInTheDocument();
+    const miniJumpBtn = screen.getByTestId('speech-start-from-bookmark-btn');
+    expect(miniJumpBtn).toHaveTextContent('Bookmark p. 7');
+    fireEvent.click(miniJumpBtn);
+    expect(onStartFromRemoteBookmark).toHaveBeenCalledTimes(2);
+
+    // Docked above drawer hides remote pill cleanly
+    rerender(
+      <ReaderSpeechBar
+        {...defaultProps}
+        isDrawerOpen={true}
+        remoteBookmarkPage={7}
+        onStartFromRemoteBookmark={onStartFromRemoteBookmark}
+      />
+    );
+    expect(screen.queryByTestId('speech-start-from-bookmark-btn')).not.toBeInTheDocument();
+
+    // Omitting remoteBookmarkPage hides pill
+    rerender(<ReaderSpeechBar {...defaultProps} isDrawerOpen={false} />);
+    expect(screen.queryByTestId('speech-start-from-bookmark-btn')).not.toBeInTheDocument();
   });
 });

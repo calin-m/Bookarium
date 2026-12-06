@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Headphones,
+  Bookmark,
   X,
   ChevronDown,
   ChevronUp,
@@ -42,8 +43,15 @@ export interface ReaderSpeechBarProps {
   totalPages?: number;
   isPrevDisabled?: boolean;
   isNextDisabled?: boolean;
+  remoteBookmarkPage?: number;
+  onStartFromRemoteBookmark?: () => void;
 }
 
+/**
+ * Floating Read Aloud narration control capsule supporting expanded studio controls,
+ * minimized drawer-aware mini-pill mode, drag-snap positioning, and an optional
+ * contextual remote bookmark jump pill (`"Bookmark p. X"`).
+ */
 export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   speech,
   isOpen,
@@ -71,6 +79,8 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   totalPages,
   isPrevDisabled = false,
   isNextDisabled = false,
+  remoteBookmarkPage,
+  onStartFromRemoteBookmark,
 }) => {
   const [isUserMinimized, setIsUserMinimized] = useState(false);
   const [snapPosition, setSnapPosition] = useState<'bottom' | 'center' | 'top'>('bottom');
@@ -81,6 +91,12 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
 
   // Context-aware state: drawer opens -> automatically collapses into mini-pill
   const isEffectiveMinimized = isDrawerOpen || isUserMinimized;
+  const hasRemoteBookmarkJump = Boolean(
+    !isDrawerOpen &&
+      remoteBookmarkPage !== undefined &&
+      remoteBookmarkPage > 0 &&
+      onStartFromRemoteBookmark
+  );
 
   const handleTogglePlay = () => {
     if (isPlaying) {
@@ -268,6 +284,24 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                 onSkipNext={onSkipNext}
                 trailingActions={
                   <>
+                    {hasRemoteBookmarkJump && (
+                      <button
+                        type="button"
+                        data-testid="speech-start-from-bookmark-btn"
+                        onClick={onStartFromRemoteBookmark}
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2 py-1 min-h-[30px] rounded-full border text-[10px] font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                          activeTheme.button,
+                          activeTheme.border
+                        )}
+                        aria-label={`Jump to bookmark on page ${remoteBookmarkPage} and listen`}
+                        title={`Start narration from Bookmark p. ${remoteBookmarkPage}`}
+                      >
+                        <Bookmark className={cn('w-3 h-3 shrink-0', activeTheme.iconAccent)} />
+                        <span>Bookmark p. {remoteBookmarkPage}</span>
+                      </button>
+                    )}
+
                     {/* Expand to Full Card Button */}
                     <button
                       type="button"
@@ -389,8 +423,26 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                   </div>
                 </div>
 
-                {/* Action Buttons: Minimize & Close */}
+                {/* Action Buttons: Remote Bookmark Pill, Minimize & Close */}
                 <div className="flex items-center gap-1 shrink-0">
+                  {hasRemoteBookmarkJump && (
+                    <button
+                      type="button"
+                      data-testid="speech-start-from-bookmark-btn"
+                      onClick={onStartFromRemoteBookmark}
+                      className={cn(
+                        'inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-full border text-[11px] font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                        activeTheme.button,
+                        activeTheme.border
+                      )}
+                      aria-label={`Jump to bookmark on page ${remoteBookmarkPage} and listen`}
+                      title={`Start narration from Bookmark p. ${remoteBookmarkPage}`}
+                    >
+                      <Bookmark className={cn('w-3 h-3 shrink-0', activeTheme.iconAccent)} />
+                      <span>Bookmark p. {remoteBookmarkPage}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => setIsUserMinimized(true)}

@@ -2,13 +2,13 @@
 
 /**
  * @module src/components/reader/BookReaderClient
- * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and reader drawer/surface state.
- * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
- * @rationale Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, TTS narration, and offline content reads.
- * @adr ADR-012, ADR-016, ADR-058, ADR-068
+ * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, bookmark/viewport-aware Read Aloud orchestration, and reader drawer/surface state.
+ * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, align `textToRead` with `ReaderSurface`'s formatted/paginated prose while anchoring playback to active silk bookmarks or scroll viewports (`resolveSpeechStartSentenceIndex`, remote `"Bookmark p. X"` jump orchestration, and retained paused speech highlights), and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
+ * @rationale Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, bookmark/scroll-aware TTS narration, and offline content reads.
+ * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useBookContent } from '@/hooks/queries/useBookContent';
 import { useRichBookArchive } from '@/hooks/queries/useRichBookArchive';
@@ -45,6 +45,7 @@ import { VolumeCompletionModal } from '@/components/reader/VolumeCompletionModal
 import { ReaderExitBookmarkModal } from '@/components/reader/ReaderExitBookmarkModal';
 import { useReaderDrawers } from '@/hooks/reader/useReaderDrawers';
 import { useReaderSpeech } from '@/hooks/reader/useReaderSpeech';
+import { resolveSpeechStartSentenceIndex } from '@/lib/speech-utils';
 import { useReaderSession } from '@/hooks/reader/useReaderSession';
 import { useReaderHabitTelemetry } from '@/hooks/reader/useReaderHabitTelemetry';
 import { useReaderAnnotationActions } from '@/hooks/reader/useReaderAnnotationActions';
@@ -558,11 +559,53 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   const areBarsHidden =
     isImmersiveBarsHidden && !activeDrawer && !isSpeechOpen && !selectionPopover.isOpen;
 
-  // Active reading content
+  // Active reading content aligned 1:1 with ReaderSurface display prose
   const rawPageText = readingMode === 'paginated' ? currentPageText : (activeChapter?.content || '');
 
-  const textToRead = rawPageText;
+  const textToRead = useMemo(() => {
+    if (isRichMode) {
+      return (
+        richPagination?.chaptersWithPagination[activeChapterIndex]?.pages?.[
+          Math.max(0, currentChapterPage - 1)
+        ] ?? rawPageText
+      );
+    }
+    return formatReaderDisplayContent(
+      rawPageText,
+      activeChapter,
+      activeChapterIndex,
+      currentChapterPage,
+      readingMode,
+      Boolean(bookTitle || bookAuthor)
+    );
+  }, [
+    isRichMode,
+    richPagination,
+    activeChapterIndex,
+    currentChapterPage,
+    rawPageText,
+    activeChapter,
+    readingMode,
+    bookTitle,
+    bookAuthor,
+  ]);
   const speechLanguage = resolvedIdentity.languages?.[0] || 'en';
+
+  const viewportMetricsGetterRef = useRef<
+    (() => { visibleStartOffset: number; maxBookmarkRows: number }) | null
+  >(null);
+  const handleRegisterViewportMetricsGetter = useCallback(
+    (getter: (() => { visibleStartOffset: number; maxBookmarkRows: number }) | null) => {
+      viewportMetricsGetterRef.current = getter;
+    },
+    []
+  );
+  const pendingBookmarkSpeechRef = useRef<{
+    chapterIndex: number;
+    chapterPage: number;
+    bookmarkRow: number;
+    bookmarkText?: string;
+  } | null>(null);
 
   const handleFontSizeChange = useMemo(
     () => createSyncedPreferenceSetter(setFontSize),
@@ -609,19 +652,126 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     onPreviousPage: handlePrevPage,
   });
 
+  const resolveCurrentSpeechStartIndex = useCallback((): number => {
+    const metrics = viewportMetricsGetterRef.current?.();
+    const sameChapterScrollBookmark =
+      readingMode === 'scroll' &&
+      !isRichMode &&
+      resolvedPinnedBookmark &&
+      resolvedPinnedBookmark.chapterIndex === activeChapterIndex &&
+      resolvedPinnedBookmark.bookmarkRow > 0
+        ? resolvedPinnedBookmark
+        : null;
+
+    const effectiveBookmarkRow =
+      bookmarkRow > 0 ? bookmarkRow : (sameChapterScrollBookmark?.bookmarkRow ?? 0);
+    const effectiveBookmarkText =
+      bookmarkRow > 0 ? bookmarkText : sameChapterScrollBookmark?.bookmarkText;
+
+    return resolveSpeechStartSentenceIndex({
+      sentenceSpans: speech.sentenceSpans,
+      textToRead,
+      bookmarkRow: effectiveBookmarkRow,
+      bookmarkText: effectiveBookmarkText,
+      maxBookmarkRows: metrics?.maxBookmarkRows,
+      viewportStartOffset:
+        readingMode === 'scroll' && !isRichMode ? (metrics?.visibleStartOffset ?? 0) : 0,
+    });
+  }, [
+    readingMode,
+    isRichMode,
+    resolvedPinnedBookmark,
+    activeChapterIndex,
+    bookmarkRow,
+    bookmarkText,
+    speech.sentenceSpans,
+    textToRead,
+  ]);
+
+  const remoteBookmarkPage = useMemo(() => {
+    if (!resolvedPinnedBookmark || resolvedPinnedBookmark.bookmarkRow <= 0) {
+      return undefined;
+    }
+    const isRemote =
+      resolvedPinnedBookmark.chapterIndex !== activeChapterIndex ||
+      ((readingMode === 'paginated' || isRichMode) &&
+        resolvedPinnedBookmark.chapterPage !== currentChapterPage);
+    return isRemote ? resolvedPinnedBookmark.chapterPage : undefined;
+  }, [
+    resolvedPinnedBookmark,
+    activeChapterIndex,
+    readingMode,
+    isRichMode,
+    currentChapterPage,
+  ]);
+
+  const { sentenceSpans: speechSentenceSpans, play: playSpeech } = speech;
+
   const handleToggleSpeech = useCallback(() => {
     setIsImmersiveBarsHidden(false);
     const next = !isSpeechOpen;
     setIsSpeechOpen(next);
     if (next) {
       closeDrawer();
-      if (!speech.isPlaying) {
-        speech.play(0);
+      if (!speech.isPlaying && !speech.isPaused) {
+        speech.play(resolveCurrentSpeechStartIndex());
       }
-    } else if (speech.isPlaying) {
+    } else if (speech.isPlaying || speech.isPaused) {
       speech.stop();
     }
-  }, [isSpeechOpen, closeDrawer, speech]);
+  }, [isSpeechOpen, closeDrawer, speech, resolveCurrentSpeechStartIndex]);
+
+  const handlePlaySpeech = useCallback(() => {
+    if (speech.currentSentenceIndex > 0) {
+      speech.play();
+    } else {
+      speech.play(resolveCurrentSpeechStartIndex());
+    }
+  }, [speech, resolveCurrentSpeechStartIndex]);
+
+  const handleJumpToBookmarkAndSpeak = useCallback(() => {
+    if (!resolvedPinnedBookmark || resolvedPinnedBookmark.bookmarkRow <= 0) return;
+    speech.stop();
+    pendingBookmarkSpeechRef.current = {
+      chapterIndex: resolvedPinnedBookmark.chapterIndex,
+      chapterPage: resolvedPinnedBookmark.chapterPage,
+      bookmarkRow: resolvedPinnedBookmark.bookmarkRow,
+      bookmarkText: resolvedPinnedBookmark.bookmarkText,
+    };
+    jumpTo(resolvedPinnedBookmark.chapterIndex, resolvedPinnedBookmark.chapterPage);
+    setBookmarkJumpNonce((n) => n + 1);
+  }, [resolvedPinnedBookmark, speech, jumpTo]);
+
+  useEffect(() => {
+    const pending = pendingBookmarkSpeechRef.current;
+    if (!pending) return;
+    if (
+      activeChapterIndex !== pending.chapterIndex ||
+      ((readingMode === 'paginated' || isRichMode) &&
+        currentChapterPage !== pending.chapterPage)
+    ) {
+      return;
+    }
+    pendingBookmarkSpeechRef.current = null;
+    const metrics = viewportMetricsGetterRef.current?.();
+    const targetIdx = resolveSpeechStartSentenceIndex({
+      sentenceSpans: speechSentenceSpans,
+      textToRead,
+      bookmarkRow: pending.bookmarkRow,
+      bookmarkText: pending.bookmarkText,
+      maxBookmarkRows: metrics?.maxBookmarkRows,
+      viewportStartOffset: 0,
+    });
+    playSpeech(targetIdx);
+  }, [
+    activeChapterIndex,
+    currentChapterPage,
+    readingMode,
+    isRichMode,
+    textToRead,
+    speechSentenceSpans,
+    playSpeech,
+  ]);
 
   const {
     activeSymposium,
@@ -788,7 +938,13 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         onFontSizeChange={handleFontSizeChange}
         onTapSurface={handleTapReaderSurface}
         isSpeechOpen={isSpeechOpen}
-        highlightedSentence={isSpeechOpen && speech.isPlaying && speechHighlightEnabled ? speech.currentSentence : undefined}
+        highlightedSentence={
+          isSpeechOpen && (speech.isPlaying || speech.isPaused) && speechHighlightEnabled
+            ? speech.currentSentence
+            : undefined
+        }
+        highlightedSentenceOffsetRatio={speech.currentSentenceOffsetRatio}
+        onRegisterViewportMetricsGetter={handleRegisterViewportMetricsGetter}
         annotations={activeSurfaceAnnotations}
         targetAnnotationId={targetAnnotationId}
         bookmarkJumpNonce={bookmarkJumpNonce}
@@ -927,10 +1083,13 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         speech={speech}
         isOpen={isSpeechOpen}
         isDrawerOpen={Boolean(activeDrawer)}
+        onPlay={handlePlaySpeech}
         onClose={() => {
           speech.stop();
           setIsSpeechOpen(false);
         }}
+        remoteBookmarkPage={remoteBookmarkPage}
+        onStartFromRemoteBookmark={handleJumpToBookmarkAndSpeak}
         theme={theme}
         bookTitle={bookTitle}
         currentPage={currentChapterPage}

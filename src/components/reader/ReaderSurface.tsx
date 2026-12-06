@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/reader/ReaderSurface
- * @scope Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, synchronous render-phase 3D curl state (`ReaderPageCurlOverlay` / `.animate-page-turn`), and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, and `ReaderSectionBanner`.
- * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside in-memory `pageScrollTopCacheRef` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
- * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
- * @adr ADR-001, ADR-016, ADR-019, ADR-068, ADR-080
+ * @scope Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, safe-band Read Aloud auto-scrolling and lazy viewport-offset metrics (`onRegisterViewportMetricsGetter`), synchronous render-phase 3D curl state (`ReaderPageCurlOverlay` / `.animate-page-turn`), and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, and `ReaderSectionBanner`.
+ * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside in-memory `pageScrollTopCacheRef` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, `underlayHighlightedSentence: undefined` isolation on forward underlays, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; keep Read Aloud's active `[data-testid="speech-highlight"]` inside the safe visible band above `ReaderSpeechBar` (`resolveFirstVisibleSourceOffset` + smooth auto-scroll guarded by `!isFlipping3d && !isDraggingBookmark && !targetAnnotationId && !adjustingAnnotation && mainEl.clientHeight > 0 && markRect.height > 0` while honoring `prefersReducedMotion`); allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, lazy viewport-metrics callbacks and safe-band speech auto-scrolling keep Read Aloud synchronized without scroll-listener thrash, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
+ * @adr ADR-001, ADR-016, ADR-018, ADR-019, ADR-068, ADR-080
  */
 
 import React, {
@@ -44,6 +44,7 @@ import { useRowBookmarkController } from '@/hooks/reader/useRowBookmarkControlle
 import { useReaderTextSelection } from '@/hooks/reader/useReaderTextSelection';
 import type { ReaderAdjacentPagePreview } from '@/hooks/reader/useReaderSession';
 import type { AnyAnnotation } from '@/lib/reader-annotator';
+import { resolveFirstVisibleSourceOffset } from '@/lib/reader-bookmark-geometry';
 import type { BookContentFormat } from '@/types/book.types';
 import type { EpubNode } from '@/lib/epub/epub-reader';
 import { ReaderErrorView } from './ReaderErrorView';
@@ -82,6 +83,7 @@ interface PageRenderSnapshot {
   contentToDisplay: string;
   annotations: AnyAnnotation[];
   highlightedSentence?: string;
+  highlightedSentenceOffsetRatio?: number;
   isLoading: boolean;
   isError: boolean;
 }
@@ -98,6 +100,7 @@ interface ActivePageFlipState {
   outgoingScrollTop?: number;
   outgoingAnnotations?: AnyAnnotation[];
   outgoingHighlightedSentence?: string;
+  outgoingHighlightedSentenceOffsetRatio?: number;
   underlayChapterIndex?: number;
   underlayChapterTitle?: string;
   underlayContent?: string;
@@ -167,6 +170,10 @@ export interface ReaderSurfaceProps {
   onTapSurface?: () => void;
   isSpeechOpen?: boolean;
   highlightedSentence?: string;
+  highlightedSentenceOffsetRatio?: number;
+  onRegisterViewportMetricsGetter?: (
+    getter: (() => { visibleStartOffset: number; maxBookmarkRows: number }) | null
+  ) => void;
   annotations?: AnyAnnotation[];
   targetAnnotationId?: string | null;
   bookmarkJumpNonce?: number;
@@ -223,6 +230,8 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   onTapSurface,
   isSpeechOpen = false,
   highlightedSentence,
+  highlightedSentenceOffsetRatio,
+  onRegisterViewportMetricsGetter,
   annotations = [],
   targetAnnotationId,
   bookmarkJumpNonce = 0,
@@ -462,11 +471,12 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             outgoingScrollTop: mainRef.current?.scrollTop ?? capturedScrollRef.current.top,
             outgoingAnnotations: effectiveAnnotations,
             outgoingHighlightedSentence: highlightedSentence,
+            outgoingHighlightedSentenceOffsetRatio: highlightedSentenceOffsetRatio,
             underlayChapterIndex: targetPreview.chapterIndex,
             underlayChapterTitle: previewTitle,
             underlayContent: formattedPreview,
             underlayAnnotations: nextPageAnnotations ?? effectiveAnnotations,
-            underlayHighlightedSentence: highlightedSentence,
+            underlayHighlightedSentence: undefined,
           };
         }
         return {
@@ -481,6 +491,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           outgoingScrollTop: resolvedIncomingScrollTop,
           outgoingAnnotations: prevPageAnnotations ?? effectiveAnnotations,
           outgoingHighlightedSentence: highlightedSentence,
+          outgoingHighlightedSentenceOffsetRatio: highlightedSentenceOffsetRatio,
         };
       });
     },
@@ -496,6 +507,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       chapterTitleText,
       effectiveAnnotations,
       highlightedSentence,
+      highlightedSentenceOffsetRatio,
       nextPageAnnotations,
       prevPageAnnotations,
       prevPageBookmarkRow,
@@ -760,6 +772,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     contentToDisplay,
     annotations: effectiveAnnotations,
     highlightedSentence,
+    highlightedSentenceOffsetRatio,
     isLoading,
     isError,
   }));
@@ -770,6 +783,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 
   const hasRenderVisualsChanged =
     prevSnapshot.highlightedSentence !== highlightedSentence ||
+    prevSnapshot.highlightedSentenceOffsetRatio !== highlightedSentenceOffsetRatio ||
     !areAnnotationRenderListsEqual(prevSnapshot.annotations, effectiveAnnotations);
 
   if (
@@ -819,6 +833,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         outgoingContent: prevSnapshot.contentToDisplay,
         outgoingAnnotations: prevSnapshot.annotations,
         outgoingHighlightedSentence: prevSnapshot.highlightedSentence,
+        outgoingHighlightedSentenceOffsetRatio: prevSnapshot.highlightedSentenceOffsetRatio,
       }));
     } else if (keyChanged && activeFlip !== null) {
       setActiveFlip(null);
@@ -833,6 +848,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       contentToDisplay,
       annotations: effectiveAnnotations,
       highlightedSentence,
+      highlightedSentenceOffsetRatio,
       isLoading,
       isError,
     });
@@ -897,6 +913,78 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     }
   }, [effectiveTransition, activeFlip, currentPageText, activeChapterIndex, chapterPage]);
 
+  // Register lazy scroll-viewport and row-budget getter for Read Aloud without scroll-listener churn
+  useEffect(() => {
+    if (!onRegisterViewportMetricsGetter) return;
+    onRegisterViewportMetricsGetter(() => ({
+      visibleStartOffset: resolveFirstVisibleSourceOffset(
+        mainRef.current,
+        contentBodyRef.current,
+        contentToDisplay
+      ),
+      maxBookmarkRows: getMaxBookmarkRows(),
+    }));
+    return () => {
+      onRegisterViewportMetricsGetter(null);
+    };
+  }, [onRegisterViewportMetricsGetter, contentToDisplay, getMaxBookmarkRows]);
+
+  const isFlipping3d = effectiveTransition === '3d' && activeFlip !== null;
+
+  // Keep the active Read Aloud sentence highlight visible inside the safe band above ReaderSpeechBar
+  useEffect(() => {
+    if (
+      !isSpeechOpen ||
+      !highlightedSentence ||
+      isLoading ||
+      isFlipping3d ||
+      isDraggingBookmark ||
+      targetAnnotationId ||
+      adjustingAnnotation
+    ) {
+      return;
+    }
+
+    const mainEl = mainRef.current;
+    const contentEl = contentBodyRef.current;
+    if (!mainEl || !contentEl || typeof mainEl.scrollTo !== 'function') return;
+
+    const speechMark = contentEl.querySelector<HTMLElement>('[data-testid="speech-highlight"]');
+    if (!speechMark) return;
+
+    const mainRect = mainEl.getBoundingClientRect();
+    const markRect = speechMark.getBoundingClientRect();
+    if (mainEl.clientHeight <= 0 || markRect.height <= 0) return;
+
+    const safeTop = mainRect.top + 88;
+    const safeBottom = Math.max(safeTop + 40, mainRect.bottom - 180);
+    if (markRect.top >= safeTop && markRect.bottom <= safeBottom) {
+      return;
+    }
+
+    const safeHeight = Math.max(80, safeBottom - safeTop);
+    const desiredTopInViewport = safeTop + safeHeight * 0.32;
+    const delta = markRect.top - desiredTopInViewport;
+    const maxScrollTop = Math.max(0, mainEl.scrollHeight - mainEl.clientHeight);
+    const nextScrollTop = Math.min(maxScrollTop, Math.max(0, mainEl.scrollTop + delta));
+
+    mainEl.scrollTo({
+      top: nextScrollTop,
+      behavior: prefersReducedMotion ? 'instant' : 'smooth',
+    });
+  }, [
+    isSpeechOpen,
+    highlightedSentence,
+    highlightedSentenceOffsetRatio,
+    isLoading,
+    readingMode,
+    isFlipping3d,
+    isDraggingBookmark,
+    targetAnnotationId,
+    adjustingAnnotation,
+    prefersReducedMotion,
+  ]);
+
   if (contentFormat === 'none') {
     return (
       <ReaderErrorView
@@ -934,8 +1022,6 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       />
     );
   }
-
-  const isFlipping3d = effectiveTransition === '3d' && activeFlip !== null;
 
   const articlePaddingClass = `px-5 sm:px-14 md:px-16 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(9rem+env(safe-area-inset-top,0px))] ${
     isSpeechOpen || highlightedSentence
@@ -1071,6 +1157,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   text={activeFlip.outgoingContent}
                   annotations={activeFlip.outgoingAnnotations ?? []}
                   highlightedSentence={activeFlip.outgoingHighlightedSentence}
+                  highlightedSentenceOffsetRatio={activeFlip.outgoingHighlightedSentenceOffsetRatio}
                   theme={theme}
                   isOverlayPreview={true}
                 />
@@ -1171,6 +1258,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   nodes={richPageNodes}
                   annotations={effectiveAnnotations}
                   highlightedSentence={highlightedSentence}
+                  highlightedSentenceOffsetRatio={highlightedSentenceOffsetRatio}
                   theme={theme}
                   onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
                   priorityAnnotationId={adjustingAnnotation?.id}
@@ -1180,6 +1268,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   text={contentToDisplay}
                   annotations={effectiveAnnotations}
                   highlightedSentence={highlightedSentence}
+                  highlightedSentenceOffsetRatio={highlightedSentenceOffsetRatio}
                   theme={theme}
                   onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
                   priorityAnnotationId={adjustingAnnotation?.id}

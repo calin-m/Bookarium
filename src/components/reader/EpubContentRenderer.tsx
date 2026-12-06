@@ -3,9 +3,9 @@
 /**
  * @module src/components/reader/EpubContentRenderer
  * @scope Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
- * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and TTS; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
+ * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
  * @rationale Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
- * @adr ADR-089
+ * @adr ADR-018, ADR-089
  */
 
 import React, { useMemo } from 'react';
@@ -16,7 +16,8 @@ import { ANNOTATION_COLOR_CONFIG } from '@/config/annotation-tokens';
 import type { EpubNode } from '@/lib/epub/epub-reader';
 import {
   computeAnnotationSpans,
-  findAllCanonicalTextSpans,
+  resolveHighlightedSentenceSpan,
+  splitSliceWithSpeechRange,
   type AnnotationSpan,
   type AnyAnnotation,
 } from '@/lib/reader-annotator';
@@ -25,6 +26,7 @@ export interface EpubContentRendererProps {
   nodes: EpubNode[];
   annotations: AnyAnnotation[];
   highlightedSentence?: string;
+  highlightedSentenceOffsetRatio?: number;
   theme: ReaderTheme;
   onSelectAnnotation?: (
     annotation: AnyAnnotation,
@@ -86,6 +88,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   nodes,
   annotations,
   highlightedSentence,
+  highlightedSentenceOffsetRatio,
   theme,
   onSelectAnnotation,
   priorityAnnotationId,
@@ -104,13 +107,48 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     [domProseText, annotations, priorityAnnotationId]
   );
 
-  const speechSpan = useMemo(() => {
-    if (!highlightedSentence || !domProseText) return null;
-    const matches = findAllCanonicalTextSpans(domProseText, highlightedSentence);
-    return matches[0] || null;
-  }, [domProseText, highlightedSentence]);
+  const speechSpan = useMemo(
+    () =>
+      resolveHighlightedSentenceSpan(domProseText, highlightedSentence, {
+        preferredStartRatio: highlightedSentenceOffsetRatio,
+      }),
+    [domProseText, highlightedSentence, highlightedSentenceOffsetRatio]
+  );
 
   const cursorRef = { pos: 0 };
+
+  const renderSpeechParts = (
+    rawSlice: string,
+    sliceStart: number,
+    keyPrefix: string,
+    isInsideAnnotation = false
+  ): React.ReactNode => {
+    const parts = splitSliceWithSpeechRange(rawSlice, sliceStart, speechSpan);
+    if (parts.length === 1 && !parts[0].isSpeechHighlighted) {
+      return rawSlice;
+    }
+    const nestedContrastClass = isInsideAnnotation
+      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 font-medium'
+      : '';
+
+    return (
+      <React.Fragment key={keyPrefix}>
+        {parts.map((part, pIdx) =>
+          part.isSpeechHighlighted ? (
+            <mark
+              key={pIdx}
+              data-testid="speech-highlight"
+              className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass} ${nestedContrastClass}`.trim()}
+            >
+              {part.text}
+            </mark>
+          ) : (
+            <React.Fragment key={pIdx}>{part.text}</React.Fragment>
+          )
+        )}
+      </React.Fragment>
+    );
+  };
 
   const renderTextSlice = (
     slice: string,
@@ -125,23 +163,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     );
 
     if (overlappingSpans.length === 0) {
-      if (speechSpan && speechSpan.start < sliceEnd && speechSpan.end > sliceStart) {
-        const spStart = Math.max(0, speechSpan.start - sliceStart);
-        const spEnd = Math.min(slice.length, speechSpan.end - sliceStart);
-        return (
-          <React.Fragment key={keyPrefix}>
-            {slice.slice(0, spStart)}
-            <mark
-              data-testid="speech-highlight"
-              className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass}`}
-            >
-              {slice.slice(spStart, spEnd)}
-            </mark>
-            {slice.slice(spEnd)}
-          </React.Fragment>
-        );
-      }
-      return slice;
+      return renderSpeechParts(slice, sliceStart, keyPrefix, false);
     }
 
     const parts: React.ReactNode[] = [];
@@ -152,7 +174,14 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
       const segEnd = Math.min(slice.length, span.end - sliceStart);
 
       if (segStart > localPos) {
-        parts.push(slice.slice(localPos, segStart));
+        parts.push(
+          renderSpeechParts(
+            slice.slice(localPos, segStart),
+            sliceStart + localPos,
+            `${keyPrefix}-pre-${idx}`,
+            false
+          )
+        );
       }
 
       const colorConfig =
@@ -167,6 +196,12 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
 
       const isFinalSpanSegment = sliceStart + segEnd >= span.end && Boolean(span.isFellowEnd);
       const segmentText = slice.slice(segStart, segEnd);
+      const renderedSegment = renderSpeechParts(
+        segmentText,
+        sliceStart + segStart,
+        `${keyPrefix}-ann-speech-${idx}`,
+        true
+      );
 
       parts.push(
         <mark
@@ -201,10 +236,10 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
               data-testid="overlapping-inner-highlight"
               className={colorConfig.surfaceHighlightClass}
             >
-              {segmentText}
+              {renderedSegment}
             </span>
           ) : (
-            segmentText
+            renderedSegment
           )}
           {isFinalSpanSegment && span.fellowAnnotation?.fellowUsername && (
             <sup
@@ -220,7 +255,14 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     });
 
     if (localPos < slice.length) {
-      parts.push(slice.slice(localPos));
+      parts.push(
+        renderSpeechParts(
+          slice.slice(localPos),
+          sliceStart + localPos,
+          `${keyPrefix}-tail`,
+          false
+        )
+      );
     }
 
     return <React.Fragment key={keyPrefix}>{parts}</React.Fragment>;

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.139] - 2026-12-06
+### *Canonical Read Aloud Highlighting, Safe-Band Auto-Scroll & Bookmark/Scroll-Aware Playback*
+
+### Fixed
+- **Canonical Read Aloud Highlight Parity, Annotation/EPUB Overlap Slicing, Pause Retention & Safe-Band Auto-Scroll (`src/lib/reader-annotator.ts`, `src/components/reader/{ReaderAnnotatedProse,EpubContentRenderer,ReaderSurface,BookReaderClient}.tsx`)**: Aligned `BookReaderClient` narration text 1:1 with rendered prose (`formatReaderDisplayContent` for plain text and active `richPagination` pages for rich editions), introduced `resolveHighlightedSentenceSpan` and `splitSliceWithSpeechRange` so active speech highlights track across hard wraps, dashes, italics, inline EPUB elements, and personal/fellow annotations with `currentSentenceOffsetRatio` duplicate disambiguation, retained active `<mark data-testid="speech-highlight">` spans while paused, isolated forward 3D curl underlays (`underlayHighlightedSentence: undefined`), and added safe-band viewport auto-scrolling above `ReaderSpeechBar` (`ADR-018`, `ADR-089`).
+
+### Added
+- **Bookmark- & Scroll-Aware Read Aloud Start + Optional `"Bookmark p. X"` Jump CTA (`src/lib/{speech-utils,reader-bookmark-geometry}.ts`, `src/hooks/reader/useReaderSpeech.ts`, `src/components/reader/{BookReaderClient,ReaderSpeechBar,ReaderSurface}.tsx`)**: Added raw-offset `segmentTextIntoSentenceSpans`, lazy viewport source-offset probing (`resolveFirstVisibleSourceOffset`), and `resolveSpeechStartSentenceIndex` so opening or playing Read Aloud begins from an active silk bookmark on the current page (or visible viewport line in plain-text scroll mode, defaulting to sentence `0` on unbookmarked pages), paired with a themed `"Bookmark p. X"` pill button in `ReaderSpeechBar` to jump directly to a remote bookmark and begin narration there (`ADR-018`).
+
+
 ## [2.9.138] - 2026-12-05
 ### *CI README Coverage-Badge Drift Exemption & Live Full-Suite V8 Coverage Sync*
 

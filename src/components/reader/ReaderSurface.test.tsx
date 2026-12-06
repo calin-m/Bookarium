@@ -2103,4 +2103,207 @@ describe('ReaderSurface', () => {
     expect(scrollToSpy).toHaveBeenCalledTimes(1);
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
   });
+
+  it('auto-scrolls out-of-band speech highlights cleanly, skips when already visible or flipping 3D, registers viewport metrics getter, and isolates 3D underlay speech', () => {
+    const originalMatchMedia = window.matchMedia;
+    let reducedMotion = false;
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' ? reducedMotion : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    let currentMarkRect = {
+      top: 200,
+      bottom: 224,
+      left: 20,
+      right: 300,
+      width: 280,
+      height: 24,
+      x: 20,
+      y: 200,
+      toJSON: () => ({}),
+    };
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.getAttribute?.('data-testid') === 'speech-highlight') {
+        return currentMarkRect as DOMRect;
+      }
+      if (this.getAttribute?.('role') === 'main') {
+        return {
+          top: 0,
+          bottom: 700,
+          left: 0,
+          right: 600,
+          width: 600,
+          height: 700,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return originalGetBoundingClientRect.call(this);
+    };
+
+    const registerGetter = vi.fn();
+    try {
+      const { rerender, unmount } = render(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="scroll"
+          pageTransition="fade"
+          isSpeechOpen={true}
+          highlightedSentence="Second sentence."
+          chapter={{
+            ...sampleChapter,
+            content: 'First sentence. Second sentence. Third sentence.',
+          }}
+          onRegisterViewportMetricsGetter={registerGetter}
+        />
+      );
+
+      // Viewport metrics getter registered on mount
+      expect(registerGetter).toHaveBeenCalledWith(expect.any(Function));
+      const getter = registerGetter.mock.calls.at(-1)?.[0] as () => {
+        visibleStartOffset: number;
+        maxBookmarkRows: number;
+      };
+      expect(getter()).toEqual(
+        expect.objectContaining({
+          visibleStartOffset: expect.any(Number),
+          maxBookmarkRows: expect.any(Number),
+        })
+      );
+
+      const mainEl = screen.getByRole('main');
+      const scrollToSpy = vi.fn();
+      mainEl.scrollTo = scrollToSpy;
+      Object.defineProperty(mainEl, 'clientHeight', { value: 700, configurable: true });
+      Object.defineProperty(mainEl, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(mainEl, 'scrollTop', { value: 120, configurable: true });
+
+      // 1. Inside safe reading band [88, 520] -> does not scroll
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="scroll"
+          pageTransition="fade"
+          isSpeechOpen={true}
+          highlightedSentence="Third sentence."
+          chapter={{
+            ...sampleChapter,
+            content: 'First sentence. Second sentence. Third sentence.',
+          }}
+          onRegisterViewportMetricsGetter={registerGetter}
+        />
+      );
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      // 2. Below safeBottom (> 520) -> smoothly scrolls into safe reading band
+      currentMarkRect = {
+        top: 640,
+        bottom: 668,
+        left: 20,
+        right: 300,
+        width: 280,
+        height: 28,
+        x: 20,
+        y: 640,
+        toJSON: () => ({}),
+      };
+
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="scroll"
+          pageTransition="fade"
+          isSpeechOpen={true}
+          highlightedSentence="First sentence."
+          highlightedSentenceOffsetRatio={0.01}
+          chapter={{
+            ...sampleChapter,
+            content: 'First sentence. Second sentence. Third sentence.',
+          }}
+          onRegisterViewportMetricsGetter={registerGetter}
+        />
+      );
+      expect(scrollToSpy).toHaveBeenCalledWith({
+        top: expect.any(Number),
+        behavior: 'smooth',
+      });
+
+      // 3. Interactive 3D curl keeps underlay free of outgoing speech highlights
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="paginated"
+          pageTransition="3d"
+          chapterPage={1}
+          currentPageText="Short line. Page one prose."
+          nextPagePreview={{
+            chapterIndex: 0,
+            chapterPage: 2,
+            chapter: sampleChapter,
+            text: 'Short line. Page two prose.',
+          }}
+          isSpeechOpen={true}
+          highlightedSentence="Short line."
+          onRegisterViewportMetricsGetter={registerGetter}
+        />
+      );
+
+      const curlMain = screen.getByRole('main');
+      fireEvent.touchStart(curlMain, { touches: [{ clientX: 300, clientY: 400 }] });
+      fireEvent.touchMove(curlMain, { touches: [{ clientX: 180, clientY: 400 }] });
+      const underlay = screen.getByTestId('reader-curl-underlay');
+      expect(underlay.querySelector('[data-testid="curl-speech-highlight"]')).toBeNull();
+      fireEvent.touchCancel(curlMain);
+
+      // 4. Prefers reduced motion uses instant scroll behavior
+      scrollToSpy.mockClear();
+      reducedMotion = true;
+      currentMarkRect = {
+        top: 650,
+        bottom: 678,
+        left: 20,
+        right: 300,
+        width: 280,
+        height: 28,
+        x: 20,
+        y: 650,
+        toJSON: () => ({}),
+      };
+
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="scroll"
+          pageTransition="fade"
+          isSpeechOpen={true}
+          highlightedSentence="Second sentence."
+          highlightedSentenceOffsetRatio={0.35}
+          chapter={{
+            ...sampleChapter,
+            content: 'First sentence. Second sentence. Third sentence.',
+          }}
+          onRegisterViewportMetricsGetter={registerGetter}
+        />
+      );
+      expect(scrollToSpy).toHaveBeenCalledWith({
+        top: expect.any(Number),
+        behavior: 'instant',
+      });
+
+      unmount();
+      expect(registerGetter).toHaveBeenLastCalledWith(null);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });

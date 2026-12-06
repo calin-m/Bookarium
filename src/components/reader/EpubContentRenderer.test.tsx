@@ -289,4 +289,85 @@ describe('EpubContentRenderer', () => {
       getSelectionSpy.mockRestore();
     }
   });
+
+  it('highlights speech sentences spanning inline elements and overlapping annotations and disambiguates duplicate sentences by ratio', () => {
+    const onSelectAnnotation = vi.fn();
+    const nodes: EpubNode[] = [
+      {
+        type: 'element',
+        tag: 'p',
+        attrs: {},
+        children: [
+          { type: 'text', text: 'Repeated line. Shared ' },
+          {
+            type: 'element',
+            tag: 'em',
+            attrs: {},
+            children: [{ type: 'text', text: 'italic' }],
+          },
+          { type: 'text', text: ' sentence continues. Repeated line.' },
+        ],
+      },
+    ];
+
+    const { rerender } = render(
+      <EpubContentRenderer
+        nodes={nodes}
+        theme="sepia"
+        highlightedSentence="Shared italic sentence continues."
+        annotations={[
+          {
+            id: 'own-epub-speech',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'Shared italic',
+            note: 'Own note',
+            color: 'yellow',
+            createdAt: '2026-12-06T00:00:00Z',
+            updatedAt: '2026-12-06T00:00:00Z',
+          },
+          {
+            id: 'fellow-epub-speech',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'italic',
+            note: 'Fellow note',
+            color: 'amber',
+            createdAt: '2026-12-06T00:00:00Z',
+            updatedAt: '2026-12-06T00:00:00Z',
+            isFellow: true,
+            fellowUsername: 'galileo',
+            fellowDisplayName: 'Galileo',
+          },
+        ]}
+        onSelectAnnotation={onSelectAnnotation}
+      />
+    );
+
+    const speechMarks = screen.getAllByTestId('speech-highlight');
+    expect(speechMarks.map((el) => el.textContent).join('')).toBe(
+      'Shared italic sentence continues.'
+    );
+    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('@galileo');
+
+    // Annotation click remains intact when speech highlight overlaps
+    fireEvent.click(screen.getAllByTestId('user-annotation-highlight')[0]);
+    expect(onSelectAnnotation).toHaveBeenCalledTimes(1);
+
+    // Disambiguate duplicate occurrence cleanly using highlightedSentenceOffsetRatio
+    rerender(
+      <EpubContentRenderer
+        nodes={nodes}
+        theme="light"
+        highlightedSentence="Repeated line."
+        highlightedSentenceOffsetRatio={0.85}
+        annotations={[]}
+      />
+    );
+    const singleMarks = screen.getAllByTestId('speech-highlight');
+    expect(singleMarks).toHaveLength(1);
+    expect(singleMarks[0]).toHaveTextContent('Repeated line.');
+  });
 });

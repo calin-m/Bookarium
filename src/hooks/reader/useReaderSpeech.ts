@@ -7,6 +7,8 @@ import {
   isVoiceLanguageCompatible,
   sortVoicesByQuality,
   resolveBestVoice,
+  segmentTextIntoSentenceSpans,
+  type SpeechSentenceSpan,
 } from '@/lib/speech-utils';
 
 export interface UseReaderSpeechOptions {
@@ -32,7 +34,10 @@ export interface UseReaderSpeechReturn {
   currentSentenceIndex: number;
   totalSentences: number;
   sentences: string[];
+  sentenceSpans: SpeechSentenceSpan[];
   currentSentence: string;
+  currentSentenceSpan: SpeechSentenceSpan | null;
+  currentSentenceOffsetRatio: number;
   rate: number;
   availableVoices: SpeechSynthesisVoice[];
   naturalVoices: SpeechSynthesisVoice[];
@@ -53,17 +58,7 @@ export interface UseReaderSpeechReturn {
  * while preserving dialogue quotes and avoiding Chromium timeout issues.
  */
 export function segmentTextIntoSentences(rawText: string): string[] {
-  if (!rawText || typeof rawText !== 'string') return [];
-
-  // Match sentences ending in punctuation (. ! ?) followed by whitespace or quote/paren boundaries
-  const regex = /[^.!?\n]+(?:[.!?]+["'”’»)]?|\n+|$)/g;
-  const matches = rawText.match(regex);
-
-  if (!matches) return [];
-
-  return matches
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter((s) => s.length > 0 && !/^[\s\-_=*#~]+$/.test(s));
+  return segmentTextIntoSentenceSpans(rawText).map((span) => span.text);
 }
 
 export {
@@ -72,6 +67,8 @@ export {
   isVoiceLanguageCompatible,
   sortVoicesByQuality,
   resolveBestVoice,
+  segmentTextIntoSentenceSpans,
+  type SpeechSentenceSpan,
 };
 
 function computeVoicePartitions(language: string, preferredVoiceURI?: string | null) {
@@ -92,8 +89,9 @@ function computeVoicePartitions(language: string, preferredVoiceURI?: string | n
 }
 
 /**
- * Headless speech synthesis hook providing offline text-to-speech,
- * sentence-level segmentation, natural voice prioritization, and MediaSession controls.
+ * Headless speech synthesis hook providing offline text-to-speech, sentence-span
+ * segmentation with raw character offset ratios for canonical highlight disambiguation,
+ * natural voice prioritization, and MediaSession controls.
  */
 export function useReaderSpeech({
   text,
@@ -127,7 +125,8 @@ export function useReaderSpeech({
   );
 
   // References to track active playback state across asynchronous events
-  const sentences = useMemo(() => segmentTextIntoSentences(text), [text]);
+  const sentenceSpans = useMemo(() => segmentTextIntoSentenceSpans(text), [text]);
+  const sentences = useMemo(() => sentenceSpans.map((span) => span.text), [sentenceSpans]);
   const sentencesRef = useRef<string[]>(sentences);
   const currentIndexRef = useRef<number>(currentSentenceIndex);
   const isPlayingRef = useRef<boolean>(isPlaying);
@@ -197,6 +196,9 @@ export function useReaderSpeech({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    isPlayingRef.current = false;
+    isPausedRef.current = false;
+    currentIndexRef.current = 0;
     setIsPlaying(false);
     setIsPaused(false);
     setCurrentSentenceIndex(0);
@@ -300,7 +302,10 @@ export function useReaderSpeech({
     if (!selectedVoiceRef.current) {
       populateVoices();
     }
-    const target = startIndex !== undefined ? startIndex : currentIndexRef.current;
+    const target = startIndex !== undefined ? Math.max(0, startIndex) : currentIndexRef.current;
+    isPlayingRef.current = true;
+    isPausedRef.current = false;
+    currentIndexRef.current = target;
     setIsPlaying(true);
     setIsPaused(false);
     speakSentence(target);
@@ -309,6 +314,8 @@ export function useReaderSpeech({
   const pause = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.pause();
+      isPausedRef.current = true;
+      isPlayingRef.current = false;
       setIsPaused(true);
       setIsPlaying(false);
     }
@@ -334,6 +341,7 @@ export function useReaderSpeech({
       }
     } else {
       const nextIdx = currentIndexRef.current + 1;
+      currentIndexRef.current = nextIdx;
       setCurrentSentenceIndex(nextIdx);
       if (isPlayingRef.current) {
         speakSentence(nextIdx);
@@ -349,6 +357,7 @@ export function useReaderSpeech({
       }
     } else {
       const prevIdx = currentIndexRef.current - 1;
+      currentIndexRef.current = prevIdx;
       setCurrentSentenceIndex(prevIdx);
       if (isPlayingRef.current) {
         speakSentence(prevIdx);
@@ -429,6 +438,10 @@ export function useReaderSpeech({
     };
   }, [isPlaying, isPaused, bookTitle, bookAuthor, resume, pause, stop, skipNext, skipPrev]);
 
+  const currentSentenceSpan = sentenceSpans[currentSentenceIndex] || null;
+  const currentSentenceOffsetRatio =
+    text && text.length > 0 && currentSentenceSpan ? currentSentenceSpan.start / text.length : 0;
+
   return {
     isSupported,
     isPlaying,
@@ -436,7 +449,10 @@ export function useReaderSpeech({
     currentSentenceIndex,
     totalSentences: sentences.length,
     sentences,
+    sentenceSpans,
     currentSentence: sentences[currentSentenceIndex] || '',
+    currentSentenceSpan,
+    currentSentenceOffsetRatio,
     rate,
     availableVoices,
     naturalVoices,

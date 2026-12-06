@@ -3,17 +3,22 @@
 /**
  * @module src/components/reader/ReaderAnnotatedProse
  * @scope Wrapper-free plain-text prose renderer (`ReaderAnnotatedProse`) and archival chapter header (`ReaderSectionBanner`) for Focus Reader and 3D curl overlay sheets.
- * @invariant Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, and preserve exact character slicing for `computeAnnotationSpans`.
- * @rationale Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and TTS narration spans.
- * @adr ADR-019, ADR-068, ADR-086
+ * @invariant Emit plain text nodes and inline `<mark>` highlight/TTS spans directly inside `[data-testid="reader-content-body"]` (zero outer wrapper elements when plain text has no active speech/annotation highlights), isolate overlay preview DOM (`isOverlayPreview`) from interactive click handlers, resolve spoken sentences canonically via `resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange` across wrapped prose and personal/fellow annotations, and preserve exact character slicing for `computeAnnotationSpans`.
+ * @rationale Keeping rendered plain text wrapper-free preserves 1:1 character offsets for `Range.getClientRects()` bookmark row positioning, text-selection anchors, and canonical TTS narration spans.
+ * @adr ADR-018, ADR-019, ADR-068, ADR-086
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import type { FellowAnnotation } from '@/stores/useAnnotationStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { ANNOTATION_COLOR_CONFIG } from '@/config/annotation-tokens';
-import { computeAnnotationSpans, type AnyAnnotation } from '@/lib/reader-annotator';
+import {
+  computeAnnotationSpans,
+  resolveHighlightedSentenceSpan,
+  splitSliceWithSpeechRange,
+  type AnyAnnotation,
+} from '@/lib/reader-annotator';
 
 export interface ReaderSectionBannerProps {
   sectionIndex: number;
@@ -70,6 +75,7 @@ export interface ReaderAnnotatedProseProps {
   text: string;
   annotations: AnyAnnotation[];
   highlightedSentence?: string;
+  highlightedSentenceOffsetRatio?: number;
   theme: ReaderTheme;
   onSelectAnnotation?: (
     annotation: AnyAnnotation,
@@ -89,47 +95,70 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
   text,
   annotations,
   highlightedSentence,
+  highlightedSentenceOffsetRatio,
   theme,
   onSelectAnnotation,
   priorityAnnotationId,
   isOverlayPreview = false,
 }) => {
-  if (!highlightedSentence && (!annotations || annotations.length === 0)) {
+  const speechSpan = useMemo(
+    () =>
+      resolveHighlightedSentenceSpan(text, highlightedSentence, {
+        preferredStartRatio: highlightedSentenceOffsetRatio,
+      }),
+    [text, highlightedSentence, highlightedSentenceOffsetRatio]
+  );
+
+  const cleanSpans = useMemo(
+    () =>
+      computeAnnotationSpans(
+        text,
+        annotations || [],
+        priorityAnnotationId ? { priorityAnnotationId } : undefined
+      ),
+    [text, annotations, priorityAnnotationId]
+  );
+
+  if (!speechSpan && cleanSpans.length === 0) {
     return text;
   }
 
   const speechHighlightClass = getReaderTheme(theme).speechHighlight;
-  const renderSliceWithSpeechHighlight = (rawSlice: string, keyPrefix: string): React.ReactNode => {
-    if (!highlightedSentence || !rawSlice.includes(highlightedSentence)) {
+  const renderSliceWithSpeechHighlight = (
+    rawSlice: string,
+    sliceStart: number,
+    keyPrefix: string,
+    isInsideAnnotation = false
+  ): React.ReactNode => {
+    const parts = splitSliceWithSpeechRange(rawSlice, sliceStart, speechSpan);
+    if (parts.length === 1 && !parts[0].isSpeechHighlighted) {
       return rawSlice;
     }
+    const nestedContrastClass = isInsideAnnotation
+      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 font-medium'
+      : '';
+
     return (
       <React.Fragment key={keyPrefix}>
-        {rawSlice.split(highlightedSentence).map((part, pIdx, pArr) => (
-          <React.Fragment key={pIdx}>
-            {part}
-            {pIdx < pArr.length - 1 && (
-              <mark
-                data-testid={isOverlayPreview ? 'curl-speech-highlight' : 'speech-highlight'}
-                className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass}`}
-              >
-                {highlightedSentence}
-              </mark>
-            )}
-          </React.Fragment>
-        ))}
+        {parts.map((part, pIdx) =>
+          part.isSpeechHighlighted ? (
+            <mark
+              key={pIdx}
+              data-testid={isOverlayPreview ? 'curl-speech-highlight' : 'speech-highlight'}
+              className={`rounded-xs px-1 transition-colors duration-200 ${speechHighlightClass} ${nestedContrastClass}`.trim()}
+            >
+              {part.text}
+            </mark>
+          ) : (
+            <React.Fragment key={pIdx}>{part.text}</React.Fragment>
+          )
+        )}
       </React.Fragment>
     );
   };
 
-  const cleanSpans = computeAnnotationSpans(
-    text,
-    annotations || [],
-    priorityAnnotationId ? { priorityAnnotationId } : undefined
-  );
-
   if (cleanSpans.length === 0) {
-    return renderSliceWithSpeechHighlight(text, 'text-full');
+    return renderSliceWithSpeechHighlight(text, 0, 'text-full', false);
   }
 
   const elements: React.ReactNode[] = [];
@@ -138,7 +167,12 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
   cleanSpans.forEach((span, i) => {
     if (span.start > currentIndex) {
       elements.push(
-        renderSliceWithSpeechHighlight(text.slice(currentIndex, span.start), `text-${i}`)
+        renderSliceWithSpeechHighlight(
+          text.slice(currentIndex, span.start),
+          currentIndex,
+          `text-${i}`,
+          false
+        )
       );
     }
 
@@ -203,10 +237,20 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
             }
             className={`py-[0.5px] px-0.5 rounded-xs ring-1 ring-inset ${colorConfig.overlapRingClass} ${colorConfig.surfaceHighlightClass}`}
           >
-            {text.slice(span.start, span.end)}
+            {renderSliceWithSpeechHighlight(
+              text.slice(span.start, span.end),
+              span.start,
+              `ann-overlap-${i}`,
+              true
+            )}
           </span>
         ) : (
-          text.slice(span.start, span.end)
+          renderSliceWithSpeechHighlight(
+            text.slice(span.start, span.end),
+            span.start,
+            `ann-body-${i}`,
+            true
+          )
         )}
         {span.fellowAnnotation && span.isFellowEnd !== false && (
           <sup
@@ -225,7 +269,9 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
   });
 
   if (currentIndex < text.length) {
-    elements.push(renderSliceWithSpeechHighlight(text.slice(currentIndex), 'text-end'));
+    elements.push(
+      renderSliceWithSpeechHighlight(text.slice(currentIndex), currentIndex, 'text-end', false)
+    );
   }
 
   return <>{elements}</>;

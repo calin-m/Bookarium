@@ -9,6 +9,7 @@ import {
   resolveTextOffsetFromClientPoint,
   stepDomOffsetByRow,
   measureSelectionEndpointRects,
+  resolveFirstVisibleSourceOffset,
 } from './reader-bookmark-geometry';
 
 describe('reader-bookmark-geometry', () => {
@@ -380,6 +381,77 @@ describe('reader-bookmark-geometry', () => {
       } finally {
         docWithMismatchCaret.caretPositionFromPoint = origCaret;
       }
+    });
+  });
+
+  describe('resolveFirstVisibleSourceOffset', () => {
+    it('returns 0 near scroll top, maps geometric visible lines, and falls back proportionally without layout rects', () => {
+      const mainEl = document.createElement('main');
+      const contentEl = document.createElement('div');
+      const sourceText = 'Opening line zero. Middle visible line one. Closing line two.';
+      contentEl.textContent = sourceText;
+      mainEl.appendChild(contentEl);
+
+      expect(resolveFirstVisibleSourceOffset(null, contentEl, sourceText)).toBe(0);
+      Object.defineProperty(mainEl, 'scrollTop', { value: 25, configurable: true });
+      expect(resolveFirstVisibleSourceOffset(mainEl, contentEl, sourceText)).toBe(0);
+
+      // Proportional fallback in layoutless JSDOM (getBoundingClientRect -> all zeros)
+      Object.defineProperty(mainEl, 'scrollTop', { value: 400, configurable: true });
+      Object.defineProperty(mainEl, 'scrollHeight', { value: 1000, configurable: true });
+      expect(resolveFirstVisibleSourceOffset(mainEl, contentEl, sourceText)).toBe(
+        Math.floor(0.4 * sourceText.length)
+      );
+
+      // Geometric DOM resolution when container and glyph rects are populated
+      Object.defineProperty(mainEl, 'getBoundingClientRect', {
+        value: () => ({
+          top: 0,
+          bottom: 700,
+          left: 0,
+          right: 600,
+          width: 600,
+          height: 700,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }),
+        configurable: true,
+      });
+      Object.defineProperty(contentEl, 'getBoundingClientRect', {
+        value: () => ({
+          top: 0,
+          bottom: 900,
+          left: 20,
+          right: 580,
+          width: 560,
+          height: 900,
+          x: 20,
+          y: 0,
+          toJSON: () => ({}),
+        }),
+        configurable: true,
+      });
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        const offset = this.startOffset;
+        const midLine = sourceText.indexOf('Middle visible');
+        const endLine = sourceText.indexOf('Closing');
+        const top = offset < midLine ? 20 : offset < endLine ? 88 : 160;
+        return {
+          top,
+          bottom: top + 20,
+          left: 36 + offset,
+          right: 45 + offset,
+          width: 9,
+          height: 20,
+          x: 36 + offset,
+          y: top,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+
+      const resolved = resolveFirstVisibleSourceOffset(mainEl, contentEl, sourceText);
+      expect(resolved).toBe(sourceText.indexOf('Middle visible'));
     });
   });
 });

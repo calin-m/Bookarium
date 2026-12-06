@@ -17,6 +17,8 @@ import {
   resolveReflowedChapterPage,
   resolveSpoilerShieldBoundary,
   isFellowAnnotationVisibleUnderShield,
+  resolveHighlightedSentenceSpan,
+  splitSliceWithSpeechRange,
 } from './reader-annotator';
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';
 
@@ -885,6 +887,57 @@ describe('resolveReflowedChapterPage & monotonic Spoiler Shield helpers', () => 
         false
       )
     ).toBe(true);
+  });
+});
+
+describe('resolveHighlightedSentenceSpan & splitSliceWithSpeechRange', () => {
+  it('resolves wrapped canonical sentences and disambiguates duplicate sentences using preferredStartRatio', () => {
+    const prose =
+      'She knocked at the door.\nThen\n_whispered_--quietly into the hall.\nPause here.\nShe knocked at the door.';
+
+    expect(resolveHighlightedSentenceSpan(prose, undefined)).toBeNull();
+    expect(resolveHighlightedSentenceSpan(prose, 'Missing sentence.')).toBeNull();
+
+    const wrappedMatch = resolveHighlightedSentenceSpan(
+      prose,
+      'Then whispered—quietly into the hall.'
+    );
+    expect(wrappedMatch).not.toBeNull();
+    expect(prose.slice(wrappedMatch!.start, wrappedMatch!.end)).toBe(
+      'Then\n_whispered_--quietly into the hall.'
+    );
+
+    const earlyDuplicate = resolveHighlightedSentenceSpan(prose, 'She knocked at the door.', {
+      preferredStartRatio: 0.02,
+    });
+    expect(earlyDuplicate?.start).toBe(0);
+
+    const lateDuplicate = resolveHighlightedSentenceSpan(prose, 'She knocked at the door.', {
+      preferredStartRatio: 0.85,
+    });
+    expect(lateDuplicate?.start).toBe(prose.lastIndexOf('She knocked at the door.'));
+  });
+
+  it('partitions slices against active speech spans cleanly across non-overlapping, partial, and contained ranges', () => {
+    const slice = 'alpha beta gamma';
+    expect(splitSliceWithSpeechRange('', 10, { start: 10, end: 15 })).toEqual([]);
+    expect(splitSliceWithSpeechRange(slice, 10, null)).toEqual([
+      { text: slice, isSpeechHighlighted: false },
+    ]);
+    expect(splitSliceWithSpeechRange(slice, 10, { start: 30, end: 40 })).toEqual([
+      { text: slice, isSpeechHighlighted: false },
+    ]);
+
+    expect(splitSliceWithSpeechRange(slice, 10, { start: 16, end: 20 })).toEqual([
+      { text: 'alpha ', isSpeechHighlighted: false },
+      { text: 'beta', isSpeechHighlighted: true },
+      { text: ' gamma', isSpeechHighlighted: false },
+    ]);
+
+    expect(splitSliceWithSpeechRange(slice, 10, { start: 5, end: 15 })).toEqual([
+      { text: 'alpha', isSpeechHighlighted: true },
+      { text: ' beta gamma', isSpeechHighlighted: false },
+    ]);
   });
 });
 

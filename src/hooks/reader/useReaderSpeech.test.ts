@@ -706,4 +706,33 @@ describe('useReaderSpeech', () => {
 
     (window.speechSynthesis as any).getVoices = originalGetVoices;
   });
+
+  it('exposes sentenceSpans, currentSentenceSpan, and currentSentenceOffsetRatio when starting mid-page via play(startIndex)', () => {
+    const sample = 'Opening sentence. Second middle sentence. Final third sentence.';
+    const { result } = renderHook(() =>
+      useReaderSpeech({
+        text: sample,
+        language: 'en',
+      })
+    );
+
+    expect(result.current.sentenceSpans).toHaveLength(3);
+    expect(result.current.currentSentenceSpan).toEqual(result.current.sentenceSpans[0]);
+    expect(result.current.currentSentenceOffsetRatio).toBe(0);
+
+    act(() => {
+      result.current.play(1);
+    });
+
+    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(result.current.currentSentence).toBe('Second middle sentence.');
+    expect(result.current.currentSentenceSpan?.start).toBe(
+      sample.indexOf('Second middle sentence.')
+    );
+    expect(result.current.currentSentenceOffsetRatio).toBeCloseTo(
+      sample.indexOf('Second middle sentence.') / sample.length,
+      4
+    );
+  });
 });

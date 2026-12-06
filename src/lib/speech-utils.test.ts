@@ -7,6 +7,8 @@ import {
   getVoiceQualityScore,
   sortVoicesByQuality,
   resolveBestVoice,
+  segmentTextIntoSentenceSpans,
+  resolveSpeechStartSentenceIndex,
 } from './speech-utils';
 
 describe('speech-utils', () => {
@@ -148,6 +150,99 @@ describe('speech-utils', () => {
       expect(bestExplicit?.voiceURI).toBe('standard-guy');
 
       expect(resolveBestVoice([])).toBeNull();
+    });
+  });
+
+  describe('segmentTextIntoSentenceSpans & resolveSpeechStartSentenceIndex', () => {
+    it('segments prose into normalized spoken sentences paired with exact raw start/end bounds', () => {
+      const raw = '  First sentence   wraps cleanly.  \n---\nSecond sentence here!\n';
+      const spans = segmentTextIntoSentenceSpans(raw);
+      expect(spans).toHaveLength(2);
+      expect(spans[0].text).toBe('First sentence wraps cleanly.');
+      expect(raw.slice(spans[0].start, spans[0].end)).toBe('First sentence   wraps cleanly.');
+      expect(spans[1].text).toBe('Second sentence here!');
+      expect(raw.slice(spans[1].start, spans[1].end)).toBe('Second sentence here!');
+
+      // Preserves existing newline-split segmentation parity
+      const multiline = 'Heading line\nBody sentence.';
+      expect(segmentTextIntoSentenceSpans(multiline).map((s) => s.text)).toEqual([
+        'Heading line',
+        'Body sentence.',
+      ]);
+      expect(segmentTextIntoSentenceSpans('')).toEqual([]);
+    });
+
+    it('prioritizes active silk bookmarks (with duplicate row-ratio disambiguation), then scroll offset, then page start', () => {
+      const text =
+        'Echoing bell. Middle passage waits patiently. Echoing bell. Final quiet line.';
+      const spans = segmentTextIntoSentenceSpans(text);
+      expect(spans).toHaveLength(4);
+
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: [],
+          textToRead: text,
+        })
+      ).toBe(0);
+
+      // Duplicate bookmark text near top vs bottom disambiguates accurately
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          bookmarkText: 'Echoing bell.',
+          bookmarkRow: 1,
+          maxBookmarkRows: 10,
+        })
+      ).toBe(0);
+
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          bookmarkText: 'Echoing bell.',
+          bookmarkRow: 7,
+          maxBookmarkRows: 10,
+        })
+      ).toBe(2);
+
+      // Proportional row fallback when bookmarkText is omitted
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          bookmarkRow: 7,
+          maxBookmarkRows: 10,
+        })
+      ).toBe(2);
+
+      // Scroll viewport offset fallback when no bookmark applies
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          viewportStartOffset: spans[1].start + 2,
+        })
+      ).toBe(1);
+
+      // Offset beyond final sentence clamps safely to final sentence
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          viewportStartOffset: text.length + 50,
+        })
+      ).toBe(3);
+
+      // Paginated page without bookmark starts at sentence 0
+      expect(
+        resolveSpeechStartSentenceIndex({
+          sentenceSpans: spans,
+          textToRead: text,
+          bookmarkRow: 0,
+          viewportStartOffset: 0,
+        })
+      ).toBe(0);
     });
   });
 });

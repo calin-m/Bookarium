@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 05 Dec 2026 14:48:34 GMT  
+**Last Generated**: Sun, 06 Dec 2026 08:34:15 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 336 passed  
-**Total Verified Tests**: 3209 passed  
+**Total Verified Tests**: 3220 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3209 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3220 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 189 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.32%** (20846/21420) — *Target: $\ge$ 95%*
-- **Statements**: **95.94%** (22357/23301) — *Target: $\ge$ 95%*
-- **Functions**: **96%** (4258/4435) — *Target: $\ge$ 92%*
-- **Branches**: **88.03%** (20808/23637) — *Target: $\ge$ 85%*
+- **Lines**: **97.31%** (21018/21598) — *Target: $\ge$ 95%*
+- **Statements**: **95.93%** (22542/23496) — *Target: $\ge$ 95%*
+- **Functions**: **96.03%** (4282/4459) — *Target: $\ge$ 92%*
+- **Branches**: **88.02%** (20963/23815) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3209 Tests)
+## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3220 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 314 Tests)
 
@@ -1431,10 +1431,10 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 298 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 303 Tests)
 
 <details>
-<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (58 tests)</summary>
+<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (59 tests)</summary>
 
 - ✔ `renders SSR initialBook heading and opening excerpt inside loading state before text stream finishes`
 - ✔ `renders header, reading surface, and sticky footer with metadata`
@@ -1494,6 +1494,7 @@
 - ✔ `stops active speech narration when toggled off via mobile floating tools pod button`
 - ✔ `toggles immersive bars on surface tap, exercises footer tools, controls sliders, and retries content errors`
 - ✔ `triggers Footer drawers, surface immersive tap, ReaderControls setters, and AnnotationsDrawer note/fellow actions`
+- ✔ `aligns Read Aloud with stripped chapter headings, preserves highlight while paused, starts from bookmarks or scroll viewport, and supports remote Bookmark p. X jump`
 
 </details>
 
@@ -1508,12 +1509,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/EpubContentRenderer.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/components/reader/EpubContentRenderer.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `renders pure React JSX prose, highlights across nested inline tags with fellow badge, and marks SVG nonProse`
 - ✔ `renders TTS speech sentence highlights across prose text`
 - ✔ `renders block and inlineEquation images without leaking data-archive-path, maps SVG/table attrs, and scrolls fragment links`
 - ✔ `renders overlapping personal + fellow highlights with trailing prose and ignores clicks during active text selection`
+- ✔ `highlights speech sentences spanning inline elements and overlapping annotations and disambiguates duplicate sentences by ratio`
 
 </details>
 
@@ -1537,7 +1539,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderAnnotatedProse.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/reader/ReaderAnnotatedProse.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders archival frontispiece header for section 0 when title or author exists`
 - ✔ `renders chapter header for inner sections and null when sectionTitle is omitted after section 0`
@@ -1545,6 +1547,7 @@
 - ✔ `highlights the active speech sentence when no annotations match`
 - ✔ `renders personal highlights, fellow badges, overlapping inner spans, and guards active text selection clicks`
 - ✔ `uses non-interactive curl preview testids and omits annotation click handlers when isOverlayPreview is true`
+- ✔ `highlights canonical speech sentences across line breaks, overlapping user/fellow annotations, and duplicate offset ratios`
 
 </details>
 
@@ -1782,7 +1785,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSpeechBar.test.tsx</code></b> (17 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSpeechBar.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `renders null when isOpen is false`
 - ✔ `renders with elevated z-[10001] stacking context to remain interactive above drawer backdrops`
@@ -1801,6 +1804,7 @@
 - ✔ `automatically enters minimized mode and docks at the top when isDrawerOpen is true`
 - ✔ `handles playback toggling, pause, themes, and empty sentence counts inside minimized mode`
 - ✔ `supports drag threshold cues, downward collapse to mini-pill, downward dismiss from mini-pill, upward drawer dismiss, and vertical magnetic snapping`
+- ✔ `renders optional "Bookmark p. X" jump pill in expanded and minimized modes and hides when docked above drawer or omitted`
 
 </details>
 
@@ -1817,7 +1821,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (41 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (42 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1860,6 +1864,7 @@
 - ✔ `tracks live finger-scrubbed forward/backward curls using prevPagePreview/nextPagePreview, commits once without double-flipping, and cancels cleanly on snap-back or touchcancel`
 - ✔ `renders personal, Fellow, and speech highlights inside triggered and interactive N+1 curl overlays without duplicating live DOM IDs and suppresses post-swipe mark clicks`
 - ✔ `aligns incoming-unfurl backward curl vertical offset to prevPageBookmarkRow and avoids duplicate page-entry bookmark scroll jumps`
+- ✔ `auto-scrolls out-of-band speech highlights cleanly, skips when already visible or flipping 3D, registers viewport metrics getter, and isolates 3D underlay speech`
 
 </details>
 
@@ -3081,7 +3086,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 531 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 536 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3618,7 +3623,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/reader-annotator.test.ts</code></b> (31 tests)</summary>
+<summary><b><code>src/lib/reader-annotator.test.ts</code></b> (33 tests)</summary>
 
 - ✔ `returns empty array when text or annotations are empty`
 - ✔ `returns empty array when no annotations match the text`
@@ -3651,11 +3656,13 @@
 - ✔ `handles separator-heavy boundary snapping, clamping bounds, sentence chaining, and CRLF paragraphs`
 - ✔ `resolves exact reflowed page preferring preferredPage before falling back across virtual pages`
 - ✔ `computes monotonic high-water Spoiler Shield boundary and gates fellow annotations strictly`
+- ✔ `resolves wrapped canonical sentences and disambiguates duplicate sentences using preferredStartRatio`
+- ✔ `partitions slices against active speech spans cleanly across non-overlapping, partial, and contained ranges`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/reader-bookmark-geometry.test.ts</code></b> (9 tests)</summary>
+<summary><b><code>src/lib/reader-bookmark-geometry.test.ts</code></b> (10 tests)</summary>
 
 - ✔ `collects contiguous text segments while excluding fellow scholar highlight badges`
 - ✔ `returns null when needle or haystack is empty or needle is not found`
@@ -3666,6 +3673,7 @@
 - ✔ `resolves legacy bookmark_text containing -- dashes and _italic_ wrappers against reflowed content`
 - ✔ `falls back to nearest row slice in extractRowTextFromElement when targetRow falls in an inter-line gap`
 - ✔ `resolves row-snapped DOM client points, steps vertically by row, and aligns source-to-DOM endpoint rects around fellow badges`
+- ✔ `returns 0 near scroll top, maps geometric visible lines, and falls back proportionally without layout rects`
 
 </details>
 
@@ -3824,7 +3832,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/speech-utils.test.ts</code></b> (8 tests)</summary>
+<summary><b><code>src/lib/speech-utils.test.ts</code></b> (10 tests)</summary>
 
 - ✔ `normalizes Android underscore locales to BCP-47 hyphenated tags`
 - ✔ `matches regional dialects of the target book language while rejecting unrelated languages`
@@ -3834,6 +3842,8 @@
 - ✔ `awards highest points to natural/neural voices compatible with language and demotes mechanical`
 - ✔ `sorts voices prioritizing natural and language-matched voices first`
 - ✔ `resolves best voice prioritizing preferredVoiceURI if compatible or defaulting to top ranked`
+- ✔ `segments prose into normalized spoken sentences paired with exact raw start/end bounds`
+- ✔ `prioritizes active silk bookmarks (with duplicate row-ratio disambiguation), then scroll offset, then page start`
 
 </details>
 
@@ -3902,7 +3912,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (48 Suites · 402 Tests)
+### 🔄 Hooks & React Query (48 Suites · 403 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -4186,7 +4196,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (25 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (26 tests)</summary>
 
 - ✔ `returns true for high-definition neural, natural, and voiceURI network voices`
 - ✔ `returns false for standard mechanical or missing voice names and normalizes locales`
@@ -4213,6 +4223,7 @@
 - ✔ `clears active inter-sentence delay timeout on stop()`
 - ✔ `handles Chromium fallback polling timers on mount and text flip during active sentence delay`
 - ✔ `hydrates voices when voices load asynchronously after initial mount (Chromium cold start)`
+- ✔ `exposes sentenceSpans, currentSentenceSpan, and currentSentenceOffsetRatio when starting mid-page via play(startIndex)`
 
 </details>
 

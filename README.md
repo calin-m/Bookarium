@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203209%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203220%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.32%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.31%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3209 tests across 336 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3220 tests across 336 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,9 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.138)
+## 🛠️ Latest Improvements (v2.9.139)
 
-- **CI Living Docs Check & Full V8 Coverage Refresh (`.github/workflows/ci.yml`, `docs/{GITHUB_ACTIONS,PIPELINE_GUIDE,QUALITY_AUDIT_REPORT}.md`, `README.md`)**: Isolated `README.md` inside `.github/workflows/ci.yml` (`set -euo pipefail`) behind `git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md` so CI continues blocking real Diagram 1, Latest Release, or telemetry drift while tolerating sub-percent V8 coverage-badge floats across runs, aligned the CI workflow runbooks in `GITHUB_ACTIONS.md` and `PIPELINE_GUIDE.md`, and refreshed live `336`-suite V8 coverage metrics via full `npm test` (`ADR-081`).
+- **Bookmark- & Scroll-Aware Read Aloud Start + Optional `"Bookmark p. X"` Jump CTA (`src/lib/{speech-utils,reader-bookmark-geometry}.ts`, `src/hooks/reader/useReaderSpeech.ts`, `src/components/reader/{BookReaderClient,ReaderSpeechBar,ReaderSurface}.tsx`)**: Added raw-offset `segmentTextIntoSentenceSpans`, lazy viewport source-offset probing (`resolveFirstVisibleSourceOffset`), and `resolveSpeechStartSentenceIndex` so opening or playing Read Aloud begins from an active silk bookmark on the current page (or visible viewport line in plain-text scroll mode, defaulting to sentence `0` on unbookmarked pages), paired with a themed `"Bookmark p. X"` pill button in `ReaderSpeechBar` to jump directly to a remote bookmark and begin narration there (`ADR-018`).
+- **Canonical Read Aloud Highlight Parity, Annotation/EPUB Overlap Slicing, Pause Retention & Safe-Band Auto-Scroll (`src/lib/reader-annotator.ts`, `src/components/reader/{ReaderAnnotatedProse,EpubContentRenderer,ReaderSurface,BookReaderClient}.tsx`)**: Aligned `BookReaderClient` narration text 1:1 with rendered prose (`formatReaderDisplayContent` for plain text and active `richPagination` pages for rich editions), introduced `resolveHighlightedSentenceSpan` and `splitSliceWithSpeechRange` so active speech highlights track across hard wraps, dashes, italics, inline EPUB elements, and personal/fellow annotations with `currentSentenceOffsetRatio` duplicate disambiguation, retained active `<mark data-testid="speech-highlight">` spans while paused, isolated forward 3D curl underlays (`underlayHighlightedSentence: undefined`), and added safe-band viewport auto-scrolling above `ReaderSpeechBar` (`ADR-018`, `ADR-089`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -166,7 +167,7 @@ Bookarium is structured around six core engineering pillars:
 ### 3. 🌐 Universal Languages, Historical Editions & Web Speech Narration
 * **20-Language Catalog & Archive Filtering (12 Primary + 8 Extended)**: Full search and facet filtering across 20 languages via `<LanguageSelector />` and `AdvancedFilterDrawer`.
 * **Relational FRBR Historical Editions & Translations (`ReaderLanguageDrawer`)**: In-reader discovery of authentic foreign-language Gutenberg editions indexed via Wikidata `P2034` relational work clusters (`public.book_translations`) with 7-day Edge CDN caching and client author-AST fallback.
-* **Synchronized W3C Voice Read-Aloud (Text-to-Speech)**: Offline-first narration (`window.speechSynthesis`, `useReaderSpeech.ts`) with automatic language-voice pairing, amber sentence highlight tracking, speed presets (`0.85x–2.0x`), and OS MediaSession lockscreen controls, plus native browser translation guidance.
+* **Synchronized W3C Voice Read-Aloud (Text-to-Speech)**: Offline-first narration (`window.speechSynthesis`, `useReaderSpeech.ts`, `ReaderSpeechBar.tsx`) with automatic language-voice pairing, canonical annotation- and EPUB-safe sentence highlight tracking (`resolveHighlightedSentenceSpan`), safe-band viewport auto-scroll, bookmark/scroll-aware start anchoring paired with an optional remote `"Bookmark p. X"` jump pill, speed presets (`0.85x–2.0x`), and OS MediaSession lockscreen controls, plus native browser translation guidance.
 
 ### 4. ⚡ Offline-First Persistence, Cloud Sync & Data Sovereignty
 * **Native IndexedDB Offline Storage, Same-Origin R2 Cover LRU & Adaptive Offline Catalog**: Persists human-downloaded unabridged plain-text volumes and binary rich archives (`archiveBlob` `.epub`/`.html.zip`, bounded by configurable device-local `offlineStorageLimitMb` defaulting to `100 MiB` via `OfflineStorageLimitError`) in `offline_books` alongside local binary cover `Blob`s (`BookariumOfflineDB` v2: `offline_books` + bounded `300`-entry / `30d` `cover_cache` LRU, resolved via `useOfflineCoverImage.ts` ahead of same-origin `/api/books/content?type=cover` R2 reads with zero external cover hotlinking) for `0ms` offline reading. Includes App Shell `v7` Service Worker caching (`public/sw.js`), an **Adaptive Offline Catalog** (`useOfflineCatalogFallback.ts`), the **`Downloaded (N)` Smart Shelf**, and unified `Downloaded` filtering across all personal collections.

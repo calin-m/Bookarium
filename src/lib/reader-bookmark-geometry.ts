@@ -1,10 +1,10 @@
 /**
  * @module
- * @scope DOM `Range` row-geometry engine measuring per-line bookmark placement (`extractRowTextFromElement`), duplicate-line reflow resolution (`resolveTextRowSpanInElement`), and interactive highlight crop handle hit-testing (`resolveTextOffsetFromClientPoint`, `measureSelectionEndpointRects`).
+ * @scope DOM `Range` row-geometry engine measuring per-line bookmark placement (`extractRowTextFromElement`), duplicate-line reflow resolution (`resolveTextRowSpanInElement`), visible scroll-viewport source offset resolution (`resolveFirstVisibleSourceOffset`), and interactive highlight crop handle hit-testing (`resolveTextOffsetFromClientPoint`, `measureSelectionEndpointRects`).
  * @invariant Exclude injected `[data-testid="fellow-highlight-badge"]` DOM superscripts and `[data-epub-nonprose="true"]` SVG/MathML/image subtrees inside `collectContentTextSegments` (`TreeWalker`) so character offsets stay aligned with pure canonical page text (`buildSourceToDomOffsetMap`).
- * @invariant Binary-search rendered character bounding rectangles (`measureCharRect`), resolve vertical row-snapped drag points via visual line grouping (`DEFAULT_ROW_Y_TOLERANCE_PX`), and disambiguate duplicate phrases on the same page by shortest row distance to `fallbackRow` with relative ratio tiebreaking.
- * @rationale Separating pure DOM `Range` geometry from React components allows reflow-resilient multi-row bookmark snapping and row-snapping crop handles to remain fast and deterministically unit-tested.
- * @adr ADR-068, ADR-080
+ * @invariant Binary-search rendered character bounding rectangles (`measureCharRect`), resolve vertical row-snapped drag points via visual line grouping (`DEFAULT_ROW_Y_TOLERANCE_PX`), resolve top-visible scroll offsets with a proportional layoutless fallback (`resolveFirstVisibleSourceOffset`), and disambiguate duplicate phrases on the same page by shortest row distance to `fallbackRow` with relative ratio tiebreaking.
+ * @rationale Separating pure DOM `Range` geometry from React components allows reflow-resilient multi-row bookmark snapping, scroll-aware Read Aloud anchors, and row-snapping crop handles to remain fast and deterministically unit-tested.
+ * @adr ADR-018, ADR-068, ADR-080
  */
 
 import { findAllCanonicalTextSpans } from './reader-annotator';
@@ -615,5 +615,49 @@ export function measureSelectionEndpointRects(
 
   if (!startRect || !endRect) return null;
   return { startRect, endRect };
+}
+
+/**
+ * Resolves the canonical `sourceText` character offset at the top of the visible reading band
+ * inside scrolled `mainEl`, returning `0` near top (`scrollTop <= 40`) and falling back to a
+ * proportional scroll ratio when DOM bounding rectangles are unavailable.
+ */
+export function resolveFirstVisibleSourceOffset(
+  mainEl: HTMLElement | null,
+  contentEl: HTMLElement | null,
+  sourceText: string
+): number {
+  if (!mainEl || !contentEl || !sourceText || mainEl.scrollTop <= 40) {
+    return 0;
+  }
+
+  const segments = collectContentTextSegments(contentEl);
+  const totalDomChars = segments.length > 0 ? segments[segments.length - 1].end : 0;
+  if (totalDomChars <= 0) {
+    return 0;
+  }
+
+  const mainRect = mainEl.getBoundingClientRect();
+  const contentRect = contentEl.getBoundingClientRect();
+  const hasVisibleLayout =
+    mainRect.height > 0 &&
+    (contentRect.width > 0 ||
+      contentRect.height > 0 ||
+      measureNearestCharRect(segments, totalDomChars, 0, 4) !== null);
+
+  if (hasVisibleLayout) {
+    const horizontalMargin = Math.max(contentRect.left + 8, mainRect.left + 16);
+    const targetY = Math.max(mainRect.top + 88, contentRect.top + 4);
+    const domOffset = resolveTextOffsetFromClientPoint(contentEl, horizontalMargin, targetY);
+    if (domOffset !== null) {
+      const { domToSource } = buildSourceToDomOffsetMap(sourceText, segments);
+      const mapped = domToSource[Math.min(domOffset, domToSource.length - 1)] ?? domOffset;
+      return Math.max(0, Math.min(sourceText.length - 1, mapped));
+    }
+  }
+
+  if (mainEl.scrollHeight <= 0) return 0;
+  const clampedRatio = Math.min(1, Math.max(0, mainEl.scrollTop / mainEl.scrollHeight));
+  return Math.floor(clampedRatio * sourceText.length);
 }
 
