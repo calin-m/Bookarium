@@ -248,14 +248,14 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.140'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.141'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read`; job-level `contents: write`, `timeout-minutes: 25`
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:
   1. Checkout repo with `fetch-depth: 0` and `persist-credentials: false`, setup Node `24` with npm cache, run `npm ci --ignore-scripts`.
   2. Run `npm run verify` (full 7-Gateway verification before release publication).
   3. Extract the exact section matching the active release version from [`CHANGELOG.md`](../CHANGELOG.md) into `RELEASE_NOTES.md`.
-  4. Publish the GitHub Release via `softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4` (`generate_release_notes: true`).
+  4. Publish the GitHub Release via `softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5` (`generate_release_notes: true`).
 - **Local Pre-Release Checklist**:
   ```bash
   # Sync versioned docs & run pre-commit approval + security/governance gates
@@ -397,7 +397,7 @@ Manual-only (`workflow_dispatch`), zero-`npm ci` read-only audit scanning stored
 | **Node.js Setup** | `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (`v7.2.0`) | Pins `node-version: '24'` across 8 Node.js workflows (enables `cache: 'npm'` except `r2-content-scan.yml` and `cache-purge.yml`, which need zero npm dependencies). |
 | **CodeQL Action (`init` / `analyze`)** | `github/codeql-action/*@915412ff23e8b7659517e607487dbeae018f2934` (`v4.39.5`) | Executes multi-target `javascript-typescript` and `actions` SARIF analysis inside `codeql.yml`. |
 | **Dependency Review Action** | `actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec` (`v5.0.1`) | Enforces `high` CVE and `GPL`/`AGPL` license checks on PR dependency changes inside `dependency-review.yml`. |
-| **Release Publisher** | `softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3` (`v3.0.4`) | Publishes GitHub Releases from extracted `CHANGELOG.md` notes inside `release.yml`. |
+| **Release Publisher** | `softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60` (`v3.0.5`) | Publishes GitHub Releases from extracted `CHANGELOG.md` notes inside `release.yml`. |
 | **`actions/download-artifact`** | `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (`v8.0.2`) | Pinned SHA action executed inside `catalog-sync.yml`. |
 | **`actions/upload-artifact`** | `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9` (`v7.0.2`) | Pinned SHA action executed inside `catalog-sync.yml`. |
 

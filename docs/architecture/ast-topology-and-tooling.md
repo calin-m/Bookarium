@@ -1,7 +1,7 @@
 # Testing Pipeline, Repository Topology, AST Call Graph & Node Tooling — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-06`  
+> **Last Synchronized**: `2026-12-07`  
 > **Topology Health**: `327` Modules Analyzed • `1513` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
@@ -573,13 +573,13 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | :--- | :--- | :--- | :--- |
 | **`@supabase/ssr`** | `^0.12.7` | Production Runtime | Server-Side Rendering (SSR) cookie-based authentication and Supabase client creation. |
 | **`@supabase/supabase-js`** | `^2.119.2` | Production Runtime | Universal client for PostgreSQL, Row-Level Security, GIN search & cloud synchronization. |
-| **`@tanstack/react-query`** | `^5.108.4` | Production Runtime | Asynchronous server-state management, cache deduplication & windowed predictive prefetching. |
+| **`@tanstack/react-query`** | `^5.108.6` | Production Runtime | Asynchronous server-state management, cache deduplication & windowed predictive prefetching. |
 | **`@vercel/analytics`** | `^2.0.1` | Production Runtime | Privacy-preserving, cookie-less audience telemetry on Vercel Edge. |
 | **`@vercel/speed-insights`** | `^2.1.0` | Production Runtime | Real User Monitoring (RUM) for Core Web Vitals (LCP, FID, CLS, INP). |
 | **`clsx`** | `^2.1.1` | Production Runtime | Utility for constructing conditional classNames efficiently. |
-| **`fflate`** | `^0.8.3` | Production Runtime | Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`). |
+| **`fflate`** | `^0.8.4` | Production Runtime | Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`). |
 | **`framer-motion`** | `^14.14.0` | Production Runtime | AnimatePresence enter/exit springs across modals, popovers, and ribbons, shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup/MotionReveal cascades. |
-| **`lucide-react`** | `^1.80.0` | Production Runtime | Accessible SVG icon primitives across reading workbench and UI dialogs. |
+| **`lucide-react`** | `^1.88.0` | Production Runtime | Accessible SVG icon primitives across reading workbench and UI dialogs. |
 | **`next`** | `^16.5.0` | Production Runtime | Next.js 16 App Router full-stack framework with React Server Components and Turbopack. |
 | **`react`** | `^19.3.1` | Production Runtime | React 19 declarative component and rendering engine. |
 | **`react-dom`** | `^19.3.1` | Production Runtime | DOM renderer for React 19. |
@@ -590,11 +590,11 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`@tailwindcss/postcss`** | `^4.3.5` | Development & AST Tooling | PostCSS integration for Tailwind CSS v4 Oxide compilation. |
 | **`@testing-library/jest-dom`** | `^8.0.0` | Development & AST Tooling | Custom DOM matchers for accessible assertion verification. |
 | **`@testing-library/react`** | `^16.1.0` | Development & AST Tooling | Framework-agnostic React component testing verifying authentic user journeys. |
-| **`@testing-library/user-event`** | `^14.6.13` | Development & AST Tooling | Simulates authentic pointer and keyboard interactions in test suites. |
+| **`@testing-library/user-event`** | `^14.6.14` | Development & AST Tooling | Simulates authentic pointer and keyboard interactions in test suites. |
 | **`@types/node`** | `^24.19.4` | Development & AST Tooling | TypeScript definitions for Node.js runtime and standard library APIs. |
 | **`@types/react`** | `^19.3.2` | Development & AST Tooling | TypeScript definitions for React 19 core primitives. |
 | **`@types/react-dom`** | `^19.3.0` | Development & AST Tooling | TypeScript definitions for React DOM. |
-| **`@vitejs/plugin-react`** | `^6.3.0` | Development & AST Tooling | Fast React transform plugin for Vitest test execution. |
+| **`@vitejs/plugin-react`** | `^6.3.1` | Development & AST Tooling | Fast React transform plugin for Vitest test execution. |
 | **`@vitest/coverage-v8`** | `^5.1.2` | Development & AST Tooling | Native V8 code coverage provider enforcing tiered 95/95/92/85% test thresholds. |
 | **`@vitest/ui`** | `^5.1.2` | Development & AST Tooling | Interactive graphical browser interface for Vitest execution. |
 | **`concurrently`** | `^10.1.0` | Development & AST Tooling | Parallel task orchestration for dev servers, watchers, and browser launchers. |
@@ -602,8 +602,8 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`eslint-config-next`** | `^16.5.0` | Development & AST Tooling | Next.js 16 ESLint ruleset enforcing App Router, Core Web Vitals, and TypeScript standards. |
 | **`husky`** | `^9.1.7` | Development & AST Tooling | Git hooks orchestration gating pre-commit verification. |
 | **`jsdom`** | `^31.0.1` | Development & AST Tooling | Headless browser DOM environment for Node.js Vitest test execution. |
-| **`knip`** | `^6.48.0` | Development & AST Tooling | Static analysis auditor detecting unused dependencies, dead exports, and orphaned files. |
-| **`msw`** | `^3.0.7` | Development & AST Tooling | Mock Service Worker v3 intercepting network requests for isolated deterministic testing. |
+| **`knip`** | `^6.53.0` | Development & AST Tooling | Static analysis auditor detecting unused dependencies, dead exports, and orphaned files. |
+| **`msw`** | `^3.0.9` | Development & AST Tooling | Mock Service Worker v3 intercepting network requests for isolated deterministic testing. |
 | **`postcss`** | `^8.5.33` | Development & AST Tooling | CSS transformer tool for Tailwind CSS v4 processing. |
 | **`tailwindcss`** | `^4.3.5` | Development & AST Tooling | Utility-first CSS framework v4 with Oxide compiler engine. |
 | **`typescript`** | `^5.9.3` | Development & AST Tooling | Static type system verifying strict compile-time safety (zero any). |

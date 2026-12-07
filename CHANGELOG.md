@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.141] - 2026-12-07
+### *Non-Breaking Queued Dependency & Action Batch, Node 24 @types/node Guard & AGENTS.md Sync*
+
+### Changed
+- **Queued Minor/Patch Upgrades, Release Action Pin & Node 24 Dependabot Guard (`package.json`, `package-lock.json`, `.github/workflows/release.yml`, `.github/dependabot.yml`, `docs/GITHUB_ACTIONS.md`, `AGENTS.md`)**: Upgraded `@tanstack/react-query` (`5.108.6`), `fflate` (`0.8.4`), `lucide-react` (`1.88.0`), `@testing-library/user-event` (`14.6.14`), `@vitejs/plugin-react` (`6.3.1`), `knip` (`6.53.0`), and `msw` (`3.0.9`), bumped `softprops/action-gh-release` to `v3.0.5` (`88b7839...`) in `release.yml`, added a `@types/node` `semver-major` ignore in `.github/dependabot.yml` for Node 24 LTS parity, and retained Next.js `16.5.0`'s managed `AGENTS.md` footer (`ADR-080`).
+
+
 ## [2.9.140] - 2026-12-06
 ### *Non-Breaking Dependabot Batch (#39–#46), Lockstep Next.js 16.5.0 & Dependabot Grouping*
 

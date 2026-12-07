@@ -7,7 +7,7 @@
 [![React](https://img.shields.io/badge/React-19.3.1-blue?style=flat-square&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4.3.5-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.4-FF4154?style=flat-square&logo=reactquery&logoColor=white)](https://tanstack.com/query)
+[![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.6-FF4154?style=flat-square&logo=reactquery&logoColor=white)](https://tanstack.com/query)
 [![Zustand](https://img.shields.io/badge/Zustand-5.1.0-443E38?style=flat-square)](https://github.com/pmndrs/zustand)
 [![Framer Motion](https://img.shields.io/badge/Framer%20Motion-14.14.0-0055FF?style=flat-square&logo=framer&logoColor=white)](https://motion.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24%20LTS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -18,8 +18,8 @@
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Vitest](https://img.shields.io/badge/Vitest-336%20Suites%20%7C%203220%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
-[![MSW](https://img.shields.io/badge/MSW-3.0.7-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.31%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![MSW](https://img.shields.io/badge/MSW-3.0.9-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.3%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -116,9 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.140)
+## 🛠️ Latest Improvements (v2.9.141)
 
-- **Lockstep Dependency, GitHub Actions & Dependabot Grouping Maintenance (`package.json`, `package-lock.json`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `docs/{PIPELINE_GUIDE,GITHUB_ACTIONS}.md`)**: Upgraded `next` + `eslint-config-next` (`16.5.0`), `tailwind-merge` (`3.7.3`), `@babel/parser` + `@babel/traverse` (`8.1.5`), and `concurrently` (`10.1.0`), bumped pinned SHAs to `actions/setup-node@v7.2.0` (`8` workflows), `actions/upload-artifact@v7.0.2`, and `actions/download-artifact@v8.0.2` (`catalog-sync.yml` `node24` pair), and added lockstep `groups:` (`nextjs`, `babel`, `vitest-testing`, `tailwind`, `github-artifacts`) to `.github/dependabot.yml` resolving Dependabot PRs `#39`–`#46` (`ADR-080`).
+- **Queued Minor/Patch Upgrades, Release Action Pin & Node 24 Dependabot Guard (`package.json`, `package-lock.json`, `.github/workflows/release.yml`, `.github/dependabot.yml`, `docs/GITHUB_ACTIONS.md`, `AGENTS.md`)**: Upgraded `@tanstack/react-query` (`5.108.6`), `fflate` (`0.8.4`), `lucide-react` (`1.88.0`), `@testing-library/user-event` (`14.6.14`), `@vitejs/plugin-react` (`6.3.1`), `knip` (`6.53.0`), and `msw` (`3.0.9`), bumped `softprops/action-gh-release` to `v3.0.5` (`88b7839...`) in `release.yml`, added a `@types/node` `semver-major` ignore in `.github/dependabot.yml` for Node 24 LTS parity, and retained Next.js `16.5.0`'s managed `AGENTS.md` footer (`ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
