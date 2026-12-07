@@ -51,16 +51,34 @@ export default function CopyrightPage() {
             <h1 className="text-3xl sm:text-4xl font-serif font-bold text-foreground tracking-tight">
               Copyright &amp; Public Domain Governance
             </h1>
-            <p className="text-sm sm:text-base text-muted-foreground font-sans leading-relaxed">
+            <p className="text-sm sm:text-base text-muted-foreground font-sans leading-relaxed max-w-prose">
               Bookarium is engineered with an unwavering commitment to cultural preservation and international copyright compliance: 100% public domain literature, multi-jurisdiction legal clearance, and strict adherence to Project Gutenberg policies.
             </p>
+            <nav aria-label="On this page" className="flex flex-wrap items-center gap-1.5 pt-1">
+              {[
+                { id: 'sec-1', label: '1. Manifesto' },
+                { id: 'sec-2', label: '2. Jurisdiction Matrix' },
+                { id: 'sec-3', label: '3. Gutenberg Policy' },
+                { id: 'sec-4', label: '4. HTTP 451' },
+                { id: 'sec-5', label: '5. Takedown Protocol' },
+                { id: 'sec-6', label: '6. Open Archives' },
+              ].map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
           </div>
         </div>
 
         {/* Section Grid */}
         <div className="space-y-6">
           {/* 1. Public Domain Manifesto */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-1" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <FileText className="w-5 h-5" />
@@ -72,7 +90,7 @@ export default function CopyrightPage() {
                 <p className="text-xs font-mono text-muted-foreground">Universal Cultural Heritage &amp; Zero DRM</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Every volume served to readers on Bookarium is verified against public domain rules. While our catalog index tracks per-entry rights metadata to block copyrighted entries at the API boundary with{' '}
               <code className="font-mono text-primary font-semibold">copyright=false</code>, browse and search results are filtered per country against regional author and translator lifespan rules, and unabridged text streaming, downloads, and passage extraction are withheld under{' '}
               <code className="font-mono text-primary font-semibold">HTTP 451</code> wherever local copyright protection applies. There are zero digital rights management (DRM) restrictions, zero paywalls, zero advertisements, and zero reader subscriptions.
@@ -85,7 +103,7 @@ export default function CopyrightPage() {
           </section>
 
           {/* 2. Multi-Jurisdictional Legal Matrix */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs">
+          <section id="sec-2" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
@@ -97,7 +115,7 @@ export default function CopyrightPage() {
                 <p className="text-xs font-mono text-muted-foreground">Berne Convention &amp; Territorial Duration Rules</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans max-w-prose">
               Under the <strong className="text-foreground font-medium">Berne Convention for the Protection of Literary and Artistic Works</strong>, copyright protection is strictly territorial. A work that is in the public domain in one nation may still be subject to statutory protection in another:
             </p>
 
@@ -154,7 +172,7 @@ export default function CopyrightPage() {
           </section>
 
           {/* 3. Project Gutenberg Policy Compliance */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-3" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                 <Server className="w-5 h-5" />
@@ -166,7 +184,7 @@ export default function CopyrightPage() {
                 <p className="text-xs font-mono text-muted-foreground">Robot Access Policy &amp; Terms of Use Adherence</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Bookarium is designed to be an exemplary downstream citizen of the{' '}
               <a
                 href={SITE_CONFIG.PROJECT_GUTENBERG}
@@ -205,7 +223,7 @@ export default function CopyrightPage() {
               </a>:
             </p>
 
-            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-2 font-sans pl-1">
+            <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-2 font-sans max-w-prose">
               <li>
                 <strong className="text-foreground font-medium">Zero Live Visitor Traffic to Project Gutenberg:</strong> Runtime reading sessions, cover artwork, plain-text exports, original <code className="font-mono">.epub</code>/<code className="font-mono">.html.zip</code> archive downloads, and client-generated HTML/EPUB editions never trigger client, SSR, or API mirror requests against <code className="font-mono text-primary font-semibold">www.gutenberg.org</code> or external mirrors. All public-domain assets are self-hosted and streamed from Bookarium&apos;s private Cloudflare R2 storage and regional Edge CDN.
               </li>
@@ -228,7 +246,7 @@ export default function CopyrightPage() {
           </section>
 
           {/* 4. HTTP 451 & Edge Geolocation */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-4" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
@@ -240,7 +258,7 @@ export default function CopyrightPage() {
                 <p className="text-xs font-mono text-muted-foreground">RFC 7725 Territorial Enforcement &amp; Fail-Closed Heuristics</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               When an entry carries an active copyright notice in Project Gutenberg metadata (blocked globally, including in the United States) or when a title cleared in the US remains protected in your country (such as an author or translator deceased within local <code className="font-mono">Life+70</code>, <code className="font-mono">Life+80</code>, or <code className="font-mono">Life+100</code> terms), Bookarium halts plain-text streaming (<code className="font-mono">/api/books/content</code>) and dynamic OpenGraph book cards (<code className="font-mono">/api/books/content?type=card</code> and <code className="font-mono">/og/books/[file]</code>) and returns standard{' '}
               <code className="font-mono text-primary font-semibold">HTTP 451: Unavailable For Legal Reasons</code>.
             </p>
@@ -262,7 +280,7 @@ export default function CopyrightPage() {
           </section>
 
           {/* 5. Notice & Takedown Protocol */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-5" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
@@ -274,7 +292,7 @@ export default function CopyrightPage() {
                 <p className="text-xs font-mono text-muted-foreground">Copyright Holder Inquiries &amp; Rapid Resolution</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Bookarium respects the legitimate rights of authors, translators, and literary estates. If you are a copyright holder or authorized representative and believe that a volume or translation has been made available in a jurisdiction where it remains protected:
             </p>
 
@@ -305,7 +323,7 @@ export default function CopyrightPage() {
 
             <div className="bg-muted/50 border border-border rounded-xl p-4 text-xs font-sans text-muted-foreground space-y-2">
               <p className="font-medium text-foreground">Please provide the following details in your notice:</p>
-              <ul className="list-disc list-inside space-y-1 pl-1">
+              <ul className="list-disc pl-4 space-y-1.5">
                 <li>Identification of the copyrighted work and specific Bookarium/Gutenberg ID.</li>
                 <li>Jurisdiction(s) in which copyright is asserted and author/translator date of death.</li>
                 <li>Evidence of ownership or legal authorization from the author or estate.</li>
@@ -342,7 +360,7 @@ export default function CopyrightPage() {
           </section>
 
           {/* 6. Upstream Open Cultural Archives */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-6" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
                 <BookOpen className="w-5 h-5" />

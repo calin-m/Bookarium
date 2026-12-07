@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Gauge } from 'lucide-react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
@@ -38,7 +38,33 @@ export const SpeechVoiceAndSpeedControls: React.FC<SpeechVoiceAndSpeedControlsPr
   onRateChange,
 }) => {
   const [isSpeedMenuOpen, setIsSpeedMenuOpen] = useState(false);
+  const speedMenuRef = useRef<HTMLDivElement>(null);
+  const speedTriggerRef = useRef<HTMLButtonElement>(null);
   const activeTheme = getReaderTheme(theme);
+
+  useEffect(() => {
+    if (!isSpeedMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSpeedMenuOpen(false);
+        speedTriggerRef.current?.focus();
+      }
+    };
+
+    const handlePointerDownOutside = (e: PointerEvent | MouseEvent) => {
+      if (speedMenuRef.current && !speedMenuRef.current.contains(e.target as Node)) {
+        setIsSpeedMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
+    };
+  }, [isSpeedMenuOpen]);
 
   return (
     <div className="flex items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
@@ -87,12 +113,13 @@ export const SpeechVoiceAndSpeedControls: React.FC<SpeechVoiceAndSpeedControlsPr
       )}
 
       {/* Speed Preset Selector */}
-      <div className="relative">
+      <div className="relative" ref={speedMenuRef}>
         <button
+          ref={speedTriggerRef}
           type="button"
           onClick={() => setIsSpeedMenuOpen((prev) => !prev)}
           className={cn(
-            'px-2.5 py-1.5 min-h-[40px] rounded-lg border text-[11px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer',
+            'px-2.5 py-1.5 min-h-[40px] rounded-lg border text-[11px] font-mono font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
             activeTheme.button
           )}
           aria-label={`Speech rate: ${rate}x`}

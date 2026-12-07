@@ -963,13 +963,16 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(28);
     expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(45);
     expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(58);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(58);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(189);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(59);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(190);
     expect(astParser.TIER_1_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining(['scripts/lib/gutenberg-rsync.js', 'src/app/auth/callback/route.ts'])
     );
     expect(astParser.TIER_2_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining(['src/components/reader/EpubContentRenderer.tsx'])
+    );
+    expect(astParser.TIER_4_CONTRACTED_MODULES).toEqual(
+      expect.arrayContaining(['src/components/ui/Skeleton.tsx'])
     );
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));

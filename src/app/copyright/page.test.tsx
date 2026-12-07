@@ -234,5 +234,14 @@ describe('CopyrightPage', () => {
     fireEvent.click(backToTopBtn);
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
+
+  it('renders jump-to-section navigation pills and constrains narrative prose with max-w-prose', () => {
+    const { container } = render(<CopyrightPage />);
+    const tocNav = screen.getByRole('navigation', { name: 'On this page' });
+    expect(tocNav).toBeInTheDocument();
+    expect(tocNav.querySelectorAll('a')).toHaveLength(6);
+    expect(container.querySelector('#sec-3')).toHaveClass('scroll-mt-24');
+    expect(container.querySelector('ul.max-w-prose')).toBeInTheDocument();
+  });
 });
 

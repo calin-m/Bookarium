@@ -121,4 +121,27 @@ describe('ReaderFloatingToolsPod', () => {
     expect(screen.getByTestId('footer-annotations-badge')).toHaveTextContent('2');
     expect(screen.queryByTestId('footer-annotations-bookmark-dot')).toBeNull();
   });
+
+  it('supports ArrowUp/ArrowDown/Home/End keyboard repositioning on the slider handle and wakes dimmed dock on focus', () => {
+    render(
+      <ReaderFloatingToolsPod
+        theme="light"
+        annotationsCount={0}
+        onToggleControls={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('footer-settings-toggle'));
+    const slider = screen.getByTestId('footer-floating-tools-drag-handle');
+    const initialVal = Number(slider.getAttribute('aria-valuenow'));
+
+    fireEvent.keyDown(slider, { key: 'ArrowUp' });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBeGreaterThan(initialVal);
+
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Number(slider.getAttribute('aria-valuemin')));
+
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Number(slider.getAttribute('aria-valuemax')));
+  });
 });

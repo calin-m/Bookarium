@@ -445,4 +445,20 @@ describe('ReaderFooter', () => {
     );
     expect(screen.queryByTestId('footer-annotations-bookmark-dot')).toBeNull();
   });
+
+  it('allows transient empty backspace drafts without losing immediate valid jumps and clamps out-of-range input on blur', () => {
+    const onPageJump = vi.fn();
+    render(<ReaderFooter {...defaultProps} globalPage={12} totalBookPages={100} onPageJump={onPageJump} />);
+
+    const input = screen.getByLabelText('Current Page Number') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    expect(onPageJump).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '999' } });
+    expect(onPageJump).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onPageJump).toHaveBeenCalledWith(100);
+    expect(input.value).toBe('12');
+  });
 });

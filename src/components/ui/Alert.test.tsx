@@ -17,7 +17,7 @@ describe('Alert component', () => {
     expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
 
     rerender(<Alert variant="warning">Pin limit reached</Alert>);
-    expect(screen.getByRole('alert')).toHaveClass('bg-amber-500/10', 'text-amber-800');
+    expect(screen.getByRole('alert')).toHaveClass('bg-amber-500/10', 'text-amber-800', 'sepia:text-amber-300');
 
     rerender(<Alert variant="error">Invalid credentials</Alert>);
     expect(screen.getByRole('alert')).toHaveClass('bg-destructive/10', 'text-destructive');

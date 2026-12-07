@@ -8,11 +8,11 @@ import { ROUTES } from '@/config/routes';
 export default function NotFound() {
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-6 text-foreground">
-      <div className="relative overflow-hidden max-w-lg w-full bg-card border border-border rounded-2xl p-8 sm:p-10 text-center space-y-6 shadow-booksaw">
+      <div className="relative overflow-hidden max-w-lg w-full bg-card border border-border rounded-3xl p-8 sm:p-10 text-center space-y-6 shadow-booksaw">
         <AmbientSanctuaryGlow tone="warm" scale="compact" />
 
         <div className="relative z-10 w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
-          <Compass className="w-8 h-8 animate-pulse" aria-hidden="true" />
+          <Compass className="w-8 h-8 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
         </div>
 
         <div className="relative z-10 space-y-3">

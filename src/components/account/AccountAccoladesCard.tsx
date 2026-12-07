@@ -301,6 +301,7 @@ export function AccountAccoladesCard({
         {/* Bookplate Grid */}
         <StaggerGroup
           key={`accolade-cat-${activeCategory}`}
+          compact
           disabled={!enableStagger}
           data-testid="accolades-compendium-grid"
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pt-2"

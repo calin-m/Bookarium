@@ -73,4 +73,27 @@ describe('BackToTop Component', () => {
     render(<BackToTop threshold={300} />);
     expect(screen.getByTestId('back-to-top-btn')).toBeInTheDocument();
   });
+
+  it('scrolls instantly when prefers-reduced-motion: reduce matches', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      window.scrollY = 450;
+      render(<BackToTop threshold={300} />);
+      fireEvent.click(screen.getByTestId('back-to-top-btn'));
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });

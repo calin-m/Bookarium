@@ -172,7 +172,7 @@ export const TypewriterPlaceholder: React.FC<TypewriterPlaceholderProps> = ({
         <span>{typedWord}</span>
         <span
           aria-hidden="true"
-          className="inline-block w-[1.5px] h-[1.05em] align-[-0.12em] bg-primary/70 ml-[1px] animate-pulse"
+          className="inline-block w-[1.5px] h-[1.05em] align-[-0.12em] bg-primary/70 ml-[1px] animate-pulse motion-reduce:animate-none"
         />
         {suffix ? <span>{suffix}</span> : null}
       </span>

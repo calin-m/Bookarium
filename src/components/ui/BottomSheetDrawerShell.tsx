@@ -4,6 +4,7 @@ import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { motionTokens } from '@/components/motion/motion-config';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 
 /**
@@ -106,7 +107,7 @@ export const BottomSheetDrawerShell: React.FC<
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
             style={{ willChange: 'opacity' }}
             className="fixed inset-0 bg-black/60 pointer-events-auto touch-none"
             onClick={onClose}
@@ -121,7 +122,7 @@ export const BottomSheetDrawerShell: React.FC<
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: motionTokens.duration.normal, ease: motionTokens.ease.smooth }}
             style={{ willChange: 'transform', backfaceVisibility: 'hidden' }}
             className="relative w-full max-w-4xl mx-auto max-h-[88dvh] rounded-t-2xl bg-background text-foreground flex flex-col justify-between shadow-2xl border-t border-border overflow-hidden pointer-events-auto z-10 [transform:translateZ(0)]"
           >
@@ -153,7 +154,7 @@ export const BottomSheetDrawerShell: React.FC<
               <button
                 type="button"
                 onClick={onClose}
-                className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close filters"
                 data-testid={closeBtnTestId}
               >

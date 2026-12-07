@@ -111,7 +111,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
         <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-6">
           <ShieldAlert className="w-8 h-8 text-amber-500" />
         </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 font-mono text-[11px] uppercase tracking-wider font-semibold mb-4">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 sepia:text-amber-400 font-mono text-[11px] uppercase tracking-wider font-semibold mb-4">
           <span>HTTP 451: Unavailable For Legal Reasons</span>
         </div>
         {(bookTitle || bookAuthor) && (

@@ -12,6 +12,7 @@ import {
   Feather,
 } from 'lucide-react';
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
+import { FELLOW_NOTEBOOK_CARD_TOKEN } from '@/config/annotation-tokens';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import {
@@ -133,6 +134,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
   };
 
   const isFellow = isFellowAnnotation(ann);
+  const cardTintHex = isFellow ? FELLOW_NOTEBOOK_CARD_TOKEN.cardTintHex : colorStyle.tintHex;
+  const cardAccentBorder = isFellow ? FELLOW_NOTEBOOK_CARD_TOKEN.borderClass : colorStyle.border;
 
   return (
     <article
@@ -140,10 +143,11 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
       data-notebook-quote-id={ann.id}
       data-active={isActive ? 'true' : 'false'}
       onClick={() => onActivate?.(ann.id)}
-      className={`relative flex flex-col justify-between p-4 sm:p-5 rounded-xl border transition-all duration-300 border-l-4 ${
+      style={{ '--notebook-card-tint': cardTintHex } as React.CSSProperties}
+      className={`relative flex flex-col justify-between p-4 sm:p-5 rounded-xl border transition-all duration-300 border-l-4 bg-card notebook-card-tint ${
         isActive
-          ? 'border-primary/40 shadow-booksaw-hover bg-card'
-          : `${isFellow ? 'border-l-amber-600' : colorStyle.border} border-border bg-card shadow-booksaw hover:shadow-booksaw-hover hover:border-primary/40`
+          ? 'border-primary/40 shadow-booksaw-hover'
+          : `${cardAccentBorder} border-border shadow-booksaw hover:shadow-booksaw-hover hover:border-primary/40`
       }`}
     >
       <div className="space-y-3">
@@ -168,7 +172,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             </CopyBookLinkBlock>
             {isRestricted && (
               <span
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 shrink-0"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-300 border border-amber-500/20 shrink-0"
                 title={`Protected by copyright in ${jurisdictionCountry || 'your jurisdiction'}`}
               >
                 <Lock className="w-2 h-2" />
@@ -185,7 +189,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             {pairedFellowAnnotation && (
               <span
                 data-testid={`notebook-fellow-badge-${pairedFellowAnnotation.id}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 shrink-0"
               >
                 <Feather className="w-2.5 h-2.5" />
                 <span>
@@ -200,7 +204,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             {isFellow ? (
               <span
                 data-testid={`notebook-fellow-badge-${ann.id}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 shrink-0"
               >
                 <Feather className="w-2.5 h-2.5" />
                 <span>
@@ -253,7 +257,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
           <>
             {ann.note ? (
               <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs font-sans text-foreground/90 space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300">
+                <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300">
                   <span className="flex items-center gap-1 font-bold">
                     <Feather className="w-3 h-3" />
                     Fellow Reflection ({formatFellowScholarLabel(ann.fellowDisplayName, ann.fellowUsername)})
@@ -267,7 +271,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             {matchingOwnAnnotation?.note && !isAddingOwnNote && (
               <div
                 data-testid={`notebook-matching-own-note-${ann.id}`}
-                className="p-2.5 rounded-lg bg-muted/60 border border-border text-xs font-sans text-foreground/90 space-y-1"
+                className="p-2.5 rounded-lg bg-muted/85 border border-border text-xs font-sans text-foreground/90 space-y-1"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                   <span className="flex items-center gap-1">
@@ -351,7 +355,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                       title={c.label}
                       onClick={() => setEditColor(c.id)}
                       data-testid={`edit-color-btn-${ann.id}-${c.id}`}
-                      className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 cursor-pointer focus-visible:outline-none ${c.pillClass} ${
+                      className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${c.pillClass} ${
                         isSelected ? c.activeRing : ''
                       }`}
                     />
@@ -402,7 +406,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             </div>
           </div>
         ) : ann.note ? (
-          <div className="p-2.5 rounded-lg bg-muted/60 border border-border text-xs font-sans text-foreground/90 space-y-1">
+          <div className="p-2.5 rounded-lg bg-muted/85 border border-border text-xs font-sans text-foreground/90 space-y-1">
             <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
               <span className="flex items-center gap-1">
                 <MessageSquare className="w-3 h-3 text-primary" />
@@ -480,8 +484,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
           >
             {isCopied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400" />
+                <span className="text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400">Copied</span>
               </>
             ) : (
               <>
@@ -496,7 +500,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
               <div className="flex items-center gap-1">
                 <span
                   data-testid={`notebook-fellow-saved-badge-${ann.id}`}
-                  className="p-1.5 text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-[11px] font-medium select-none"
+                  className="p-1.5 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 flex items-center gap-1 text-[11px] font-medium select-none"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>In My Notes</span>

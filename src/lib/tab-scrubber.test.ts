@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  prefersReducedMotion,
+  resolveAccessibleScrollBehavior,
   getAccordionTabFlexClass,
   getAccordionTabLabelClass,
   resolveScrubbedTabId,
@@ -771,5 +773,31 @@ describe('getAccordionTabLabelClass & getAccordionTabFlexClass responsive tiers'
     expect(container.getAttribute('data-scrubbing')).toBe('true');
     window.dispatchEvent(new Event('touchend'));
     expect(container.getAttribute('data-scrubbing')).toBeNull();
+  });
+
+  it('downgrades smooth scroll behavior cleanly when prefers-reduced-motion is active', () => {
+    const originalMatchMedia = window.matchMedia;
+    try {
+      expect(prefersReducedMotion()).toBe(false);
+      expect(resolveAccessibleScrollBehavior('smooth')).toBe('smooth');
+      expect(resolveAccessibleScrollBehavior('instant')).toBe('instant');
+
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      expect(prefersReducedMotion()).toBe(true);
+      expect(resolveAccessibleScrollBehavior('smooth')).toBe('instant');
+      expect(resolveAccessibleScrollBehavior('auto')).toBe('auto');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

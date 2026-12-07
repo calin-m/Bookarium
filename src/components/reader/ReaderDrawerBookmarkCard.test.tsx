@@ -55,4 +55,24 @@ describe('ReaderDrawerBookmarkCard', () => {
       'Pinned in The Spouter-Inn'
     );
   });
+
+  it('applies reader theme drawer colors and supports keyboard Enter on quote jump', () => {
+    const onJumpBookmark = vi.fn();
+    render(
+      <ReaderDrawerBookmarkCard
+        pinnedBookmark={{
+          chapterIndex: 0,
+          chapterPage: 3,
+          bookmarkRow: 2,
+          bookmarkText: 'Better sleep with a sober cannibal than a drunken Christian.',
+        }}
+        theme="sepia"
+        onJumpBookmark={onJumpBookmark}
+      />
+    );
+
+    expect(screen.getByTestId('drawer-bookmark-item')).toHaveClass('bg-[#332219]');
+    fireEvent.keyDown(screen.getByTestId('drawer-bookmark-quote-text'), { key: 'Enter' });
+    expect(onJumpBookmark).toHaveBeenCalledTimes(1);
+  });
 });

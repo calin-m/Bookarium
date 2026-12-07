@@ -117,7 +117,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
           <UserIcon className="w-7 h-7" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-2xl font-serif font-bold">Guest Reader</h2>
+          <h1 className="text-2xl font-serif font-bold">Guest Reader</h1>
           <p className="text-xs text-muted-foreground font-sans max-w-sm mx-auto">
             Sign in or create an account to customize your profile, sync bookshelves to the cloud, and save your reading preferences across devices.
           </p>

@@ -119,4 +119,9 @@ describe('ReaderExitBookmarkModal', () => {
     render(<ReaderExitBookmarkModal {...defaultProps} isOpen={false} />);
     expect(screen.queryByTestId('reader-exit-bookmark-modal')).not.toBeInTheDocument();
   });
+
+  it('applies active reader theme surface tokens cleanly', () => {
+    render(<ReaderExitBookmarkModal {...defaultProps} theme="sepia" />);
+    expect(screen.getByTestId('reader-exit-bookmark-modal').closest('.rounded-2xl')).toHaveClass('bg-[#332219]');
+  });
 });

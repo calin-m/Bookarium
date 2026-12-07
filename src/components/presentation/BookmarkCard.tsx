@@ -69,6 +69,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
     book.coverUrl
   );
   const [isSymposiumModalOpen, setIsSymposiumModalOpen] = useState(false);
+  const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<CollectionRemovalType | null>(null);
   const roundedProgress = Math.min(100, Math.max(0, Math.round(progressPercent)));
 
@@ -181,7 +182,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
               <div
                 aria-hidden="true"
                 data-testid={`bookmark-card-cover-loading-${book.id}`}
-                className="w-full h-full bg-muted/60 animate-pulse"
+                className="w-full h-full bg-muted/60 animate-pulse motion-reduce:animate-none"
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center p-2 bg-gradient-to-br from-primary-900/10 to-primary-800/20 text-center">
@@ -490,11 +491,14 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
           <button
             type="button"
             disabled={isNetworkOffline}
-            onClick={() => setIsSymposiumModalOpen(true)}
+            onClick={() => {
+              setHasOpenedSymposiumModal(true);
+              setIsSymposiumModalOpen(true);
+            }}
             data-testid="bookmark-card-invite-symposium-btn"
             aria-label={`Invite Fellow to Symposium on ${book.title}`}
             title={isNetworkOffline ? 'Connect to the internet to invite a Fellow' : 'Invite Fellow to Symposium'}
-            className={`h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded border border-border bg-background text-muted-foreground transition-colors shrink-0 ${
+            className={`relative h-7 w-7 sm:h-8 sm:w-8 after:content-[''] after:absolute after:-inset-1.5 sm:after:inset-0 flex items-center justify-center rounded border border-border bg-background text-muted-foreground transition-colors active:scale-95 shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
               isNetworkOffline
                 ? 'opacity-50 cursor-not-allowed'
                 : 'hover:text-primary hover:border-primary/40 hover:bg-primary/5 cursor-pointer'
@@ -510,14 +514,14 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
             onClick={() => onClear(book.id)}
             aria-label={`Remove ${book.title} from reading ledger`}
             title="Remove from Ledger"
-            className="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer shrink-0"
+            className="relative h-7 w-7 sm:h-8 sm:w-8 after:content-[''] after:absolute after:-inset-1.5 sm:after:inset-0 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors active:scale-95 cursor-pointer shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {isSymposiumModalOpen && (
+      {hasOpenedSymposiumModal && (
         <SymposiumInviteModal
           isOpen={isSymposiumModalOpen}
           onClose={() => setIsSymposiumModalOpen(false)}

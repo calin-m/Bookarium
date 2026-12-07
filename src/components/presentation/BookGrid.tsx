@@ -7,6 +7,7 @@ import { BookshelfRack } from './BookshelfRack';
 import { CollectionEmptyState, COLLECTION_EMPTY_ACTION_CLASS } from './CollectionEmptyState';
 import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { LayoutGrid, Library, RotateCcw, AlertTriangle, BookOpen, Heart, ChevronLeft, ChevronRight, Loader2, Info } from 'lucide-react';
 
@@ -143,33 +144,56 @@ export const BookGrid: React.FC<BookGridProps> = ({
           className="flex items-center justify-center gap-2.5 p-3.5 bg-muted/70 border border-border rounded-xl text-xs font-mono text-muted-foreground text-center shadow-xs"
           title="Live public domain database query in progress"
         >
-          <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
+          <Loader2 className="w-4 h-4 text-primary animate-spin motion-reduce:animate-none shrink-0" />
           <span>
             Fetching Page <span className="text-foreground font-bold">{page}</span> from the public domain archive... Deep page queries calculate relational offsets across 78,000+ volumes and may take a moment.
           </span>
           <span className="inline-flex items-center text-primary ml-1" title="Live public domain catalog query in progress">
-            <Info className="w-3.5 h-3.5 animate-bounce text-primary/90 shrink-0" />
+            <Info className="w-3.5 h-3.5 animate-bounce motion-reduce:animate-none text-primary/90 shrink-0" />
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-6">
-          {Array.from({ length: skeletonCount }).map((_, i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-border bg-card p-4 flex flex-col gap-4 animate-pulse min-h-[360px] sm:min-h-[420px]"
-              data-testid="book-skeleton"
-            >
-              <div className="aspect-[3/4] w-full bg-muted rounded-lg" />
-              <div className="space-y-2">
-                <div className="h-4 bg-muted rounded w-3/4" />
-                <div className="h-3 bg-muted rounded w-1/2" />
-              </div>
-              <div className="grid grid-cols-2 gap-2 mt-auto">
-                <div className="h-8 bg-muted rounded-lg" />
-                <div className="h-8 bg-muted rounded-lg" />
-              </div>
+        {activeViewMode === 'shelf' ? (
+          <div
+            data-testid="book-shelf-skeleton"
+            className="relative w-full rounded-2xl border border-border shelf-ambient-niche shadow-md overflow-hidden"
+          >
+            <div className="flex items-end justify-center gap-2 sm:gap-3.5 pt-10 px-4 sm:px-8 min-h-[320px]">
+              {Array.from({ length: Math.min(10, skeletonCount) }).map((_, i) => (
+                <Skeleton
+                  key={i}
+                  className={`w-10 sm:w-12 rounded-t-md rounded-b-none border border-border/60 ${
+                    i % 3 === 0 ? 'h-56' : i % 3 === 1 ? 'h-64' : 'h-48'
+                  }`}
+                />
+              ))}
             </div>
-          ))}
-        </div>
+            <div className="shelf-wood-ledge w-full h-5 rounded-b-2xl border-t border-black/30 shadow-md" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-6">
+            {Array.from({ length: skeletonCount }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3.5 animate-pulse motion-reduce:animate-none min-h-[360px] sm:min-h-[420px]"
+                data-testid="book-skeleton"
+              >
+                <div className="aspect-[3/4] w-full bg-muted rounded-lg" />
+                <div className="space-y-2">
+                  <div className="h-4 bg-muted rounded w-3/4" />
+                  <div className="h-3 bg-muted rounded w-1/2" />
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <div className="h-4 w-14 bg-muted rounded-full" />
+                    <div className="h-4 w-12 bg-muted rounded-full" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-auto">
+                  <div className="h-8 bg-muted rounded-lg" />
+                  <div className="h-8 bg-muted rounded-lg" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {onPageChange && (
           <CatalogPaginationBar
             page={page}

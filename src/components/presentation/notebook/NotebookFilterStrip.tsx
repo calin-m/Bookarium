@@ -56,7 +56,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
       ref={colorTabsRef}
       data-testid="notebook-color-tabs"
       data-no-swipe
-      className="flex items-center gap-2 w-fit max-w-full overflow-x-auto pb-1 [scrollbar-width:none] overscroll-x-contain select-none"
+      className="flex items-center gap-2 w-fit max-w-full overflow-x-auto pb-1 no-scrollbar overscroll-x-contain select-none"
     >
       {fellowCount > 0 && (
         <>
@@ -71,7 +71,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
             }`}
           >
             <span>All Marginalia</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-muted text-foreground">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-muted text-foreground">
               {pairedAllCount}
             </span>
           </button>
@@ -86,7 +86,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
             }`}
           >
             <span>My Marginalia</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-muted text-foreground">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-muted text-foreground">
               {ownCount}
             </span>
           </button>
@@ -97,11 +97,11 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${
               marginaliaSourceFilter === 'fellows'
                 ? 'border-amber-600 bg-amber-600 text-white font-bold shadow-xs'
-                : 'border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300 hover:border-amber-500'
+                : 'border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300 sepia:text-amber-300 hover:border-amber-500'
             }`}
           >
             <span>Fellows&apos; Marginalia</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-amber-500/20 text-inherit">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500/20 text-inherit">
               {fellowCount}
             </span>
           </button>
@@ -130,7 +130,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
           >
             <span>{filter.label}</span>
             <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+              className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                 isSelected ? 'bg-primary-foreground/20 text-inherit' : filter.badgeClass
               }`}
             >

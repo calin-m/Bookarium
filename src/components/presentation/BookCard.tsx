@@ -242,7 +242,7 @@ export const BookCard: React.FC<BookCardProps> = ({
           <div
             aria-hidden="true"
             data-testid={`book-card-cover-loading-${book.id}`}
-            className="w-full h-full rounded-md bg-muted/60 animate-pulse"
+            className="w-full h-full rounded-md bg-muted/60 animate-pulse motion-reduce:animate-none"
           />
         ) : (
           <div className="w-full h-full rounded-md bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 text-white p-4 flex flex-col justify-between shadow-xs border border-stone-700">
@@ -302,15 +302,15 @@ export const BookCard: React.FC<BookCardProps> = ({
                 requestRemoveOfflineBook(book);
               }
             }}
-            className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono uppercase tracking-wider font-semibold bg-card/95 backdrop-blur-xs text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 shadow-xs group-hover:border-destructive/50 group-hover:text-destructive group-hover:bg-destructive/5 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+            className="group/offline-badge absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono uppercase tracking-wider font-semibold bg-card/95 backdrop-blur-xs text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border border-emerald-500/40 shadow-xs group-hover/offline-badge:border-destructive/50 group-hover/offline-badge:text-destructive group-hover/offline-badge:bg-destructive/5 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             data-testid={`book-card-offline-badge-${book.id}`}
             title="Downloaded for offline reading — Click to remove"
             aria-label={`Downloaded for offline reading. Click to remove ${book.title} from offline storage.`}
           >
-            <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover:hidden" />
-            <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover:inline" />
-            <span className="group-hover:hidden">Downloaded</span>
-            <span className="hidden group-hover:inline">Remove</span>
+            <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover/offline-badge:hidden" />
+            <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover/offline-badge:inline" />
+            <span className="group-hover/offline-badge:hidden">Downloaded</span>
+            <span className="hidden group-hover/offline-badge:inline">Remove</span>
           </button>
         )}
 
@@ -500,22 +500,28 @@ export const BookCard: React.FC<BookCardProps> = ({
                     </button>
                   </div>
                   <div className="max-h-[min(320px,65vh)] overflow-y-auto py-0.5 flex flex-wrap gap-1">
-                    {tagSet.allTags.map((tag) => (
-                      <span
-                        key={tag}
-                        onClick={() => {
-                          if (onTopicClick) {
+                    {tagSet.allTags.map((tag) =>
+                      onTopicClick ? (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
                             onTopicClick(tag);
                             setIsTagPopoverOpen(false);
-                          }
-                        }}
-                        className={`inline-block text-[10px] px-2 py-0.5 rounded-md bg-muted text-foreground border border-border font-sans ${
-                          onTopicClick ? 'cursor-pointer hover:bg-muted/80 hover:text-primary transition-colors' : ''
-                        }`}
-                      >
-                        {tag}
-                      </span>
-                    ))}
+                          }}
+                          className="inline-block text-[10px] px-2 py-0.5 rounded-md bg-muted text-foreground border border-border font-sans cursor-pointer hover:bg-muted/80 hover:text-primary active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+                        >
+                          {tag}
+                        </button>
+                      ) : (
+                        <span
+                          key={tag}
+                          className="inline-block text-[10px] px-2 py-0.5 rounded-md bg-muted text-foreground border border-border font-sans"
+                        >
+                          {tag}
+                        </span>
+                      )
+                    )}
                   </div>
                 </motion.div>
               )}
@@ -559,14 +565,14 @@ export const BookCard: React.FC<BookCardProps> = ({
                 </div>
                 {isRestricted ? (
                   <span
-                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 uppercase shrink-0 whitespace-nowrap"
+                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 sepia:text-amber-400 uppercase shrink-0 whitespace-nowrap"
                     title={evaluation.reason || `Protected in ${country} under local copyright law`}
                   >
                     Protected ({country})
                   </span>
                 ) : isUnavailableOffline ? (
                   <span
-                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 uppercase shrink-0 whitespace-nowrap"
+                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 sepia:text-amber-400 uppercase shrink-0 whitespace-nowrap"
                     title="Not downloaded for offline reading"
                     data-testid={`book-card-unavailable-offline-${book.id}`}
                   >
@@ -586,7 +592,7 @@ export const BookCard: React.FC<BookCardProps> = ({
                     }}
                     className={`group/id inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-mono font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
                       isIdCopied
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400'
                         : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-primary'
                     }`}
                     aria-label={isIdCopied ? `Copied #${book.id}` : `Copy book ID #${book.id}`}

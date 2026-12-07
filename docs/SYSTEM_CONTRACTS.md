@@ -26,9 +26,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `352` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `189` (**53.7%** coverage; `28` Tier-1 + `45` Tier-2 + `58` Tier-3 + `58` Tier-4 = `189` Protected)
-- **Extracted Module Invariants**: `258`
+- **Total Scanned Executable Modules**: `353` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `190` (**53.8%** coverage; `28` Tier-1 + `45` Tier-2 + `58` Tier-3 + `59` Tier-4 = `190` Protected)
+- **Extracted Module Invariants**: `259`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `163` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
@@ -40,7 +40,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 | **React Hooks & Queries** | `48` | `27` | `21` | 56.3% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
 | **App Router Pages & Layouts** | `26` | `13` | `13` | 50.0% |
-| **UI & Feature Components** | `143` | `29` | `114` | 20.3% |
+| **UI & Feature Components** | `144` | `30` | `114` | 20.8% |
 | **Config & Type Contracts** | `18` | `12` | `6` | 66.7% |
 | **CLI Pipelines & Governance** | `23` | `15` | `8` | 65.2% |
 
@@ -891,15 +891,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/scroll-utils.ts`](../src/lib/scroll-utils.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Viewport-aware smooth scrolling (`smartScrollToContent`), grab/wheel horizontal scrolling (`attachHorizontalDragAndWheelScroll`), window drag listener lifecycle (`attachWindowDragListeners`), facade re-exports for touch/pointer tab scrubbing (`tab-scrubber.ts`), and zero-drift `runPreservingScrollPosition`.
+- **Intended Scope (`@scope`)**: Viewport-aware smooth scrolling (`smartScrollToContent`), grab/wheel horizontal scrolling (`attachHorizontalDragAndWheelScroll`), window drag listener lifecycle (`attachWindowDragListeners`), facade re-exports for reduced-motion scroll helpers and touch/pointer tab scrubbing (`tab-scrubber.ts`), and zero-drift `runPreservingScrollPosition`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), suppress trailing synthetic clicks after horizontal drag gestures via `hasDragged` inside `handleClickCapture` (while delegating touch/pointer tab scrubbing to `tab-scrubber.ts`), and restore pre-mutation vertical scroll synchronously and on `requestAnimationFrame` inside `runPreservingScrollPosition`.
+  - Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), downgrade `'smooth'` scrolling via `resolveAccessibleScrollBehavior` under `prefers-reduced-motion: reduce`, suppress trailing synthetic clicks after horizontal drag gestures via `hasDragged` inside `handleClickCapture` (while delegating touch/pointer tab scrubbing to `tab-scrubber.ts`), and restore pre-mutation vertical scroll synchronously and on `requestAnimationFrame` inside `runPreservingScrollPosition`.
 - **Design Rationale (`@rationale`)**:
   - Standard `scrollIntoView` overshoots collection headers while dynamic card re-sorts trigger browser scroll jumps; preserving exact viewport coordinates keeps browsing and tab scrubbing jitter-free.
 - **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-081](DECISIONS.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/BookshelfRack.tsx`](../src/components/presentation/BookshelfRack.tsx), …)
+- **AST Blast Radius**: 17 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/scroll-utils.test.ts`](../src/lib/scroll-utils.test.ts) (18 tests)
+- **Test Contract**: [`src/lib/scroll-utils.test.ts`](../src/lib/scroll-utils.test.ts) (19 tests)
 
 #### [`src/lib/server-data-cache.ts`](../src/lib/server-data-cache.ts) *(Tier-3 Protected)*
 
@@ -1045,15 +1045,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/tab-scrubber.ts`](../src/lib/tab-scrubber.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Pure touch-swipe and pointer-drag tab bar scrubber (`resolveScrubbedTabId`, `createTabScrubberHandlers`) and distance-graded responsive accordion tab sizing utilities (`getAccordionTabLabelClass`, `getAccordionTabFlexClass`) backing `EditorialUnderlineTabs` and re-exported by `src/lib/scroll-utils.ts`.
+- **Intended Scope (`@scope`)**: Zero-dependency reduced-motion scroll helpers (`prefersReducedMotion`, `resolveAccessibleScrollBehavior`), pure touch-swipe and pointer-drag tab bar scrubber (`resolveScrubbedTabId`, `createTabScrubberHandlers`), and distance-graded responsive accordion tab sizing utilities (`getAccordionTabLabelClass`, `getAccordionTabFlexClass`) backing `EditorialUnderlineTabs` and re-exported by `src/lib/scroll-utils.ts`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), suppress trailing synthetic clicks after drag/scrub gestures (`onClickCapture`), preserve mobile (`< 640px`) 14px activation deadzone and 8px directional hysteresis without duplicate `document.body` overlays, and maintain backward-compatible facade exports in `scroll-utils.ts`.
+  - Guard all DOM and `matchMedia` APIs cleanly against SSR (`typeof window === 'undefined'`), resolve smooth scrolling to `'instant'` whenever `prefers-reduced-motion: reduce` matches (`resolveAccessibleScrollBehavior`), suppress trailing synthetic clicks after drag/scrub gestures (`onClickCapture`), preserve mobile (`< 640px`) 14px activation deadzone and 8px directional hysteresis without duplicate `document.body` overlays, and maintain backward-compatible facade exports in `scroll-utils.ts`.
 - **Design Rationale (`@rationale`)**:
   - Extracting zero-dependency tab-scrubber physics lets `EditorialUnderlineTabs` drop general scroll helpers while retaining 1:1 API compatibility for existing facade consumers.
 - **Governing Decisions (`@adr`)**: [ADR-073](DECISIONS.md), [ADR-081](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/ui/EditorialUnderlineTabs.tsx`](../src/components/ui/EditorialUnderlineTabs.tsx), [`src/lib/scroll-utils.ts`](../src/lib/scroll-utils.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/tab-scrubber.test.ts`](../src/lib/tab-scrubber.test.ts) (12 tests)
+- **Test Contract**: [`src/lib/tab-scrubber.test.ts`](../src/lib/tab-scrubber.test.ts) (13 tests)
 
 #### [`src/lib/utils.ts`](../src/lib/utils.ts) *(Tier-3 Protected)*
 
@@ -1064,7 +1064,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Eliminating runtime Gutenberg cover URLs at the normalization boundary prevents browser mirror hotlinking and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 54 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/TurnstileChallengePanel.tsx`](../src/components/auth/TurnstileChallengePanel.tsx), …)
+- **AST Blast Radius**: 56 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/TurnstileChallengePanel.tsx`](../src/components/auth/TurnstileChallengePanel.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content`
 - **Test Contract**: [`src/lib/utils.test.ts`](../src/lib/utils.test.ts) (31 tests)
 
@@ -1186,7 +1186,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
 - **Governing Decisions (`@adr`)**: [ADR-003](DECISIONS.md), [ADR-014](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 30 runtime, 29 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
+- **AST Blast Radius**: 30 runtime, 33 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-reader-preferences`
 - **Test Contract**: [`src/stores/useReaderStore.test.ts`](../src/stores/useReaderStore.test.ts) (39 tests)
 
@@ -1414,7 +1414,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing clipboard write and temporary visual acknowledgment prevents orphaned timeouts across citation, passage, and link share controls.
 - **Governing Decisions (`@adr`)**: [ADR-058](DECISIONS.md), [ADR-060](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/NotebookQuoteCard.tsx`](../src/components/presentation/NotebookQuoteCard.tsx), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/NotebookQuoteCard.tsx`](../src/components/presentation/NotebookQuoteCard.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useCopyFeedback.test.ts`](../src/hooks/useCopyFeedback.test.ts) (1 test)
 
@@ -1604,7 +1604,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/copyright/page.test.tsx`](../src/app/copyright/page.test.tsx) (11 tests)
+- **Test Contract**: [`src/app/copyright/page.test.tsx`](../src/app/copyright/page.test.tsx) (12 tests)
 
 #### [`src/app/layout.tsx`](../src/app/layout.tsx) *(Tier-2 Protected)*
 
@@ -1628,7 +1628,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/privacy/page.test.tsx`](../src/app/privacy/page.test.tsx) (6 tests)
+- **Test Contract**: [`src/app/privacy/page.test.tsx`](../src/app/privacy/page.test.tsx) (7 tests)
 
 #### [`src/app/providers.tsx`](../src/app/providers.tsx) *(Tier-2 Protected)*
 
@@ -1712,7 +1712,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-053](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/u/[username]/page.test.tsx`](../src/app/u/[username]/page.test.tsx) (12 tests)
+- **Test Contract**: [`src/app/u/[username]/page.test.tsx`](../src/app/u/[username]/page.test.tsx) (13 tests)
 
 #### [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts) *(Tier-3 Protected)*
 
@@ -1728,7 +1728,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/app/u/[username]/profile-layout-utils.test.ts`](../src/app/u/[username]/profile-layout-utils.test.ts) (11 tests)
 
 
-### Layer: UI & Feature Components (29 Contracted)
+### Layer: UI & Feature Components (30 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -1840,13 +1840,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/motion/motion-config.ts`](../src/components/motion/motion-config.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Shared Framer Motion timing curves, spring physics presets (`motionTokens`), and reusable reveal/stagger variants (`fadeInVariants`, `staggerContainerVariants`).
+- **Intended Scope (`@scope`)**: Shared Framer Motion timing curves, spring physics presets (`motionTokens`), and reusable reveal/stagger variants (`fadeInVariants`, `staggerContainerVariants`, `compactStaggerContainerVariants`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep `motionTokens` deeply immutable via `as const` so `motionTokens.ease.smooth` and `motionTokens.ease.fade` infer 4-tuple `BezierDefinition` types across `framer-motion` transitions without widening to `number[]`.
+  - Keep `motionTokens` deeply immutable via `as const` so `motionTokens.ease.smooth` and `motionTokens.ease.fade` infer 4-tuple `BezierDefinition` types across `framer-motion` transitions without widening to `number[]`, preserve `staggerContainerVariants` (`0.06s` cadence) untouched, and expose `compactStaggerContainerVariants` (`0.025s` cadence) for dense multi-card grids.
 - **Design Rationale (`@rationale`)**:
   - Centralizing physics tokens and `as const` easing tuples guarantees consistent editorial motion choreography across overlays and ribbons while preventing `motion-dom` type-widening build failures.
 - **Governing Decisions (`@adr`)**: [ADR-047](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), [`src/components/motion/MotionReveal.tsx`](../src/components/motion/MotionReveal.tsx), …)
+- **AST Blast Radius**: 19 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), [`src/components/motion/MotionReveal.tsx`](../src/components/motion/MotionReveal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/motion/motion-config.test.ts`](../src/components/motion/motion-config.test.ts) (2 tests)
 
@@ -1986,13 +1986,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Polymorphic accessible button primitive (`Button`) supporting `ButtonVariant` and `ButtonSize` design tokens alongside loading state disablement.
 - **Behavioral Invariants (`@invariant`)**:
-  - Lock interactive clicks (`disabled || isLoading`) during asynchronous submission (`isLoading`), forward refs safely across polymorphic `as` targets, and render deterministic Tailwind styling via `cn`.
+  - Lock interactive clicks (`disabled || isLoading`) while preserving hover tooltips (`disabled:cursor-not-allowed` + `enabled:hover:*` without `disabled:pointer-events-none`), suppress loading spinner motion under `motion-reduce:animate-none`, forward refs safely across polymorphic `as` targets, and render deterministic Tailwind styling via `cn`.
 - **Design Rationale (`@rationale`)**:
   - Keeping button variants, focus-visible rings, and loading locks in one isolated `src/components/ui/` primitive guarantees uniform WCAG focus styling across forms, modals, and toolbars without coupling UI atoms to stores or app routes.
-- **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
 - **AST Blast Radius**: 47 runtime, 0 type-only ([`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/app/error.tsx`](../src/app/error.tsx), [`src/app/not-found.tsx`](../src/app/not-found.tsx), [`src/app/page.tsx`](../src/app/page.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/ui/Button.test.tsx`](../src/components/ui/Button.test.tsx) (5 tests)
+- **Test Contract**: [`src/components/ui/Button.test.tsx`](../src/components/ui/Button.test.tsx) (6 tests)
 
 #### [`src/components/ui/ConfirmActionModal.tsx`](../src/components/ui/ConfirmActionModal.tsx) *(Tier-4 Protected)*
 
@@ -2032,12 +2032,12 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/ui/Modal.tsx`](../src/components/ui/Modal.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Accessible portal modal shell (`Modal`, `ModalProps`) rendering backdrop blur, `role="dialog"`, header controls, and `useDialogFocusTrap` keyboard isolation.
+- **Intended Scope (`@scope`)**: Accessible portal modal shell (`Modal`, `ModalProps`) rendering backdrop blur, `role="dialog"`, header/surface style overrides (`headerClassName`, `surfaceClassName`), and `useDialogFocusTrap` keyboard isolation.
 - **Behavioral Invariants (`@invariant`)**:
-  - Return `null` cleanly during SSR (`typeof document === 'undefined'`), mount into `document.body` via `createPortal` with `aria-modal="true"`, `data-no-swipe`, and `useDialogFocusTrap` Escape/focus management whenever `isOpen` is active.
+  - Return `null` cleanly during SSR (`typeof document === 'undefined'`), mount into `document.body` via `createPortal` with `aria-modal="true"`, `data-no-swipe`, `text-inherit` heading cascading, `backdrop-blur-xs`, and `useDialogFocusTrap` Escape/focus management whenever `isOpen` is active.
 - **Design Rationale (`@rationale`)**:
   - Isolating portal mounting, focus trapping, and swipe-blocking inside one shared dialog primitive prevents keyboard focus leaks and tactile view-swipe collisions across reader and account modals.
-- **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-081](DECISIONS.md)
+- **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
 - **AST Blast Radius**: 12 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Modal.test.tsx`](../src/components/ui/Modal.test.tsx) (9 tests)
@@ -2065,6 +2065,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 8 runtime, 0 type-only ([`src/components/account/AccountNarrationSubPanel.tsx`](../src/components/account/AccountNarrationSubPanel.tsx), [`src/components/presentation/BookmarkCard.tsx`](../src/components/presentation/BookmarkCard.tsx), [`src/components/presentation/CollectionSortDropdown.tsx`](../src/components/presentation/CollectionSortDropdown.tsx), [`src/components/presentation/LanguageSelector.tsx`](../src/components/presentation/LanguageSelector.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Select.test.tsx`](../src/components/ui/Select.test.tsx) (2 tests)
+
+#### [`src/components/ui/Skeleton.tsx`](../src/components/ui/Skeleton.tsx) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Accessible, theme-aware placeholder loading primitive (`Skeleton`, `SkeletonProps`) respecting `prefers-reduced-motion`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Render pure presentational markup (`aria-hidden="true"` by default) with zero store, hook, or feature imports, pairing Light/Sepia/Dark muted surfaces with `animate-pulse motion-reduce:animate-none`.
+- **Design Rationale (`@rationale`)**:
+  - Centralizing skeleton pulse styling and reduced-motion suppression eliminates duplicated shimmer utility drift across workspace, sanctuary, and reader loading states.
+- **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx), [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx), …)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/ui/Skeleton.test.tsx`](../src/components/ui/Skeleton.test.tsx) (2 tests)
 
 #### [`src/components/ui/ThemeIcon.tsx`](../src/components/ui/ThemeIcon.tsx) *(Tier-4 Protected)*
 
@@ -2095,15 +2107,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/config/annotation-tokens.ts`](../src/config/annotation-tokens.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Authoritative 7-color archival highlight token registry (`ANNOTATION_COLOR_CONFIG`, `ANNOTATION_COLOR_LIST`), multi-color filter badge styling (`ALL_COLORS_FILTER_BADGE`), and pinned bookmark theme tokens (`BOOKMARK_DRAWER_TOKEN`).
+- **Intended Scope (`@scope`)**: Authoritative 7-color archival highlight token registry (`ANNOTATION_COLOR_CONFIG`, `ANNOTATION_COLOR_LIST`), multi-color filter badge styling (`ALL_COLORS_FILTER_BADGE`), pinned bookmark theme tokens (`BOOKMARK_DRAWER_TOKEN`), and Symposium Fellow notebook card tokens (`FELLOW_NOTEBOOK_CARD_TOKEN`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Derive `ANNOTATION_COLOR_LIST` directly from `ANNOTATION_COLOR_CONFIG` across every `HighlightColor` key and keep all 7 Light/Sepia/Dark highlighter surfaces distinct from `BOOKMARK_DRAWER_TOKEN` primary leather tones.
+  - Derive `ANNOTATION_COLOR_LIST` directly from `ANNOTATION_COLOR_CONFIG` across every `HighlightColor` key, keep each `cardTintHex` `#rrggbb` color synchronized with `.notebook-card-tint` Light/Sepia/Dark `color-mix()` gradients in `src/app/globals.css`, and keep all 7 Light/Sepia/Dark highlighter surfaces distinct from `BOOKMARK_DRAWER_TOKEN` primary leather tones and `FELLOW_NOTEBOOK_CARD_TOKEN` outside `ANNOTATION_COLOR_CONFIG`.
 - **Design Rationale (`@rationale`)**:
-  - Single-source token configuration keeps reader `<mark>` styles, hover selections, adjust-handle overlap rings, and notebook color swatches synchronized without hardcoding color lists in components.
+  - Single-source token configuration keeps reader `<mark>` styles, hover selections, adjust-handle overlap rings, notebook card corner washes, and notebook color swatches synchronized without hardcoding color lists in components.
 - **Governing Decisions (`@adr`)**: [ADR-019](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/components/presentation/notebook/NotebookFilterStrip.tsx`](../src/components/presentation/notebook/NotebookFilterStrip.tsx), [`src/components/presentation/notebook/QuickColorSwatchPopover.tsx`](../src/components/presentation/notebook/QuickColorSwatchPopover.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), [`src/components/reader/ReaderAnnotatedProse.tsx`](../src/components/reader/ReaderAnnotatedProse.tsx), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/presentation/NotebookQuoteCard.tsx`](../src/components/presentation/NotebookQuoteCard.tsx), [`src/components/presentation/notebook/NotebookFilterStrip.tsx`](../src/components/presentation/notebook/NotebookFilterStrip.tsx), [`src/components/presentation/notebook/QuickColorSwatchPopover.tsx`](../src/components/presentation/notebook/QuickColorSwatchPopover.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/config/annotation-tokens.test.ts`](../src/config/annotation-tokens.test.ts) (5 tests)
+- **Test Contract**: [`src/config/annotation-tokens.test.ts`](../src/config/annotation-tokens.test.ts) (6 tests)
 
 #### [`src/config/api-endpoints.ts`](../src/config/api-endpoints.ts) *(Tier-4 Protected)*
 
@@ -2149,7 +2161,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing reader theme Tailwind class tokens keeps contrast ratios and high-contrast popovers consistent across all drawers, surfaces, and audio narration states.
 - **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-042](DECISIONS.md)
-- **AST Blast Radius**: 22 runtime, 3 type-only ([`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), [`src/components/reader/GutenbergInfoModal.tsx`](../src/components/reader/GutenbergInfoModal.tsx), [`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx) *(type)*, [`src/components/reader/ReaderLoadingView.tsx`](../src/components/reader/ReaderLoadingView.tsx) *(type)*, …)
+- **AST Blast Radius**: 27 runtime, 3 type-only ([`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/DeleteAnnotationModal.tsx`](../src/components/reader/DeleteAnnotationModal.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx), [`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx) *(type)*, [`src/components/reader/ReaderLoadingView.tsx`](../src/components/reader/ReaderLoadingView.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/reader-themes.test.ts`](../src/config/reader-themes.test.ts) (4 tests)
 

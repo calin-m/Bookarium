@@ -398,6 +398,12 @@ export const ReaderFloatingToolsPod: React.FC<
                   data-prevent-swipe
                   onPointerEnter={pauseIdleTimerAndWake}
                   onPointerLeave={scheduleIdleDim}
+                  onFocusCapture={pauseIdleTimerAndWake}
+                  onBlurCapture={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      scheduleIdleDim();
+                    }
+                  }}
                   onPointerDown={(e) => {
                     handleStartToolbarDrag(e.clientY, e.clientX, false);
                   }}
@@ -462,7 +468,26 @@ export const ReaderFloatingToolsPod: React.FC<
                         scheduleIdleDim();
                       }
                     }}
-                    className={`w-full flex items-center justify-center py-1.5 px-2 border-b ${activeTheme.border} rounded-t-lg cursor-grab active:cursor-grabbing touch-none select-none ${activeTheme.textMuted} hover:text-foreground transition-colors`}
+                    onKeyDown={(e) => {
+                      const step = e.shiftKey ? 48 : 16;
+                      let nextBottom: number | null = null;
+                      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+                        nextBottom = Math.min(maxBottomPx, effectiveBottomPx + step);
+                      } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+                        nextBottom = Math.max(minBottomPx, effectiveBottomPx - step);
+                      } else if (e.key === 'Home') {
+                        nextBottom = minBottomPx;
+                      } else if (e.key === 'End') {
+                        nextBottom = maxBottomPx;
+                      }
+                      if (nextBottom !== null) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        pauseIdleTimerAndWake();
+                        setUserBottomOffset(Math.round(nextBottom));
+                      }
+                    }}
+                    className={`w-full flex items-center justify-center py-1.5 px-2 border-b ${activeTheme.border} rounded-t-lg cursor-grab active:cursor-grabbing touch-none select-none ${activeTheme.textMuted} hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-colors`}
                     title="Drag up or down to reposition toolbar"
                   >
                     <GripHorizontal className="w-4 h-4 opacity-70" />

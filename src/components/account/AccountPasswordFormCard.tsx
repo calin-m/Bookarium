@@ -194,7 +194,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
               value={currentPassword}
               onChange={(e) => onCurrentPasswordChange?.(e.target.value)}
               placeholder="Enter your current password"
-              className="text-xs font-mono"
+              className="text-base sm:text-xs font-mono"
             />
             {isResetCaptchaOpen && turnstileSiteKey && (
               <TurnstileChallengePanel
@@ -258,7 +258,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
                 value={newPassword}
                 onChange={(e) => onNewPasswordChange(e.target.value)}
                 placeholder="At least 6 characters"
-                className="text-xs font-mono pr-9"
+                className="text-base sm:text-xs font-mono pr-9"
                 required
               />
               <button
@@ -284,7 +284,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
               value={confirmPassword}
               onChange={(e) => onConfirmPasswordChange(e.target.value)}
               placeholder="Repeat new password"
-              className="text-xs font-mono"
+              className="text-base sm:text-xs font-mono"
               required
             />
           </div>

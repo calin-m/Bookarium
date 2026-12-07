@@ -244,7 +244,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
           {isFinalSpanSegment && span.fellowAnnotation?.fellowUsername && (
             <sup
               data-testid="fellow-highlight-badge"
-              className="ml-0.5 px-1 py-0.2 text-[9px] font-mono font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 select-none"
+              className="ml-0.5 px-1 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 sepia:text-amber-300 select-none"
             >
               @{span.fellowAnnotation.fellowUsername}
             </sup>

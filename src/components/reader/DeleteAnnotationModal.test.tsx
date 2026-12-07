@@ -80,5 +80,21 @@ describe('DeleteAnnotationModal', () => {
     expect(handleConfirm).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('custom-confirm-action-btn')).toHaveTextContent('Clear Bookmark');
   });
+
+  it('applies optional reader theme surface tokens and standalone backdrop override when supplied', () => {
+    render(
+      <DeleteAnnotationModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        annotation={mockAnnotation}
+        theme="dark"
+        backdropClassName="bg-black/40 backdrop-blur-xs"
+      />
+    );
+
+    expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-black/40', 'backdrop-blur-xs');
+    expect(screen.getByTestId('delete-single-note-dialog').closest('.rounded-2xl')).toHaveClass('bg-[#161b26]');
+  });
 });
 

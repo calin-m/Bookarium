@@ -55,18 +55,6 @@ const config: Config = {
         border: 'var(--border)',
         input: 'var(--input)',
         ring: 'var(--ring)',
-        paper: {
-          50: '#fdfcfb',
-          100: '#f9f8f6',
-          200: '#f3f1ec',
-          300: '#ebe7e0',
-          400: '#ded8cc',
-          500: '#ccc3b2',
-          600: '#b4a894',
-          700: '#968875',
-          800: '#7a6e5f',
-          900: '#645a4f',
-        },
         booksaw: {
           canvas: '#f9f8f6',
           card: '#ffffff',
@@ -108,22 +96,12 @@ const config: Config = {
         mono: ['var(--font-mono)', 'monospace'],
       },
       keyframes: {
-        'accordion-down': {
-          from: { height: '0' },
-          to: { height: 'var(--radix-accordion-content-height)' },
-        },
-        'accordion-up': {
-          from: { height: 'var(--radix-accordion-content-height)' },
-          to: { height: '0' },
-        },
         'pulse-subtle': {
           '0%, 100%': { opacity: '1' },
           '50%': { opacity: '0.6' },
         },
       },
       animation: {
-        'accordion-down': 'accordion-down 0.2s ease-out',
-        'accordion-up': 'accordion-up 0.2s ease-out',
         'pulse-subtle': 'pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
       },
       transitionDuration: {

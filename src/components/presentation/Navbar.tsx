@@ -356,7 +356,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {isOffline ? (
                   <span
                     data-testid="navbar-offline-dot"
-                    className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0 animate-pulse"
+                    className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0 animate-pulse motion-reduce:animate-none"
                     aria-label="Offline Mode"
                   />
                 ) : (
@@ -447,7 +447,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {isOffline && (
                 <span
                   data-testid="navbar-offline-dot"
-                  className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0 animate-pulse"
+                  className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0 animate-pulse motion-reduce:animate-none"
                   aria-label="Offline Mode"
                 />
               )}

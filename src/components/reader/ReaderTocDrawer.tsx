@@ -100,11 +100,11 @@ export const ReaderTocDrawer: React.FC<ReaderTocDrawerProps> = ({
               clearAriaLabel="Clear search"
               clearButtonClassName={`right-2.5 p-1 rounded-full ${activeTheme.textMuted} hover:text-foreground cursor-pointer transition-colors`}
               clearIcon={<X className="w-3 h-3" />}
-              className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} focus:outline-hidden focus:ring-1 focus:ring-primary-600 shadow-xs transition-all leading-normal`}
+              className={`w-full h-9 pl-9 pr-8 py-2 text-base sm:text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} focus:outline-hidden focus:ring-1 focus:ring-primary-600 shadow-xs transition-all leading-normal`}
             />
 
             {/* Chapter List */}
-            <div className={`max-h-[calc(100dvh-16rem)] overflow-y-auto space-y-1.5 pr-1 font-mono text-xs ${activeTheme.scrollbarClass}`}>
+            <div className={`flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 font-mono text-xs ${activeTheme.scrollbarClass}`}>
               <ContentCrossfade
                 transitionKey={`toc-chapters-${tocSearch.trim() ? 'searching' : 'all'}`}
                 className="space-y-1.5"
@@ -127,7 +127,7 @@ export const ReaderTocDrawer: React.FC<ReaderTocDrawerProps> = ({
                           onSelectChapter(originalIndex >= 0 ? originalIndex : idx);
                           onClose();
                         }}
-                        className={`w-full text-left p-2.5 rounded-lg transition-all flex items-center justify-between gap-2.5 border cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+                        className={`w-full text-left p-2.5 rounded-lg transition-all active:scale-[0.99] flex items-center justify-between gap-2.5 border cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                           isActive
                             ? `${activeTheme.activePill} ${theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600 dark:border-primary-500/70'} font-bold shadow-xs`
                             : `${activeTheme.pill} ${activeTheme.inactivePill} hover:border-primary-600/50`

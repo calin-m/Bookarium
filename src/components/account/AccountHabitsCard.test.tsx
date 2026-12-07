@@ -2,7 +2,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AccountHabitsCard } from './AccountHabitsCard';
-import { useHabitsStore } from '@/stores/useHabitsStore';
+import * as habitsStoreModule from '@/stores/useHabitsStore';
+const { useHabitsStore } = habitsStoreModule;
 
 describe('AccountHabitsCard', () => {
   beforeEach(() => {
@@ -167,6 +168,24 @@ describe('AccountHabitsCard', () => {
     const percentPill = screen.getByText(/\d+%/);
     expect(percentPill).toHaveClass('border-border');
     expect(percentPill.className).not.toContain('border-primary/20');
+  });
+
+  it('renders pre-hydration streak and immersion skeletons instead of flashing zeroed stats', () => {
+    const baseState = useHabitsStore.getState();
+    const spy = vi.spyOn(habitsStoreModule, 'useHydratedHabits').mockReturnValue({
+      ...baseState,
+      isHydrated: false,
+    });
+
+    try {
+      render(<AccountHabitsCard completedBooksCount={3} />);
+
+      expect(screen.getByTestId('habits-streak-skeleton')).toBeInTheDocument();
+      expect(screen.getByTestId('habits-duration-skeleton')).toBeInTheDocument();
+      expect(screen.queryByText(/0 consecutive days/i)).not.toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

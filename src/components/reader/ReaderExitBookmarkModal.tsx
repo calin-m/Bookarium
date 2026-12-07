@@ -5,6 +5,7 @@ import { Bookmark } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import type { ReaderTheme } from '@/stores/useReaderStore';
+import { getReaderTheme } from '@/config/reader-themes';
 
 export interface ReaderExitBookmarkModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export interface ReaderExitBookmarkModalProps {
   theme?: ReaderTheme;
   initialReminderEnabled?: boolean;
   onToggleReminder?: (enabled: boolean) => void;
+  backdropClassName?: string;
 }
 
 export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = ({
@@ -27,11 +29,13 @@ export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = (
   bookTitle,
   currentPage,
   isUnderThreshold,
-  theme: _theme = 'light',
+  theme = 'light',
   initialReminderEnabled = true,
   onToggleReminder,
+  backdropClassName = 'bg-transparent backdrop-blur-none',
 }) => {
   const [dontRemindAgain, setDontRemindAgain] = useState(!initialReminderEnabled);
+  const activeTheme = getReaderTheme(theme);
 
   const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checked = e.target.checked;
@@ -45,15 +49,17 @@ export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = (
       onClose={onClose}
       title={isUnderThreshold ? 'Bookmark this volume?' : 'Bookmark before leaving?'}
       maxWidth="md"
-      backdropClassName="bg-transparent backdrop-blur-none"
-      className="p-0 overflow-hidden shadow-2xl border border-border"
+      backdropClassName={backdropClassName}
+      surfaceClassName={`${activeTheme.drawerBg} ${activeTheme.border}`}
+      headerClassName={activeTheme.border}
+      className="p-0 overflow-hidden shadow-2xl border"
     >
       <div
-        className="p-5 sm:p-6 space-y-4 font-sans text-foreground"
+        className="p-5 sm:p-6 space-y-4 font-sans text-inherit"
         data-testid="reader-exit-bookmark-modal"
       >
         {/* Narrative Description with Inline Ribbon Badge */}
-        <p className="text-sm font-serif text-muted-foreground leading-relaxed">
+        <p className={`text-sm font-serif leading-relaxed ${activeTheme.textMuted}`}>
           {isUnderThreshold ? (
             <>
               You are on <strong>Page {currentPage}</strong>
@@ -82,7 +88,7 @@ export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = (
             variant="outline"
             size="sm"
             onClick={onClose}
-            className="h-9 text-xs font-mono uppercase tracking-wider justify-center"
+            className={`h-9 text-xs font-mono uppercase tracking-wider justify-center shadow-none ${activeTheme.button}`}
             data-tooltip="Stay in the reader to adjust your bookmark line or keep reading"
             data-testid="keep-reading-btn"
           >
@@ -94,7 +100,7 @@ export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = (
             variant="outline"
             size="sm"
             onClick={onConfirmExitWithoutSaving}
-            className="h-9 text-xs font-mono uppercase tracking-wider justify-center"
+            className={`h-9 text-xs font-mono uppercase tracking-wider justify-center shadow-none ${activeTheme.button}`}
             data-tooltip={
               isUnderThreshold
                 ? 'Exit without saving progress to your Bookmarks ledger'
@@ -125,14 +131,14 @@ export const ReaderExitBookmarkModal: React.FC<ReaderExitBookmarkModalProps> = (
 
         {/* "Don't Remind Again" Toggle */}
         {onToggleReminder && (
-          <div className="pt-3 border-t border-border flex items-center justify-between text-xs font-mono text-muted-foreground">
+          <div className={`pt-3 border-t ${activeTheme.border} flex items-center justify-between text-xs font-mono ${activeTheme.textMuted}`}>
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={dontRemindAgain}
                 onChange={handleCheckboxChange}
                 data-testid="dont-remind-again-checkbox"
-                className="w-3.5 h-3.5 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                className={`w-3.5 h-3.5 rounded ${activeTheme.border} text-primary focus-visible:ring-2 focus-visible:ring-primary cursor-pointer`}
               />
               <span>Don&apos;t ask me again when closing</span>
             </label>

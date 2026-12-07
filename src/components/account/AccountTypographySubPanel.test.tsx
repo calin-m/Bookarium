@@ -45,11 +45,15 @@ describe('AccountTypographySubPanel', () => {
       'MONO • 20px • 2.10x • 85%'
     );
     const preview = screen.getByTestId('preferences-typography-preview');
-    expect(preview).toHaveClass('font-mono');
+    expect(preview).toHaveClass('font-mono', 'bg-[#2b1d16]', 'text-[#fef6eb]');
     expect(preview).toHaveStyle({ fontSize: '20px', filter: 'brightness(0.85)' });
 
     rerender(<AccountTypographySubPanel {...props} theme="dark" fontFamily="sans" brightness={100} />);
-    expect(screen.getByTestId('preferences-typography-preview')).toHaveClass('font-sans');
+    expect(screen.getByTestId('preferences-typography-preview')).toHaveClass(
+      'font-sans',
+      'bg-[#0e1117]',
+      'text-[#f5f5f4]'
+    );
   });
 
   it('invokes typeface, font size, line spacing, brightness, reading mode, column width, and spoiler shield callbacks', () => {

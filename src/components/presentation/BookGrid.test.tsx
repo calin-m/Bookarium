@@ -14,6 +14,10 @@ describe('BookGrid component', () => {
 
     rerender(<BookGrid isLoading pageSize={8} />);
     expect(screen.getAllByTestId('book-skeleton').length).toBe(8);
+
+    rerender(<BookGrid isLoading pageSize={8} viewMode="shelf" />);
+    expect(screen.getByTestId('book-shelf-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('book-skeleton')).not.toBeInTheDocument();
   });
 
   it('should render error state with retry button', () => {

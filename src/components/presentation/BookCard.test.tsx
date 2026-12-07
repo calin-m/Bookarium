@@ -502,8 +502,8 @@ describe('BookCard component', () => {
     // Verify Category: prefix was stripped
     expect(screen.getByText('British Literature')).toBeInTheDocument();
 
-    // Click a topic inside the popover
-    const topicTag = screen.getByText('British Literature');
+    // Click a semantic button topic inside the popover
+    const topicTag = screen.getByRole('button', { name: 'British Literature' });
     fireEvent.click(topicTag);
     expect(onTopicClick).toHaveBeenCalledWith('British Literature');
 
@@ -696,8 +696,8 @@ describe('BookCard component', () => {
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveTextContent('Downloaded');
     expect(badge).toHaveTextContent('Remove');
-    expect(badge.querySelector('span.group-hover\\:hidden')).toHaveTextContent('Downloaded');
-    expect(badge.querySelector('span.group-hover\\:inline')).toHaveTextContent('Remove');
+    expect(badge.querySelector('span.group-hover\\/offline-badge\\:hidden')).toHaveTextContent('Downloaded');
+    expect(badge.querySelector('span.group-hover\\/offline-badge\\:inline')).toHaveTextContent('Remove');
 
     fireEvent.click(badge);
     expect(handleRemoveOffline).toHaveBeenCalledWith(book);

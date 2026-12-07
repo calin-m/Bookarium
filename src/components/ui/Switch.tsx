@@ -53,7 +53,13 @@ export const Switch: React.FC<SwitchProps> = ({
 
   if (mode === 'checkbox') {
     return (
-      <label className={cn('relative inline-flex items-center cursor-pointer shrink-0', className)}>
+      <label
+        className={cn(
+          'relative inline-flex items-center shrink-0',
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+          className
+        )}
+      >
         <input
           id={id}
           type="checkbox"
@@ -68,7 +74,7 @@ export const Switch: React.FC<SwitchProps> = ({
         />
         <div
           className={cn(
-            "w-11 h-6 bg-muted peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary",
+            "w-11 h-6 bg-muted border border-border peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-disabled:opacity-50 peer-disabled:cursor-not-allowed rounded-full peer peer-checked:border-primary peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary",
             trackClassName
           )}
         />
@@ -87,7 +93,7 @@ export const Switch: React.FC<SwitchProps> = ({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-primary' : 'bg-muted-foreground/30',
         className
       )}

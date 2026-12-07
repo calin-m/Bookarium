@@ -72,7 +72,7 @@ export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
               onChange={(e) => onInviteHandleChange(e.target.value)}
               disabled={isOffline}
               placeholder="e.g. @charlotte_bronte"
-              className="text-xs font-mono"
+              className="text-base sm:text-xs font-mono"
             />
           </div>
           <Button

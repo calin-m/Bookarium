@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant sepia (&:where(.sepia, .sepia *));
 
 @layer base {
   :root {
@@ -15,16 +16,17 @@
     --secondary: #f5f5f4;
     --secondary-foreground: #1c1917;
     --muted: #f5f3ec;
-    --muted-foreground: #78716c;
+    --muted-foreground: #67615c;
     --accent: #ebe7e0;
     --accent-foreground: #1c1917;
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
-    --success: #059669;
+    --success: #047857;
     --success-foreground: #ffffff;
     --border: #e7e5e4;
     --input: #e7e5e4;
     --ring: #c05621;
+    --bookplate-sheen: rgba(217, 119, 6, 0.12);
     --radius: 0.75rem;
   }
 
@@ -39,17 +41,18 @@
     --primary-foreground: #0e1117;
     --secondary: #292524;
     --secondary-foreground: #f5f5f4;
-    --muted: #1c1917;
+    --muted: #24211f;
     --muted-foreground: #a8a29e;
     --accent: #292524;
     --accent-foreground: #f5f5f4;
-    --destructive: #ef4444;
+    --destructive: #dc2626;
     --destructive-foreground: #ffffff;
     --success: #34d399;
     --success-foreground: #0e1117;
-    --border: #292524;
-    --input: #292524;
+    --border: #332e2b;
+    --input: #332e2b;
     --ring: #ec843f;
+    --bookplate-sheen: rgba(255, 255, 255, 0.16);
   }
 
   .sepia {
@@ -61,19 +64,20 @@
     --popover-foreground: #fef6eb;
     --primary: #f59e0b;
     --primary-foreground: #2b1d16;
-    --secondary: #332219;
+    --secondary: #432d21;
     --secondary-foreground: #fef6eb;
     --muted: #332219;
     --muted-foreground: #cbb39d;
     --accent: #4a3022;
     --accent-foreground: #fef6eb;
-    --destructive: #ef4444;
+    --destructive: #dc2626;
     --destructive-foreground: #ffffff;
     --success: #34d399;
     --success-foreground: #2b1d16;
     --border: #462e22;
     --input: #462e22;
     --ring: #f59e0b;
+    --bookplate-sheen: rgba(255, 255, 255, 0.16);
   }
 
   *,
@@ -115,7 +119,8 @@
 
   .dark body ::selection,
   .dark body::selection {
-    background-color: rgba(69, 26, 3, 0.6);
+    background-color: rgba(217, 119, 6, 0.35);
+    color: #fef6eb;
   }
 
   .sepia ::selection,
@@ -557,6 +562,18 @@
 }
 
 /* Custom Scrollbar */
+html {
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+html.dark {
+  scrollbar-color: rgba(168, 162, 158, 0.35) transparent;
+}
+
+html.sepia {
+  scrollbar-color: rgba(203, 179, 157, 0.35) transparent;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -573,6 +590,22 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.6);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(168, 162, 158, 0.28);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(168, 162, 158, 0.5);
+}
+
+.sepia ::-webkit-scrollbar-thumb {
+  background: rgba(203, 179, 157, 0.28);
+}
+
+.sepia ::-webkit-scrollbar-thumb:hover {
+  background: rgba(203, 179, 157, 0.5);
 }
 
 /* Reader Distinct Theme High-Visibility Scrollbars (0 CLS Guaranteed) */
@@ -815,8 +848,61 @@
   animation: ambientBreathe 5s ease-in-out infinite;
 }
 
+@keyframes bookariumFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bookariumZoomFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bookariumSlideBottomFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in.fade-in {
+  animation: bookariumFadeIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-in.fade-in.duration-200 {
+  animation-duration: 200ms;
+}
+
+.animate-in.fade-in.duration-300 {
+  animation-duration: 300ms;
+}
+
+.animate-in.fade-in.zoom-in-95 {
+  animation-name: bookariumZoomFadeIn;
+}
+
+.animate-in.fade-in.slide-in-from-bottom-2 {
+  animation-name: bookariumSlideBottomFadeIn;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ambient-breathe,
+  .animate-pulse-subtle,
+  .animate-in,
   .animate-page-turn,
   .animate-ink-appear,
   .animate-view-slide-left,
@@ -830,6 +916,36 @@
     transition: none !important;
     transform: none !important;
     will-change: auto !important;
+  }
+}
+
+/* Directional left-edge ink-bleed wash for NotebookQuoteCard (Light / Sepia / Dark calibrated; gracefully degrades to bg-card if color-mix is unsupported) */
+@supports (color: color-mix(in srgb, red, transparent)) {
+  .notebook-card-tint {
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 7%, transparent) 0%,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 2%, transparent) 45%,
+      transparent 75%
+    );
+  }
+
+  .sepia .notebook-card-tint {
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 10%, transparent) 0%,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 3%, transparent) 45%,
+      transparent 75%
+    );
+  }
+
+  .dark .notebook-card-tint {
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 11%, transparent) 0%,
+      color-mix(in srgb, var(--notebook-card-tint, transparent) 3.5%, transparent) 45%,
+      transparent 75%
+    );
   }
 }
 

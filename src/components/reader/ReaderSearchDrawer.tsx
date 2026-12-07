@@ -157,7 +157,7 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
                         }`}>
                           {match.chapterDisplayTitle}
                         </span>
-                        <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded shrink-0 border ${
+                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 border ${
                           theme === 'sepia'
                             ? 'border-[#462e22] bg-[#402a1d] text-[#cbb39d]'
                             : `${activeTheme.border} bg-muted ${activeTheme.textMuted}`

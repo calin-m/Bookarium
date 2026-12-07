@@ -354,8 +354,8 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
                 className="group/shuf"
               >
                 <RotateCw
-                  className={`w-3 h-3 transition-transform duration-500 ${
-                    isTurningLeaf ? 'animate-spin' : 'group-hover/shuf:rotate-180'
+                  className={`w-3 h-3 transition-transform duration-500 motion-reduce:transition-none ${
+                    isTurningLeaf ? 'animate-spin motion-reduce:animate-none' : 'group-hover/shuf:rotate-180'
                   }`}
                 />
                 <span>Shuffle</span>

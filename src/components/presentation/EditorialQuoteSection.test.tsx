@@ -209,6 +209,7 @@ describe('EditorialQuoteSection component', () => {
     expect(body).toHaveAttribute('aria-busy', 'true');
     expect(body.className).toContain('opacity-0');
     expect(body.className).not.toContain('animate-ink-appear');
+    expect(screen.getByTestId('editorial-classic-skeleton')).toBeInTheDocument();
     expect(featuredQuotesSpy).toHaveBeenLastCalledWith(
       expect.any(Array),
       expect.objectContaining({ enabled: false })
@@ -224,6 +225,7 @@ describe('EditorialQuoteSection component', () => {
     expect(settledBody).toHaveAttribute('aria-busy', 'false');
     expect(settledBody.className).toContain('animate-ink-appear');
     expect(settledBody.className).not.toContain('opacity-0');
+    expect(screen.queryByTestId('editorial-classic-skeleton')).not.toBeInTheDocument();
     expect(featuredQuotesSpy).toHaveBeenLastCalledWith(
       expect.any(Array),
       expect.objectContaining({ enabled: true })

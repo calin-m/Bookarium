@@ -45,6 +45,7 @@ import { useReaderTextSelection } from '@/hooks/reader/useReaderTextSelection';
 import type { ReaderAdjacentPagePreview } from '@/hooks/reader/useReaderSession';
 import type { AnyAnnotation } from '@/lib/reader-annotator';
 import { resolveFirstVisibleSourceOffset } from '@/lib/reader-bookmark-geometry';
+import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
 import type { BookContentFormat } from '@/types/book.types';
 import type { EpubNode } from '@/lib/epub/epub-reader';
 import { ReaderErrorView } from './ReaderErrorView';
@@ -725,10 +726,13 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           `[data-annotation-id="${escapedId}"]`
         );
         if (targetEl) {
-          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          targetEl.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
+          targetEl.scrollIntoView({
+            behavior: resolveAccessibleScrollBehavior('smooth'),
+            block: 'center',
+          });
+          targetEl.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse', 'motion-reduce:animate-none');
           const clearTimer = setTimeout(() => {
-            targetEl.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse');
+            targetEl.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse', 'motion-reduce:animate-none');
           }, 2500);
           return () => clearTimeout(clearTimer);
         }

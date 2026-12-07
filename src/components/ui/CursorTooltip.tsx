@@ -149,7 +149,10 @@ export const CopyBookLinkBlock: React.FC<CopyBookLinkBlockProps> = ({
       role="button"
       tabIndex={0}
       aria-label={ariaLabel || `Copy link to ${tooltipText}`}
-      className={cn('group/copy cursor-pointer transition-colors', className)}
+      className={cn(
+        'group/copy cursor-pointer transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+        className
+      )}
     >
       {children}
     </Component>

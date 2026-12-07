@@ -25,6 +25,7 @@ import type { AccoladeCategory } from '@/types/accolades.types';
 import type { AppTheme } from '@/stores/useThemeStore';
 import { useAmbientDockScrollState } from '@/hooks/useAmbientDockScrollState';
 import { AmbientCapsuleDock } from '@/components/ui/AmbientCapsuleDock';
+import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
 
 export type AccountDockTabMode =
   | 'profile'
@@ -275,7 +276,7 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
               {pendingInvitesCount > 0 && (
                 <span
                   data-testid="account-dock-invites-badge"
-                  className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500 text-white"
+                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-600 text-white"
                 >
                   {pendingInvitesCount}
                 </span>
@@ -420,10 +421,10 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
                 data-testid="account-dock-refresh-sessions-btn"
                 aria-label="Refresh active sessions"
                 title="Refresh active device sessions"
-                className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer disabled:opacity-40"
+                className="p-2.5 sm:p-2 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors active:scale-95 cursor-pointer disabled:opacity-40"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isRefreshingSessions ? 'animate-spin' : ''}`}
+                  className={`w-3.5 h-3.5 ${isRefreshingSessions ? 'animate-spin motion-reduce:animate-none' : ''}`}
                 />
               </button>
             )}
@@ -473,12 +474,17 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
           onClick={
             isAtTop
               ? undefined
-              : onScrollToTop || (() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+              : onScrollToTop ||
+                (() =>
+                  window.scrollTo({
+                    top: 0,
+                    behavior: resolveAccessibleScrollBehavior('smooth'),
+                  }))
           }
           disabled={isAtTop}
           aria-disabled={isAtTop}
           data-testid="account-dock-top-btn"
-          className={`p-2 rounded-full transition-all ${
+          className={`p-2.5 sm:p-2 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-full transition-all active:scale-95 ${
             isAtTop
               ? 'opacity-25 pointer-events-none text-muted-foreground'
               : 'text-muted-foreground hover:text-primary hover:bg-muted cursor-pointer'

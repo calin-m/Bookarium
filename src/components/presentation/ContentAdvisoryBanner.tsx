@@ -36,17 +36,17 @@ export const ContentAdvisoryBanner: React.FC<ContentAdvisoryBannerProps> = ({
     <div
       role="status"
       data-testid={testId}
-      className={`rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 transition-colors ${
+      className={`rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 sepia:text-amber-200 transition-colors ${
         compact ? 'p-3 text-xs space-y-1' : 'p-4 space-y-2.5'
       } ${className}`}
     >
       <div
-        className={`flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300 ${
+        className={`flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300 sepia:text-amber-300 ${
           compact ? 'text-xs' : 'font-serif text-sm'
         }`}
       >
         <AlertCircle
-          className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-amber-600 dark:text-amber-400 shrink-0`}
+          className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-amber-600 dark:text-amber-400 sepia:text-amber-400 shrink-0`}
         />
         <span>{title}</span>
       </div>
@@ -61,7 +61,7 @@ export const ContentAdvisoryBanner: React.FC<ContentAdvisoryBannerProps> = ({
 
       {!compact && (
         <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground/80 pt-1 border-t border-amber-500/20">
-          <BookOpen className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+          <BookOpen className="w-3 h-3 text-amber-600 dark:text-amber-400 sepia:text-amber-400 shrink-0" />
           <span>Preserved for open cultural heritage and educational study.</span>
         </div>
       )}

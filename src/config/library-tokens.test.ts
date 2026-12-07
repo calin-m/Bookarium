@@ -45,6 +45,8 @@ describe('LIBRARY_THEMES configuration', () => {
     expect(LIBRARY_THEMES.favorites.iconColor).toBe('text-destructive');
     expect(LIBRARY_THEMES.notebook.route).toBe(ROUTES.NOTEBOOK);
     expect(LIBRARY_THEMES.notebook.iconColor).toBe('text-amber-500');
+    expect(LIBRARY_THEMES.notebook.navActiveText).toContain('sepia:text-amber-400');
+    expect(LIBRARY_THEMES.bookmarks.navActiveText).toContain('sepia:text-indigo-300');
   });
 
   it('retrieves tokens via getLibraryTheme helper correctly', () => {

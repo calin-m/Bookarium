@@ -17,6 +17,7 @@ import { getReaderTheme } from '@/config/reader-themes';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { cn } from '@/lib/utils';
+import { motionTokens } from '@/components/motion/motion-config';
 
 export interface ReaderDrawerShellProps {
   isOpen: boolean;
@@ -146,7 +147,7 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
             className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none touch-none"
             onClick={onClose}
             onTouchMove={(e) => e.preventDefault()}
@@ -160,7 +161,7 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
             initial={{ opacity: 0, y: typeof window !== 'undefined' && window.innerWidth < 640 ? 50 : -10, scale: typeof window !== 'undefined' && window.innerWidth < 640 ? 1 : 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: typeof window !== 'undefined' && window.innerWidth < 640 ? 40 : -8, scale: typeof window !== 'undefined' && window.innerWidth < 640 ? 1 : 0.98 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
             className={cn(
               'fixed z-[9999] p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-4.5 flex flex-col min-h-0 overflow-hidden shadow-2xl overscroll-contain transition-[max-height] duration-200 ease-out',
               // Mobile (< sm): Native Bottom Sheet pinned to bottom edge

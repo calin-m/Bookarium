@@ -105,7 +105,7 @@ function resolveCountBadgeColor(
   isActive: boolean
 ): string {
   if (variant === 'amber') {
-    return 'bg-amber-500 text-white shrink-0';
+    return 'bg-amber-600 text-white shrink-0';
   }
   if (variant === 'highlight') {
     return 'bg-primary text-primary-foreground';
@@ -323,7 +323,7 @@ function RecessedCapsuleTabs<T extends string = string>({
             {showCount && (
               <span
                 data-testid={tab.countTestId}
-                className={`${isStackedMobile ? 'md:static absolute top-1 right-1.5 ' : ''}px-1.5 py-0.2 rounded-full text-[10px] leading-none font-mono font-bold ${resolveCountBadgeColor(tab.countVariant, isActive)}`.trim()}
+                className={`${isStackedMobile ? 'md:static absolute top-1 right-1.5 ' : ''}px-1.5 py-0.5 rounded-full text-[10px] leading-none font-mono font-bold ${resolveCountBadgeColor(tab.countVariant, isActive)}`.trim()}
               >
                 {tab.count}
               </span>
@@ -418,7 +418,7 @@ export function EditorialUnderlineTabs<T extends string = string>(
               aria-label={resolvedAriaLabel}
               title={resolvedTitle}
               onClick={() => invokeSelect(tab.id)}
-              className={`relative flex items-center ${flexClass} gap-1.5 sm:gap-2 ${paddingClass} text-[11px] sm:text-xs font-mono uppercase tracking-wider font-bold border-b-2 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] whitespace-nowrap cursor-pointer select-none ${
+              className={`relative flex items-center ${flexClass} gap-1.5 sm:gap-2 ${paddingClass} text-[11px] sm:text-xs font-mono uppercase tracking-wider font-bold border-b-2 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] whitespace-nowrap cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                 isActive
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'

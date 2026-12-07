@@ -38,7 +38,7 @@ export const OfflineUnavailableNotice: React.FC<OfflineUnavailableNoticeProps> =
         title={title}
         aria-label={ariaLabel}
         className={cn(
-          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap',
+          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-300 border border-amber-500/30 whitespace-nowrap',
           className
         )}
       >
@@ -53,14 +53,14 @@ export const OfflineUnavailableNotice: React.FC<OfflineUnavailableNoticeProps> =
     <div
       data-testid={testId}
       className={cn(
-        'bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200',
+        'bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 sepia:text-amber-200',
         isDense ? 'p-2 rounded-lg text-[10px] space-y-0.5' : 'p-3 rounded-xl text-xs space-y-1',
         className
       )}
     >
       <div
         className={cn(
-          'flex items-center text-amber-800 dark:text-amber-300',
+          'flex items-center text-amber-800 dark:text-amber-300 sepia:text-amber-300',
           isDense
             ? 'gap-1 font-semibold'
             : 'gap-1.5 font-mono font-bold uppercase tracking-wider text-[10px]'

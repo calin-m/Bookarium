@@ -22,6 +22,7 @@ import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { useFeaturedQuotes, useQuoteEnrichedBooks } from '@/hooks/queries/useBooks';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 const subscribeHourly = (callback: () => void) => {
   const interval = setInterval(callback, 60 * 1000);
@@ -297,19 +298,52 @@ export const LiteraryQuotes: React.FC = () => {
             }`}
             aria-label="Discover more literary quotes"
           >
-            <Shuffle className={`w-3.5 h-3.5 ${isShuffling ? 'animate-spin' : ''}`} />
+            <Shuffle className={`w-3.5 h-3.5 ${isShuffling ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             <span>Discover More</span>
           </button>
         </div>
 
         {/* Passages Grid: Single Card on Mobile (<640px), 3-Column on Desktop (>=1024px) */}
-        <div
-          data-testid="literary-quotes-grid"
-          aria-busy={!isPoolSettled}
-          className={`grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 ${
-            isPoolSettled ? 'animate-ink-appear' : 'opacity-0'
-          }`}
-        >
+        <div className="relative">
+          {!isPoolSettled && (
+            <div
+              aria-hidden="true"
+              data-testid="literary-quotes-skeleton"
+              className="pointer-events-none absolute inset-0 grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8"
+            >
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className={`flex-col justify-between p-5 sm:p-8 rounded-xl bg-card border border-border shadow-booksaw h-full ${
+                    idx > 0 ? 'hidden sm:flex' : 'flex'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-border">
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-3 w-10" />
+                    </div>
+                    <div className="space-y-2.5 pt-2">
+                      <Skeleton className="h-5 w-full" />
+                      <Skeleton className="h-5 w-11/12" />
+                      <Skeleton className="h-5 w-4/5" />
+                    </div>
+                  </div>
+                  <div className="pt-4 border-t border-border space-y-2">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div
+            data-testid="literary-quotes-grid"
+            aria-busy={!isPoolSettled}
+            className={`grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 ${
+              isPoolSettled ? 'animate-ink-appear' : 'opacity-0'
+            }`}
+          >
           {displayedQuotes.map((item, index) => (
             <Link
               key={item.id}
@@ -362,6 +396,7 @@ export const LiteraryQuotes: React.FC = () => {
               </div>
             </Link>
           ))}
+          </div>
         </div>
       </div>
     </section>

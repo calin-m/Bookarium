@@ -19,7 +19,7 @@ export const HIGHLIGHT_COLOR_SWATCHES = ANNOTATION_COLOR_LIST.map((c) => ({
 
 export const HIGHLIGHT_CARD_COLORS: Record<
   HighlightColor,
-  { border: string; bg: string; text: string }
+  { border: string; bg: string; text: string; tintHex: string }
 > = Object.fromEntries(
   ANNOTATION_COLOR_LIST.map((c: AnnotationColorTheme) => [
     c.id,
@@ -27,9 +27,10 @@ export const HIGHLIGHT_CARD_COLORS: Record<
       border: c.cardBorderClass,
       bg: c.cardBgClass,
       text: c.cardTextClass,
+      tintHex: c.cardTintHex,
     },
   ])
-) as Record<HighlightColor, { border: string; bg: string; text: string }>;
+) as Record<HighlightColor, { border: string; bg: string; text: string; tintHex: string }>;
 
 export interface QuickColorSwatchPopoverProps {
   annotationId: string;
@@ -104,7 +105,7 @@ export const QuickColorSwatchPopover: React.FC<
         aria-label={`Highlight color: ${activeColor}. Click to change color.`}
         aria-expanded={isColorPickerOpen}
         title="Click to change highlight color"
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider transition-all hover:scale-105 active:scale-95 cursor-pointer select-none border border-transparent hover:border-current/30 ${colorStyle.bg} ${colorStyle.text}`}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider transition-all hover:scale-105 active:scale-95 cursor-pointer select-none border border-current/15 hover:border-current/35 ${colorStyle.bg} ${colorStyle.text}`}
       >
         <span>{activeColor}</span>
         <Palette className="w-2.5 h-2.5 opacity-70" />
@@ -134,7 +135,7 @@ export const QuickColorSwatchPopover: React.FC<
                     setIsColorPickerOpen(false);
                   }}
                   data-testid={`quick-color-btn-${annotationId}-${c.id}`}
-                  className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 cursor-pointer focus-visible:outline-none ${c.pillClass} ${
+                  className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${c.pillClass} ${
                     isSelected ? c.activeRing : ''
                   }`}
                 />

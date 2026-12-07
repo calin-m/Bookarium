@@ -129,6 +129,43 @@ describe('smartScrollToContent', () => {
     expect(didScroll).toBe(true);
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
+
+  it('uses instant scroll behavior in smartScrollToContent when prefers-reduced-motion matches', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const el = document.createElement('div');
+      el.id = 'content-reduced';
+      document.body.appendChild(el);
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        top: 600,
+        bottom: 1000,
+        left: 0,
+        right: 1000,
+        width: 1000,
+        height: 400,
+        x: 0,
+        y: 600,
+        toJSON: () => {},
+      });
+      window.scrollY = 100;
+
+      expect(smartScrollToContent('content-reduced', { offsetTop: 80 })).toBe(true);
+      expect(scrollToMock).toHaveBeenCalledWith({ top: 620, behavior: 'instant' });
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });
 
 describe('attachHorizontalDragAndWheelScroll', () => {

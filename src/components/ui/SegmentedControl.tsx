@@ -101,7 +101,10 @@ export function SegmentedControl<T extends string | number>({
             title={option.title}
             data-testid={option.testId}
             aria-pressed={emitAriaPressed ? selected : undefined}
-            className={resolvedClasses}
+            className={cn(
+              'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+              resolvedClasses
+            )}
           >
             {option.icon}
             {option.label}

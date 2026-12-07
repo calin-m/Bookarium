@@ -12,6 +12,7 @@ import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
 import { Textarea } from '@/components/ui/Textarea';
+import { motionTokens } from '@/components/motion/motion-config';
 
 export interface TextHighlightPopoverProps {
   isOpen: boolean;
@@ -158,7 +159,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
     }
   };
 
-  if (!hasMounted || !isOpen || !position) return null;
+  if (!hasMounted) return null;
 
   const isTouchDevice =
     typeof window !== 'undefined' &&
@@ -175,17 +176,20 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const popoverHeight = measuredSize?.height || fallbackHeight;
   const halfWidth = popoverWidth / 2;
 
+  const anchorLeft = position?.left ?? 0;
+  const anchorTop = position?.top ?? 0;
+
   // Center horizontally over the anchor point while preventing offscreen overflow
   const safeLeft = Math.max(
     12,
-    Math.min(position.left - halfWidth, windowWidth - popoverWidth - 12)
+    Math.min(anchorLeft - halfWidth, windowWidth - popoverWidth - 12)
   );
 
   // Vertical placement for desktop: place above anchor unless near top header, otherwise place below, and clamp to viewport
-  const anchorBottom = position.bottom ?? position.top;
+  const anchorBottom = position?.bottom ?? anchorTop;
   const minTopClearance = 84;
-  const showBelow = position.top < minTopClearance + popoverHeight + 12;
-  const rawTop = showBelow ? anchorBottom + 12 : position.top - popoverHeight;
+  const showBelow = anchorTop < minTopClearance + popoverHeight + 12;
+  const rawTop = showBelow ? anchorBottom + 12 : anchorTop - popoverHeight;
   const maxTop = Math.max(minTopClearance, windowHeight - popoverHeight - 16);
   const safeTop = Math.max(minTopClearance, Math.min(rawTop, maxTop));
 
@@ -201,10 +205,36 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
         : '6rem';
 
   const themeBg = getReaderTheme(theme).popoverBg;
+  const subSurfaceClass =
+    theme === 'sepia'
+      ? 'bg-[#eadcc3]/90 border-[#d8caa8] text-[#433422]'
+      : theme === 'dark'
+      ? 'bg-stone-800/80 border-stone-700/70 text-stone-200'
+      : 'bg-stone-100/80 border-stone-200/70 text-stone-800';
+  const mutedActionClass =
+    theme === 'sepia'
+      ? 'text-[#735c44] hover:text-[#433422] hover:bg-[#e1d0b3]'
+      : theme === 'dark'
+      ? 'text-stone-400 hover:text-stone-100 hover:bg-stone-800'
+      : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100';
+  const dividerBorderClass =
+    theme === 'sepia'
+      ? 'border-[#d8caa8]'
+      : theme === 'dark'
+      ? 'border-stone-700/60'
+      : 'border-stone-200/60';
+  const pillBtnSurfaceClass =
+    theme === 'sepia'
+      ? 'bg-[#e6d5b8] hover:bg-[#dcc6a1] text-[#433422] border-[#d3be98]'
+      : theme === 'dark'
+      ? 'bg-stone-800 hover:bg-stone-700/80 text-stone-200 border-stone-700/80'
+      : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200/80';
 
   return createPortal(
     <AnimatePresence>
+      {isOpen && position && (
       <motion.div
+        key="text-highlight-popover"
         ref={popoverRef}
         data-testid="text-highlight-popover"
         role="dialog"
@@ -224,7 +254,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
             ? { opacity: 0, scale: 0.96, y: 8 }
             : { opacity: 0, scale: 0.9, y: 4 }
         }
-        transition={{ duration: 0.15 }}
+        transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
         style={
           isTouchDevice
             ? {
@@ -256,16 +286,16 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
         {fellowAnnotation && (
           <div
             data-testid="popover-overlap-switcher"
-            className="flex items-center gap-1 p-1 rounded-lg bg-stone-100/80 dark:bg-stone-800/80 border border-stone-200/60 dark:border-stone-700/60 mb-0.5"
+            className={`flex items-center gap-1 p-1 rounded-lg border mb-0.5 ${subSurfaceClass}`}
           >
             <button
               type="button"
               data-testid="overlap-tab-mine"
               onClick={() => setActiveSourceTab('mine')}
-              className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+              className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 ${
                 activeSourceTab === 'mine'
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-200'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  : mutedActionClass
               }`}
             >
               My Note
@@ -274,7 +304,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
               type="button"
               data-testid="overlap-tab-fellow"
               onClick={() => setActiveSourceTab('fellow')}
-              className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer truncate ${
+              className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 truncate ${
                 activeSourceTab === 'fellow'
                   ? 'bg-amber-600 text-white shadow-2xs'
                   : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
@@ -294,23 +324,23 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
             data-testid="popover-fellow-attribution"
             className="p-2 flex flex-col gap-2 w-64 sm:w-72"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/60 dark:border-stone-700/60 pb-1.5">
+            <div className={`flex items-center justify-between gap-2 border-b pb-1.5 ${dividerBorderClass}`}>
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-serif font-bold text-[10px] shrink-0">
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 sepia:text-amber-800 font-serif font-bold text-[10px] shrink-0">
                   <Feather className="w-3 h-3" />
                 </span>
                 {fellowAnnotation.fellowDisplayName &&
                   fellowAnnotation.fellowDisplayName !== fellowAnnotation.fellowUsername && (
-                    <span className="font-serif font-bold text-xs text-stone-900 dark:text-stone-100 truncate">
+                    <span className="font-serif font-bold text-xs text-inherit truncate">
                       {fellowAnnotation.fellowDisplayName}
                     </span>
                   )}
-                <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 truncate">
+                <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 sepia:text-amber-800 truncate">
                   {!isPlaceholderUsername(fellowAnnotation.fellowUsername)
                     ? `@${fellowAnnotation.fellowUsername}`
                     : (!fellowAnnotation.fellowDisplayName ? 'Fellow Scholar' : '')}
                 </span>
-                <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 shrink-0">
+                <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-800 border border-amber-500/20 shrink-0">
                   Fellow
                 </span>
               </div>
@@ -321,16 +351,16 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   aria-label="Copy quote to clipboard"
                   title="Copy quote to clipboard"
                   onClick={handleCopy}
-                  className="p-1 rounded-md text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   type="button"
                   aria-label="Close selection menu"
                   title="Close selection menu"
                   onClick={onClose}
-                  className="p-1 rounded-md text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -341,7 +371,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 &ldquo;{fellowAnnotation.note}&rdquo;
               </p>
             ) : (
-              <p className="text-[11px] font-serif italic text-stone-500 dark:text-stone-400">
+              <p className="text-[11px] font-serif italic opacity-75">
                 Highlighted by{' '}
                 {fellowAnnotation.fellowDisplayName ||
                   (!isPlaceholderUsername(fellowAnnotation.fellowUsername)
@@ -354,7 +384,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
               <div className="flex items-center justify-between gap-1.5 mt-0.5 pt-1 border-t border-stone-200/60 dark:border-stone-700/60">
                 <span
                   data-testid="fellow-popover-saved-badge"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 select-none px-1"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 select-none px-1"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>In My Notes</span>
@@ -382,7 +412,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     setIsNoteExpanded(true);
                     setIsEditingNote(true);
                   }}
-                  className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700/80 text-stone-700 dark:text-stone-200 font-mono text-[11px] font-bold border border-stone-200/80 dark:border-stone-700/80 transition-colors cursor-pointer"
+                  className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer active:scale-95 ${pillBtnSurfaceClass}`}
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-primary" />
                   <span>+ Add My Note</span>
@@ -394,7 +424,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
           <>
             {/* Main Action Bar: 7 Color Swatches + Note + Copy + Delete */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex items-center gap-1 pr-1.5 border-r border-stone-200/50 dark:border-stone-700/50">
+              <div className={`flex items-center gap-1.5 sm:gap-1 pr-1.5 border-r ${dividerBorderClass}`}>
                 {HIGHLIGHT_COLORS.map((c) => {
                   const isSelected = activeColor === c.id;
                   return (
@@ -405,7 +435,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                       aria-label={`Highlight with ${c.label}`}
                       title={`Highlight with ${c.label}`}
                       onClick={() => onSelectColor(c.id)}
-                      className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none ${c.pillClass} ${
+                      className={`w-7 h-7 sm:w-6 sm:h-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${c.pillClass} ${
                         isSelected ? c.activeRing : ''
                       }`}
                     />
@@ -429,8 +459,8 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                       setIsEditingNote(!existingNote);
                     }
                   }}
-                  className={`p-1.5 rounded-lg transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 ${
-                    isNoteExpanded || existingNote ? 'text-primary-600 dark:text-primary-400 font-bold' : 'text-stone-500'
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+                    isNoteExpanded || existingNote ? 'text-primary-600 dark:text-primary-400 sepia:text-[#92400e] font-bold' : mutedActionClass
                   }`}
                 >
                   <MessageSquare className="w-4 h-4" />
@@ -442,9 +472,9 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   aria-label="Copy quote to clipboard"
                   title="Copy quote to clipboard"
                   onClick={handleCopy}
-                  className="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${mutedActionClass}`}
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
                 </button>
 
                 {existingAnnotationId && !isFellowOnly && onAdjustSelection && (
@@ -454,7 +484,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     aria-label="Adjust highlight selection boundaries"
                     title="Adjust selection boundaries"
                     onClick={onAdjustSelection}
-                    className="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${mutedActionClass}`}
                   >
                     <Crop className="w-4 h-4" />
                   </button>
@@ -467,7 +497,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     aria-label="Remove highlight"
                     title="Remove highlight"
                     onClick={onDelete}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -478,7 +508,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   aria-label="Close selection menu"
                   title="Close selection menu"
                   onClick={onClose}
-                  className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors"
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${mutedActionClass}`}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -489,7 +519,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
             {isNoteExpanded && (
               <div
                 data-testid="highlight-note-container"
-                className="pt-1.5 border-t border-stone-200/50 dark:border-stone-700/50 flex flex-col gap-1.5 w-64 sm:w-72"
+                className={`pt-1.5 border-t ${dividerBorderClass} flex flex-col gap-1.5 w-64 sm:w-72`}
               >
                 {isEditingNote ? (
                   <>
@@ -500,7 +530,13 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                       onChange={(e) => setNoteText(e.target.value)}
                       placeholder="Add your note or reflection..."
                       rows={2}
-                      className="bg-stone-50/50 dark:bg-stone-800/50 resize-none"
+                      className={`resize-none ${
+                        theme === 'sepia'
+                          ? 'bg-[#e8d9be] border-[#cbb794] text-[#433422] placeholder:text-[#735c44]'
+                          : theme === 'dark'
+                          ? 'bg-stone-800/70'
+                          : 'bg-stone-50/70'
+                      }`}
                       autoFocus
                     />
                     <div className="flex items-center justify-end gap-1.5">
@@ -514,7 +550,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                             setIsNoteExpanded(false);
                           }
                         }}
-                        className="px-2 py-1 text-[11px] font-medium text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 cursor-pointer"
+                        className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer active:scale-95 ${mutedActionClass}`}
                       >
                         Cancel
                       </button>
@@ -522,7 +558,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                         type="button"
                         data-testid="highlight-save-note-btn"
                         onClick={handleSaveNote}
-                        className="px-2.5 py-1 text-[11px] font-semibold rounded bg-primary-600 hover:bg-primary-700 text-white transition-colors cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-semibold rounded bg-primary-600 hover:bg-primary-700 text-white transition-colors cursor-pointer active:scale-95"
                       >
                         Save
                       </button>
@@ -533,7 +569,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     <p
                       data-testid="highlight-note-display"
                       onClick={() => setIsEditingNote(true)}
-                      className="text-xs font-serif italic leading-relaxed text-inherit bg-stone-100/80 dark:bg-stone-800/80 border border-stone-200/60 dark:border-stone-700/60 rounded-lg p-2.5 select-text cursor-pointer hover:border-primary-500/40 transition-colors"
+                      className={`text-xs font-serif italic leading-relaxed text-inherit border rounded-lg p-2.5 select-text cursor-pointer hover:border-primary-500/40 transition-colors ${subSurfaceClass}`}
                       title="Click to edit reflection"
                     >
                       &ldquo;{existingNote}&rdquo;
@@ -543,7 +579,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                         type="button"
                         data-testid="highlight-edit-note-btn"
                         onClick={() => setIsEditingNote(true)}
-                        className="inline-flex items-center gap-1 py-1 px-2.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700/80 text-stone-700 dark:text-stone-200 font-mono text-[11px] font-bold border border-stone-200/80 dark:border-stone-700/80 transition-colors cursor-pointer"
+                        className={`inline-flex items-center gap-1 py-1 px-2.5 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer active:scale-95 ${pillBtnSurfaceClass}`}
                       >
                         <Pencil className="w-3 h-3 text-primary" />
                         <span>Edit</span>
@@ -556,6 +592,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
           </>
         )}
       </motion.div>
+      )}
     </AnimatePresence>,
     document.body
   );

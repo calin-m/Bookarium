@@ -634,6 +634,7 @@ function HomeContent() {
 
               {/* Booksaw Centered Section Header */}
               <SectionHeader
+                titleAs={activeView === 'catalog' ? 'h2' : 'h1'}
                 eyebrow={viewConfig.eyebrow}
                 title={viewConfig.getTitle({ search, topic, era, sort })}
                 subtitle={

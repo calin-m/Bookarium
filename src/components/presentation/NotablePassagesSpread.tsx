@@ -22,6 +22,7 @@ export interface NotablePassagesSpreadProps {
   country?: string;
   isLoading?: boolean;
   evaluation?: CopyrightEvaluationResult;
+  headerAction?: React.ReactNode;
 }
 
 export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
@@ -35,6 +36,7 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
   country,
   isLoading = false,
   evaluation,
+  headerAction,
 }) => {
   const isNonTxtFormat = Boolean(contentFormat && contentFormat !== 'txt');
   const { rightQuotes, rightLineClampClass } = resolveSpreadQuoteLayout(passage, {
@@ -49,32 +51,35 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col justify-between overflow-y-auto no-scrollbar">
-      <div className="flex items-center justify-between text-[10px] font-mono tracking-widest uppercase text-muted-foreground pb-1 border-b border-border shrink-0">
+      <div className="flex items-center justify-between gap-2 text-[10px] font-mono tracking-widest uppercase text-muted-foreground pb-1 border-b border-border shrink-0">
         <span>Notable Passages</span>
-        {isRestricted ? (
-          <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-restricted-badge">
-            Protected ({country || 'Restricted'})
-          </span>
-        ) : isUnavailableOffline ? (
-          <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-offline-unavailable-badge">
-            Not Downloaded
-          </span>
-        ) : isNonTxtFormat ? (
-          <span className="text-muted-foreground font-bold uppercase" data-testid="notable-passages-format-badge">
-            {contentFormat === 'epub'
-              ? 'EPUB Archive'
-              : contentFormat === 'html_zip'
-                ? 'HTML Archive'
-                : 'Archive Unavailable'}
-          </span>
-        ) : isLoading ? (
-          <span className="flex items-center gap-1.5 text-primary font-bold uppercase" data-testid="notable-passages-extracting-badge">
-            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-            <span>Extracting Passages…</span>
-          </span>
-        ) : (
-          <span className="text-success font-bold uppercase">Public Domain</span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isRestricted ? (
+            <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-restricted-badge">
+              Protected ({country || 'Restricted'})
+            </span>
+          ) : isUnavailableOffline ? (
+            <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-offline-unavailable-badge">
+              Not Downloaded
+            </span>
+          ) : isNonTxtFormat ? (
+            <span className="text-muted-foreground font-bold uppercase" data-testid="notable-passages-format-badge">
+              {contentFormat === 'epub'
+                ? 'EPUB Archive'
+                : contentFormat === 'html_zip'
+                  ? 'HTML Archive'
+                  : 'Archive Unavailable'}
+            </span>
+          ) : isLoading ? (
+            <span className="flex items-center gap-1.5 text-primary font-bold uppercase" data-testid="notable-passages-extracting-badge">
+              <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none shrink-0" />
+              <span>Extracting Passages…</span>
+            </span>
+          ) : (
+            <span className="text-success font-bold uppercase">Public Domain</span>
+          )}
+          {headerAction}
+        </div>
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col justify-around gap-2.5 py-1">
@@ -146,7 +151,7 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
           >
             <div>
               <div className="flex items-center gap-2 mb-2 text-primary">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-primary" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0 text-primary" />
                 <span className="text-[11px] font-mono font-bold tracking-wider uppercase">
                   Extracting Volume Passages…
                 </span>
@@ -158,12 +163,12 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
 
             <div className="space-y-2 pt-2 border-t border-border/50">
               <div className="space-y-1.5 opacity-70">
-                <div className="h-1.5 w-full rounded-full bg-primary/20 animate-pulse" />
-                <div className="h-1.5 w-4/5 rounded-full bg-primary/15 animate-pulse" />
-                <div className="h-1.5 w-2/3 rounded-full bg-primary/10 animate-pulse" />
+                <div className="h-1.5 w-full rounded-full bg-primary/20 animate-pulse motion-reduce:animate-none" />
+                <div className="h-1.5 w-4/5 rounded-full bg-primary/15 animate-pulse motion-reduce:animate-none" />
+                <div className="h-1.5 w-2/3 rounded-full bg-primary/10 animate-pulse motion-reduce:animate-none" />
               </div>
               <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground pt-0.5">
-                <Sparkles className="w-3 h-3 text-amber-500 animate-pulse shrink-0" />
+                <Sparkles className="w-3 h-3 text-amber-500 animate-pulse motion-reduce:animate-none shrink-0" />
                 <span>Scanning narrative chapters for authentic dialogue</span>
               </div>
             </div>

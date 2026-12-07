@@ -94,7 +94,11 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
           <span className={activeTheme.textMuted}>License / Status:</span>
           <span
             className={`font-medium ${
-              theme === 'sepia' ? 'text-amber-400' : 'text-emerald-400 dark:text-emerald-400'
+              theme === 'sepia'
+                ? 'text-amber-400'
+                : theme === 'dark'
+                  ? 'text-emerald-400'
+                  : 'text-emerald-700'
             }`}
           >
             Public Domain (US) · Regional checks apply

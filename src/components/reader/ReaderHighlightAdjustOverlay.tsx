@@ -92,6 +92,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
     };
   }, [occurrenceCount, isMaxLengthReached]);
 
+  const lastTouchPointerRef = useRef<{ edge: 'start' | 'end'; at: number } | null>(null);
   const trimmedLen = draftText.trim().length;
   const isLengthValid =
     trimmedLen >= MIN_ADJUSTED_SELECTION_LENGTH && trimmedLen <= MAX_ADJUSTED_SELECTION_LENGTH;
@@ -143,15 +144,45 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
     theme === 'dark'
       ? 'bg-stone-900/95 border-stone-700/80 text-stone-100'
       : theme === 'sepia'
-      ? 'bg-[#f4ecd8]/95 border-[#d5c5a3] text-[#433422]'
+      ? 'bg-[#332219]/95 border-[#462e22] text-[#fef6eb]'
       : 'bg-white/95 border-stone-200/90 text-stone-900';
 
   const pillBtnClasses =
     theme === 'dark'
       ? 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-700'
       : theme === 'sepia'
-      ? 'bg-[#ebe0c8] hover:bg-[#e1d2b3] text-[#433422] border-[#cbb893]'
+      ? 'bg-[#402a1d] hover:bg-[#4a3022] text-[#e8d2be] border-[#462e22]'
       : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200';
+
+  const cancelBtnClasses =
+    theme === 'dark'
+      ? 'text-stone-400 hover:text-stone-100 hover:bg-stone-800'
+      : theme === 'sepia'
+      ? 'text-[#cbb39d] hover:text-[#fef6eb] hover:bg-[#402a1d]'
+      : 'text-stone-500 hover:text-stone-800 hover:bg-stone-500/10';
+
+  const stemLineClass =
+    theme === 'dark'
+      ? 'bg-stone-200/80'
+      : theme === 'sepia'
+      ? 'bg-[#f59e0b]/80'
+      : 'bg-stone-700/80';
+
+  const handleRingBorderClass =
+    theme === 'dark'
+      ? 'border-stone-900'
+      : theme === 'sepia'
+      ? 'border-[#2b1d16]'
+      : 'border-white';
+
+  const handleTouchStartGesture = (edge: 'start' | 'end') => {
+    const recent = lastTouchPointerRef.current;
+    if (recent && recent.edge === edge && Date.now() - recent.at < 80) {
+      lastTouchPointerRef.current = null;
+      return;
+    }
+    onStartDrag(edge);
+  };
 
   const handleKeyDown =
     (edge: 'start' | 'end') => (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -204,11 +235,14 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (e.pointerType === 'touch') {
+            lastTouchPointerRef.current = { edge: 'start', at: Date.now() };
+          }
           onStartDrag('start');
         }}
         onTouchStart={(e) => {
           e.stopPropagation();
-          onStartDrag('start');
+          handleTouchStartGesture('start');
         }}
         onClick={stopTouchAndMouse}
         onKeyDown={handleKeyDown('start')}
@@ -219,7 +253,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
         className="pointer-events-auto absolute -translate-x-1/2 -translate-y-full flex flex-col items-center cursor-ew-resize touch-none select-none focus:outline-none group"
       >
         <div
-          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full border-2 border-white dark:border-stone-900 shadow-md flex items-center justify-center transition-transform ${
+          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full border-2 ${handleRingBorderClass} shadow-md flex items-center justify-center transition-transform ${
             draggingEdge === 'start' ? 'scale-125 ring-2 ring-primary-500/60' : 'group-hover:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-primary-500'
           } ${colorToken.dotClass}`}
         >
@@ -227,7 +261,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
         </div>
         <span
           aria-hidden="true"
-          className="w-0.5 rounded-full bg-stone-700/80 dark:bg-stone-200/80"
+          className={`w-0.5 rounded-full ${stemLineClass}`}
           style={{ height: `${Math.max(12, fallbackStart.height)}px` }}
         />
       </div>
@@ -245,11 +279,14 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (e.pointerType === 'touch') {
+            lastTouchPointerRef.current = { edge: 'end', at: Date.now() };
+          }
           onStartDrag('end');
         }}
         onTouchStart={(e) => {
           e.stopPropagation();
-          onStartDrag('end');
+          handleTouchStartGesture('end');
         }}
         onClick={stopTouchAndMouse}
         onKeyDown={handleKeyDown('end')}
@@ -261,11 +298,11 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
       >
         <span
           aria-hidden="true"
-          className="w-0.5 rounded-full bg-stone-700/80 dark:bg-stone-200/80"
+          className={`w-0.5 rounded-full ${stemLineClass}`}
           style={{ height: `${Math.max(12, fallbackEnd.height)}px` }}
         />
         <div
-          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full border-2 border-white dark:border-stone-900 shadow-md flex items-center justify-center transition-transform ${
+          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full border-2 ${handleRingBorderClass} shadow-md flex items-center justify-center transition-transform ${
             draggingEdge === 'end' ? 'scale-125 ring-2 ring-primary-500/60' : 'group-hover:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-primary-500'
           } ${colorToken.dotClass}`}
         >
@@ -334,7 +371,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
               aria-label="Cancel selection adjustment"
               title="Discard selection changes (Esc)"
               onClick={onCancel}
-              className="px-2 py-1 rounded-lg text-xs font-medium text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 hover:bg-stone-500/10 inline-flex items-center gap-1 shrink-0 transition-colors"
+              className={`px-2 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer active:scale-95 ${cancelBtnClasses}`}
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Cancel</span>
@@ -351,7 +388,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
               }
               disabled={!canSave}
               onClick={onSave}
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 shrink-0 transition-colors"
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer active:scale-95"
             >
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Save</span>
@@ -367,7 +404,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
             {occurrenceCount > 1 && (
               <span
                 data-testid="adjust-ambiguity-warning"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30"
               >
                 <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Matches {occurrenceCount} passages</span>
@@ -376,7 +413,7 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
             {isMaxLengthReached && (
               <span
                 data-testid="adjust-max-length-badge"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-500/15 text-stone-600 dark:text-stone-300 border border-stone-500/25"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${pillBtnClasses}`}
               >
                 <span>5,000 char limit</span>
               </span>

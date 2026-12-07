@@ -123,7 +123,7 @@ export function AccoladeCelebrationModal({
                 </div>
                 {/* Wax Seal Stamp Rim */}
                 <div
-                  className="absolute -inset-1 rounded-full border border-dashed opacity-40 animate-pulse pointer-events-none"
+                  className="absolute -inset-1 rounded-full border border-dashed opacity-40 animate-pulse motion-reduce:animate-none pointer-events-none"
                   style={{ borderColor: tierConfig.sealColor }}
                 />
               </motion.div>

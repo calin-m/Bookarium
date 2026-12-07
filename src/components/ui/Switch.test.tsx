@@ -36,8 +36,26 @@ describe('Switch component', () => {
 
     const checkedSwitch = screen.getByTestId('exit-prompt-switch');
     expect(checkedSwitch).toHaveAttribute('aria-checked', 'true');
-    expect(checkedSwitch).toHaveClass('bg-primary');
+    expect(checkedSwitch).toHaveClass('bg-primary', 'focus-visible:ring-2', 'focus-visible:ring-primary');
     expect(checkedSwitch.firstElementChild).toHaveClass('translate-x-4');
+  });
+
+  it('applies disabled cursor-not-allowed and peer-disabled cues in checkbox mode', () => {
+    render(
+      <Switch
+        id="disabled-switch"
+        mode="checkbox"
+        ariaLabel="Disabled Switch"
+        checked={false}
+        disabled
+        onCheckedChange={vi.fn()}
+      />
+    );
+
+    const input = screen.getByRole('switch', { name: 'Disabled Switch' });
+    expect(input).toBeDisabled();
+    expect(input.closest('label')).toHaveClass('cursor-not-allowed');
+    expect(input.nextElementSibling).toHaveClass('peer-disabled:opacity-50', 'border-border');
   });
 
   it('renders checkbox-backed peer switch compatible with .toBeChecked() assertions', () => {

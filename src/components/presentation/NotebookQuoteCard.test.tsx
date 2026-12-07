@@ -44,6 +44,10 @@ describe('NotebookQuoteCard', () => {
     expect(screen.getByText(/It is a truth universally acknowledged/i)).toBeInTheDocument();
     expect(screen.getByText('Initial reflection')).toBeInTheDocument();
     expect(screen.getByTestId('color-badge-btn-ann-1')).toHaveTextContent('yellow');
+
+    const card = screen.getByTestId('notebook-quote-card-ann-1');
+    expect(card).toHaveClass('bg-card', 'notebook-card-tint');
+    expect(card.style.getPropertyValue('--notebook-card-tint')).toBe('#fbbf24');
   });
 
   it('renders Protected badge when isRestricted is true', () => {
@@ -97,8 +101,11 @@ describe('NotebookQuoteCard', () => {
     expect(textarea).toHaveValue('Initial reflection');
     fireEvent.change(textarea, { target: { value: 'Updated deeper thought' } });
 
-    // Pick rose shade
+    // Pick rose shade and confirm live CSS variable tint preview updates before save
     fireEvent.click(screen.getByTestId('edit-color-btn-ann-1-rose'));
+    expect(
+      screen.getByTestId('notebook-quote-card-ann-1').style.getPropertyValue('--notebook-card-tint')
+    ).toBe('#f43f5e');
 
     // Save
     await act(async () => {
@@ -183,6 +190,10 @@ describe('NotebookQuoteCard', () => {
     };
 
     const { rerender } = render(<NotebookQuoteCard {...defaultProps} annotation={fellowAnnotation} />);
+
+    const fellowCard = screen.getByTestId('notebook-quote-card-fellow-ann-1');
+    expect(fellowCard).toHaveClass('notebook-card-tint', 'border-l-amber-600');
+    expect(fellowCard.style.getPropertyValue('--notebook-card-tint')).toBe('#d97706');
 
     expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-1')).toHaveTextContent(
       'Clara Vance (@clara_v)'
@@ -412,7 +423,8 @@ describe('NotebookQuoteCard', () => {
 
     expect(card).toHaveAttribute('data-active', 'true');
     expect(card).toHaveAttribute('data-notebook-quote-id', 'ann-1');
-    expect(card).toHaveClass('shadow-booksaw-hover', 'border-primary/40');
+    expect(card).toHaveClass('shadow-booksaw-hover', 'border-primary/40', 'notebook-card-tint');
+    expect(card.style.getPropertyValue('--notebook-card-tint')).toBe('#fbbf24');
     // Original highlight border is replaced by hover-matching border-primary/40
     expect(card).not.toHaveClass('border-l-amber-400');
   });

@@ -117,7 +117,7 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
                       {isUnavailableOffline && (
                         <span
                           data-testid={`translation-offline-badge-${t.bookId}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold"
+                          className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 sepia:text-amber-400 font-bold"
                         >
                           <WifiOff className="w-2.5 h-2.5" />
                           <span>Not Downloaded</span>
@@ -126,7 +126,7 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
                       {!t.isCurrent && !isUnavailableOffline && isEditionOffline && (
                         <span
                           data-testid={`translation-downloaded-badge-${t.bookId}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold"
+                          className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 font-bold"
                         >
                           <span>Downloaded</span>
                         </span>

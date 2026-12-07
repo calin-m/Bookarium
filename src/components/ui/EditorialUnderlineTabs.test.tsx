@@ -182,7 +182,7 @@ describe('EditorialUnderlineTabs', () => {
       expect(habitsBtn).toHaveAttribute('tabIndex', '-1');
       expect(within(profileBtn).getByText('Profile')).toHaveClass('md:hidden');
       expect(within(profileBtn).getByText('Scholar Profile')).toHaveClass('hidden', 'md:inline');
-      expect(screen.getByTestId('badge-profile')).toHaveClass('bg-amber-500', 'text-white');
+      expect(screen.getByTestId('badge-profile')).toHaveClass('bg-amber-600', 'text-white', 'py-0.5');
 
       // Keyboard navigation moves right & wraps left
       fireEvent.keyDown(tablist, { key: 'ArrowRight' });

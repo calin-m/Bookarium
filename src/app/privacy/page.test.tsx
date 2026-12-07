@@ -256,4 +256,13 @@ describe('PrivacyPage', () => {
     fireEvent.click(backToTopBtn);
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
+
+  it('renders jump-to-section navigation pills and constrains narrative blocks to editorial max-w-prose', () => {
+    const { container } = render(<PrivacyPage />);
+    const tocNav = screen.getByRole('navigation', { name: 'On this page' });
+    expect(tocNav).toBeInTheDocument();
+    expect(tocNav.querySelectorAll('a')).toHaveLength(7);
+    expect(container.querySelector('#sec-1')).toHaveClass('scroll-mt-24');
+    expect(container.querySelector('ul.max-w-prose')).toBeInTheDocument();
+  });
 });

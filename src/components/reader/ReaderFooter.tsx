@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -83,6 +83,7 @@ export const ReaderFooter: React.FC<ReaderFooterProps> = ({
 }) => {
   const activeTheme = getReaderTheme(theme);
   const scheduleIdleDimRef = useRef<(() => void) | null>(null);
+  const [draftPage, setDraftPage] = useState<string | null>(null);
 
   return (
     <footer
@@ -110,7 +111,11 @@ export const ReaderFooter: React.FC<ReaderFooterProps> = ({
           aria-label="Open Table of Contents"
           data-testid="footer-toc-trigger"
         >
-          <BookMarked className="w-4 h-4 text-primary-500 shrink-0" />
+          <BookMarked
+            className={`w-4 h-4 shrink-0 ${
+              theme === 'sepia' && isTocOpen ? 'text-[#2b1d16]' : 'text-primary-500'
+            }`}
+          />
           <span className="font-serif font-medium truncate" title={chapterTitle || 'Preamble'}>
             {chapterTitle || 'Preamble'}
           </span>
@@ -178,14 +183,42 @@ export const ReaderFooter: React.FC<ReaderFooterProps> = ({
                 role="spinbutton"
                 min={1}
                 max={totalBookPages}
-                value={globalPage}
+                value={draftPage !== null ? draftPage : globalPage}
                 onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
+                  const raw = e.target.value;
+                  setDraftPage(raw);
+                  const val = parseInt(raw, 10);
                   if (!isNaN(val) && val >= 1 && val <= totalBookPages && onPageJump) {
                     onPageJump(val);
                   }
                 }}
-                className={`w-12 sm:w-14 min-h-[32px] sm:min-h-0 text-center py-1 sm:py-0.5 rounded border ${activeTheme.border} bg-transparent font-bold focus:outline-hidden focus:ring-1 focus:ring-primary-500`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const parsed = parseInt(draftPage ?? '', 10);
+                    if (!isNaN(parsed) && totalBookPages >= 1 && onPageJump) {
+                      const clamped = Math.min(totalBookPages, Math.max(1, parsed));
+                      onPageJump(clamped);
+                    }
+                    setDraftPage(null);
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    setDraftPage(null);
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={() => {
+                  if (draftPage !== null) {
+                    const parsed = parseInt(draftPage, 10);
+                    if (!isNaN(parsed) && totalBookPages >= 1 && onPageJump) {
+                      const clamped = Math.min(totalBookPages, Math.max(1, parsed));
+                      if (clamped !== globalPage) {
+                        onPageJump(clamped);
+                      }
+                    }
+                    setDraftPage(null);
+                  }
+                }}
+                className={`w-14 text-base sm:text-xs text-center py-1 sm:py-0.5 rounded border ${activeTheme.border} bg-transparent font-bold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
                 aria-label="Current Page Number"
                 aria-valuemin={1}
                 aria-valuemax={totalBookPages}

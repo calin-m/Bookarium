@@ -1416,6 +1416,21 @@ describe('AccountPage', () => {
       rerender(<AccountPage />);
       expect(screen.queryByTestId('guest-local-data-card')).not.toBeInTheDocument();
     });
+
+    it('renders layout-matched workspace skeleton while auth session is hydrating', () => {
+      useAuthStore.setState({
+        user: null,
+        profile: null,
+        isLoading: true,
+      });
+
+      render(<AccountPage />);
+
+      const skeleton = screen.getByTestId('account-dashboard-skeleton');
+      expect(skeleton).toBeInTheDocument();
+      expect(skeleton).toHaveAttribute('role', 'status');
+      expect(screen.queryByText('Guest Reader')).not.toBeInTheDocument();
+    });
   });
 });
 

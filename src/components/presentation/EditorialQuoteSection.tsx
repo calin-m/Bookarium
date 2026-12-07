@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Quote, BookOpen, ArrowRight } from 'lucide-react';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Button } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Skeleton';
 import {
   selectDailyClassicFromPool,
   selectHourlyHeroFromPool,
@@ -99,7 +100,28 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
       aria-label="Classic of the Day"
       className={`bg-muted border-t border-border py-10 sm:py-16 transition-colors duration-theme ${className}`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+        {!isPoolSettled && (
+          <div
+            aria-hidden="true"
+            data-testid="editorial-classic-skeleton"
+            className="pointer-events-none absolute inset-0 mx-4 sm:mx-6 lg:mx-8 grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center bg-card rounded-2xl p-6 sm:p-12 border border-border shadow-booksaw"
+          >
+            <div className="md:col-span-4 flex justify-center">
+              <Skeleton className="w-48 aspect-[2/3] rounded-lg" />
+            </div>
+            <div className="md:col-span-8 space-y-4">
+              <Skeleton className="w-8 h-8 rounded-full" />
+              <div className="space-y-2.5">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-6 w-5/6" />
+                <Skeleton className="h-6 w-2/3" />
+              </div>
+              <Skeleton className="h-3.5 w-48" />
+              <Skeleton className="h-9 w-36" />
+            </div>
+          </div>
+        )}
         <div
           data-testid="editorial-classic-body"
           aria-busy={!isPoolSettled}
@@ -145,10 +167,10 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
           {/* Right Quote & Reader Handoff */}
           <div className="md:col-span-8 relative z-10 space-y-4 text-left">
             <Quote className="w-8 h-8 text-primary-500/40" aria-hidden="true" />
-            <blockquote className="text-xl sm:text-2xl font-serif italic text-stone-900 dark:text-stone-100 leading-snug">
+            <blockquote className="text-xl sm:text-2xl font-serif italic text-foreground leading-snug">
               &ldquo;{displayQuote}&rdquo;
             </blockquote>
-            <p className="text-xs font-mono uppercase tracking-widest text-stone-500">
+            <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
               {book.author} • Preserved for Public Humanity
             </p>
             <div className="pt-2">

@@ -80,5 +80,30 @@ describe('SpeechVoiceAndSpeedControls', () => {
     );
 
     expect(screen.queryByRole('combobox', { name: 'Narrator voice' })).not.toBeInTheDocument();
+
+    rerender(
+      <SpeechVoiceAndSpeedControls
+        theme="dark"
+        rate={1.25}
+        availableVoices={[fallbackVoice]}
+        naturalVoices={[]}
+        standardVoices={[]}
+        selectedVoice={null}
+        onVoiceChange={vi.fn()}
+        onRateChange={vi.fn()}
+      />
+    );
+
+    const rateBtn = screen.getByRole('button', { name: 'Speech rate: 1.25x' });
+    fireEvent.click(rateBtn);
+    expect(rateBtn).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(rateBtn).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(rateBtn);
+    expect(rateBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.pointerDown(document.body);
+    expect(rateBtn).toHaveAttribute('aria-expanded', 'false');
   });
 });

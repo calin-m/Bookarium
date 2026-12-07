@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { Flame, Clock, Trophy, Calendar, Check, AlertCircle, Sparkles } from 'lucide-react';
+import { Flame, Clock, Trophy, Calendar, Check, AlertCircle, Sparkles, BookOpen, Headphones } from 'lucide-react';
 import { useHydratedHabits, useHabitsStore } from '@/stores/useHabitsStore';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 export interface AccountHabitsCardProps {
   userId?: string;
@@ -104,7 +105,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
       {/* Card Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-400 flex items-center justify-center shrink-0">
             <Flame className="w-5 h-5" />
           </div>
           <div>
@@ -138,7 +139,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold whitespace-nowrap ${
                   streakStats.currentStreak > 0
-                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 sepia:text-amber-400 border border-amber-500/30'
                     : 'bg-muted text-muted-foreground'
                 }`}
               >
@@ -148,24 +149,41 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
             </div>
 
             <div className="flex items-baseline gap-3">
-              <div className="text-2xl sm:text-3xl font-serif font-bold text-foreground">
-                {isHydrated ? streakStats.currentStreak : 0}{' '}
-                <span className="text-sm font-sans font-normal text-muted-foreground">
-                  {streakStats.currentStreak === 1 ? 'consecutive day' : 'consecutive days'}
-                </span>
+              <div className="text-2xl sm:text-3xl font-serif font-bold text-foreground flex items-baseline gap-2">
+                {isHydrated ? (
+                  <>
+                    <span>{streakStats.currentStreak}</span>
+                    <span className="text-sm font-sans font-normal text-muted-foreground">
+                      {streakStats.currentStreak === 1 ? 'consecutive day' : 'consecutive days'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="inline-flex items-baseline gap-2" data-testid="habits-streak-skeleton">
+                    <span className="sr-only">Loading reading streak</span>
+                    <Skeleton as="span" className="h-8 w-10 inline-block align-middle" />
+                    <Skeleton as="span" className="h-4 w-28 inline-block align-middle" />
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground font-sans">
-              <span>Personal Best: <strong className="text-foreground">{isHydrated ? streakStats.longestStreak : 0} days</strong></span>
+              <span>
+                Personal Best:{' '}
+                {isHydrated ? (
+                  <strong className="text-foreground">{streakStats.longestStreak} days</strong>
+                ) : (
+                  <Skeleton as="span" className="inline-block align-middle h-3.5 w-14 ml-1" />
+                )}
+              </span>
               <span>•</span>
               {streakStats.hasReadToday ? (
-                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 font-medium">
                   <Check className="w-3.5 h-3.5" />
                   Today&apos;s 5-minute reading logged
                 </span>
               ) : streakStats.currentStreak > 0 ? (
-                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 sepia:text-amber-400 font-medium">
                   <AlertCircle className="w-3.5 h-3.5" />
                   {streakProgress.todaySeconds > 0
                     ? `${Math.floor(streakProgress.todaySeconds / 60)}m / 5m logged today (${Math.ceil(streakProgress.remainingSeconds / 60)}m left to keep streak!)`
@@ -196,7 +214,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
                   <div
                     className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-mono transition-all ${
                       day.isCompleted
-                        ? 'bg-amber-500 text-white font-bold shadow-xs'
+                        ? 'bg-amber-600 text-white font-bold shadow-xs'
                         : day.isToday
                         ? 'border-2 border-dashed border-amber-500 text-foreground bg-amber-500/5'
                         : 'bg-muted/60 text-muted-foreground border border-border'
@@ -229,7 +247,11 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
             </div>
 
             <div className="text-2xl sm:text-3xl font-serif font-bold text-foreground">
-              {isHydrated ? durationBreakdown.total : '0 min'}
+              {isHydrated ? (
+                durationBreakdown.total
+              ) : (
+                <Skeleton className="h-8 w-24" data-testid="habits-duration-skeleton" />
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -237,20 +259,34 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-primary/10 text-primary border border-border whitespace-nowrap"
                 data-testid="reading-duration-badge"
               >
-                <span>📖</span>
-                <span>{isHydrated ? durationBreakdown.reading : '0 min'} reading</span>
+                <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
+                {isHydrated ? (
+                  <span>{durationBreakdown.reading} reading</span>
+                ) : (
+                  <Skeleton as="span" variant="pill" className="h-3 w-16 inline-block" />
+                )}
               </span>
               <span
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-secondary text-secondary-foreground border border-border whitespace-nowrap"
                 data-testid="listening-duration-badge"
               >
-                <span>🎧</span>
-                <span>{isHydrated ? durationBreakdown.listening : '0 min'} listening</span>
+                <Headphones className="w-3 h-3 shrink-0" aria-hidden="true" />
+                {isHydrated ? (
+                  <span>{durationBreakdown.listening} listening</span>
+                ) : (
+                  <Skeleton as="span" variant="pill" className="h-3 w-16 inline-block" />
+                )}
               </span>
             </div>
 
             <p className="text-xs text-muted-foreground font-sans pt-1">
-              Recorded across <strong className="text-foreground">{isHydrated ? activeDates.length : 0}</strong> active {activeDates.length === 1 ? 'day' : 'days'}
+              Recorded across{' '}
+              {isHydrated ? (
+                <strong className="text-foreground">{activeDates.length}</strong>
+              ) : (
+                <Skeleton as="span" className="inline-block align-middle h-3.5 w-6" />
+              )}{' '}
+              active {activeDates.length === 1 ? 'day' : 'days'}
             </p>
           </div>
 
@@ -279,7 +315,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
               <span className="text-xs font-mono uppercase text-muted-foreground tracking-wider font-semibold">
                 {annualGoalYear} Reading Challenge
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-border whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-300 border border-border whitespace-nowrap">
                 {isMasterworkCompleted ? 'Masterwork Attained' : `${nextTier.title} in sight`}
               </span>
             </div>
@@ -356,7 +392,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
                         {tier.tier}
                       </span>
                       {isAttained ? (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400">
                           <Check className="w-3 h-3" />
                           <span>Attained</span>
                         </span>

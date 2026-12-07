@@ -100,4 +100,11 @@ describe('ReaderTocDrawer', () => {
     );
     expect(screen.getByText('Illustration')).toBeInTheDocument();
   });
+
+  it('uses flex-1 min-h-0 scrolling container so chapter lists fill responsive drawers cleanly', () => {
+    render(<ReaderTocDrawer {...defaultProps} />);
+    const firstChapterBtn = screen.getByTestId('chapter-item-0');
+    const scrollWrapper = firstChapterBtn.parentElement?.parentElement;
+    expect(scrollWrapper).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto');
+  });
 });

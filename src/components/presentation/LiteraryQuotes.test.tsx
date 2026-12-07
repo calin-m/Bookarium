@@ -578,6 +578,7 @@ describe('LiteraryQuotes component', () => {
     expect(grid).toHaveAttribute('aria-busy', 'true');
     expect(grid.className).toContain('opacity-0');
     expect(grid.className).not.toContain('animate-ink-appear');
+    expect(screen.getByTestId('literary-quotes-skeleton')).toBeInTheDocument();
     expect(shuffleBtn).toBeDisabled();
     expect(featuredQuotesSpy).toHaveBeenLastCalledWith(
       expect.any(Array),
@@ -593,6 +594,7 @@ describe('LiteraryQuotes component', () => {
     expect(screen.getByTestId('literary-quotes-grid')).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByTestId('literary-quotes-grid').className).toContain('animate-ink-appear');
     expect(screen.getByTestId('literary-quotes-grid').className).not.toContain('opacity-0');
+    expect(screen.queryByTestId('literary-quotes-skeleton')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Discover more literary quotes/i)).toBeEnabled();
     expect(featuredQuotesSpy).toHaveBeenLastCalledWith(
       expect.any(Array),

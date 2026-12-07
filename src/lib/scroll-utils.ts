@@ -1,7 +1,9 @@
+import { resolveAccessibleScrollBehavior } from './tab-scrubber';
+
 /**
  * @module src/lib/scroll-utils
- * @scope Viewport-aware smooth scrolling (`smartScrollToContent`), grab/wheel horizontal scrolling (`attachHorizontalDragAndWheelScroll`), window drag listener lifecycle (`attachWindowDragListeners`), facade re-exports for touch/pointer tab scrubbing (`tab-scrubber.ts`), and zero-drift `runPreservingScrollPosition`.
- * @invariant Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), suppress trailing synthetic clicks after horizontal drag gestures via `hasDragged` inside `handleClickCapture` (while delegating touch/pointer tab scrubbing to `tab-scrubber.ts`), and restore pre-mutation vertical scroll synchronously and on `requestAnimationFrame` inside `runPreservingScrollPosition`.
+ * @scope Viewport-aware smooth scrolling (`smartScrollToContent`), grab/wheel horizontal scrolling (`attachHorizontalDragAndWheelScroll`), window drag listener lifecycle (`attachWindowDragListeners`), facade re-exports for reduced-motion scroll helpers and touch/pointer tab scrubbing (`tab-scrubber.ts`), and zero-drift `runPreservingScrollPosition`.
+ * @invariant Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), downgrade `'smooth'` scrolling via `resolveAccessibleScrollBehavior` under `prefers-reduced-motion: reduce`, suppress trailing synthetic clicks after horizontal drag gestures via `hasDragged` inside `handleClickCapture` (while delegating touch/pointer tab scrubbing to `tab-scrubber.ts`), and restore pre-mutation vertical scroll synchronously and on `requestAnimationFrame` inside `runPreservingScrollPosition`.
  * @rationale Standard `scrollIntoView` overshoots collection headers while dynamic card re-sorts trigger browser scroll jumps; preserving exact viewport coordinates keeps browsing and tab scrubbing jitter-free.
  * @adr ADR-079, ADR-081
  */
@@ -58,7 +60,7 @@ export function smartScrollToContent(
   }
 
   const targetY = Math.max(0, (window.scrollY || 0) + rect.top - offsetTop);
-  window.scrollTo({ top: targetY, behavior });
+  window.scrollTo({ top: targetY, behavior: resolveAccessibleScrollBehavior(behavior) });
   return true;
 }
 
@@ -160,6 +162,8 @@ export function attachHorizontalDragAndWheelScroll(
 }
 
 export {
+  prefersReducedMotion,
+  resolveAccessibleScrollBehavior,
   resolveScrubbedTabId,
   getAccordionTabLabelClass,
   getAccordionTabFlexClass,

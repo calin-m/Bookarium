@@ -149,7 +149,7 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                   <span className="inline">Filters</span>
-                  <span className="w-4 h-4 rounded-full text-[10px] flex items-center justify-center font-mono font-bold bg-primary-foreground/25 text-primary-foreground">
+                  <span className="w-4 h-4 rounded-full text-[10px] flex items-center justify-center font-mono font-bold bg-white/20 text-white">
                     {activeFilterCount}
                   </span>
                 </button>
@@ -187,7 +187,7 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
             {/* Active Filter Chips */}
             <div
               data-no-swipe
-              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full sm:max-w-md md:max-w-lg shrink min-w-0 py-0.5"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full sm:max-w-md md:max-w-lg shrink min-w-0 py-0.5"
             >
               {activeFilterChips.map((chip) => (
                 <span

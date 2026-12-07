@@ -59,6 +59,16 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setErrorMsg(null);
+      setSuccessMsg(null);
+      setNewFellowHandle('');
+    }
+  }
 
   const effectiveFellow =
     preselectedFellow ||
@@ -124,7 +134,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
     >
       <div className="p-5 sm:p-6 space-y-4 sm:space-y-5" data-testid="symposium-invite-modal">
         {/* Symposium Volume Card */}
-        <div className="p-4 rounded-2xl bg-primary/5 border border-border flex items-start gap-3.5 shadow-xs">
+        <div className="p-4 rounded-xl bg-primary/5 border border-border flex items-start gap-3.5 shadow-xs">
           <div className="w-9 h-9 rounded-xl bg-primary/10 border border-border text-primary flex items-center justify-center shrink-0 mt-0.5">
             <BookOpen className="w-4 h-4" />
           </div>
@@ -145,7 +155,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
                 aria-label="Select volume for Symposium"
                 value={selectedBookId}
                 onChange={(e) => setSelectedBookId(Number(e.target.value))}
-                className="w-full appearance-none py-2 pl-3 pr-8 text-xs font-mono rounded-xl border border-border bg-card text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40 transition-colors"
+                className="w-full appearance-none py-2 pl-3 pr-8 text-base sm:text-xs font-mono rounded-xl border border-border bg-card text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40 transition-colors"
                 rightChevron={
                   <ChevronDown className="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 }
@@ -166,7 +176,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
 
         {/* Select Fellow Scholar */}
         {preselectedFellow ? (
-          <div className="p-4 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-3 shadow-xs">
+          <div className="p-4 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/20 via-primary/15 to-muted/40 border border-border text-primary flex items-center justify-center font-serif font-bold text-sm shrink-0 select-none">
                 {resolveScholarInitials(preselectedFellow.displayName, preselectedFellow.username)}
@@ -212,7 +222,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
             </Select>
           </div>
         ) : (
-          <form onSubmit={handleQuickCircleInvite} className="space-y-2.5 p-4 rounded-2xl border border-border bg-muted/20">
+          <form onSubmit={handleQuickCircleInvite} className="space-y-2.5 p-4 rounded-xl border border-border bg-muted/20">
             <p className="text-xs font-sans text-muted-foreground leading-relaxed">
               Your Reader Circle is currently empty. Invite a companion by their <code className="font-mono text-primary font-bold">@username</code> handle:
             </p>
@@ -223,7 +233,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
                 onChange={(e) => setNewFellowHandle(e.target.value)}
                 placeholder="@scholar_handle"
                 aria-label="Scholar handle to invite"
-                className="flex-1 min-w-0 rounded-xl border border-border bg-card px-3 py-2 text-xs font-mono text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40"
+                className="flex-1 min-w-0 rounded-xl border border-border bg-card px-3 py-2 text-base sm:text-xs font-mono text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40"
               />
               <Button
                 type="submit"

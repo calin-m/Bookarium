@@ -27,5 +27,16 @@ describe('StaggerGroup component', () => {
     expect(screen.getByTestId('stagger-group-disabled')).toBeInTheDocument();
     expect(screen.getByText('Static Item')).toBeInTheDocument();
   });
+
+  it('supports compact fast-stagger mode for dense grids', () => {
+    render(
+      <StaggerGroup data-testid="stagger-group-compact" compact>
+        <div>Dense Plate</div>
+      </StaggerGroup>
+    );
+
+    expect(screen.getByTestId('stagger-group-compact')).toBeInTheDocument();
+    expect(screen.getByText('Dense Plate')).toBeInTheDocument();
+  });
 });
 

@@ -35,4 +35,24 @@ describe('VolumeCompletionModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('prioritizes My Bookshelf as primary CTA over Close and applies reader theme surface tokens', () => {
+    render(
+      <VolumeCompletionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        bookTitle="Emma"
+        bookRating={null}
+        onRateChange={vi.fn()}
+        onOpenBookshelf={vi.fn()}
+        theme="sepia"
+      />
+    );
+
+    const bookshelfBtn = screen.getByRole('button', { name: 'My Bookshelf' });
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    expect(bookshelfBtn).toHaveClass('bg-primary', 'text-primary-foreground');
+    expect(closeBtn).not.toHaveClass('bg-primary');
+    expect(screen.getByTestId('volume-completion-modal').closest('.rounded-2xl')).toHaveClass('bg-[#332219]');
+  });
 });

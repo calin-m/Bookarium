@@ -45,8 +45,14 @@ describe('Modal component', () => {
     );
 
     const backdrop = screen.getByTestId('modal-backdrop');
+    expect(backdrop).toHaveClass('backdrop-blur-xs');
     fireEvent.click(backdrop);
     expect(handleClose).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByLabelText('Close modal')).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-primary'
+    );
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(handleClose).toHaveBeenCalledTimes(2);

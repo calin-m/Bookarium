@@ -12,6 +12,7 @@ import React from 'react';
 import { Globe, LogOut, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
+import { Skeleton } from '@/components/ui/Skeleton';
 import {
   formatSessionIpAddress,
   formatSessionTimestamp,
@@ -130,7 +131,7 @@ export const AccountActiveSessionsCard: React.FC<AccountActiveSessionsCardProps>
               className="p-1.5 rounded-lg border border-border bg-background/80 text-muted-foreground hover:text-foreground disabled:opacity-50 cursor-pointer transition-colors"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${isLoadingSessions ? 'animate-spin' : ''}`}
+                className={`w-3.5 h-3.5 ${isLoadingSessions ? 'animate-spin motion-reduce:animate-none' : ''}`}
               />
             </button>
           )}
@@ -169,12 +170,29 @@ export const AccountActiveSessionsCard: React.FC<AccountActiveSessionsCardProps>
       )}
 
       {!isOffline && !isSessionsRpcUnavailable && isLoadingSessions && sessions.length === 0 && (
-        <p
-          className="text-xs font-mono text-muted-foreground py-2"
+        <div
+          role="status"
+          aria-label="Loading active device sessions"
+          className="space-y-2.5"
           data-testid="sessions-loading-indicator"
         >
-          Loading active device sessions...
-        </p>
+          <span className="sr-only">Loading active device sessions...</span>
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-border bg-muted/20 p-3 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <Skeleton className="w-8 h-8 shrink-0" />
+                <div className="space-y-1.5 flex-1 max-w-xs">
+                  <Skeleton className="h-3.5 w-40" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+              </div>
+              <Skeleton className="h-7 w-20 shrink-0" />
+            </div>
+          ))}
+        </div>
       )}
 
       {!isOffline &&

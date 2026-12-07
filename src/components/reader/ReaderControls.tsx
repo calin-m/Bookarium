@@ -87,11 +87,10 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
       ariaLabel="Reading Controls"
       closeAriaLabel="Close Appearance Controls"
       backdropTestId="controls-backdrop"
-      className="overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       role="region"
     >
 
-      <div className="space-y-3 text-xs font-mono">
+      <div className={`flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-3 text-xs font-mono ${activeTheme.scrollbarClass}`}>
         {/* Surface Theme */}
         <div>
           <label className={`block ${activeTheme.textMuted} mb-1.5 uppercase tracking-wider text-[10px]`}>
@@ -275,7 +274,7 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
         {onExitBookmarkReminderChange && (
           <div className={`pt-3 border-t ${activeTheme.border} flex items-center justify-between gap-3`}>
             <div>
-              <span className="block font-medium text-[11px] text-foreground">
+              <span className="block font-medium text-[11px] text-inherit">
                 Exit Bookmark Prompt
               </span>
               <span className={`block text-[10px] ${activeTheme.textMuted} leading-tight`}>

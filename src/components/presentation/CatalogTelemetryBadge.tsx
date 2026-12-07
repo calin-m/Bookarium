@@ -128,14 +128,14 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
           className="relative flex items-center justify-center w-3.5 h-3.5 shrink-0"
           data-testid="archive-fetching-badge"
         >
-          <span className="absolute inset-0 rounded-full border-[1.5px] border-primary/30 border-t-primary animate-spin" />
+          <span className="absolute inset-0 rounded-full border-[1.5px] border-primary/30 border-t-primary animate-spin motion-reduce:animate-none" />
           <span className="text-[8px] font-serif font-bold italic text-primary leading-none select-none">
             i
           </span>
         </span>
       ) : (
         <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse ${
+          className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse motion-reduce:animate-none ${
             isError ? 'bg-destructive' : 'bg-success'
           }`}
           data-testid="api-status-dot"
@@ -146,7 +146,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
           'Offline'
         ) : activeFetching || isLatencyPending ? (
           <span
-            className="inline-flex items-center tracking-widest animate-pulse"
+            className="inline-flex items-center tracking-widest animate-pulse motion-reduce:animate-none"
             data-testid="api-latency-loading"
           >
             •••

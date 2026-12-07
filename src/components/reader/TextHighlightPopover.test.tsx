@@ -589,5 +589,13 @@ describe('TextHighlightPopover', () => {
     fireEvent.click(adjustBtn);
     expect(onAdjustSelection).toHaveBeenCalledTimes(1);
   });
+
+  it('closes cleanly inside persistent portal AnimatePresence even when position clears simultaneously', () => {
+    const { rerender } = render(<TextHighlightPopover {...defaultProps} />);
+    expect(screen.getByTestId('text-highlight-popover')).toBeInTheDocument();
+
+    rerender(<TextHighlightPopover {...defaultProps} isOpen={false} position={null} />);
+    expect(screen.queryByTestId('text-highlight-popover')).not.toBeInTheDocument();
+  });
 });
 

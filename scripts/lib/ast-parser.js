@@ -2823,6 +2823,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/components/reader/ReaderDrawerShell.tsx',
   'src/components/presentation/DownloadDrawer.tsx',
   'src/config/api-endpoints.ts',
+  'src/components/ui/Skeleton.tsx',
 ];
 
 const PROTECTED_CONTRACTED_MODULES = [

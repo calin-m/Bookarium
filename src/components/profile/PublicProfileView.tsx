@@ -101,6 +101,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 }) => {
   const [circleSent, setCircleSent] = useState(false);
   const [isSymposiumModalOpen, setIsSymposiumModalOpen] = useState(false);
+  const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   const user = useAuthStore((s) => s.user);
@@ -244,7 +245,10 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     variant="primary"
                     size="sm"
                     disabled={isOffline}
-                    onClick={() => setIsSymposiumModalOpen(true)}
+                    onClick={() => {
+                      setHasOpenedSymposiumModal(true);
+                      setIsSymposiumModalOpen(true);
+                    }}
                     data-testid="public-profile-start-symposium-btn"
                     className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
                   >
@@ -336,7 +340,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                       <Link
                         href={ROUTES.READ(bioBookId)}
                         data-testid="public-bio-read-link"
-                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors shrink-0"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
                       >
                         <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Read Book</span>
@@ -349,7 +353,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         )}
       </header>
 
-      {isSymposiumModalOpen && profile.username && (
+      {hasOpenedSymposiumModal && profile.username && (
         <SymposiumInviteModal
           isOpen={isSymposiumModalOpen}
           onClose={() => setIsSymposiumModalOpen(false)}
@@ -384,7 +388,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             <div className="bg-card border border-border rounded-2xl p-6 shadow-booksaw space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-400 flex items-center justify-center">
                     <Flame className="w-4 h-4" />
                   </div>
                   <h2 className="text-base font-serif font-bold text-foreground">
@@ -396,7 +400,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
               <div className="grid grid-cols-3 gap-3 text-center pt-2">
                 <div className="bg-muted/30 border border-border rounded-xl p-3">
-                  <p className="text-2xl font-serif font-bold text-amber-600 dark:text-amber-400">
+                  <p className="text-2xl font-serif font-bold text-amber-600 dark:text-amber-400 sepia:text-amber-400">
                     {habits.current_streak}
                   </p>
                   <p className="text-[10px] font-mono text-muted-foreground uppercase mt-1">
@@ -428,7 +432,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             <div className="bg-card border border-border rounded-2xl p-6 shadow-booksaw space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 flex items-center justify-center">
                     <Target className="w-4 h-4" />
                   </div>
                   <h2 className="text-base font-serif font-bold text-foreground">
@@ -531,7 +535,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                                   <OfflineUnavailableNotice
                                     variant="badge"
                                     testId={`public-shelf-offline-badge-${item.book_id}`}
-                                    className="px-1.5 rounded font-bold shrink-0 normal-case text-amber-600"
+                                    className="px-1.5 rounded font-bold shrink-0 normal-case text-amber-600 dark:text-amber-400 sepia:text-amber-400"
                                   />
                                 )}
                               </div>
@@ -557,7 +561,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                             ) : (
                               <Link
                                 href={ROUTES.READ(item.book_id)}
-                                className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors"
+                                className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
                                 <span>Read Work</span>

@@ -109,7 +109,7 @@ export const HeroFeaturedBook2DCard: React.FC<
           className="h-10 px-3 shrink-0"
         >
           <RotateCw
-            className={`w-3.5 h-3.5 ${isTurningLeaf ? 'animate-spin' : ''}`}
+            className={`w-3.5 h-3.5 ${isTurningLeaf ? 'animate-spin motion-reduce:animate-none' : ''}`}
           />
         </Button>
       </div>

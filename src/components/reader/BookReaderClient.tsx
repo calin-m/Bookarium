@@ -1173,6 +1173,8 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
           }
         }}
         annotation={annotationToDelete}
+        theme={theme}
+        backdropClassName="bg-black/40 backdrop-blur-xs"
       />
 
       {/* Volume Completion Modal */}
@@ -1188,6 +1190,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
             window.dispatchEvent(new PopStateEvent('popstate'));
           }
         }}
+        theme={theme}
       />
 
       {/* Exit Bookmark Discovery & Reminder Modal */}
@@ -1200,6 +1203,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         currentPage={currentGlobalPage}
         isUnderThreshold={isUnderThreshold}
         theme={theme}
+        backdropClassName="bg-black/40 backdrop-blur-xs"
         initialReminderEnabled={exitBookmarkReminderEnabled}
         onToggleReminder={handleExitBookmarkReminderChange}
       />

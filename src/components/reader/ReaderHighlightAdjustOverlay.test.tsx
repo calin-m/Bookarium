@@ -183,4 +183,24 @@ describe('ReaderHighlightAdjustOverlay', () => {
     expect(screen.getByTestId('adjust-expand-sentence-btn')).toHaveAttribute('title');
     expect(screen.getByTestId('adjust-cancel-btn')).toHaveAttribute('title', 'Discard selection changes (Esc)');
   });
+
+  it('deduplicates redundant touchStart immediately following touch pointerDown in real touch browsers', () => {
+    const onStartDrag = vi.fn();
+    render(
+      <ReaderHighlightAdjustOverlay
+        {...baseProps}
+        theme="sepia"
+        startBox={null}
+        endBox={null}
+        onStartDrag={onStartDrag}
+        onCancel={vi.fn()}
+      />
+    );
+
+    const startHandle = screen.getByTestId('highlight-adjust-handle-start');
+    fireEvent.pointerDown(startHandle, { pointerType: 'touch' });
+    fireEvent.touchStart(startHandle);
+    expect(onStartDrag).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('highlight-adjust-toolbar')).toHaveClass('bg-[#332219]/95');
+  });
 });

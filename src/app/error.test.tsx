@@ -54,6 +54,7 @@ describe('RouteError Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(resetMock).toHaveBeenCalledTimes(1);
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:FatalBoundary]', testError);
+    expect(screen.getByRole('alert').firstElementChild).toHaveClass('rounded-3xl');
   });
 });
 

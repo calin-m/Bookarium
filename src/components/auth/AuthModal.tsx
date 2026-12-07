@@ -285,6 +285,16 @@ export const AuthModal: React.FC = () => {
     }
   };
 
+  const authContentKey = `auth-modal-content-${
+    verificationEmailSent && authModalView === 'sign_up'
+      ? 'verify-sent'
+      : magicLinkSent && authModalView === 'magic_link'
+      ? 'magic-sent'
+      : resetPasswordSent && authModalView === 'forgot_password'
+      ? 'reset-sent'
+      : authModalView
+  }`;
+
   return (
     <AnimatePresence onExitComplete={resetTransientFormState}>
       {isAuthModalOpen && (
@@ -322,12 +332,14 @@ export const AuthModal: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5" />
               <span>Bookarium Cloud</span>
             </div>
-            <h2 id={titleId} className="text-xl sm:text-2xl font-serif font-bold text-foreground">
-              {AUTH_VIEW_CONFIG[authModalView].title}
-            </h2>
-            <p className="text-xs text-muted-foreground font-sans">
-              {AUTH_VIEW_CONFIG[authModalView].description}
-            </p>
+            <ContentCrossfade transitionKey={`auth-modal-header-${authModalView}`} className="space-y-1">
+              <h2 id={titleId} className="text-xl sm:text-2xl font-serif font-bold text-foreground">
+                {AUTH_VIEW_CONFIG[authModalView].title}
+              </h2>
+              <p className="text-xs text-muted-foreground font-sans">
+                {AUTH_VIEW_CONFIG[authModalView].description}
+              </p>
+            </ContentCrossfade>
           </div>
 
           <button
@@ -397,15 +409,7 @@ export const AuthModal: React.FC = () => {
         )}
 
         <ContentCrossfade
-          transitionKey={`auth-modal-content-${
-            verificationEmailSent && authModalView === 'sign_up'
-              ? 'verify-sent'
-              : magicLinkSent && authModalView === 'magic_link'
-              ? 'magic-sent'
-              : resetPasswordSent && authModalView === 'forgot_password'
-              ? 'reset-sent'
-              : authModalView
-          }`}
+          transitionKey={authContentKey}
           className="space-y-3 sm:space-y-4"
         >
           {/* Verification Email Sent Screen (Sign Up) */}
@@ -500,7 +504,7 @@ export const AuthModal: React.FC = () => {
                   placeholder="Jane Austen"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="h-9 sm:h-11 text-xs font-mono"
+                  className="h-10 sm:h-11 text-base sm:text-xs font-mono"
                   required
                 />
               </div>
@@ -515,7 +519,7 @@ export const AuthModal: React.FC = () => {
                 placeholder="reader@bookarium.org"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-9 sm:h-11 text-xs font-mono"
+                className="h-10 sm:h-11 text-base sm:text-xs font-mono"
                 required
               />
             </div>
@@ -567,7 +571,7 @@ export const AuthModal: React.FC = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete={authModalView === 'sign_up' ? 'new-password' : 'current-password'}
-                    className="h-9 sm:h-11 text-xs font-mono pr-9"
+                    className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
                     required
                     minLength={6}
                   />
@@ -593,7 +597,7 @@ export const AuthModal: React.FC = () => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
-                        className="h-9 sm:h-11 text-xs font-mono pr-9"
+                        className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
                         required
                         minLength={6}
                       />

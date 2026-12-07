@@ -8,6 +8,7 @@ import {
   AccoladeId,
 } from '@/types/accolades.types';
 import { ACCOLADE_TIER_CONFIG } from '@/config/accolades-config';
+import { prefersReducedMotion } from '@/lib/scroll-utils';
 import { formatAccoladeProgress } from '@/lib/accolades-engine';
 import { ACCOLADE_ICON_MAP } from './accolade-icons';
 
@@ -33,24 +34,28 @@ export function ExLibrisBookplate({
   const IconComponent = ACCOLADE_ICON_MAP[definition.iconName] || Award;
   const isUnlocked = progress.isUnlocked;
 
-  // Desktop 3D perspective tilt calculation
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
+  // Desktop 3D perspective tilt calculation (disabled for locked plates or reduced-motion preference)
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!isUnlocked || prefersReducedMotion() || !cardRef.current) return;
+      const rect = cardRef.current.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
 
-    // Subtle 4deg rotation for tactile physical paper tilt without vector stroke jitter
-    const rotX = (y - 0.5) * -4;
-    const rotY = (x - 0.5) * 4;
+      // Subtle 4deg rotation for tactile physical paper tilt without vector stroke jitter
+      const rotX = (y - 0.5) * -4;
+      const rotY = (x - 0.5) * 4;
 
-    setRotate({ x: rotX, y: rotY });
-    setSheenPos({ x: Math.round(x * 100), y: Math.round(y * 100) });
-  }, []);
+      setRotate({ x: rotX, y: rotY });
+      setSheenPos({ x: Math.round(x * 100), y: Math.round(y * 100) });
+    },
+    [isUnlocked]
+  );
 
   const handleMouseEnter = useCallback(() => {
+    if (!isUnlocked || prefersReducedMotion()) return;
     setIsHovered(true);
-  }, []);
+  }, [isUnlocked]);
 
   const handleMouseLeave = useCallback(() => {
     setIsHovered(false);
@@ -96,18 +101,23 @@ export function ExLibrisBookplate({
       }`}
       style={{
         perspective: '1000px',
-        transform: isHovered
-          ? `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(1, 1, 1)`
-          : 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)',
-        transition: isHovered ? 'transform 0.05s ease-out' : 'transform 0.3s ease-in-out',
+        transform:
+          isHovered && isUnlocked && !prefersReducedMotion()
+            ? `perspective(1000px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(1, 1, 1)`
+            : 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)',
+        transition: prefersReducedMotion()
+          ? 'none'
+          : isHovered
+            ? 'transform 0.05s ease-out'
+            : 'transform 0.3s ease-in-out',
       }}
     >
       {/* Specular sheen overlay (isolated beneath foreground content) */}
-      {isHovered && isUnlocked && (
+      {isHovered && isUnlocked && !prefersReducedMotion() && (
         <div
           className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-150"
           style={{
-            background: `radial-gradient(circle at ${sheenPos.x}% ${sheenPos.y}%, rgba(255,255,255,0.18) 0%, transparent 60%)`,
+            background: `radial-gradient(circle at ${sheenPos.x}% ${sheenPos.y}%, var(--bookplate-sheen, rgba(255,255,255,0.18)) 0%, transparent 60%)`,
           }}
         />
       )}

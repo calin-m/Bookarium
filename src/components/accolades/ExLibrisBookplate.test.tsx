@@ -191,5 +191,47 @@ describe('ExLibrisBookplate', () => {
     // Should isolate content with relative z-10
     expect(html).toContain('relative z-10');
   });
+
+  it('suppresses 3D tilt and specular glare when locked or prefers-reduced-motion: reduce is active', () => {
+    const { container: lockedContainer } = render(
+      <ExLibrisBookplate definition={sampleDef} progress={lockedProgress} />
+    );
+    const lockedCard = screen.getByTestId(`accolade-card-${sampleDef.id}`);
+    fireEvent.mouseEnter(lockedCard);
+    fireEvent.mouseMove(lockedCard, { clientX: 150, clientY: 50 });
+    expect(lockedCard.style.transform).toBe(
+      'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)'
+    );
+    expect(lockedContainer.innerHTML).not.toContain('radial-gradient(');
+
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const { container: reducedContainer } = render(
+        <ExLibrisBookplate definition={sampleDef} progress={unlockedProgress} />
+      );
+      const reducedCards = screen.getAllByTestId(`accolade-card-${sampleDef.id}`);
+      const reducedCard = reducedCards[reducedCards.length - 1];
+      fireEvent.mouseEnter(reducedCard);
+      fireEvent.mouseMove(reducedCard, { clientX: 150, clientY: 50 });
+      expect(reducedCard.style.transform).toBe(
+        'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)'
+      );
+      expect(reducedCard.style.transition).toBe('none');
+      expect(reducedContainer.innerHTML).not.toContain('radial-gradient(');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });
 

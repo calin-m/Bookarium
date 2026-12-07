@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Info, BookOpen, Sparkles, RotateCcw } from 'lucide-react';
+import { X, Info, BookOpen, Sparkles, RotateCcw, ScrollText, Handshake } from 'lucide-react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { motionTokens } from '@/components/motion/motion-config';
 import { getReaderTheme } from '@/config/reader-themes';
@@ -95,7 +95,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
             className="w-full px-4 sm:px-6 md:px-8 py-1.5 border-t border-primary-500/30 flex items-center justify-between gap-3 text-xs font-mono bg-primary-500/10 text-foreground"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-primary-500 animate-pulse shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-primary-500 animate-pulse motion-reduce:animate-none shrink-0" />
               <span className="truncate font-medium" title={resumeText}>
                 {resumeText}
               </span>
@@ -105,7 +105,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsRestartConfirmOpen(true)}
-                  className="text-primary-600 dark:text-primary-400 hover:underline font-mono text-[11px] uppercase tracking-wider font-bold cursor-pointer"
+                  className="text-primary-600 dark:text-primary-400 sepia:text-amber-400 hover:underline font-mono text-[11px] uppercase tracking-wider font-bold cursor-pointer"
                 >
                   Restart
                 </button>
@@ -135,7 +135,10 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
             className="w-full px-4 sm:px-6 md:px-8 py-1.5 border-t border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono bg-amber-500/10 text-foreground"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="shrink-0" aria-hidden="true">📜</span>
+              <ScrollText
+                className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 sepia:text-amber-300 shrink-0"
+                aria-hidden="true"
+              />
               <span className="truncate font-medium" title={milestoneText}>
                 {milestoneText}
               </span>
@@ -216,12 +219,13 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                   <span className={`opacity-40 shrink-0 ${activeTheme.textMuted}`}>•</span>
                   <div
                     data-testid="symposium-companion-pill"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-bold shrink-0"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 sepia:text-amber-300 text-[10px] font-mono font-bold shrink-0"
                     title={`Symposium Fellow ${formatFellowScholarLabel(symposiumCompanion.displayName, symposiumCompanion.username)}: Section ${symposiumCompanion.currentChapterIndex + 1}, ${Math.round(symposiumCompanion.progress)}%`}
                   >
-                    <span className="sm:hidden">🤝 {Math.round(symposiumCompanion.progress)}%</span>
+                    <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span className="sm:hidden">{Math.round(symposiumCompanion.progress)}%</span>
                     <span className="hidden sm:inline">
-                      🤝 {symposiumCompanion.displayName?.trim() || (!isPlaceholderUsername(symposiumCompanion.username) ? `@${symposiumCompanion.username}` : 'Fellow Scholar')}: Sec. {symposiumCompanion.currentChapterIndex + 1} ({Math.round(symposiumCompanion.progress)}%)
+                      {symposiumCompanion.displayName?.trim() || (!isPlaceholderUsername(symposiumCompanion.username) ? `@${symposiumCompanion.username}` : 'Fellow Scholar')}: Sec. {symposiumCompanion.currentChapterIndex + 1} ({Math.round(symposiumCompanion.progress)}%)
                     </span>
                   </div>
                 </>

@@ -633,5 +633,16 @@ describe('ReaderSpeechBar', () => {
     // Omitting remoteBookmarkPage hides pill
     rerender(<ReaderSpeechBar {...defaultProps} isDrawerOpen={false} />);
     expect(screen.queryByTestId('speech-start-from-bookmark-btn')).not.toBeInTheDocument();
+
+    // Toggling isOpen off preserves AnimatePresence clean exit and unmount semantics
+    rerender(<ReaderSpeechBar {...defaultProps} isOpen={false} />);
+    expect(screen.queryByTestId('reader-speech-bar')).not.toBeInTheDocument();
+  });
+
+  it('positions docked top bar clear of header ribbon and desktop right-aligned drawers when isDrawerOpen is true', () => {
+    render(<ReaderSpeechBar {...defaultProps} isDrawerOpen={true} />);
+    const speechBar = screen.getByTestId('reader-speech-bar');
+    expect(speechBar.className).toContain('top-[calc(5.75rem+env(safe-area-inset-top,0px))]');
+    expect(speechBar.className).toContain('sm:right-auto');
   });
 });

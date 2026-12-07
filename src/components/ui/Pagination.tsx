@@ -82,7 +82,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           onClick={handlePrev}
           disabled={currentPage <= 1}
           aria-label="Go to previous page"
-          className="min-h-[40px] sm:min-h-[36px] px-3 gap-1 text-xs font-mono font-medium cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+          className="min-h-[40px] sm:min-h-[36px] px-3 gap-1 text-xs font-mono font-medium cursor-pointer disabled:opacity-40"
         >
           <ChevronLeft className="w-4 h-4" />
           <span className="hidden xs:inline">Prev</span>
@@ -115,7 +115,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                 onClick={() => onPageChange(pageItem)}
                 aria-label={`Go to page ${pageItem}`}
                 aria-current={isCurrent ? 'page' : undefined}
-                className={`min-w-[36px] h-9 px-2.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer select-none ${
+                className={`min-w-[36px] h-9 px-2.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer select-none active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                   isCurrent
                     ? 'bg-primary text-primary-foreground border-primary shadow-xs'
                     : 'bg-card text-muted-foreground hover:text-foreground hover:bg-muted border-border'
@@ -133,7 +133,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           onClick={handleNext}
           disabled={currentPage >= totalPages}
           aria-label="Go to next page"
-          className="min-h-[40px] sm:min-h-[36px] px-3 gap-1 text-xs font-mono font-medium cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+          className="min-h-[40px] sm:min-h-[36px] px-3 gap-1 text-xs font-mono font-medium cursor-pointer disabled:opacity-40"
         >
           <span className="hidden xs:inline">Next</span>
           <ChevronRight className="w-4 h-4" />

@@ -232,5 +232,9 @@ describe('ReaderControls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '3D Flip' }));
     expect(onPageTransitionChange).toHaveBeenCalledWith('3d');
+
+    // Keeps ReaderDrawerShell root non-scrollable so title + close button remain pinned above scrollable settings body
+    const controlsRegion = screen.getByRole('region', { name: 'Reading Controls' });
+    expect(controlsRegion).not.toHaveClass('overflow-y-auto');
   });
 });

@@ -128,12 +128,12 @@ export const StarRating: React.FC<StarRatingProps> = ({
               onClick={() => handleStarClick(star)}
               onMouseEnter={() => setHoverRating(star)}
               onKeyDown={(e) => handleKeyDown(e, star)}
-              className="p-0.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary text-muted-foreground hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+              className="p-0.5 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary text-muted-foreground hover:scale-110 active:scale-95 transition-transform cursor-pointer"
             >
               <Star
                 className={`${iconSize} transition-colors duration-150 ${
                   isFilled
-                    ? 'text-amber-500 fill-amber-400 dark:text-amber-400 dark:fill-amber-400'
+                    ? 'text-amber-500 fill-amber-400 dark:text-amber-400 dark:fill-amber-400 sepia:text-amber-400 sepia:fill-amber-400'
                     : 'text-muted-foreground/30 fill-transparent hover:text-amber-400/60'
                 }`}
               />

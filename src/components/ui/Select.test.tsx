@@ -20,6 +20,7 @@ describe('Select component', () => {
     const selectEl = screen.getByRole('combobox', { name: 'Narrator voice' });
     expect(ref.current).toBe(selectEl);
     expect(container.firstElementChild).toBe(selectEl);
+    expect(selectEl).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-primary', 'disabled:opacity-50');
 
     fireEvent.change(selectEl, { target: { value: 'en-2' } });
     expect(onChange).toHaveBeenCalledTimes(1);

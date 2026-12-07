@@ -149,5 +149,48 @@ describe('SymposiumInviteModal', () => {
       );
     });
   });
+
+  it('clears stale validation and handle inputs when reopened after close', async () => {
+    const inviteSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'inviteFellowByUsername')
+      .mockResolvedValue({
+        error: new Error('Scholar handle not found.'),
+      });
+
+    const { rerender } = render(
+      <SymposiumInviteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        bookId={1342}
+        bookTitle="Pride and Prejudice"
+      />
+    );
+
+    const input = screen.getByLabelText('Scholar handle to invite') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '@stale_user' } });
+    fireEvent.click(screen.getByRole('button', { name: /Invite/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Scholar handle not found/i);
+    expect(inviteSpy).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SymposiumInviteModal
+        isOpen={false}
+        onClose={vi.fn()}
+        bookId={1342}
+        bookTitle="Pride and Prejudice"
+      />
+    );
+    rerender(
+      <SymposiumInviteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        bookId={1342}
+        bookTitle="Pride and Prejudice"
+      />
+    );
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect((screen.getByLabelText('Scholar handle to invite') as HTMLInputElement).value).toBe('');
+  });
 });
 

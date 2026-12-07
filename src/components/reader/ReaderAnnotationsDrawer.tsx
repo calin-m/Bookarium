@@ -83,7 +83,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
   onSourceFilterChange,
   spoilerShieldEnabled,
   onToggleSpoilerShield,
-  bookTitle: _bookTitle,
+  bookTitle,
   theme = 'light',
   onJumpToAnnotation,
   onDeleteAnnotation,
@@ -225,7 +225,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
         isOpen={isOpen}
         onClose={onClose}
         title={`Notes & Highlights (${combinedSourceAnnotations.length})`}
-        titleIcon={<Highlighter className="w-5 h-5 text-primary-600 dark:text-primary-400" />}
+        titleIcon={<Highlighter className={`w-5 h-5 ${activeTheme.iconAccent}`} />}
         theme={theme}
         ariaLabel="Annotations and highlights drawer"
         panelTestId="annotations-drawer-panel"
@@ -233,14 +233,14 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
         <div className="flex flex-col flex-1 min-h-0 gap-3">
           {/* Search Bar (Pinned & Non-Compressible) */}
           <div className="relative shrink-0">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${activeTheme.textMuted}`} />
             <input
               type="text"
               data-testid="annotations-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search quotes or notes..."
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/50 focus:outline-none focus:ring-1 focus:ring-primary-500 transition-all font-sans"
+              className={`w-full pl-9 pr-4 py-2 text-base sm:text-xs rounded-lg border ${activeTheme.pill} focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-all font-sans`}
             />
           </div>
 
@@ -248,17 +248,17 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
           {showSymposiumBar && (
             <div
               data-testid="drawer-symposium-filter-bar"
-              className="flex items-center justify-between gap-2 shrink-0 py-1 px-1.5 rounded-xl bg-stone-100/70 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-800"
+              className={`flex items-center justify-between gap-2 shrink-0 py-1 px-1.5 rounded-xl border ${activeTheme.pill}`}
             >
               <div className="flex items-center gap-1 min-w-0">
                 <button
                   type="button"
                   data-testid="drawer-source-all"
                   onClick={() => handleSourceChange('all')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                     effectiveSourceFilter === 'all'
-                      ? 'bg-primary-600 text-white shadow-2xs'
-                      : 'text-stone-600 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-stone-800'
+                      ? activeTheme.activePill
+                      : `${activeTheme.inactivePill} ${activeTheme.drawerHover}`
                   }`}
                 >
                   All
@@ -267,10 +267,10 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   type="button"
                   data-testid="drawer-source-mine"
                   onClick={() => handleSourceChange('mine')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                     effectiveSourceFilter === 'mine'
-                      ? 'bg-primary-600 text-white shadow-2xs'
-                      : 'text-stone-600 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-stone-800'
+                      ? activeTheme.activePill
+                      : `${activeTheme.inactivePill} ${activeTheme.drawerHover}`
                   }`}
                 >
                   Mine ({annotations.length})
@@ -279,10 +279,10 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   type="button"
                   data-testid="drawer-source-fellows"
                   onClick={() => handleSourceChange('fellows')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer truncate max-w-[120px] ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 truncate max-w-[120px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                     effectiveSourceFilter === 'fellows'
                       ? 'bg-amber-600 text-white shadow-2xs'
-                      : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
+                      : 'text-amber-700 dark:text-amber-400 sepia:text-amber-300 hover:bg-amber-500/10'
                   }`}
                 >
                   {primaryFellowHandle} ({visibleFellowAnnotations.length})
@@ -329,16 +329,16 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
           <div
             ref={colorTabsRef}
             data-testid="annotations-color-tabs"
-            className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none overscroll-x-contain shrink-0 cursor-grab select-none"
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar overscroll-x-contain shrink-0 cursor-grab select-none"
           >
             <button
               type="button"
               data-testid="filter-color-all"
               onClick={() => setSelectedColorFilter('all')}
-              className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 ${
+              className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                 activeColorFilter === 'all'
-                  ? 'bg-primary-600 border-primary-600 text-white'
-                  : 'border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  ? activeTheme.activePill
+                  : `${activeTheme.border} ${activeTheme.inactivePill} ${activeTheme.drawerHover}`
               }`}
             >
               All ({totalAllItemsCount})
@@ -348,10 +348,10 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 type="button"
                 data-testid="filter-color-bookmark"
                 onClick={() => setSelectedColorFilter('bookmark')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                   activeColorFilter === 'bookmark'
                     ? BOOKMARK_DRAWER_TOKEN.pillActiveClass
-                    : 'border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                    : `${activeTheme.border} ${activeTheme.inactivePill} ${activeTheme.drawerHover}`
                 }`}
               >
                 <span className={`w-2 h-2 rounded-full ${BOOKMARK_DRAWER_TOKEN.dotClass}`} />
@@ -368,10 +368,10 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   type="button"
                   data-testid={`filter-color-${c.id}`}
                   onClick={() => setSelectedColorFilter(c.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                     isSelected
-                      ? 'border-primary-600 bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300'
-                      : 'border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                      ? activeTheme.drawerActive
+                      : `${activeTheme.border} ${activeTheme.inactivePill} ${activeTheme.drawerHover}`
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${c.dotClass}`} />
@@ -395,6 +395,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 <ReaderDrawerBookmarkCard
                   pinnedBookmark={pinnedBookmark}
                   isViewingPinnedBookmarkPage={isViewingPinnedBookmarkPage}
+                  theme={theme}
                   onJumpBookmark={onJumpToBookmark ? handleJumpBookmark : undefined}
                   onRequestClearBookmark={
                     onClearBookmark ? () => setIsConfirmingClearBookmark(true) : undefined
@@ -425,6 +426,8 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                     key={item.id}
                     item={item}
                     isFellow={isFellowAnnotation(item)}
+                    theme={theme}
+                    bookTitle={bookTitle}
                     isEditingNote={editingNoteId === item.id}
                     editingNoteText={editingNoteText}
                     onChangeEditingNoteText={setEditingNoteText}
@@ -461,6 +464,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
         }
       }}
       annotation={itemToDelete}
+      theme={theme}
       title="Delete Saved Highlight & Note?"
       description="This will remove the highlight and any attached personal reflection from your saved notes. This action cannot be undone."
     />
@@ -473,6 +477,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
         setIsConfirmingClearBookmark(false);
         onClearBookmark?.();
       }}
+      theme={theme}
       annotation={
         pinnedBookmark
           ? {

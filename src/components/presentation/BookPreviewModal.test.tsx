@@ -696,6 +696,57 @@ describe('BookPreviewModal component', () => {
     featuredQuotesSpy.mockRestore();
     shuffleSpy.mockRestore();
   });
+
+  it('sets 0ms FLIP glide transition when prefers-reduced-motion: reduce is active', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      renderWithQueryClient(
+        <BookPreviewModal
+          book={defaultBook}
+          isOpen={true}
+          onClose={vi.fn()}
+          originRect={{ top: 100, left: 100, width: 280, height: 420 }}
+        />
+      );
+
+      expect(screen.getByTestId('preview-book-stage').style.transition).toContain('0ms');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('closes modal when clicking the explicit close button on the open spread', () => {
+    const handleClose = vi.fn();
+    renderWithQueryClient(
+      <BookPreviewModal
+        book={defaultBook}
+        originRect={{ top: 100, left: 100, width: 200, height: 300 }}
+        isOpen={true}
+        onClose={handleClose}
+      />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    fireEvent.click(screen.getByTestId('book-preview-close-btn'));
+    act(() => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 

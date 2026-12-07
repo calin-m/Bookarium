@@ -13,6 +13,7 @@ import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import type { UseReaderSpeechReturn } from '@/hooks/reader/useReaderSpeech';
 import { cn } from '@/lib/utils';
+import { motionTokens } from '@/components/motion/motion-config';
 import { SpeechTransportControls } from './SpeechTransportControls';
 import { SpeechVoiceAndSpeedControls } from './SpeechVoiceAndSpeedControls';
 
@@ -87,8 +88,6 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   const [isThresholdReached, setIsThresholdReached] = useState(false);
   const activeTheme = getReaderTheme(theme);
 
-  if (!isOpen) return null;
-
   // Context-aware state: drawer opens -> automatically collapses into mini-pill
   const isEffectiveMinimized = isDrawerOpen || isUserMinimized;
   const hasRemoteBookmarkJump = Boolean(
@@ -128,7 +127,9 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
 
   return (
     <AnimatePresence>
+      {isOpen && (
       <motion.aside
+        key="reader-speech-bar"
         initial={{ opacity: 0, y: isDrawerOpen ? -20 : 24, scale: 0.98 }}
         animate={{
           opacity: 1,
@@ -136,7 +137,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
           scale: 1,
         }}
         exit={{ opacity: 0, y: isDrawerOpen ? -20 : 24, scale: 0.98 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 280, mass: 0.8 }}
+        transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
         drag="y"
         dragConstraints={{
           top: isDrawerOpen ? 0 : dragTopLimit,
@@ -207,13 +208,13 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
         className={cn(
           'fixed left-0 right-0 mx-auto z-[10001] w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-xl pointer-events-auto touch-pan-y',
           isDrawerOpen
-            ? 'top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.25rem+env(safe-area-inset-top,0px))]'
+            ? 'top-[calc(5.75rem+env(safe-area-inset-top,0px))] sm:mx-0 sm:left-6 md:left-8 sm:right-auto sm:w-[min(calc(100%-27rem),32rem)]'
             : 'bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:landscape:bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'
         )}
         aria-label="Read Aloud Narration Controls"
         data-testid="reader-speech-bar"
       >
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="wait">
           {isEffectiveMinimized ? (
             /* ========================================================================= */
             /* MINIMIZED MINI-PILL MODE (~44px Floating Audio Capsule)                   */
@@ -222,7 +223,8 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
               key="speech-minimized"
               initial={{ opacity: 0, scale: 0.97, y: 4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.14, ease: 'easeOut' }}
+              exit={{ opacity: 0, scale: 0.97, y: 4 }}
+              transition={{ duration: 0.11, ease: motionTokens.ease.smooth }}
               className="flex flex-col items-center gap-1.5"
             >
               <div
@@ -240,7 +242,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                   className={cn(
                     'w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors',
                     isPlaying
-                      ? 'bg-primary/15 animate-pulse'
+                      ? 'bg-primary/15 animate-pulse motion-reduce:animate-none'
                       : theme === 'sepia'
                       ? 'bg-[#402a1d]'
                       : 'bg-stone-100 dark:bg-stone-800',
@@ -359,7 +361,8 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
               key="speech-expanded"
               initial={{ opacity: 0, scale: 0.97, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              exit={{ opacity: 0, scale: 0.97, y: 6 }}
+              transition={{ duration: 0.11, ease: motionTokens.ease.smooth }}
               className="flex flex-col items-center gap-1.5"
             >
               <div
@@ -393,7 +396,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                     className={cn(
                       'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
                       isPlaying
-                        ? 'bg-primary/15 animate-pulse'
+                        ? 'bg-primary/15 animate-pulse motion-reduce:animate-none'
                         : theme === 'sepia'
                         ? 'bg-[#402a1d]'
                         : 'bg-stone-100 dark:bg-stone-800'
@@ -536,6 +539,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
           )}
         </AnimatePresence>
       </motion.aside>
+      )}
     </AnimatePresence>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import PublicScholarProfilePage from './page';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -920,6 +920,38 @@ describe('PublicScholarProfilePage (/u/[username])', () => {
       failingFetchSpy.mockRestore();
       clearClientCatalogHydrationCache();
     }
+  });
+
+  it('renders full-width layout-matched sanctuary skeleton while profile query is pending', async () => {
+    let resolveProfile: (value: { data: null; error: null }) => void = () => {};
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        ilike: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockImplementation(
+              () =>
+                new Promise((resolve) => {
+                  resolveProfile = resolve;
+                })
+            ),
+          }),
+        }),
+      }),
+    });
+
+    render(<PublicScholarProfilePage />);
+
+    const skeleton = screen.getByTestId('public-profile-skeleton');
+    expect(skeleton).toBeInTheDocument();
+    expect(skeleton).toHaveClass('max-w-7xl');
+
+    await act(async () => {
+      resolveProfile({ data: null, error: null });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('public-profile-skeleton')).not.toBeInTheDocument();
+    });
   });
 });
 

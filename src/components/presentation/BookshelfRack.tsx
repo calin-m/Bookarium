@@ -392,7 +392,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                         className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                           isViewingDownloaded
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                            : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
                         }`}
                       >
                         <span>Downloaded</span>
@@ -438,7 +438,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                   className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                     isViewingDownloaded
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                      : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                      : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
                   }`}
                 >
                   <span>Downloaded</span>
@@ -485,7 +485,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
               <div className="flex items-center gap-1.5">
                 <div
                   role="status"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 select-none cursor-default"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-400 select-none cursor-default"
                   title={`All titles on this shelf are protected by copyright in ${country}`}
                   aria-label={`All Restricted in ${country}`}
                   data-testid="all-restricted-offline-notice"
@@ -596,7 +596,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                 {/* Shelf Items Row */}
                 <div
                   data-testid={`shelf-items-row-${shelfIndex}`}
-                  className="flex items-end justify-center gap-2 sm:gap-3.5 overflow-x-auto sm:overflow-visible scrollbar-none pt-10 px-4 sm:px-8 snap-x relative z-10 min-h-[320px]"
+                  className="flex items-end justify-center gap-2 sm:gap-3.5 overflow-x-auto sm:overflow-visible no-scrollbar pt-10 px-4 sm:px-8 snap-x relative z-10 min-h-[320px]"
                 >
                   {shelfBooks.map((book, bookIndex) => (
                     <BookshelfSpine
@@ -641,34 +641,33 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
       </div>
 
       {/* Mobile/Restricted In-Shelf Quick-Action Centered Floating Modal */}
-      {selectedMobileBook && (
-        <BookshelfMobileModal
-          selectedMobileBook={selectedMobileBook}
-          onClose={closeMobileSheet}
-          readingProgress={readingProgress[selectedMobileBook.id]}
-          isSaved={checkIsSaved(selectedMobileBook.id)}
-          isFavorite={checkIsFavorite(selectedMobileBook.id)}
-          isOffline={isBookOffline(selectedMobileBook.id)}
-          isDownloadingOffline={downloadingBookId === selectedMobileBook.id}
-          onToggleSave={toggleSave}
-          onToggleFavorite={toggleFavorite}
-          onToggleOffline={
-            !selectedMobileBook.content_format ||
+      <BookshelfMobileModal
+        selectedMobileBook={selectedMobileBook}
+        onClose={closeMobileSheet}
+        readingProgress={selectedMobileBook ? readingProgress[selectedMobileBook.id] : undefined}
+        isSaved={selectedMobileBook ? checkIsSaved(selectedMobileBook.id) : false}
+        isFavorite={selectedMobileBook ? checkIsFavorite(selectedMobileBook.id) : false}
+        isOffline={selectedMobileBook ? isBookOffline(selectedMobileBook.id) : false}
+        isDownloadingOffline={Boolean(selectedMobileBook && downloadingBookId === selectedMobileBook.id)}
+        onToggleSave={toggleSave}
+        onToggleFavorite={toggleFavorite}
+        onToggleOffline={
+          selectedMobileBook &&
+          (!selectedMobileBook.content_format ||
             selectedMobileBook.content_format !== 'none' ||
-            isBookOffline(selectedMobileBook.id)
-              ? handleToggleOffline
-              : undefined
-          }
-          onBookClick={onBookClick}
-          onDownloadClick={onDownloadClick}
-          cloudBookshelves={cloudBookshelves}
-          cloudBookshelfItems={cloudBookshelfItems}
-          defaultShelfId={defaultShelf?.id}
-          currentActiveShelfId={currentActiveShelfId}
-          userId={user?.id}
-          onMoveBookToShelf={moveBookToShelf}
-        />
-      )}
+            isBookOffline(selectedMobileBook.id))
+            ? handleToggleOffline
+            : undefined
+        }
+        onBookClick={onBookClick}
+        onDownloadClick={onDownloadClick}
+        cloudBookshelves={cloudBookshelves}
+        cloudBookshelfItems={cloudBookshelfItems}
+        defaultShelfId={defaultShelf?.id}
+        currentActiveShelfId={currentActiveShelfId}
+        userId={user?.id}
+        onMoveBookToShelf={moveBookToShelf}
+      />
 
       {/* Shelf Management Modals (Create / Rename / Delete) */}
       {showShelfControls && (

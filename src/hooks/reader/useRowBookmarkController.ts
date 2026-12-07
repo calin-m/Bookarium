@@ -7,7 +7,10 @@ import {
   extractRowTextFromElement,
   resolveTextRowSpanInElement,
 } from '@/lib/reader-bookmark-geometry';
-import { attachWindowDragListeners } from '@/lib/scroll-utils';
+import {
+  attachWindowDragListeners,
+  resolveAccessibleScrollBehavior,
+} from '@/lib/scroll-utils';
 
 export interface UseRowBookmarkControllerParams {
   bookmarkRow: number;
@@ -358,11 +361,7 @@ export function useRowBookmarkController({
     lastAutoScrolledTargetRef.current = null;
     hasUserInteractedWithBookmarkRef.current = false;
 
-    const behavior: ScrollBehavior =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'instant'
-        : 'smooth';
+    const behavior = resolveAccessibleScrollBehavior('smooth');
 
     let clearPulseTimer: ReturnType<typeof setTimeout> | null = null;
     const timer = setTimeout(() => {
@@ -371,12 +370,18 @@ export function useRowBookmarkController({
         '[data-testid="reader-bookmark-guide-line"]'
       );
       if (guideEl) {
-        guideEl.classList.add('ring-2', BOOKMARK_DRAWER_TOKEN.surfacePulseRingClass, 'animate-pulse');
+        guideEl.classList.add(
+          'ring-2',
+          BOOKMARK_DRAWER_TOKEN.surfacePulseRingClass,
+          'animate-pulse',
+          'motion-reduce:animate-none'
+        );
         clearPulseTimer = setTimeout(() => {
           guideEl.classList.remove(
             'ring-2',
             BOOKMARK_DRAWER_TOKEN.surfacePulseRingClass,
-            'animate-pulse'
+            'animate-pulse',
+            'motion-reduce:animate-none'
           );
         }, 2500);
       }

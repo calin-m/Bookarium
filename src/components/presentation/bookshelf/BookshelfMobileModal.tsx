@@ -23,6 +23,7 @@ import {
   CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
+import { motionTokens } from '@/components/motion/motion-config';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { formatAuthorNames } from '@/lib/utils';
@@ -140,7 +141,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
             className={`fixed inset-0 bg-transparent z-50 cursor-pointer ${className}`.trim()}
             onClick={onClose}
             aria-hidden="true"
@@ -158,7 +159,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
               className="relative w-full max-w-sm bg-card text-foreground border border-border rounded-2xl p-5 shadow-2xl z-10 space-y-4 pointer-events-auto my-auto"
               role="dialog"
               aria-modal="true"

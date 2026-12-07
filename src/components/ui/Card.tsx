@@ -9,7 +9,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
   ({ className, variant = 'default', children, ...props }, ref) => {
     const variants = {
       default: 'bg-card text-card-foreground border border-border shadow-xs',
-      glass: 'bg-card border border-border shadow-md text-foreground',
+      glass: 'bg-card/85 backdrop-blur-md border border-border shadow-md text-foreground',
       sepia: 'bg-[#3c281e] border border-[#462e22] text-[#fef6eb] shadow-xs',
       outline: 'bg-transparent border border-border text-foreground',
     };

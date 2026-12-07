@@ -118,7 +118,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
       case 'offline':
         return {
           icon: isDownloadingOffline ? (
-            <Loader2 className="w-3 h-3 text-primary animate-spin shrink-0" />
+            <Loader2 className="w-3 h-3 text-primary animate-spin motion-reduce:animate-none shrink-0" />
           ) : isOffline ? (
             <Trash2 className="w-3 h-3 text-destructive shrink-0" />
           ) : (
@@ -200,7 +200,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
           <div className="w-full h-0.5 border-t border-b border-white/20" />
           {isRestricted ? (
             <div
-              className="flex items-center justify-center gap-0.5 px-1 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[8px] font-mono mt-0.5"
+              className="flex items-center justify-center gap-0.5 px-1 py-[1px] rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[8px] font-mono mt-0.5"
               title={`Protected by copyright in ${country}`}
               data-testid={`spine-restricted-badge-${book.id}`}
             >
@@ -209,7 +209,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = ({
             </div>
           ) : isUnavailableOffline ? (
             <div
-              className="flex items-center justify-center gap-0.5 px-1 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[8px] font-mono mt-0.5"
+              className="flex items-center justify-center gap-0.5 px-1 py-[1px] rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[8px] font-mono mt-0.5"
               title="Not downloaded for offline reading"
               data-testid={`spine-offline-unavailable-badge-${book.id}`}
             >

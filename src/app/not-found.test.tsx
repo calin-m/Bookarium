@@ -18,6 +18,7 @@ describe('NotFound Component (404)', () => {
 
     const bookshelfLink = screen.getByRole('link', { name: /my bookshelf/i });
     expect(bookshelfLink).toHaveAttribute('href', ROUTES.BOOKSHELF);
+    expect(screen.getByRole('heading', { name: /lost in the stacks/i }).closest('.rounded-3xl')).toBeInTheDocument();
   });
 });
 

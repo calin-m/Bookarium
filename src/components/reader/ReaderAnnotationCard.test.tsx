@@ -187,4 +187,49 @@ describe('ReaderAnnotationCard', () => {
       expect(onCancelReplyFellow).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('applies notebook card tint, sepia surface tokens, keyboard quote activation, and copies formatted citations', () => {
+    const item = makeOwnItem({ color: 'mint' });
+    const onJump = vi.fn();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    render(
+      <ReaderAnnotationCard
+        item={item}
+        isFellow={false}
+        isEditingNote={false}
+        editingNoteText=""
+        onChangeEditingNoteText={vi.fn()}
+        onStartEdit={vi.fn()}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onRequestDelete={vi.fn()}
+        onJump={onJump}
+        isSavingFellow={false}
+        savingFellowText=""
+        onChangeSavingFellowText={vi.fn()}
+        onStartReplyFellow={vi.fn()}
+        onCancelReplyFellow={vi.fn()}
+        theme="sepia"
+        bookTitle="Moby Dick"
+      />
+    );
+
+    const card = screen.getByTestId('annotation-item-own-1');
+    expect(card).toHaveClass('notebook-card-tint', 'bg-[#332219]');
+    expect(card.style.getPropertyValue('--notebook-card-tint')).toBe('#10b981');
+
+    fireEvent.click(screen.getByTestId('annotation-copy-btn-own-1'));
+    expect(writeTextMock).toHaveBeenCalledWith(
+      '"Call me Ishmael. Some years ago."\n— Moby Dick (Section 1, Page 2)'
+    );
+    expect(screen.getByRole('button', { name: 'Citation copied' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByTestId('annotation-quote-text'), { key: 'Enter' });
+    expect(onJump).toHaveBeenCalledWith(item);
+  });
 });

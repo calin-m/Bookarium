@@ -50,10 +50,29 @@ export default function PrivacyPage() {
             <h1 className="text-3xl sm:text-4xl font-serif font-bold text-foreground tracking-tight">
               Privacy & Data Architecture
             </h1>
-            <p className="text-sm sm:text-base text-muted-foreground font-sans leading-relaxed">
+            <p className="text-sm sm:text-base text-muted-foreground font-sans leading-relaxed max-w-prose">
               Bookarium is engineered with an uncompromising commitment to digital sovereignty: zero advertising networks,
               zero cross-site behavioral profiling, and zero monetization of your reading habits.
             </p>
+            <nav aria-label="On this page" className="flex flex-wrap items-center gap-1.5 pt-1">
+              {[
+                { id: 'sec-1', label: '1. No Tracking' },
+                { id: 'sec-2', label: '2. Cookies' },
+                { id: 'sec-3', label: '3. Local Storage' },
+                { id: 'sec-4', label: '4. Cloud Sync' },
+                { id: 'sec-5', label: '5. Your Rights' },
+                { id: 'sec-6', label: '6. Global Laws' },
+                { id: 'sec-7', label: '7. Infrastructure' },
+              ].map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
             <div className="bg-muted/50 border border-border rounded-xl p-4 text-xs font-sans text-muted-foreground space-y-1.5">
               <p>
                 <strong className="text-foreground font-medium">Data Controller &amp; Privacy Inquiries:</strong> For this deployment, {SITE_CONFIG.NAME} (maintained by its open-source project maintainer or the active instance operator) serves as the <strong>Data Controller</strong> for hosted reading infrastructure and optional cloud accounts.
@@ -94,7 +113,7 @@ export default function PrivacyPage() {
         {/* Section Grid */}
         <div className="space-y-6">
           {/* 1. No Ad Tracking & Privacy-First Telemetry */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-1" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-primary/10 border border-border text-primary flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
@@ -106,7 +125,7 @@ export default function PrivacyPage() {
                 <p className="text-xs font-mono text-muted-foreground">GDPR Recital 30, Art. 6(1)(f) &amp; Privacy by Design</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Bookarium does not load Google Analytics, Meta Pixels, Hotjar, tracking beacons, or third-party marketing
               scripts. We do not profile your reading tastes, build behavioral advertising dossiers, or sell information
               to data brokers. Your reading journey is never monetized.
@@ -122,7 +141,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 2. The Cookie Exemption */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-2" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                 <Cookie className="w-5 h-5" />
@@ -134,7 +153,7 @@ export default function PrivacyPage() {
                 <p className="text-xs font-mono text-muted-foreground">EU ePrivacy Directive (Article 5(3)) &amp; EDPB Exemption</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Under the European Union ePrivacy Directive and European Data Protection Board (EDPB) guidelines, websites
               are only legally required to display intrusive consent banners when using non-essential, advertising, or
               cross-site tracking cookies. Every cookie stored by Bookarium serves an exempt strictly necessary or
@@ -164,7 +183,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 3. Local-First Storage */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-3" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <HardDrive className="w-5 h-5" />
@@ -176,10 +195,10 @@ export default function PrivacyPage() {
                 <p className="text-xs font-mono text-muted-foreground">Client-Side Persistence</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               Bookarium prioritizes local-first architecture. Your reading preferences, speech narration settings, personal library state, and offline assets are preserved directly on your device:
             </p>
-            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1.5 font-sans pl-1">
+            <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-2 font-sans max-w-prose">
               <li>
                 <strong className="text-foreground font-medium">localStorage &amp; sessionStorage:</strong> <code className="font-mono text-primary font-semibold">localStorage</code> persists your active theme, reader typography/brightness/layout, narration voice/rate, bookmarks and reading positions, shelves/favorites/ratings, highlights and margin notes, reading habits/streaks/duration logs, accolades, local catalog quote/passage preview caches (<code className="font-mono">bookarium-quote-enriched-books-v1</code> 12-hour cache, <code className="font-mono">bookarium-extracted-passages-v1</code> bounded to 100 books with a 30-day expiry), fellowship/auth profile state, 2-hour consumed recovery markers (<code className="font-mono">bookarium-consumed-recovery</code>), and reload-safe cleanup markers until manually cleared or account erasure completes. Transient <code className="font-mono text-primary font-semibold">sessionStorage</code> keys (<code className="font-mono">bookarium_auto_heal_attempted</code>) expire automatically when the browser tab closes.
               </li>
@@ -196,7 +215,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 4. Account Data & Cloud Sync */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs">
+          <section id="sec-4" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-border text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <Cloud className="w-5 h-5" />
@@ -208,10 +227,10 @@ export default function PrivacyPage() {
                 <p className="text-xs font-mono text-muted-foreground">GDPR Article 6(1)(b) (Performance of Service)</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               If you choose to create an optional account via email/password, passwordless Magic Link, or Google OAuth, we store data strictly required to synchronize your library and optional social scholar features across devices:
             </p>
-            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1.5 font-sans pl-1">
+            <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-2 font-sans max-w-prose">
               <li>
                 <strong className="text-foreground font-medium">Created on Sign-Up (Account &amp; Profile Initialization):</strong> Your email address, salted password hash (for email-password accounts) or Google OAuth identity metadata (when connected), the <strong>Full Name</strong> (<code className="font-mono">display_name</code>) entered at registration or provided by Google OAuth, an automatically created default <code className="font-mono">&apos;General&apos;</code> bookshelf, unified synced theme, display, reader, and narration <code className="font-mono">preferences</code>, a <strong>Private by default</strong> profile setting (<code className="font-mono">is_public = false</code>), and creation/update timestamps.
               </li>
@@ -237,7 +256,7 @@ export default function PrivacyPage() {
               <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-[11px]">
                 Data Retention Schedule &amp; Criteria (GDPR Art. 13(2)(a))
               </h3>
-              <ul className="list-disc list-inside space-y-1 text-[11px] leading-relaxed pl-0.5">
+              <ul className="list-disc pl-4 space-y-1.5 text-[11px] leading-relaxed">
                 <li>
                   <strong className="text-foreground font-medium">Synced Account &amp; Library Records (all 12 user tables above):</strong> Retained strictly while your optional account remains active (with invite rate-limit telemetry auto-pruned within 24 hours) and immediately, irreversibly deleted upon self-service erasure or an operator deletion request (zero soft-delete holding periods or archives).
                 </li>
@@ -289,7 +308,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 5. User Rights & Self-Service Erasure */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs">
+          <section id="sec-5" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-border text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                 <UserCheck className="w-5 h-5" />
@@ -301,7 +320,7 @@ export default function PrivacyPage() {
                 <p className="text-xs font-mono text-muted-foreground">GDPR Articles 15–21 (Access, Rectification, Erasure &amp; Objection) &amp; CCPA § 1798.105</p>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               You maintain total dominion over your personal data. Under GDPR (Articles 15–21), UK GDPR, CCPA/CPRA, and global
               statutory standards, you have the right to inspect, rectify, restrict, or port your synced account data directly
               in Account Settings and export local works in non-DRM formats (<code className="font-mono">.txt</code>,{' '}
@@ -387,7 +406,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 6. US & Global Privacy Compliance */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs">
+          <section id="sec-6" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-border text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
@@ -400,7 +419,7 @@ export default function PrivacyPage() {
               </div>
             </div>
 
-            <div className="space-y-3 text-sm text-muted-foreground leading-relaxed font-sans pt-1">
+            <div className="space-y-3 text-sm text-muted-foreground leading-relaxed font-sans pt-1 max-w-prose">
               <div className="space-y-1">
                 <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                   California Consumer Privacy Act (CCPA / CPRA)
@@ -440,7 +459,7 @@ export default function PrivacyPage() {
           </section>
 
           {/* 7. Infrastructure Providers & Open Archives */}
-          <section className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs">
+          <section id="sec-7" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-zinc-500/10 border border-border text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
                 <Server className="w-5 h-5" />

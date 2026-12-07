@@ -113,7 +113,9 @@ describe('AccountActiveSessionsCard', () => {
 
     expect(screen.getByTestId('sessions-error-banner')).toHaveTextContent('RPC error');
     expect(screen.getByTestId('sessions-success-banner')).toHaveTextContent('Signed out');
-    expect(screen.getByTestId('sessions-loading-indicator')).toBeInTheDocument();
+    const loadingIndicator = screen.getByTestId('sessions-loading-indicator');
+    expect(loadingIndicator).toBeInTheDocument();
+    expect(loadingIndicator).toHaveAttribute('role', 'status');
 
     rerender(
       <AccountActiveSessionsCard

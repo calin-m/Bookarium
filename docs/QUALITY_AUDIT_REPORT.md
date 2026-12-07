@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 07 Dec 2026 11:00:18 GMT  
+**Last Generated**: Mon, 07 Dec 2026 17:09:37 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 336 passed  
-**Total Verified Tests**: 3220 passed  
+**Total Test Suites**: 337 passed  
+**Total Verified Tests**: 3249 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **336/336 test suites passed** (3220 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **337/337 test suites passed** (3249 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 189 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 190 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.29%** (21014/21598) — *Target: $\ge$ 95%*
-- **Statements**: **95.92%** (22539/23496) — *Target: $\ge$ 95%*
-- **Functions**: **96%** (4281/4459) — *Target: $\ge$ 92%*
-- **Branches**: **88.01%** (20960/23815) — *Target: $\ge$ 85%*
+- **Lines**: **97.24%** (21135/21733) — *Target: $\ge$ 95%*
+- **Statements**: **95.88%** (22661/23633) — *Target: $\ge$ 95%*
+- **Functions**: **95.96%** (4305/4486) — *Target: $\ge$ 92%*
+- **Branches**: **88.01%** (21167/24049) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (336 Suites / 3220 Tests)
+## 🧪 Comprehensive Test Suite Catalog (337 Suites / 3249 Tests)
 
-### 🚀 App Routes & Pages (37 Suites · 314 Tests)
+### 🚀 App Routes & Pages (37 Suites · 318 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -47,7 +47,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/account/page.test.tsx</code></b> (28 tests)</summary>
+<summary><b><code>src/app/account/page.test.tsx</code></b> (29 tests)</summary>
 
 - ✔ `renders guest prompt when unauthenticated and handles scroll to top via AccountBottomDock`
 - ✔ `renders Scholar Profile by default with serene identity ribbon, streak badge jump, and un-tabbed Habits & Accolades`
@@ -77,6 +77,7 @@
 - ✔ `suppresses history.replaceState when tab scrubbing is active in DOM ([data-scrubbing="true"])`
 - ✔ `handles generic collection view swipe navigation fallback from Account view`
 - ✔ `renders Clear All Local Data controls for online and offline guests and invokes clearGuestDeviceData on confirm`
+- ✔ `renders layout-matched workspace skeleton while auth session is hydrating`
 
 </details>
 
@@ -267,7 +268,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/copyright/page.test.tsx</code></b> (11 tests)</summary>
+<summary><b><code>src/app/copyright/page.test.tsx</code></b> (12 tests)</summary>
 
 - ✔ `renders page header, badge, and back link to catalog`
 - ✔ `renders Section 1: 100% Public Domain Manifesto`
@@ -280,6 +281,7 @@
 - ✔ `renders Section 6: Upstream Open Cultural Archives and footer`
 - ✔ `handles navigation actions from Navbar`
 - ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
+- ✔ `renders jump-to-section navigation pills and constrains narrative prose with max-w-prose`
 
 </details>
 
@@ -423,7 +425,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/privacy/page.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/app/privacy/page.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders page header, data controller contact, and architectural manifesto with solid border-border`
 - ✔ `renders all core GDPR and ePrivacy disclosure sections accurately`
@@ -431,6 +433,7 @@
 - ✔ `surfaces configured external legal contact form links when NEXT_PUBLIC_LEGAL_CONTACT_FORM is active`
 - ✔ `handles Navbar view change callback by navigating via router`
 - ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
+- ✔ `renders jump-to-section navigation pills and constrains narrative blocks to editorial max-w-prose`
 
 </details>
 
@@ -540,7 +543,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/u/[username]/page.test.tsx</code></b> (12 tests)</summary>
+<summary><b><code>src/app/u/[username]/page.test.tsx</code></b> (13 tests)</summary>
 
 - ✔ `renders public scholar profile with habits, accolades, and bookshelves`
 - ✔ `renders PrivateProfileNotice when profile does not exist in Supabase`
@@ -554,6 +557,7 @@
 - ✔ `rejects wildcard handles (%) without querying Supabase and enforces exact case-insensitive handle equality against SQL _ wildcard matches`
 - ✔ `hydrates normalized bookshelf_items from public.books in one batch and falls back cleanly for withdrawn IDs`
 - ✔ `falls back to direct public.books hydration when Edge /api/books fails and uses local books for own profile`
+- ✔ `renders full-width layout-matched sanctuary skeleton while profile query is pending`
 
 </details>
 
@@ -574,7 +578,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 603 Tests)
+### 🎨 Catalog & Presentation (42 Suites · 605 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -734,7 +738,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookPreviewModal.test.tsx</code></b> (22 tests)</summary>
+<summary><b><code>src/components/presentation/BookPreviewModal.test.tsx</code></b> (24 tests)</summary>
 
 - ✔ `renders nothing when isOpen is false or book is null`
 - ✔ `renders book preview modal and triggers cover open animation`
@@ -758,6 +762,8 @@
 - ✔ `normalizes pre-quoted passages without double quotation marks and gates leftPageQuote2 on concise quote lengths`
 - ✔ `renders quotes immediately for books with 2 pool spreads and allows deep spread upgrade`
 - ✔ `defers full-text passage download while useFeaturedQuotes is loading to prevent premature R2 fetches`
+- ✔ `sets 0ms FLIP glide transition when prefers-reduced-motion: reduce is active`
+- ✔ `closes modal when clicking the explicit close button on the open spread`
 
 </details>
 
@@ -1431,7 +1437,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 303 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 314 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (59 tests)</summary>
@@ -1499,12 +1505,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/DeleteAnnotationModal.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/components/reader/DeleteAnnotationModal.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `renders correctly when open with quote text and note preview`
 - ✔ `calls onClose when Cancel button is clicked`
 - ✔ `calls onConfirm when Delete Note button is clicked`
 - ✔ `supports custom title, headline, description, confirmLabel, and confirmTestId overrides`
+- ✔ `applies optional reader theme surface tokens and standalone backdrop override when supplied`
 
 </details>
 
@@ -1552,10 +1559,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderAnnotationCard.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/ReaderAnnotationCard.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders personal card with paired fellow overlap highlight, note edit controls, delete trigger, and passage jump`
 - ✔ `supports standalone fellow save and reply workflows cleanly`
+- ✔ `applies notebook card tint, sepia surface tokens, keyboard quote activation, and copies formatted citations`
 
 </details>
 
@@ -1602,10 +1610,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderDrawerBookmarkCard.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/ReaderDrawerBookmarkCard.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders coordinates, current-page badge, quote preview, and invokes clear and jump callbacks`
 - ✔ `renders chapter fallback when quote text is empty and omits optional controls when handlers are omitted`
+- ✔ `applies reader theme drawer colors and supports keyboard Enter on quote jump`
 
 </details>
 
@@ -1641,26 +1650,28 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderExitBookmarkModal.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/reader/ReaderExitBookmarkModal.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `renders exploratory exit prompt for under-threshold pages with left-side ribbon discovery hint`
 - ✔ `renders in-depth session prompt when isUnderThreshold is false`
 - ✔ `fires callbacks on button clicks`
 - ✔ `handles "Don't ask me again" checkbox toggle`
 - ✔ `does not render dialog content when isOpen is false`
+- ✔ `applies active reader theme surface tokens cleanly`
 
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderFloatingToolsPod.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/ReaderFloatingToolsPod.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `toggles the floating quick tools menu and invokes search, theme, controls, annotations, speech, and translation callbacks`
 - ✔ `renders leather-brown bookmark indicator dot when hasPinnedBookmark is true and annotationsCount is 0, and hides dot behind numeric badge when highlights exist`
+- ✔ `supports ArrowUp/ArrowDown/Home/End keyboard repositioning on the slider handle and wakes dimmed dock on focus`
 
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderFooter.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/reader/ReaderFooter.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders global volume pagination and chapter title`
 - ✔ `triggers onPrevPage and onNextPage callbacks when buttons are clicked`
@@ -1671,6 +1682,7 @@
 - ✔ `renders Prev and Next buttons with visible labels and accessible touch target classes`
 - ✔ `slides footer down out of view as a fixed overlay when isHidden is true`
 - ✔ `forwards hasPinnedBookmark to floating tools pod badge when highlights count is zero`
+- ✔ `allows transient empty backspace drafts without losing immediate valid jumps and clamps out-of-range input on blur`
 
 </details>
 
@@ -1702,11 +1714,12 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderHighlightAdjustOverlay.test.tsx</code></b> (3 tests)</summary>
+<summary><b><code>src/components/reader/ReaderHighlightAdjustOverlay.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders accessible crop sliders, supports keyboard word/row navigation, and invokes sentence/paragraph/save/cancel controls`
 - ✔ `displays repeated-passage warning badge when occurrenceCount > 1 and disables Save when unchanged or under minimum length`
 - ✔ `supports touch drag initiation, Cancel click, sepia/dark palettes, null fallback rects, and flips toolbar above bottom edges`
+- ✔ `deduplicates redundant touchStart immediately following touch pointerDown in real touch browsers`
 
 </details>
 
@@ -1785,7 +1798,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSpeechBar.test.tsx</code></b> (18 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSpeechBar.test.tsx</code></b> (19 tests)</summary>
 
 - ✔ `renders null when isOpen is false`
 - ✔ `renders with elevated z-[10001] stacking context to remain interactive above drawer backdrops`
@@ -1805,6 +1818,7 @@
 - ✔ `handles playback toggling, pause, themes, and empty sentence counts inside minimized mode`
 - ✔ `supports drag threshold cues, downward collapse to mini-pill, downward dismiss from mini-pill, upward drawer dismiss, and vertical magnetic snapping`
 - ✔ `renders optional "Bookmark p. X" jump pill in expanded and minimized modes and hides when docked above drawer or omitted`
+- ✔ `positions docked top bar clear of header ribbon and desktop right-aligned drawers when isDrawerOpen is true`
 
 </details>
 
@@ -1869,7 +1883,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderTocDrawer.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/reader/ReaderTocDrawer.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders table of contents with chapters and starting page badges`
 - ✔ `filters chapters based on search query and clears search query`
@@ -1877,6 +1891,7 @@
 - ✔ `closes drawer on Escape key press`
 - ✔ `does not render when isOpen is false`
 - ✔ `renders Illustration label for image-only plate chapters`
+- ✔ `uses flex-1 min-h-0 scrolling container so chapter lists fill responsive drawers cleanly`
 
 </details>
 
@@ -1897,7 +1912,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/TextHighlightPopover.test.tsx</code></b> (19 tests)</summary>
+<summary><b><code>src/components/reader/TextHighlightPopover.test.tsx</code></b> (20 tests)</summary>
 
 - ✔ `renders all 7 color choices and action buttons`
 - ✔ `calls onSelectColor when a color button is clicked`
@@ -1918,17 +1933,19 @@
 - ✔ `renders 2-pill overlap switcher when both self and fellow annotations exist`
 - ✔ `renders privacy-aware fallback text when fellow annotation has no note`
 - ✔ `shows Adjust selection boundaries button strictly for editable personal highlights and invokes callback`
+- ✔ `closes cleanly inside persistent portal AnimatePresence even when position clears simultaneously`
 
 </details>
 
 <details>
-<summary><b><code>src/components/reader/VolumeCompletionModal.test.tsx</code></b> (1 tests)</summary>
+<summary><b><code>src/components/reader/VolumeCompletionModal.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders completion celebratory state, star rating controls, and navigation actions`
+- ✔ `prioritizes My Bookshelf as primary CTA over Close and applies reader theme surface tokens`
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (33 Suites · 163 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (33 Suites · 166 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -1951,7 +1968,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/accolades/ExLibrisBookplate.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/accolades/ExLibrisBookplate.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders title, Latin motto, and description`
 - ✔ `displays unlocked state with date and interactive pin button`
@@ -1962,6 +1979,7 @@
 - ✔ `triggers mobile haptic vibration when pinning and falls back to Award icon for unknown iconName`
 - ✔ `applies theme-aware solid borders on woodcut frame and dividers without vanishing fractional opacities`
 - ✔ `applies GPU-stabilized vector rendering and z-index isolation without conflicting scale-105`
+- ✔ `suppresses 3D tilt and specular glare when locked or prefers-reduced-motion: reduce is active`
 
 </details>
 
@@ -2023,7 +2041,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountHabitsCard.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/account/AccountHabitsCard.test.tsx</code></b> (11 tests)</summary>
 
 - ✔ `renders reading habits card with streak, duration, and canonical challenge horizontal strips`
 - ✔ `renders 7-day activity indicators in the streak strip with even mobile spacing`
@@ -2035,6 +2053,7 @@
 - ✔ `does not expose arbitrary user edit buttons or input fields (anti-tamper integrity)`
 - ✔ `triggers cloud sync on mount once per user without re-syncing on completedBooksCount prop changes`
 - ✔ `applies theme-aware solid borders and static surfaces without false hover affordances or fractional opacity variants`
+- ✔ `renders pre-hydration streak and immersion skeletons instead of flashing zeroed stats`
 
 </details>
 
@@ -2283,11 +2302,12 @@
 </details>
 
 <details>
-<summary><b><code>src/components/symposium/SymposiumInviteModal.test.tsx</code></b> (3 tests)</summary>
+<summary><b><code>src/components/symposium/SymposiumInviteModal.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders quick Reader Circle handle invite when no accepted fellows exist`
 - ✔ `dispatches a Literary Symposium pact for an accepted fellow scholar`
 - ✔ `renders preselectedFellow, falls back to #1342 when savedBooks is empty, and surfaces error alerts`
+- ✔ `clears stale validation and handle inputs when reopened after close`
 
 </details>
 
@@ -3086,7 +3106,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 536 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 538 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3739,13 +3759,14 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/scroll-utils.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/lib/scroll-utils.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `returns false when element does not exist in DOM`
 - ✔ `does not scroll when element top is already comfortably in view`
 - ✔ `scrolls smoothly to element when top is scrolled off-screen above viewport`
 - ✔ `scrolls smoothly to element when top is far below the threshold ratio`
 - ✔ `clamps targetY to minimum 0 if target position is negative`
+- ✔ `uses instant scroll behavior in smartScrollToContent when prefers-reduced-motion matches`
 - ✔ `translates vertical wheel events to horizontal scroll`
 - ✔ `ignores horizontal wheel events with dominant deltaX`
 - ✔ `pans scrollLeft during mouse drag and suppresses click when drag exceeds threshold`
@@ -3848,7 +3869,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/tab-scrubber.test.ts</code></b> (12 tests)</summary>
+<summary><b><code>src/lib/tab-scrubber.test.ts</code></b> (13 tests)</summary>
 
 - ✔ `resolves tab IDs via bounding box, bridges inter-button flex gaps, clamps edges, and falls back to document.elementFromPoint when rects have zero width`
 - ✔ `scrubs live across multiple tabs across React handler re-renders, updates data-scrub-active attributes, tracks window move/up, and suppresses post-drag click`
@@ -3862,6 +3883,7 @@
 - ✔ `computes distance-graded label visibility and mask classes across breakpoints`
 - ✔ `computes distance-graded flex growth weights across <=2, lg:inline, md:inline, xl:inline, and sm tiers`
 - ✔ `handles released mouse buttons, non-primary clicks, and window pointercancel cleanup in createTabScrubberHandlers`
+- ✔ `downgrades smooth scroll behavior cleanly when prefers-reduced-motion is active`
 
 </details>
 
@@ -4832,7 +4854,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (45 Suites · 188 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (46 Suites · 195 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -4860,10 +4882,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/motion/StaggerGroup.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/motion/StaggerGroup.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `should render staggered child nodes`
 - ✔ `renders cleanly when disabled is true`
+- ✔ `supports compact fast-stagger mode for dense grids`
 
 </details>
 
@@ -4898,13 +4921,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/BackToTop.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/ui/BackToTop.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `does not render when scrollY is below threshold`
 - ✔ `renders when scrolled past threshold`
 - ✔ `scrolls smoothly to top when clicked`
 - ✔ `hides when scrolling back below threshold`
 - ✔ `renders immediately on mount when initial window.scrollY is already above threshold`
+- ✔ `scrolls instantly when prefers-reduced-motion: reduce matches`
 
 </details>
 
@@ -4937,13 +4961,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/Button.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/ui/Button.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `should render button text and handle click events`
 - ✔ `should display loading spinner and disable button when isLoading is true`
 - ✔ `should apply variant and size classes properly`
 - ✔ `should render polymorphically with as="a" and apply chip size styling`
 - ✔ `supports all 6 variants, all 5 sizes, and forwards refs to the underlying element`
+- ✔ `uses disabled:cursor-not-allowed without blocking pointer hover tooltips on disabled buttons`
 
 </details>
 
@@ -5095,6 +5120,14 @@
 </details>
 
 <details>
+<summary><b><code>src/components/ui/Skeleton.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders accessible aria-hidden placeholder with reduced-motion safeguard by default`
+- ✔ `supports circular and pill variants alongside custom aria attributes`
+
+</details>
+
+<details>
 <summary><b><code>src/components/ui/StarRating.test.tsx</code></b> (8 tests)</summary>
 
 - ✔ `renders 5 interactive star buttons in interactive mode`
@@ -5109,9 +5142,10 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/Switch.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/ui/Switch.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders accessible button switch mode with aria-checked and thumb slide state`
+- ✔ `applies disabled cursor-not-allowed and peer-disabled cues in checkbox mode`
 - ✔ `renders checkbox-backed peer switch compatible with .toBeChecked() assertions`
 
 </details>
@@ -5151,13 +5185,14 @@
 </details>
 
 <details>
-<summary><b><code>src/config/annotation-tokens.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/config/annotation-tokens.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `contains configurations for all 7 archival highlight colors`
 - ✔ `populates ANNOTATION_COLOR_LIST with all 7 items`
 - ✔ `provides complete styling tokens for each color theme`
 - ✔ `exports valid fallback class for all colors filter badge`
 - ✔ `exports proprietary BOOKMARK_DRAWER_TOKEN leather-brown styling separate from highlight colors`
+- ✔ `exports FELLOW_NOTEBOOK_CARD_TOKEN outside ANNOTATION_COLOR_CONFIG`
 
 </details>
 

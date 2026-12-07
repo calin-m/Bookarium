@@ -260,6 +260,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
     >
       {/* Centered Editorial Header */}
       <SectionHeader
+        titleAs="h1"
         eyebrow="READING LEDGER • PROGRESSIVE RESUME"
         title="Bookmarks"
         subtitle={`You have ${counts.all} ${counts.all === 1 ? 'volume' : 'volumes'} in your reading ledger`}

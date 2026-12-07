@@ -1,10 +1,34 @@
 /**
  * @module src/lib/tab-scrubber
- * @scope Pure touch-swipe and pointer-drag tab bar scrubber (`resolveScrubbedTabId`, `createTabScrubberHandlers`) and distance-graded responsive accordion tab sizing utilities (`getAccordionTabLabelClass`, `getAccordionTabFlexClass`) backing `EditorialUnderlineTabs` and re-exported by `src/lib/scroll-utils.ts`.
- * @invariant Guard all DOM APIs cleanly against SSR (`typeof window === 'undefined'`), suppress trailing synthetic clicks after drag/scrub gestures (`onClickCapture`), preserve mobile (`< 640px`) 14px activation deadzone and 8px directional hysteresis without duplicate `document.body` overlays, and maintain backward-compatible facade exports in `scroll-utils.ts`.
+ * @scope Zero-dependency reduced-motion scroll helpers (`prefersReducedMotion`, `resolveAccessibleScrollBehavior`), pure touch-swipe and pointer-drag tab bar scrubber (`resolveScrubbedTabId`, `createTabScrubberHandlers`), and distance-graded responsive accordion tab sizing utilities (`getAccordionTabLabelClass`, `getAccordionTabFlexClass`) backing `EditorialUnderlineTabs` and re-exported by `src/lib/scroll-utils.ts`.
+ * @invariant Guard all DOM and `matchMedia` APIs cleanly against SSR (`typeof window === 'undefined'`), resolve smooth scrolling to `'instant'` whenever `prefers-reduced-motion: reduce` matches (`resolveAccessibleScrollBehavior`), suppress trailing synthetic clicks after drag/scrub gestures (`onClickCapture`), preserve mobile (`< 640px`) 14px activation deadzone and 8px directional hysteresis without duplicate `document.body` overlays, and maintain backward-compatible facade exports in `scroll-utils.ts`.
  * @rationale Extracting zero-dependency tab-scrubber physics lets `EditorialUnderlineTabs` drop general scroll helpers while retaining 1:1 API compatibility for existing facade consumers.
  * @adr ADR-073, ADR-081, ADR-086
  */
+
+/**
+ * Checks safely whether the active browser context requests reduced motion.
+ */
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * Resolves programmatic scroll behavior cleanly, downgrading `'smooth'` to
+ * `'instant'` whenever OS/browser `prefers-reduced-motion: reduce` is active.
+ */
+export function resolveAccessibleScrollBehavior(
+  preferred: ScrollBehavior = 'smooth'
+): ScrollBehavior {
+  if (preferred === 'smooth' && prefersReducedMotion()) {
+    return 'instant';
+  }
+  return preferred;
+}
 
 /**
  * Resolves the `data-tab-id` of the tab button inside `container` whose horizontal
@@ -434,7 +458,11 @@ export function createTabScrubberHandlers<T extends string>(
           const matchedBtn = targetContainer.querySelector<HTMLElement>(
             `[data-tab-id="${matchedId}"]`
           );
-          matchedBtn?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          matchedBtn?.scrollIntoView?.({
+            behavior: resolveAccessibleScrollBehavior('smooth'),
+            block: 'nearest',
+            inline: 'center',
+          });
         }
       }
       applyScrubPreview(targetContainer, matchedId);

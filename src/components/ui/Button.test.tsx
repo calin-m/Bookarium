@@ -80,5 +80,19 @@ describe('Button component', () => {
     );
     expect(screen.getByRole('button')).toHaveClass('bg-[#332219]', 'text-[#fef6eb]', 'h-8');
   });
+
+  it('uses disabled:cursor-not-allowed without blocking pointer hover tooltips on disabled buttons', () => {
+    render(
+      <Button disabled title="Protected in region">
+        Restricted
+      </Button>
+    );
+
+    const btn = screen.getByRole('button', { name: 'Restricted' });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('title', 'Protected in region');
+    expect(btn).toHaveClass('disabled:cursor-not-allowed', 'disabled:active:scale-100');
+    expect(btn).not.toHaveClass('disabled:pointer-events-none');
+  });
 });
 

@@ -23,7 +23,7 @@ import {
   READER_FONT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
-import { READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
+import { getReaderTheme, READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
 import type { AppTheme } from '@/stores/useThemeStore';
 import type {
   ReaderFontFamily,
@@ -119,13 +119,9 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
   };
 
   const fontClass = READER_FONT_FAMILY_CLASS[fontFamily] ?? 'font-serif';
+  const previewTheme = getReaderTheme(theme);
 
-  const previewSurfaceClass =
-    theme === 'dark'
-      ? 'bg-[#12161f] text-[#e2e8f0] border-[#1e293b]'
-      : theme === 'sepia'
-        ? 'bg-[#f4ecd8] text-[#3d2b1f] border-[#d6c7b2]'
-        : 'bg-[#fcfbf9] text-[#1c1917] border-[#e7e5e4]';
+  const previewSurfaceClass = `${previewTheme.surface} ${previewTheme.border}`;
 
   const specimenTransitionClass =
     pageTransition === 'fade' ? 'animate-page-turn' : '';

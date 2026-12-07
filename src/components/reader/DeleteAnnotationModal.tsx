@@ -5,6 +5,8 @@ import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { QuoteDeletePreview } from './QuoteDeletePreview';
+import type { ReaderTheme } from '@/stores/useReaderStore';
+import { getReaderTheme } from '@/config/reader-themes';
 
 export interface DeleteAnnotationTarget {
   selectedText: string;
@@ -21,6 +23,8 @@ export interface DeleteAnnotationModalProps {
   description?: string;
   confirmLabel?: string;
   confirmTestId?: string;
+  theme?: ReaderTheme;
+  backdropClassName?: string;
 }
 
 /**
@@ -37,14 +41,20 @@ export const DeleteAnnotationModal: React.FC<DeleteAnnotationModalProps> = ({
   description = 'This will remove this highlight and any attached personal reflection from your library. This action cannot be undone.',
   confirmLabel = 'Delete Note',
   confirmTestId,
+  theme,
+  backdropClassName = 'bg-transparent backdrop-blur-none',
 }) => {
+  const activeTheme = theme ? getReaderTheme(theme) : null;
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={title}
       maxWidth="md"
-      backdropClassName="bg-transparent backdrop-blur-none"
+      backdropClassName={backdropClassName}
+      surfaceClassName={activeTheme ? `${activeTheme.drawerBg} ${activeTheme.border}` : undefined}
+      headerClassName={activeTheme ? activeTheme.border : undefined}
     >
       <div className="p-6 space-y-5" data-testid="delete-single-note-dialog">
         <div className="flex items-start gap-3.5">
@@ -52,27 +62,29 @@ export const DeleteAnnotationModal: React.FC<DeleteAnnotationModalProps> = ({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="space-y-2">
-            <p className="font-semibold text-foreground text-sm sm:text-base">
+            <p className="font-semibold text-inherit text-sm sm:text-base">
               {headline}
             </p>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+            <p className={`text-xs sm:text-sm leading-relaxed ${activeTheme ? activeTheme.textMuted : 'text-muted-foreground'}`}>
               {description}
             </p>
             {annotation && (
               <QuoteDeletePreview
                 selectedText={annotation.selectedText}
                 note={annotation.note}
+                className={activeTheme ? `${activeTheme.pill} ${activeTheme.border}` : undefined}
+                borderClassName={activeTheme ? activeTheme.border : undefined}
               />
             )}
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+        <div className={`flex items-center justify-end gap-3 pt-4 border-t ${activeTheme ? activeTheme.border : 'border-border'}`}>
           <Button
             variant="outline"
             size="sm"
             onClick={onClose}
-            className="text-xs font-mono uppercase"
+            className={`text-xs font-mono uppercase ${activeTheme ? `${activeTheme.button} shadow-none` : ''}`}
           >
             Cancel
           </Button>

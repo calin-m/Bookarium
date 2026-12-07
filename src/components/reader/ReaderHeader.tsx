@@ -207,7 +207,17 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
               annotationsCount > 0 || hasPinnedBookmark ? (
                 <span className="inline-flex items-center gap-1">
                   {annotationsCount > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-primary/10 text-primary">
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                        theme === 'sepia'
+                          ? isAnnotationsOpen
+                            ? 'bg-[#2b1d16]/20 text-[#2b1d16]'
+                            : 'bg-amber-500/20 text-amber-400'
+                          : isAnnotationsOpen
+                          ? 'bg-primary-foreground/20 text-inherit'
+                          : 'bg-primary/10 text-primary'
+                      }`}
+                    >
                       {annotationsCount}
                     </span>
                   )}
@@ -215,7 +225,11 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
                     <span
                       data-testid="reader-annotations-bookmark-dot"
                       aria-hidden="true"
-                      className={`w-1.5 h-1.5 rounded-full ${BOOKMARK_DRAWER_TOKEN.dotClass}`}
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        theme === 'sepia' && isAnnotationsOpen
+                          ? 'bg-[#2b1d16]'
+                          : BOOKMARK_DRAWER_TOKEN.dotClass
+                      }`}
                     />
                   )}
                 </span>

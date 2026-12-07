@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { RotateCw, BookOpen } from 'lucide-react';
+import { RotateCw, BookOpen, X } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import { useBookPassageShuffle } from '@/hooks/useBookPassageShuffle';
 import { useFeaturedQuotes } from '@/hooks/queries/useBooks';
@@ -14,6 +14,7 @@ import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { evaluateContentAdvisory } from '@/lib/content-advisory';
+import { prefersReducedMotion } from '@/lib/scroll-utils';
 import { BookCard } from './BookCard';
 import { NotablePassagesSpread } from './NotablePassagesSpread';
 import { OpenBookLeftPageSpread } from './OpenBookLeftPageSpread';
@@ -100,11 +101,13 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
 
   // FLIP Origin Rect calculation with 1:1 Pixel-Perfect Dimensions & Continuous 450ms Fluid Landing Curve
   const flipData = React.useMemo(() => {
+    const durationMs = prefersReducedMotion() ? 0 : 450;
+
     if (!originRect || typeof window === 'undefined') {
       return {
         initialTransform: 'translate3d(0px, 0px, 0px)',
         targetTransform: 'translate3d(0px, 0px, 0px)',
-        durationMs: 450,
+        durationMs,
         easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
         targetWidth: 320,
         targetHeight: 480,
@@ -130,7 +133,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     return {
       initialTransform: `translate3d(${deltaX}px, ${deltaY}px, 0px)`,
       targetTransform: 'translate3d(0px, 0px, 0px)',
-      durationMs: 450,
+      durationMs,
       easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
       targetWidth,
       targetHeight,
@@ -245,7 +248,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     >
       {/* Soft Ambient Backdrop: Fades smoothly in on open and out on close */}
       <div
-        className={`absolute inset-0 bg-background/50 dark:bg-black/60 backdrop-blur-sm pointer-events-none transition-all duration-700 ease-out ${
+        className={`absolute inset-0 bg-background/50 dark:bg-black/60 backdrop-blur-sm pointer-events-none transition-all duration-700 ease-out motion-reduce:transition-none ${
           isGlidedIn && !isClosing ? 'opacity-100' : 'opacity-0'
         }`}
       />
@@ -310,6 +313,21 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                   country={country}
                   isLoading={isLoadingPassages && !isRestricted}
                   evaluation={evaluation}
+                  headerAction={
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleClose();
+                      }}
+                      className="p-0.5 -mr-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label="Close preview"
+                      title="Close preview"
+                      data-testid="book-preview-close-btn"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  }
                 />
 
                 {/* Right Page Footer Actions */}
@@ -323,7 +341,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                     aria-label="Shuffle passage"
                     className="group/shuf"
                   >
-                    <RotateCw className={`w-3 h-3 transition-transform duration-500 ${isTurningLeaf ? 'animate-spin' : 'group-hover/shuf:rotate-180'}`} />
+                    <RotateCw className={`w-3 h-3 transition-transform duration-500 motion-reduce:transition-none ${isTurningLeaf ? 'animate-spin motion-reduce:animate-none' : 'group-hover/shuf:rotate-180'}`} />
                     <span>Shuffle</span>
                   </Button>
 

@@ -17,6 +17,9 @@ describe('ReaderLoadingView Component', () => {
     expect(
       screen.getByText(/Parsing typography AST, chapters, and volume pagination/i)
     ).toBeInTheDocument();
+    const proseSkeleton = screen.getByTestId('reader-loading-prose-skeleton');
+    expect(proseSkeleton).toHaveAttribute('aria-hidden', 'true');
+    expect(proseSkeleton).toHaveClass('motion-reduce:animate-none');
   });
 
   it('renders SSR semantic heading, author, genres, and opening literary hook when authentic metadata is provided', () => {

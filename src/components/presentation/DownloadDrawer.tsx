@@ -10,7 +10,7 @@
 
 import React from 'react';
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
-import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, HardDriveDownload, CheckCircle2, Loader2, Trash2, WifiOff } from 'lucide-react';
+import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, HardDriveDownload, CheckCircle2, Loader2, Trash2, WifiOff, Info } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import { formatAuthorNames } from '@/lib/utils';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
@@ -420,7 +420,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
       description: isPlainTextBook
         ? 'Unabridged UTF-8 plain text served directly from Bookarium.'
         : 'Plain text is not archived for this volume.',
-      icon: <FileText className="w-4 h-4 text-emerald-600" />,
+      icon: <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400" />,
       extension: '.txt',
       recommended: isPlainTextBook,
       isAvailable: isPlainTextBook,
@@ -461,7 +461,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
             : isPlainTextBook
               ? 'Self-contained HTML edition inheriting your Bookarium theme with Day/Sepia/Dark switcher, TOC & cover.'
               : 'HTML archive is not archived for this volume.',
-      icon: <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
+      icon: <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400 sepia:text-sky-400" />,
       extension: '.html',
       recommended: contentFormat === 'html_zip',
       isAvailable: contentFormat !== 'none',
@@ -481,13 +481,13 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
         <div className="p-3 rounded-xl bg-muted/25 border border-border shadow-xs space-y-1">
           <div className="flex items-center gap-2">
             {isRestricted ? (
-              <Badge variant="outline" size="sm" className="gap-1 text-[10px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+              <Badge variant="outline" size="sm" className="gap-1 text-[10px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-400 sepia:text-amber-400 border border-amber-500/30">
+                <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 sepia:text-amber-400" />
                 Protected in {country}
               </Badge>
             ) : (
               <Badge variant="primary" size="sm" className="gap-1 text-[10px] font-mono">
-                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400" />
                 Public Domain
               </Badge>
             )}
@@ -566,7 +566,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
                     className={`p-1.5 sm:p-2 rounded-lg shrink-0 ${
-                      isOffline ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-primary'
+                      isOffline ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400' : 'bg-muted text-primary'
                     }`}
                   >
                     {isOffline ? (
@@ -581,11 +581,11 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                         Browser Offline Cache
                       </span>
                       {isOffline ? (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold uppercase">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 font-bold uppercase">
                           Downloaded
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-primary/10 text-primary font-bold">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-primary/10 text-primary font-bold">
                           Instant Reader
                         </span>
                       )}
@@ -609,7 +609,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                       className="text-xs font-mono gap-1.5"
                       aria-label={`Downloading ${book.title} for offline reading`}
                     >
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-primary" />
                       <span>Saving...</span>
                     </Button>
                   ) : isOffline ? (
@@ -696,11 +696,11 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                             >
                               {option.format}
                             </span>
-                            <span className="px-1 py-0.2 rounded text-[9px] font-mono bg-muted text-muted-foreground">
+                            <span className="px-1 py-0.5 rounded text-[9px] font-mono bg-muted text-muted-foreground">
                               {option.extension}
                             </span>
                             {option.recommended && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-primary/10 text-primary font-bold">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-primary/10 text-primary font-bold">
                                 Default
                               </span>
                             )}
@@ -744,7 +744,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                           >
                             {isDownloadingThisOption ? (
                               <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                                 <span>{activeExt === '.txt' ? 'Downloading...' : 'Generating...'}</span>
                               </>
                             ) : (
@@ -776,7 +776,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
                 <div
                   role="status"
                   data-testid="download-export-success"
-                  className="flex items-center gap-2 p-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono"
+                  className="flex items-center gap-2 p-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 sepia:text-emerald-300 text-[11px] font-mono"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{EXPORT_SUCCESS_LABELS[exportSuccessFormat]}</span>
@@ -787,8 +787,11 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
         )}
 
         <div className="px-3 py-2 rounded-lg bg-muted/50 border border-border text-[10px] font-mono text-muted-foreground leading-relaxed">
-          <p>
-            ℹ️ Bookarium strictly complies with international copyright laws. Plain-text, Web HTML, and EPUB downloads plus offline volumes are served directly from Bookarium&apos;s archive or generated locally in your browser. Zero keys or logins required.
+          <p className="flex items-start gap-2">
+            <Info className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Bookarium strictly complies with international copyright laws. Plain-text, Web HTML, and EPUB downloads plus offline volumes are served directly from Bookarium&apos;s archive or generated locally in your browser. Zero keys or logins required.
+            </span>
           </p>
         </div>
       </div>

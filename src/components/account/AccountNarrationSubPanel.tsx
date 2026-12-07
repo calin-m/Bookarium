@@ -179,18 +179,18 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
           aria-label="Preferred narrator voice"
           className="w-full py-2 px-3 text-base sm:text-xs font-mono rounded-xl border border-border bg-card text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary max-w-full truncate"
         >
-          <option value="">✨ Auto-Select Highest Quality Voice (Recommended)</option>
+          <option value="">Auto-Select Highest Quality Voice (Recommended)</option>
           {naturalVoices.length > 0 && (
-            <optgroup label="🌟 Natural & Neural Voices">
+            <optgroup label="Natural & Neural Voices">
               {naturalVoices.map((voice) => (
                 <option key={voice.voiceURI} value={voice.voiceURI}>
-                  {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)}) ✨
+                  {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)})
                 </option>
               ))}
             </optgroup>
           )}
           {standardVoices.length > 0 && (
-            <optgroup label="🔈 Standard System Voices">
+            <optgroup label="Standard System Voices">
               {standardVoices.map((voice) => (
                 <option key={voice.voiceURI} value={voice.voiceURI}>
                   {cleanVoiceName(voice.name)} ({normalizeSpeechLang(voice.lang)})
@@ -260,7 +260,7 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
           onClick={handleTogglePreview}
           className={`px-4 py-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95 ${
             isPreviewPlaying
-              ? 'bg-primary border-primary text-primary-foreground animate-pulse'
+              ? 'bg-primary border-primary text-primary-foreground animate-pulse motion-reduce:animate-none'
               : 'bg-muted/50 border-border hover:bg-muted text-foreground'
           }`}
           aria-label={isPreviewPlaying ? 'Stop sample' : 'Test voice'}

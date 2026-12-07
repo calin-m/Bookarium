@@ -86,7 +86,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         title={clearTitle}
         className={cn(
           rightAdornment ? '' : 'absolute right-3 z-10',
-          'p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors',
+          'p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
           clearButtonClassName
         )}
         aria-label={clearAriaLabel}

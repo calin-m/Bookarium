@@ -28,7 +28,10 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const selectNode = (
       <select
         ref={ref}
-        className={cn('cursor-pointer', className)}
+        className={cn(
+          'cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:cursor-not-allowed',
+          className
+        )}
         {...props}
       >
         {children}

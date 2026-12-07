@@ -135,7 +135,7 @@ export default function ConfirmDeletionPage() {
       <main className="flex-1 w-full max-w-xl mx-auto py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
         {/* Loading State */}
         {showLoading && (
-          <div className="text-center space-y-3 py-12 animate-pulse">
+          <div className="text-center space-y-3 py-12 animate-pulse motion-reduce:animate-none">
             <div className="w-12 h-12 rounded-full bg-muted mx-auto" />
             <p className="text-xs font-mono text-muted-foreground">Verifying secure deletion link...</p>
           </div>

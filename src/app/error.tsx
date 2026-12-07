@@ -20,7 +20,7 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6" role="alert">
-      <div className="relative overflow-hidden max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center space-y-6 shadow-booksaw">
+      <div className="relative overflow-hidden max-w-md w-full bg-card border border-border rounded-3xl p-8 text-center space-y-6 shadow-booksaw">
         <AmbientSanctuaryGlow tone="alert" scale="compact" />
 
         <div className="relative z-10 w-14 h-14 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">

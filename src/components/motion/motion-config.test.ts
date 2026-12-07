@@ -4,6 +4,7 @@ import {
   motionTokens,
   fadeInVariants,
   staggerContainerVariants,
+  compactStaggerContainerVariants,
 } from './motion-config';
 
 describe('src/components/motion/motion-config', () => {
@@ -31,6 +32,8 @@ describe('src/components/motion/motion-config', () => {
     expect(fadeInVariants.visible.y).toBe(0);
     expect(fadeInVariants.visible.transition.duration).toBe(motionTokens.duration.normal);
     expect(staggerContainerVariants.visible.transition.staggerChildren).toBe(0.06);
+    expect(compactStaggerContainerVariants.visible.transition.staggerChildren).toBe(0.025);
+    expect(compactStaggerContainerVariants.visible.transition.delayChildren).toBe(0.02);
   });
 });
 

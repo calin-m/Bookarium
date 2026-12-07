@@ -4,6 +4,7 @@ import {
   ANNOTATION_COLOR_LIST,
   ALL_COLORS_FILTER_BADGE,
   BOOKMARK_DRAWER_TOKEN,
+  FELLOW_NOTEBOOK_CARD_TOKEN,
 } from './annotation-tokens';
 import type { HighlightColor } from '@/stores/useAnnotationStore';
 
@@ -34,6 +35,7 @@ describe('annotation-tokens', () => {
       expect(theme.cardBorderClass).toContain('border-l-');
       expect(theme.cardBgClass).toContain('bg-');
       expect(theme.cardTextClass).toContain('text-');
+      expect(theme.cardTintHex).toMatch(/^#[0-9a-f]{6}$/i);
       expect(theme.drawerCardClass).toContain('border-l-');
       expect(theme.surfaceHighlightClass).toContain('border-b-2');
       expect(theme.overlapRingClass).toContain('ring-');
@@ -56,6 +58,13 @@ describe('annotation-tokens', () => {
     expect(BOOKMARK_DRAWER_TOKEN.surfacePulseRingClass).toContain('ring-primary/');
     expect(Object.keys(ANNOTATION_COLOR_CONFIG)).not.toContain('bookmark');
     expect(ANNOTATION_COLOR_LIST.map((c) => c.id as string)).not.toContain('bookmark');
+  });
+
+  it('exports FELLOW_NOTEBOOK_CARD_TOKEN outside ANNOTATION_COLOR_CONFIG', () => {
+    expect(FELLOW_NOTEBOOK_CARD_TOKEN.borderClass).toContain('border-l-amber-');
+    expect(FELLOW_NOTEBOOK_CARD_TOKEN.cardTintHex).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(Object.keys(ANNOTATION_COLOR_CONFIG)).not.toContain('fellow');
+    expect(ANNOTATION_COLOR_LIST.map((c) => c.id as string)).not.toContain('fellow');
   });
 });
 
