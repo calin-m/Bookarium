@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-07T09:17:28.728Z",
+  "timestamp": "2026-12-07T11:00:18.702Z",
   "status": "PASSED",
   "testSummary": {
     "totalSuites": 336,
@@ -27,8 +27,8 @@
       "totalSuites": 336,
       "totalTests": 3220,
       "metrics": {
-        "lines": 97.3,
-        "statements": 95.93,
+        "lines": 97.29,
+        "statements": 95.92,
         "functions": 96,
         "branches": 88.01
       }

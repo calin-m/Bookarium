@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.142',
+    date: '2026-12-07',
+    title: 'Isolated framer-motion 15.0.1 Major Upgrade & Live Browser Motion Verification',
+    sections: {
+      Changed: [
+        '**Isolated `framer-motion` `15.0.1` Upgrade (`package.json`, `package-lock.json`, `README.md`, `docs/architecture/ast-topology-and-tooling.md`)**: Upgraded `framer-motion` from `^14.14.0` to `^15.0.1` (`motion-dom@15.0.1`, `motion-utils@15.0.0`) with zero production code changes, verified cross-OS lockfile optional binaries and live production browser behavior (`AnimatePresence` `inert` modal/drawer exits and `ReaderPageCurlOverlay` 3D page curls), and synchronized the `README.md` `Framer Motion` badge and architecture tooling spec (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.141',
     date: '2026-12-07',
     title: 'Non-Breaking Queued Dependency & Action Batch, Node 24 @types/node Guard & AGENTS.md Sync',

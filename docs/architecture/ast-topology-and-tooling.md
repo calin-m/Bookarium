@@ -578,7 +578,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`@vercel/speed-insights`** | `^2.1.0` | Production Runtime | Real User Monitoring (RUM) for Core Web Vitals (LCP, FID, CLS, INP). |
 | **`clsx`** | `^2.1.1` | Production Runtime | Utility for constructing conditional classNames efficiently. |
 | **`fflate`** | `^0.8.4` | Production Runtime | Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`). |
-| **`framer-motion`** | `^14.14.0` | Production Runtime | AnimatePresence enter/exit springs across modals, popovers, and ribbons, shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup/MotionReveal cascades. |
+| **`framer-motion`** | `^15.0.1` | Production Runtime | AnimatePresence enter/exit springs across modals, popovers, and ribbons, shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup/MotionReveal cascades. |
 | **`lucide-react`** | `^1.88.0` | Production Runtime | Accessible SVG icon primitives across reading workbench and UI dialogs. |
 | **`next`** | `^16.5.0` | Production Runtime | Next.js 16 App Router full-stack framework with React Server Components and Turbopack. |
 | **`react`** | `^19.3.1` | Production Runtime | React 19 declarative component and rendering engine. |
