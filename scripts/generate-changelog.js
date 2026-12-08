@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.147',
+    date: '2026-12-08',
+    title: 'Synchronous Commit-Phase Read Aloud Text-Change & Viewport-Metrics Reconciliation',
+    sections: {
+      Fixed: [
+        '**Commit-Phase Read Aloud Text Reconciliation & Viewport Metrics (`src/hooks/reader/useReaderSpeech{.ts,.test.ts}`, `src/components/reader/ReaderSurface.tsx`, `docs/DECISIONS.md`)**: Upgraded `prevTextRef` page/text-change detection and `speakSentenceRef` sync in `useReaderSpeech.ts` plus `onRegisterViewportMetricsGetter` registration in `ReaderSurface.tsx` from passive `useEffect` to commit-phase `useLayoutEffect`, added a defensive `prevTextRef.current = textRef.current` guard inside `play()`, and added a deterministic commit-phase regression test in `useReaderSpeech.test.ts`, closing a race where deferred passive effects after chapter restoration could invoke `speakSentence(0)` and overwrite immediate `play(startIndex)` bookmark/scroll playback (`ADR-018`).',
+      ],
+    },
+  },
+  {
     version: '2.9.146',
     date: '2026-12-08',
     title: 'Built-In Wall-Alcove Bookshelves, Genre Materiality & Pull-Forward Hover Enlargement',

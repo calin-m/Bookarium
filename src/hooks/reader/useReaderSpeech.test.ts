@@ -1,5 +1,6 @@
+import React, { useLayoutEffect, useRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, render, act } from '@testing-library/react';
 import {
   useReaderSpeech,
   segmentTextIntoSentences,
@@ -801,5 +802,53 @@ describe('useReaderSpeech', () => {
     expect(result.current.isPlaying).toBe(true);
     expect(result.current.currentSentenceIndex).toBe(1);
     expect(result.current.currentSentence).toBe('He had always intended to visit him.');
+  });
+
+  it('reconciles text changes before passive effects so immediate commit-phase play(startIndex) is never overwritten to sentence 0', () => {
+    let latestSpeech: ReturnType<typeof useReaderSpeech> | null = null;
+
+    function SpeechCommitHarness({
+      text,
+      playIndexOnTextChange,
+    }: {
+      text: string;
+      playIndexOnTextChange: number | null;
+    }) {
+      const speech = useReaderSpeech({ text, language: 'en' });
+      const initialTextRef = useRef(text);
+
+      useLayoutEffect(() => {
+        latestSpeech = speech;
+      });
+
+      useLayoutEffect(() => {
+        if (playIndexOnTextChange !== null && text !== initialTextRef.current) {
+          initialTextRef.current = text;
+          speech.play(playIndexOnTextChange);
+        }
+      }, [text, playIndexOnTextChange, speech]);
+
+      return null;
+    }
+
+    const { rerender } = render(
+      React.createElement(SpeechCommitHarness, {
+        text: 'Frontispiece title.',
+        playIndexOnTextChange: null,
+      })
+    );
+
+    rerender(
+      React.createElement(SpeechCommitHarness, {
+        text: 'The weather was remarkably clear. He had always intended to visit him.',
+        playIndexOnTextChange: 1,
+      })
+    );
+
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect(lastUtterance.text).toBe('He had always intended to visit him.');
+    expect(latestSpeech).not.toBeNull();
+    expect(latestSpeech!.currentSentenceIndex).toBe(1);
+    expect(latestSpeech!.currentSentence).toBe('He had always intended to visit him.');
   });
 });

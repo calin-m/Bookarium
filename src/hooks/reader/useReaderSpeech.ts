@@ -152,6 +152,7 @@ export function useReaderSpeech({
   // References to track active playback state across asynchronous events
   const sentenceSpans = useMemo(() => segmentTextIntoSentenceSpans(text), [text]);
   const sentences = useMemo(() => sentenceSpans.map((span) => span.text), [sentenceSpans]);
+  const textRef = useRef<string>(text);
   const sentencesRef = useRef<string[]>(sentences);
   const currentIndexRef = useRef<number>(currentSentenceIndex);
   const isPlayingRef = useRef<boolean>(isPlaying);
@@ -167,6 +168,7 @@ export function useReaderSpeech({
   // Keep refs synchronized synchronously at commit phase so immediate play() calls right after
   // a chapter/page change never read stale sentencesRef values ahead of passive effects.
   useLayoutEffect(() => {
+    textRef.current = text;
     sentencesRef.current = sentences;
     currentIndexRef.current = currentSentenceIndex;
     isPlayingRef.current = isPlaying;
@@ -302,13 +304,14 @@ export function useReaderSpeech({
     window.speechSynthesis.speak(utterance);
   }, [language, populateVoices]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     speakSentenceRef.current = speakSentence;
   }, [speakSentence]);
 
-  // Page / Text Change Detection: seamlessly adapts to manual or automatic page flips
+  // Page / Text Change Detection: reconcile synchronously in commit phase so a deferred passive
+  // effect never overwrites an immediate play(startIndex) call right after a chapter/page restore.
   const prevTextRef = useRef(text);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevTextRef.current !== text) {
       prevTextRef.current = text;
 
@@ -332,6 +335,7 @@ export function useReaderSpeech({
     if (!selectedVoiceRef.current) {
       populateVoices();
     }
+    prevTextRef.current = textRef.current;
     const target = startIndex !== undefined ? Math.max(0, startIndex) : currentIndexRef.current;
     isPlayingRef.current = true;
     isPausedRef.current = false;

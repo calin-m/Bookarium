@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 08 Dec 2026 18:14:12 GMT  
+**Last Generated**: Tue, 08 Dec 2026 18:37:23 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 342 passed  
-**Total Verified Tests**: 3296 passed  
+**Total Verified Tests**: 3297 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **342/342 test suites passed** (3296 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **342/342 test suites passed** (3297 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 190 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.11%** (21639/22281) — *Target: $\ge$ 95%*
-- **Statements**: **95.77%** (23204/24227) — *Target: $\ge$ 95%*
+- **Lines**: **97.11%** (21642/22284) — *Target: $\ge$ 95%*
+- **Statements**: **95.77%** (23207/24230) — *Target: $\ge$ 95%*
 - **Functions**: **95.63%** (4387/4587) — *Target: $\ge$ 92%*
 - **Branches**: **87.98%** (21884/24873) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (342 Suites / 3296 Tests)
+## 🧪 Comprehensive Test Suite Catalog (342 Suites / 3297 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 318 Tests)
 
@@ -3987,7 +3987,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (49 Suites · 409 Tests)
+### 🔄 Hooks & React Query (49 Suites · 410 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -4271,7 +4271,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (28 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (29 tests)</summary>
 
 - ✔ `returns true for high-definition neural, natural, and voiceURI network voices`
 - ✔ `returns false for standard mechanical or missing voice names and normalizes locales`
@@ -4301,6 +4301,7 @@
 - ✔ `exposes sentenceSpans, currentSentenceSpan, and currentSentenceOffsetRatio when starting mid-page via play(startIndex)`
 - ✔ `synchronizes currentSentenceIndex immediately on play(startIndex) before asynchronous utterance.onstart fires`
 - ✔ `keeps sentence refs aligned right after chapter text expansion and avoids redundant voice partition updates when voices are unchanged`
+- ✔ `reconciles text changes before passive effects so immediate commit-phase play(startIndex) is never overwritten to sentence 0`
 
 </details>
 

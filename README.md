@@ -17,7 +17,7 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-342%20Suites%20%7C%203296%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-342%20Suites%20%7C%203297%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.9-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
 [![Code Coverage](https://img.shields.io/badge/Coverage-97.11%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3296 tests across 342 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3297 tests across 342 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,11 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.146)
+## 🛠️ Latest Improvements (v2.9.147)
 
-- **Theme-Adaptive Swatches, Genre-Driven 5-Material Textures & `resolveShelfRowLayout` (`src/config/spine-styles{.ts,.test.ts}`, `src/components/presentation/bookshelf/BookshelfSpine.tsx`, `src/app/globals.css`)**: Added `8` Light/Dark/Sepia cloth swatches, `resolveSpineGenreFamily` paired with `5` pure-CSS textures (`vellum`, `laid-paper`, `buckram`, `canvas`, `leather` + offsets), adjacent swatch & texture de-duplication, `4` finishes (`quarter-bound`, `classic-rule`, etc.), `3.5px` depth slivers, width-scaled typography without numerals, `5px` pips, and silk ribbons (`ADR-006`, `ADR-080`).
-- **Built-In Recessed Wall Alcoves, Uninterrupted Timber Sills, Rich Badges (`EPUB`/`HTML`) & Lazy Previews (`ShelfBookCoverPreview{.tsx,.test.tsx}`, `BookshelfMobileModal.tsx`, `BookshelfRack.tsx`, `BookGrid.tsx`, `useFellowshipStore.ts`, `BookmarkCard.tsx`)**: Replaced `14px` gaps, bookends, shelf-name plaques, and `TXT` pills with flush `gap-[1px]` tracks inside inset `.shelf-wall-recess` alcoves above clean `.shelf-wood-ledge` timber sills and `.shelf-contact-shadow` strips, `book-shelf-skeleton`, `resolveBookSymposiumState`, and lazy cover+aura previews (`ADR-060`, `ADR-080`).
-- **Zero-Jitter Pull-Forward Leaning Hover, Mobile Overflow & Suite Expansion (`BookshelfSpine.tsx`, `BookshelfRack.tsx`, `globals.css`, Co-Located Tests)**: Switched hover to draw spines forward (`-translate-y-1 scale-[1.07]`) along their resting lean backed by stationary `::before` wedge hit-buffers to stop cursor-escape oscillation while keeping `spine-hover-card` modals `0°` plumb and `isActive` draws straight, kept `w-max sm:w-full` overflow tracks (`min-h-[320px]`), and expanded suites `340 -> 342` (`ADR-006`, `ADR-080`).
+- **Commit-Phase Read Aloud Text Reconciliation & Viewport Metrics (`src/hooks/reader/useReaderSpeech{.ts,.test.ts}`, `src/components/reader/ReaderSurface.tsx`, `docs/DECISIONS.md`)**: Upgraded `prevTextRef` page/text-change detection and `speakSentenceRef` sync in `useReaderSpeech.ts` plus `onRegisterViewportMetricsGetter` registration in `ReaderSurface.tsx` from passive `useEffect` to commit-phase `useLayoutEffect`, added a defensive `prevTextRef.current = textRef.current` guard inside `play()`, and added a deterministic commit-phase regression test in `useReaderSpeech.test.ts`, closing a race where deferred passive effects after chapter restoration could invoke `speakSentence(0)` and overwrite immediate `play(startIndex)` bookmark/scroll playback (`ADR-018`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
