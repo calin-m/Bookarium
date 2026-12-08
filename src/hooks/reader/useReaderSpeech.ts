@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   isNaturalVoice,
   normalizeSpeechLang,
@@ -71,7 +71,32 @@ export {
   type SpeechSentenceSpan,
 };
 
-function computeVoicePartitions(language: string, preferredVoiceURI?: string | null) {
+interface VoicePartitions {
+  sorted: SpeechSynthesisVoice[];
+  natural: SpeechSynthesisVoice[];
+  standard: SpeechSynthesisVoice[];
+  best: SpeechSynthesisVoice | null;
+}
+
+function areVoicePartitionsEqual(a: VoicePartitions, b: VoicePartitions): boolean {
+  if ((a.best?.voiceURI ?? null) !== (b.best?.voiceURI ?? null)) {
+    return false;
+  }
+  if (a.sorted.length !== b.sorted.length) {
+    return false;
+  }
+  for (let i = 0; i < a.sorted.length; i += 1) {
+    if (
+      a.sorted[i]?.voiceURI !== b.sorted[i]?.voiceURI ||
+      a.sorted[i]?.name !== b.sorted[i]?.name
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function computeVoicePartitions(language: string, preferredVoiceURI?: string | null): VoicePartitions {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return { sorted: [], natural: [], standard: [], best: null };
   }
@@ -139,8 +164,9 @@ export function useReaderSpeech({
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const speakSentenceRef = useRef<(index: number) => void>(() => {});
 
-  // Keep refs synchronized after render without touching refs during render phase
-  useEffect(() => {
+  // Keep refs synchronized synchronously at commit phase so immediate play() calls right after
+  // a chapter/page change never read stale sentencesRef values ahead of passive effects.
+  useLayoutEffect(() => {
     sentencesRef.current = sentences;
     currentIndexRef.current = currentSentenceIndex;
     isPlayingRef.current = isPlaying;
@@ -157,7 +183,7 @@ export function useReaderSpeech({
     const partitions = computeVoicePartitions(language, preferredVoiceURI);
     if (partitions.sorted.length === 0) return;
 
-    setVoicePartitions(partitions);
+    setVoicePartitions((prev) => (areVoicePartitionsEqual(prev, partitions) ? prev : partitions));
 
     // Pick user preferred voice if available, otherwise highest scoring voice for the current language
     if (!selectedVoiceRef.current) {
@@ -224,6 +250,10 @@ export function useReaderSpeech({
       }
       return;
     }
+
+    // Synchronize the canonical sentence index before starting synthesis so frame 1 highlights and scrolls to the target sentence
+    currentIndexRef.current = targetIndex;
+    setCurrentSentenceIndex(targetIndex);
 
     // Cancel any overlapping utterance
     window.speechSynthesis.cancel();

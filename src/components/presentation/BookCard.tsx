@@ -47,6 +47,7 @@ import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useCoverPalette } from '@/hooks/useCoverPalette';
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
 
@@ -107,6 +108,20 @@ export const BookCard: React.FC<BookCardProps> = ({
   const isIdCopied = copiedKey === 'book-id';
 
   const { country, evaluation, isRestricted } = useBookCopyright(book);
+
+  const {
+    coverImgRef,
+    resolvedCoverPalette,
+    auraCssVars,
+    handleCoverImageLoad,
+  } = useCoverPalette({
+    bookId: book.id,
+    activeCoverUrl,
+    imageError,
+    isRestricted,
+    isUnavailableOffline,
+    onImageLoadComplete: handleImageLoad,
+  });
 
   const authorNames = formatAuthorNames(book.authors) || 'Anonymous';
   const tagSet = React.useMemo(() => {
@@ -194,6 +209,7 @@ export const BookCard: React.FC<BookCardProps> = ({
     <Card
       ref={cardRef}
       variant="default"
+      style={auraCssVars}
       className={`group relative flex flex-col h-full min-w-0 bg-card border border-border shadow-booksaw hover:shadow-booksaw-hover rounded-xl overflow-hidden transition-[box-shadow,border-color,opacity,ring] duration-300 ease-out ${
         isPreviewActive
           ? 'max-lg:opacity-100 max-lg:ring-2 max-lg:ring-primary/60 max-lg:border-primary/60 lg:opacity-0 lg:pointer-events-none'
@@ -221,9 +237,25 @@ export const BookCard: React.FC<BookCardProps> = ({
           onPreviewClick ? 'cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary' : ''
         }`}
       >
+        {/* Cover-Centered Ambient Stage Halo Backdrop */}
+        <div
+          aria-hidden="true"
+          data-testid="book-card-cover-aura"
+          className={`pointer-events-none absolute inset-0 z-0 transition-opacity duration-500 motion-reduce:transition-none ${
+            resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div
+            data-testid="book-card-cover-aura-fill"
+            className="h-full w-full book-card-cover-halo group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none"
+            style={{ opacity: resolvedCoverPalette?.intensity ?? 0 }}
+          />
+        </div>
+
         {activeCoverUrl && !imageError ? (
-          <div className="relative w-full h-full flex items-center justify-center group-hover:scale-[1.03] transition-transform duration-300">
+          <div className="relative z-10 w-full h-full flex items-center justify-center group-hover:scale-[1.03] transition-transform duration-300">
             <img
+              ref={coverImgRef}
               src={activeCoverUrl}
               alt={`Cover of ${book.title}`}
               className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${
@@ -234,7 +266,7 @@ export const BookCard: React.FC<BookCardProps> = ({
                   : ''
               }`}
               loading="lazy"
-              onLoad={handleImageLoad}
+              onLoad={handleCoverImageLoad}
               onError={handleImageError}
             />
           </div>
@@ -242,10 +274,10 @@ export const BookCard: React.FC<BookCardProps> = ({
           <div
             aria-hidden="true"
             data-testid={`book-card-cover-loading-${book.id}`}
-            className="w-full h-full rounded-md bg-muted/60 animate-pulse motion-reduce:animate-none"
+            className="relative z-10 w-full h-full rounded-md bg-muted/60 animate-pulse motion-reduce:animate-none"
           />
         ) : (
-          <div className="w-full h-full rounded-md bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 text-white p-4 flex flex-col justify-between shadow-xs border border-stone-700">
+          <div className="relative z-10 w-full h-full rounded-md bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 text-white p-4 flex flex-col justify-between shadow-xs border border-stone-700">
             <div>
               <div className="flex items-center gap-1 text-[10px] uppercase font-mono tracking-widest font-semibold mb-2">
                 {isRestricted ? (
@@ -302,15 +334,15 @@ export const BookCard: React.FC<BookCardProps> = ({
                 requestRemoveOfflineBook(book);
               }
             }}
-            className="group/offline-badge absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono uppercase tracking-wider font-semibold bg-card/95 backdrop-blur-xs text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border border-emerald-500/40 shadow-xs group-hover/offline-badge:border-destructive/50 group-hover/offline-badge:text-destructive group-hover/offline-badge:bg-destructive/5 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono uppercase tracking-wider font-semibold bg-card/95 backdrop-blur-xs text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border border-emerald-500/40 shadow-xs group-hover:border-destructive/50 group-hover:text-destructive group-hover:bg-destructive/5 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             data-testid={`book-card-offline-badge-${book.id}`}
             title="Downloaded for offline reading — Click to remove"
             aria-label={`Downloaded for offline reading. Click to remove ${book.title} from offline storage.`}
           >
-            <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover/offline-badge:hidden" />
-            <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover/offline-badge:inline" />
-            <span className="group-hover/offline-badge:hidden">Downloaded</span>
-            <span className="hidden group-hover/offline-badge:inline">Remove</span>
+            <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover:hidden" />
+            <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover:inline" />
+            <span className="group-hover:hidden">Downloaded</span>
+            <span className="hidden group-hover:inline">Remove</span>
           </button>
         )}
 
@@ -372,14 +404,29 @@ export const BookCard: React.FC<BookCardProps> = ({
       </div>
 
       {/* Book Metadata Content */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+      <div className="relative p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+        {/* Subtle Top-Down Cover Atmosphere Spill */}
+        <div
+          aria-hidden="true"
+          data-testid="book-card-meta-spill"
+          className={`pointer-events-none absolute inset-0 z-0 overflow-hidden transition-opacity duration-500 motion-reduce:transition-none ${
+            resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div
+            data-testid="book-card-meta-spill-fill"
+            className="h-full w-full book-card-meta-spill"
+            style={{ opacity: resolvedCoverPalette?.intensity ?? 0 }}
+          />
+        </div>
+
         {/* Top Header: Title & Author */}
         <CopyBookLinkBlock
           bookId={book.id}
           testId={`book-card-copy-meta-${book.id}`}
           tooltipText={`${book.title} — by ${authorNames}`}
           ariaLabel={`Copy link to ${book.title} by ${authorNames}`}
-          className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
+          className="relative z-10 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
         >
           <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary group-hover/copy:text-primary transition-colors text-balance">
             {book.title}
@@ -391,7 +438,7 @@ export const BookCard: React.FC<BookCardProps> = ({
         </CopyBookLinkBlock>
 
         {/* Bottom Section: Tag Pills anchored directly above Divider Line & Footer */}
-        <div className="space-y-1.5 sm:space-y-2">
+        <div className="relative z-20 space-y-1.5 sm:space-y-2">
           {/* Single-Row Clean Subject Tags with Zero Truncation & Unclipped Borders */}
           <div className="relative">
             <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-hidden min-h-[26px] py-0.5">

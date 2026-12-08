@@ -5,6 +5,12 @@ import type { ActiveReadingVolume } from '@/types/book.types';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import {
+  clearCoverPaletteCache,
+  MAX_AURA_INTENSITY,
+  MIN_AURA_INTENSITY,
+  SAMPLE_GRID_SIZE,
+} from '@/lib/cover-palette';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -38,6 +44,7 @@ const mockVolume: ActiveReadingVolume = {
 describe('BookmarkCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearCoverPaletteCache();
     useReaderStore.setState({ currentBook: null });
     useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
     useBookshelfStore.setState({
@@ -717,6 +724,129 @@ describe('BookmarkCard', () => {
     });
     const cover = screen.getByTestId('bookmark-card-cover');
     expect(within(cover).getByText('Pride and Prejudice')).toBeInTheDocument();
+  });
+
+  it('extracts cover-biased aura CSS variables on image load and suppresses them on error, monochrome, restriction, and offline states', async () => {
+    const pixelBuf = new Uint8ClampedArray(SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE * 4);
+    for (let i = 0; i < SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE; i += 1) {
+      const o = i * 4;
+      const isPrimary = i < 160;
+      pixelBuf[o] = isPrimary ? 185 : 30;
+      pixelBuf[o + 1] = isPrimary ? 28 : 64;
+      pixelBuf[o + 2] = isPrimary ? 28 : 175;
+      pixelBuf[o + 3] = 255;
+    }
+
+    const offlineStorage = await import('@/lib/offline-storage');
+    const networkModule = await import('@/hooks/useNetworkStatus');
+    const getCoverSpy = vi.spyOn(offlineStorage, 'getOfflineBookCover').mockResolvedValue(null);
+    const warmSpy = vi.spyOn(offlineStorage, 'warmCoverCache').mockImplementation(() => {});
+    const networkSpy = vi.spyOn(networkModule, 'useNetworkStatus').mockReturnValue({
+      isOnline: true,
+      isOffline: false,
+    });
+    const ctxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: pixelBuf })),
+    } as unknown as CanvasRenderingContext2D);
+
+    try {
+      let utils!: ReturnType<typeof render>;
+      await act(async () => {
+        utils = render(<BookmarkCard volume={mockVolume} isOffline={true} />);
+      });
+      const { rerender, unmount } = utils;
+
+      const aura = screen.getByTestId('bookmark-card-cover-aura');
+      const auraFill = screen.getByTestId('bookmark-card-cover-aura-fill');
+      expect(aura).toHaveAttribute('aria-hidden', 'true');
+      expect(aura).toHaveClass('opacity-0', 'z-0');
+      expect(auraFill).toHaveClass('bookmark-card-cover-aura');
+      expect(auraFill.style.opacity).toBe('0');
+      expect(screen.getByTestId('bookmark-card-ribbon')).toHaveClass('z-10');
+
+      const img = screen.getByAltText('Cover of Pride and Prejudice') as HTMLImageElement;
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 200, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+
+      await act(async () => {
+        fireEvent.load(img);
+      });
+      expect(warmSpy).toHaveBeenCalledWith(1342);
+      expect(aura).toHaveClass('opacity-100');
+      expect(aura.style.getPropertyValue('--bookmark-cover-light-primary')).toMatch(/^#[0-9a-f]{6}$/);
+      expect(aura.style.getPropertyValue('--bookmark-cover-light-secondary')).toMatch(/^#[0-9a-f]{6}$/);
+      expect(aura.style.getPropertyValue('--bookmark-cover-dark-primary')).toMatch(/^#[0-9a-f]{6}$/);
+      expect(aura.style.getPropertyValue('--bookmark-cover-dark-secondary')).toMatch(/^#[0-9a-f]{6}$/);
+      expect(Number(auraFill.style.opacity)).toBeGreaterThanOrEqual(MIN_AURA_INTENSITY);
+      expect(Number(auraFill.style.opacity)).toBeLessThanOrEqual(MAX_AURA_INTENSITY);
+
+      // Suppress aura when unavailable offline or legally restricted
+      networkSpy.mockReturnValue({ isOnline: false, isOffline: true });
+      await act(async () => {
+        rerender(<BookmarkCard volume={mockVolume} isOffline={false} />);
+      });
+      expect(aura).toHaveClass('opacity-0');
+      expect(auraFill.style.opacity).toBe('0');
+      expect(aura.style.getPropertyValue('--bookmark-cover-light-primary')).toBe('transparent');
+      expect(aura.style.getPropertyValue('--bookmark-cover-dark-primary')).toBe('transparent');
+
+      networkSpy.mockReturnValue({ isOnline: true, isOffline: false });
+      await act(async () => {
+        rerender(<BookmarkCard volume={mockVolume} isOffline={false} />);
+      });
+      expect(aura).toHaveClass('opacity-100');
+
+      await act(async () => {
+        useJurisdictionStore.setState({ country: 'RO', overrideCountry: 'RO' });
+        rerender(
+          <BookmarkCard
+            volume={{
+              ...mockVolume,
+              book: {
+                ...mockVolume.book,
+                authors: ['Christie, Agatha, 1890-1976'],
+              },
+            }}
+            isOffline={true}
+          />
+        );
+      });
+      expect(screen.getByTestId('bookmark-card-cover-aura')).toHaveClass('opacity-0');
+
+      // Re-enable US jurisdiction -> LRU cache restores aura synchronously on remount without another load event
+      unmount();
+      useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+      await act(async () => {
+        render(<BookmarkCard volume={mockVolume} isOffline={true} />);
+      });
+      const remountedAura = screen.getByTestId('bookmark-card-cover-aura');
+      expect(remountedAura).toHaveClass('opacity-100');
+
+      // Monochrome B&W cover keeps aura suppressed cleanly
+      clearCoverPaletteCache();
+      pixelBuf.fill(240);
+      const monoImg = screen.getByAltText('Cover of Pride and Prejudice') as HTMLImageElement;
+      Object.defineProperty(monoImg, 'complete', { value: true, configurable: true });
+      Object.defineProperty(monoImg, 'naturalWidth', { value: 200, configurable: true });
+      await act(async () => {
+        fireEvent.load(monoImg);
+      });
+      expect(remountedAura).toHaveClass('opacity-0');
+
+      // Image error suppresses aura cleanly
+      await act(async () => {
+        fireEvent.error(monoImg);
+      });
+      expect(remountedAura).toHaveClass('opacity-0');
+    } finally {
+      ctxSpy.mockRestore();
+      getCoverSpy.mockRestore();
+      networkSpy.mockRestore();
+      warmSpy.mockRestore();
+    }
   });
 });
 

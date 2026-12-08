@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import React from 'react';
 import { BookReaderClient as BookReaderPage } from './BookReaderClient';
@@ -6,6 +6,10 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useThemeStore } from '@/stores/useThemeStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { cancelPendingPreferencesCloudSync } from '@/lib/preferences-sync';
 import { useBookContent } from '@/hooks/queries/useBookContent';
 import { mockBooks } from '@/mocks/handlers';
 
@@ -105,19 +109,50 @@ vi.mock('@/hooks/queries/useBookTranslations', () => ({
 }));
 
 
+const defaultHistoryDescriptor = Object.getOwnPropertyDescriptor(window, 'history');
+
 describe('Dedicated Reader Page (/read/[id])', () => {
+  afterAll(() => {
+    if (defaultHistoryDescriptor) {
+      Object.defineProperty(window, 'history', defaultHistoryDescriptor);
+    }
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    cancelPendingPreferencesCloudSync();
     mockParams = { id: '1342' };
     mockSearchParams = new URLSearchParams();
+    Object.defineProperty(window, 'history', {
+      configurable: true,
+      writable: true,
+      value: { length: 2 },
+    });
+    useAuthStore.setState({ user: null });
     useBookshelfStore.getState().clearBookshelf();
     useAnnotationStore.getState().clearAllAnnotations();
     useFellowshipStore.getState().clearFellowshipState();
-    useReaderStore.getState().setFontSize(18);
-    useReaderStore.getState().setTheme('light');
+    usePreferencesStore.getState().resetAllPreferencesStore();
+    useThemeStore.setState({ theme: 'light' });
     useReaderStore.setState({
+      currentBook: null,
+      isOpen: false,
+      fontSize: 18,
+      isFontSizeCustomized: false,
+      lineHeight: 1.75,
+      fontFamily: 'serif',
+      theme: 'light',
+      brightness: 100,
+      readingMode: 'paginated',
+      columnWidth: 'wide',
+      pageTransition: '3d',
+      isPageTransitionCustomized: false,
       readingProgress: {},
       readingPositions: {},
+      deletedPositionBookIds: [],
+      dirtyPositionBookIds: [],
+      lastReaderSyncAt: null,
+      isMobileTrayOpen: false,
     });
   });
 
@@ -203,6 +238,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
   it('navigates back to origin page when back button is clicked and exit modal is confirmed', () => {
     Object.defineProperty(window, 'history', {
+      configurable: true,
       writable: true,
       value: { length: 3 },
     });
@@ -218,6 +254,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
   it('falls back to router.push("/") when history length is <= 1 and exit modal is confirmed', () => {
     Object.defineProperty(window, 'history', {
+      configurable: true,
       writable: true,
       value: { length: 1 },
     });
@@ -233,6 +270,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
   it('saves bookmark and sets currently_reading when user chooses Bookmark & Leave in exit modal', async () => {
     Object.defineProperty(window, 'history', {
+      configurable: true,
       writable: true,
       value: { length: 2 },
     });
@@ -1314,6 +1352,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     useReaderStore.setState({
       fontSize: 22,
+      isFontSizeCustomized: true,
       fontFamily: 'mono',
       readingMode: 'scroll',
       columnWidth: 'narrow',
@@ -1859,6 +1898,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     const getOfflineSpy = vi.spyOn(offlineStorage, 'getOfflineBookRecord');
 
     Object.defineProperty(window, 'history', {
+      configurable: true,
       writable: true,
       value: { length: 2 },
     });
@@ -2309,6 +2349,113 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     const reopenedPodAfterNotes = screen.getByTestId('footer-floating-tools-bar');
     fireEvent.click(within(reopenedPodAfterNotes).getByLabelText('Language Editions & Translations'));
     expect(screen.getAllByText('French (Français)')[0]).toBeInTheDocument();
+  });
+
+  it('highlights the bookmarked sentence immediately on Read Aloud activation before asynchronous utterance.onstart fires', async () => {
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    const originalUtterance = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'SpeechSynthesisUtterance'
+    );
+
+    class DeferredUtterance {
+      text: string;
+      rate = 1;
+      pitch = 1;
+      lang = '';
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    const deferredUtterances: DeferredUtterance[] = [];
+    const mockSpeechSynthesis = {
+      speaking: false,
+      paused: false,
+      pending: false,
+      getVoices: () => [
+        {
+          voiceURI: 'voice-natural-en',
+          name: 'Microsoft Jenny Natural',
+          lang: 'en-US',
+          default: true,
+          localService: false,
+        } as SpeechSynthesisVoice,
+      ],
+      speak: vi.fn((utterance: DeferredUtterance) => {
+        // Defer utterance.onstart() to verify Frame 1 highlight starts at the bookmark, not sentence 0
+        deferredUtterances.push(utterance);
+      }),
+      cancel: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      onvoiceschanged: null,
+    };
+
+    Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
+      configurable: true,
+      value: DeferredUtterance,
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: mockSpeechSynthesis as unknown as SpeechSynthesis,
+    });
+
+    try {
+      mockSearchParams = new URLSearchParams('chapter=2&page=1');
+      useReaderStore.setState({
+        readingPositions: {
+          1342: {
+            chapterIndex: 2,
+            chapterPage: 1,
+            globalPage: 3,
+            bookmarkRow: 5,
+            bookmarkText: 'He had always intended to visit him',
+            lastReadAt: '2026-10-30T10:00:00Z',
+          },
+        },
+      });
+
+      render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByLabelText('Read Aloud Narration')[0]);
+
+      const highlightBeforeOnstart = screen.getByTestId('speech-highlight');
+      expect(highlightBeforeOnstart).toHaveTextContent('He had always intended to visit him');
+      expect(highlightBeforeOnstart).not.toHaveTextContent('Mr. Bennet was among the earliest');
+      expect(deferredUtterances).toHaveLength(1);
+      expect(deferredUtterances[0].text).toContain('He had always intended to visit him');
+
+      act(() => {
+        deferredUtterances[0].onstart?.();
+      });
+
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+        'He had always intended to visit him'
+      );
+    } finally {
+      useReaderStore.setState({ readingPositions: {} });
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis);
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      }
+      if (originalUtterance) {
+        Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', originalUtterance);
+      } else {
+        delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance;
+      }
+    }
   });
 
   it('aligns Read Aloud with stripped chapter headings, preserves highlight while paused, starts from bookmarks or scroll viewport, and supports remote Bookmark p. X jump', async () => {

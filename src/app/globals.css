@@ -947,6 +947,311 @@ html.sepia {
       transparent 75%
     );
   }
+
+  /* Cover-biased radial bloom + diagonal 135deg opacity fade for BookmarkCard (Light / Sepia / Dark calibrated) */
+  .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in srgb, var(--bookmark-cover-light-primary, transparent) 20%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            10%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+    -webkit-mask-image: linear-gradient(
+      135deg,
+      rgb(0 0 0 / 1) 0%,
+      rgb(0 0 0 / 0.78) 50%,
+      rgb(0 0 0 / 0.18) 100%
+    );
+    mask-image: linear-gradient(
+      135deg,
+      rgb(0 0 0 / 1) 0%,
+      rgb(0 0 0 / 0.78) 50%,
+      rgb(0 0 0 / 0.18) 100%
+    );
+  }
+
+  .sepia .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 17%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            8%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+  }
+
+  .dark .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 15%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            7%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+  }
+
+  /* Centered stage halo + restrained metadata top-spill for BookCard (Light / Sepia / Dark calibrated) */
+  .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in srgb, var(--bookmark-cover-light-primary, transparent) 30%, transparent) 0%,
+      color-mix(in srgb, var(--bookmark-cover-light-primary, transparent) 22%, transparent) 42%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            13%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .sepia .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 23%, transparent) 0%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 17%, transparent) 42%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            8%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .dark .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 21%, transparent) 0%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 16%, transparent) 42%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            7%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in srgb, var(--bookmark-cover-light-primary, transparent) 15%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            7%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      rgb(0 0 0 / 0.9) 0%,
+      rgb(0 0 0 / 0.35) 52%,
+      transparent 92%
+    );
+    mask-image: linear-gradient(
+      180deg,
+      rgb(0 0 0 / 0.9) 0%,
+      rgb(0 0 0 / 0.35) 52%,
+      transparent 92%
+    );
+  }
+
+  .sepia .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 11%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            5%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+  }
+
+  .dark .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in srgb, var(--bookmark-cover-dark-primary, transparent) 10%, transparent) 0%,
+      color-mix(
+          in srgb,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            4.5%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+  }
+}
+
+/* Hue-preserving OKLCH upgrade for BookmarkCard auras so cool sapphires/teals stay clean over Cozy Coffee Sepia */
+@supports (color: color-mix(in oklch, red, transparent)) {
+  .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in oklch, var(--bookmark-cover-light-primary, transparent) 20%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            10%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+  }
+
+  .sepia .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 17%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            8%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+  }
+
+  .dark .bookmark-card-cover-aura {
+    background-image: radial-gradient(
+      ellipse 92% 86% at 28% 34%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 15%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            7%,
+          transparent
+        )
+        58%,
+      transparent 88%
+    );
+  }
+
+  .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in oklch, var(--bookmark-cover-light-primary, transparent) 30%, transparent) 0%,
+      color-mix(in oklch, var(--bookmark-cover-light-primary, transparent) 22%, transparent) 42%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            13%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .sepia .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 23%, transparent) 0%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 17%, transparent) 42%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            8%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .dark .book-card-cover-halo {
+    background-image: radial-gradient(
+      ellipse 94% 88% at 50% 48%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 21%, transparent) 0%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 16%, transparent) 42%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            7%,
+          transparent
+        )
+        74%,
+      transparent 100%
+    );
+  }
+
+  .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in oklch, var(--bookmark-cover-light-primary, transparent) 15%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-light-secondary, var(--bookmark-cover-light-primary, transparent))
+            7%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+  }
+
+  .sepia .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 11%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            5%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+  }
+
+  .dark .book-card-meta-spill {
+    background-image: radial-gradient(
+      ellipse 92% 68% at 50% 0%,
+      color-mix(in oklch, var(--bookmark-cover-dark-primary, transparent) 10%, transparent) 0%,
+      color-mix(
+          in oklch,
+          var(--bookmark-cover-dark-secondary, var(--bookmark-cover-dark-primary, transparent))
+            4.5%,
+          transparent
+        )
+        46%,
+      transparent 82%
+    );
+  }
 }
 
 @layer utilities {

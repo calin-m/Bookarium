@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 07 Dec 2026 17:09:37 GMT  
+**Last Generated**: Tue, 08 Dec 2026 11:36:50 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 337 passed  
-**Total Verified Tests**: 3249 passed  
+**Total Test Suites**: 339 passed  
+**Total Verified Tests**: 3265 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **337/337 test suites passed** (3249 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **339/339 test suites passed** (3265 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 190 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.24%** (21135/21733) — *Target: $\ge$ 95%*
-- **Statements**: **95.88%** (22661/23633) — *Target: $\ge$ 95%*
-- **Functions**: **95.96%** (4305/4486) — *Target: $\ge$ 92%*
-- **Branches**: **88.01%** (21167/24049) — *Target: $\ge$ 85%*
+- **Lines**: **97.26%** (21337/21936) — *Target: $\ge$ 95%*
+- **Statements**: **95.91%** (22877/23852) — *Target: $\ge$ 95%*
+- **Functions**: **95.98%** (4330/4511) — *Target: $\ge$ 92%*
+- **Branches**: **88.04%** (21304/24198) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (337 Suites / 3249 Tests)
+## 🧪 Comprehensive Test Suite Catalog (339 Suites / 3265 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 318 Tests)
 
@@ -578,7 +578,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 605 Tests)
+### 🎨 Catalog & Presentation (42 Suites · 607 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -610,7 +610,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookCard.test.tsx</code></b> (31 tests)</summary>
+<summary><b><code>src/components/presentation/BookCard.test.tsx</code></b> (32 tests)</summary>
 
 - ✔ `should render book title, author, and formats with invariant title budget`
 - ✔ `should render multiple separate subject tag pills in the card body`
@@ -643,6 +643,7 @@
 - ✔ `dims cover, shows Not Downloaded status, and disables Read and Get buttons when network is offline and book is not cached, while keeping them active when cached`
 - ✔ `copies book share link when clicking unified Title + Author block without triggering card navigation`
 - ✔ `copies #ID pill on click across catalog and favorites without opening preview, and reverts feedback after 1800ms`
+- ✔ `extracts stage halo and metadata top-spill CSS variables on image load and suppresses them when blocked or failed`
 
 </details>
 
@@ -668,7 +669,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookmarkCard.test.tsx</code></b> (28 tests)</summary>
+<summary><b><code>src/components/presentation/BookmarkCard.test.tsx</code></b> (29 tests)</summary>
 
 - ✔ `renders book metadata, formatted author names, unified copy tooltip, progress bar, and reading coordinates`
 - ✔ `triggers onResume callback and warms reader store when Resume button is clicked`
@@ -698,6 +699,7 @@
 - ✔ `renders the compact text-only status pill without icons or truncation popovers`
 - ✔ `routes Gutenberg coverUrl through same-origin /api/books/content and falls back cleanly on image error`
 - ✔ `resolves same-origin R2 cover route when persisted bookmark coverUrl is null`
+- ✔ `extracts cover-biased aura CSS variables on image load and suppresses them on error, monochrome, restriction, and offline states`
 
 </details>
 
@@ -1437,10 +1439,10 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 314 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 317 Tests)
 
 <details>
-<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (59 tests)</summary>
+<summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (60 tests)</summary>
 
 - ✔ `renders SSR initialBook heading and opening excerpt inside loading state before text stream finishes`
 - ✔ `renders header, reading surface, and sticky footer with metadata`
@@ -1500,6 +1502,7 @@
 - ✔ `stops active speech narration when toggled off via mobile floating tools pod button`
 - ✔ `toggles immersive bars on surface tap, exercises footer tools, controls sliders, and retries content errors`
 - ✔ `triggers Footer drawers, surface immersive tap, ReaderControls setters, and AnnotationsDrawer note/fellow actions`
+- ✔ `highlights the bookmarked sentence immediately on Read Aloud activation before asynchronous utterance.onstart fires`
 - ✔ `aligns Read Aloud with stripped chapter headings, preserves highlight while paused, starts from bookmarks or scroll viewport, and supports remote Bookmark p. X jump`
 
 </details>
@@ -1835,7 +1838,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (42 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (44 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1879,6 +1882,8 @@
 - ✔ `renders personal, Fellow, and speech highlights inside triggered and interactive N+1 curl overlays without duplicating live DOM IDs and suppresses post-swipe mark clicks`
 - ✔ `aligns incoming-unfurl backward curl vertical offset to prevPageBookmarkRow and avoids duplicate page-entry bookmark scroll jumps`
 - ✔ `auto-scrolls out-of-band speech highlights cleanly, skips when already visible or flipping 3D, registers viewport metrics getter, and isolates 3D underlay speech`
+- ✔ `does not emit spurious scrollTo jumps when Read Aloud starts centered on a bookmarked sentence`
+- ✔ `captures departing page bookmarkRow on triggered and interactive outgoing-peel curls instead of flashing destination bookmarks`
 
 </details>
 
@@ -3106,7 +3111,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (48 Suites · 538 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (49 Suites · 544 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3399,6 +3404,18 @@
 - ✔ `defaults to US when zero signals exist in production`
 - ✔ `ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false`
 - ✔ `resolves SSR header and cookie stores cleanly via resolveCountryFromHeaderAndCookieStore`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/cover-palette.test.ts</code></b> (6 tests)</summary>
+
+- ✔ `converts between RGB and HSL accurately and computes WCAG relative luminance`
+- ✔ `returns null for invalid, transparent, monochrome B&W, or speck-only pixel buffers`
+- ✔ `produces Light ink and brighter Dark/Sepia glow variants for distinct two-tone covers`
+- ✔ `compresses vividness gaps so quiet vintage bindings get higher intensity than neon covers`
+- ✔ `extracts and memoizes palettes from loaded HTMLImageElement canvases and fails closed cleanly on errors`
+- ✔ `evicts oldest entries cleanly once cache reaches MAX_COVER_PALETTE_CACHE_ENTRIES`
 
 </details>
 
@@ -3934,7 +3951,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (48 Suites · 403 Tests)
+### 🔄 Hooks & React Query (49 Suites · 408 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -4218,7 +4235,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (26 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (28 tests)</summary>
 
 - ✔ `returns true for high-definition neural, natural, and voiceURI network voices`
 - ✔ `returns false for standard mechanical or missing voice names and normalizes locales`
@@ -4246,6 +4263,8 @@
 - ✔ `handles Chromium fallback polling timers on mount and text flip during active sentence delay`
 - ✔ `hydrates voices when voices load asynchronously after initial mount (Chromium cold start)`
 - ✔ `exposes sentenceSpans, currentSentenceSpan, and currentSentenceOffsetRatio when starting mid-page via play(startIndex)`
+- ✔ `synchronizes currentSentenceIndex immediately on play(startIndex) before asynchronous utterance.onstart fires`
+- ✔ `keeps sentence refs aligned right after chapter text expansion and avoids redundant voice partition updates when voices are unchanged`
 
 </details>
 
@@ -4404,6 +4423,15 @@
 <summary><b><code>src/hooks/useCopyFeedback.test.ts</code></b> (1 tests)</summary>
 
 - ✔ `writes to navigator.clipboard, sets copiedKey, and resets after resetDelayMs`
+
+</details>
+
+<details>
+<summary><b><code>src/hooks/useCoverPalette.test.ts</code></b> (3 tests)</summary>
+
+- ✔ `normalizes blob and online cover cache keys consistently`
+- ✔ `invokes onImageLoadComplete synchronously, extracts aura tokens on load, and suppresses blocked states`
+- ✔ `extracts cached pre-complete DOM images via requestAnimationFrame and cancels pending frames on unmount`
 
 </details>
 

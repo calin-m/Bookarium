@@ -21,6 +21,7 @@ import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useCoverPalette } from '@/hooks/useCoverPalette';
 import { formatAuthorNames, formatRelativeTime } from '@/lib/utils';
 
 const SymposiumInviteModal = dynamic(
@@ -81,6 +82,20 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
   const toggleSaveBook = useBookshelfStore((s) => s.toggleSaveBook);
   const toggleFavoriteBook = useBookshelfStore((s) => s.toggleFavoriteBook);
 
+  const {
+    coverImgRef,
+    resolvedCoverPalette,
+    auraCssVars,
+    handleCoverImageLoad,
+  } = useCoverPalette({
+    bookId: book.id,
+    activeCoverUrl,
+    imageError,
+    isRestricted,
+    isUnavailableOffline,
+    onImageLoadComplete: handleImageLoad,
+  });
+
   const handleResume = () => {
     if (isRestricted || isUnavailableOffline) return;
     useReaderStore.getState().openReader(book);
@@ -136,11 +151,27 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
       }`}
       aria-label={`Reading ledger entry for ${book.title}`}
     >
+      {/* Cover-Biased Atmospheric Aura Backdrop */}
+      <div
+        aria-hidden="true"
+        data-testid="bookmark-card-cover-aura"
+        style={auraCssVars}
+        className={`pointer-events-none absolute inset-0 z-0 rounded-[inherit] transition-opacity duration-500 motion-reduce:transition-none ${
+          resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div
+          data-testid="bookmark-card-cover-aura-fill"
+          className="h-full w-full rounded-[inherit] bookmark-card-cover-aura"
+          style={{ opacity: resolvedCoverPalette?.intensity ?? 0 }}
+        />
+      </div>
+
       {/* Authentic Notched Bookmark Ribbon Marker */}
       <svg
         data-testid="bookmark-card-ribbon"
         viewBox="0 0 16 28"
-        className={`absolute top-0 right-[22px] sm:right-7 w-4 h-7 drop-shadow-2xs origin-top transition-transform duration-300 group-hover:scale-y-110 pointer-events-none ${
+        className={`absolute top-0 right-[22px] sm:right-7 z-10 w-4 h-7 drop-shadow-2xs origin-top transition-transform duration-300 group-hover:scale-y-110 pointer-events-none ${
           status === 'completed'
             ? 'text-emerald-500'
             : status === 'on_hold'
@@ -154,7 +185,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
         <path d="M0 0 H16 V2 H0 Z" fill="black" fillOpacity="0.15" />
       </svg>
 
-      <div className="space-y-4">
+      <div className="relative z-10 space-y-4">
         {/* Top Meta: Cover + Title + Authors */}
         <div className="flex items-start gap-3 sm:gap-4">
           <div
@@ -165,10 +196,11 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
           >
             {activeCoverUrl && !imageError ? (
               <img
+                ref={coverImgRef}
                 src={activeCoverUrl}
                 alt={`Cover of ${book.title}`}
                 loading="lazy"
-                onLoad={handleImageLoad}
+                onLoad={handleCoverImageLoad}
                 onError={handleImageError}
                 className={`w-full h-full object-cover transition-transform duration-300 ${
                   isRestricted
@@ -388,7 +420,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
       </div>
 
       {/* Action Footer */}
-      <div className="flex items-center gap-1.5 sm:gap-2 pt-4 sm:pt-5 mt-4 border-t border-border min-w-0">
+      <div className="relative z-10 flex items-center gap-1.5 sm:gap-2 pt-4 sm:pt-5 mt-4 border-t border-border min-w-0">
         {isRestricted ? (
           <Button
             variant="outline"

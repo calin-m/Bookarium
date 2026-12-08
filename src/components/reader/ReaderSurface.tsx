@@ -85,6 +85,7 @@ interface PageRenderSnapshot {
   annotations: AnyAnnotation[];
   highlightedSentence?: string;
   highlightedSentenceOffsetRatio?: number;
+  bookmarkRow: number;
   isLoading: boolean;
   isError: boolean;
 }
@@ -102,6 +103,7 @@ interface ActivePageFlipState {
   outgoingAnnotations?: AnyAnnotation[];
   outgoingHighlightedSentence?: string;
   outgoingHighlightedSentenceOffsetRatio?: number;
+  outgoingBookmarkRow?: number;
   underlayChapterIndex?: number;
   underlayChapterTitle?: string;
   underlayContent?: string;
@@ -473,6 +475,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             outgoingAnnotations: effectiveAnnotations,
             outgoingHighlightedSentence: highlightedSentence,
             outgoingHighlightedSentenceOffsetRatio: highlightedSentenceOffsetRatio,
+            outgoingBookmarkRow: bookmarkRow,
             underlayChapterIndex: targetPreview.chapterIndex,
             underlayChapterTitle: previewTitle,
             underlayContent: formattedPreview,
@@ -509,6 +512,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       effectiveAnnotations,
       highlightedSentence,
       highlightedSentenceOffsetRatio,
+      bookmarkRow,
       nextPageAnnotations,
       prevPageAnnotations,
       prevPageBookmarkRow,
@@ -777,6 +781,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     annotations: effectiveAnnotations,
     highlightedSentence,
     highlightedSentenceOffsetRatio,
+    bookmarkRow,
     isLoading,
     isError,
   }));
@@ -788,6 +793,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const hasRenderVisualsChanged =
     prevSnapshot.highlightedSentence !== highlightedSentence ||
     prevSnapshot.highlightedSentenceOffsetRatio !== highlightedSentenceOffsetRatio ||
+    prevSnapshot.bookmarkRow !== bookmarkRow ||
     !areAnnotationRenderListsEqual(prevSnapshot.annotations, effectiveAnnotations);
 
   if (
@@ -838,6 +844,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         outgoingAnnotations: prevSnapshot.annotations,
         outgoingHighlightedSentence: prevSnapshot.highlightedSentence,
         outgoingHighlightedSentenceOffsetRatio: prevSnapshot.highlightedSentenceOffsetRatio,
+        outgoingBookmarkRow: prevSnapshot.bookmarkRow,
       }));
     } else if (keyChanged && activeFlip !== null) {
       setActiveFlip(null);
@@ -853,6 +860,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       annotations: effectiveAnnotations,
       highlightedSentence,
       highlightedSentenceOffsetRatio,
+      bookmarkRow,
       isLoading,
       isError,
     });
@@ -1115,7 +1123,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               surfaceClassName={activeTheme.surface}
               outgoingScrollTop={activeFlip.outgoingScrollTop}
               outgoingBookmarkRow={
-                activeFlip.direction === 1 ? bookmarkRow : (prevPageBookmarkRow ?? 0)
+                activeFlip.curlBehavior === 'outgoing-peel'
+                  ? (activeFlip.outgoingBookmarkRow ?? 0)
+                  : (prevPageBookmarkRow ?? 0)
               }
               contentOffsetRef={curlContentOffsetRef}
               articlePaddingClass={articlePaddingClass}

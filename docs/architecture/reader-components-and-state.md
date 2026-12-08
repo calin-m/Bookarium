@@ -1,8 +1,8 @@
 # Focus Reader, Components, Zustand State & Domain Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-07`  
-> **Topology Health**: `328` Modules Analyzed • `1545` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-08`  
+> **Topology Health**: `330` Modules Analyzed • `1549` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -130,7 +130,7 @@ flowchart TD
         Header["SectionHeader ('Continue Reading & Bookmarks')\n• Eyebrow, Flank lines, Clear Bookmarks modal\n• Mark as Finished modal (conditional bookmark-reset notice)"]
         Search["CollectionToolbar\n(Search, Sort & Status Filter)"]
         Tabs["Status Filter Options (All, In Progress, Completed, On Hold, Downloaded)"]
-        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
+        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• Cover-biased radial aura & 135deg fade (Light/Dark-Sepia oklch)\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
         CardActions["Card Controls & Focus Release\n• Format downloads (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & eviction modal\n• Status dropdown (Finished bookmark reset modal) & cursor-exit release"]
         ResumeAction["Dedicated 1-Click Resume / Read Again CTA & Pre-Mounted DownloadDrawer\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
     end

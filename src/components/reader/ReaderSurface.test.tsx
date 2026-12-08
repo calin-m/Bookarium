@@ -2306,4 +2306,169 @@ describe('ReaderSurface', () => {
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it('does not emit spurious scrollTo jumps when Read Aloud starts centered on a bookmarked sentence', () => {
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.getAttribute?.('data-testid') === 'speech-highlight') {
+        return {
+          top: 220,
+          bottom: 244,
+          left: 20,
+          right: 300,
+          width: 280,
+          height: 24,
+          x: 20,
+          y: 220,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      if (this.getAttribute?.('role') === 'main') {
+        return {
+          top: 0,
+          bottom: 700,
+          left: 0,
+          right: 600,
+          width: 600,
+          height: 700,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return originalGetBoundingClientRect.call(this);
+    };
+
+    try {
+      const prose = 'Top sentence zero. Second bookmarked sentence. Final third sentence.';
+      const { rerender } = render(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="paginated"
+          pageTransition="fade"
+          chapterPage={1}
+          currentPageText={prose}
+          bookmarkRow={12}
+          bookmarkText="Second bookmarked sentence."
+        />
+      );
+
+      const mainEl = screen.getByRole('main');
+      const scrollToSpy = vi.fn();
+      mainEl.scrollTo = scrollToSpy;
+      Object.defineProperty(mainEl, 'clientHeight', { value: 700, configurable: true });
+      Object.defineProperty(mainEl, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(mainEl, 'scrollTop', { value: 320, configurable: true });
+
+      rerender(
+        <ReaderSurface
+          {...defaultProps}
+          readingMode="paginated"
+          pageTransition="fade"
+          chapterPage={1}
+          currentPageText={prose}
+          bookmarkRow={12}
+          bookmarkText="Second bookmarked sentence."
+          isSpeechOpen={true}
+          highlightedSentence="Second bookmarked sentence."
+        />
+      );
+
+      expect(screen.getByTestId('speech-highlight')).toHaveTextContent(
+        'Second bookmarked sentence.'
+      );
+      expect(scrollToSpy).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('captures departing page bookmarkRow on triggered and interactive outgoing-peel curls instead of flashing destination bookmarks', () => {
+    const pageOneText = 'Departing page prose.';
+    const pageTwoText = 'Destination page prose.';
+
+    // 1. Triggered forward flip from unbookmarked page (0) onto bookmarked page (12) does not flash destination bookmark
+    const firstTurn = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        bookmarkRow={0}
+        pageTurnDirection={1}
+        pageTurnCount={0}
+      />
+    );
+
+    firstTurn.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        bookmarkRow={12}
+        pageTurnDirection={1}
+        pageTurnCount={1}
+      />
+    );
+
+    expect(screen.getByTestId('reader-3d-flip-leaf')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-curl-sheet-bookmark')).not.toBeInTheDocument();
+    firstTurn.unmount();
+
+    // 2. Triggered forward flip from bookmarked page (12) onto unbookmarked page (0) retains departing bookmark badge
+    const secondTurn = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        bookmarkRow={12}
+        pageTurnDirection={1}
+        pageTurnCount={0}
+      />
+    );
+
+    secondTurn.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText={pageTwoText}
+        bookmarkRow={0}
+        pageTurnDirection={1}
+        pageTurnCount={1}
+      />
+    );
+
+    expect(screen.getByTestId('reader-3d-flip-leaf')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-curl-sheet-bookmark')).toBeInTheDocument();
+    secondTurn.unmount();
+
+    // 3. Interactive forward outgoing-peel retains active page bookmarkRow on the peeling sheet
+    render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText={pageOneText}
+        bookmarkRow={12}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          chapter: sampleChapter,
+          text: pageTwoText,
+        }}
+      />
+    );
+
+    const interactiveMain = screen.getByRole('main');
+    Object.defineProperty(interactiveMain, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 600, right: 400, bottom: 600 }),
+    });
+    fireEvent.touchStart(interactiveMain, { touches: [{ clientX: 340, clientY: 250 }] });
+    fireEvent.touchMove(interactiveMain, { touches: [{ clientX: 200, clientY: 250 }] });
+    expect(screen.getByTestId('reader-curl-sheet-bookmark')).toBeInTheDocument();
+    fireEvent.touchCancel(interactiveMain);
+  });
 });

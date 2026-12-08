@@ -9,6 +9,22 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.144',
+    date: '2026-12-08',
+    title: 'Synchronous Read Aloud Bookmark Sync, BookCard Hover Restoration & Cover-Extracted Card Auras',
+    sections: {
+      Added: [
+        '**Theme-Adaptive Cover-Extracted Auras Across `BookmarkCard` & `BookCard` (`src/lib/cover-palette.ts`, `src/hooks/useCoverPalette.ts`, `src/components/presentation/{BookmarkCard,BookCard}.tsx`, `src/app/globals.css`)**: Added offscreen `16x16` client-side cover color extraction backed by a shared `200`-entry `BoundedLruCache` targeting separate Light (`Y = 0.24/0.28`) and Dark/Sepia (`Y = 0.31/0.25`) WCAG luminances with `[0.52, 0.82]` / `[0.46, 0.74]` chroma compression, `[0.78, 1.0]` vividness scaling, monochrome/error/restricted/offline suppression, `oklch`/`srgb` `.bookmark-card-cover-aura` washes (`20%/10%` Light, `17%/8%` Sepia, `15%/7%` Dark), and `BookCard` margin-reaching stage halo (`30%/22%/13%` Light) + top-spill (`15%/7%` Light) (`ADR-060`, `ADR-080`).',
+      ],
+      Fixed: [
+        '**Synchronous Read Aloud Bookmark Start, `useLayoutEffect` Ref Sync & `outgoingBookmarkRow` 3D Curl Ownership (`src/hooks/reader/useReaderSpeech.ts`, `src/components/reader/ReaderSurface.tsx`, Co-Located Tests)**: Synchronized `sentencesRef` at commit phase via `useLayoutEffect`, updated `currentIndexRef.current` / `setCurrentSentenceIndex(targetIndex)` immediately inside `speakSentence` prior to `speechSynthesis.speak()`, deduplicated unchanged `populateVoices` partitions, and isolated `BookReaderClient.test.tsx` store/`window.history` resets so chapter swaps never flash sentence `0` or fail shuffled runs; captured departing `bookmarkRow` in `outgoing-peel` curl snapshots while preserving `prevPageBookmarkRow` on backward scrubs (`ADR-018`, `ADR-080`).',
+      ],
+      Changed: [
+        '**Card-Level `BookCard` `Downloaded` → `Remove` Hover Transition Restoration (`src/components/presentation/BookCard.tsx`, `src/components/presentation/BookCard.test.tsx`, `docs/DECISIONS.md`)**: Restored outer `<Card className="group">` `group-hover:` badge hover transitions (`group-hover:hidden` / `hidden group-hover:inline`) on `book-card-offline-badge-*` while retaining Phase 1/3 `sepia:text-emerald-400`, `active:scale-95`, and `focus-visible:ring-2` accessibility tokens (`ADR-060`, `ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.143',
     date: '2026-12-07',
     title: 'Notebook Ink-Bleed Card Washes & Phases 1–3 Non-Breaking UI Polish',

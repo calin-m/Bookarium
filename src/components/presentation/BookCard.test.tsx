@@ -6,6 +6,12 @@ import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
+import {
+  clearCoverPaletteCache,
+  MAX_AURA_INTENSITY,
+  MIN_AURA_INTENSITY,
+  SAMPLE_GRID_SIZE,
+} from '@/lib/cover-palette';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -17,6 +23,7 @@ vi.mock('next/navigation', () => ({
 describe('BookCard component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearCoverPaletteCache();
     useBookshelfStore.getState().clearBookshelf();
     useReaderStore.setState({ isOpen: false, currentBook: null });
     useJurisdictionStore.setState({
@@ -696,8 +703,9 @@ describe('BookCard component', () => {
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveTextContent('Downloaded');
     expect(badge).toHaveTextContent('Remove');
-    expect(badge.querySelector('span.group-hover\\/offline-badge\\:hidden')).toHaveTextContent('Downloaded');
-    expect(badge.querySelector('span.group-hover\\/offline-badge\\:inline')).toHaveTextContent('Remove');
+    expect(badge.querySelector('span.group-hover\\:hidden')).toHaveTextContent('Downloaded');
+    expect(badge.querySelector('span.group-hover\\:inline')).toHaveTextContent('Remove');
+    expect(badge).toHaveClass('group-hover:text-destructive');
 
     fireEvent.click(badge);
     expect(handleRemoveOffline).toHaveBeenCalledWith(book);
@@ -800,6 +808,149 @@ describe('BookCard component', () => {
     expect(copyIdBtn).toHaveAttribute('aria-label', `Copy book ID #${book.id}`);
 
     vi.useRealTimers();
+  });
+
+  it('extracts stage halo and metadata top-spill CSS variables on image load and suppresses them when blocked or failed', async () => {
+    const book = mockBooks[0];
+    const pixelBuf = new Uint8ClampedArray(SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE * 4);
+    for (let i = 0; i < SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE; i += 1) {
+      const o = i * 4;
+      const isPrimary = i < 160;
+      pixelBuf[o] = isPrimary ? 185 : 30;
+      pixelBuf[o + 1] = isPrimary ? 28 : 64;
+      pixelBuf[o + 2] = isPrimary ? 28 : 175;
+      pixelBuf[o + 3] = 255;
+    }
+
+    const offlineStorage = await import('@/lib/offline-storage');
+    const networkModule = await import('@/hooks/useNetworkStatus');
+    const getCoverSpy = vi.spyOn(offlineStorage, 'getOfflineBookCover').mockResolvedValue(null);
+    const warmSpy = vi.spyOn(offlineStorage, 'warmCoverCache').mockImplementation(() => {});
+    const networkSpy = vi.spyOn(networkModule, 'useNetworkStatus').mockReturnValue({
+      isOnline: true,
+      isOffline: false,
+    });
+    const ctxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: pixelBuf })),
+    } as unknown as CanvasRenderingContext2D);
+
+    try {
+      let utils!: ReturnType<typeof render>;
+      await act(async () => {
+        utils = render(<BookCard book={book} isOffline={true} activeView="catalog" />);
+      });
+      const { rerender, unmount } = utils;
+
+      const cardEl = screen.getByTestId(`book-card-${book.id}`);
+      const coverAura = screen.getByTestId('book-card-cover-aura');
+      const coverAuraFill = screen.getByTestId('book-card-cover-aura-fill');
+      const metaSpill = screen.getByTestId('book-card-meta-spill');
+      const metaSpillFill = screen.getByTestId('book-card-meta-spill-fill');
+
+      expect(coverAura).toHaveAttribute('aria-hidden', 'true');
+      expect(coverAura).toHaveClass('opacity-0', 'z-0');
+      expect(coverAuraFill).toHaveClass('book-card-cover-halo');
+      expect(coverAuraFill.style.opacity).toBe('0');
+      expect(metaSpill).toHaveClass('opacity-0', 'z-0', 'overflow-hidden');
+      expect(metaSpillFill).toHaveClass('book-card-meta-spill');
+      expect(metaSpillFill.style.opacity).toBe('0');
+
+      const img = screen.getByAltText(`Cover of ${book.title}`) as HTMLImageElement;
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 200, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+
+      await act(async () => {
+        fireEvent.load(img);
+      });
+
+      expect(warmSpy).toHaveBeenCalledWith(book.id);
+      expect(coverAura).toHaveClass('opacity-100');
+      expect(metaSpill).toHaveClass('opacity-100');
+      expect(cardEl.style.getPropertyValue('--bookmark-cover-light-primary')).toMatch(
+        /^#[0-9a-f]{6}$/
+      );
+      expect(cardEl.style.getPropertyValue('--bookmark-cover-light-secondary')).toMatch(
+        /^#[0-9a-f]{6}$/
+      );
+      expect(cardEl.style.getPropertyValue('--bookmark-cover-dark-primary')).toMatch(
+        /^#[0-9a-f]{6}$/
+      );
+      expect(cardEl.style.getPropertyValue('--bookmark-cover-dark-secondary')).toMatch(
+        /^#[0-9a-f]{6}$/
+      );
+      expect(Number(coverAuraFill.style.opacity)).toBeGreaterThanOrEqual(MIN_AURA_INTENSITY);
+      expect(Number(coverAuraFill.style.opacity)).toBeLessThanOrEqual(MAX_AURA_INTENSITY);
+      expect(metaSpillFill.style.opacity).toBe(coverAuraFill.style.opacity);
+
+      // Suppress when unavailable offline
+      networkSpy.mockReturnValue({ isOnline: false, isOffline: true });
+      await act(async () => {
+        rerender(<BookCard book={book} isOffline={false} activeView="favorites" />);
+      });
+      expect(coverAura).toHaveClass('opacity-0');
+      expect(metaSpill).toHaveClass('opacity-0');
+      expect(cardEl.style.getPropertyValue('--bookmark-cover-light-primary')).toBe('transparent');
+
+      networkSpy.mockReturnValue({ isOnline: true, isOffline: false });
+      await act(async () => {
+        rerender(<BookCard book={book} isOffline={false} activeView="favorites" />);
+      });
+      expect(coverAura).toHaveClass('opacity-100');
+      expect(metaSpill).toHaveClass('opacity-100');
+
+      // Suppress when legally restricted under non-US jurisdiction
+      await act(async () => {
+        useJurisdictionStore.getState().setCountry('RO');
+        rerender(
+          <BookCard
+            book={{
+              ...book,
+              authors: [{ name: 'Christie, Agatha', birth_year: 1890, death_year: 1976 }],
+            }}
+            isOffline={true}
+            activeView="favorites"
+          />
+        );
+      });
+      expect(screen.getByTestId('book-card-cover-aura')).toHaveClass('opacity-0');
+      expect(screen.getByTestId('book-card-meta-spill')).toHaveClass('opacity-0');
+
+      // Synchronous LRU restoration on remount
+      unmount();
+      useJurisdictionStore.getState().setCountry('US');
+      await act(async () => {
+        render(<BookCard book={book} isOffline={true} activeView="catalog" />);
+      });
+      expect(screen.getByTestId('book-card-cover-aura')).toHaveClass('opacity-100');
+      expect(screen.getByTestId('book-card-meta-spill')).toHaveClass('opacity-100');
+
+      // Monochrome B&W cover keeps both layers suppressed cleanly
+      clearCoverPaletteCache();
+      pixelBuf.fill(240);
+      const monoImg = screen.getByAltText(`Cover of ${book.title}`) as HTMLImageElement;
+      Object.defineProperty(monoImg, 'complete', { value: true, configurable: true });
+      Object.defineProperty(monoImg, 'naturalWidth', { value: 200, configurable: true });
+      await act(async () => {
+        fireEvent.load(monoImg);
+      });
+      expect(screen.getByTestId('book-card-cover-aura')).toHaveClass('opacity-0');
+      expect(screen.getByTestId('book-card-meta-spill')).toHaveClass('opacity-0');
+
+      // Image error keeps both layers suppressed cleanly
+      await act(async () => {
+        fireEvent.error(monoImg);
+      });
+      expect(screen.getByTestId('book-card-cover-aura')).toHaveClass('opacity-0');
+      expect(screen.getByTestId('book-card-meta-spill')).toHaveClass('opacity-0');
+    } finally {
+      ctxSpy.mockRestore();
+      getCoverSpy.mockRestore();
+      networkSpy.mockRestore();
+      warmSpy.mockRestore();
+    }
   });
 });
 

@@ -735,4 +735,71 @@ describe('useReaderSpeech', () => {
       4
     );
   });
+
+  it('synchronizes currentSentenceIndex immediately on play(startIndex) before asynchronous utterance.onstart fires', () => {
+    const deferredUtterances: Array<{ text: string; onstart?: () => void }> = [];
+    (window.speechSynthesis.speak as any).mockImplementationOnce((utterance: any) => {
+      deferredUtterances.push(utterance);
+      // Intentionally defer utterance.onstart() to simulate async browser Web Speech scheduling
+    });
+
+    const sample = 'Top sentence zero. Second bookmarked sentence. Final third sentence.';
+    const { result } = renderHook(() =>
+      useReaderSpeech({
+        text: sample,
+        language: 'en',
+      })
+    );
+
+    act(() => {
+      result.current.play(1);
+    });
+
+    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(result.current.currentSentence).toBe('Second bookmarked sentence.');
+    expect(result.current.currentSentenceOffsetRatio).toBeCloseTo(
+      sample.indexOf('Second bookmarked sentence.') / sample.length,
+      4
+    );
+    expect(deferredUtterances).toHaveLength(1);
+    expect(deferredUtterances[0].text).toBe('Second bookmarked sentence.');
+
+    act(() => {
+      deferredUtterances[0].onstart?.();
+    });
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(result.current.currentSentence).toBe('Second bookmarked sentence.');
+  });
+
+  it('keeps sentence refs aligned right after chapter text expansion and avoids redundant voice partition updates when voices are unchanged', () => {
+    const { result, rerender } = renderHook(
+      ({ text }: { text: string }) =>
+        useReaderSpeech({
+          text,
+          language: 'en',
+        }),
+      {
+        initialProps: { text: 'Short single-sentence frontispiece.' },
+      }
+    );
+
+    const initialVoicesRef = result.current.availableVoices;
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(result.current.availableVoices).toBe(initialVoicesRef);
+
+    rerender({
+      text: 'The weather was remarkably clear. He had always intended to visit him.',
+    });
+
+    act(() => {
+      result.current.play(1);
+    });
+
+    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(result.current.currentSentence).toBe('He had always intended to visit him.');
+  });
 });
