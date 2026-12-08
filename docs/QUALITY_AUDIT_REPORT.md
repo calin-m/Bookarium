@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 08 Dec 2026 12:43:23 GMT  
+**Last Generated**: Tue, 08 Dec 2026 18:14:12 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 340 passed  
-**Total Verified Tests**: 3283 passed  
+**Total Test Suites**: 342 passed  
+**Total Verified Tests**: 3296 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **340/340 test suites passed** (3283 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **342/342 test suites passed** (3296 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 190 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.14%** (21484/22116) — *Target: $\ge$ 95%*
-- **Statements**: **95.78%** (23030/24044) — *Target: $\ge$ 95%*
-- **Functions**: **95.67%** (4359/4556) — *Target: $\ge$ 92%*
-- **Branches**: **87.94%** (21589/24547) — *Target: $\ge$ 85%*
+- **Lines**: **97.11%** (21639/22281) — *Target: $\ge$ 95%*
+- **Statements**: **95.77%** (23204/24227) — *Target: $\ge$ 95%*
+- **Functions**: **95.63%** (4387/4587) — *Target: $\ge$ 92%*
+- **Branches**: **87.98%** (21884/24873) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (340 Suites / 3283 Tests)
+## 🧪 Comprehensive Test Suite Catalog (342 Suites / 3296 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 318 Tests)
 
@@ -578,7 +578,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 609 Tests)
+### 🎨 Catalog & Presentation (43 Suites · 615 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -783,7 +783,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/bookshelf/BookshelfMobileModal.test.tsx</code></b> (12 tests)</summary>
+<summary><b><code>src/components/presentation/bookshelf/BookshelfMobileModal.test.tsx</code></b> (13 tests)</summary>
 
 - ✔ `returns null when selectedMobileBook is null`
 - ✔ `renders modal with formatted author names and triggers actions`
@@ -797,11 +797,12 @@
 - ✔ `disables Read Volume and Save for offline reading when network is offline and book is not cached, but keeps them enabled when cached`
 - ✔ `opens confirmation modals when removing from bookshelf or favorites and supports cancel and confirm`
 - ✔ `clears pending removal when switching to a different selected book ID`
+- ✔ `renders ShelfBookCoverPreview, format badge, and amber Symposium invite trigger`
 
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/bookshelf/BookshelfSpine.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/presentation/bookshelf/BookshelfSpine.test.tsx</code></b> (12 tests)</summary>
 
 - ✔ `renders spine title, author, and handles keyboard interaction`
 - ✔ `triggers quick actions from desktop hover card`
@@ -813,11 +814,21 @@
 - ✔ `disables Read and Save for offline reading on hover card when network is offline and book is not cached`
 - ✔ `copies book share link when clicking unified Title + Author block without triggering spine or book navigation, and supports interactive star rating`
 - ✔ `applies physical drawn-out classes when isActive is true, and resting classes when false`
+- ✔ `renders fine-press binding archetype, top-to-bottom typography, board bevel, debossed groove, silk ribbon, progress bar, micro-dots, lazy cover, and Symposium trigger`
+- ✔ `renders 3D board depth slivers, genre textures, angle-preserving hover lift, directional leans, and omits TXT badge`
 
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookshelfRack.test.tsx</code></b> (62 tests)</summary>
+<summary><b><code>src/components/presentation/bookshelf/ShelfBookCoverPreview.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders same-origin cover artwork, restriction filters, and forwards cover palette aura`
+- ✔ `renders loading skeleton while checking local cache and typographic fallback when image fails`
+
+</details>
+
+<details>
+<summary><b><code>src/components/presentation/BookshelfRack.test.tsx</code></b> (63 tests)</summary>
 
 - ✔ `renders shelf with books and invariant minimum shelf height to prevent layout shifts`
 - ✔ `renders empty message when no books are provided`
@@ -881,6 +892,7 @@
 - ✔ `renders shelves in a kinetic single-row horizontal strip with compact top padding`
 - ✔ `renders Downloaded pill at full merged count without intermediate flicker when IndexedDB metadata resolves slower than IDs`
 - ✔ `isolates Catalog shelf view (showShelfControls=false) from activeDownloaded shelf and custom shelf state`
+- ✔ `renders built-in recessed wall alcoves, clean timber sills without plaques, flush tracks, directional leaning, and lazy SymposiumInviteModal`
 
 </details>
 
@@ -2636,7 +2648,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 352 Tests)
+### ⚡ Zustand State Stores & Sync Engines (24 Suites · 353 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (8 tests)</summary>
@@ -2999,7 +3011,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useFellowshipStore.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/stores/useFellowshipStore.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `invites a Fellow Scholar by @username via invite_scholar_by_username RPC (masking private display_name) and accepts invitation`
 - ✔ `validates empty and self @username invitations and handles missing handles`
@@ -3019,6 +3031,7 @@
 - ✔ `writes strictly relational payloads on invite creation and hydrates lean DB rows from public.profiles (including cold-device self & renames)`
 - ✔ `rejects SQL wildcard handles in inviteFellowByUsername and surfaces Supabase write errors`
 - ✔ `debounces rapid mid-book syncSymposiumProgress ticks, flushes 100% completion & fetchFellowshipData immediately, and cancels timers on clearFellowshipState`
+- ✔ `resolves highest-precedence Symposium status and companion label via resolveBookSymposiumState`
 
 </details>
 
@@ -4906,7 +4919,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (46 Suites · 195 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (47 Suites · 201 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -5344,6 +5357,18 @@
 - ✔ `builds Project Gutenberg-compliant descriptive User-Agent strings with optional contact email`
 - ✔ `builds canonical Gutenberg ebook URL and defines legal intake form property`
 - ✔ `provides persistent storage keys`
+
+</details>
+
+<details>
+<summary><b><code>src/config/spine-styles.test.ts</code></b> (6 tests)</summary>
+
+- ✔ `resolves format badge labels only for special rich archive formats (omitting TXT)`
+- ✔ `exposes 8 theme-adaptive cloth swatches with balanced surfaces, 4 fine-press finishes, and 5 material textures`
+- ✔ `classifies book subjects and bookshelves into editorial genre families with fallback`
+- ✔ `derives deterministic bounded spine dimensions, genre-paired materiality, title scales, and line clamping`
+- ✔ `de-duplicates adjacent swatches and textures, computes neighbor depth flags, print-run tones, and multi-directional leans`
+- ✔ `handles edge-case negative or non-finite book IDs gracefully`
 
 </details>
 

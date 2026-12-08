@@ -16,7 +16,13 @@ describe('BookGrid component', () => {
     expect(screen.getAllByTestId('book-skeleton').length).toBe(8);
 
     rerender(<BookGrid isLoading pageSize={8} viewMode="shelf" />);
-    expect(screen.getByTestId('book-shelf-skeleton')).toBeInTheDocument();
+    const shelfSkeleton = screen.getByTestId('book-shelf-skeleton');
+    expect(shelfSkeleton).toBeInTheDocument();
+    expect(shelfSkeleton.querySelector('.shelf-wall-recess')).toBeInTheDocument();
+    expect(shelfSkeleton.querySelectorAll('.spine-crown-bevel').length).toBe(8);
+    expect(shelfSkeleton.querySelector('.gap-\\[1px\\]')).toBeInTheDocument();
+    expect(shelfSkeleton.querySelector('.shelf-contact-shadow')).toBeInTheDocument();
+    expect(shelfSkeleton.querySelector('.shelf-brass-plate')).not.toBeInTheDocument();
     expect(screen.queryByTestId('book-skeleton')).not.toBeInTheDocument();
   });
 

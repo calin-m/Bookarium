@@ -1,8 +1,15 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Library, Plus, Edit2, Trash2, Lock, AlertTriangle } from 'lucide-react';
+import { resolveShelfRowLayout } from '@/config/spine-styles';
+
+const SymposiumInviteModal = dynamic(
+  () => import('@/components/symposium/SymposiumInviteModal').then((mod) => mod.SymposiumInviteModal),
+  { ssr: false }
+);
 import type { CatalogBook } from '@/types/book.types';
 import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -123,7 +130,16 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedMobileBook, setSelectedMobileBook] = useState<CatalogBook | null>(null);
   const [activeSpineBookId, setActiveSpineBookId] = useState<number | null>(null);
+  const [symposiumBook, setSymposiumBook] = useState<CatalogBook | null>(null);
+  const [isSymposiumModalOpen, setIsSymposiumModalOpen] = useState(false);
+  const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
   const openModalTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleOpenSymposium = (book: CatalogBook) => {
+    setSymposiumBook(book);
+    setHasOpenedSymposiumModal(true);
+    setIsSymposiumModalOpen(true);
+  };
 
   const containerRef = useRef<HTMLDivElement>(null);
   const shelfRowRef = useRef<HTMLDivElement>(null);
@@ -588,54 +604,83 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
             }
           />
         ) : (
-          shelves.map((shelfBooks, shelfIndex) => (
-            <div key={`shelf-${shelfIndex}`} className="relative z-10 hover:z-30 w-full mb-8">
-              {/* Unified Shelf Niche & Hardwood Rail Module */}
-              <div className="relative w-full rounded-2xl border border-border shelf-ambient-niche shadow-md overflow-hidden sm:overflow-visible">
-                
-                {/* Shelf Items Row */}
-                <div
-                  data-testid={`shelf-items-row-${shelfIndex}`}
-                  className="flex items-end justify-center gap-2 sm:gap-3.5 overflow-x-auto sm:overflow-visible no-scrollbar pt-10 px-4 sm:px-8 snap-x relative z-10 min-h-[320px]"
-                >
-                  {shelfBooks.map((book, bookIndex) => (
-                    <BookshelfSpine
-                      key={book.id}
-                      book={book}
-                      bookIndex={bookIndex}
-                      readingProgress={readingProgress[book.id]}
-                      isSaved={checkIsSaved(book.id)}
-                      isFavorite={checkIsFavorite(book.id)}
-                      isOffline={isBookOffline(book.id)}
-                      isDownloadingOffline={downloadingBookId === book.id}
-                      onToggleSave={toggleSave}
-                      onToggleFavorite={toggleFavorite}
-                      onToggleOffline={
-                        !book.content_format ||
-                        book.content_format !== 'none' ||
-                        isBookOffline(book.id)
-                          ? handleToggleOffline
-                          : undefined
-                      }
-                      onSpineClick={handleSpineClick}
-                      onBookClick={onBookClick}
-                      onDownloadClick={onDownloadClick}
-                      cloudBookshelves={cloudBookshelves}
-                      cloudBookshelfItems={cloudBookshelfItems}
-                      defaultShelfId={defaultShelf?.id}
-                      currentActiveShelfId={currentActiveShelfId}
-                      userId={user?.id}
-                      onMoveBookToShelf={moveBookToShelf}
-                      isActive={activeSpineBookId === book.id}
-                    />
-                  ))}
-                </div>
+          shelves.map((shelfBooks, shelfIndex) => {
+            const rowLayout = resolveShelfRowLayout(shelfBooks, shelfCapacity);
 
-                {/* Hardwood Shelf Plank Base */}
-                <div className="shelf-wood-ledge w-full h-5 rounded-b-2xl relative z-20 border-t border-black/30 shadow-md" />
+            return (
+              <div key={`shelf-${shelfIndex}`} className="relative z-10 hover:z-30 w-full mb-8">
+                {/* Built-In Recessed Wall Alcove & Theme-Matched Wood Sill */}
+                <div className="relative w-full rounded-2xl shelf-ambient-niche overflow-hidden sm:overflow-visible">
+                  <div
+                    aria-hidden="true"
+                    className="shelf-wall-recess pointer-events-none absolute inset-0 rounded-2xl z-0"
+                  />
+                  {/* Shelf Items Row */}
+                  <div
+                    data-testid={`shelf-items-row-${shelfIndex}`}
+                    className="flex items-end overflow-x-auto sm:overflow-visible no-scrollbar pt-10 px-4 sm:px-8 snap-x relative z-10 min-h-[320px]"
+                  >
+                    <div className="mx-auto flex w-max sm:w-full sm:justify-center items-end gap-[1px]">
+                      {shelfBooks.map((book, bookIndex) => {
+                        const itemLayout = rowLayout[bookIndex];
+
+                        return (
+                          <BookshelfSpine
+                            key={book.id}
+                            book={book}
+                            bookIndex={bookIndex}
+                            shelfIndex={shelfIndex}
+                            rowLength={shelfBooks.length}
+                            spec={itemLayout.spec}
+                            hasTallerLeftNeighbor={itemLayout.hasTallerLeftNeighbor}
+                            isTallerThanRightNeighbor={itemLayout.isTallerThanRightNeighbor}
+                            isTallerThanLeftNeighbor={itemLayout.isTallerThanLeftNeighbor}
+                            leanDirection={itemLayout.leanDirection}
+                            leanDegrees={itemLayout.leanDegrees}
+                            leanGapPx={itemLayout.leanGapPx}
+                            microTiltDeg={itemLayout.microTiltDeg}
+                            toneVarianceFilter={itemLayout.toneVarianceFilter}
+                            readingProgress={readingProgress[book.id]}
+                            isSaved={checkIsSaved(book.id)}
+                            isFavorite={checkIsFavorite(book.id)}
+                            isOffline={isBookOffline(book.id)}
+                            isDownloadingOffline={downloadingBookId === book.id}
+                            onToggleSave={toggleSave}
+                            onToggleFavorite={toggleFavorite}
+                            onToggleOffline={
+                              !book.content_format ||
+                              book.content_format !== 'none' ||
+                              isBookOffline(book.id)
+                                ? handleToggleOffline
+                                : undefined
+                            }
+                            onSpineClick={handleSpineClick}
+                            onBookClick={onBookClick}
+                            onDownloadClick={onDownloadClick}
+                            onInviteSymposiumClick={handleOpenSymposium}
+                            cloudBookshelves={cloudBookshelves}
+                            cloudBookshelfItems={cloudBookshelfItems}
+                            defaultShelfId={defaultShelf?.id}
+                            currentActiveShelfId={currentActiveShelfId}
+                            userId={user?.id}
+                            onMoveBookToShelf={moveBookToShelf}
+                            isActive={activeSpineBookId === book.id}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="shelf-contact-shadow pointer-events-none absolute inset-x-0 bottom-0 z-15"
+                    />
+                  </div>
+
+                  {/* Uninterrupted Solid Timber Shelf Plank */}
+                  <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30" />
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
       </div>
@@ -661,6 +706,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
         }
         onBookClick={onBookClick}
         onDownloadClick={onDownloadClick}
+        onInviteSymposiumClick={handleOpenSymposium}
         cloudBookshelves={cloudBookshelves}
         cloudBookshelfItems={cloudBookshelfItems}
         defaultShelfId={defaultShelf?.id}
@@ -708,6 +754,15 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
         onClose={closeRemoveOfflineModal}
         onConfirm={confirmRemoveOfflineBook}
       />
+
+      {hasOpenedSymposiumModal && (
+        <SymposiumInviteModal
+          isOpen={isSymposiumModalOpen}
+          onClose={() => setIsSymposiumModalOpen(false)}
+          bookId={symposiumBook?.id}
+          bookTitle={symposiumBook?.title}
+        />
+      )}
     </div>
   );
 };

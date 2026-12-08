@@ -9,6 +9,22 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.146',
+    date: '2026-12-08',
+    title: 'Built-In Wall-Alcove Bookshelves, Genre Materiality & Pull-Forward Hover Enlargement',
+    sections: {
+      Added: [
+        '**Theme-Adaptive Swatches, Genre-Driven 5-Material Textures & `resolveShelfRowLayout` (`src/config/spine-styles{.ts,.test.ts}`, `src/components/presentation/bookshelf/BookshelfSpine.tsx`, `src/app/globals.css`)**: Added `8` Light/Dark/Sepia cloth swatches, `resolveSpineGenreFamily` paired with `5` pure-CSS textures (`vellum`, `laid-paper`, `buckram`, `canvas`, `leather` + offsets), adjacent swatch & texture de-duplication, `4` finishes (`quarter-bound`, `classic-rule`, etc.), `3.5px` depth slivers, width-scaled typography without numerals, `5px` pips, and silk ribbons (`ADR-006`, `ADR-080`).',
+      ],
+      Changed: [
+        '**Built-In Recessed Wall Alcoves, Uninterrupted Timber Sills, Rich Badges (`EPUB`/`HTML`) & Lazy Previews (`ShelfBookCoverPreview{.tsx,.test.tsx}`, `BookshelfMobileModal.tsx`, `BookshelfRack.tsx`, `BookGrid.tsx`, `useFellowshipStore.ts`, `BookmarkCard.tsx`)**: Replaced `14px` gaps, bookends, shelf-name plaques, and `TXT` pills with flush `gap-[1px]` tracks inside inset `.shelf-wall-recess` alcoves above clean `.shelf-wood-ledge` timber sills and `.shelf-contact-shadow` strips, `book-shelf-skeleton`, `resolveBookSymposiumState`, and lazy cover+aura previews (`ADR-060`, `ADR-080`).',
+      ],
+      Fixed: [
+        '**Zero-Jitter Pull-Forward Leaning Hover, Mobile Overflow & Suite Expansion (`BookshelfSpine.tsx`, `BookshelfRack.tsx`, `globals.css`, Co-Located Tests)**: Switched hover to draw spines forward (`-translate-y-1 scale-[1.07]`) along their resting lean backed by stationary `::before` wedge hit-buffers to stop cursor-escape oscillation while keeping `spine-hover-card` modals `0°` plumb and `isActive` draws straight, kept `w-max sm:w-full` overflow tracks (`min-h-[320px]`), and expanded suites `340 -> 342` (`ADR-006`, `ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.145',
     date: '2026-12-08',
     title: 'Bidirectional Fellowship & Public Profile Interconnectivity, In-Reader Symposiums & AST Verifier Optimization',

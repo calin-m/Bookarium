@@ -383,5 +383,68 @@ describe('BookshelfMobileModal Component', () => {
       'Copied!'
     );
   });
+
+  it('renders ShelfBookCoverPreview, format badge, and amber Symposium invite trigger', async () => {
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    act(() => {
+      useFellowshipStore.setState({
+        symposiums: [
+          {
+            id: 'sym-mob-1',
+            book_id: mockBook.id,
+            book_title: mockBook.title,
+            host_id: 'u1',
+            host_username: 'host_u',
+            host_display_name: 'Host U',
+            fellow_id: 'u2',
+            fellow_username: 'mary_s',
+            fellow_display_name: 'Mary Shelley',
+            status: 'pending',
+            host_chapter: 0,
+            host_progress: 0,
+            fellow_chapter: 0,
+            fellow_progress: 0,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      });
+    });
+
+    const handleClose = vi.fn();
+    const handleInviteSymposium = vi.fn();
+    const { rerender } = render(
+      <BookshelfMobileModal
+        selectedMobileBook={{ ...mockBook, content_format: 'html_zip' }}
+        onClose={handleClose}
+        onInviteSymposiumClick={handleInviteSymposium}
+      />
+    );
+
+    expect(screen.getByTestId(`shelf-cover-preview-${mockBook.id}`)).toBeInTheDocument();
+    expect(screen.getByText('HTML')).toBeInTheDocument();
+
+    const symBtn = screen.getByTestId('mobile-modal-invite-symposium-btn');
+    expect(symBtn).toHaveAttribute('data-symposium-state', 'pending');
+    expect(symBtn).toHaveClass('border-amber-500/40', 'bg-amber-500/10');
+    fireEvent.click(symBtn);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+    expect(handleInviteSymposium).toHaveBeenCalledTimes(1);
+
+    // Plain TXT volumes omit the redundant TXT badge pill
+    rerender(
+      <BookshelfMobileModal
+        selectedMobileBook={{ ...mockBook, content_format: 'txt' }}
+        onClose={handleClose}
+        onInviteSymposiumClick={handleInviteSymposium}
+      />
+    );
+    expect(screen.queryByText('HTML')).not.toBeInTheDocument();
+    expect(screen.queryByText('TXT')).not.toBeInTheDocument();
+
+    act(() => {
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
 });
 

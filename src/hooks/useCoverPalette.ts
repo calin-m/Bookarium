@@ -1,8 +1,8 @@
 /**
  * @module src/hooks/useCoverPalette
- * @scope Shared client-side React hook (`useCoverPalette`) binding `cover-palette.ts` offscreen `16x16` pixel extraction, synchronous `BoundedLruCache` hits, cached-image `requestAnimationFrame` extraction, restriction/offline/error suppression, and theme-adaptive `--bookmark-cover-{light,dark}-{primary,secondary}` CSS variables across `BookmarkCard` and `BookCard`.
+ * @scope Shared client-side React hook (`useCoverPalette`) binding `cover-palette.ts` offscreen `16x16` pixel extraction, synchronous `BoundedLruCache` hits, cached-image `requestAnimationFrame` extraction, restriction/offline/error suppression, and theme-adaptive `--bookmark-cover-{light,dark}-{primary,secondary}` CSS variables across `BookmarkCard`, `BookCard`, and `ShelfBookCoverPreview`.
  * @invariant Normalize cache keys cleanly across `blob:` and same-origin URLs (`${bookId}:blob|url`), always invoke `onImageLoadComplete` synchronously inside `handleCoverImageLoad`, defer already-complete cached `<img>` scans via cancelable `requestAnimationFrame`, and clear emitted palette tokens to `transparent` whenever `imageError`, `isRestricted`, or `isUnavailableOffline` is active.
- * @rationale Centralizing cover-aura extraction state eliminates duplicated `requestAnimationFrame`/LRU plumbing between `BookmarkCard` and `BookCard` while sharing one bounded `200`-entry memory cache across Catalog, Favorites, Bookshelf, Bookmarks, and `BookPreviewModal`.
+ * @rationale Centralizing cover-aura extraction state eliminates duplicated `requestAnimationFrame`/LRU plumbing between `BookmarkCard`, `BookCard`, and lazy shelf cover previews while sharing one bounded `200`-entry memory cache across Catalog, Favorites, Bookshelf, Bookmarks, and `BookPreviewModal`.
  * @adr ADR-060, ADR-080
  */
 

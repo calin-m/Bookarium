@@ -6,6 +6,7 @@ import {
   isPlaceholderUsername,
   formatFellowScholarLabel,
   fetchScholarProfilesMap,
+  resolveBookSymposiumState,
 } from './useFellowshipStore';
 import { useAuthStore } from './useAuthStore';
 import { useAnnotationStore } from './useAnnotationStore';
@@ -1504,6 +1505,91 @@ describe('useFellowshipStore', () => {
         useFellowshipStore.getState().clearFellowshipState();
         vi.useRealTimers();
       }
+    });
+
+    it('resolves highest-precedence Symposium status and companion label via resolveBookSymposiumState', () => {
+      const resultNone = resolveBookSymposiumState([], 1342, 'user-host');
+      expect(resultNone).toEqual({
+        matchingSymposium: null,
+        hasActiveSymposium: false,
+        hasPendingSymposium: false,
+        companionLabel: null,
+      });
+
+      const activeFirst = resolveBookSymposiumState(
+        [
+          {
+            id: 'sym-pending',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'user-host',
+            host_username: 'jane_austen',
+            host_display_name: 'Jane Austen',
+            fellow_id: 'fellow-pending',
+            fellow_username: 'pending_user',
+            fellow_display_name: '',
+            status: 'pending',
+            host_chapter: 0,
+            host_progress: 0,
+            fellow_chapter: 0,
+            fellow_progress: 0,
+            created_at: '',
+            updated_at: '',
+          },
+          {
+            id: 'sym-active',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'other-host',
+            host_username: 'clara_v',
+            host_display_name: 'Clara Vance',
+            fellow_id: 'user-host',
+            fellow_username: 'jane_austen',
+            fellow_display_name: 'Jane Austen',
+            status: 'active',
+            host_chapter: 2,
+            host_progress: 40,
+            fellow_chapter: 1,
+            fellow_progress: 15,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+        1342,
+        'user-host'
+      );
+
+      expect(activeFirst.hasActiveSymposium).toBe(true);
+      expect(activeFirst.hasPendingSymposium).toBe(false);
+      expect(activeFirst.companionLabel).toBe('Clara Vance (@clara_v)');
+
+      const pendingHandleOnly = resolveBookSymposiumState(
+        [
+          {
+            id: 'sym-pending-2',
+            book_id: 84,
+            book_title: 'Frankenstein',
+            host_id: 'user-host',
+            host_username: 'jane_austen',
+            host_display_name: 'Jane Austen',
+            fellow_id: 'fellow-2',
+            fellow_username: 'mary_s',
+            fellow_display_name: '',
+            status: 'pending',
+            host_chapter: 0,
+            host_progress: 0,
+            fellow_chapter: 0,
+            fellow_progress: 0,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+        84,
+        'user-host'
+      );
+      expect(pendingHandleOnly.hasActiveSymposium).toBe(false);
+      expect(pendingHandleOnly.hasPendingSymposium).toBe(true);
+      expect(pendingHandleOnly.companionLabel).toBe('@mary_s');
     });
   });
 });

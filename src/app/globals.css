@@ -464,101 +464,597 @@
   color: var(--primary);
 }
 
-/* Modern Warm Hardwood Architectural Spine Rail */
+/* Warm Matte Honey-Oak & Walnut Architectural Open-Shelf Rail */
 .shelf-wood-ledge {
-  background: linear-gradient(
-    180deg,
-    #5c3a21 0%,
-    #3e2415 40%,
-    #24140b 80%,
-    #150a05 100%
-  );
-  box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.45), 0 4px 6px -1px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 248, 235, 0.03) 0px,
+      rgba(255, 248, 235, 0.03) 14px,
+      transparent 14px,
+      transparent 32px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(20, 14, 8, 0.03) 0px,
+      rgba(20, 14, 8, 0.03) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    linear-gradient(
+      180deg,
+      #d2b692 0%,
+      #be9c74 42%,
+      #a17e57 100%
+    );
+  box-shadow:
+    0 16px 30px -8px rgba(28, 25, 23, 0.2),
+    0 6px 12px -4px rgba(28, 25, 23, 0.14),
+    inset 0 2px 3px rgba(28, 20, 12, 0.16),
+    inset 0 1px 0 rgba(255, 250, 240, 0.35),
+    inset 0 -3px 0 rgba(78, 56, 34, 0.3);
 }
 
 .dark .shelf-wood-ledge {
-  background: linear-gradient(
-    180deg,
-    #3d2616 0%,
-    #29170d 40%,
-    #180c06 80%,
-    #0c0502 100%
-  );
-  box-shadow: 0 14px 28px -4px rgba(0, 0, 0, 0.7), 0 6px 10px -1px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.8);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 244, 224, 0.025) 0px,
+      rgba(255, 244, 224, 0.025) 14px,
+      transparent 14px,
+      transparent 32px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.06) 0px,
+      rgba(0, 0, 0, 0.06) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    linear-gradient(
+      180deg,
+      #3f2f24 0%,
+      #2e2118 45%,
+      #1e150f 100%
+    );
+  box-shadow:
+    0 16px 32px -6px rgba(0, 0, 0, 0.6),
+    0 6px 12px -2px rgba(0, 0, 0, 0.45),
+    inset 0 2px 3px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 244, 224, 0.1),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.65);
 }
 
 .sepia .shelf-wood-ledge {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(254, 246, 235, 0.025) 0px,
+      rgba(254, 246, 235, 0.025) 14px,
+      transparent 14px,
+      transparent 32px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(18, 10, 5, 0.05) 0px,
+      rgba(18, 10, 5, 0.05) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    linear-gradient(
+      180deg,
+      #593b28 0%,
+      #452c1c 45%,
+      #2e1c11 100%
+    );
+  box-shadow:
+    0 16px 28px -6px rgba(18, 10, 5, 0.54),
+    0 6px 12px -2px rgba(18, 10, 5, 0.4),
+    inset 0 2px 3px rgba(18, 10, 5, 0.35),
+    inset 0 1px 0 rgba(254, 246, 235, 0.12),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* Grounded Heel Contact Shadow Strip Directly Beneath Volumes */
+.shelf-contact-shadow {
+  height: 6px;
+  background: linear-gradient(180deg, transparent 0%, rgba(20, 14, 8, 0.22) 100%);
+}
+
+.dark .shelf-contact-shadow {
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+.sepia .shelf-contact-shadow {
+  background: linear-gradient(180deg, transparent 0%, rgba(16, 8, 4, 0.36) 100%);
+}
+
+/* Built-In Recessed Architectural Wall Alcove Backdrop (Inset Soffit & Side Shadows) */
+.shelf-wall-recess {
+  background: linear-gradient(180deg, #ede9e0 0%, #f2efe8 28%, #ede8de 100%);
+  box-shadow:
+    inset 0 18px 24px -14px rgba(28, 22, 16, 0.2),
+    inset 14px 0 18px -14px rgba(28, 22, 16, 0.14),
+    inset -14px 0 18px -14px rgba(28, 22, 16, 0.14),
+    inset 0 0 0 1px rgba(120, 104, 86, 0.16);
+}
+
+.dark .shelf-wall-recess {
+  background: linear-gradient(180deg, #090b10 0%, #0d1016 32%, #0a0c11 100%);
+  box-shadow:
+    inset 0 20px 28px -12px rgba(0, 0, 0, 0.72),
+    inset 16px 0 22px -14px rgba(0, 0, 0, 0.52),
+    inset -16px 0 22px -14px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(255, 248, 235, 0.06);
+}
+
+.sepia .shelf-wall-recess {
+  background: linear-gradient(180deg, #20140e 0%, #261912 32%, #21150f 100%);
+  box-shadow:
+    inset 0 20px 26px -12px rgba(12, 6, 3, 0.65),
+    inset 16px 0 20px -14px rgba(12, 6, 3, 0.45),
+    inset -16px 0 20px -14px rgba(12, 6, 3, 0.45),
+    inset 0 0 0 1px rgba(254, 246, 235, 0.08);
+}
+
+/* Theme-Adaptive 8-Swatch Editorial Cloth Palette (Day Paper, Smoked Obsidian, Candlelit Sepia) */
+.spine-swatch-sand {
+  --spine-bg: #e6dccb;
+  --spine-bg-edge: #d8cbb5;
+  --spine-ink: #231d17;
+  --spine-muted-ink: #605448;
+  --spine-rule: rgba(110, 86, 62, 0.28);
+  --spine-bevel: #f2ece1;
+}
+
+.spine-swatch-ochre {
+  --spine-bg: #e3bc78;
+  --spine-bg-edge: #d2a65d;
+  --spine-ink: #2a1e0f;
+  --spine-muted-ink: #6b4f26;
+  --spine-rule: rgba(116, 79, 26, 0.3);
+  --spine-bevel: #f1d5a0;
+}
+
+.spine-swatch-terracotta {
+  --spine-bg: #d99874;
+  --spine-bg-edge: #c5805b;
+  --spine-ink: #29160e;
+  --spine-muted-ink: #663925;
+  --spine-rule: rgba(118, 56, 30, 0.3);
+  --spine-bevel: #eab89c;
+}
+
+.spine-swatch-sage {
+  --spine-bg: #cfd4c1;
+  --spine-bg-edge: #bcc2ac;
+  --spine-ink: #1f261e;
+  --spine-muted-ink: #505b4d;
+  --spine-rule: rgba(68, 82, 64, 0.28);
+  --spine-bevel: #e2e6d8;
+}
+
+.spine-swatch-stone {
+  --spine-bg: #ded9d0;
+  --spine-bg-edge: #ccc6bb;
+  --spine-ink: #22201e;
+  --spine-muted-ink: #5e5953;
+  --spine-rule: rgba(92, 87, 80, 0.28);
+  --spine-bevel: #ece8e1;
+}
+
+.spine-swatch-charcoal {
+  --spine-bg: #2c2a29;
+  --spine-bg-edge: #201e1d;
+  --spine-ink: #f2ece1;
+  --spine-muted-ink: #bfb6a7;
+  --spine-rule: rgba(222, 206, 178, 0.24);
+  --spine-bevel: #43403e;
+}
+
+.spine-swatch-slate {
+  --spine-bg: #3f4454;
+  --spine-bg-edge: #303442;
+  --spine-ink: #f2eee5;
+  --spine-muted-ink: #c4c9d6;
+  --spine-rule: rgba(218, 222, 232, 0.24);
+  --spine-bevel: #596074;
+}
+
+.spine-swatch-espresso {
+  --spine-bg: #3f352d;
+  --spine-bg-edge: #2f2620;
+  --spine-ink: #f4eadb;
+  --spine-muted-ink: #cbbda8;
+  --spine-rule: rgba(229, 207, 173, 0.24);
+  --spine-bevel: #574a40;
+}
+
+.dark .spine-swatch-sand {
+  --spine-bg: #cfc2ae;
+  --spine-bg-edge: #bcae97;
+  --spine-ink: #1f1914;
+  --spine-muted-ink: #574b40;
+  --spine-rule: rgba(92, 74, 54, 0.3);
+  --spine-bevel: #dfd4c2;
+}
+
+.dark .spine-swatch-ochre {
+  --spine-bg: #c9a05d;
+  --spine-bg-edge: #b48b48;
+  --spine-ink: #23190c;
+  --spine-muted-ink: #5d431d;
+  --spine-rule: rgba(96, 66, 22, 0.32);
+  --spine-bevel: #d9b678;
+}
+
+.dark .spine-swatch-terracotta {
+  --spine-bg: #bf7d5b;
+  --spine-bg-edge: #aa6847;
+  --spine-ink: #24120a;
+  --spine-muted-ink: #5c311e;
+  --spine-rule: rgba(98, 46, 24, 0.32);
+  --spine-bevel: #d29676;
+}
+
+.dark .spine-swatch-sage {
+  --spine-bg: #adb39f;
+  --spine-bg-edge: #999f8b;
+  --spine-ink: #1b211a;
+  --spine-muted-ink: #465043;
+  --spine-rule: rgba(58, 70, 54, 0.3);
+  --spine-bevel: #bfc5b3;
+}
+
+.dark .spine-swatch-stone {
+  --spine-bg: #bfbbb3;
+  --spine-bg-edge: #aba69d;
+  --spine-ink: #1e1c1a;
+  --spine-muted-ink: #534f49;
+  --spine-rule: rgba(78, 74, 68, 0.3);
+  --spine-bevel: #cfcbc3;
+}
+
+.dark .spine-swatch-charcoal {
+  --spine-bg: #24272d;
+  --spine-bg-edge: #191c21;
+  --spine-ink: #ece6db;
+  --spine-muted-ink: #b2aaa0;
+  --spine-rule: rgba(214, 200, 176, 0.22);
+  --spine-bevel: #393e47;
+}
+
+.dark .spine-swatch-slate {
+  --spine-bg: #323949;
+  --spine-bg-edge: #252b38;
+  --spine-ink: #ece8df;
+  --spine-muted-ink: #b7becd;
+  --spine-rule: rgba(208, 214, 226, 0.22);
+  --spine-bevel: #485167;
+}
+
+.dark .spine-swatch-espresso {
+  --spine-bg: #332b25;
+  --spine-bg-edge: #251f1a;
+  --spine-ink: #efe5d6;
+  --spine-muted-ink: #bfb19d;
+  --spine-rule: rgba(220, 198, 166, 0.22);
+  --spine-bevel: #493e36;
+}
+
+.sepia .spine-swatch-sand {
+  --spine-bg: #d8c6a8;
+  --spine-bg-edge: #c5b190;
+  --spine-ink: #241a12;
+  --spine-muted-ink: #5f4d3c;
+  --spine-rule: rgba(104, 78, 52, 0.3);
+  --spine-bevel: #e6d7bd;
+}
+
+.sepia .spine-swatch-ochre {
+  --spine-bg: #d4a456;
+  --spine-bg-edge: #be8e40;
+  --spine-ink: #26190a;
+  --spine-muted-ink: #64451b;
+  --spine-rule: rgba(108, 72, 20, 0.32);
+  --spine-bevel: #e3ba74;
+}
+
+.sepia .spine-swatch-terracotta {
+  --spine-bg: #c27950;
+  --spine-bg-edge: #ac643c;
+  --spine-ink: #261309;
+  --spine-muted-ink: #5f301b;
+  --spine-rule: rgba(108, 48, 22, 0.32);
+  --spine-bevel: #d5926b;
+}
+
+.sepia .spine-swatch-sage {
+  --spine-bg: #b4b090;
+  --spine-bg-edge: #9f9b7b;
+  --spine-ink: #212217;
+  --spine-muted-ink: #4e4f3b;
+  --spine-rule: rgba(72, 72, 48, 0.3);
+  --spine-bevel: #c6c2a5;
+}
+
+.sepia .spine-swatch-stone {
+  --spine-bg: #c4b39d;
+  --spine-bg-edge: #b09f88;
+  --spine-ink: #241c14;
+  --spine-muted-ink: #5b4e40;
+  --spine-rule: rgba(92, 76, 60, 0.3);
+  --spine-bevel: #d4c5b1;
+}
+
+.sepia .spine-swatch-charcoal {
+  --spine-bg: #251a15;
+  --spine-bg-edge: #19110d;
+  --spine-ink: #f4e8d4;
+  --spine-muted-ink: #c2b097;
+  --spine-rule: rgba(228, 202, 164, 0.24);
+  --spine-bevel: #3c2b23;
+}
+
+.sepia .spine-swatch-slate {
+  --spine-bg: #3e383b;
+  --spine-bg-edge: #2e292c;
+  --spine-ink: #f2e9dc;
+  --spine-muted-ink: #c2b7bc;
+  --spine-rule: rgba(224, 208, 196, 0.24);
+  --spine-bevel: #554d51;
+}
+
+.sepia .spine-swatch-espresso {
+  --spine-bg: #432e22;
+  --spine-bg-edge: #312017;
+  --spine-ink: #f5e9d6;
+  --spine-muted-ink: #ccb89f;
+  --spine-rule: rgba(232, 204, 166, 0.24);
+  --spine-bevel: #5a3f2f;
+}
+
+/* Realistic Matte Fine-Press Hardcover Spine Surface & Lighting */
+.book-spine-surface {
   background: linear-gradient(
-    180deg,
-    #4a2c1b 0%,
-    #361f13 40%,
-    #24140b 80%,
-    #140a05 100%
+    90deg,
+    var(--spine-bg-edge) 0%,
+    var(--spine-bg) 12%,
+    var(--spine-bg) 88%,
+    var(--spine-bg-edge) 100%
   );
-  box-shadow: 0 12px 24px -4px rgba(20, 10, 5, 0.6), 0 4px 6px -1px rgba(20, 10, 5, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  box-shadow:
+    inset 0 0 0 1px rgba(28, 25, 23, 0.14),
+    inset 0 -3px 6px rgba(20, 15, 11, 0.12);
 }
 
-/* Shelf Niche Ambient Lighting Vignette */
-.shelf-ambient-niche {
-  background: radial-gradient(ellipse at 50% 25%, rgba(245, 158, 11, 0.05) 0%, rgba(0, 0, 0, 0.02) 55%, rgba(0, 0, 0, 0.07) 100%), var(--card);
-}
-
-.dark .shelf-ambient-niche {
-  background: radial-gradient(ellipse at 50% 25%, rgba(251, 191, 36, 0.04) 0%, rgba(0, 0, 0, 0.15) 55%, rgba(0, 0, 0, 0.32) 100%), var(--card);
-}
-
-.sepia .shelf-ambient-niche {
-  background: radial-gradient(ellipse at 50% 25%, rgba(245, 158, 11, 0.06) 0%, rgba(30, 15, 8, 0.15) 55%, rgba(20, 10, 5, 0.3) 100%), var(--card);
-}
-
-/* 3D Convex Book Spine Specular Highlight & Cylindrical Depth */
+/* Matte Editorial Bookcloth Spine Hinges & Edge Roll-Off (Zero Plastic Shine) */
 .book-spine-convex {
   background: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.38) 0%,
-    rgba(0, 0, 0, 0.06) 12%,
-    rgba(255, 255, 255, 0.2) 32%,
-    rgba(255, 255, 255, 0.08) 55%,
-    rgba(0, 0, 0, 0.06) 82%,
-    rgba(0, 0, 0, 0.42) 100%
+    rgba(20, 15, 11, 0.16) 0%,
+    rgba(255, 255, 255, 0.06) 6%,
+    rgba(20, 15, 11, 0.08) 10%,
+    transparent 14%,
+    transparent 86%,
+    rgba(20, 15, 11, 0.08) 90%,
+    rgba(255, 255, 255, 0.04) 94%,
+    rgba(20, 15, 11, 0.18) 100%
   );
-  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.18), inset -1px 0 0 rgba(0, 0, 0, 0.4);
 }
 
-/* Vintage Brass Shelf Number Tag */
-.shelf-brass-plate {
-  background: linear-gradient(180deg, #f3d48d 0%, #d4a754 50%, #9e7428 100%);
-  color: #2b1a04;
-  border: 1px solid #78521a;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+/* 5 Pure-CSS Genre-Driven Tactile Bookbinding Finishes */
+.spine-texture-vellum {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    transparent 38%,
+    rgba(0, 0, 0, 0.03) 100%
+  );
 }
 
-.dark .shelf-brass-plate {
-  background: linear-gradient(180deg, #d4a754 0%, #b38536 50%, #7d5718 100%);
-  color: #1a0f02;
-  border: 1px solid #5a3c10;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+.spine-texture-laid-paper {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.028) 0px,
+      rgba(0, 0, 0, 0.028) 1px,
+      transparent 1px,
+      transparent 14px
+    );
 }
 
-.sepia .shelf-brass-plate {
-  background: linear-gradient(180deg, #e5b869 0%, #c49746 50%, #8c631e 100%);
-  color: #241404;
-  border: 1px solid #633f0e;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+.spine-texture-buckram {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.028) 0px,
+      rgba(255, 255, 255, 0.028) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.038) 0px,
+      rgba(0, 0, 0, 0.038) 1px,
+      transparent 1px,
+      transparent 4px
+    );
 }
 
-/* Hot-Foil Embossed Spine Text */
-.spine-emboss-gold {
-  color: #fef08a;
-  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.8), 0 1px 1px rgba(255, 255, 255, 0.25), 0 0 2px rgba(254, 240, 138, 0.35);
+.spine-texture-canvas {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.045) 0px,
+    rgba(0, 0, 0, 0.045) 1px,
+    rgba(255, 255, 255, 0.028) 1px,
+    rgba(255, 255, 255, 0.028) 2px,
+    transparent 2px,
+    transparent 4px
+  );
 }
 
-.spine-emboss-silver {
-  color: #f8fafc;
-  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.8), 0 1px 1px rgba(255, 255, 255, 0.25), 0 0 2px rgba(248, 250, 252, 0.3);
+.spine-texture-leather {
+  background-image:
+    radial-gradient(circle at 25% 30%, rgba(255, 255, 255, 0.04) 0px, transparent 1.6px),
+    radial-gradient(circle at 75% 70%, rgba(0, 0, 0, 0.06) 0px, transparent 1.8px);
+  background-size: 6px 6px, 11px 11px;
+}
+
+/* Top Hardcover Board Bevel */
+.spine-crown-bevel {
+  height: 2.5px;
+  background: var(--spine-bevel);
+  box-shadow: inset 0 -1px 0 rgba(20, 15, 11, 0.16);
+}
+
+/* Crisp 1px Blind-Debossed Head & Tail Hinge Groove */
+.book-spine-groove {
+  height: 1px;
+  background: rgba(20, 15, 11, 0.18);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Directional Cast Shadow from Taller Left Neighbor */
+.spine-neighbor-shadow {
+  width: 7px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 12, 9, 0.24) 0%,
+    rgba(16, 12, 9, 0.08) 55%,
+    transparent 100%
+  );
+}
+
+/* Subtle Exposed Right & Left Cover-Board + Page-Edge Depth Slivers */
+.spine-board-edge {
+  width: 3.5px;
+  background: linear-gradient(
+    90deg,
+    var(--spine-bevel) 0%,
+    #ede4d1 55%,
+    rgba(20, 15, 11, 0.22) 100%
+  );
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+.spine-board-edge-left {
+  width: 3.5px;
+  background: linear-gradient(
+    270deg,
+    var(--spine-bevel) 0%,
+    #ede4d1 55%,
+    rgba(20, 15, 11, 0.22) 100%
+  );
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+.dark .spine-board-edge {
+  background: linear-gradient(
+    90deg,
+    var(--spine-bevel) 0%,
+    #cfc4ae 55%,
+    rgba(0, 0, 0, 0.35) 100%
+  );
+}
+
+.dark .spine-board-edge-left {
+  background: linear-gradient(
+    270deg,
+    var(--spine-bevel) 0%,
+    #cfc4ae 55%,
+    rgba(0, 0, 0, 0.35) 100%
+  );
+}
+
+/* Quarter-Bound Lower Cloth Tail Cap & Classic Woven Silk Headband */
+.spine-quarter-band {
+  height: 18%;
+  background: rgba(20, 15, 11, 0.14);
+  border-top: 1px solid var(--spine-rule);
+}
+
+[data-surface="dark"] .spine-quarter-band {
+  background: rgba(255, 248, 235, 0.08);
+}
+
+.spine-woven-headband {
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--spine-rule) 0px,
+    var(--spine-rule) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+}
+
+/* Weightier Cubic-Bezier Spine Pull-Out Transition & Plumb Hover Straightening */
+.spine-pull-transition {
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    rotate 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    filter 220ms ease;
+}
+
+@media (min-width: 640px) {
+  .spine-lean-outer {
+    margin-left: var(--spine-lean-ml, 0px);
+    margin-right: var(--spine-lean-mr, 0px);
+  }
+
+  .spine-lean-body {
+    rotate: var(--spine-lean-deg, 0deg);
+  }
+}
+
+@media (min-width: 1024px) {
+  .spine-lean-outer[data-leaning="left"]::before {
+    content: '';
+    position: absolute;
+    top: -14px;
+    bottom: 0;
+    left: calc(var(--spine-lean-ml, 24px) * -1);
+    right: 0;
+    pointer-events: auto;
+    z-index: 0;
+  }
+
+  .spine-lean-outer[data-leaning="right"]::before {
+    content: '';
+    position: absolute;
+    top: -14px;
+    bottom: 0;
+    left: 0;
+    right: calc(var(--spine-lean-mr, 24px) * -1);
+    pointer-events: auto;
+    z-index: 0;
+  }
+}
+
+[data-active-spine="true"] > .spine-lean-body {
+  rotate: 0deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spine-pull-transition {
+    transition: none;
+  }
+
+  .spine-lean-body {
+    rotate: 0deg;
+  }
 }
 
 /* Custom Scrollbar */

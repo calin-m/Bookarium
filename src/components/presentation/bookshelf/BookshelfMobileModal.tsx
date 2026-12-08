@@ -1,15 +1,29 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BookOpen, Download, Library, Heart, Sparkles, X, CheckCircle2, AlertTriangle, Trash2, WifiOff } from 'lucide-react';
+import {
+  BookOpen,
+  Download,
+  Library,
+  Heart,
+  Sparkles,
+  X,
+  CheckCircle2,
+  AlertTriangle,
+  Trash2,
+  WifiOff,
+  Handshake,
+} from 'lucide-react';
 import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
 import type { CatalogBook } from '@/types/book.types';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useFellowshipStore, resolveBookSymposiumState } from '@/stores/useFellowshipStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { CopyrightNoticeBanner } from '@/components/presentation/CopyrightNoticeBanner';
@@ -23,6 +37,8 @@ import {
   CopyBookLinkBlock,
 } from '@/components/ui/CursorTooltip';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
+import { ShelfBookCoverPreview, type ShelfCoverAura } from './ShelfBookCoverPreview';
+import { resolveSpineFormatBadgeLabel } from '@/config/spine-styles';
 import { motionTokens } from '@/components/motion/motion-config';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useHasMounted } from '@/hooks/useHasMounted';
@@ -43,6 +59,7 @@ export interface BookshelfMobileModalProps {
   onToggleOffline?: (book: CatalogBook) => void;
   onBookClick?: (book: CatalogBook) => void;
   onDownloadClick?: (book: CatalogBook) => void;
+  onInviteSymposiumClick?: (book: CatalogBook) => void;
   cloudBookshelves?: Bookshelf[];
   cloudBookshelfItems?: BookshelfItem[];
   defaultShelfId?: string;
@@ -66,6 +83,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
   onToggleOffline,
   onBookClick,
   onDownloadClick,
+  onInviteSymposiumClick,
   cloudBookshelves = [],
   cloudBookshelfItems = [],
   defaultShelfId,
@@ -111,6 +129,22 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
   const isCuratable = activeView === undefined || activeView === 'bookshelf' || activeView === 'favorites';
 
   const { country, evaluation, isRestricted, ruleDescription, reason, publicDomainYear } = useBookCopyright(selectedMobileBook);
+  const authUserId = useAuthStore((s) => s.user?.id);
+  const symposiums = useFellowshipStore((s) => s.symposiums);
+  const { hasActiveSymposium, hasPendingSymposium, companionLabel: symCompanionLabel } = useMemo(
+    () =>
+      selectedMobileBook
+        ? resolveBookSymposiumState(symposiums, selectedMobileBook.id, authUserId)
+        : { matchingSymposium: null, hasActiveSymposium: false, hasPendingSymposium: false, companionLabel: null },
+    [symposiums, selectedMobileBook, authUserId]
+  );
+  const formatBadgeLabel = selectedMobileBook
+    ? resolveSpineFormatBadgeLabel(selectedMobileBook.content_format)
+    : null;
+  const [modalAura, setModalAura] = useState<ShelfCoverAura | null>(null);
+  const handleAuraResolved = useCallback((aura: ShelfCoverAura | null) => {
+    setModalAura(aura);
+  }, []);
   const [pendingRemoval, setPendingRemoval] = React.useState<CollectionRemovalType | null>(null);
   const [previousMobileBookId, setPreviousMobileBookId] = React.useState<number | null>(
     selectedMobileBook?.id ?? null
@@ -119,6 +153,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
   if (selectedMobileBookId !== previousMobileBookId) {
     setPreviousMobileBookId(selectedMobileBookId);
     setPendingRemoval(null);
+    setModalAura(null);
   }
 
   const dialogRef = React.useRef<HTMLDivElement>(null);
@@ -160,77 +195,108 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-              className="relative w-full max-w-sm bg-card text-foreground border border-border rounded-2xl p-5 shadow-2xl z-10 space-y-4 pointer-events-auto my-auto"
+              className="relative w-full max-w-sm bg-card text-foreground border border-border rounded-2xl p-5 shadow-2xl z-10 pointer-events-auto my-auto overflow-hidden"
               role="dialog"
               aria-modal="true"
               aria-label={`Book actions for ${selectedMobileBook.title}`}
             >
-              {/* Top Grab Handle & Header */}
+              {/* Subtle Cover-Derived Aura Backdrop */}
+              <span
+                aria-hidden="true"
+                style={modalAura?.cssVars}
+                className={`pointer-events-none absolute inset-0 z-0 rounded-[inherit] transition-opacity duration-500 motion-reduce:transition-none ${
+                  modalAura ? 'opacity-75' : 'opacity-0'
+                }`}
+              >
+                <span
+                  className="block h-full w-full bookmark-card-cover-aura"
+                  style={{ opacity: modalAura?.intensity ?? 0 }}
+                />
+              </span>
+
+              <div className="relative z-10 space-y-4">
+              {/* Top Grab Handle, Cover Preview & Header */}
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 pr-6">
-                  <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-primary">
-                    {isRestricted ? (
-                      <span
-                        className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
-                        data-testid={`mobile-restricted-badge-${selectedMobileBook.id}`}
-                      >
-                        <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                        <span>Protected ({country})</span>
-                      </span>
-                    ) : isUnavailableOffline ? (
-                      <span
-                        className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
-                        data-testid={`mobile-offline-unavailable-badge-${selectedMobileBook.id}`}
-                      >
-                        <WifiOff className="w-3 h-3 text-amber-500 shrink-0" />
-                        <span>Not Downloaded</span>
-                      </span>
-                    ) : (
-                      <>
-                        <Sparkles className="w-3 h-3" />
-                        <span>Public Domain</span>
-                      </>
-                    )}
-                    {isOffline && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleOffline?.(selectedMobileBook);
-                        }}
-                        className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-0.5 border border-emerald-500/30 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer group/offline"
-                        title="Downloaded for offline reading — Click to remove"
-                        aria-label={`Downloaded for offline reading. Click to remove ${selectedMobileBook.title} from offline storage.`}
-                      >
-                        <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover/offline:hidden" />
-                        <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover/offline:inline" />
-                        <span className="group-hover/offline:hidden">Downloaded</span>
-                        <span className="hidden group-hover/offline:inline">Remove</span>
-                      </button>
-                    )}
-                    {readingProgress !== undefined && (
-                      <span className="text-muted-foreground ml-1">
-                        • {Math.round(readingProgress)}% read
-                      </span>
-                    )}
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <ShelfBookCoverPreview
+                    book={selectedMobileBook}
+                    isOffline={isOffline}
+                    isRestricted={isRestricted}
+                    isUnavailableOffline={isUnavailableOffline}
+                    country={country}
+                    size="md"
+                    onAuraResolved={handleAuraResolved}
+                  />
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-primary">
+                      {isRestricted ? (
+                        <span
+                          className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
+                          data-testid={`mobile-restricted-badge-${selectedMobileBook.id}`}
+                        >
+                          <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                          <span>Protected ({country})</span>
+                        </span>
+                      ) : isUnavailableOffline ? (
+                        <span
+                          className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
+                          data-testid={`mobile-offline-unavailable-badge-${selectedMobileBook.id}`}
+                        >
+                          <WifiOff className="w-3 h-3 text-amber-500 shrink-0" />
+                          <span>Not Downloaded</span>
+                        </span>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3 h-3" />
+                          <span>Public Domain</span>
+                        </>
+                      )}
+                      {formatBadgeLabel && (
+                        <span className="text-[9px] font-mono font-semibold uppercase px-1.5 py-[1px] rounded bg-muted/80 text-muted-foreground border border-border">
+                          {formatBadgeLabel}
+                        </span>
+                      )}
+                      {isOffline && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleOffline?.(selectedMobileBook);
+                          }}
+                          className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-0.5 border border-emerald-500/30 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer group/offline"
+                          title="Downloaded for offline reading — Click to remove"
+                          aria-label={`Downloaded for offline reading. Click to remove ${selectedMobileBook.title} from offline storage.`}
+                        >
+                          <CheckCircle2 className="w-2.5 h-2.5 shrink-0 group-hover/offline:hidden" />
+                          <Trash2 className="w-2.5 h-2.5 shrink-0 hidden group-hover/offline:inline" />
+                          <span className="group-hover/offline:hidden">Downloaded</span>
+                          <span className="hidden group-hover/offline:inline">Remove</span>
+                        </button>
+                      )}
+                      {readingProgress !== undefined && (
+                        <span className="text-muted-foreground ml-1">
+                          • {Math.round(readingProgress)}% read
+                        </span>
+                      )}
+                    </div>
+                    <CopyBookLinkBlock
+                      bookId={selectedMobileBook.id}
+                      testId={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
+                      tooltipText={`${selectedMobileBook.title} — by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
+                      ariaLabel={`Copy link to ${selectedMobileBook.title} by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
+                      className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60"
+                    >
+                      <h3 className="font-serif font-bold text-base text-foreground group-hover/copy:text-primary transition-colors line-clamp-4 leading-snug">
+                        {selectedMobileBook.title}
+                      </h3>
+                      <p className="text-xs text-muted-foreground font-sans flex items-center flex-wrap leading-snug mt-0.5">
+                        <span className="line-clamp-2">
+                          {formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}
+                        </span>
+                        <CopyBookLinkIndicator bookId={selectedMobileBook.id} />
+                      </p>
+                    </CopyBookLinkBlock>
                   </div>
-                  <CopyBookLinkBlock
-                    bookId={selectedMobileBook.id}
-                    testId={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
-                    tooltipText={`${selectedMobileBook.title} — by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                    ariaLabel={`Copy link to ${selectedMobileBook.title} by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                    className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60"
-                  >
-                    <h3 className="font-serif font-bold text-base text-foreground group-hover/copy:text-primary transition-colors line-clamp-4 leading-snug">
-                      {selectedMobileBook.title}
-                    </h3>
-                    <p className="text-xs text-muted-foreground font-sans flex items-center flex-wrap leading-snug mt-0.5">
-                      <span className="line-clamp-2">
-                        {formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}
-                      </span>
-                      <CopyBookLinkIndicator bookId={selectedMobileBook.id} />
-                    </p>
-                  </CopyBookLinkBlock>
                 </div>
                 <button
                   type="button"
@@ -355,6 +421,47 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                   <Download className="w-4 h-4" />
                 </button>
 
+                {onInviteSymposiumClick && !isRestricted && selectedMobileBook.content_format !== 'none' && (
+                  <button
+                    type="button"
+                    disabled={isNetworkOffline}
+                    data-testid="mobile-modal-invite-symposium-btn"
+                    data-symposium-state={
+                      hasActiveSymposium ? 'active' : hasPendingSymposium ? 'pending' : 'none'
+                    }
+                    onClick={() => {
+                      const target = selectedMobileBook;
+                      onClose();
+                      onInviteSymposiumClick(target);
+                    }}
+                    title={
+                      isNetworkOffline
+                        ? 'Connect to the internet to invite a Fellow'
+                        : hasActiveSymposium && symCompanionLabel
+                          ? `In Symposium with ${symCompanionLabel}`
+                          : hasPendingSymposium && symCompanionLabel
+                            ? `Symposium Pact Pending with ${symCompanionLabel}`
+                            : 'Invite Fellow to Symposium'
+                    }
+                    aria-label={
+                      hasActiveSymposium && symCompanionLabel
+                        ? `Symposium on ${selectedMobileBook.title} with ${symCompanionLabel}`
+                        : hasPendingSymposium && symCompanionLabel
+                          ? `Symposium Pact Pending on ${selectedMobileBook.title} with ${symCompanionLabel}`
+                          : `Invite Fellow to Symposium on ${selectedMobileBook.title}`
+                    }
+                    className={`p-2.5 rounded-xl border transition-colors shrink-0 ${
+                      isNetworkOffline
+                        ? 'border-border text-muted-foreground/50 opacity-50 cursor-not-allowed'
+                        : hasActiveSymposium || hasPendingSymposium
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-300 hover:bg-amber-500/20 cursor-pointer'
+                          : 'border-border hover:bg-muted text-foreground cursor-pointer'
+                    }`}
+                  >
+                    <Handshake className="w-4 h-4" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -466,6 +573,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                   setPendingRemoval(null);
                 }}
               />
+              </div>
             </motion.div>
           </div>
         </>

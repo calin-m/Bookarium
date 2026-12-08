@@ -155,19 +155,32 @@ export const BookGrid: React.FC<BookGridProps> = ({
         {activeViewMode === 'shelf' ? (
           <div
             data-testid="book-shelf-skeleton"
-            className="relative w-full rounded-2xl border border-border shelf-ambient-niche shadow-md overflow-hidden"
+            className="relative w-full rounded-2xl shelf-ambient-niche overflow-hidden"
           >
-            <div className="flex items-end justify-center gap-2 sm:gap-3.5 pt-10 px-4 sm:px-8 min-h-[320px]">
+            <div
+              aria-hidden="true"
+              className="shelf-wall-recess pointer-events-none absolute inset-0 rounded-2xl z-0"
+            />
+            <div className="relative z-10 flex items-end justify-center gap-[1px] pt-10 px-4 sm:px-8 min-h-[320px]">
               {Array.from({ length: Math.min(10, skeletonCount) }).map((_, i) => (
-                <Skeleton
-                  key={i}
-                  className={`w-10 sm:w-12 rounded-t-md rounded-b-none border border-border/60 ${
-                    i % 3 === 0 ? 'h-56' : i % 3 === 1 ? 'h-64' : 'h-48'
-                  }`}
-                />
+                <div key={i} className="relative flex flex-col items-stretch">
+                  <div
+                    aria-hidden="true"
+                    className="spine-crown-bevel w-full rounded-t-[2px] opacity-60"
+                  />
+                  <Skeleton
+                    className={`w-10 sm:w-12 rounded-t-none rounded-b-none border-x border-border/50 ${
+                      i % 3 === 0 ? 'h-56' : i % 3 === 1 ? 'h-64' : 'h-48'
+                    }`}
+                  />
+                </div>
               ))}
+              <div
+                aria-hidden="true"
+                className="shelf-contact-shadow pointer-events-none absolute inset-x-0 bottom-0 z-15"
+              />
             </div>
-            <div className="shelf-wood-ledge w-full h-5 rounded-b-2xl border-t border-black/30 shadow-md" />
+            <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30" />
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-6">

@@ -470,7 +470,7 @@ describe('BookshelfSpine Component', () => {
     expect(restingSpine).toHaveClass('hover:z-50');
 
     const innerRestingSpine = restingSpine.firstElementChild;
-    expect(innerRestingSpine).toHaveClass('translate-y-0', 'scale-100', 'shadow-md');
+    expect(innerRestingSpine).toHaveClass('translate-y-0', 'scale-100', 'shadow-sm');
     expect(innerRestingSpine).not.toHaveClass('-translate-y-3.5');
 
     // Rerender with isActive=true (drawn out on touch / selection)
@@ -493,10 +493,269 @@ describe('BookshelfSpine Component', () => {
 
     const innerActiveSpine = activeSpine.firstElementChild;
     expect(innerActiveSpine).toHaveClass(
-      'translate-y-0',
-      'scale-105',
+      '-translate-y-1',
+      'scale-[1.07]',
       'z-30'
     );
     expect(innerActiveSpine).not.toHaveClass('-translate-y-3.5', 'ring-2', 'ring-primary/50', 'brightness-105');
+  });
+
+  it('renders fine-press binding archetype, top-to-bottom typography, board bevel, debossed groove, silk ribbon, progress bar, micro-dots, lazy cover, and Symposium trigger', async () => {
+    const { useBookshelfStore } = await import('@/stores/useBookshelfStore');
+    const { useReaderStore } = await import('@/stores/useReaderStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+
+    act(() => {
+      useBookshelfStore.setState({ bookStatuses: { [mockBook.id]: 'currently_reading' } });
+      useReaderStore.setState({
+        readingPositions: {
+          [mockBook.id]: {
+            chapterIndex: 2,
+            chapterPage: 1,
+            globalPage: 5,
+            bookmarkRow: 4,
+            bookmarkText: 'It is a truth universally acknowledged',
+            lastReadAt: '2026-12-08T00:00:00Z',
+          },
+        },
+      });
+      useFellowshipStore.setState({
+        symposiums: [
+          {
+            id: 'sym-spine-1',
+            book_id: mockBook.id,
+            book_title: mockBook.title,
+            host_id: 'u1',
+            host_username: 'host_u',
+            host_display_name: 'Host U',
+            fellow_id: 'u2',
+            fellow_username: 'shelley',
+            fellow_display_name: 'Mary Shelley',
+            status: 'active',
+            host_chapter: 1,
+            host_progress: 35,
+            fellow_chapter: 1,
+            fellow_progress: 30,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      });
+    });
+
+    const handleInviteSymposium = vi.fn();
+    render(
+      <BookshelfSpine
+        book={{ ...mockBook, content_format: 'epub' }}
+        bookIndex={0}
+        rowLength={6}
+        readingProgress={42}
+        isSaved={true}
+        isFavorite={true}
+        isOffline={true}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onSpineClick={vi.fn()}
+        onInviteSymposiumClick={handleInviteSymposium}
+      />
+    );
+
+    const spineEl = screen.getByTestId(`shelf-book-${mockBook.id}`);
+    expect(spineEl).toHaveAttribute('data-archetype');
+    expect(spineEl.querySelector('.spine-crown-bevel')).toBeInTheDocument();
+    expect(spineEl.querySelector('.book-spine-groove')).toBeInTheDocument();
+    const titleSpan = spineEl.firstElementChild?.querySelector('span.font-serif');
+    expect(titleSpan).toHaveTextContent(mockBook.title);
+    expect(titleSpan).toHaveClass('[writing-mode:vertical-rl]');
+    expect(titleSpan).not.toHaveClass('rotate-180');
+    expect(screen.getByTestId(`spine-bookmark-ribbon-${mockBook.id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`spine-progress-bar-${mockBook.id}`)).toHaveStyle({ width: '42%' });
+    expect(screen.getByTestId(`spine-offline-dot-${mockBook.id}`)).toHaveClass(
+      'w-[5px]',
+      'h-[5px]',
+      'ring-1'
+    );
+    expect(screen.getByTestId(`spine-favorite-dot-${mockBook.id}`)).toHaveClass(
+      'w-[5px]',
+      'h-[5px]',
+      'ring-1'
+    );
+    expect(screen.getByTestId(`spine-symposium-badge-${mockBook.id}`)).toBeInTheDocument();
+
+    // Resting spine stays zero-network until hovered or focused
+    expect(screen.queryByTestId(`shelf-cover-preview-${mockBook.id}`)).not.toBeInTheDocument();
+    fireEvent.mouseEnter(spineEl);
+    expect(screen.getByTestId(`shelf-cover-preview-${mockBook.id}`)).toBeInTheDocument();
+
+    const hoverCard = screen.getByTestId(`spine-hover-card-${mockBook.id}`);
+    expect(hoverCard).toHaveClass('left-0', 'translate-x-0');
+    expect(screen.getByText('EPUB')).toBeInTheDocument();
+    expect(screen.getByText('Reading')).toBeInTheDocument();
+
+    const symposiumBtn = screen.getByTestId(`spine-hover-symposium-btn-${mockBook.id}`);
+    expect(symposiumBtn).toHaveAttribute('data-symposium-state', 'active');
+    fireEvent.click(symposiumBtn);
+    expect(handleInviteSymposium).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useFellowshipStore.getState().clearFellowshipState();
+      useBookshelfStore.getState().clearBookshelf();
+      useReaderStore.getState().closeReader();
+    });
+  });
+
+  it('renders 3D board depth slivers, genre textures, angle-preserving hover lift, directional leans, and omits TXT badge', () => {
+    const baseSpec = {
+      palette: {
+        name: 'oatmeal-sand',
+        swatchClass: 'spine-swatch-sand',
+        isLightSurface: true,
+        accent: '#b07b47',
+      },
+      archetype: 'classic-rule' as const,
+      genreFamily: 'poetry-literature' as const,
+      materialTexture: 'laid-paper' as const,
+      textureClass: 'spine-texture-laid-paper',
+      textureOffsetPx: 8,
+      heightPx: 264,
+      widthPx: 54,
+      titleLines: 1 as const,
+      titleScale: 'folio' as const,
+      formatBadgeLabel: null,
+    };
+
+    const neighborBook: CatalogBook = { ...mockBook, id: 2, title: 'Leaning End Volume', content_format: 'txt' };
+    const { rerender } = render(
+      <BookshelfSpine
+        book={neighborBook}
+        bookIndex={1}
+        spec={baseSpec}
+        readingProgress={35}
+        isSaved={false}
+        isFavorite={false}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onSpineClick={vi.fn()}
+        hasTallerLeftNeighbor={true}
+        isTallerThanRightNeighbor={true}
+        isTallerThanLeftNeighbor={true}
+        leanDirection="none"
+        microTiltDeg={0.5}
+        toneVarianceFilter="brightness(0.96) saturate(0.97)"
+        isActive={false}
+      />
+    );
+
+    const standingOuter = screen.getByTestId('shelf-book-2');
+    expect(standingOuter).not.toHaveAttribute('data-leaning');
+    expect(standingOuter).toHaveAttribute('data-texture', 'laid-paper');
+    expect(standingOuter.querySelector('.spine-neighbor-shadow')).toBeInTheDocument();
+    expect(standingOuter.querySelector('.spine-board-edge')).toBeInTheDocument();
+    expect(standingOuter.querySelector('.spine-board-edge-left')).toBeInTheDocument();
+    expect(standingOuter.querySelector('.spine-woven-headband')).toBeInTheDocument();
+    const textureOverlay = standingOuter.querySelector('.spine-texture-laid-paper') as HTMLElement;
+    expect(textureOverlay).toBeInTheDocument();
+    expect(textureOverlay.style.backgroundPosition).toBe('8px 16px');
+    expect(screen.queryByText('TXT')).not.toBeInTheDocument();
+
+    const standingInner = standingOuter.firstElementChild as HTMLElement;
+    expect(standingInner).toHaveClass('lg:group-hover:-translate-y-1', 'lg:group-hover:scale-[1.07]');
+    expect(standingInner).not.toHaveClass('lg:group-hover:rotate-0');
+    expect(standingInner.style.getPropertyValue('--spine-lean-deg')).toBe('0.5deg');
+    expect(standingInner.style.filter).toContain('brightness(0.96)');
+    expect(standingInner.querySelector('span.font-serif')).toHaveClass('sm:text-[14px]');
+
+    rerender(
+      <BookshelfSpine
+        book={neighborBook}
+        bookIndex={1}
+        spec={{
+          ...baseSpec,
+          archetype: 'quarter-bound',
+          materialTexture: 'leather',
+          textureClass: 'spine-texture-leather',
+          titleScale: 'pocket',
+        }}
+        readingProgress={35}
+        isSaved={false}
+        isFavorite={false}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onSpineClick={vi.fn()}
+        hasTallerLeftNeighbor={true}
+        isTallerThanLeftNeighbor={true}
+        leanDirection="left"
+        leanDegrees={7}
+        leanGapPx={28}
+        isActive={false}
+      />
+    );
+
+    const leftLeanOuter = screen.getByTestId('shelf-book-2');
+    expect(leftLeanOuter).toHaveAttribute('data-leaning', 'left');
+    expect(leftLeanOuter).toHaveAttribute('data-texture', 'leather');
+    expect(leftLeanOuter.style.getPropertyValue('--spine-lean-ml')).toBe('28px');
+    expect(leftLeanOuter.style.getPropertyValue('--spine-lean-mr')).toBe('');
+    const leftLeanInner = leftLeanOuter.firstElementChild as HTMLElement;
+    expect(leftLeanInner).toHaveClass('origin-bottom-left', 'spine-lean-body');
+    expect(leftLeanInner).not.toHaveClass('lg:group-hover:rotate-0');
+    expect(leftLeanInner.style.getPropertyValue('--spine-lean-deg')).toBe('-7deg');
+    expect(leftLeanInner.querySelector('.spine-quarter-band')).toBeInTheDocument();
+    expect(leftLeanInner.querySelector('.spine-texture-leather')).toBeInTheDocument();
+    expect(leftLeanInner.querySelector('.spine-neighbor-shadow')).not.toBeInTheDocument();
+    expect(leftLeanInner.querySelector('.spine-board-edge-left')).not.toBeInTheDocument();
+    expect(leftLeanInner.querySelector('span.font-serif')).toHaveClass('sm:text-[11.5px]');
+    // Casual partial progress without placed bookmark or active status renders progress line only
+    expect(screen.getByTestId('spine-progress-bar-2')).toHaveStyle({ width: '35%' });
+    expect(screen.queryByTestId('spine-bookmark-ribbon-2')).not.toBeInTheDocument();
+
+    rerender(
+      <BookshelfSpine
+        book={neighborBook}
+        bookIndex={0}
+        spec={baseSpec}
+        readingProgress={35}
+        isSaved={false}
+        isFavorite={false}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onSpineClick={vi.fn()}
+        isTallerThanRightNeighbor={true}
+        leanDirection="right"
+        leanDegrees={6}
+        leanGapPx={24}
+        isActive={false}
+      />
+    );
+
+    const rightLeanOuter = screen.getByTestId('shelf-book-2');
+    expect(rightLeanOuter).toHaveAttribute('data-leaning', 'right');
+    expect(rightLeanOuter.style.getPropertyValue('--spine-lean-mr')).toBe('24px');
+    const rightLeanInner = rightLeanOuter.firstElementChild as HTMLElement;
+    expect(rightLeanInner).toHaveClass('origin-bottom-right');
+    expect(rightLeanInner.style.getPropertyValue('--spine-lean-deg')).toBe('6deg');
+    expect(rightLeanInner.querySelector('.spine-board-edge')).not.toBeInTheDocument();
+
+    rerender(
+      <BookshelfSpine
+        book={neighborBook}
+        bookIndex={1}
+        spec={baseSpec}
+        readingProgress={35}
+        isSaved={false}
+        isFavorite={false}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onSpineClick={vi.fn()}
+        leanDirection="left"
+        leanDegrees={7}
+        leanGapPx={28}
+        isActive={true}
+      />
+    );
+
+    const activeInner = screen.getByTestId('shelf-book-2').firstElementChild as HTMLElement;
+    expect(activeInner).toHaveClass('rotate-0', '-translate-y-1', 'scale-[1.07]');
+    expect(activeInner.style.getPropertyValue('--spine-lean-deg')).toBe('0deg');
   });
 });

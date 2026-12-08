@@ -20,8 +20,7 @@ import { useBookshelfStore, useIsBookSaved, useIsBookFavorite } from '@/stores/u
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   useFellowshipStore,
-  formatFellowScholarLabel,
-  isPlaceholderUsername,
+  resolveBookSymposiumState,
 } from '@/stores/useFellowshipStore';
 import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
@@ -88,29 +87,15 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
   const toggleSaveBook = useBookshelfStore((s) => s.toggleSaveBook);
   const toggleFavoriteBook = useBookshelfStore((s) => s.toggleFavoriteBook);
   const authUserId = useAuthStore((s) => s.user?.id);
-  const matchingSymposium = useFellowshipStore((s) => {
-    const active = s.symposiums.find(
-      (sym) => sym.book_id === book.id && (sym.status === 'active' || sym.status === 'completed')
-    );
-    if (active) return active;
-    return s.symposiums.find((sym) => sym.book_id === book.id && sym.status === 'pending');
-  });
-  const symCompanionLabel = matchingSymposium
-    ? (() => {
-        const isHost = authUserId ? matchingSymposium.host_id === authUserId : true;
-        const handle = isHost ? matchingSymposium.fellow_username : matchingSymposium.host_username;
-        const name = isHost ? matchingSymposium.fellow_display_name : matchingSymposium.host_display_name;
-        return name?.trim() && !isPlaceholderUsername(name)
-          ? formatFellowScholarLabel(name, handle)
-          : !isPlaceholderUsername(handle)
-            ? `@${handle}`
-            : 'Fellow Scholar';
-      })()
-    : null;
-  const hasActiveSymposium = Boolean(
-    matchingSymposium && (matchingSymposium.status === 'active' || matchingSymposium.status === 'completed')
+  const symposiums = useFellowshipStore((s) => s.symposiums);
+  const {
+    hasActiveSymposium,
+    hasPendingSymposium,
+    companionLabel: symCompanionLabel,
+  } = React.useMemo(
+    () => resolveBookSymposiumState(symposiums, book.id, authUserId),
+    [symposiums, book.id, authUserId]
   );
-  const hasPendingSymposium = Boolean(matchingSymposium && matchingSymposium.status === 'pending');
 
   const {
     coverImgRef,

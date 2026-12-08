@@ -2,7 +2,7 @@
  * @module src/stores/useFellowshipStore
  * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
  * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), and keep `getPendingInviteCount` strictly incoming-only for notification dots.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
  * @rationale Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -21,10 +21,12 @@ import {
   executeFlushPendingSymposiumProgress,
   executeSyncSymposiumProgress,
   extractSupabaseWriteError,
+  formatFellowScholarLabel,
   hydrateReaderCircleRow,
   hydrateSymposiumSessionRow,
   invalidateFellowshipAndAnnotationCooldowns,
   isFellowshipSyncedForUser,
+  isPlaceholderUsername,
   isSafePostgrestFilterId,
   resetFellowshipSyncState,
   resolveSelfScholarIdentity,
@@ -37,6 +39,9 @@ import {
 export {
   isPlaceholderUsername,
   formatFellowScholarLabel,
+};
+
+export {
   fetchScholarProfilesMap,
   hasReadableSymposiums,
   SYMPOSIUM_PROGRESS_DEBOUNCE_MS,
@@ -795,6 +800,59 @@ export function useHydratedFellowship() {
     ...store,
     ...hydratedData,
     isHydrated,
+  };
+}
+
+export interface BookSymposiumState {
+  matchingSymposium: SymposiumSessionRow | null;
+  hasActiveSymposium: boolean;
+  hasPendingSymposium: boolean;
+  companionLabel: string | null;
+}
+
+/**
+ * Resolves the highest-precedence active/completed (or pending) Symposium state
+ * and formatted fellow companion label for a given book.
+ */
+export function resolveBookSymposiumState(
+  symposiums: readonly SymposiumSessionRow[],
+  bookId: number,
+  authUserId?: string | null
+): BookSymposiumState {
+  const active = symposiums.find(
+    (sym) => sym.book_id === bookId && (sym.status === 'active' || sym.status === 'completed')
+  );
+  const matchingSymposium =
+    active ?? symposiums.find((sym) => sym.book_id === bookId && sym.status === 'pending') ?? null;
+
+  if (!matchingSymposium) {
+    return {
+      matchingSymposium: null,
+      hasActiveSymposium: false,
+      hasPendingSymposium: false,
+      companionLabel: null,
+    };
+  }
+
+  const isHost = authUserId ? matchingSymposium.host_id === authUserId : true;
+  const handle = isHost ? matchingSymposium.fellow_username : matchingSymposium.host_username;
+  const name = isHost ? matchingSymposium.fellow_display_name : matchingSymposium.host_display_name;
+  const companionLabel =
+    name?.trim() && !isPlaceholderUsername(name)
+      ? formatFellowScholarLabel(name, handle)
+      : !isPlaceholderUsername(handle)
+        ? `@${handle}`
+        : 'Fellow Scholar';
+
+  const hasActiveSymposium =
+    matchingSymposium.status === 'active' || matchingSymposium.status === 'completed';
+  const hasPendingSymposium = matchingSymposium.status === 'pending';
+
+  return {
+    matchingSymposium,
+    hasActiveSymposium,
+    hasPendingSymposium,
+    companionLabel,
   };
 }
 

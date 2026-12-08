@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import React from 'react';
 import { BookshelfRack, calculateShelfCapacity } from './BookshelfRack';
+import { resolveShelfRowLayout } from '@/config/spine-styles';
 import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -1363,6 +1364,65 @@ describe('BookshelfRack Component', () => {
     expect(screen.queryByTestId(`shelf-book-${offlineOnlyBook.id}`)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Downloaded/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Personal Only Shelf' })).not.toBeInTheDocument();
+  });
+
+  it('renders built-in recessed wall alcoves, clean timber sills without plaques, flush tracks, directional leaning, and lazy SymposiumInviteModal', async () => {
+    const partialBooks = [mockBooks[0], mockBooks[1]];
+    const expectedLayout = resolveShelfRowLayout(partialBooks, calculateShelfCapacity(1024));
+    const { rerender } = render(<BookshelfRack books={partialBooks} showShelfControls={false} />);
+
+    expect(screen.queryByTestId('shelf-brass-plaque-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shelf-bookend-left-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shelf-bookend-right-0')).not.toBeInTheDocument();
+
+    const shelfRow = screen.getByTestId('shelf-items-row-0');
+    expect(shelfRow.parentElement?.querySelector('.shelf-wall-recess')).toBeInTheDocument();
+    expect(shelfRow.querySelector('.shelf-contact-shadow')).toBeInTheDocument();
+    const track = shelfRow.firstElementChild;
+    expect(track).toHaveClass('w-max', 'sm:w-full', 'sm:justify-center', 'gap-[1px]');
+
+    expectedLayout.forEach((entry, index) => {
+      const bookEl = screen.getByTestId(`shelf-book-${partialBooks[index].id}`);
+      if (entry.leanDirection === 'none') {
+        expect(bookEl).not.toHaveAttribute('data-leaning');
+      } else {
+        expect(bookEl).toHaveAttribute('data-leaning', entry.leanDirection);
+      }
+    });
+
+    const symposiumTrigger = screen.getByTestId(`spine-hover-symposium-btn-${mockBooks[0].id}`);
+    fireEvent.click(symposiumTrigger);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('symposium-invite-modal')).toBeInTheDocument();
+    });
+
+    // Adjacent books with identical modulo-8 IDs and same genre never share the same rendered swatch or texture
+    const sameModBooks = [8, 16, 24, 32].map((id, idx) => ({
+      ...mockBooks[0],
+      id,
+      subjects: ['Poetry', 'Literature'],
+      title: `Mod Book ${idx}`,
+    }));
+    rerender(<BookshelfRack books={sameModBooks} showShelfControls={false} />);
+    const renderedSwatches = sameModBooks.map((b) => {
+      const cls = screen.getByTestId(`shelf-book-${b.id}`).firstElementChild?.className || '';
+      const match = cls.match(/spine-swatch-\S+/);
+      return match ? match[0] : '';
+    });
+    const renderedTextures = sameModBooks.map(
+      (b) => screen.getByTestId(`shelf-book-${b.id}`).getAttribute('data-texture') || ''
+    );
+    for (let i = 1; i < renderedSwatches.length; i += 1) {
+      expect(renderedSwatches[i]).not.toBe('');
+      expect(renderedSwatches[i]).not.toBe(renderedSwatches[i - 1]);
+      expect(renderedTextures[i]).not.toBe('');
+      expect(renderedTextures[i]).not.toBe(renderedTextures[i - 1]);
+    }
+
+    // Single-book shelf remains upright (needs >= 2 books to lean against a standing neighbor)
+    rerender(<BookshelfRack books={[mockBooks[0]]} showShelfControls={false} />);
+    expect(screen.getByTestId(`shelf-book-${mockBooks[0].id}`)).not.toHaveAttribute('data-leaning');
   });
 });
 
