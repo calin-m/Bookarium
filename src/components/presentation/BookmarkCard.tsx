@@ -17,6 +17,12 @@ import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/compone
 import { ROUTES } from '@/config/routes';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useBookshelfStore, useIsBookSaved, useIsBookFavorite } from '@/stores/useBookshelfStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import {
+  useFellowshipStore,
+  formatFellowScholarLabel,
+  isPlaceholderUsername,
+} from '@/stores/useFellowshipStore';
 import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
@@ -81,6 +87,30 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
   const isFavorite = useIsBookFavorite(book.id);
   const toggleSaveBook = useBookshelfStore((s) => s.toggleSaveBook);
   const toggleFavoriteBook = useBookshelfStore((s) => s.toggleFavoriteBook);
+  const authUserId = useAuthStore((s) => s.user?.id);
+  const matchingSymposium = useFellowshipStore((s) => {
+    const active = s.symposiums.find(
+      (sym) => sym.book_id === book.id && (sym.status === 'active' || sym.status === 'completed')
+    );
+    if (active) return active;
+    return s.symposiums.find((sym) => sym.book_id === book.id && sym.status === 'pending');
+  });
+  const symCompanionLabel = matchingSymposium
+    ? (() => {
+        const isHost = authUserId ? matchingSymposium.host_id === authUserId : true;
+        const handle = isHost ? matchingSymposium.fellow_username : matchingSymposium.host_username;
+        const name = isHost ? matchingSymposium.fellow_display_name : matchingSymposium.host_display_name;
+        return name?.trim() && !isPlaceholderUsername(name)
+          ? formatFellowScholarLabel(name, handle)
+          : !isPlaceholderUsername(handle)
+            ? `@${handle}`
+            : 'Fellow Scholar';
+      })()
+    : null;
+  const hasActiveSymposium = Boolean(
+    matchingSymposium && (matchingSymposium.status === 'active' || matchingSymposium.status === 'completed')
+  );
+  const hasPendingSymposium = Boolean(matchingSymposium && matchingSymposium.status === 'pending');
 
   const {
     coverImgRef,
@@ -528,12 +558,31 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
               setIsSymposiumModalOpen(true);
             }}
             data-testid="bookmark-card-invite-symposium-btn"
-            aria-label={`Invite Fellow to Symposium on ${book.title}`}
-            title={isNetworkOffline ? 'Connect to the internet to invite a Fellow' : 'Invite Fellow to Symposium'}
-            className={`relative h-7 w-7 sm:h-8 sm:w-8 after:content-[''] after:absolute after:-inset-1.5 sm:after:inset-0 flex items-center justify-center rounded border border-border bg-background text-muted-foreground transition-colors active:scale-95 shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+            data-symposium-state={
+              hasActiveSymposium ? 'active' : hasPendingSymposium ? 'pending' : 'none'
+            }
+            aria-label={
+              hasActiveSymposium && symCompanionLabel
+                ? `Symposium on ${book.title} with ${symCompanionLabel}`
+                : hasPendingSymposium && symCompanionLabel
+                  ? `Symposium Pact Pending on ${book.title} with ${symCompanionLabel}`
+                  : `Invite Fellow to Symposium on ${book.title}`
+            }
+            title={
               isNetworkOffline
-                ? 'opacity-50 cursor-not-allowed'
-                : 'hover:text-primary hover:border-primary/40 hover:bg-primary/5 cursor-pointer'
+                ? 'Connect to the internet to invite a Fellow'
+                : hasActiveSymposium && symCompanionLabel
+                  ? `In Symposium with ${symCompanionLabel}`
+                  : hasPendingSymposium && symCompanionLabel
+                    ? `Symposium Pact Pending with ${symCompanionLabel}`
+                    : 'Invite Fellow to Symposium'
+            }
+            className={`relative h-7 w-7 sm:h-8 sm:w-8 after:content-[''] after:absolute after:-inset-1.5 sm:after:inset-0 flex items-center justify-center rounded border transition-colors active:scale-95 shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+              isNetworkOffline
+                ? 'border-border bg-background text-muted-foreground opacity-50 cursor-not-allowed'
+                : hasActiveSymposium || hasPendingSymposium
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-300 hover:bg-amber-500/20 cursor-pointer'
+                  : 'border-border bg-background text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 cursor-pointer'
             }`}
           >
             <Handshake className="w-3.5 h-3.5" />

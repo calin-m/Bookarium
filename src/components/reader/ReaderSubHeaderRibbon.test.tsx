@@ -110,6 +110,29 @@ describe('ReaderSubHeaderRibbon', () => {
     const pill = screen.getByTestId('symposium-companion-pill');
     expect(pill).toBeInTheDocument();
     expect(pill).toHaveTextContent('Clara Vance: Sec. 12 (68%)');
+    expect(screen.getByTestId('symposium-companion-profile-link').tagName).toBe('SPAN');
+
+    // Public companion renders a new-tab link to their sanctuary
+    render(
+      <ReaderSubHeaderRibbon
+        bookId={1342}
+        progress={50}
+        totalChapters={20}
+        currentChapterIndex={4}
+        symposiumCompanion={{
+          username: 'clara_pub',
+          displayName: 'Clara Public',
+          isPublic: true,
+          progress: 70,
+          currentChapterIndex: 12,
+        }}
+      />
+    );
+    const pubLinks = screen.getAllByTestId('symposium-companion-profile-link');
+    const lastLink = pubLinks[pubLinks.length - 1];
+    expect(lastLink.tagName).toBe('A');
+    expect(lastLink).toHaveAttribute('href', '/u/clara_pub');
+    expect(lastLink).toHaveAttribute('target', '_blank');
   });
 
   it('falls back to @username in companion pill when displayName is absent', () => {

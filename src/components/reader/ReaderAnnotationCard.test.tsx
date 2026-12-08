@@ -67,6 +67,7 @@ describe('ReaderAnnotationCard', () => {
 
     expect(screen.getByText('Sec 1 · Page 2')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-fellow-badge-fellow-pair')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-fellow-badge-fellow-pair').querySelector('a')).toBeNull();
     expect(screen.getByTestId('shared-quote-overlap-span')).toHaveTextContent('Some years ago');
     expect(screen.getByTestId('annotation-note-text')).toHaveTextContent('Opening line');
     expect(screen.getByTestId('drawer-paired-fellow-note-fellow-pair')).toHaveTextContent(
@@ -116,7 +117,7 @@ describe('ReaderAnnotationCard', () => {
   });
 
   it('supports standalone fellow save and reply workflows cleanly', async () => {
-    const fellowItem = makeFellowItem();
+    const fellowItem = makeFellowItem({ fellowIsPublic: true });
     const onSaveFellowAnnotation = vi.fn().mockResolvedValue(undefined);
     const onStartReplyFellow = vi.fn();
     const onCancelReplyFellow = vi.fn();
@@ -142,6 +143,10 @@ describe('ReaderAnnotationCard', () => {
         onSaveFellowAnnotation={onSaveFellowAnnotation}
       />
     );
+
+    const badgeLink = screen.getByTestId('drawer-fellow-badge-fellow-1').querySelector('a');
+    expect(badgeLink).toHaveAttribute('href', '/u/queequeg');
+    expect(badgeLink).toHaveAttribute('target', '_blank');
 
     fireEvent.click(screen.getByTestId('drawer-save-fellow-note-btn-fellow-1'));
     await waitFor(() => {

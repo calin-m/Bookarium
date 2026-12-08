@@ -83,6 +83,7 @@ describe('useReaderHabitTelemetry', () => {
     expect(result.current.symposiumCompanion).toEqual({
       username: 'fellow_scholar',
       displayName: 'Dr. Fellow',
+      isPublic: false,
       progress: 50,
       currentChapterIndex: 2,
     });
@@ -141,6 +142,7 @@ describe('useReaderHabitTelemetry', () => {
             host_id: 'user-host',
             host_username: 'byron',
             host_display_name: 'Lord Byron',
+            host_is_public: true,
             fellow_id: 'user-fellow',
             fellow_username: 'mary_s',
             fellow_display_name: 'Mary Shelley',
@@ -193,10 +195,11 @@ describe('useReaderHabitTelemetry', () => {
     rerender();
     expect(refetch).toHaveBeenCalledTimes(1);
 
-    // Fellow-side companion telemetry reflects the host's progress and chapter
+    // Fellow-side companion telemetry reflects the host's progress, chapter, and publicity
     expect(result.current.symposiumCompanion).toEqual({
       username: 'byron',
       displayName: 'Lord Byron',
+      isPublic: true,
       progress: 65,
       currentChapterIndex: 4,
     });

@@ -111,19 +111,25 @@ describe('fellowship-cloud-sync', () => {
 
   it('fetches scholar profile maps via get_fellow_profiles RPC and resolves self scholar identity from Supabase', async () => {
     const rpcMock = vi.fn().mockResolvedValueOnce({
-      data: [{ id: 'u-rpc', username: 'bronte', display_name: null }],
+      data: [{ id: 'u-rpc', username: 'bronte', display_name: null, is_public: true }],
       error: null,
     });
     const rpcSupabase = { rpc: rpcMock } as any;
     const rpcMap = await fetchScholarProfilesMap(rpcSupabase, ['u-rpc']);
     expect(rpcMock).toHaveBeenCalledWith('get_fellow_profiles', { target_user_ids: ['u-rpc'] });
-    expect(rpcMap.get('u-rpc')).toEqual({ username: 'bronte', display_name: null });
+    expect(rpcMap.get('u-rpc')).toEqual({
+      username: 'bronte',
+      display_name: null,
+      is_public: true,
+    });
 
     const mockSupabase = {
       from: vi.fn(() => ({
         select: vi.fn(() => ({
           in: vi.fn().mockResolvedValue({
-            data: [{ id: 'u1', username: 'melville', display_name: 'Herman Melville' }],
+            data: [
+              { id: 'u1', username: 'melville', display_name: 'Herman Melville', is_public: false },
+            ],
           }),
           eq: vi.fn(() => ({
             maybeSingle: vi.fn().mockResolvedValue({
@@ -138,6 +144,7 @@ describe('fellowship-cloud-sync', () => {
     expect(profileMap.get('u1')).toEqual({
       username: 'melville',
       display_name: 'Herman Melville',
+      is_public: false,
     });
 
     const selfIdentity = await resolveSelfScholarIdentity(
@@ -149,6 +156,23 @@ describe('fellowship-cloud-sync', () => {
       myUsername: 'self_handle',
       myDisplayName: 'Self Scholar',
     });
+
+    const hydratedCircle = hydrateReaderCircleRow(
+      {
+        id: 'rc-pub',
+        requester_id: 'u-rpc',
+        recipient_id: 'u1',
+        status: 'accepted',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      new Map([
+        ...rpcMap.entries(),
+        ...profileMap.entries(),
+      ])
+    );
+    expect(hydratedCircle.requester_is_public).toBe(true);
+    expect(hydratedCircle.recipient_is_public).toBe(false);
   });
 
   it('hasReadableSymposiums mirrors active/completed RLS visibility across users and optional bookId', async () => {

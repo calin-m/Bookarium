@@ -232,4 +232,66 @@ describe('usePublicScholarProfile', () => {
     expect(result.current.bookshelves[0]?.items[0]?.book_title).toBe('Pride and Prejudice');
     expect(result.current.effectiveHabits?.completed_books_count).toBe(1);
   });
+
+  it('triggers coalesced fetchFellowshipData when an authenticated visitor views another scholar profile online', async () => {
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const fetchFellowshipSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'fetchFellowshipData')
+      .mockResolvedValue(undefined);
+
+    useAuthStore.setState({
+      user: { id: 'visitor-u2' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+      profile: { id: 'visitor-u2', username: 'visitor' } as unknown as ReturnType<
+        typeof useAuthStore.getState
+      >['profile'],
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'u-jane',
+                    username: 'jane_austen',
+                    display_name: 'Jane Austen',
+                    bio: null,
+                    is_public: true,
+                    show_streak: false,
+                    show_challenge: false,
+                    show_bookshelves: false,
+                    show_saved_books: false,
+                    show_custom_shelves: false,
+                    created_at: '2025-01-01T00:00:00Z',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_accolades') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      return { select: vi.fn() };
+    });
+
+    const { result } = renderHook(() => usePublicScholarProfile('jane_austen'));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(fetchFellowshipSpy).toHaveBeenCalledWith('visitor-u2', {
+      minSyncIntervalMs: 15_000,
+    });
+  });
 });

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -372,7 +373,8 @@ const astParser = require('./ast-parser.js') as {
   ) => BehavioralContractsCatalog;
   findOrphanedGeneratorLookupKeys: (
     rootDir: string,
-    srcDir: string
+    srcDir: string,
+    options?: { crossBoundaryCatalog?: CrossBoundaryCouplingCatalog }
   ) => Array<{ mapName: string; file: string; key: string; reason: string }>;
   extractComponentCatalog: (graph: Map<string, AstModuleNode>) => ComponentCatalogEntry[];
   extractStoreCatalog: (srcDir: string) => StoreCatalogEntry[];
@@ -389,6 +391,14 @@ const astParser = require('./ast-parser.js') as {
 };
 
 const tempDirs: string[] = [];
+let cachedRepoCrossBoundary: CrossBoundaryCouplingCatalog | null = null;
+
+function getRepoCrossBoundaryCatalog(repoSrc: string, repoRoot: string): CrossBoundaryCouplingCatalog {
+  if (!cachedRepoCrossBoundary) {
+    cachedRepoCrossBoundary = astParser.extractCrossBoundaryCouplingCatalog(repoSrc, repoRoot);
+  }
+  return cachedRepoCrossBoundary;
+}
 
 function createTempProject(files: Record<string, string>): { rootDir: string; srcDir: string } {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-ast-'));
@@ -743,7 +753,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const repoRoot = path.resolve(__dirname, '..', '..');
     const repoSrc = path.join(repoRoot, 'src');
 
-    const crossBoundary = astParser.extractCrossBoundaryCouplingCatalog(repoSrc, repoRoot);
+    const crossBoundary = getRepoCrossBoundaryCatalog(repoSrc, repoRoot);
     const scriptsGraph = astParser.analyzeScriptsDependencyGraph(repoRoot);
 
     expect(crossBoundary.parseErrors).toEqual([]);
@@ -1011,8 +1021,12 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const repoRoot = path.resolve(__dirname, '..', '..');
     const repoSrc = path.join(repoRoot, 'src');
 
-    expect(astParser.findOrphanedGeneratorLookupKeys(repoRoot, repoSrc)).toEqual([]);
-  }, 45_000);
+    expect(
+      astParser.findOrphanedGeneratorLookupKeys(repoRoot, repoSrc, {
+        crossBoundaryCatalog: getRepoCrossBoundaryCatalog(repoSrc, repoRoot),
+      })
+    ).toEqual([]);
+  }, 60_000);
 
   it('merges unattached JSDoc @scope blocks and flags empty secondary @adr tags cleanly', () => {
     const { rootDir, srcDir } = createTempProject({

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
   Globe,
@@ -13,6 +14,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
+
+const SymposiumInviteModal = dynamic(
+  () => import('@/components/symposium/SymposiumInviteModal').then((mod) => mod.SymposiumInviteModal),
+  { ssr: false }
+);
 
 interface ReaderHeaderToolAction {
   id: string;
@@ -122,6 +128,8 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
 }) => {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isInfoCardOpen, setIsInfoCardOpen] = useState(false);
+  const [isSymposiumModalOpen, setIsSymposiumModalOpen] = useState(false);
+  const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
   const activeTheme = getReaderTheme(theme);
 
   const currentBookLang =
@@ -451,7 +459,22 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
         progress={progress}
         currentChapterIndex={currentChapterIndex}
         totalChapters={totalChapters}
+        symposiumCompanion={symposiumCompanion}
+        onOpenSymposiumModal={() => {
+          setIsShareModalOpen(false);
+          setHasOpenedSymposiumModal(true);
+          setIsSymposiumModalOpen(true);
+        }}
       />
+
+      {hasOpenedSymposiumModal && !isNaN(numericId) && numericId > 0 && (
+        <SymposiumInviteModal
+          isOpen={isSymposiumModalOpen}
+          onClose={() => setIsSymposiumModalOpen(false)}
+          bookId={numericId}
+          bookTitle={displayTitle}
+        />
+      )}
     </>
   );
 };

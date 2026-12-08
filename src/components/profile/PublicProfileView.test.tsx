@@ -513,4 +513,175 @@ describe('PublicProfileView', () => {
     expect(actionsRow).toHaveClass('w-full', 'md:w-auto');
     expect(screen.getByTestId('public-profile-share-btn')).toHaveClass('flex-1', 'sm:flex-initial', 'justify-center');
   });
+
+  it('supports incoming circle Accept/Decline, outgoing Cancel with confirmation, and invite error display', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const respondSpy = vi.fn().mockResolvedValue({ error: null });
+    const removeSpy = vi.fn().mockResolvedValue({ error: null });
+    const inviteErrorSpy = vi.fn().mockResolvedValue({ error: new Error('Rate limit reached') });
+
+    // 1. Incoming pending circle invite from profile owner
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+      });
+      useFellowshipStore.setState({
+        respondToCircleInvite: respondSpy,
+        removeFellow: removeSpy,
+        inviteFellowByUsername: inviteErrorSpy,
+        circles: [
+          {
+            id: 'c-in-1',
+            requester_id: 'user-scholar-1',
+            requester_username: 'jane_austen',
+            requester_display_name: 'Jane Austen',
+            recipient_id: 'visitor-user-2',
+            recipient_username: 'visitor_scholar',
+            recipient_display_name: 'Visitor Scholar',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+      });
+    });
+
+    const { rerender } = render(<PublicProfileView profile={mockProfile} />);
+    fireEvent.click(screen.getByTestId('public-profile-accept-circle-btn'));
+    await waitFor(() => expect(respondSpy).toHaveBeenCalledWith('c-in-1', 'accept'));
+
+    fireEvent.click(screen.getByTestId('public-profile-decline-circle-btn'));
+    expect(screen.getByTestId('public-profile-confirm-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    await waitFor(() => expect(respondSpy).toHaveBeenCalledWith('c-in-1', 'decline'));
+
+    // 2. Outgoing pending invite shows Request Sent + Cancel with confirmation
+    act(() => {
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'c-out-1',
+            requester_id: 'visitor-user-2',
+            requester_username: 'visitor_scholar',
+            requester_display_name: 'Visitor Scholar',
+            recipient_id: 'user-scholar-1',
+            recipient_username: 'jane_austen',
+            recipient_display_name: 'Jane Austen',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+      });
+    });
+    rerender(<PublicProfileView profile={mockProfile} />);
+    expect(screen.getByTestId('public-profile-circle-pending-btn')).toHaveTextContent('Request Sent');
+    fireEvent.click(screen.getByTestId('public-profile-cancel-circle-btn'));
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    await waitFor(() => expect(removeSpy).toHaveBeenCalledWith('c-out-1'));
+
+    // 3. Invite failure surfaces inline error alert instead of showing Request Sent
+    act(() => {
+      useFellowshipStore.setState({ circles: [] });
+    });
+    rerender(<PublicProfileView profile={mockProfile} />);
+    fireEvent.click(screen.getByTestId('public-profile-invite-circle-btn'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Rate limit reached'
+    );
+
+    act(() => {
+      useAuthStore.setState({ user: null });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
+
+  it('renders In Your Circle badge, Shared Symposiums strip, and per-book shelf Symposium triggers for accepted fellows', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const acceptSymSpy = vi.fn().mockResolvedValue({ error: null });
+
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+      });
+      useFellowshipStore.setState({
+        respondToSymposiumInvite: acceptSymSpy,
+        circles: [
+          {
+            id: 'c-acc',
+            requester_id: 'visitor-user-2',
+            requester_username: 'visitor_scholar',
+            requester_display_name: 'Visitor Scholar',
+            recipient_id: 'user-scholar-1',
+            recipient_username: 'jane_austen',
+            recipient_display_name: 'Jane Austen',
+            status: 'accepted',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+        symposiums: [
+          {
+            id: 'sym-active-1342',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'visitor-user-2',
+            host_username: 'visitor_scholar',
+            host_display_name: 'Visitor Scholar',
+            fellow_id: 'user-scholar-1',
+            fellow_username: 'jane_austen',
+            fellow_display_name: 'Jane Austen',
+            status: 'active',
+            host_chapter: 2,
+            host_progress: 35,
+            fellow_chapter: 4,
+            fellow_progress: 60,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      });
+    });
+
+    render(
+      <PublicProfileView
+        profile={mockProfile}
+        bookshelves={[
+          {
+            ...mockBookshelves[0],
+            items: [
+              ...mockBookshelves[0].items,
+              {
+                book_id: 84,
+                book_title: 'Frankenstein',
+                book_authors: ['Mary Shelley'],
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId('public-profile-in-circle-badge')).toHaveTextContent(
+      'In Your Circle'
+    );
+    expect(screen.getByTestId('public-profile-shared-symposiums')).toBeInTheDocument();
+    expect(screen.getByTestId('public-profile-shared-symposium-1342')).toHaveTextContent(
+      'You 35% · Fellow 60%'
+    );
+    // Book 1342 already has an active symposium -> shows In Symposium badge
+    expect(screen.getByTestId('public-shelf-in-symposium-1342')).toHaveTextContent('In Symposium');
+    // Book 84 does not have a symposium yet -> opens modal prefilled for that book
+    fireEvent.click(screen.getByTestId('public-shelf-symposium-btn-84'));
+
+    const modal = await screen.findByTestId('symposium-invite-modal');
+    expect(modal).toHaveTextContent('Frankenstein');
+
+    act(() => {
+      useAuthStore.setState({ user: null });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
 });

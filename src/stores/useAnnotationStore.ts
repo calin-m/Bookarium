@@ -69,17 +69,26 @@ export interface AnnotationState {
   setSpoilerShieldEnabled: (enabled: boolean) => void;
   fetchAllFellowAnnotations: (
     currentUserId?: string,
-    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>,
+    fellowScholarsMap?: Record<
+      string,
+      { username: string; display_name?: string | null; is_public?: boolean | null }
+    >,
     options?: { minSyncIntervalMs?: number }
   ) => Promise<FellowAnnotation[]>;
   fetchFellowAnnotationsForBook: (
     bookId: number,
     currentUserId?: string,
-    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>,
+    fellowScholarsMap?: Record<
+      string,
+      { username: string; display_name?: string | null; is_public?: boolean | null }
+    >,
     options?: { minSyncIntervalMs?: number }
   ) => Promise<FellowAnnotation[]>;
   enrichFellowAnnotations: (
-    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>
+    fellowScholarsMap?: Record<
+      string,
+      { username: string; display_name?: string | null; is_public?: boolean | null }
+    >
   ) => void;
   pruneFellowAnnotationsByFellow: (fellowUserId: string) => void;
   pruneFellowAnnotationsForSymposium: (bookId: number, fellowUserId?: string) => void;

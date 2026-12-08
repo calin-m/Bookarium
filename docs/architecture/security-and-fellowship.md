@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-08`  
-> **Topology Health**: `330` Modules Analyzed • `1549` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `331` Modules Analyzed • `1568` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -91,8 +91,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     subgraph FellowshipDiscovery ["1. Discovery, Rate-Limited Invites & Anti-Enumeration"]
-        FelUI["🏛️ AccountPublicProfileSection & AccountSymposiumSection\n• View/Edit Scholar Profile Data Indicators (Footer Edit/Cancel/Save) + Stacked Circle/Symposium Cards\n• Conditional Pending Invitations + Handle Invites + Public Sanctuary Visibility"]
-        FelLookup["🔎 invite_scholar_by_username() & get_fellow_profiles() RPCs\n• Authenticated-Only Security Definer (SET search_path = '')\n• Append-Only 10/15m (3/Target) Throttle + Masked Unaccepted display_name"]
+        FelUI["🏛️ AccountPublicProfileSection, AccountSymposiumSection & Navbar Hover Menu\n• View/Edit Scholar Profile + Sent/Incoming Invitations (totalPendingCount) + Stacked Symposiums\n• PublicProfileView Accept/Cancel/Per-Book Symposiums + ReaderShareModal Read Together"]
+        FelLookup["🔎 invite_scholar_by_username() & get_fellow_profiles() RPCs\n• Authenticated-Only Security Definer (SET search_path = '') Returning (id, username, display_name, is_public)\n• Append-Only 10/15m (3/Target) Throttle + Masked Unaccepted display_name"]
         FelProfileLRU["🌐 /u/[username], public-profile-queries.ts, get_public_profile_by_username() & get_public_reading_habits()\n• 5m TTL / 500-Entry serverProfileCache LRU + usePublicScholarProfile\n• Toggle-Gated Public Habits RPC & Collapses Private/Missing -> private_or_missing"]
     end
 

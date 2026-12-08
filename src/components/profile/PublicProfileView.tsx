@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Globe,
   Share2,
@@ -17,10 +18,16 @@ import {
   Users,
   Handshake,
   WifiOff,
+  X,
+  ArrowUpRight,
+  Clock,
+  UserCheck,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
+import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import {
   CopyBookLinkIndicator,
   CopyBookLinkBlock,
@@ -93,6 +100,12 @@ export interface PublicProfileViewProps {
   bookshelves?: PublicBookshelfWithItems[];
 }
 
+export type PublicProfileConfirmAction =
+  | { type: 'decline-circle'; circleId: string }
+  | { type: 'cancel-circle'; circleId: string }
+  | { type: 'decline-symposium'; sessionId: string; bookTitle: string }
+  | { type: 'cancel-symposium'; sessionId: string; bookTitle: string };
+
 export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   profile,
   pinnedAccolades = [],
@@ -100,13 +113,38 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   bookshelves = [],
 }) => {
   const [circleSent, setCircleSent] = useState(false);
+  const [circleActionError, setCircleActionError] = useState<string | null>(null);
+  const [isSubmittingCircleAction, setIsSubmittingCircleAction] = useState(false);
   const [isSymposiumModalOpen, setIsSymposiumModalOpen] = useState(false);
   const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
+  const [selectedSymposiumBook, setSelectedSymposiumBook] = useState<{
+    id: number;
+    title: string;
+  } | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [pendingConfirmAction, setPendingConfirmAction] =
+    useState<PublicProfileConfirmAction | null>(null);
 
   const user = useAuthStore((s) => s.user);
-  const circles = useFellowshipStore((s) => s.circles);
-  const inviteFellowByUsername = useFellowshipStore((s) => s.inviteFellowByUsername);
+  const {
+    circles,
+    symposiums,
+    inviteFellowByUsername,
+    respondToCircleInvite,
+    removeFellow,
+    respondToSymposiumInvite,
+    leaveSymposium,
+  } = useFellowshipStore(
+    useShallow((s) => ({
+      circles: s.circles,
+      symposiums: s.symposiums,
+      inviteFellowByUsername: s.inviteFellowByUsername,
+      respondToCircleInvite: s.respondToCircleInvite,
+      removeFellow: s.removeFellow,
+      respondToSymposiumInvite: s.respondToSymposiumInvite,
+      leaveSymposium: s.leaveSymposium,
+    }))
+  );
   const { isOffline } = useNetworkStatus();
   const { isBookOffline } = useOfflineBooks();
 
@@ -121,12 +159,113 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       (c.requester_id === profile.id || c.recipient_id === profile.id) &&
       (c.status === 'accepted' || c.status === 'pending')
   );
+  const isIncomingPendingCircle = Boolean(
+    existingCircle?.status === 'pending' && existingCircle.requester_id === profile.id
+  );
+  const isOutgoingPendingCircle = Boolean(
+    (existingCircle?.status === 'pending' && !isIncomingPendingCircle) || circleSent
+  );
+  const sharedSymposiums =
+    isOtherAuthenticatedScholar && existingCircle?.status === 'accepted'
+      ? symposiums.filter((s) => s.host_id === profile.id || s.fellow_id === profile.id)
+      : [];
 
   const handleInviteCircle = async () => {
-    if (!profile.username || isOffline) return;
+    if (!profile.username || isOffline || isSubmittingCircleAction) return;
+    setCircleActionError(null);
+    setIsSubmittingCircleAction(true);
     const res = await inviteFellowByUsername(profile.username);
-    if (!res.error) {
+    setIsSubmittingCircleAction(false);
+    if (res.error) {
+      setCircleActionError(res.error.message);
+    } else {
       setCircleSent(true);
+    }
+  };
+
+  const handleAcceptCircle = async () => {
+    if (!existingCircle || isOffline || isSubmittingCircleAction) return;
+    setCircleActionError(null);
+    setIsSubmittingCircleAction(true);
+    const res = await respondToCircleInvite(existingCircle.id, 'accept');
+    setIsSubmittingCircleAction(false);
+    if (res.error) {
+      setCircleActionError(res.error.message);
+    }
+  };
+
+  const handleAcceptSymposium = async (sessionId: string) => {
+    if (isOffline) return;
+    setCircleActionError(null);
+    const res = await respondToSymposiumInvite(sessionId, 'accept');
+    if (res.error) {
+      setCircleActionError(res.error.message);
+    }
+  };
+
+  const handleOpenSymposiumForBook = (book?: { id: number; title: string }) => {
+    setSelectedSymposiumBook(book || null);
+    setHasOpenedSymposiumModal(true);
+    setIsSymposiumModalOpen(true);
+  };
+
+  const confirmModalCopy = (() => {
+    if (!pendingConfirmAction) return null;
+    const scholarHandle = profile.username ? `@${profile.username}` : 'this scholar';
+    switch (pendingConfirmAction.type) {
+      case 'decline-circle':
+        return {
+          title: 'Decline Circle Request',
+          heading: `Decline Reader Circle invitation from ${scholarHandle}?`,
+          description:
+            'This will decline their incoming Reader Circle invitation. They can send a new invitation later.',
+          confirmLabel: 'Decline Request',
+        };
+      case 'cancel-circle':
+        return {
+          title: 'Cancel Circle Request',
+          heading: `Withdraw Reader Circle invitation to ${scholarHandle}?`,
+          description: 'This will cancel your pending Reader Circle request to this scholar.',
+          confirmLabel: 'Withdraw Request',
+        };
+      case 'decline-symposium':
+        return {
+          title: 'Decline Symposium Pact',
+          heading: `Decline Symposium pact on “${pendingConfirmAction.bookTitle}”?`,
+          description: `This will decline the incoming Literary Symposium invitation from ${scholarHandle}.`,
+          confirmLabel: 'Decline Pact',
+        };
+      case 'cancel-symposium':
+        return {
+          title: 'Cancel Symposium Pact',
+          heading: `Withdraw Symposium pact on “${pendingConfirmAction.bookTitle}”?`,
+          description: `This will cancel your pending Literary Symposium invitation sent to ${scholarHandle}.`,
+          confirmLabel: 'Withdraw Pact',
+        };
+    }
+  })();
+
+  const handleConfirmPendingAction = async () => {
+    if (!pendingConfirmAction) return;
+    const action = pendingConfirmAction;
+    setPendingConfirmAction(null);
+    setCircleActionError(null);
+    if (action.type === 'decline-circle') {
+      const res = await respondToCircleInvite(action.circleId, 'decline');
+      if (res.error) setCircleActionError(res.error.message);
+    } else if (action.type === 'cancel-circle') {
+      const res = await removeFellow(action.circleId);
+      if (res.error) {
+        setCircleActionError(res.error.message);
+      } else {
+        setCircleSent(false);
+      }
+    } else if (action.type === 'decline-symposium') {
+      const res = await respondToSymposiumInvite(action.sessionId, 'decline');
+      if (res.error) setCircleActionError(res.error.message);
+    } else {
+      const res = await leaveSymposium(action.sessionId);
+      if (res.error) setCircleActionError(res.error.message);
     }
   };
 
@@ -180,6 +319,86 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     (profile.show_streak && habits && habits.current_streak >= 0) ||
     (profile.show_challenge && habits && habits.annual_goal > 0);
 
+  const suggestedShelfBooks: Array<{ id: number; title: string }> = [];
+  const seenSuggestedBookIds = new Set<number>();
+  if (hasValidBioBook && profile.bio_book_id && resolvedBioBookTitle) {
+    seenSuggestedBookIds.add(profile.bio_book_id);
+    suggestedShelfBooks.push({ id: profile.bio_book_id, title: resolvedBioBookTitle });
+  }
+  for (const shelf of bookshelves) {
+    for (const item of shelf.items) {
+      if (!seenSuggestedBookIds.has(item.book_id)) {
+        seenSuggestedBookIds.add(item.book_id);
+        suggestedShelfBooks.push({ id: item.book_id, title: item.book_title });
+      }
+    }
+  }
+
+  const renderBookSymposiumControl = (
+    bookId: number,
+    bookTitle: string,
+    testIdPrefix: string
+  ) => {
+    if (!isOtherAuthenticatedScholar || existingCircle?.status !== 'accepted') {
+      return null;
+    }
+    const matchingSym = sharedSymposiums.find((s) => s.book_id === bookId);
+    if (matchingSym?.status === 'active' || matchingSym?.status === 'completed') {
+      return (
+        <span
+          data-testid={`${testIdPrefix}-in-symposium-${bookId}`}
+          className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-[11px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 shrink-0"
+        >
+          <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>In Symposium</span>
+        </span>
+      );
+    }
+    if (matchingSym?.status === 'pending') {
+      const isIncomingSym = matchingSym.host_id === profile.id;
+      if (isIncomingSym) {
+        return (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={isOffline}
+            onClick={() => void handleAcceptSymposium(matchingSym.id)}
+            data-testid={`${testIdPrefix}-accept-symposium-btn-${bookId}`}
+            className="font-mono text-xs shrink-0"
+          >
+            <Check className="w-3 h-3 mr-1" />
+            <span>Accept Pact</span>
+          </Button>
+        );
+      }
+      return (
+        <span
+          data-testid={`${testIdPrefix}-pending-symposium-${bookId}`}
+          className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-[11px] font-mono font-bold bg-muted text-muted-foreground border border-border shrink-0"
+        >
+          <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>Pact Pending</span>
+        </span>
+      );
+    }
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isOffline}
+        onClick={() => handleOpenSymposiumForBook({ id: bookId, title: bookTitle })}
+        data-testid={`${testIdPrefix}-symposium-btn-${bookId}`}
+        title={isOffline ? 'Connect to invite to a Symposium' : `Start Literary Symposium on ${bookTitle}`}
+        className="font-mono text-xs inline-flex items-center gap-1 shrink-0"
+      >
+        <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Symposium</span>
+      </Button>
+    );
+  };
+
   return (
     <article
       aria-label={`${displayName} Public Scholar Profile`}
@@ -230,6 +449,15 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                 <Shield className="w-3 h-3 text-success shrink-0" />
                 <span>Verified Domain</span>
               </span>
+              {isOtherAuthenticatedScholar && existingCircle?.status === 'accepted' && (
+                <span
+                  data-testid="public-profile-in-circle-badge"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 sepia:text-emerald-300 border border-emerald-500/30 whitespace-nowrap"
+                >
+                  <UserCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>In Your Circle</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -245,32 +473,79 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                     variant="primary"
                     size="sm"
                     disabled={isOffline}
-                    onClick={() => {
-                      setHasOpenedSymposiumModal(true);
-                      setIsSymposiumModalOpen(true);
-                    }}
+                    onClick={() => handleOpenSymposiumForBook()}
                     data-testid="public-profile-start-symposium-btn"
                     className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
                   >
                     <Handshake className="w-3.5 h-3.5 shrink-0" />
                     <span>Start Symposium</span>
                   </Button>
-                ) : existingCircle?.status === 'pending' || circleSent ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled
-                    data-testid="public-profile-circle-pending-btn"
-                    className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5 opacity-75"
-                  >
-                    <Check className="w-3.5 h-3.5 text-success shrink-0" />
-                    <span>Invitation Pending</span>
-                  </Button>
+                ) : isIncomingPendingCircle && existingCircle ? (
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isOffline || isSubmittingCircleAction}
+                      onClick={handleAcceptCircle}
+                      data-testid="public-profile-accept-circle-btn"
+                      className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>Accept Fellow</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isOffline || isSubmittingCircleAction}
+                      onClick={() =>
+                        setPendingConfirmAction({
+                          type: 'decline-circle',
+                          circleId: existingCircle.id,
+                        })
+                      }
+                      data-testid="public-profile-decline-circle-btn"
+                      className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5 shrink-0" />
+                      <span>Decline</span>
+                    </Button>
+                  </>
+                ) : isOutgoingPendingCircle ? (
+                  <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled
+                      data-testid="public-profile-circle-pending-btn"
+                      className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5 opacity-80"
+                    >
+                      <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>Request Sent</span>
+                    </Button>
+                    {existingCircle && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isOffline || isSubmittingCircleAction}
+                        onClick={() =>
+                          setPendingConfirmAction({
+                            type: 'cancel-circle',
+                            circleId: existingCircle.id,
+                          })
+                        }
+                        data-testid="public-profile-cancel-circle-btn"
+                        aria-label="Cancel pending Reader Circle request"
+                        className="font-mono text-xs uppercase text-muted-foreground hover:text-destructive shrink-0"
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
                 ) : (
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={isOffline}
+                    disabled={isOffline || isSubmittingCircleAction}
                     onClick={handleInviteCircle}
                     data-testid="public-profile-invite-circle-btn"
                     className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5"
@@ -296,6 +571,16 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
             </Button>
           </div>
         </div>
+
+        {circleActionError && (
+          <Alert
+            variant="error"
+            data-testid="public-profile-circle-error"
+            className="relative z-10 mt-4 rounded-xl"
+          >
+            {circleActionError}
+          </Alert>
+        )}
 
         {/* Scholar Bio / Motto */}
         {profile.bio && (
@@ -324,28 +609,31 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                       {sourceAuthor ? `, ${sourceAuthor}` : ''}
                     </p>
 
-                    {isBioBookUnavailableOffline ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled
-                        data-testid="public-bio-read-disabled"
-                        className="inline-flex items-center gap-1.5 text-xs font-mono opacity-60 cursor-not-allowed shrink-0"
-                      >
-                        <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Unavailable Offline</span>
-                      </Button>
-                    ) : (
-                      <Link
-                        href={ROUTES.READ(bioBookId)}
-                        data-testid="public-bio-read-link"
-                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Read Book</span>
-                      </Link>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {renderBookSymposiumControl(bioBookId, sourceTitle, 'public-bio')}
+                      {isBioBookUnavailableOffline ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          data-testid="public-bio-read-disabled"
+                          className="inline-flex items-center gap-1.5 text-xs font-mono opacity-60 cursor-not-allowed shrink-0"
+                        >
+                          <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Unavailable Offline</span>
+                        </Button>
+                      ) : (
+                        <Link
+                          href={ROUTES.READ(bioBookId)}
+                          data-testid="public-bio-read-link"
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Read Book</span>
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
@@ -353,10 +641,150 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
         )}
       </header>
 
+      {/* Shared Literary Symposiums Strip (Visible to Accepted Fellows with Shared Pacts) */}
+      {isOtherAuthenticatedScholar &&
+        existingCircle?.status === 'accepted' &&
+        sharedSymposiums.length > 0 && (
+          <section
+            aria-label="Shared Literary Symposiums"
+            data-testid="public-profile-shared-symposiums"
+            className="bg-card border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <h2 className="text-sm font-serif font-bold text-foreground">
+                  Shared Literary Symposiums
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-muted-foreground">
+                {sharedSymposiums.length} {sharedSymposiums.length === 1 ? 'Pact' : 'Pacts'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {sharedSymposiums.map((sym) => {
+                const isIncomingSym = sym.status === 'pending' && sym.host_id === profile.id;
+                const isHostViewer = user ? sym.host_id === user.id : false;
+                const myProgress = isHostViewer ? sym.host_progress : sym.fellow_progress;
+                const fellowProgress = isHostViewer ? sym.fellow_progress : sym.host_progress;
+                const symTitle = sym.book_title || `Volume #${sym.book_id}`;
+                const isSymUnavailableOffline = isOffline && !isBookOffline(sym.book_id);
+
+                return (
+                  <div
+                    key={sym.id}
+                    data-testid={`public-profile-shared-symposium-${sym.book_id}`}
+                    className="p-3.5 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 sepia:text-amber-300 font-bold">
+                          {sym.status === 'completed'
+                            ? 'Completed Pact'
+                            : sym.status === 'active'
+                              ? 'Active Symposium'
+                              : isIncomingSym
+                                ? 'Incoming Pact'
+                                : 'Pact Sent'}
+                        </span>
+                        {sym.status !== 'pending' && (
+                          <span className="text-[11px] font-mono text-muted-foreground">
+                            You {myProgress}% · Fellow {fellowProgress}%
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-serif font-bold text-foreground truncate" title={symTitle}>
+                        {symTitle}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {sym.status === 'pending' ? (
+                        isIncomingSym ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={isOffline}
+                              onClick={() => void handleAcceptSymposium(sym.id)}
+                              data-testid={`shared-symposium-accept-btn-${sym.book_id}`}
+                              className="font-mono text-xs"
+                            >
+                              Accept Pact
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isOffline}
+                              onClick={() =>
+                                setPendingConfirmAction({
+                                  type: 'decline-symposium',
+                                  sessionId: sym.id,
+                                  bookTitle: symTitle,
+                                })
+                              }
+                              className="font-mono text-xs"
+                            >
+                              Decline
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isOffline}
+                            onClick={() =>
+                              setPendingConfirmAction({
+                                type: 'cancel-symposium',
+                                sessionId: sym.id,
+                                bookTitle: symTitle,
+                              })
+                            }
+                            data-testid={`shared-symposium-cancel-btn-${sym.book_id}`}
+                            className="font-mono text-xs"
+                          >
+                            Cancel Pact
+                          </Button>
+                        )
+                      ) : isSymUnavailableOffline ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          className="font-mono text-xs opacity-60"
+                        >
+                          <WifiOff className="w-3.5 h-3.5 mr-1" />
+                          <span>Offline</span>
+                        </Button>
+                      ) : (
+                        <Link
+                          href={ROUTES.READ(sym.book_id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-mono font-bold text-primary shrink-0"
+                        >
+                          <span>Continue</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
       {hasOpenedSymposiumModal && profile.username && (
         <SymposiumInviteModal
           isOpen={isSymposiumModalOpen}
           onClose={() => setIsSymposiumModalOpen(false)}
+          bookId={selectedSymposiumBook?.id}
+          bookTitle={selectedSymposiumBook?.title}
+          suggestedBooks={suggestedShelfBooks}
           preselectedFellow={{
             fellowId: profile.id,
             username: profile.username,
@@ -364,6 +792,20 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
           }}
         />
       )}
+
+      <ConfirmActionModal
+        isOpen={pendingConfirmAction !== null && confirmModalCopy !== null}
+        onClose={() => setPendingConfirmAction(null)}
+        onConfirm={() => void handleConfirmPendingAction()}
+        title={confirmModalCopy?.title || 'Confirm Action'}
+        heading={confirmModalCopy?.heading || ''}
+        description={confirmModalCopy?.description || ''}
+        confirmLabel={confirmModalCopy?.confirmLabel || 'Confirm'}
+        modalTestId="public-profile-confirm-modal"
+        dialogTestId="public-profile-confirm-dialog"
+        cancelTestId="cancel-public-profile-action-btn"
+        confirmTestId="confirm-public-profile-action-btn"
+      />
 
       {isShareModalOpen && profile.username && (
         <ProfileShareModal
@@ -547,26 +989,33 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                               </p>
                             </CopyBookLinkBlock>
 
-                            {isUnavailableOffline ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled
-                                data-testid={`public-shelf-read-disabled-${item.book_id}`}
-                                className="w-full text-xs font-mono opacity-50 cursor-not-allowed justify-center"
-                              >
-                                Unavailable Offline
-                              </Button>
-                            ) : (
-                              <Link
-                                href={ROUTES.READ(item.book_id)}
-                                className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
-                              >
-                                <BookOpen className="w-3.5 h-3.5" />
-                                <span>Read Work</span>
-                              </Link>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isUnavailableOffline ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled
+                                  data-testid={`public-shelf-read-disabled-${item.book_id}`}
+                                  className="flex-1 text-xs font-mono opacity-50 cursor-not-allowed justify-center"
+                                >
+                                  Unavailable Offline
+                                </Button>
+                              ) : (
+                                <Link
+                                  href={ROUTES.READ(item.book_id)}
+                                  className="inline-flex items-center justify-center gap-1.5 flex-1 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5" />
+                                  <span>Read Work</span>
+                                </Link>
+                              )}
+                              {renderBookSymposiumControl(
+                                item.book_id,
+                                item.book_title,
+                                'public-shelf'
+                              )}
+                            </div>
                           </div>
                         );
                       })}

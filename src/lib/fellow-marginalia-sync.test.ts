@@ -80,9 +80,12 @@ describe('fellow-marginalia-sync', () => {
       ],
     });
 
-    const combined = buildFellowScholarsMap({ u3: { username: 'shelley', display_name: 'Mary' } });
+    const combined = buildFellowScholarsMap({
+      u3: { username: 'shelley', display_name: 'Mary', is_public: true },
+    });
     expect(combined.u2.username).toBe('austen');
     expect(combined.u3.username).toBe('shelley');
+    expect(combined.u3.is_public).toBe(true);
 
     const mapped = mapRowToFellowAnnotation(
       {
@@ -101,11 +104,28 @@ describe('fellow-marginalia-sync', () => {
     );
     expect(mapped.fellowUsername).toBe('austen');
     expect(mapped.bookTitle).toBe('Pride and Prejudice');
+    expect(mapped.fellowIsPublic).toBe(false);
+
+    const mappedPublic = mapRowToFellowAnnotation(
+      {
+        id: 'ann-f3',
+        user_id: 'u3',
+        book_id: 84,
+        chapter_index: 0,
+        chapter_page: 1,
+        selected_text: 'I beheld the wretch',
+        color: 'amber',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      combined
+    );
+    expect(mappedPublic.fellowIsPublic).toBe(true);
   });
 
   it('resolves missing fellow profiles via get_fellow_profiles RPC and updates stale placeholders', async () => {
     mockRpc.mockResolvedValueOnce({
-      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte' }],
+      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte', is_public: true }],
       error: null,
     });
 
@@ -115,7 +135,11 @@ describe('fellow-marginalia-sync', () => {
       undefined,
       { rpc: mockRpc, from: mockFrom } as unknown as Parameters<typeof resolveFellowIdentityMap>[3]
     );
-    expect(resolved.u9).toEqual({ username: 'bronte', display_name: 'Charlotte Bronte' });
+    expect(resolved.u9).toEqual({
+      username: 'bronte',
+      display_name: 'Charlotte Bronte',
+      is_public: true,
+    });
 
     state.fellowAnnotations = [
       {
@@ -133,13 +157,14 @@ describe('fellow-marginalia-sync', () => {
       },
     ];
     mockRpc.mockResolvedValueOnce({
-      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte' }],
+      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte Bronte', is_public: true }],
       error: null,
     });
 
     await executeResolveStaleFellowProfiles(get, set);
     expect(state.fellowAnnotations[0].fellowUsername).toBe('bronte');
     expect(state.fellowAnnotations[0].fellowDisplayName).toBe('Charlotte Bronte');
+    expect(state.fellowAnnotations[0].fellowIsPublic).toBe(true);
   });
 
   it('enriches, prunes by fellow or symposium, and reconciles fellow marginalia against symposiums', () => {
@@ -173,9 +198,10 @@ describe('fellow-marginalia-sync', () => {
     ];
 
     executeEnrichFellowAnnotations(set, {
-      u2: { username: 'austen', display_name: 'Jane Austen' },
+      u2: { username: 'austen', display_name: 'Jane Austen', is_public: true },
     });
     expect(state.fellowAnnotations[0].fellowUsername).toBe('austen');
+    expect(state.fellowAnnotations[0].fellowIsPublic).toBe(true);
 
     const activeSymposiums: SymposiumSessionRow[] = [
       {

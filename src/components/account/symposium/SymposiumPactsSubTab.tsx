@@ -10,6 +10,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import type { SymposiumSessionRow } from '@/types/database.types';
 import { Button } from '@/components/ui/Button';
 import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
@@ -127,7 +128,13 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                       {session.book_title || `Volume #${session.book_id}`}
                     </h4>
                     <p className="text-xs font-mono text-muted-foreground">
-                      With {fellowName} (@{fellowHandle})
+                      With{' '}
+                      <ScholarIdentityLink
+                        username={fellowHandle}
+                        isPublic={Boolean(isHost ? session.fellow_is_public : session.host_is_public)}
+                      >
+                        {fellowName} (@{fellowHandle})
+                      </ScholarIdentityLink>
                     </p>
                   </div>
 

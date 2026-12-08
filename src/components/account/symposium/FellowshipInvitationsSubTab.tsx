@@ -3,6 +3,7 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import type { ReaderCircleRow, SymposiumSessionRow } from '@/types/database.types';
 import { Button } from '@/components/ui/Button';
 
@@ -80,7 +81,14 @@ export const FellowshipInvitationsSubTab: React.FC<
                       : 'Sent Circle Request'}
                   </span>
                   <p className="text-sm font-serif font-bold text-foreground mt-1">
-                    {formatFellowScholarLabel(otherName, otherHandle)}
+                    <ScholarIdentityLink
+                      username={otherHandle}
+                      isPublic={Boolean(
+                        isIncoming ? circle.requester_is_public : circle.recipient_is_public
+                      )}
+                    >
+                      {formatFellowScholarLabel(otherName, otherHandle)}
+                    </ScholarIdentityLink>
                   </p>
                 </div>
 
@@ -167,7 +175,15 @@ export const FellowshipInvitationsSubTab: React.FC<
                     {sym.book_title || `Volume #${sym.book_id}`}
                   </p>
                   <p className="text-xs font-mono text-muted-foreground">
-                    With {formatFellowScholarLabel(otherName, otherHandle)}
+                    With{' '}
+                    <ScholarIdentityLink
+                      username={otherHandle}
+                      isPublic={Boolean(
+                        isIncoming ? sym.host_is_public : sym.fellow_is_public
+                      )}
+                    >
+                      {formatFellowScholarLabel(otherName, otherHandle)}
+                    </ScholarIdentityLink>
                   </p>
                 </div>
 

@@ -159,6 +159,7 @@ export function buildSymposiumProgressPatch(entry: {
 export interface ScholarProfileIdentity {
   username: string | null;
   display_name: string | null;
+  is_public?: boolean | null;
 }
 
 export type LegacyOrLeanReaderCircleRow = ReaderCircleDbRow &
@@ -167,8 +168,10 @@ export type LegacyOrLeanReaderCircleRow = ReaderCircleDbRow &
       ReaderCircleRow,
       | 'requester_username'
       | 'requester_display_name'
+      | 'requester_is_public'
       | 'recipient_username'
       | 'recipient_display_name'
+      | 'recipient_is_public'
     >
   >;
 
@@ -176,7 +179,12 @@ export type LegacyOrLeanSymposiumSessionRow = SymposiumSessionDbRow &
   Partial<
     Pick<
       SymposiumSessionRow,
-      'host_username' | 'host_display_name' | 'fellow_username' | 'fellow_display_name'
+      | 'host_username'
+      | 'host_display_name'
+      | 'host_is_public'
+      | 'fellow_username'
+      | 'fellow_display_name'
+      | 'fellow_is_public'
     >
   >;
 
@@ -228,10 +236,22 @@ export function healProfileIdentity(
   ];
 }
 
+export function resolveProfileIsPublic(
+  profileMap: Map<string, ScholarProfileIdentity>,
+  userId: string,
+  fallbackIsPublic?: boolean
+): boolean {
+  const p = profileMap.get(userId);
+  if (p && typeof p.is_public === 'boolean') {
+    return p.is_public;
+  }
+  return Boolean(fallbackIsPublic);
+}
+
 /**
- * Hydrates a normalized `public.reader_circles` row with authoritative scholar usernames and
- * display names resolved from `public.profiles`, falling back to any legacy row fields or
- * cached local identities when offline.
+ * Hydrates a normalized `public.reader_circles` row with authoritative scholar usernames,
+ * display names, and public sanctuary flags resolved from `public.profiles`, falling back to
+ * any legacy row fields or cached local identities when offline.
  */
 export function hydrateReaderCircleRow(
   row: LegacyOrLeanReaderCircleRow,
@@ -253,20 +273,32 @@ export function hydrateReaderCircleRow(
     row.recipient_username || recFallback?.username || '',
     row.recipient_display_name || recFallback?.display_name || ''
   );
+  const reqPublic = resolveProfileIsPublic(
+    profileMap,
+    row.requester_id,
+    row.requester_is_public ?? Boolean(reqFallback?.is_public)
+  );
+  const recPublic = resolveProfileIsPublic(
+    profileMap,
+    row.recipient_id,
+    row.recipient_is_public ?? Boolean(recFallback?.is_public)
+  );
 
   return {
     ...row,
     requester_username: reqU,
     requester_display_name: reqD,
+    requester_is_public: reqPublic,
     recipient_username: recU,
     recipient_display_name: recD,
+    recipient_is_public: recPublic,
   };
 }
 
 /**
- * Hydrates a normalized `public.symposium_sessions` row with authoritative scholar usernames and
- * display names resolved from `public.profiles`, falling back to any legacy row fields or
- * cached local identities when offline.
+ * Hydrates a normalized `public.symposium_sessions` row with authoritative scholar usernames,
+ * display names, and public sanctuary flags resolved from `public.profiles`, falling back to
+ * any legacy row fields or cached local identities when offline.
  */
 export function hydrateSymposiumSessionRow(
   row: LegacyOrLeanSymposiumSessionRow,
@@ -288,27 +320,39 @@ export function hydrateSymposiumSessionRow(
     row.fellow_username || fellowFallback?.username || '',
     row.fellow_display_name || fellowFallback?.display_name || ''
   );
+  const hostPublic = resolveProfileIsPublic(
+    profileMap,
+    row.host_id,
+    row.host_is_public ?? Boolean(hostFallback?.is_public)
+  );
+  const fellowPublic = resolveProfileIsPublic(
+    profileMap,
+    row.fellow_id,
+    row.fellow_is_public ?? Boolean(fellowFallback?.is_public)
+  );
 
   return {
     ...row,
     host_username: hostU,
     host_display_name: hostD,
+    host_is_public: hostPublic,
     fellow_username: fellowU,
     fellow_display_name: fellowD,
+    fellow_is_public: fellowPublic,
   };
 }
 
 /**
- * Batch-fetches scholar identities (`id`, `username`, `display_name`) via the privacy-scoped
- * `public.get_fellow_profiles(target_user_ids)` RPC (falling back to a minimal column query
- * only when the RPC is unavailable in legacy/test environments) and returns a lookup map keyed
- * by `user_id`. Gracefully returns an empty map when offline or if the query fails.
+ * Batch-fetches scholar identities (`id`, `username`, `display_name`, `is_public`) via the
+ * privacy-scoped `public.get_fellow_profiles(target_user_ids)` RPC (falling back to a minimal
+ * column query only when the RPC is unavailable in legacy/test environments) and returns a
+ * lookup map keyed by `user_id`. Gracefully returns an empty map when offline or if the query fails.
  */
 export async function fetchScholarProfilesMap(
   supabase: ReturnType<typeof createClient>,
   userIds: string[]
-): Promise<Map<string, { username: string | null; display_name: string | null }>> {
-  const profileMap = new Map<string, { username: string | null; display_name: string | null }>();
+): Promise<Map<string, ScholarProfileIdentity>> {
+  const profileMap = new Map<string, ScholarProfileIdentity>();
   if (!supabase || !Array.isArray(userIds) || userIds.length === 0) {
     return profileMap;
   }
@@ -319,9 +363,14 @@ export async function fetchScholarProfilesMap(
       id: string;
       username: string | null;
       display_name: string | null;
+      is_public?: boolean | null;
     }>) {
       if (p?.id) {
-        profileMap.set(p.id, { username: p.username, display_name: p.display_name });
+        profileMap.set(p.id, {
+          username: p.username,
+          display_name: p.display_name,
+          ...(typeof p.is_public === 'boolean' ? { is_public: p.is_public } : {}),
+        });
       }
     }
   };
@@ -343,7 +392,7 @@ export async function fetchScholarProfilesMap(
   try {
     const { data: profilesData } = await supabase
       .from('profiles')
-      .select('id, username, display_name')
+      .select('id, username, display_name, is_public')
       .in('id', userIds);
     recordRows(profilesData);
   } catch {
@@ -474,7 +523,12 @@ export function executeFetchFellowshipData(
 
         // Build offline-safe fallback identities from previously hydrated rows + current user auth state
         const fallbackIdentities = new Map<string, ScholarProfileIdentity>();
-        const recordFallback = (id?: string, username?: string, displayName?: string) => {
+        const recordFallback = (
+          id?: string,
+          username?: string,
+          displayName?: string,
+          isPublic?: boolean
+        ) => {
           if (!id) return;
           const existing = fallbackIdentities.get(id);
           const nextUsername =
@@ -482,33 +536,40 @@ export function executeFetchFellowshipData(
               ? username
               : existing?.username || username || null;
           const nextDisplayName = displayName?.trim() || existing?.display_name || null;
+          const nextIsPublic =
+            typeof isPublic === 'boolean' ? isPublic : existing?.is_public;
           fallbackIdentities.set(id, {
             username: nextUsername,
             display_name: nextDisplayName,
+            ...(typeof nextIsPublic === 'boolean' ? { is_public: nextIsPublic } : {}),
           });
         };
         for (const existingCircle of get().circles) {
           recordFallback(
             existingCircle.requester_id,
             existingCircle.requester_username,
-            existingCircle.requester_display_name
+            existingCircle.requester_display_name,
+            existingCircle.requester_is_public
           );
           recordFallback(
             existingCircle.recipient_id,
             existingCircle.recipient_username,
-            existingCircle.recipient_display_name
+            existingCircle.recipient_display_name,
+            existingCircle.recipient_is_public
           );
         }
         for (const existingSym of get().symposiums) {
           recordFallback(
             existingSym.host_id,
             existingSym.host_username,
-            existingSym.host_display_name
+            existingSym.host_display_name,
+            existingSym.host_is_public
           );
           recordFallback(
             existingSym.fellow_id,
             existingSym.fellow_username,
-            existingSym.fellow_display_name
+            existingSym.fellow_display_name,
+            existingSym.fellow_is_public
           );
         }
 
@@ -520,7 +581,12 @@ export function executeFetchFellowshipData(
             ? liveAuthState.user.user_metadata.display_name
             : null);
         if (selfProfile?.username || selfDisplayName) {
-          recordFallback(userId, selfProfile?.username || undefined, selfDisplayName || undefined);
+          recordFallback(
+            userId,
+            selfProfile?.username || undefined,
+            selfDisplayName || undefined,
+            selfProfile?.is_public
+          );
         }
 
         // Collect participant IDs across circles and symposiums for a single batched public.profiles lookup
@@ -552,6 +618,7 @@ export function executeFetchFellowshipData(
           profileMap.set(userId, {
             username: selfProfile?.username || null,
             display_name: selfDisplayName || null,
+            is_public: Boolean(selfProfile?.is_public),
           });
         }
 

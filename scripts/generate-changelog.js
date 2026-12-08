@@ -9,6 +9,22 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.145',
+    date: '2026-12-08',
+    title: 'Bidirectional Fellowship & Public Profile Interconnectivity, In-Reader Symposiums & AST Verifier Optimization',
+    sections: {
+      Added: [
+        '**Privacy-Safe `ScholarIdentityLink`, Contextual `/u/[username]` Fellowship/Symposium Controls & `get_fellow_profiles` `is_public` Projection (`supabase/schema.sql`, `src/types/database.types.ts`, `src/components/profile/{ScholarIdentityLink,PublicProfileView}.tsx`, `src/components/symposium/SymposiumInviteModal.tsx`)**: Added `is_public BOOLEAN` to `public.get_fellow_profiles()`, propagated `fellowIsPublic`/`isPublic` across `fellowship-cloud-sync`, `fellow-marginalia-sync`, `useFellowshipStore`, and `useReaderHabitTelemetry`, and wired `<ScholarIdentityLink />` (`target="_blank"` inside `/read/[id]`) across Reader/Notebook/Symposium surfaces strictly for public handles while keeping private fellowships non-clickable; added incoming/outgoing accept-or-cancel controls, `Shared Literary Symposiums`, and per-book pact actions on `/u/[username]` (`ADR-055`, `ADR-087`).',
+      ],
+      Changed: [
+        '**`Navbar` Reactive Invitations & Profile Links, `ReaderShareModal` `Read Together`, `SymposiumInviteModal` Shelf Picks & `BookmarkCard` Highlights (`src/components/presentation/{Navbar,BookmarkCard}.tsx`, `src/components/reader/{ReaderHeader,ReaderShareModal}.tsx`)**: Converted `Navbar` pending counts to reactive `useShallow` subscriptions with `Invitations` (`?tab=symposiums`) and `My Public Profile` quick links, surfaced `Read Together` in `ReaderShareModal` launching `SymposiumInviteModal` with categorized `Your Saved Books` / `Fellow\'s Public Shelves` suggestions and existing-pact warnings, and highlighted active/pending Symposium books amber on `BookmarkCard` (`ADR-055`, `ADR-080`).',
+      ],
+      Fixed: [
+        '**Sent-Invite Visibility in `AccountSymposiumSection` & GitHub Actions `ast-parser.test.ts` `45s` Timeout (`src/components/account/AccountSymposiumSection.tsx`, `scripts/lib/ast-parser{.js,.test.ts}`)**: Included outgoing pending circle/symposium counts in `totalPendingCount` so sent invitations stay visible on `/account`, added `extractDeclaredEnvVarNames()` + `.env` pre-filtering + top-level AST body walking in `ast-parser.js` alongside Node-env `getRepoCrossBoundaryCatalog` caching (`~45s+` -> `1.3s`), and expanded suites `339 -> 340` (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.144',
     date: '2026-12-08',
     title: 'Synchronous Read Aloud Bookmark Sync, BookCard Hover Restoration & Cover-Extracted Card Auras',

@@ -1621,10 +1621,10 @@ function extractPublicAssetsCatalog(rootDir) {
 }
 
 /**
- * Extracts environment variable definitions from .env.example (never reading .env or secret values)
- * and AST-scans src/**, next.config.ts, scripts/**, and .github/workflows/*.yml for consuming modules.
+ * Extracts declared environment variable names from .env.example (plus NODE_ENV)
+ * without performing a full AST consumer scan.
  */
-function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
+function extractDeclaredEnvVarNames(rootDir) {
   const envExamplePath = path.join(rootDir, '.env.example');
   const envVarNames = [];
 
@@ -1642,6 +1642,16 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
   if (!envVarNames.includes('NODE_ENV')) {
     envVarNames.push('NODE_ENV');
   }
+
+  return envVarNames;
+}
+
+/**
+ * Extracts environment variable definitions from .env.example (never reading .env or secret values)
+ * and AST-scans src/**, next.config.ts, scripts/**, and .github/workflows/*.yml for consuming modules.
+ */
+function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
+  const envVarNames = extractDeclaredEnvVarNames(rootDir);
 
   const varMetaMap = {
     NEXT_PUBLIC_SITE_URL: {
@@ -1851,6 +1861,9 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     const foundVars = new Set();
 
     if (target.kind === 'code') {
+      if (!envVarNames.some((v) => content.includes(v))) {
+        continue;
+      }
       try {
         const ast = parser.parse(content, {
           sourceType: 'unambiguous',
@@ -2185,32 +2198,31 @@ function extractCrossBoundaryCouplingCatalog(srcDir, rootDir) {
     }
 
     // Pass 1: Harvest exported string constants and flat config objects (as const)
-    traverse(ast, {
-      ExportNamedDeclaration({ node }) {
-        if (!node.declaration || node.declaration.type !== 'VariableDeclaration') return;
-        for (const dec of node.declaration.declarations || []) {
-          if (!dec.id || dec.id.type !== 'Identifier' || !dec.init) continue;
-          const init = unwrapAstExpression(dec.init);
-          if (init && init.type === 'StringLiteral') {
-            globalConsts.set(dec.id.name, init.value);
-          } else if (init && init.type === 'ObjectExpression') {
-            for (const prop of init.properties || []) {
-              if (
-                prop.type === 'ObjectProperty' &&
-                prop.key &&
-                (prop.key.type === 'Identifier' || prop.key.type === 'StringLiteral')
-              ) {
-                const keyName = prop.key.name || prop.key.value;
-                const valNode = unwrapAstExpression(prop.value);
-                if (valNode && valNode.type === 'StringLiteral') {
-                  globalMemberConsts.set(`${dec.id.name}.${keyName}`, valNode.value);
-                }
+    for (const node of ast.program?.body || []) {
+      if (node.type !== 'ExportNamedDeclaration') continue;
+      if (!node.declaration || node.declaration.type !== 'VariableDeclaration') continue;
+      for (const dec of node.declaration.declarations || []) {
+        if (!dec.id || dec.id.type !== 'Identifier' || !dec.init) continue;
+        const init = unwrapAstExpression(dec.init);
+        if (init && init.type === 'StringLiteral') {
+          globalConsts.set(dec.id.name, init.value);
+        } else if (init && init.type === 'ObjectExpression') {
+          for (const prop of init.properties || []) {
+            if (
+              prop.type === 'ObjectProperty' &&
+              prop.key &&
+              (prop.key.type === 'Identifier' || prop.key.type === 'StringLiteral')
+            ) {
+              const keyName = prop.key.name || prop.key.value;
+              const valNode = unwrapAstExpression(prop.value);
+              if (valNode && valNode.type === 'StringLiteral') {
+                globalMemberConsts.set(`${dec.id.name}.${keyName}`, valNode.value);
               }
             }
           }
         }
-      },
-    });
+      }
+    }
 
     parsedSrcFiles.push({ rel, ast });
   }
@@ -3762,7 +3774,7 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
   const astParserAbs = path.join(rootDir, astParserRel);
   if (fs.existsSync(astParserAbs)) {
     const envSet = new Set([
-      ...extractEnvironmentDependencyCatalog(rootDir, srcDir).map((e) => e.name),
+      ...extractDeclaredEnvVarNames(rootDir),
       'NODE_ENV',
     ]);
     const { keysByVar, parseError } = extractObjectLiteralKeysByVariable(

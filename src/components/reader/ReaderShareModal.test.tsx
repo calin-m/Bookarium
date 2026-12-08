@@ -358,4 +358,53 @@ describe('ReaderShareModal Component', () => {
       });
     }
   });
+
+  it('renders Read Together symposium action and active companion status for authenticated readers', async () => {
+    const { act } = await import('@testing-library/react');
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const onOpenSymposiumModal = vi.fn();
+
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'u1', email: 'reader@bookarium.test' } as never,
+      });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+
+    const { rerender } = render(
+      <ReaderShareModal
+        {...defaultProps}
+        onOpenSymposiumModal={onOpenSymposiumModal}
+      />
+    );
+
+    const inviteBtn = screen.getByTestId('reader-share-invite-symposium-btn');
+    fireEvent.click(inviteBtn);
+    expect(onOpenSymposiumModal).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ReaderShareModal
+        {...defaultProps}
+        symposiumCompanion={{
+          username: 'clara_v',
+          displayName: 'Clara Vance',
+          isPublic: true,
+          progress: 40,
+          currentChapterIndex: 5,
+        }}
+        onOpenSymposiumModal={onOpenSymposiumModal}
+      />
+    );
+
+    const activeSym = screen.getByTestId('reader-share-active-symposium');
+    expect(activeSym).toHaveTextContent(/Clara Vance \(@clara_v\)/i);
+    expect(activeSym.querySelector('a')).toHaveAttribute('href', '/u/clara_v');
+    expect(screen.queryByTestId('reader-share-invite-symposium-btn')).toBeNull();
+
+    act(() => {
+      useAuthStore.setState({ user: null });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
 });

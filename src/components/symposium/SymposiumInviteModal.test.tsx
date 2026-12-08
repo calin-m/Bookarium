@@ -192,5 +192,88 @@ describe('SymposiumInviteModal', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect((screen.getByLabelText('Scholar handle to invite') as HTMLInputElement).value).toBe('');
   });
+
+  it('merges suggestedBooks under a Fellow Public Shelves optgroup and blocks duplicate symposium creation', async () => {
+    useFellowshipStore.setState({
+      circles: [
+        {
+          id: 'c1',
+          requester_id: 'u-host',
+          requester_username: 'jane_austen',
+          requester_display_name: 'Jane Austen',
+          recipient_id: 'u-fellow',
+          recipient_username: 'shelley',
+          recipient_display_name: 'Mary Shelley',
+          status: 'accepted',
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      symposiums: [
+        {
+          id: 'sym-existing',
+          book_id: 1342,
+          book_title: 'Pride and Prejudice',
+          host_id: 'u-host',
+          host_username: 'jane_austen',
+          host_display_name: 'Jane Austen',
+          fellow_id: 'u-fellow',
+          fellow_username: 'shelley',
+          fellow_display_name: 'Mary Shelley',
+          status: 'active',
+          host_chapter: 0,
+          host_progress: 10,
+          fellow_chapter: 0,
+          fellow_progress: 10,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+    });
+    const createSymposiumSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'createSymposiumInvite')
+      .mockResolvedValue({ error: null });
+
+    render(
+      <SymposiumInviteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        preselectedFellow={{
+          fellowId: 'u-fellow',
+          username: 'shelley',
+          displayName: 'Mary Shelley',
+        }}
+        suggestedBooks={[
+          { id: 1342, title: 'Pride and Prejudice' },
+          { id: 11, title: "Alice's Adventures in Wonderland" },
+        ]}
+      />
+    );
+
+    // Book 1342 defaults as first saved book and shows duplicate notice & disabled Send CTA
+    expect(screen.getByTestId('symposium-existing-pact-notice')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send Symposium Pact/i })).toBeDisabled();
+
+    // Switch to the fellow's public shelf book (#11) -> Send CTA becomes enabled with resolved title
+    const volumeSelect = screen.getByLabelText('Select volume for Symposium');
+    expect(volumeSelect.querySelector('optgroup[label="Your Saved Books"]')).toBeInTheDocument();
+    expect(volumeSelect.querySelector('optgroup[label="Fellow\'s Public Shelves"]')).toBeInTheDocument();
+    fireEvent.change(volumeSelect, { target: { value: '11' } });
+
+    expect(screen.queryByTestId('symposium-existing-pact-notice')).toBeNull();
+    const sendBtn = screen.getByRole('button', { name: /Send Symposium Pact/i });
+    expect(sendBtn).not.toBeDisabled();
+    fireEvent.click(sendBtn);
+
+    await waitFor(() => {
+      expect(createSymposiumSpy).toHaveBeenCalledWith({
+        bookId: 11,
+        bookTitle: "Alice's Adventures in Wonderland",
+        fellowId: 'u-fellow',
+        fellowUsername: 'shelley',
+        fellowDisplayName: 'Mary Shelley',
+      });
+    });
+  });
 });
 

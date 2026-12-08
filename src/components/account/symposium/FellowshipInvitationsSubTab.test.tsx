@@ -82,5 +82,67 @@ describe('FellowshipInvitationsSubTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Accept Pact/i }));
     expect(onAcceptSymposiumInvite).toHaveBeenCalledWith('symp-in-1');
+
+    expect(screen.queryByRole('link', { name: /Lord Byron/i })).not.toBeInTheDocument();
+  });
+
+  it('links requester/host names cleanly when requester_is_public or host_is_public is true', () => {
+    render(
+      <FellowshipInvitationsSubTab
+        userId="u-1"
+        pendingCircles={[
+          {
+            id: 'inv-pub',
+            requester_id: 'u-2',
+            recipient_id: 'u-1',
+            requester_username: 'shelley',
+            requester_display_name: 'Mary Shelley',
+            requester_is_public: true,
+            recipient_username: 'austen',
+            recipient_display_name: 'Jane Austen',
+            status: 'pending',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ]}
+        pendingSymposiums={[
+          {
+            id: 'symp-pub',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'u-2',
+            host_username: 'byron',
+            host_display_name: 'Lord Byron',
+            host_is_public: true,
+            fellow_id: 'u-1',
+            fellow_username: 'austen',
+            fellow_display_name: 'Jane Austen',
+            host_chapter: 0,
+            host_progress: 0,
+            fellow_chapter: 0,
+            fellow_progress: 0,
+            status: 'pending',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ]}
+        isOffline={false}
+        onAcceptCircleInvite={vi.fn()}
+        onDeclineCircleInvite={vi.fn()}
+        onCancelCircleInvite={vi.fn()}
+        onAcceptSymposiumInvite={vi.fn()}
+        onDeclineSymposiumInvite={vi.fn()}
+        onCancelSymposiumInvite={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: /Mary Shelley \(@shelley\)/i })).toHaveAttribute(
+      'href',
+      '/u/shelley'
+    );
+    expect(screen.getByRole('link', { name: /Lord Byron \(@byron\)/i })).toHaveAttribute(
+      'href',
+      '/u/byron'
+    );
   });
 });

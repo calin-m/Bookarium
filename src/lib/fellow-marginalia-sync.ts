@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellow-marginalia-sync
  * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
- * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed fetches via `coalesceInFlight`.
+ * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed fetches via `coalesceInFlight`.
  * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
  * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-080
  */
@@ -54,17 +54,25 @@ export function clearFellowMarginaliaCooldowns(userId?: string): void {
   }
 }
 
+export interface FellowScholarIdentityEntry {
+  username: string;
+  display_name?: string | null;
+  is_public?: boolean | null;
+}
+
 export function setOrUpdateFellowMapEntry(
-  map: Record<string, { username: string; display_name?: string | null }>,
+  map: Record<string, FellowScholarIdentityEntry>,
   userId: string,
   username: string,
-  displayName?: string | null
+  displayName?: string | null,
+  isPublic?: boolean | null
 ) {
   const existing = map[userId];
   if (!existing) {
     map[userId] = {
       username,
       display_name: displayName || undefined,
+      ...(typeof isPublic === 'boolean' ? { is_public: isPublic } : {}),
     };
     return;
   }
@@ -86,15 +94,19 @@ export function setOrUpdateFellowMapEntry(
     ? existing.display_name
     : displayName || existing.display_name;
 
+  const resolvedIsPublic =
+    typeof isPublic === 'boolean' ? isPublic : existing.is_public;
+
   map[userId] = {
     username: resolvedUsername,
     display_name: resolvedDisplayName || undefined,
+    ...(typeof resolvedIsPublic === 'boolean' ? { is_public: resolvedIsPublic } : {}),
   };
 }
 
 export function mapRowToFellowAnnotation(
   row: Record<string, unknown>,
-  resolvedMap: Record<string, { username: string; display_name?: string | null }>,
+  resolvedMap: Record<string, FellowScholarIdentityEntry>,
   cachedMeta?: { title?: string; author?: string }
 ): FellowAnnotation {
   const fellowUserId = String(row.user_id);
@@ -115,17 +127,18 @@ export function mapRowToFellowAnnotation(
     isFellow: true,
     fellowUsername: fellowInfo?.username || 'fellow_scholar',
     fellowDisplayName: fellowInfo?.display_name || undefined,
+    fellowIsPublic: Boolean(fellowInfo?.is_public),
   };
 }
 
 /**
- * Builds a lookup map of scholar identities (`user_id -> { username, display_name }`)
+ * Builds a lookup map of scholar identities (`user_id -> { username, display_name, is_public }`)
  * from `useFellowshipStore` (`symposiums` and `circles`) merged with any explicit caller map.
  */
 export function buildFellowScholarsMap(
-  explicitMap?: Record<string, { username: string; display_name?: string | null }>
-): Record<string, { username: string; display_name?: string | null }> {
-  const map: Record<string, { username: string; display_name?: string | null }> = {};
+  explicitMap?: Record<string, FellowScholarIdentityEntry>
+): Record<string, FellowScholarIdentityEntry> {
+  const map: Record<string, FellowScholarIdentityEntry> = {};
   const fellowshipState = useFellowshipStore.getState();
 
   for (const circle of fellowshipState.circles) {
@@ -134,7 +147,8 @@ export function buildFellowScholarsMap(
         map,
         circle.requester_id,
         circle.requester_username,
-        circle.requester_display_name
+        circle.requester_display_name,
+        circle.requester_is_public
       );
     }
     if (circle.recipient_id && circle.recipient_username) {
@@ -142,7 +156,8 @@ export function buildFellowScholarsMap(
         map,
         circle.recipient_id,
         circle.recipient_username,
-        circle.recipient_display_name
+        circle.recipient_display_name,
+        circle.recipient_is_public
       );
     }
   }
@@ -153,7 +168,8 @@ export function buildFellowScholarsMap(
         map,
         sym.host_id,
         sym.host_username,
-        sym.host_display_name
+        sym.host_display_name,
+        sym.host_is_public
       );
     }
     if (sym.fellow_id && sym.fellow_username) {
@@ -161,7 +177,8 @@ export function buildFellowScholarsMap(
         map,
         sym.fellow_id,
         sym.fellow_username,
-        sym.fellow_display_name
+        sym.fellow_display_name,
+        sym.fellow_is_public
       );
     }
   }
@@ -169,7 +186,7 @@ export function buildFellowScholarsMap(
   if (explicitMap) {
     for (const [uid, info] of Object.entries(explicitMap)) {
       if (info && info.username) {
-        setOrUpdateFellowMapEntry(map, uid, info.username, info.display_name);
+        setOrUpdateFellowMapEntry(map, uid, info.username, info.display_name, info.is_public);
       }
     }
   }
@@ -180,9 +197,9 @@ export function buildFellowScholarsMap(
 export async function resolveFellowIdentityMap(
   rows: Record<string, unknown>[],
   currentUserId: string,
-  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  fellowScholarsMap: Record<string, FellowScholarIdentityEntry> | undefined,
   supabase: ReturnType<typeof createClient>
-): Promise<Record<string, { username: string; display_name?: string | null }>> {
+): Promise<Record<string, FellowScholarIdentityEntry>> {
   const resolvedMap = buildFellowScholarsMap(fellowScholarsMap);
 
   const missingIds = Array.from(
@@ -202,10 +219,14 @@ export async function resolveFellowIdentityMap(
   if (missingIds.length > 0) {
     const profileMap = await fetchScholarProfilesMap(supabase, missingIds);
     for (const [id, prof] of profileMap.entries()) {
-      if (prof.username || prof.display_name) {
+      if (prof.username || prof.display_name || typeof prof.is_public === 'boolean') {
+        const existing = resolvedMap[id];
+        const nextIsPublic =
+          typeof prof.is_public === 'boolean' ? prof.is_public : existing?.is_public;
         resolvedMap[id] = {
-          username: prof.username || prof.display_name || 'fellow_scholar',
-          display_name: prof.display_name || undefined,
+          username: prof.username || prof.display_name || existing?.username || 'fellow_scholar',
+          display_name: prof.display_name || existing?.display_name || undefined,
+          ...(typeof nextIsPublic === 'boolean' ? { is_public: nextIsPublic } : {}),
         };
       }
     }
@@ -216,7 +237,7 @@ export async function resolveFellowIdentityMap(
 
 export function executeEnrichFellowAnnotations(
   set: FellowMarginaliaSetState,
-  fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>
+  fellowScholarsMap?: Record<string, FellowScholarIdentityEntry>
 ): void {
   const resolvedMap = buildFellowScholarsMap(fellowScholarsMap);
   const fellowshipSymposiums = useFellowshipStore.getState().symposiums;
@@ -227,6 +248,7 @@ export function executeEnrichFellowAnnotations(
       const directInfo = fa.userId ? resolvedMap[fa.userId] : undefined;
       let resolvedUsername = directInfo?.username;
       let resolvedDisplayName = directInfo?.display_name || undefined;
+      let resolvedIsPublic = directInfo?.is_public;
 
       if (!resolvedUsername && !fa.userId && fa.bookId) {
         const matchingSym = fellowshipSymposiums.find(
@@ -237,23 +259,30 @@ export function executeEnrichFellowAnnotations(
         if (matchingSym) {
           resolvedUsername = matchingSym.fellow_username;
           resolvedDisplayName = matchingSym.fellow_display_name || undefined;
+          resolvedIsPublic = matchingSym.fellow_is_public;
         }
       }
 
       const currentIsPlaceholder = isPlaceholderUsername(fa.fellowUsername);
       const resolvedIsPlaceholder = isPlaceholderUsername(resolvedUsername);
+      const shouldUpdatePublicFlag =
+        typeof resolvedIsPublic === 'boolean' &&
+        Boolean(fa.fellowIsPublic) !== resolvedIsPublic;
 
       if (
-        resolvedUsername &&
-        (currentIsPlaceholder ||
-          (!resolvedIsPlaceholder && fa.fellowUsername !== resolvedUsername) ||
-          (!fa.fellowDisplayName && resolvedDisplayName))
+        (resolvedUsername &&
+          (currentIsPlaceholder ||
+            (!resolvedIsPlaceholder && fa.fellowUsername !== resolvedUsername) ||
+            (!fa.fellowDisplayName && resolvedDisplayName))) ||
+        shouldUpdatePublicFlag
       ) {
         modified = true;
         return {
           ...fa,
-          fellowUsername: resolvedUsername,
+          fellowUsername: resolvedUsername || fa.fellowUsername,
           fellowDisplayName: resolvedDisplayName || fa.fellowDisplayName,
+          fellowIsPublic:
+            typeof resolvedIsPublic === 'boolean' ? resolvedIsPublic : fa.fellowIsPublic,
         };
       }
       return fa;
@@ -358,6 +387,15 @@ export async function executeResolveStaleFellowProfiles(
               ...fa,
               fellowUsername: p.username,
               fellowDisplayName: p.display_name || fa.fellowDisplayName,
+              fellowIsPublic:
+                typeof p.is_public === 'boolean' ? p.is_public : fa.fellowIsPublic,
+            };
+          }
+          if (typeof p.is_public === 'boolean' && Boolean(fa.fellowIsPublic) !== p.is_public) {
+            modified = true;
+            return {
+              ...fa,
+              fellowIsPublic: p.is_public,
             };
           }
         }
@@ -370,7 +408,7 @@ export async function executeResolveStaleFellowProfiles(
 
 export function executeFetchAllFellowAnnotations(
   currentUserId: string | undefined,
-  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  fellowScholarsMap: Record<string, FellowScholarIdentityEntry> | undefined,
   options: { minSyncIntervalMs?: number } | undefined,
   get: FellowMarginaliaGetState,
   set: FellowMarginaliaSetState,
@@ -443,7 +481,7 @@ export function executeFetchAllFellowAnnotations(
 export async function executeFetchFellowAnnotationsForBook(
   bookId: number,
   currentUserId: string | undefined,
-  fellowScholarsMap: Record<string, { username: string; display_name?: string | null }> | undefined,
+  fellowScholarsMap: Record<string, FellowScholarIdentityEntry> | undefined,
   options: { minSyncIntervalMs?: number } | undefined,
   get: FellowMarginaliaGetState,
   set: FellowMarginaliaSetState,

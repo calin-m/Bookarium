@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-08`  
-> **Topology Health**: `330` Modules Analyzed • `1549` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `331` Modules Analyzed • `1568` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -58,7 +58,7 @@ flowchart LR
         HighlightPop["Highlight & Selection Adjust Overlays (TextHighlightPopover • ReaderHighlightAdjustOverlay • + Sentence/+ Paragraph)"]
         AnnotDrawer["Annotations Drawer (ReaderAnnotationsDrawer • ReaderDrawerBookmarkCard keyboard jump • ReaderAnnotationCard --notebook-card-tint & Copy Citation)\n(7 Archival Highlighters • Pinned Bookmark • Symposium Marginalia • Spoiler Shield)"]
         InfoModal["Archival Metadata Modal (GutenbergInfoModal)"]
-        ShareModal["Social Share & Canvas Reading Card Modal (ReaderShareModal • SocialSharePanel.tsx • reading-card-export.ts)"]
+        ShareModal["Social Share, Read Together Symposium Invite & Canvas Reading Card Modal (ReaderShareModal • SymposiumInviteModal • SocialSharePanel.tsx • reading-card-export.ts)"]
     end
 
     subgraph Persistence ["Browser LocalStorage, IndexedDB & Supabase Cloud"]
@@ -130,7 +130,7 @@ flowchart TD
         Header["SectionHeader ('Continue Reading & Bookmarks')\n• Eyebrow, Flank lines, Clear Bookmarks modal\n• Mark as Finished modal (conditional bookmark-reset notice)"]
         Search["CollectionToolbar\n(Search, Sort & Status Filter)"]
         Tabs["Status Filter Options (All, In Progress, Completed, On Hold, Downloaded)"]
-        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• Cover-biased radial aura & 135deg fade (Light/Dark-Sepia oklch)\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Unified Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
+        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• Cover-biased radial aura & 135deg fade (Light/Dark-Sepia oklch)\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Active/pending Symposium indicator + Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
         CardActions["Card Controls & Focus Release\n• Format downloads (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & eviction modal\n• Status dropdown (Finished bookmark reset modal) & cursor-exit release"]
         ResumeAction["Dedicated 1-Click Resume / Read Again CTA & Pre-Mounted DownloadDrawer\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
     end
@@ -196,7 +196,7 @@ flowchart LR
 
 ## 🧩 Component Catalog & Props Interface Matrix
 
-Auto-extracted dynamically from **144 Production UI Components** using Babel AST:
+Auto-extracted dynamically from **145 Production UI Components** using Babel AST:
 
 | Component | Category | Exported Props Interface | Primary Props & Signals | Module Link |
 | :--- | :--- | :--- | :--- | :--- |
@@ -281,6 +281,7 @@ Auto-extracted dynamically from **144 Production UI Components** using Babel AST
 | **`PrivateProfileNotice`** | Profile | `PrivateProfileNoticeProps` | `username` | [`src/components/profile/PrivateProfileNotice.tsx`](../../src/components/profile/PrivateProfileNotice.tsx) |
 | **`ProfileShareModal`** | Profile | `ProfileShareModalProps` | `isOpen`, `onClose`, `username`, `displayName`, `initials`, `memberSince`, `bio`, `bioBookTitle`, `bioBookAuthor`, `statsPills` | [`src/components/profile/ProfileShareModal.tsx`](../../src/components/profile/ProfileShareModal.tsx) |
 | **`PublicProfileView`** | Profile | `PublicProfileViewProps` | `profile`, `pinnedAccolades`, `habits`, `bookshelves` | [`src/components/profile/PublicProfileView.tsx`](../../src/components/profile/PublicProfileView.tsx) |
+| **`ScholarIdentityLink`** | Profile | `ScholarIdentityLinkProps` | `username`, `isPublic`, `children`, `openInNewTab`, `className`, `linkClassName`, `title`, `testId`, `onClick` | [`src/components/profile/ScholarIdentityLink.tsx`](../../src/components/profile/ScholarIdentityLink.tsx) |
 | **`ServiceWorkerRegister`** | Pwa | _Autonomous_ | None (Self-Contained) | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) |
 | **`BookReaderClient`** | Reader | `BookReaderClientProps` | `initialBook` | [`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx) |
 | **`DeleteAnnotationModal`** | Reader | `DeleteAnnotationModalProps` | `isOpen`, `onClose`, `onConfirm`, `annotation`, `title`, `headline`, `description`, `confirmLabel`, `confirmTestId`, `theme`, `backdropClassName` | [`src/components/reader/DeleteAnnotationModal.tsx`](../../src/components/reader/DeleteAnnotationModal.tsx) |
@@ -304,7 +305,7 @@ Auto-extracted dynamically from **144 Production UI Components** using Babel AST
 | **`ReaderPageCurlOverlay`** | Reader | `ReaderPageCurlOverlayProps` | `direction`, `theme`, `fontFamily`, `fontSize`, `lineHeight`, `brightness`, `surfaceClassName`, `outgoingScrollTop`, `viewportFrameRef`, `contentOffsetRef`, `articlePaddingClass`, `columnWidthClass`, `variant`, `curlBehavior`, `externalProgress`, `externalAnchorY`, `underlayContent`, `outgoingBookmarkRow`, `underlayBookmarkRow`, `dataTestId`, `onComplete`, `children` | [`src/components/reader/ReaderPageCurlOverlay.tsx`](../../src/components/reader/ReaderPageCurlOverlay.tsx) |
 | **`ReaderRowBookmark`** | Reader | `ReaderRowBookmarkProps` | `bookmarkElRef`, `effectiveStartRow`, `effectiveEndRow`, `bookmarkSpanRows`, `estimatedMaxBookmarkRows`, `lineStepPx`, `isBookmarkActive`, `isDraggingBookmark`, `getMaxBookmarkRows`, `computeRowFromClientY`, `onStartDrag`, `onEmitRowChange` | [`src/components/reader/ReaderRowBookmark.tsx`](../../src/components/reader/ReaderRowBookmark.tsx) |
 | **`ReaderSearchDrawer`** | Reader | `ReaderSearchDrawerProps` | `isOpen`, `onClose`, `chapters`, `fontSize`, `onSelectMatch`, `bookTitle`, `theme` | [`src/components/reader/ReaderSearchDrawer.tsx`](../../src/components/reader/ReaderSearchDrawer.tsx) |
-| **`ReaderShareModal`** | Reader | `ReaderShareModalProps` | `isOpen`, `onClose`, `bookId`, `title`, `author`, `theme`, `progress`, `currentChapterIndex`, `totalChapters` | [`src/components/reader/ReaderShareModal.tsx`](../../src/components/reader/ReaderShareModal.tsx) |
+| **`ReaderShareModal`** | Reader | `ReaderShareModalProps` | `isOpen`, `onClose`, `bookId`, `title`, `author`, `theme`, `progress`, `currentChapterIndex`, `totalChapters`, `symposiumCompanion`, `onOpenSymposiumModal` | [`src/components/reader/ReaderShareModal.tsx`](../../src/components/reader/ReaderShareModal.tsx) |
 | **`ReaderSliderWithPresets`** | Reader | `ReaderSliderWithPresetsProps` | `theme`, `activeTheme`, `label`, `sliderId`, `labelIcon`, `valueLabel`, `valueTestId`, `min`, `max`, `step`, `value`, `ariaLabel`, `presets`, `formatPresetLabel`, `emitAriaPressed`, `onChange` | [`src/components/reader/ReaderSliderWithPresets.tsx`](../../src/components/reader/ReaderSliderWithPresets.tsx) |
 | **`ReaderSpeechBar`** | Reader | `ReaderSpeechBarProps` | `speech`, `isOpen`, `onClose`, `isDrawerOpen`, `isPlaying`, `isPaused`, `currentSentenceIndex`, `totalSentences`, `rate`, `availableVoices`, `naturalVoices`, `standardVoices`, `selectedVoice`, `onPlay`, `onPause`, `onResume`, `onSkipNext`, `onSkipPrev`, `onRateChange`, `onVoiceChange`, `theme`, `bookTitle`, `currentPage`, `totalPages`, `isPrevDisabled`, `isNextDisabled`, `remoteBookmarkPage`, `onStartFromRemoteBookmark` | [`src/components/reader/ReaderSpeechBar.tsx`](../../src/components/reader/ReaderSpeechBar.tsx) |
 | **`ReaderSubHeaderRibbon`** | Reader | `ReaderSubHeaderRibbonProps` | `bookId`, `progress`, `totalChapters`, `currentChapterIndex`, `theme`, `resumeNotice`, `onRestart`, `onDismissResume`, `onOpenInfoModal`, `symposiumCompanion`, `symposiumMilestoneNotice`, `onDismissSymposiumMilestone` | [`src/components/reader/ReaderSubHeaderRibbon.tsx`](../../src/components/reader/ReaderSubHeaderRibbon.tsx) |
@@ -315,7 +316,7 @@ Auto-extracted dynamically from **144 Production UI Components** using Babel AST
 | **`TextHighlightPopover`** | Reader | `TextHighlightPopoverProps` | `isOpen`, `selectedText`, `position`, `activeColor`, `existingNote`, `existingAnnotationId`, `fellowAnnotation`, `isFellowOnly`, `isSpeechOpen`, `onSelectColor`, `onSaveNote`, `onDelete`, `onAdjustSelection`, `onCopyQuote`, `onClose`, `theme` | [`src/components/reader/TextHighlightPopover.tsx`](../../src/components/reader/TextHighlightPopover.tsx) |
 | **`VolumeCompletionModal`** | Reader | `VolumeCompletionModalProps` | `isOpen`, `onClose`, `bookTitle`, `bookRating`, `onRateChange`, `onOpenBookshelf`, `theme` | [`src/components/reader/VolumeCompletionModal.tsx`](../../src/components/reader/VolumeCompletionModal.tsx) |
 | **`SocialSharePanel`** | Share | `SocialSharePanelProps` | `shareUrl`, `shareText`, `socialTitle`, `nativeShareTitle`, `downloadFilename`, `nativeShareFilename`, `exportCardBlob`, `themeClasses`, `copyLinkLabel`, `cardKindLabel` | [`src/components/share/SocialSharePanel.tsx`](../../src/components/share/SocialSharePanel.tsx) |
-| **`SymposiumInviteModal`** | Symposium | `SymposiumInviteModalProps` | `isOpen`, `onClose`, `bookId`, `bookTitle`, `preselectedFellow` | [`src/components/symposium/SymposiumInviteModal.tsx`](../../src/components/symposium/SymposiumInviteModal.tsx) |
+| **`SymposiumInviteModal`** | Symposium | `SymposiumInviteModalProps` | `isOpen`, `onClose`, `bookId`, `bookTitle`, `preselectedFellow`, `suggestedBooks` | [`src/components/symposium/SymposiumInviteModal.tsx`](../../src/components/symposium/SymposiumInviteModal.tsx) |
 | **`Alert`** | UI | `AlertProps` | `variant`, `role`, `icon`, `footer`, `headerClassName`, `dataTestId`, `data-testid`, `className`, `children` | [`src/components/ui/Alert.tsx`](../../src/components/ui/Alert.tsx) |
 | **`AmbientCapsuleDock`** | UI | `AmbientCapsuleDockProps` | `effectiveVisible`, `isDockDimmed`, `asideTestId`, `auraTestId`, `ariaLabel`, `maxWidthClass`, `className`, `onPointerEnter`, `onPointerLeave`, `onPointerDown`, `children` | [`src/components/ui/AmbientCapsuleDock.tsx`](../../src/components/ui/AmbientCapsuleDock.tsx) |
 | **`AmbientSanctuaryGlow`** | UI | `AmbientSanctuaryGlowProps` | `tone`, `scale`, `className`, `testId` | [`src/components/ui/AmbientSanctuaryGlow.tsx`](../../src/components/ui/AmbientSanctuaryGlow.tsx) |
@@ -369,7 +370,7 @@ Zustand client-side state stores programmatically verified across **10 State Mod
 
 ### 5. `useFellowshipStore` ([`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts))
 * **Storage Key**: `bookarium-fellowship-storage` (localStorage)
-* **Role & State**: Opt-in 1-on-1 Reader Circle fellowships and Literary Symposium invite/circle CRUD backed by [`src/lib/fellowship-cloud-sync.ts`](../../src/lib/fellowship-cloud-sync.ts) (`executeFetchFellowshipData`, `executeSyncSymposiumProgress`, `executeFlushPendingSymposiumProgress` flushing both debounced + persisted `pendingSymposiumProgress` entries, `buildSymposiumProgressPatch`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS = 5_000`, `fetchScholarProfilesMap`, `hydrateReaderCircleRow`, `hydrateSymposiumSessionRow`), preserving `hasSyncedFellowshipForUser` / `hasReadableSymposiums` fellow-marginalia gating, `isSafePostgrestFilterId()`, and `verifyActiveCloudSession` session guards.
+* **Role & State**: Opt-in 1-on-1 Reader Circle fellowships and Literary Symposium invite/circle CRUD backed by [`src/lib/fellowship-cloud-sync.ts`](../../src/lib/fellowship-cloud-sync.ts) (`executeFetchFellowshipData`, `executeSyncSymposiumProgress`, `executeFlushPendingSymposiumProgress` flushing both debounced + persisted `pendingSymposiumProgress` entries, `buildSymposiumProgressPatch`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS = 5_000`, `fetchScholarProfilesMap`, `hydrateReaderCircleRow`, `hydrateSymposiumSessionRow`), hydrating `isPublic` onto `AcceptedFellowSummary` and new Symposium invites while preserving `hasSyncedFellowshipForUser` / `hasReadableSymposiums` fellow-marginalia gating, `isSafePostgrestFilterId()`, and `verifyActiveCloudSession` session guards.
 
 ### 6. `useHabitsStore` ([`src/stores/useHabitsStore.ts`](../../src/stores/useHabitsStore.ts))
 * **Storage Key**: `STORAGE_KEYS.HABITS` (localStorage)

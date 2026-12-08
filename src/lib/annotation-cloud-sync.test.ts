@@ -123,8 +123,8 @@ describe('annotation-cloud-sync', () => {
   it('resolves missing and placeholder fellow scholar profiles via Supabase while skipping currentUserId and known handles', async () => {
     const inMock = vi.fn().mockResolvedValue({
       data: [
-        { id: 'u-missing', username: 'mary_shelley', display_name: 'Mary Shelley' },
-        { id: 'u-placeholder', username: 'lord_byron', display_name: 'Lord Byron' },
+        { id: 'u-missing', username: 'mary_shelley', display_name: 'Mary Shelley', is_public: true },
+        { id: 'u-placeholder', username: 'lord_byron', display_name: 'Lord Byron', is_public: false },
       ],
       error: null,
     });
@@ -148,7 +148,7 @@ describe('annotation-cloud-sync', () => {
     );
 
     expect(fromMock).toHaveBeenCalledWith('profiles');
-    expect(selectMock).toHaveBeenCalledWith('id, username, display_name');
+    expect(selectMock).toHaveBeenCalledWith('id, username, display_name, is_public');
     expect(inMock).toHaveBeenCalledWith('id', ['u-missing', 'u-placeholder']);
     expect(resolved['u-known']).toEqual({
       username: 'jane_austen',
@@ -157,10 +157,12 @@ describe('annotation-cloud-sync', () => {
     expect(resolved['u-missing']).toEqual({
       username: 'mary_shelley',
       display_name: 'Mary Shelley',
+      is_public: true,
     });
     expect(resolved['u-placeholder']).toEqual({
       username: 'lord_byron',
       display_name: 'Lord Byron',
+      is_public: false,
     });
   });
 

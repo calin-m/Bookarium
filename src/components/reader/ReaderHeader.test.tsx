@@ -535,5 +535,28 @@ describe('ReaderHeader', () => {
     );
     expect(screen.queryByTestId('reader-annotations-bookmark-dot')).toBeNull();
   });
+
+  it('launches SymposiumInviteModal directly from ReaderShareModal for signed-in readers', async () => {
+    const { act } = await import('@testing-library/react');
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'u1', email: 'reader@bookarium.test' } as never,
+      });
+    });
+
+    render(<ReaderHeader {...defaultProps} />);
+
+    fireEvent.click(screen.getByTestId('reader-share-button'));
+    const inviteBtn = await screen.findByTestId('reader-share-invite-symposium-btn');
+    fireEvent.click(inviteBtn);
+
+    const symModal = await screen.findByTestId('symposium-invite-modal');
+    expect(symModal).toHaveTextContent('Pride and Prejudice');
+
+    act(() => {
+      useAuthStore.setState({ user: null });
+    });
+  });
 });
 

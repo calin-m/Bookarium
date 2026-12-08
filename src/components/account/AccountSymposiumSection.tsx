@@ -70,7 +70,6 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
     respondToSymposiumInvite,
     leaveSymposium,
     getAcceptedFellows,
-    getPendingInviteCount,
   } = useHydratedFellowship();
 
   const { isOffline } = useNetworkStatus();
@@ -166,13 +165,13 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
   }, [userId, isOffline, fetchFellowshipData]);
 
   const acceptedFellows = getAcceptedFellows(userId);
-  const pendingCount = getPendingInviteCount(userId);
 
   const activeSymposiums = symposiums.filter(
     (s) => s.status === 'active' || s.status === 'completed'
   );
   const pendingCircles = circles.filter((c) => c.status === 'pending');
   const pendingSymposiums = symposiums.filter((s) => s.status === 'pending');
+  const totalPendingCount = pendingCircles.length + pendingSymposiums.length;
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,8 +196,8 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
       className="space-y-6"
       data-testid="account-symposium-section"
     >
-      {/* Conditional Pending Invitations Card (Collapsed completely when count === 0) */}
-      {pendingCount > 0 && (
+      {/* Conditional Pending Invitations Card (Shown whenever incoming OR sent invites exist) */}
+      {totalPendingCount > 0 && (
         <section
           aria-label="Pending Fellowship Invitations"
           className="bg-card border border-amber-500/40 dark:border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4"
@@ -221,7 +220,7 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
               data-testid="symposium-pending-badge"
               className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-border shrink-0"
             >
-              {pendingCount}
+              {totalPendingCount}
             </span>
           </div>
 

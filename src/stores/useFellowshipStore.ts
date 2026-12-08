@@ -2,7 +2,7 @@
  * @module src/stores/useFellowshipStore
  * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
  * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, and hydrate live scholar handles via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), and keep `getPendingInviteCount` strictly incoming-only for notification dots.
  * @rationale Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -48,6 +48,7 @@ export interface AcceptedFellowSummary {
   fellowId: string;
   username: string;
   displayName: string;
+  isPublic?: boolean;
 }
 
 export interface FellowshipState {
@@ -66,6 +67,7 @@ export interface FellowshipState {
     id: string;
     username: string;
     displayName: string;
+    isPublic?: boolean;
   }) => Promise<{ error: Error | null; circle?: ReaderCircleRow }>;
   respondToCircleInvite: (
     circleId: string,
@@ -315,9 +317,11 @@ export const useFellowshipStore = create<FellowshipState>()(
           requester_id: currentUser.id,
           requester_username: myUsername,
           requester_display_name: myDisplayName,
+          requester_is_public: Boolean(currentProfile?.is_public),
           recipient_id: recipient.id,
           recipient_username: recipient.username,
           recipient_display_name: recipient.displayName,
+          recipient_is_public: Boolean(recipient.isPublic),
           status: 'pending',
           created_at: now,
           updated_at: now,
@@ -345,8 +349,24 @@ export const useFellowshipStore = create<FellowshipState>()(
 
             if (!error && data) {
               const inviteIdentities = new Map<string, ScholarProfileIdentity>([
-                [currentUser.id, { username: myUsername, display_name: myDisplayName }],
-                [recipient.id, { username: recipient.username, display_name: recipient.displayName }],
+                [
+                  currentUser.id,
+                  {
+                    username: myUsername,
+                    display_name: myDisplayName,
+                    is_public: Boolean(currentProfile?.is_public),
+                  },
+                ],
+                [
+                  recipient.id,
+                  {
+                    username: recipient.username,
+                    display_name: recipient.displayName,
+                    ...(typeof recipient.isPublic === 'boolean'
+                      ? { is_public: recipient.isPublic }
+                      : {}),
+                  },
+                ],
               ]);
               const hydratedCircle = hydrateReaderCircleRow(
                 data as LegacyOrLeanReaderCircleRow,
@@ -507,6 +527,17 @@ export const useFellowshipStore = create<FellowshipState>()(
           supabase
         );
 
+        const matchedCircle = get().circles.find(
+          (c) =>
+            (c.requester_id === currentUser.id && c.recipient_id === fellowId) ||
+            (c.requester_id === fellowId && c.recipient_id === currentUser.id)
+        );
+        const fellowIsPublic = matchedCircle
+          ? matchedCircle.requester_id === fellowId
+            ? Boolean(matchedCircle.requester_is_public)
+            : Boolean(matchedCircle.recipient_is_public)
+          : false;
+
         const now = new Date().toISOString();
         const optimisticSession: SymposiumSessionRow = {
           id: generateId(),
@@ -515,9 +546,11 @@ export const useFellowshipStore = create<FellowshipState>()(
           host_id: currentUser.id,
           host_username: myUsername,
           host_display_name: myDisplayName,
+          host_is_public: Boolean(currentProfile?.is_public),
           fellow_id: fellowId,
           fellow_username: fellowUsername,
           fellow_display_name: fellowDisplayName,
+          fellow_is_public: fellowIsPublic,
           status: 'pending',
           host_chapter: 0,
           host_progress: 0,
@@ -543,8 +576,22 @@ export const useFellowshipStore = create<FellowshipState>()(
 
             if (!error && data) {
               const symIdentities = new Map<string, ScholarProfileIdentity>([
-                [currentUser.id, { username: myUsername, display_name: myDisplayName }],
-                [fellowId, { username: fellowUsername, display_name: fellowDisplayName }],
+                [
+                  currentUser.id,
+                  {
+                    username: myUsername,
+                    display_name: myDisplayName,
+                    is_public: Boolean(currentProfile?.is_public),
+                  },
+                ],
+                [
+                  fellowId,
+                  {
+                    username: fellowUsername,
+                    display_name: fellowDisplayName,
+                    is_public: fellowIsPublic,
+                  },
+                ],
               ]);
               const hydratedSession = hydrateSymposiumSessionRow(
                 data as LegacyOrLeanSymposiumSessionRow,
@@ -667,6 +714,7 @@ export const useFellowshipStore = create<FellowshipState>()(
               fellowId: isRequester ? c.recipient_id : c.requester_id,
               username: isRequester ? c.recipient_username : c.requester_username,
               displayName: isRequester ? c.recipient_display_name : c.requester_display_name,
+              isPublic: Boolean(isRequester ? c.recipient_is_public : c.requester_is_public),
             };
           });
       },

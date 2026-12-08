@@ -14,6 +14,7 @@ import {
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
 import { FELLOW_NOTEBOOK_CARD_TOKEN } from '@/config/annotation-tokens';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import {
   isFellowAnnotation,
@@ -192,12 +193,15 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 shrink-0"
               >
                 <Feather className="w-2.5 h-2.5" />
-                <span>
+                <ScholarIdentityLink
+                  username={pairedFellowAnnotation.fellowUsername}
+                  isPublic={pairedFellowAnnotation.fellowIsPublic}
+                >
                   {formatFellowScholarLabel(
                     pairedFellowAnnotation.fellowDisplayName,
                     pairedFellowAnnotation.fellowUsername
                   )}
-                </span>
+                </ScholarIdentityLink>
               </span>
             )}
 
@@ -207,9 +211,12 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 shrink-0"
               >
                 <Feather className="w-2.5 h-2.5" />
-                <span>
+                <ScholarIdentityLink
+                  username={ann.fellowUsername}
+                  isPublic={ann.fellowIsPublic}
+                >
                   {formatFellowScholarLabel(ann.fellowDisplayName, ann.fellowUsername)}
-                </span>
+                </ScholarIdentityLink>
               </span>
             ) : (
               /* Quick Color Swatch Badge & Popover */
@@ -260,7 +267,16 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300">
                   <span className="flex items-center gap-1 font-bold">
                     <Feather className="w-3 h-3" />
-                    Fellow Reflection ({formatFellowScholarLabel(ann.fellowDisplayName, ann.fellowUsername)})
+                    <span>
+                      Fellow Reflection (
+                      <ScholarIdentityLink
+                        username={ann.fellowUsername}
+                        isPublic={ann.fellowIsPublic}
+                      >
+                        {formatFellowScholarLabel(ann.fellowDisplayName, ann.fellowUsername)}
+                      </ScholarIdentityLink>
+                      )
+                    </span>
                   </span>
                 </div>
                 <p className="leading-relaxed whitespace-pre-wrap">{ann.note}</p>
@@ -457,7 +473,16 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300">
               <span className="flex items-center gap-1 font-bold">
                 <Feather className="w-3 h-3" />
-                Fellow Reflection ({formatFellowScholarLabel(pairedFellowAnnotation.fellowDisplayName, pairedFellowAnnotation.fellowUsername)})
+                <span>
+                  Fellow Reflection (
+                  <ScholarIdentityLink
+                    username={pairedFellowAnnotation.fellowUsername}
+                    isPublic={pairedFellowAnnotation.fellowIsPublic}
+                  >
+                    {formatFellowScholarLabel(pairedFellowAnnotation.fellowDisplayName, pairedFellowAnnotation.fellowUsername)}
+                  </ScholarIdentityLink>
+                  )
+                </span>
               </span>
             </div>
             {pairedFellowAnnotation.note ? (

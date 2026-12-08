@@ -3,7 +3,7 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), disambiguate touch taps from desktop pointer hover on the Account dropdown inside `<AnimatePresence>`, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `activeView === 'account'`.
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` for pending-invite dots and Account menu shortcuts (`Invitations` / `Fellowships & Symposiums`, `My Public Profile` when public), disambiguate touch taps from desktop pointer hover on the Account dropdown inside `<AnimatePresence>`, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `activeView === 'account'`.
  * @rationale Coupling server auth hints, touch/pointer separation, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, and main-thread jank on lower-tier devices.
  * @adr ADR-005, ADR-072, ADR-080
  */
@@ -13,7 +13,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { motionTokens } from '@/components/motion/motion-config';
-import { User as UserIcon, LogOut, ShieldCheck } from 'lucide-react';
+import { User as UserIcon, LogOut, ShieldCheck, Users, Globe } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { useHydratedBookshelfCounts } from '@/stores/useBookshelfStore';
 import { useHydratedAnnotationCount } from '@/stores/useAnnotationStore';
@@ -70,6 +71,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isAuthLoading = useAuthStore((s) => s.isLoading);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
   const signOut = useAuthStore((s) => s.signOut);
+  const { circles: fellowshipCircles, symposiums: fellowshipSymposiums } = useFellowshipStore(
+    useShallow((s) => ({
+      circles: s.circles,
+      symposiums: s.symposiums,
+    }))
+  );
+  const incomingInviteCount =
+    hasMounted && user
+      ? fellowshipCircles.filter((c) => c.status === 'pending' && c.recipient_id === user.id)
+          .length +
+        fellowshipSymposiums.filter((s) => s.status === 'pending' && s.fellow_id === user.id).length
+      : 0;
   const { isOffline } = useNetworkStatus();
 
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
@@ -360,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-label="Offline Mode"
                   />
                 ) : (
-                  Boolean(user && useFellowshipStore.getState().getPendingInviteCount(user.id) > 0) && (
+                  incomingInviteCount > 0 && (
                     <span
                       data-testid="navbar-fellowship-dot"
                       className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary"
@@ -403,6 +416,42 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
                       <span>Account Sanctuary</span>
                     </Link>
+
+                    <Link
+                      href={`${ROUTES.ACCOUNT}?tab=symposiums`}
+                      role="menuitem"
+                      data-testid="navbar-hover-fellowship-link"
+                      onClick={() => setIsAccountMenuOpen(false)}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <Users className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span className="truncate">
+                          {incomingInviteCount > 0 ? 'Invitations' : 'Fellowships & Symposiums'}
+                        </span>
+                      </span>
+                      {incomingInviteCount > 0 && (
+                        <span
+                          data-testid="navbar-hover-invite-count"
+                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0"
+                        >
+                          {incomingInviteCount}
+                        </span>
+                      )}
+                    </Link>
+
+                    {profile?.is_public && profile?.username && (
+                      <Link
+                        href={ROUTES.PUBLIC_PROFILE(profile.username)}
+                        role="menuitem"
+                        data-testid="navbar-hover-public-profile-link"
+                        onClick={() => setIsAccountMenuOpen(false)}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span>My Public Profile</span>
+                      </Link>
+                    )}
 
                     <button
                       type="button"

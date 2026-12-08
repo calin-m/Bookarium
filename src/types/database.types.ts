@@ -518,6 +518,7 @@ export interface Database {
           id: string;
           username: string | null;
           display_name: string | null;
+          is_public: boolean;
         }[];
       };
       get_own_profile: {
@@ -608,8 +609,10 @@ export type SymposiumSessionDbRow = Database['public']['Tables']['symposium_sess
 export interface ReaderCircleRow extends ReaderCircleDbRow {
   requester_username: string;
   requester_display_name: string;
+  requester_is_public?: boolean;
   recipient_username: string;
   recipient_display_name: string;
+  recipient_is_public?: boolean;
 }
 
 /**
@@ -619,6 +622,8 @@ export interface ReaderCircleRow extends ReaderCircleDbRow {
 export interface SymposiumSessionRow extends SymposiumSessionDbRow {
   host_username: string;
   host_display_name: string;
+  host_is_public?: boolean;
   fellow_username: string;
   fellow_display_name: string;
+  fellow_is_public?: boolean;
 }

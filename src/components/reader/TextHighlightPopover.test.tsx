@@ -408,6 +408,7 @@ describe('TextHighlightPopover', () => {
     expect(screen.getByTestId('popover-fellow-attribution')).toBeInTheDocument();
     expect(screen.getByText('Plato of Athens')).toBeInTheDocument();
     expect(screen.getByText('@plato')).toBeInTheDocument();
+    expect(screen.getByTestId('popover-fellow-identity-link').tagName).toBe('SPAN');
     expect(screen.getByText(/Profound soliloquy reflection by Plato/i)).toBeInTheDocument();
     expect(screen.queryByTestId('highlight-delete-btn')).not.toBeInTheDocument();
 
@@ -419,6 +420,36 @@ describe('TextHighlightPopover', () => {
     fireEvent.click(screen.getByTestId('fellow-popover-add-own-note-btn'));
     expect(screen.getByTestId('highlight-color-yellow')).toBeInTheDocument();
     expect(screen.getByTestId('highlight-note-textarea')).toBeInTheDocument();
+  });
+
+  it('links popover fellow attribution to /u/[username] in a new tab when fellowIsPublic is true', () => {
+    render(
+      <TextHighlightPopover
+        {...defaultProps}
+        fellowAnnotation={{
+          id: 'fellow-ann-pub',
+          bookId: 1342,
+          chapterIndex: 0,
+          chapterPage: 1,
+          selectedText: 'To be, or not to be',
+          color: 'amber',
+          note: 'Public commentary',
+          createdAt: '2026-10-15T10:00:00Z',
+          updatedAt: '2026-10-15T10:00:00Z',
+          isFellow: true,
+          fellowUsername: 'plato',
+          fellowDisplayName: 'Plato of Athens',
+          fellowIsPublic: true,
+        }}
+        isFellowOnly={true}
+      />
+    );
+
+    const link = screen.getByTestId('popover-fellow-identity-link');
+    expect(link.tagName).toBe('A');
+    expect(link).toHaveAttribute('href', '/u/plato');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('allows 1-click saving of fellow highlight via fellow-popover-save-highlight-btn', () => {

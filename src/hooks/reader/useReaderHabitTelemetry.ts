@@ -200,7 +200,10 @@ export function useReaderHabitTelemetry({
     const currentChapterIndex = isHost
       ? activeSymposium.fellow_chapter
       : activeSymposium.host_chapter;
-    return { username, displayName, progress, currentChapterIndex };
+    const isPublic = Boolean(
+      isHost ? activeSymposium.fellow_is_public : activeSymposium.host_is_public
+    );
+    return { username, displayName, isPublic, progress, currentChapterIndex };
   }, [activeSymposium, userId]);
 
   const [isMilestoneDismissed, setIsMilestoneDismissed] = useState(false);

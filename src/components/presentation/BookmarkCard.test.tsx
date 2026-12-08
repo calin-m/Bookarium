@@ -328,10 +328,50 @@ describe('BookmarkCard', () => {
 
     const symposiumBtn = screen.getByTestId('bookmark-card-invite-symposium-btn');
     expect(symposiumBtn).toBeInTheDocument();
+    expect(symposiumBtn).toHaveAttribute('data-symposium-state', 'none');
     fireEvent.click(symposiumBtn);
 
     expect(screen.getByTestId('symposium-invite-modal')).toBeInTheDocument();
     expect(screen.getByText('Symposium Volume')).toBeInTheDocument();
+  });
+
+  it('highlights the Symposium button when an active or pending symposium exists for the book', async () => {
+    const { act } = await import('@testing-library/react');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    act(() => {
+      useFellowshipStore.setState({
+        symposiums: [
+          {
+            id: 'sym-bm-1',
+            book_id: mockVolume.book.id,
+            book_title: mockVolume.book.title,
+            host_id: 'u1',
+            host_username: 'me',
+            host_display_name: 'Me',
+            fellow_id: 'u2',
+            fellow_username: 'shelley',
+            fellow_display_name: 'Mary Shelley',
+            host_chapter: 1,
+            host_progress: 20,
+            fellow_chapter: 2,
+            fellow_progress: 35,
+            status: 'active',
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      });
+    });
+
+    render(<BookmarkCard volume={mockVolume} />);
+    const symposiumBtn = screen.getByTestId('bookmark-card-invite-symposium-btn');
+    expect(symposiumBtn).toHaveAttribute('data-symposium-state', 'active');
+    expect(symposiumBtn).toHaveAttribute('title', 'In Symposium with Mary Shelley (@shelley)');
+    expect(symposiumBtn).toHaveClass('border-amber-500/40', 'bg-amber-500/10');
+
+    act(() => {
+      useFellowshipStore.getState().clearFellowshipState();
+    });
   });
 
   it('renders interactive offline toggle button and handles save, remove, and downloading states', () => {

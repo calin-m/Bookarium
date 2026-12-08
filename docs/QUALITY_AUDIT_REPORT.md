@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 08 Dec 2026 11:36:50 GMT  
+**Last Generated**: Tue, 08 Dec 2026 12:43:23 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 339 passed  
-**Total Verified Tests**: 3265 passed  
+**Total Test Suites**: 340 passed  
+**Total Verified Tests**: 3283 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/` & `scripts/` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **339/339 test suites passed** (3265 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **340/340 test suites passed** (3283 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 190 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.26%** (21337/21936) — *Target: $\ge$ 95%*
-- **Statements**: **95.91%** (22877/23852) — *Target: $\ge$ 95%*
-- **Functions**: **95.98%** (4330/4511) — *Target: $\ge$ 92%*
-- **Branches**: **88.04%** (21304/24198) — *Target: $\ge$ 85%*
+- **Lines**: **97.14%** (21484/22116) — *Target: $\ge$ 95%*
+- **Statements**: **95.78%** (23030/24044) — *Target: $\ge$ 95%*
+- **Functions**: **95.67%** (4359/4556) — *Target: $\ge$ 92%*
+- **Branches**: **87.94%** (21589/24547) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (339 Suites / 3265 Tests)
+## 🧪 Comprehensive Test Suite Catalog (340 Suites / 3283 Tests)
 
 ### 🚀 App Routes & Pages (37 Suites · 318 Tests)
 
@@ -578,7 +578,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (42 Suites · 607 Tests)
+### 🎨 Catalog & Presentation (42 Suites · 609 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -669,7 +669,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookmarkCard.test.tsx</code></b> (29 tests)</summary>
+<summary><b><code>src/components/presentation/BookmarkCard.test.tsx</code></b> (30 tests)</summary>
 
 - ✔ `renders book metadata, formatted author names, unified copy tooltip, progress bar, and reading coordinates`
 - ✔ `triggers onResume callback and warms reader store when Resume button is clicked`
@@ -689,6 +689,7 @@
 - ✔ `renders "Read Again" button with RotateCcw icon and accessible label when status is completed`
 - ✔ `renders Protected badge and disabled Restricted button when book is restricted under jurisdiction`
 - ✔ `opens SymposiumInviteModal pre-populated with the volume when Invite Fellow to Symposium button is clicked`
+- ✔ `highlights the Symposium button when an active or pending symposium exists for the book`
 - ✔ `renders interactive offline toggle button and handles save, remove, and downloading states`
 - ✔ `renders authentic notched bookmark ribbon marker matching reading status and hover interaction`
 - ✔ `triggers onActivate on click, and onDeactivate on mouseLeave on desktop and on blur`
@@ -1217,7 +1218,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (41 tests)</summary>
+<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (42 tests)</summary>
 
 - ✔ `should render brand and navigation items with responsive title classes`
 - ✔ `should fill highlighter icon when annotations are saved in notebook`
@@ -1247,6 +1248,7 @@
 - ✔ `renders dynamic active view masthead subtitle with section theme color and responsive classes`
 - ✔ `applies hidden and lg:inline responsive classes to navigation and action text labels`
 - ✔ `renders 0px-width fellowship notification dot on Account link when pending invitations exist`
+- ✔ `reactively updates pending badge and renders Invitations and My Public Profile links inside Account hover menu`
 - ✔ `renders red offline Account button and offline dot when authenticated user is offline`
 - ✔ `renders red offline Sign In button for guests when offline and routes to /account on click`
 - ✔ `falls back to button border when dimensions are 0 (e.g. unmeasured or SSR)`
@@ -1439,7 +1441,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 317 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 320 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (60 tests)</summary>
@@ -1690,7 +1692,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderHeader.test.tsx</code></b> (21 tests)</summary>
+<summary><b><code>src/components/reader/ReaderHeader.test.tsx</code></b> (22 tests)</summary>
 
 - ✔ `renders book title, author, and progress metrics correctly`
 - ✔ `triggers onBack when back button is clicked`
@@ -1713,6 +1715,7 @@
 - ✔ `forwards symposiumCompanion to the sub-header ribbon`
 - ✔ `slides header up out of view as a fixed overlay when isHidden is true`
 - ✔ `renders leather-brown bookmark indicator dot and updated tooltip when hasPinnedBookmark is true`
+- ✔ `launches SymposiumInviteModal directly from ReaderShareModal for signed-in readers`
 
 </details>
 
@@ -1778,7 +1781,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderShareModal.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/reader/ReaderShareModal.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders the live canvas reading card preview, customization controls, and all 8 social share links`
 - ✔ `copies the share link and share caption to the clipboard`
@@ -1789,6 +1792,7 @@
 - ✔ `triggers native device share with PNG file attachment or falls back to link share`
 - ✔ `canonicalizes ephemeral preview window origins to SITE_CONFIG.SITE_URL and passes SITE_CONFIG.SITE_HOST`
 - ✔ `reports actionable status messages when image clipboard copy, PNG export, or native share fails`
+- ✔ `renders Read Together symposium action and active companion status for authenticated readers`
 
 </details>
 
@@ -1917,7 +1921,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/TextHighlightPopover.test.tsx</code></b> (20 tests)</summary>
+<summary><b><code>src/components/reader/TextHighlightPopover.test.tsx</code></b> (21 tests)</summary>
 
 - ✔ `renders all 7 color choices and action buttons`
 - ✔ `calls onSelectColor when a color button is clicked`
@@ -1934,6 +1938,7 @@
 - ✔ `positions docked at bottom with layout centering and zIndex 10002 on touch devices, clearing Read Aloud and software keyboards`
 - ✔ `positions contextually near anchor on desktop devices, flips below top header, and clamps bottom edge`
 - ✔ `renders Read-Only Scholar Attribution view when isFellowOnly is true`
+- ✔ `links popover fellow attribution to /u/[username] in a new tab when fellowIsPublic is true`
 - ✔ `allows 1-click saving of fellow highlight via fellow-popover-save-highlight-btn`
 - ✔ `renders 2-pill overlap switcher when both self and fellow annotations exist`
 - ✔ `renders privacy-aware fallback text when fellow annotation has no note`
@@ -1950,7 +1955,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (33 Suites · 166 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (34 Suites · 178 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2162,7 +2167,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountSymposiumSection.test.tsx</code></b> (7 tests)</summary>
+<summary><b><code>src/components/account/AccountSymposiumSection.test.tsx</code></b> (8 tests)</summary>
 
 - ✔ `renders un-tabbed Active Symposiums, Reader Circle, and conditional Pending Invitations simultaneously`
 - ✔ `hides the Invitations card when pendingCount is 0 and renders clean empty states for symposiums and circle`
@@ -2171,6 +2176,7 @@
 - ✔ `renders completed companion symposium cards, opens New Symposium Pact modal, and handles leaving a symposium with confirmation`
 - ✔ `supports Reader Circle fellow Symposium launch, fellow removal with confirmation, and all pending invitation actions`
 - ✔ `disables live invitation controls and enforces offline parity for uncached symposiums when offline`
+- ✔ `renders Pending Invitations card when only outgoing sent invitations exist (0 incoming)`
 
 </details>
 
@@ -2202,23 +2208,26 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/symposium/FellowshipInvitationsSubTab.test.tsx</code></b> (1 tests)</summary>
+<summary><b><code>src/components/account/symposium/FellowshipInvitationsSubTab.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders incoming and outgoing circle and symposium invitations and invokes action handlers`
+- ✔ `links requester/host names cleanly when requester_is_public or host_is_public is true`
 
 </details>
 
 <details>
-<summary><b><code>src/components/account/symposium/ReaderCircleSubTab.test.tsx</code></b> (1 tests)</summary>
+<summary><b><code>src/components/account/symposium/ReaderCircleSubTab.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `submits scholar invitation handle and triggers symposium and circle removal callbacks`
+- ✔ `links fellow name to /u/[username] strictly when isPublic is true`
 
 </details>
 
 <details>
-<summary><b><code>src/components/account/symposium/SymposiumPactsSubTab.test.tsx</code></b> (1 tests)</summary>
+<summary><b><code>src/components/account/symposium/SymposiumPactsSubTab.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders symposium creation trigger and active reading pacts with leave confirmation`
+- ✔ `makes the companion scholar name clickable when fellow_is_public is true`
 
 </details>
 
@@ -2264,7 +2273,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (14 tests)</summary>
+<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (16 tests)</summary>
 
 - ✔ `renders public scholar view with profile info, telemetry, and bookshelves`
 - ✔ `renders PrivateProfileNotice when is_public is false`
@@ -2280,6 +2289,19 @@
 - ✔ `enforces offline parity: disables fellowship actions and uncached bookshelf items when offline`
 - ✔ `displays Read Book link with offline parity exclusively when bio originates from a highlight`
 - ✔ `uses single-DOM responsive header grid so trust pills span cleanly without wrapping mid-date and renders AmbientSanctuaryGlow`
+- ✔ `supports incoming circle Accept/Decline, outgoing Cancel with confirmation, and invite error display`
+- ✔ `renders In Your Circle badge, Shared Symposiums strip, and per-book shelf Symposium triggers for accepted fellows`
+
+</details>
+
+<details>
+<summary><b><code>src/components/profile/ScholarIdentityLink.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `renders a clickable sanctuary link strictly when isPublic is true and username is valid`
+- ✔ `adds target="_blank" and rel="noopener noreferrer" when openInNewTab is true`
+- ✔ `invokes custom onClick handlers when clicked on a public link`
+- ✔ `renders non-clickable span text when isPublic is false or omitted`
+- ✔ `renders non-clickable span text when username is a placeholder even if isPublic is true`
 
 </details>
 
@@ -2307,12 +2329,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/symposium/SymposiumInviteModal.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/components/symposium/SymposiumInviteModal.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `renders quick Reader Circle handle invite when no accepted fellows exist`
 - ✔ `dispatches a Literary Symposium pact for an accepted fellow scholar`
 - ✔ `renders preselectedFellow, falls back to #1342 when savedBooks is empty, and surfaces error alerts`
 - ✔ `clears stale validation and handle inputs when reopened after close`
+- ✔ `merges suggestedBooks under a Fellow Public Shelves optgroup and blocks duplicate symposium creation`
 
 </details>
 
@@ -3951,7 +3974,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (49 Suites · 408 Tests)
+### 🔄 Hooks & React Query (49 Suites · 409 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (20 tests)</summary>
@@ -4583,11 +4606,12 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/usePublicScholarProfile.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/hooks/usePublicScholarProfile.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `rejects malformed handles immediately and sets not-found title without querying Supabase`
 - ✔ `hydrates public profile, pinned accolades, and shelves for a public scholar handle`
 - ✔ `uses local own-profile fallback for accolades, saved books, and reactive habits when remote queries are empty`
+- ✔ `triggers coalesced fetchFellowshipData when an authenticated visitor views another scholar profile online`
 
 </details>
 

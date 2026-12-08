@@ -1198,8 +1198,18 @@ describe('useFellowshipStore', () => {
       });
       const profilesInSpy = vi.fn().mockResolvedValue({
         data: [
-          { id: 'user-host', username: 'jane_austen_reloaded', display_name: 'Jane Austen' },
-          { id: 'user-fellow', username: 'renamed_bronte', display_name: 'Charlotte Brontë' },
+          {
+            id: 'user-host',
+            username: 'jane_austen_reloaded',
+            display_name: 'Jane Austen',
+            is_public: false,
+          },
+          {
+            id: 'user-fellow',
+            username: 'renamed_bronte',
+            display_name: 'Charlotte Brontë',
+            is_public: true,
+          },
         ],
         error: null,
       });
@@ -1266,13 +1276,17 @@ describe('useFellowshipStore', () => {
       );
       const syncedCircle = useFellowshipStore.getState().circles[0];
       expect(syncedCircle.requester_username).toBe('jane_austen_reloaded');
+      expect(syncedCircle.requester_is_public).toBe(false);
       expect(syncedCircle.recipient_username).toBe('renamed_bronte');
       expect(syncedCircle.recipient_display_name).toBe('Charlotte Brontë');
+      expect(syncedCircle.recipient_is_public).toBe(true);
 
       const syncedSym = useFellowshipStore.getState().symposiums[0];
       expect(syncedSym.host_username).toBe('jane_austen_reloaded');
+      expect(syncedSym.host_is_public).toBe(false);
       expect(syncedSym.fellow_username).toBe('renamed_bronte');
       expect(syncedSym.fellow_display_name).toBe('Charlotte Brontë');
+      expect(syncedSym.fellow_is_public).toBe(true);
     });
 
     it('rejects SQL wildcard handles in inviteFellowByUsername and surfaces Supabase write errors', async () => {

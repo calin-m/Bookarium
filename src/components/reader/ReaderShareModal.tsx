@@ -1,11 +1,19 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Share2 } from 'lucide-react';
+import { Share2, Handshake, Users, Clock } from 'lucide-react';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
+import type { SymposiumCompanionProgress } from './ReaderSubHeaderRibbon';
+import { useAuthStore } from '@/stores/useAuthStore';
+import {
+  useFellowshipStore,
+  formatFellowScholarLabel,
+} from '@/stores/useFellowshipStore';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import {
   CARD_DIMENSIONS,
   renderReadingCardToCanvas,
@@ -29,6 +37,8 @@ export interface ReaderShareModalProps {
   progress?: number;
   currentChapterIndex?: number;
   totalChapters?: number;
+  symposiumCompanion?: SymposiumCompanionProgress | null;
+  onOpenSymposiumModal?: () => void;
 }
 
 export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
@@ -41,9 +51,19 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
   progress = 0,
   currentChapterIndex = 0,
   totalChapters = 1,
+  symposiumCompanion = null,
+  onOpenSymposiumModal,
 }) => {
   const activeTheme = getReaderTheme(theme);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const user = useAuthStore((s) => s.user);
+  const { isOffline } = useNetworkStatus();
+  const numericBookId = typeof bookId === 'number' ? bookId : parseInt(String(bookId), 10);
+  const pendingBookSymposium = useFellowshipStore((s) =>
+    !isNaN(numericBookId) && numericBookId > 0
+      ? s.symposiums.find((sym) => sym.book_id === numericBookId && sym.status === 'pending')
+      : undefined
+  );
 
   const [cardThemeOverride, setCardThemeOverride] = useState<{
     baseTheme: ReaderTheme;
@@ -232,6 +252,70 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
           copyLinkLabel="Copy Share Link"
           cardKindLabel="reading card"
         />
+
+        {user && !isNaN(numericBookId) && numericBookId > 0 && (symposiumCompanion || pendingBookSymposium || onOpenSymposiumModal) && (
+          <div
+            data-testid="reader-share-symposium-section"
+            className={`pt-2.5 mt-1 border-t ${activeTheme.border} flex items-center justify-between gap-2`}
+          >
+            <div className="min-w-0">
+              <p className={`text-[10px] font-mono uppercase tracking-wider font-bold ${activeTheme.textMuted}`}>
+                Read Together
+              </p>
+              {symposiumCompanion ? (
+                <p
+                  data-testid="reader-share-active-symposium"
+                  className="text-xs font-mono text-amber-700 dark:text-amber-300 sepia:text-amber-300 truncate flex items-center gap-1 mt-0.5"
+                >
+                  <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Symposium with{' '}
+                    <ScholarIdentityLink
+                      username={symposiumCompanion.username}
+                      isPublic={symposiumCompanion.isPublic}
+                      openInNewTab
+                    >
+                      {formatFellowScholarLabel(
+                        symposiumCompanion.displayName,
+                        symposiumCompanion.username
+                      )}
+                    </ScholarIdentityLink>
+                  </span>
+                </p>
+              ) : pendingBookSymposium ? (
+                <p
+                  data-testid="reader-share-pending-symposium"
+                  className={`text-xs font-mono ${activeTheme.textMuted} flex items-center gap-1 mt-0.5`}
+                >
+                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Symposium Pact Pending</span>
+                </p>
+              ) : (
+                <p className={`text-[11px] font-sans ${activeTheme.textMuted} truncate`}>
+                  Co-read with a Fellow Scholar
+                </p>
+              )}
+            </div>
+
+            {onOpenSymposiumModal && !symposiumCompanion && !pendingBookSymposium && (
+              <button
+                type="button"
+                disabled={isOffline}
+                onClick={onOpenSymposiumModal}
+                data-testid="reader-share-invite-symposium-btn"
+                title={isOffline ? 'Connect to the internet to invite a Fellow' : 'Invite Fellow to Symposium'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-colors shrink-0 ${
+                  isOffline
+                    ? 'opacity-50 cursor-not-allowed'
+                    : `${activeTheme.button} cursor-pointer active:scale-95`
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Invite Fellow</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </ReaderDrawerShell>
   );

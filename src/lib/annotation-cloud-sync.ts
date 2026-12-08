@@ -61,6 +61,7 @@ export interface FellowAnnotation extends Annotation {
   isFellow: true;
   fellowUsername: string;
   fellowDisplayName?: string;
+  fellowIsPublic?: boolean;
 }
 
 export interface AnnotationOutboxAction {
@@ -81,7 +82,10 @@ export interface AnnotationSyncSlice {
   flushOutbox: (userId: string) => Promise<void>;
   fetchAllFellowAnnotations: (
     currentUserId?: string,
-    fellowScholarsMap?: Record<string, { username: string; display_name?: string | null }>,
+    fellowScholarsMap?: Record<
+      string,
+      { username: string; display_name?: string | null; is_public?: boolean | null }
+    >,
     options?: { minSyncIntervalMs?: number }
   ) => Promise<FellowAnnotation[]>;
 }

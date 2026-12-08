@@ -61,5 +61,46 @@ describe('ReaderCircleSubTab', () => {
       circleId: 'circle-1',
       fellowLabel: 'Mary Shelley (@shelley)',
     });
+    // Private fellow defaults to non-clickable span text (zero broken 404 link)
+    expect(screen.queryByRole('link', { name: 'Mary Shelley' })).not.toBeInTheDocument();
+  });
+
+  it('links fellow name to /u/[username] strictly when isPublic is true', () => {
+    render(
+      <ReaderCircleSubTab
+        acceptedFellows={[
+          {
+            circleId: 'circle-pub',
+            fellowId: 'user-pub',
+            username: 'bronte',
+            displayName: 'Charlotte Brontë',
+            isPublic: true,
+          },
+          {
+            circleId: 'circle-priv',
+            fellowId: 'user-priv',
+            username: 'secret_reader',
+            displayName: 'Secret Reader',
+            isPublic: false,
+          },
+        ]}
+        isOffline={false}
+        inviteHandle=""
+        onInviteHandleChange={vi.fn()}
+        isInviting={false}
+        inviteError={null}
+        inviteSuccess={null}
+        onInviteSubmit={vi.fn()}
+        onOpenSymposiumWithFellow={vi.fn()}
+        onRequestRemoveFellow={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: 'Charlotte Brontë' })).toHaveAttribute(
+      'href',
+      '/u/bronte'
+    );
+    expect(screen.getByText('Secret Reader').tagName).toBe('SPAN');
+    expect(screen.queryByRole('link', { name: 'Secret Reader' })).not.toBeInTheDocument();
   });
 });

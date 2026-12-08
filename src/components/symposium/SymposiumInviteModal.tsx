@@ -25,6 +25,10 @@ export interface SymposiumInviteModalProps {
     username: string;
     displayName: string;
   };
+  suggestedBooks?: Array<{
+    id: number;
+    title: string;
+  }>;
 }
 
 export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
@@ -33,11 +37,13 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
   bookId: initialBookId,
   bookTitle: initialBookTitle,
   preselectedFellow,
+  suggestedBooks = [],
 }) => {
-  const { getAcceptedFellows, createSymposiumInvite, inviteFellowByUsername } =
+  const { symposiums, getAcceptedFellows, createSymposiumInvite, inviteFellowByUsername } =
     useFellowshipStore(
       useShallow((s) => ({
         circles: s.circles,
+        symposiums: s.symposiums,
         getAcceptedFellows: s.getAcceptedFellows,
         createSymposiumInvite: s.createSymposiumInvite,
         inviteFellowByUsername: s.inviteFellowByUsername,
@@ -47,14 +53,22 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
   const readableSavedBooks = savedBooks.filter(
     (b) => b.content_format !== 'none'
   );
+  const suggestedOnlyBooks: Array<{ id: number; title: string }> = [];
+  const seenBookIds = new Set(readableSavedBooks.map((b) => b.id));
+  for (const sb of suggestedBooks) {
+    if (sb && typeof sb.id === 'number' && sb.id > 0 && sb.title?.trim() && !seenBookIds.has(sb.id)) {
+      seenBookIds.add(sb.id);
+      suggestedOnlyBooks.push({ id: sb.id, title: sb.title.trim() });
+    }
+  }
 
   const acceptedFellows: AcceptedFellowSummary[] = getAcceptedFellows();
   const [selectedFellowId, setSelectedFellowId] = useState<string>(
     preselectedFellow?.fellowId || acceptedFellows[0]?.fellowId || ''
   );
-  const [selectedBookId, setSelectedBookId] = useState<number>(
-    initialBookId || readableSavedBooks[0]?.id || 1342
-  );
+  const defaultBookId =
+    initialBookId || readableSavedBooks[0]?.id || suggestedOnlyBooks[0]?.id || 1342;
+  const [selectedBookId, setSelectedBookId] = useState<number>(defaultBookId);
   const [newFellowHandle, setNewFellowHandle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -67,6 +81,8 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
       setErrorMsg(null);
       setSuccessMsg(null);
       setNewFellowHandle('');
+      setSelectedBookId(defaultBookId);
+      setSelectedFellowId(preselectedFellow?.fellowId || acceptedFellows[0]?.fellowId || '');
     }
   }
 
@@ -75,10 +91,25 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
     acceptedFellows.find((f) => f.fellowId === selectedFellowId) ||
     acceptedFellows[0];
 
-  const selectedBookObj = savedBooks.find((b) => b.id === (initialBookId ?? selectedBookId));
+  const existingPactBookIds = new Set<number>();
+  if (effectiveFellow?.fellowId) {
+    for (const sym of symposiums) {
+      if (sym.host_id === effectiveFellow.fellowId || sym.fellow_id === effectiveFellow.fellowId) {
+        existingPactBookIds.add(sym.book_id);
+      }
+    }
+  }
+
+  const candidateBookId = initialBookId ?? selectedBookId;
+  const selectedBookObj =
+    savedBooks.find((b) => b.id === candidateBookId) ||
+    suggestedOnlyBooks.find((b) => b.id === candidateBookId);
   const effectiveBookId = initialBookId ?? selectedBookObj?.id ?? selectedBookId;
   const effectiveBookTitle =
     initialBookTitle || selectedBookObj?.title || `Volume #${effectiveBookId}`;
+  const hasExistingPactForSelectedBook = Boolean(
+    effectiveFellow?.fellowId && existingPactBookIds.has(effectiveBookId)
+  );
 
   const handleQuickCircleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,22 +180,39 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
               >
                 {initialBookTitle}
               </p>
-            ) : readableSavedBooks.length > 0 ? (
+            ) : readableSavedBooks.length > 0 || suggestedOnlyBooks.length > 0 ? (
               <Select
                 wrapperClassName="mt-1"
                 aria-label="Select volume for Symposium"
-                value={selectedBookId}
+                value={effectiveBookId}
                 onChange={(e) => setSelectedBookId(Number(e.target.value))}
                 className="w-full appearance-none py-2 pl-3 pr-8 text-base sm:text-xs font-mono rounded-xl border border-border bg-card text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40 transition-colors"
                 rightChevron={
                   <ChevronDown className="w-4 h-4 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                 }
               >
-                {readableSavedBooks.map((book) => (
-                  <option key={book.id} value={book.id}>
-                    {book.title}
-                  </option>
-                ))}
+                {readableSavedBooks.length > 0 && (
+                  <optgroup label="Your Saved Books">
+                    {readableSavedBooks.map((book) => (
+                      <option key={`saved-${book.id}`} value={book.id}>
+                        {existingPactBookIds.has(book.id)
+                          ? `${book.title} (Already in Symposium)`
+                          : book.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {suggestedOnlyBooks.length > 0 && (
+                  <optgroup label="Fellow's Public Shelves">
+                    {suggestedOnlyBooks.map((book) => (
+                      <option key={`fellow-${book.id}`} value={book.id}>
+                        {existingPactBookIds.has(book.id)
+                          ? `${book.title} (Already in Symposium)`
+                          : book.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
             ) : (
               <p className="text-sm font-serif font-bold text-foreground">
@@ -258,6 +306,16 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
           Once accepted, both scholars can view and filter shared marginalia in this volume while keeping all other books private.
         </Alert>
 
+        {hasExistingPactForSelectedBook && !successMsg && (
+          <Alert
+            variant="warning"
+            data-testid="symposium-existing-pact-notice"
+            className="rounded-xl flex items-start gap-2"
+          >
+            A Literary Symposium pact with @{effectiveFellow?.username} for &ldquo;{effectiveBookTitle}&rdquo; already exists.
+          </Alert>
+        )}
+
         {errorMsg && (
           <Alert variant="error" className="rounded-xl border-border flex items-start gap-2">
             {errorMsg}
@@ -283,7 +341,7 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
               variant="primary"
               size="sm"
               onClick={handleStartSymposium}
-              disabled={isSubmitting}
+              disabled={isSubmitting || hasExistingPactForSelectedBook}
               className="font-mono text-xs uppercase"
             >
               <Users className="w-3.5 h-3.5 mr-1.5" />

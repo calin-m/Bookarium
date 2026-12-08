@@ -541,5 +541,35 @@ describe('AccountSymposiumSection', () => {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnLine });
     }
   });
+
+  it('renders Pending Invitations card when only outgoing sent invitations exist (0 incoming)', () => {
+    useFellowshipStore.setState({
+      circles: [
+        {
+          id: 'c-sent-only',
+          requester_id: 'u1',
+          requester_username: 'jane_austen',
+          requester_display_name: 'Jane Austen',
+          recipient_id: 'u9',
+          recipient_username: 'dickens',
+          recipient_display_name: 'Charles Dickens',
+          recipient_is_public: true,
+          status: 'pending',
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      symposiums: [],
+    });
+
+    render(<AccountSymposiumSection userId="u1" />);
+
+    expect(screen.getByText('Pending Invitations')).toBeInTheDocument();
+    expect(screen.getByTestId('symposium-pending-badge')).toHaveTextContent('1');
+    expect(screen.getByText('Sent Circle Request')).toBeInTheDocument();
+    const scholarLink = screen.getByRole('link', { name: /Charles Dickens \(@dickens\)/i });
+    expect(scholarLink).toHaveAttribute('href', '/u/dickens');
+    expect(screen.getByRole('button', { name: /Cancel Request/i })).toBeInTheDocument();
+  });
 });
 

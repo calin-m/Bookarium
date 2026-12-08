@@ -7,6 +7,7 @@ import type { ReaderTheme } from '@/stores/useReaderStore';
 import { motionTokens } from '@/components/motion/motion-config';
 import { getReaderTheme } from '@/config/reader-themes';
 import { formatFellowScholarLabel, isPlaceholderUsername } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 export interface ResumeNoticeData {
@@ -18,6 +19,7 @@ export interface ResumeNoticeData {
 export interface SymposiumCompanionProgress {
   username: string;
   displayName: string;
+  isPublic?: boolean;
   progress: number;
   currentChapterIndex: number;
 }
@@ -25,6 +27,7 @@ export interface SymposiumCompanionProgress {
 export interface SymposiumMilestoneNoticeData {
   username: string;
   displayName: string;
+  isPublic?: boolean;
   chapterIndex: number;
   progress: number;
 }
@@ -225,7 +228,15 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                     <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span className="sm:hidden">{Math.round(symposiumCompanion.progress)}%</span>
                     <span className="hidden sm:inline">
-                      {symposiumCompanion.displayName?.trim() || (!isPlaceholderUsername(symposiumCompanion.username) ? `@${symposiumCompanion.username}` : 'Fellow Scholar')}: Sec. {symposiumCompanion.currentChapterIndex + 1} ({Math.round(symposiumCompanion.progress)}%)
+                      <ScholarIdentityLink
+                        username={symposiumCompanion.username}
+                        isPublic={symposiumCompanion.isPublic}
+                        openInNewTab
+                        testId="symposium-companion-profile-link"
+                      >
+                        {symposiumCompanion.displayName?.trim() || (!isPlaceholderUsername(symposiumCompanion.username) ? `@${symposiumCompanion.username}` : 'Fellow Scholar')}
+                      </ScholarIdentityLink>
+                      : Sec. {symposiumCompanion.currentChapterIndex + 1} ({Math.round(symposiumCompanion.progress)}%)
                     </span>
                   </div>
                 </>

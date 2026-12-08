@@ -1305,12 +1305,14 @@ CREATE INDEX IF NOT EXISTS idx_invite_rate_limit_events_requester_created
 ALTER TABLE public.invite_rate_limit_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.invite_rate_limit_events FROM anon, authenticated;
 
--- Privacy-Scoped Fellow Identity Hydration RPC (rejects 2D UUID arrays; masks private display_name & renamed private handles on outbound pending invites)
+-- Privacy-Scoped Fellow Identity Hydration RPC (rejects 2D UUID arrays; masks private display_name & renamed private handles on outbound pending invites; projects is_public for safe UI linking)
+DROP FUNCTION IF EXISTS public.get_fellow_profiles(UUID[]);
 CREATE OR REPLACE FUNCTION public.get_fellow_profiles(target_user_ids UUID[])
 RETURNS TABLE (
   id UUID,
   username TEXT,
-  display_name TEXT
+  display_name TEXT,
+  is_public BOOLEAN
 )
 LANGUAGE plpgsql
 STABLE
@@ -1390,7 +1392,8 @@ BEGIN
         )
       THEN p.display_name
       ELSE NULL
-    END AS display_name
+    END AS display_name,
+    COALESCE(p.is_public, false) AS is_public
   FROM public.profiles p
   WHERE p.id = ANY(v_ids)
     AND (

@@ -7,6 +7,7 @@ import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { computeSharedQuoteSegments, isFellowAnnotation } from '@/lib/reader-annotator';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import {
   ANNOTATION_COLOR_CONFIG,
   FELLOW_NOTEBOOK_CARD_TOKEN,
@@ -108,12 +109,17 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 font-bold"
             >
               <Feather className="w-2.5 h-2.5" />
-              <span>
+              <ScholarIdentityLink
+                username={item.pairedFellowAnnotation.fellowUsername}
+                isPublic={item.pairedFellowAnnotation.fellowIsPublic}
+                openInNewTab
+                onClick={(e) => e.stopPropagation()}
+              >
                 {formatFellowScholarLabel(
                   item.pairedFellowAnnotation.fellowDisplayName,
                   item.pairedFellowAnnotation.fellowUsername
                 )}
-              </span>
+              </ScholarIdentityLink>
             </span>
           )}
           {isFellowAnnotation(item) && (
@@ -122,7 +128,14 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 font-bold"
             >
               <Feather className="w-2.5 h-2.5" />
-              <span>{formatFellowScholarLabel(item.fellowDisplayName, item.fellowUsername)}</span>
+              <ScholarIdentityLink
+                username={item.fellowUsername}
+                isPublic={item.fellowIsPublic}
+                openInNewTab
+                onClick={(e) => e.stopPropagation()}
+              >
+                {formatFellowScholarLabel(item.fellowDisplayName, item.fellowUsername)}
+              </ScholarIdentityLink>
             </span>
           )}
         </div>
@@ -247,10 +260,15 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
         >
           <div className="text-[10px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300 font-bold flex items-center gap-1">
             <Feather className="w-2.5 h-2.5" />
-            <span>
+            <ScholarIdentityLink
+              username={item.pairedFellowAnnotation.fellowUsername}
+              isPublic={item.pairedFellowAnnotation.fellowIsPublic}
+              openInNewTab
+              onClick={(e) => e.stopPropagation()}
+            >
               {item.pairedFellowAnnotation.fellowDisplayName ||
                 `@${item.pairedFellowAnnotation.fellowUsername}`}
-            </span>
+            </ScholarIdentityLink>
           </div>
           {item.pairedFellowAnnotation.note ? (
             <p className="leading-relaxed whitespace-pre-wrap">{item.pairedFellowAnnotation.note}</p>

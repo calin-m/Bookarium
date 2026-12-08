@@ -198,7 +198,9 @@ describe('NotebookQuoteCard', () => {
     expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-1')).toHaveTextContent(
       'Clara Vance (@clara_v)'
     );
-    expect(screen.getByText('Fellow Reflection (Clara Vance (@clara_v))')).toBeInTheDocument();
+    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
+      'Fellow Reflection (Clara Vance (@clara_v))'
+    );
     expect(screen.queryByTestId('edit-quote-btn-fellow-ann-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('delete-quote-btn-fellow-ann-1')).not.toBeInTheDocument();
     expect(screen.getByTestId('jump-reader-btn-fellow-ann-1')).toBeInTheDocument();
@@ -213,16 +215,25 @@ describe('NotebookQuoteCard', () => {
     expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-placeholder')).toHaveTextContent(
       'Clara Vance'
     );
-    expect(screen.getByText('Fellow Reflection (Clara Vance)')).toBeInTheDocument();
+    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
+      'Fellow Reflection (Clara Vance)'
+    );
 
-    // Rerender with empty fellowDisplayName to assert @fellowUsername fallback
+    // Rerender with empty fellowDisplayName to assert @fellowUsername fallback and public profile link
     const anonymousFellowAnn = {
       ...fellowAnnotation,
       id: 'fellow-ann-2',
       fellowDisplayName: '',
+      fellowIsPublic: true,
     };
     rerender(<NotebookQuoteCard {...defaultProps} annotation={anonymousFellowAnn} />);
-    expect(screen.getByText('Fellow Reflection (@clara_v)')).toBeInTheDocument();
+    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
+      'Fellow Reflection (@clara_v)'
+    );
+    const badgeLink = screen
+      .getByTestId('notebook-fellow-badge-fellow-ann-2')
+      .querySelector('a');
+    expect(badgeLink).toHaveAttribute('href', '/u/clara_v');
   });
 
   it('renders paired fellow badge, shared quote overlap span, and stacked reflections when pairedFellowAnnotation is present', () => {
@@ -269,7 +280,13 @@ describe('NotebookQuoteCard', () => {
     expect(
       screen.getByTestId('notebook-paired-fellow-note-fellow-ann-paired')
     ).toHaveTextContent('A timeless classical satire on matrimonial economics.');
-    expect(screen.getByText('Fellow Reflection (Clara Vance (@clara_v))')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('notebook-paired-fellow-note-fellow-ann-paired')
+    ).toHaveTextContent('Fellow Reflection (Clara Vance (@clara_v))');
+    // Private fellow renders plain span (zero dead-end profile link)
+    expect(
+      screen.getByTestId('notebook-fellow-badge-fellow-ann-paired').querySelector('a')
+    ).toBeNull();
   });
 
   it('renders fellow box with fallback attribution line when pairedFellowAnnotation has no written note', () => {

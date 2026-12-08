@@ -13,6 +13,7 @@ import { useHasMounted } from '@/hooks/useHasMounted';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
 import { Textarea } from '@/components/ui/Textarea';
 import { motionTokens } from '@/components/motion/motion-config';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 
 export interface TextHighlightPopoverProps {
   isOpen: boolean;
@@ -329,17 +330,26 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 sepia:text-amber-800 font-serif font-bold text-[10px] shrink-0">
                   <Feather className="w-3 h-3" />
                 </span>
-                {fellowAnnotation.fellowDisplayName &&
-                  fellowAnnotation.fellowDisplayName !== fellowAnnotation.fellowUsername && (
-                    <span className="font-serif font-bold text-xs text-inherit truncate">
-                      {fellowAnnotation.fellowDisplayName}
-                    </span>
-                  )}
-                <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 sepia:text-amber-800 truncate">
-                  {!isPlaceholderUsername(fellowAnnotation.fellowUsername)
-                    ? `@${fellowAnnotation.fellowUsername}`
-                    : (!fellowAnnotation.fellowDisplayName ? 'Fellow Scholar' : '')}
-                </span>
+                <ScholarIdentityLink
+                  username={fellowAnnotation.fellowUsername}
+                  isPublic={fellowAnnotation.fellowIsPublic}
+                  openInNewTab
+                  testId="popover-fellow-identity-link"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 min-w-0 truncate"
+                >
+                  {fellowAnnotation.fellowDisplayName &&
+                    fellowAnnotation.fellowDisplayName !== fellowAnnotation.fellowUsername && (
+                      <span className="font-serif font-bold text-xs text-inherit truncate">
+                        {fellowAnnotation.fellowDisplayName}
+                      </span>
+                    )}
+                  <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 sepia:text-amber-800 truncate">
+                    {!isPlaceholderUsername(fellowAnnotation.fellowUsername)
+                      ? `@${fellowAnnotation.fellowUsername}`
+                      : (!fellowAnnotation.fellowDisplayName ? 'Fellow Scholar' : '')}
+                  </span>
+                </ScholarIdentityLink>
                 <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-800 border border-amber-500/20 shrink-0">
                   Fellow
                 </span>

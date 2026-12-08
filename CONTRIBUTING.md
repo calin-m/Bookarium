@@ -93,7 +93,7 @@ npm run docs:sync
 ```bash
 npm run verify
 ```
-Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `339` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
+Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `340` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
 
 ---
 

@@ -372,32 +372,87 @@ describe('Navbar component', () => {
   it('renders 0px-width fellowship notification dot on Account link when pending invitations exist', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
-    useAuthStore.setState({
-      user: { id: 'u1', email: 'reader@bookarium.test' } as any,
-      profile: { display_name: 'Test Reader' } as any,
-    });
-    useFellowshipStore.setState({
-      circles: [
-        {
-          id: 'circle-pending-1',
-          requester_id: 'u2',
-          requester_username: 'marcus_aurelius',
-          requester_display_name: 'Marcus Aurelius',
-          recipient_id: 'u1',
-          recipient_username: 'reader',
-          recipient_display_name: 'Test Reader',
-          status: 'pending',
-          created_at: '2026-10-15T10:00:00Z',
-          updated_at: '2026-10-15T10:00:00Z',
-        },
-      ],
-      symposiums: [],
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+        profile: { display_name: 'Test Reader', username: 'reader', is_public: true } as any,
+      });
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'circle-pending-1',
+            requester_id: 'u2',
+            requester_username: 'marcus_aurelius',
+            requester_display_name: 'Marcus Aurelius',
+            recipient_id: 'u1',
+            recipient_username: 'reader',
+            recipient_display_name: 'Test Reader',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+        symposiums: [],
+      });
     });
 
     render(<Navbar activeView="catalog" />);
     expect(screen.getByTestId('navbar-fellowship-dot')).toBeInTheDocument();
 
-    useFellowshipStore.getState().clearFellowshipState();
+    act(() => {
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
+
+  it('reactively updates pending badge and renders Invitations and My Public Profile links inside Account hover menu', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    act(() => {
+      useAuthStore.setState({
+        user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+        profile: { display_name: 'Test Reader', username: 'reader_pub', is_public: true } as any,
+      });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+
+    render(<Navbar activeView="catalog" />);
+    expect(screen.queryByTestId('navbar-fellowship-dot')).toBeNull();
+
+    // Update store reactively after mount -> dot appears immediately
+    act(() => {
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'c-in',
+            requester_id: 'u2',
+            requester_username: 'shelley',
+            requester_display_name: 'Mary Shelley',
+            recipient_id: 'u1',
+            recipient_username: 'reader_pub',
+            recipient_display_name: 'Test Reader',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+        symposiums: [],
+      });
+    });
+    expect(screen.getByTestId('navbar-fellowship-dot')).toBeInTheDocument();
+
+    const wrapper = screen.getByLabelText('User Account').parentElement!;
+    fireEvent.mouseEnter(wrapper);
+    const inviteLink = screen.getByTestId('navbar-hover-fellowship-link');
+    expect(inviteLink).toHaveAttribute('href', '/account?tab=symposiums');
+    expect(inviteLink).toHaveTextContent('Invitations');
+    expect(screen.getByTestId('navbar-hover-invite-count')).toHaveTextContent('1');
+
+    const profileLink = screen.getByTestId('navbar-hover-public-profile-link');
+    expect(profileLink).toHaveAttribute('href', '/u/reader_pub');
+
+    act(() => {
+      useFellowshipStore.getState().clearFellowshipState();
+    });
   });
 
   it('renders red offline Account button and offline dot when authenticated user is offline', async () => {

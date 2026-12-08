@@ -1,18 +1,18 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { BookOpen, UserPlus, Trash2 } from 'lucide-react';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ROUTES } from '@/config/routes';
 
 export interface AcceptedFellowItem {
   circleId: string;
   fellowId: string;
   username: string;
   displayName: string;
+  isPublic?: boolean;
 }
 
 export interface ReaderCircleSubTabProps {
@@ -123,13 +123,15 @@ export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
               className="p-4 rounded-xl border border-border bg-card flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <Link
-                  href={ROUTES.PUBLIC_PROFILE(fellow.username)}
-                  className="text-sm font-serif font-bold text-foreground hover:text-primary truncate block"
+                <ScholarIdentityLink
+                  username={fellow.username}
+                  isPublic={fellow.isPublic}
+                  className="text-sm font-serif font-bold text-foreground truncate block"
+                  linkClassName="hover:text-primary hover:underline underline-offset-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                   title={fellow.displayName}
                 >
                   {fellow.displayName}
-                </Link>
+                </ScholarIdentityLink>
                 <p
                   className="text-xs font-mono text-muted-foreground truncate"
                   title={`@${fellow.username}`}
