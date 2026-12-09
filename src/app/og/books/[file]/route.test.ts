@@ -90,4 +90,18 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
     expect(res307.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
     expect(metaSpy).not.toHaveBeenCalled();
   });
+
+  it('fails closed with 503 no-store if an unexpected exception occurs during card resolution', async () => {
+    vi.spyOn(metadataCache, 'resolveBookMetadata').mockRejectedValueOnce(
+      new Error('Unexpected metadata failure')
+    );
+
+    const res503 = await GET(
+      new NextRequest('http://localhost:3000/og/books/1342.png'),
+      { params: Promise.resolve({ file: '1342.png' }) }
+    );
+    expect(res503.status).toBe(503);
+    expect(res503.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(res503.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+  });
 });

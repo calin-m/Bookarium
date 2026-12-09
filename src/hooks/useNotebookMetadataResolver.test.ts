@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useNotebookMetadataResolver } from './useNotebookMetadataResolver';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
@@ -47,6 +47,10 @@ describe('useNotebookMetadataResolver', () => {
       isOnline: true,
       isOffline: false,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('resolves book title, author, and jurisdiction restriction from annotation and featured fixtures, and primes reader store', () => {

@@ -3,14 +3,14 @@
 /**
  * @module
  * @scope Headless Account Security controller managing current-password verified updates,
- *        email verification resends, OAuth identity linking/unlinking, deletion requests, and multi-device sessions.
- * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), require `currentPassword` validation on password updates, and synchronize session revocations across tabs via `BroadcastChannel('bookarium-sessions-sync')` plus `bookarium:auth-token-refreshed`.
- * @invariant Suppress session and security mutations cleanly when `isOffline` or `isPreviewMode`, preserving clear recovery/verification cooldown timers without orphaned network actions.
- * @rationale Centralizing OWASP re-authentication, cross-tab session revocation signaling, and identity invariants keeps security components purely presentational.
+ *        email verification resends, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
+ * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), require `currentPassword` validation on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
+ * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount and avoid updating unmounted state via `isMountedRef`.
+ * @rationale Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
  * @adr ADR-005, ADR-072, ADR-073
  */
 
-import { useState, useEffect, useCallback, useRef, useId } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   generateStrongPassword as generatePasswordUtil,
@@ -18,31 +18,8 @@ import {
 } from '@/lib/password';
 import { useCooldownTimer } from '@/hooks/useCooldownTimer';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useAccountSessionsManager } from './useAccountSessionsManager';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
-
-const SESSIONS_BROADCAST_CHANNEL = 'bookarium-sessions-sync';
-
-function broadcastSessionsChanged(
-  activeChannel: BroadcastChannel | null,
-  userId: string | null,
-  senderId: string
-): void {
-  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
-    return;
-  }
-  const payload = { type: 'sessions-changed', userId, senderId };
-  try {
-    if (activeChannel) {
-      activeChannel.postMessage(payload);
-      return;
-    }
-    const channel = new BroadcastChannel(SESSIONS_BROADCAST_CHANNEL);
-    channel.postMessage(payload);
-    channel.close();
-  } catch {
-    // Non-blocking fallback when BroadcastChannel is restricted
-  }
-}
 
 export interface UseAccountSecurityActionsParams {
   user: User | null;
@@ -125,6 +102,29 @@ export function useAccountSecurityActions({
   const [resendSuccess, setResendSuccess] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
   const { secondsLeft: resendCooldown, startCooldown: startResendCooldown } = useCooldownTimer();
+  const isMountedRef = useRef(true);
+  const resendSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passwordSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const identitySuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (resendSuccessTimerRef.current !== null) {
+        clearTimeout(resendSuccessTimerRef.current);
+        resendSuccessTimerRef.current = null;
+      }
+      if (passwordSuccessTimerRef.current !== null) {
+        clearTimeout(passwordSuccessTimerRef.current);
+        passwordSuccessTimerRef.current = null;
+      }
+      if (identitySuccessTimerRef.current !== null) {
+        clearTimeout(identitySuccessTimerRef.current);
+        identitySuccessTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleResendVerification = async (captchaToken?: string) => {
     if (!user?.email || isResendingVerification || resendCooldown > 0) return;
@@ -138,17 +138,30 @@ export function useAccountSecurityActions({
       const { error } = validToken
         ? await resendVerificationEmail(user.email, validToken)
         : await resendVerificationEmail(user.email);
+      if (!isMountedRef.current) return;
       if (error) {
         setResendError(error.message);
       } else {
         setResendSuccess(true);
         startResendCooldown(60);
-        setTimeout(() => setResendSuccess(false), 5000);
+        if (resendSuccessTimerRef.current !== null) {
+          clearTimeout(resendSuccessTimerRef.current);
+        }
+        resendSuccessTimerRef.current = setTimeout(() => {
+          resendSuccessTimerRef.current = null;
+          if (isMountedRef.current) {
+            setResendSuccess(false);
+          }
+        }, 5000);
       }
     } catch {
-      setResendError('Failed to resend verification email. Please try again later.');
+      if (isMountedRef.current) {
+        setResendError('Failed to resend verification email. Please try again later.');
+      }
     } finally {
-      setIsResendingVerification(false);
+      if (isMountedRef.current) {
+        setIsResendingVerification(false);
+      }
     }
   };
 
@@ -251,6 +264,7 @@ export function useAccountSecurityActions({
             ? await updatePassword(newPassword, currentPassword, validToken)
             : await updatePassword(newPassword, currentPassword);
 
+      if (!isMountedRef.current) return;
       if (error) {
         setPasswordError(error.message);
       } else {
@@ -260,12 +274,24 @@ export function useAccountSecurityActions({
         setConfirmPassword('');
         onClearRecoveryParam();
         clearPasswordRecovery?.();
-        setTimeout(() => setPasswordSuccess(false), 3000);
+        if (passwordSuccessTimerRef.current !== null) {
+          clearTimeout(passwordSuccessTimerRef.current);
+        }
+        passwordSuccessTimerRef.current = setTimeout(() => {
+          passwordSuccessTimerRef.current = null;
+          if (isMountedRef.current) {
+            setPasswordSuccess(false);
+          }
+        }, 3000);
       }
     } catch {
-      setPasswordError('An unexpected error occurred while updating your password.');
+      if (isMountedRef.current) {
+        setPasswordError('An unexpected error occurred while updating your password.');
+      }
     } finally {
-      setIsUpdatingPassword(false);
+      if (isMountedRef.current) {
+        setIsUpdatingPassword(false);
+      }
     }
   };
 
@@ -332,16 +358,29 @@ export function useAccountSecurityActions({
 
     try {
       const { error } = await unlinkOAuthIdentity('google');
+      if (!isMountedRef.current) return;
       if (error) {
         setIdentityError(error.message);
       } else {
         setIdentitySuccess('Google account disconnected.');
-        setTimeout(() => setIdentitySuccess(null), 4000);
+        if (identitySuccessTimerRef.current !== null) {
+          clearTimeout(identitySuccessTimerRef.current);
+        }
+        identitySuccessTimerRef.current = setTimeout(() => {
+          identitySuccessTimerRef.current = null;
+          if (isMountedRef.current) {
+            setIdentitySuccess(null);
+          }
+        }, 4000);
       }
     } catch {
-      setIdentityError('Failed to disconnect Google account. Please try again.');
+      if (isMountedRef.current) {
+        setIdentityError('Failed to disconnect Google account. Please try again.');
+      }
     } finally {
-      setIsUnlinkingGoogle(false);
+      if (isMountedRef.current) {
+        setIsUnlinkingGoogle(false);
+      }
     }
   };
 
@@ -351,264 +390,18 @@ export function useAccountSecurityActions({
     setDeleteError(null);
   };
 
-  // Active Device Sessions state
-  const currentUserId = user?.id ?? null;
-  const [prevSessionUserId, setPrevSessionUserId] = useState<string | null>(currentUserId);
-  const [sessions, setSessions] = useState<ActiveUserSession[]>([]);
-  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
-  const [hasLoadedSessions, setHasLoadedSessions] = useState(false);
-  const [isSessionsRpcUnavailable, setIsSessionsRpcUnavailable] = useState(false);
-  const [sessionsError, setSessionsError] = useState<string | null>(null);
-  const [sessionsSuccess, setSessionsSuccess] = useState<string | null>(null);
-  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
-  const [isSigningOutScope, setIsSigningOutScope] = useState<'local' | 'others' | 'global' | null>(
-    null
-  );
-  const [isSignOutAllModalOpen, setIsSignOutAllModalOpen] = useState(false);
-
-  if (currentUserId !== prevSessionUserId) {
-    setPrevSessionUserId(currentUserId);
-    setSessions([]);
-    setIsLoadingSessions(false);
-    setHasLoadedSessions(false);
-    setIsSessionsRpcUnavailable(false);
-    setSessionsError(null);
-    setSessionsSuccess(null);
-    setRevokingSessionId(null);
-    setIsSigningOutScope(null);
-    setIsSignOutAllModalOpen(false);
-  }
-
-  const reloadActiveSessions = useCallback(
-    async (preserveError = false, isCancelled?: () => boolean) => {
-      if (!currentUserId || isOffline || isPreviewMode || !listActiveSessions || isCancelled?.()) {
-        return;
-      }
-
-      setIsLoadingSessions(true);
-      if (!preserveError) {
-        setSessionsError(null);
-      }
-
-      try {
-        const res = await listActiveSessions();
-        if (isCancelled?.()) return;
-        setSessions(Array.isArray(res?.sessions) ? res.sessions : []);
-        setHasLoadedSessions(true);
-        setIsSessionsRpcUnavailable(Boolean(res?.isRpcUnavailable));
-        if (res?.error) {
-          setSessionsError(res.error.message || 'Unable to load active device sessions.');
-        }
-      } catch (err: unknown) {
-        if (isCancelled?.()) return;
-        setHasLoadedSessions(true);
-        setSessionsError(
-          err instanceof Error ? err.message : 'Unable to load active device sessions.'
-        );
-      } finally {
-        if (!isCancelled?.()) {
-          setIsLoadingSessions(false);
-        }
-      }
-    },
-    [currentUserId, isOffline, isPreviewMode, listActiveSessions]
-  );
-
-  const refreshActiveSessions = useCallback(
-    () => reloadActiveSessions(false),
-    [reloadActiveSessions]
-  );
-
-  const sessionsSyncSenderId = useId();
-  const sessionsSyncChannelRef = useRef<BroadcastChannel | null>(null);
-
-  useEffect(() => {
-    if (
-      !currentUserId ||
-      activeTab !== 'security' ||
-      isOffline ||
-      isPreviewMode ||
-      !listActiveSessions ||
-      hasLoadedSessions
-    ) {
-      return;
-    }
-
-    let cancelled = false;
-    Promise.resolve().then(() => reloadActiveSessions(false, () => cancelled));
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    currentUserId,
+  // Active Device Sessions manager
+  const sessionsManager = useAccountSessionsManager({
+    userId: user?.id ?? null,
     activeTab,
     isOffline,
     isPreviewMode,
+    signOut,
+    signOutOtherDevices,
     listActiveSessions,
-    hasLoadedSessions,
-    reloadActiveSessions,
-  ]);
-
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !currentUserId ||
-      activeTab !== 'security' ||
-      isOffline ||
-      isPreviewMode ||
-      !listActiveSessions
-    ) {
-      sessionsSyncChannelRef.current = null;
-      return;
-    }
-
-    const handleTokenRefreshed = () => {
-      void refreshActiveSessions();
-    };
-    window.addEventListener('bookarium:auth-token-refreshed', handleTokenRefreshed);
-
-    let channel: BroadcastChannel | null = null;
-    const handleBroadcastMessage = (event: MessageEvent) => {
-      const payload = event?.data as
-        | { type?: unknown; userId?: unknown; senderId?: unknown }
-        | undefined;
-      if (payload?.type !== 'sessions-changed') return;
-      if (payload.senderId === sessionsSyncSenderId) return;
-      if (typeof payload.userId === 'string' && payload.userId !== currentUserId) return;
-      void refreshActiveSessions();
-    };
-
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        channel = new BroadcastChannel(SESSIONS_BROADCAST_CHANNEL);
-        sessionsSyncChannelRef.current = channel;
-        channel.addEventListener('message', handleBroadcastMessage);
-      } catch {
-        channel = null;
-        sessionsSyncChannelRef.current = null;
-      }
-    }
-
-    return () => {
-      window.removeEventListener('bookarium:auth-token-refreshed', handleTokenRefreshed);
-      if (channel) {
-        if (sessionsSyncChannelRef.current === channel) {
-          sessionsSyncChannelRef.current = null;
-        }
-        try {
-          channel.removeEventListener('message', handleBroadcastMessage);
-          channel.close();
-        } catch {
-          // Non-blocking cleanup
-        }
-      }
-    };
-  }, [
-    currentUserId,
-    activeTab,
-    isOffline,
-    isPreviewMode,
-    listActiveSessions,
-    refreshActiveSessions,
-    sessionsSyncSenderId,
-  ]);
-
-  const handleSignOutThisBrowser = async () => {
-    if (!signOut || isSigningOutScope) return;
-    setIsSigningOutScope('local');
-    setSessionsError(null);
-    setSessionsSuccess(null);
-
-    try {
-      await signOut('local');
-      onAfterSignOut?.();
-    } catch (err: unknown) {
-      setSessionsError(
-        err instanceof Error ? err.message : 'Failed to sign out from this browser.'
-      );
-    } finally {
-      setIsSigningOutScope(null);
-    }
-  };
-
-  const handleSignOutOtherDevices = async () => {
-    if (!signOutOtherDevices || isSigningOutScope || isOffline) return;
-    setIsSigningOutScope('others');
-    setSessionsError(null);
-    setSessionsSuccess(null);
-
-    try {
-      const { error } = await signOutOtherDevices();
-      if (error) {
-        setSessionsError(error.message || 'Failed to sign out other devices.');
-        return;
-      }
-      setSessions((prev) => prev.filter((item) => item.isCurrent));
-      setSessionsSuccess('Signed out from all other devices.');
-      broadcastSessionsChanged(
-        sessionsSyncChannelRef.current,
-        currentUserId,
-        sessionsSyncSenderId
-      );
-    } catch (err: unknown) {
-      setSessionsError(err instanceof Error ? err.message : 'Failed to sign out other devices.');
-    } finally {
-      setIsSigningOutScope(null);
-    }
-  };
-
-  const handleSignOutAllDevices = async () => {
-    if (!signOut || isSigningOutScope || isOffline) return;
-    setIsSignOutAllModalOpen(false);
-    setIsSigningOutScope('global');
-    setSessionsError(null);
-    setSessionsSuccess(null);
-
-    try {
-      await signOut('global');
-      onAfterSignOut?.();
-    } catch (err: unknown) {
-      setSessionsError(err instanceof Error ? err.message : 'Failed to sign out all devices.');
-    } finally {
-      setIsSigningOutScope(null);
-    }
-  };
-
-  const handleRevokeSession = async (session: ActiveUserSession) => {
-    if (revokingSessionId || isSigningOutScope) return;
-    if (session.isCurrent) {
-      await handleSignOutThisBrowser();
-      return;
-    }
-    if (!revokeSession || isOffline) return;
-
-    setRevokingSessionId(session.id);
-    setSessionsError(null);
-    setSessionsSuccess(null);
-
-    try {
-      const { error } = await revokeSession(session.id);
-      if (error) {
-        setSessionsError(error.message || 'Failed to revoke device session.');
-        if (error.message.toLowerCase().includes('already ended')) {
-          void reloadActiveSessions(true);
-        }
-        return;
-      }
-      setSessions((prev) => prev.filter((item) => item.id !== session.id));
-      setSessionsSuccess('Device session revoked.');
-      broadcastSessionsChanged(
-        sessionsSyncChannelRef.current,
-        currentUserId,
-        sessionsSyncSenderId
-      );
-    } catch (err: unknown) {
-      setSessionsError(err instanceof Error ? err.message : 'Failed to revoke device session.');
-    } finally {
-      setRevokingSessionId(null);
-    }
-  };
+    revokeSession,
+    onAfterSignOut,
+  });
 
   return {
     isResendingVerification,
@@ -653,20 +446,6 @@ export function useAccountSecurityActions({
     deletionEmailSent,
     deleteError,
     handleRequestDeletion,
-    sessions,
-    isLoadingSessions,
-    hasLoadedSessions,
-    isSessionsRpcUnavailable,
-    sessionsError,
-    sessionsSuccess,
-    revokingSessionId,
-    isSigningOutScope,
-    isSignOutAllModalOpen,
-    setIsSignOutAllModalOpen,
-    refreshActiveSessions,
-    handleRevokeSession,
-    handleSignOutThisBrowser,
-    handleSignOutOtherDevices,
-    handleSignOutAllDevices,
+    ...sessionsManager,
   };
 }

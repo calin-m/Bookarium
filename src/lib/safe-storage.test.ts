@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { safeLocalStorage, resolveClientCookieSecureAttribute } from './safe-storage';
+import {
+  safeLocalStorage,
+  resolveClientCookieSecureAttribute,
+  getCookieValue,
+} from './safe-storage';
 
 describe('safeLocalStorage adapter', () => {
   const originalWindow = globalThis.window;
@@ -93,6 +97,28 @@ describe('safeLocalStorage adapter', () => {
       // @ts-expect-error simulating SSR
       delete globalThis.window;
       expect(resolveClientCookieSecureAttribute()).toBe('');
+    });
+  });
+
+  describe('getCookieValue', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      document.cookie = 'bookarium-theme=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      document.cookie = 'theme=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      document.cookie = 'bad_pct=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    });
+
+    it('extracts decoded cookie values using exact prefix boundaries and handles malformed encoding or SSR safely', () => {
+      document.cookie = 'bookarium-theme=sepia%20mode; path=/';
+      expect(getCookieValue('theme')).toBeNull();
+      expect(getCookieValue('bookarium-theme')).toBe('sepia mode');
+      expect(getCookieValue('')).toBeNull();
+
+      document.cookie = 'bad_pct=%E0%A4%A; path=/';
+      expect(getCookieValue('bad_pct')).toBeNull();
+
+      vi.stubGlobal('document', undefined);
+      expect(getCookieValue('bookarium-theme')).toBeNull();
     });
   });
 });

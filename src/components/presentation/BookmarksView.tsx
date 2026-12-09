@@ -105,6 +105,8 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
     return filteredVolumes.slice(start, start + BOOKMARKS_PAGE_SIZE);
   }, [filteredVolumes, safeCurrentPage]);
 
+  const viewportFocusKey = `${safeCurrentPage}:${paginatedVolumes.map((v) => v.book.id).join(',')}`;
+
   // Single-column mobile scroll focus zone (< 1024px) and tactile dismissal
   useMobileViewportCardFocus<number>({
     containerId: 'bookmarks-grid-content',
@@ -115,7 +117,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({ onBrowseCatalog })
     },
     onActiveIdChange: setActiveBookId,
     focusBandRatio: 0.45,
-    deps: [paginatedVolumes],
+    reevaluateKey: viewportFocusKey,
   });
 
   const handlePageChange = (newPage: number) => {

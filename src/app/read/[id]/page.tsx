@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 import { BookReaderClient } from '@/components/reader/BookReaderClient';
 import {
-  isConfirmedMissingBook,
   parseStrictReaderBookId,
   resolveReaderRequestBook,
 } from './reader-layout-utils';
@@ -18,9 +17,9 @@ export default async function BookReaderPage({
     notFound();
   }
 
-  const { isClientTransition, bookData } = await resolveReaderRequestBook(bookId);
+  const { bookData, isConfirmedMissing } = await resolveReaderRequestBook(bookId);
 
-  if (!isClientTransition && !bookData && isConfirmedMissingBook(bookId)) {
+  if (isConfirmedMissing) {
     notFound();
   }
 

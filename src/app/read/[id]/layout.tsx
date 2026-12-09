@@ -3,7 +3,7 @@
  * @scope Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
  * @invariant Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates `checkBookCoverAvailable` strictly on confirmed non-transition books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
  * @rationale Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work and gates R2 `HEAD` checks on confirmed books without scanner-driven probe bursts.
- * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086
+ * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086, ADR-089
  */
 
 import type { Metadata } from 'next';
@@ -15,7 +15,6 @@ import { serializeJsonLd } from '@/lib/csp';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
-  isConfirmedMissingBook,
   parseStrictReaderBookId,
   resolveReaderLayoutContext,
   type ReaderSeoPerson,
@@ -57,7 +56,7 @@ export async function generateMetadata({
   }
 
   // Fast-path: Skip outbound network calls on client-side router navigations to guarantee 0ms transitions
-  const { isClientTransition, bookData, meta, seo, hasVerifiedCover } =
+  const { isClientTransition, bookData, isConfirmedMissing, meta, seo, hasVerifiedCover } =
     await resolveReaderLayoutContext(bookId);
 
   const readerTitle = formatReaderDocumentTitle(meta.title, meta.displayAuthor);
@@ -81,7 +80,7 @@ export async function generateMetadata({
   const shouldNoIndex =
     !isClientTransition &&
     ((bookData && (seo.isUsRestricted || bookData.content_format === 'none')) ||
-      (!bookData && isConfirmedMissingBook(bookId)));
+      (!bookData && isConfirmedMissing));
 
   const ogImages = [
     {

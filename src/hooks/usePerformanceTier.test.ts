@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import {
   usePerformanceTier,
+  usePrefersReducedMotion,
   getClientSnapshot,
   defaultServerInfo,
 } from './usePerformanceTier';
@@ -167,6 +168,84 @@ describe('usePerformanceTier', () => {
     expect(noMatchMediaResult.result.current.allowHeavyMotion).toBe(true);
     expect(noMatchMediaResult.result.current.tier).toBe('high');
     noMatchMediaResult.unmount();
+  });
+
+  it('shares a single window.matchMedia listener across usePrefersReducedMotion subscribers and handles throwing matchMedia', () => {
+    const originalMatchMedia = window.matchMedia;
+    let matches = true;
+    const listeners = new Set<() => void>();
+    const addEventListener = vi.fn(
+      (event: string, listener: EventListenerOrEventListenerObject) => {
+        if (event === 'change' && typeof listener === 'function') {
+          listeners.add(listener as () => void);
+        }
+      }
+    );
+    const removeEventListener = vi.fn(
+      (event: string, listener: EventListenerOrEventListenerObject) => {
+        if (event === 'change' && typeof listener === 'function') {
+          listeners.delete(listener as () => void);
+        }
+      }
+    );
+
+    const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' ? matches : false,
+      media: query,
+      onchange: null,
+      addEventListener,
+      removeEventListener,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: matchMediaMock,
+    });
+
+    try {
+      const first = renderHook(() => usePrefersReducedMotion());
+      const second = renderHook(() => usePrefersReducedMotion());
+
+      expect(first.result.current).toBe(true);
+      expect(second.result.current).toBe(true);
+      expect(addEventListener).toHaveBeenCalledTimes(1);
+
+      matches = false;
+      act(() => {
+        listeners.forEach((listener) => listener());
+      });
+
+      expect(first.result.current).toBe(false);
+      expect(second.result.current).toBe(false);
+
+      first.unmount();
+      expect(removeEventListener).not.toHaveBeenCalled();
+
+      second.unmount();
+      expect(removeEventListener).toHaveBeenCalledTimes(1);
+
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: () => {
+          throw new Error('matchMedia unavailable');
+        },
+      });
+
+      const throwingResult = renderHook(() => usePrefersReducedMotion());
+      expect(throwingResult.result.current).toBe(false);
+      throwingResult.unmount();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });
 

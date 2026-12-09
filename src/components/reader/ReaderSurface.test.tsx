@@ -2471,4 +2471,167 @@ describe('ReaderSurface', () => {
     expect(screen.getByTestId('reader-curl-sheet-bookmark')).toBeInTheDocument();
     fireEvent.touchCancel(interactiveMain);
   });
+
+  it('cleans up nested annotation highlight clearTimer on unmount, skips prevSnapshot cascades in non-3D mode, and purges pageScrollTopCache on typography change', () => {
+    // 1. Nested clearTimer from targetAnnotationId is cleared on unmount
+    vi.useFakeTimers();
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = vi.fn();
+
+    try {
+      const sampleAnnotation: Annotation = {
+        id: 'ann-timer-1',
+        bookId: 1,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Call me Ishmael.',
+        color: 'yellow',
+        createdAt: '2026-12-09T00:00:00.000Z',
+        updatedAt: '2026-12-09T00:00:00.000Z',
+      };
+
+      const { unmount } = render(
+        <ReaderSurface
+          {...defaultProps}
+          annotations={[sampleAnnotation]}
+          targetAnnotationId="ann-timer-1"
+        />
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(160);
+      });
+
+      const clearsBeforeUnmount = clearTimeoutSpy.mock.calls.length;
+      unmount();
+      expect(clearTimeoutSpy.mock.calls.length).toBeGreaterThan(clearsBeforeUnmount);
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+      clearTimeoutSpy.mockRestore();
+      vi.useRealTimers();
+    }
+
+    // 2. Non-3D TTS sentence ticks skip prevSnapshot double-render cascades
+    const onRender = vi.fn();
+    const fadeRender = render(
+      <React.Profiler id="reader-fade" onRender={onRender}>
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="fade"
+          highlightedSentence="Call me Ishmael."
+        />
+      </React.Profiler>
+    );
+    onRender.mockClear();
+
+    fadeRender.rerender(
+      <React.Profiler id="reader-fade" onRender={onRender}>
+        <ReaderSurface
+          {...defaultProps}
+          pageTransition="fade"
+          highlightedSentence="Some years ago..."
+        />
+      </React.Profiler>
+    );
+    expect(onRender).toHaveBeenCalledTimes(1);
+    fadeRender.unmount();
+
+    // 3. Layout/fontSize change clears pageScrollTopCache so returning does not restore stale pixel scrollTop
+    const scrollContainer = render(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText="Page 1 content."
+        fontSize={18}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          chapter: sampleChapter,
+          text: 'Page 2 content.',
+        }}
+      />
+    );
+    const mainEl = screen.getByRole('main');
+    const scrollToSpy = vi.fn();
+    mainEl.scrollTo = scrollToSpy;
+    Object.defineProperty(mainEl, 'getBoundingClientRect', {
+      value: () => ({ top: 0, left: 0, width: 400, height: 600, right: 400, bottom: 600 }),
+    });
+    Object.defineProperty(mainEl, 'scrollTop', { value: 240, configurable: true });
+
+    // Start an interactive curl on page 1 so handleInteractiveCurlStart caches scrollTop=240 for 0:1
+    fireEvent.touchStart(mainEl, { touches: [{ clientX: 340, clientY: 250 }] });
+    fireEvent.touchMove(mainEl, { touches: [{ clientX: 200, clientY: 250 }] });
+    fireEvent.touchCancel(mainEl);
+
+    // Navigate 1 -> 2, then back 2 -> 1 under same fontSize=18 -> restores cached scrollTop 240
+    scrollContainer.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText="Page 2 content."
+        pageTurnDirection={1}
+        pageTurnCount={1}
+        fontSize={18}
+      />
+    );
+
+    scrollToSpy.mockClear();
+    Object.defineProperty(mainEl, 'scrollTop', { value: 0, configurable: true });
+    scrollContainer.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText="Page 1 content."
+        pageTurnDirection={-1}
+        pageTurnCount={2}
+        fontSize={18}
+        nextPagePreview={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          chapter: sampleChapter,
+          text: 'Page 2 content.',
+        }}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 240 }));
+
+    // Re-cache scrollTop=240 on page 1, mutate fontSize -> 24 on page 2 (clears cache), return to page 1 -> resets to top: 0
+    Object.defineProperty(mainEl, 'scrollTop', { value: 240, configurable: true });
+    fireEvent.touchStart(mainEl, { touches: [{ clientX: 340, clientY: 250 }] });
+    fireEvent.touchMove(mainEl, { touches: [{ clientX: 200, clientY: 250 }] });
+    fireEvent.touchCancel(mainEl);
+
+    scrollContainer.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={2}
+        currentPageText="Page 2 content."
+        pageTurnDirection={1}
+        pageTurnCount={3}
+        fontSize={18}
+      />
+    );
+    scrollContainer.rerender(
+      <ReaderSurface
+        {...defaultProps}
+        pageTransition="3d"
+        chapterPage={1}
+        currentPageText="Page 1 content."
+        pageTurnDirection={-1}
+        pageTurnCount={4}
+        fontSize={24}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }));
+    scrollContainer.unmount();
+  });
 });

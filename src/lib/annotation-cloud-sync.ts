@@ -1,7 +1,7 @@
 /**
  * @module src/lib/annotation-cloud-sync
  * @scope Personal `user_annotations` cloud synchronization, outbox queueing/flushing, RFC 4122 UUID generation, and facade re-exports for `fellow-marginalia-sync`.
- * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
+ * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
  * @rationale Isolating personal annotation outbox/sync mechanics and fellow marginalia orchestration keeps `useAnnotationStore.ts` concise while preserving all existing public imports and spy boundaries.
  * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-071, ADR-080
  */
@@ -409,28 +409,44 @@ export function executeAnnotationCloudSync(
         set({
           annotations: merged,
           tombstones: activeTombstones,
-          lastAnnotationSyncAt: new Date().toISOString(),
         });
 
-        // Bidirectional sync: upload guest annotations to Supabase
+        // Bidirectional sync: upload guest annotations to Supabase (queueing on both { error } and throws)
+        let shouldAdvanceSyncTimestamp = true;
         if (unSyncedGuestAnnotations.length > 0) {
           const inserts = unSyncedGuestAnnotations.map((a) => toAnnotationDbRow(a, userId));
-          const { error: upsertError } = await supabase
-            .from('user_annotations')
-            .upsert(inserts, { onConflict: 'id' });
+          let uploadFailed = false;
+          try {
+            const { error: upsertError } = await supabase
+              .from('user_annotations')
+              .upsert(inserts, { onConflict: 'id' });
+            if (upsertError) {
+              uploadFailed = true;
+            }
+          } catch {
+            uploadFailed = true;
+          }
 
-          if (upsertError) {
-            for (const insert of inserts) {
-              appendAnnotationOutboxItem(
-                set,
-                {
-                  type: 'UPSERT_ANNOTATION',
-                  payload: insert as Record<string, unknown>,
-                },
-                false
-              );
+          if (uploadFailed) {
+            if (typeof get().queueOutboxAction === 'function') {
+              for (const insert of inserts) {
+                appendAnnotationOutboxItem(
+                  set,
+                  {
+                    type: 'UPSERT_ANNOTATION',
+                    payload: insert as Record<string, unknown>,
+                  },
+                  false
+                );
+              }
+            } else {
+              shouldAdvanceSyncTimestamp = false;
             }
           }
+        }
+
+        if (shouldAdvanceSyncTimestamp) {
+          set({ lastAnnotationSyncAt: new Date().toISOString() });
         }
 
         // Automatically fetch all Fellow annotations across active/completed symposiums unless

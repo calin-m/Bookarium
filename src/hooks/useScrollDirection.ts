@@ -217,16 +217,23 @@ export function useScrollDirection({
       lastScrollY = scrollY > 0 ? scrollY : 0;
     };
 
+    let rafId: number | null = null;
     const onScroll = () => {
       if (!ticking) {
         ticking = true;
-        window.requestAnimationFrame(updateScrollDir);
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          updateScrollDir();
+        });
       }
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
       if (gestureTimer) {
         clearTimeout(gestureTimer);
       }

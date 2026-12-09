@@ -47,11 +47,16 @@ describe('BookshelfSpine Component', () => {
     expect(screen.getAllByText('Pride and Prejudice').length).toBeGreaterThan(0);
     expect(screen.getByText('Austen')).toBeInTheDocument();
 
-    const spine = screen.getByTestId('shelf-book-1342');
-    fireEvent.keyDown(spine, { key: 'Enter' });
+    const spineOuter = screen.getByTestId('shelf-book-1342');
+    const spineButton = spineOuter.firstElementChild as HTMLElement;
+    expect(spineOuter).not.toHaveAttribute('role');
+    expect(spineButton).toHaveAttribute('role', 'button');
+    expect(spineButton).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(spineButton, { key: 'Enter' });
     expect(handleSpineClick).toHaveBeenCalledWith(mockBook);
 
-    fireEvent.keyDown(spine, { key: ' ' });
+    fireEvent.keyDown(spineButton, { key: ' ' });
     expect(handleSpineClick).toHaveBeenCalledTimes(2);
   });
 
@@ -78,8 +83,10 @@ describe('BookshelfSpine Component', () => {
 
     expect(screen.getByText('75% read')).toBeInTheDocument();
 
-    const hoverCard = screen.getByText('75% read').closest('div.absolute');
-    expect(hoverCard).toHaveClass('hidden', 'lg:group-hover:flex');
+    const hoverCard = screen.getByText('75% read').closest('div.absolute') as HTMLElement;
+    expect(hoverCard).toHaveClass('hidden', 'lg:group-hover:flex', 'lg:group-focus-within:flex');
+    const spineButton = screen.getByTestId('shelf-book-1342').firstElementChild as HTMLElement;
+    expect(spineButton.contains(hoverCard)).toBe(false);
 
     const readBtn = screen.getByLabelText('Open reader for Pride and Prejudice');
     fireEvent.click(readBtn);
@@ -274,8 +281,9 @@ describe('BookshelfSpine Component', () => {
     // Embossed gold 5-star stamp on spine
     expect(screen.getByTitle('Rated 5/5 stars')).toBeInTheDocument();
 
-    // Spine click
-    fireEvent.click(screen.getByTestId('shelf-book-1342'));
+    // Spine click on cloth spine button
+    const spineButton = screen.getByTestId('shelf-book-1342').firstElementChild as HTMLElement;
+    fireEvent.click(spineButton);
     expect(onSpineClick).toHaveBeenCalledWith(anonymousBook);
 
     // Hover Read, Download, Favorite, Bookshelf, Offline buttons to cover all tooltipContent branches
@@ -757,5 +765,6 @@ describe('BookshelfSpine Component', () => {
     const activeInner = screen.getByTestId('shelf-book-2').firstElementChild as HTMLElement;
     expect(activeInner).toHaveClass('rotate-0', '-translate-y-1', 'scale-[1.07]');
     expect(activeInner.style.getPropertyValue('--spine-lean-deg')).toBe('0deg');
+    expect(screen.getByTestId('shelf-book-2')).toHaveClass('focus-within:z-50');
   });
 });

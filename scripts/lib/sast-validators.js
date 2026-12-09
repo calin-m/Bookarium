@@ -2464,6 +2464,33 @@ function auditSecurityDocumentationParity({
 }
 
 /**
+ * Strips JSX, block, and line comments via Babel AST when valid module syntax is supplied
+ * (preserving URLs inside string/JSX literals), falling back strictly to block-comment
+ * stripping for partial snippet inputs.
+ */
+function stripJsxAndScriptComments(source) {
+  if (typeof source !== 'string' || source.length === 0) return '';
+  const { ast, error } = parseSecurityModuleAst(source, {
+    sourceType: 'module',
+    plugins: ['typescript', 'jsx'],
+  });
+  if (!error && ast && Array.isArray(ast.comments) && ast.comments.length > 0) {
+    const comments = [...ast.comments].sort((a, b) => a.start - b.start);
+    let out = '';
+    let cursor = 0;
+    for (const c of comments) {
+      if (typeof c.start === 'number' && typeof c.end === 'number' && c.start >= cursor) {
+        out += source.slice(cursor, c.start);
+        cursor = c.end;
+      }
+    }
+    out += source.slice(cursor);
+    return out;
+  }
+  return source.replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}|\/\*[\s\S]*?\*\//g, '');
+}
+
+/**
  * Validates dynamic technical/legal parity across `/privacy`, `/copyright`, and `AccountDeleteModal`
  * against live Service Worker, IndexedDB cache, Edge CDN TTL, cookie, and sync script specs.
  */
@@ -2495,38 +2522,41 @@ function auditLegalDocumentationParity({
   ],
 } = {}) {
   const violations = [];
+  const cleanPrivacySource = stripJsxAndScriptComments(privacySource);
+  const cleanCopyrightSource = stripJsxAndScriptComments(copyrightSource);
+  const cleanDeleteModalSource = stripJsxAndScriptComments(deleteModalSource);
 
   if (typeof privacySource !== 'string' || privacySource.trim().length === 0) {
     violations.push('src/app/privacy/page.tsx is missing or empty.');
   } else {
-    if (swCacheName && !privacySource.includes(swCacheName)) {
+    if (swCacheName && !cleanPrivacySource.includes(swCacheName)) {
       violations.push(
         `Privacy documentation drift in src/app/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
       );
     }
     if (
       maxCachedCovers > 0 &&
-      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(privacySource)
+      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
         `Privacy documentation drift in src/app/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
       );
     }
-    if (coverCacheTtlDays > 0 && !privacySource.includes(`${coverCacheTtlDays}-day`)) {
+    if (coverCacheTtlDays > 0 && !cleanPrivacySource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
         `Privacy documentation drift in src/app/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
       );
     }
     if (
       defaultOfflineStorageLimitMb > 0 &&
-      !new RegExp(`\\b${defaultOfflineStorageLimitMb}\\s*MiB\\b`, 'i').test(privacySource)
+      !new RegExp(`\\b${defaultOfflineStorageLimitMb}\\s*MiB\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
         `Privacy documentation drift in src/app/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
       );
     }
     for (const cookieName of requiredCookies) {
-      if (cookieName && !privacySource.includes(cookieName)) {
+      if (cookieName && !cleanPrivacySource.includes(cookieName)) {
         violations.push(
           `Privacy documentation drift in src/app/privacy/page.tsx: active cookie "${cookieName}" is undocumented.`
         );
@@ -2538,13 +2568,13 @@ function auditLegalDocumentationParity({
       'cover_cache',
       'Clear All Local Data',
     ]) {
-      if (!privacySource.includes(requiredToken)) {
+      if (!cleanPrivacySource.includes(requiredToken)) {
         violations.push(
           `Privacy documentation drift in src/app/privacy/page.tsx: missing required disclosure "${requiredToken}".`
         );
       }
     }
-    if (/Infrastructure Partners/i.test(privacySource)) {
+    if (/Infrastructure Partners/i.test(cleanPrivacySource)) {
       violations.push(
         'Privacy documentation drift in src/app/privacy/page.tsx: found retired/implied endorsement claim "Infrastructure Partners".'
       );
@@ -2554,25 +2584,25 @@ function auditLegalDocumentationParity({
   if (typeof copyrightSource !== 'string' || copyrightSource.trim().length === 0) {
     violations.push('src/app/copyright/page.tsx is missing or empty.');
   } else {
-    if (cdnTextSeconds > 0 && !copyrightSource.includes(String(cdnTextSeconds))) {
+    if (cdnTextSeconds > 0 && !cleanCopyrightSource.includes(String(cdnTextSeconds))) {
       violations.push(
         `Copyright documentation drift in src/app/copyright/page.tsx: missing Edge CDN text TTL "${cdnTextSeconds}".`
       );
     }
-    if (cdnCoverSeconds > 0 && !copyrightSource.includes(String(cdnCoverSeconds))) {
+    if (cdnCoverSeconds > 0 && !cleanCopyrightSource.includes(String(cdnCoverSeconds))) {
       violations.push(
         `Copyright documentation drift in src/app/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
       );
     }
     if (
       maxCachedCovers > 0 &&
-      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(copyrightSource)
+      !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanCopyrightSource)
     ) {
       violations.push(
         `Copyright documentation drift in src/app/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
       );
     }
-    if (coverCacheTtlDays > 0 && !copyrightSource.includes(`${coverCacheTtlDays}-day`)) {
+    if (coverCacheTtlDays > 0 && !cleanCopyrightSource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
         `Copyright documentation drift in src/app/copyright/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL.`
       );
@@ -2589,14 +2619,14 @@ function auditLegalDocumentationParity({
       'Project Gutenberg Literary Archive Foundation',
       'not officially affiliated',
     ]) {
-      if (!copyrightSource.includes(requiredToken)) {
+      if (!cleanCopyrightSource.includes(requiredToken)) {
         violations.push(
           `Copyright documentation drift in src/app/copyright/page.tsx: missing required compliance detail "${requiredToken}".`
         );
       }
     }
     for (const legacy of forbiddenLegacyPatterns) {
-      if (legacy?.regex && legacy.regex.test(copyrightSource)) {
+      if (legacy?.regex && legacy.regex.test(cleanCopyrightSource)) {
         violations.push(
           `Copyright documentation drift in src/app/copyright/page.tsx: found retired/stale claim "${legacy.label}".`
         );
@@ -2608,7 +2638,7 @@ function auditLegalDocumentationParity({
     violations.push('src/components/account/AccountDeleteModal.tsx is missing or empty.');
   } else {
     for (const token of ['same browser', 'offline downloads']) {
-      if (!deleteModalSource.toLowerCase().includes(token.toLowerCase())) {
+      if (!cleanDeleteModalSource.toLowerCase().includes(token.toLowerCase())) {
         violations.push(
           `Deletion modal drift in src/components/account/AccountDeleteModal.tsx: missing user safeguard "${token}".`
         );

@@ -1,24 +1,53 @@
 'use client';
 
 /**
- * @module
- * @scope Hydration-safe React connectivity hook (`useNetworkStatus`) tracking browser `online` and `offline` events.
- * @invariant Use `useSyncExternalStore` returning a constant `true` from `getServerNetworkSnapshot` so SSR markup and initial client hydration never diverge.
- * @rationale Prevents React hydration mismatch warnings while keeping navbar indicators, catalog fallbacks, and offline guards reactive to browser connectivity changes.
+ * @module src/hooks/useNetworkStatus
+ * @scope Hydration-safe shared React connectivity hook (`useNetworkStatus`) tracking browser `online` and `offline` events through one module-level listener `Set`.
+ * @invariant Use `useSyncExternalStore` with a constant `true` server snapshot (`getServerNetworkSnapshot`) and frozen referentially stable return objects (`ONLINE_STATUS` / `OFFLINE_STATUS`) while managing at most one pair of `window` `online`/`offline` listeners across all mounted callers (`0 -> 1` attach, `1 -> 0` detach).
+ * @rationale Prevents React hydration mismatch warnings and eliminates N× global `window` listener churn across catalog/shelf cards while keeping connectivity indicators synchronized cleanly.
  * @adr ADR-069
  */
 
 import { useSyncExternalStore } from 'react';
 
+export interface NetworkStatus {
+  isOnline: boolean;
+  isOffline: boolean;
+}
+
+const ONLINE_STATUS: NetworkStatus = Object.freeze({
+  isOnline: true,
+  isOffline: false,
+});
+
+const OFFLINE_STATUS: NetworkStatus = Object.freeze({
+  isOnline: false,
+  isOffline: true,
+});
+
+const networkSubscribers = new Set<() => void>();
+
+function notifyNetworkSubscribers(): void {
+  for (const listener of Array.from(networkSubscribers)) {
+    listener();
+  }
+}
+
 function subscribeNetworkStatus(callback: () => void): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
-  window.addEventListener('online', callback);
-  window.addEventListener('offline', callback);
+  networkSubscribers.add(callback);
+  if (networkSubscribers.size === 1) {
+    window.addEventListener('online', notifyNetworkSubscribers);
+    window.addEventListener('offline', notifyNetworkSubscribers);
+  }
   return () => {
-    window.removeEventListener('online', callback);
-    window.removeEventListener('offline', callback);
+    networkSubscribers.delete(callback);
+    if (networkSubscribers.size === 0) {
+      window.removeEventListener('online', notifyNetworkSubscribers);
+      window.removeEventListener('offline', notifyNetworkSubscribers);
+    }
   };
 }
 
@@ -33,11 +62,6 @@ function getServerNetworkSnapshot(): boolean {
   return true;
 }
 
-export interface NetworkStatus {
-  isOnline: boolean;
-  isOffline: boolean;
-}
-
 /**
  * Reactive, SSR-safe hook tracking browser online/offline connectivity state.
  */
@@ -48,8 +72,5 @@ export function useNetworkStatus(): NetworkStatus {
     getServerNetworkSnapshot
   );
 
-  return {
-    isOnline,
-    isOffline: !isOnline,
-  };
+  return isOnline ? ONLINE_STATUS : OFFLINE_STATUS;
 }

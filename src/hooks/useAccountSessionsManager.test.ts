@@ -1,0 +1,143 @@
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useAccountSessionsManager } from './useAccountSessionsManager';
+import type { ActiveUserSession } from '@/lib/session-device-parser';
+
+describe('useAccountSessionsManager', () => {
+  const currentSession: ActiveUserSession = {
+    id: 'session-cur',
+    userAgent: 'Mozilla/5.0 Chrome/120.0 Windows NT 10.0',
+    ipAddress: '127.0.0.1',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-02T00:00:00Z',
+    refreshedAt: null,
+    notAfter: null,
+    isCurrent: true,
+  };
+  const otherSession: ActiveUserSession = {
+    ...currentSession,
+    id: 'session-other',
+    userAgent: 'Mozilla/5.0 Safari/17.0 iPhone',
+    isCurrent: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads sessions on security tab, resets on user change, and handles local/other/global/single revocations', async () => {
+    const listActiveSessions = vi.fn().mockResolvedValue({
+      sessions: [currentSession, otherSession],
+      error: null,
+    });
+    const revokeSession = vi.fn().mockResolvedValue({ error: null });
+    const signOutOtherDevices = vi.fn().mockResolvedValue({ error: null });
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    const onAfterSignOut = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ userId, activeTab }) =>
+        useAccountSessionsManager({
+          userId,
+          activeTab,
+          isOffline: false,
+          isPreviewMode: false,
+          signOut,
+          signOutOtherDevices,
+          listActiveSessions,
+          revokeSession,
+          onAfterSignOut,
+        }),
+      { initialProps: { userId: 'user-1', activeTab: 'security' } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.hasLoadedSessions).toBe(true);
+    });
+    expect(result.current.sessions).toEqual([currentSession, otherSession]);
+
+    await act(async () => {
+      await result.current.handleRevokeSession(otherSession);
+    });
+    expect(revokeSession).toHaveBeenCalledWith('session-other');
+    expect(result.current.sessions).toEqual([currentSession]);
+    expect(result.current.sessionsSuccess).toBe('Device session revoked.');
+
+    await act(async () => {
+      await result.current.handleSignOutOtherDevices();
+    });
+    expect(signOutOtherDevices).toHaveBeenCalledTimes(1);
+    expect(result.current.sessionsSuccess).toBe('Signed out from all other devices.');
+
+    await act(async () => {
+      await result.current.handleRevokeSession(currentSession);
+    });
+    expect(signOut).toHaveBeenCalledWith('local');
+    expect(onAfterSignOut).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.handleSignOutAllDevices();
+    });
+    expect(signOut).toHaveBeenCalledWith('global');
+
+    // Switching user resets session list synchronously
+    rerender({ userId: 'user-2', activeTab: 'profile' });
+    expect(result.current.sessions).toEqual([]);
+    expect(result.current.hasLoadedSessions).toBe(false);
+    expect(result.current.sessionsSuccess).toBeNull();
+  });
+
+  it('reloads automatically on broadcast and auth-token-refreshed events and handles RPC failures', async () => {
+    const listActiveSessions = vi.fn().mockResolvedValue({
+      sessions: [],
+      error: new Error('RPC offline'),
+      isRpcUnavailable: true,
+    });
+    const revokeSession = vi
+      .fn()
+      .mockResolvedValue({ error: new Error('Session already ended') });
+
+    const { result } = renderHook(() =>
+      useAccountSessionsManager({
+        userId: 'user-1',
+        activeTab: 'security',
+        isOffline: false,
+        isPreviewMode: false,
+        listActiveSessions,
+        revokeSession,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.hasLoadedSessions).toBe(true);
+    });
+    expect(result.current.isSessionsRpcUnavailable).toBe(true);
+    expect(result.current.sessionsError).toBe('RPC offline');
+
+    const callCountBeforeEvent = listActiveSessions.mock.calls.length;
+    await act(async () => {
+      window.dispatchEvent(new Event('bookarium:auth-token-refreshed'));
+    });
+    await waitFor(() => {
+      expect(listActiveSessions.mock.calls.length).toBeGreaterThan(callCountBeforeEvent);
+    });
+
+    listActiveSessions.mockResolvedValue({
+      sessions: [],
+      error: null,
+      isRpcUnavailable: false,
+    });
+    const callCountBeforeRevoke = listActiveSessions.mock.calls.length;
+    await act(async () => {
+      await result.current.handleRevokeSession(otherSession);
+    });
+    expect(result.current.sessionsError).toBe('Session already ended');
+    await waitFor(() => {
+      expect(listActiveSessions.mock.calls.length).toBeGreaterThan(callCountBeforeRevoke);
+    });
+  });
+});

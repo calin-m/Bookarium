@@ -5,7 +5,7 @@
  * @scope Store-connected Account Preferences adapter synchronizing reader/speech preferences (`schedulePreferencesCloudSync`), custom preset snapshots, and device-local `offlineStorageLimitMb` quota telemetry.
  * @invariant Keep persisted cloud-synced reader/narration preferences aligned with `schedulePreferencesCloudSync()`, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind device-local `offlineStorageLimitMb` + `useOfflineBooks().storageQuota` directly without scheduling cloud writes.
  * @rationale Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
- * @adr ADR-018, ADR-020, ADR-072, ADR-086
+ * @adr ADR-018, ADR-020, ADR-072, ADR-086, ADR-089
  */
 
 import React, { useMemo } from 'react';

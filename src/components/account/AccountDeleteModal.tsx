@@ -43,6 +43,7 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
   const turnstileRef = React.useRef<TurnstileWidgetHandle>(null);
 
   const handleClose = () => {
+    if (isSendingDeletionEmail) return;
     setCaptchaToken(null);
     setTurnstileError(null);
     onClose();
@@ -71,6 +72,7 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
       onClose={handleClose}
       title={deletionEmailSent ? 'Check Your Email' : 'Request Account Deletion'}
       maxWidth="md"
+      showCloseButton={!isSendingDeletionEmail}
     >
       <div className="p-6 space-y-5" data-testid="delete-account-dialog">
         {deletionEmailSent ? (
@@ -86,14 +88,14 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                 We sent a secure deletion confirmation link to <strong className="text-foreground">{userEmail}</strong>.
               </p>
               <p className="text-[11px] text-muted-foreground font-sans leading-relaxed pt-1">
-                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of your account login, deletion challenge &amp; invite throttle telemetry, bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, habits, accolades, public profile, Reader Circle &amp; Symposium links, and offline downloads on this device.
+                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of your account login, deletion challenge &amp; invite throttle telemetry, bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, habits, accolades, public profile, Reader Circle &amp; Symposium links, and offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device.
               </p>
             </div>
             <div className="pt-2">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={onClose}
+                onClick={handleClose}
                 className="font-mono text-xs uppercase"
               >
                 Close
@@ -114,7 +116,7 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                   For your security, deleting your account requires email confirmation. Clicking below will send a one-time verification link to <strong className="text-foreground">{userEmail}</strong>. Open that link in <strong className="text-foreground">this same browser</strong> to continue — your account will <strong className="text-foreground">remain active</strong> until you confirm on the next screen.
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Confirming deletion permanently erases your account credentials, deletion challenge &amp; invite throttle telemetry, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads on this device.
+                  Confirming deletion permanently erases your account credentials, deletion challenge &amp; invite throttle telemetry, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device.
                 </p>
               </div>
             </div>
@@ -147,7 +149,8 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={onClose}
+                onClick={handleClose}
+                disabled={isSendingDeletionEmail}
                 className="text-xs font-mono uppercase"
               >
                 Cancel

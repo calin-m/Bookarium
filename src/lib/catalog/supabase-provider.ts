@@ -2,7 +2,7 @@
  * @module src/lib/catalog/supabase-provider
  * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), and query builders (`supabase-query-builder.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`) and `coalesceInFlightWithLeader` cold-miss coalescing.
  * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS via `catalog-mappers.ts`.
- * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (cloning caller `clientCountry` without caching `getBookTranslations` DB errors), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` (`bounded-lru.ts`).
+ * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (enforcing `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout`, deduplicating multi-`work_id` editions, and propagating `getBookTranslations` errors via `CatalogProviderError` `503`/`504` so Edge caches never poison with `[]`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` (`bounded-lru.ts`).
  * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`languages`/`era`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`160_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
  * @rationale Keeping SQL query builders, mappers, and hydrators modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
  * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087
@@ -78,7 +78,23 @@ export const MAX_CATALOG_OFFSET = 160_000;
 export const QUOTE_POOL_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const TRANSLATIONS_QUERY_TIMEOUT_MS = 4000;
 const MAX_CATALOG_CACHE_ENTRIES = 64;
+
+function applyOptionalAbortTimeout<T>(query: T, timeoutMs: number): T {
+  const maybeAbortable = query as T & { abortSignal?: (signal: AbortSignal) => T };
+  if (maybeAbortable && typeof maybeAbortable.abortSignal === 'function') {
+    return maybeAbortable.abortSignal(AbortSignal.timeout(timeoutMs));
+  }
+  return query;
+}
+
+function isAbortOrTimeoutFailure(err: unknown): boolean {
+  if (isStatementTimeoutError(err)) return true;
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  return name === 'AbortError' || name === 'TimeoutError';
+}
 
 interface CatalogQueryCacheEntry {
   result: CatalogQueryResult;
@@ -345,6 +361,15 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             const validPassages = filterValidBookPassages(rawQuotes);
             if (validPassages.length === 0) continue;
 
+            const rawContentFormat = (row as { content_format?: unknown }).content_format;
+            const contentFormat: CatalogBook['content_format'] =
+              rawContentFormat === 'txt' ||
+              rawContentFormat === 'epub' ||
+              rawContentFormat === 'html_zip' ||
+              rawContentFormat === 'none'
+                ? rawContentFormat
+                : undefined;
+
             books.push({
               id: row.id,
               title: row.title,
@@ -361,7 +386,8 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               languages: Array.isArray(row.languages) ? row.languages : ['en'],
               copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
               media_type: 'Text',
-              formats: buildR2BookFormats(row.id),
+              formats: buildR2BookFormats(row.id, contentFormat),
+              ...(contentFormat ? { content_format: contentFormat } : {}),
               download_count: typeof row.download_count === 'number' ? row.download_count : 0,
               quotes: validPassages.slice(0, 2),
             });
@@ -644,13 +670,21 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           const supabase = this.getSupabase();
 
           // 1. Fetch work_id(s) for the target book
-          const { data: workMappings, error: workErr } = await supabase
-            .from('book_translations')
-            .select('work_id')
-            .eq('book_id', bookId);
+          const workQuery = applyOptionalAbortTimeout(
+            supabase
+              .from('book_translations')
+              .select('work_id')
+              .eq('book_id', bookId),
+            TRANSLATIONS_QUERY_TIMEOUT_MS
+          );
+          const { data: workMappings, error: workErr } = await workQuery;
 
           if (workErr) {
-            return [];
+            throw new CatalogProviderError(
+              `Supabase translations work lookup error: ${workErr.message || 'Unknown error'}`,
+              isAbortOrTimeoutFailure(workErr) ? 504 : 503,
+              'supabase'
+            );
           }
           if (!workMappings || workMappings.length === 0) {
             this.getTranslationCache().set(cacheKey, {
@@ -663,13 +697,21 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           const workIds = (workMappings as { work_id: string }[]).map((w) => w.work_id);
 
           // 2. Fetch all edition book_ids in the same work(s) (Defense 1: IN subquery defense)
-          const { data: clusterEditions, error: clusterErr } = await supabase
-            .from('book_translations')
-            .select('book_id, language, is_original')
-            .in('work_id', workIds);
+          const clusterQuery = applyOptionalAbortTimeout(
+            supabase
+              .from('book_translations')
+              .select('book_id, language, is_original')
+              .in('work_id', workIds),
+            TRANSLATIONS_QUERY_TIMEOUT_MS
+          );
+          const { data: clusterEditions, error: clusterErr } = await clusterQuery;
 
           if (clusterErr) {
-            return [];
+            throw new CatalogProviderError(
+              `Supabase translations cluster lookup error: ${clusterErr.message || 'Unknown error'}`,
+              isAbortOrTimeoutFailure(clusterErr) ? 504 : 503,
+              'supabase'
+            );
           }
           if (!clusterEditions || clusterEditions.length === 0) {
             this.getTranslationCache().set(cacheKey, {
@@ -679,21 +721,37 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             return [];
           }
 
-          const editions = clusterEditions as {
+          const rawEditions = clusterEditions as {
             book_id: number;
             language: string;
             is_original: boolean;
           }[];
+          const seenEditionBookIds = new Set<number>();
+          const editions: typeof rawEditions = [];
+          for (const ed of rawEditions) {
+            if (!seenEditionBookIds.has(ed.book_id)) {
+              seenEditionBookIds.add(ed.book_id);
+              editions.push(ed);
+            }
+          }
           const editionBookIds = editions.map((e) => e.book_id);
 
           // 3. Fetch title, download_count, copyright, content_format, and creator lifespans for discovered books
-          const { data: books, error: booksErr } = await supabase
-            .from('books')
-            .select('id, title, download_count, copyright, content_format, authors, translators')
-            .in('id', editionBookIds);
+          const booksQuery = applyOptionalAbortTimeout(
+            supabase
+              .from('books')
+              .select('id, title, download_count, copyright, content_format, authors, translators')
+              .in('id', editionBookIds),
+            TRANSLATIONS_QUERY_TIMEOUT_MS
+          );
+          const { data: books, error: booksErr } = await booksQuery;
 
           if (booksErr || !books) {
-            return [];
+            throw new CatalogProviderError(
+              `Supabase translations books lookup error: ${booksErr?.message || 'Empty response'}`,
+              isAbortOrTimeoutFailure(booksErr) ? 504 : 503,
+              'supabase'
+            );
           }
 
           const typedBooks = books as {
@@ -754,8 +812,15 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
           });
           return sorted;
-        } catch {
-          return [];
+        } catch (err: unknown) {
+          if (err instanceof CatalogProviderError) {
+            throw err;
+          }
+          throw new CatalogProviderError(
+            `Supabase translations unexpected failure: ${err instanceof Error ? err.message : String(err)}`,
+            isAbortOrTimeoutFailure(err) ? 504 : 503,
+            'supabase'
+          );
         }
       }
     );

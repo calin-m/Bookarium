@@ -3,7 +3,7 @@
  * @scope Pure client+server catalog projection constants, R2 MIME filter predicates, statement-timeout detection, bibliographic sentinel filtering, and deterministic Quote Pool windowing & sorting helpers.
  * @invariant Never execute network/Supabase queries inside `catalog-mappers.ts`; always synthesize deterministic R2 `formats` and `'Text'` `media_type` via `buildR2BookFormats(row.id, row.content_format ?? 'txt')`, strip 1-item bibliographic sentinel records cleanly, and enforce deterministic `(download_count DESC, id ASC)` tie-breaking in JS.
  * @rationale Isolating pure catalog mappers and column constants from `SupabaseCatalogProvider` prevents client hooks (`useBooks`) and stores from bundling server provider singletons or heavyweight static quote fixtures.
- * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087
+ * @adr ADR-037, ADR-038, ADR-043, ADR-080, ADR-086, ADR-087, ADR-089
  */
 
 import type { CatalogBook, Author, BookPassage } from '@/types/book.types';

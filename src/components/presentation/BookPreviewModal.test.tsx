@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -41,6 +41,11 @@ describe('BookPreviewModal component', () => {
       bookRatings: {},
       bookStatuses: {},
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('renders nothing when isOpen is false or book is null', () => {
@@ -504,14 +509,11 @@ describe('BookPreviewModal component', () => {
   });
 
   it('does not render offline toggle button or downloaded tag inside the open book spread', () => {
-    const handleToggleOffline = vi.fn();
     renderWithQueryClient(
       <BookPreviewModal
         book={defaultBook}
         isOpen={true}
         isOffline={true}
-        isDownloadingOffline={false}
-        onToggleOffline={handleToggleOffline}
         onClose={vi.fn()}
       />
     );
@@ -746,6 +748,54 @@ describe('BookPreviewModal component', () => {
       vi.advanceTimersByTime(1100);
     });
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets state on !isOpen, sets inert/aria-hidden on inactive faces, and permits touch scroll in scrollable descendants', () => {
+    const { rerender } = renderWithQueryClient(
+      <BookPreviewModal book={defaultBook} isOpen={true} onClose={vi.fn()} />
+    );
+
+    const closedCardFace = screen.getByTestId('book-preview-closed-cover');
+    const openSpreadFace = screen.getByTestId('book-preview-open-spread');
+    expect(closedCardFace).toHaveAttribute('aria-hidden', 'false');
+    expect(openSpreadFace).toHaveAttribute('aria-hidden', 'true');
+    expect(openSpreadFace.hasAttribute('inert')).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(closedCardFace).toHaveAttribute('aria-hidden', 'true');
+    expect(closedCardFace.hasAttribute('inert')).toBe(true);
+    expect(openSpreadFace).toHaveAttribute('aria-hidden', 'false');
+    expect(openSpreadFace.hasAttribute('inert')).toBe(false);
+
+    // Scrollable descendant allows touchmove without preventDefault()
+    const scrollableArea = document.createElement('div');
+    scrollableArea.style.overflowY = 'auto';
+    Object.defineProperty(scrollableArea, 'scrollHeight', { configurable: true, value: 400 });
+    Object.defineProperty(scrollableArea, 'clientHeight', { configurable: true, value: 150 });
+    openSpreadFace.appendChild(scrollableArea);
+
+    fireEvent.touchStart(scrollableArea, { touches: [{ clientX: 10, clientY: 120 }] });
+    const touchMoveInScrollable = new Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(touchMoveInScrollable, 'touches', {
+      value: [{ clientX: 10, clientY: 80 }],
+    });
+    scrollableArea.dispatchEvent(touchMoveInScrollable);
+    expect(touchMoveInScrollable.defaultPrevented).toBe(false);
+
+    // Toggling isOpen false -> true resets spread back to initial closed cover cleanly
+    rerender(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <BookPreviewModal book={defaultBook} isOpen={false} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    rerender(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <BookPreviewModal book={defaultBook} isOpen={true} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    expect(screen.getByTestId('book-preview-open-spread')).toHaveAttribute('aria-hidden', 'true');
   });
 });
 

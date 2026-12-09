@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AccountHabitsCard } from './AccountHabitsCard';
 import * as habitsStoreModule from '@/stores/useHabitsStore';
 const { useHabitsStore } = habitsStoreModule;
@@ -9,6 +9,10 @@ describe('AccountHabitsCard', () => {
   beforeEach(() => {
     localStorage.clear();
     useHabitsStore.getState().resetHabits();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders reading habits card with streak, duration, and canonical challenge horizontal strips', () => {
@@ -125,8 +129,9 @@ describe('AccountHabitsCard', () => {
   });
 
   it('triggers cloud sync on mount once per user without re-syncing on completedBooksCount prop changes', () => {
-    const syncMock = vi.fn().mockResolvedValue(undefined);
-    useHabitsStore.setState({ syncWithCloud: syncMock });
+    const syncMock = vi
+      .spyOn(useHabitsStore.getState(), 'syncWithCloud')
+      .mockResolvedValue(undefined);
 
     const { rerender } = render(<AccountHabitsCard userId="user-sync-1" completedBooksCount={3} />);
 

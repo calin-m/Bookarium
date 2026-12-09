@@ -5,7 +5,7 @@
  * @scope Email-verified GDPR account deletion confirmation route enforcing fresh OTP JWT `amr` re-authentication ahead of irreversible erasure.
  * @invariant Require `verifyDeletionSession()` (fresh `<= 30 min` `'otp'`/`'magiclink'` JWT `amr` re-authentication) before unlocking `deleteAccount()`, offer a one-click re-request flow (`requestAccountDeletion`) when expired or unauthenticated, and never invoke partial client wipes if server erasure fails (`Rule 9`).
  * @rationale Enforcing out-of-band email link re-authentication protects accounts against session hijacking and accidental permanent data erasure.
- * @adr ADR-033, ADR-072, ADR-080
+ * @adr ADR-005, ADR-072, ADR-080
  */
 
 import React, { useEffect, useRef, useState } from 'react';

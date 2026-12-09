@@ -2,9 +2,9 @@
  * @module src/app/u/[username]/profile-layout-utils
  * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
  * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
- * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), capping pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+ * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
  * @rationale Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
- * @adr ADR-033, ADR-053, ADR-080, ADR-086
+ * @adr ADR-033, ADR-055, ADR-080, ADR-086
  */
 
 import { BoundedLruCache } from '@/lib/bounded-lru';
@@ -218,6 +218,15 @@ async function fetchPublicScholarCardPayloadUncached(
           .abortSignal(AbortSignal.timeout(1500))
       : Promise.resolve({ data: null }),
   ]);
+
+  if (accoladesRes?.error) {
+    throw new Error(accoladesRes.error.message || 'Failed to load pinned accolades for scholar card.');
+  }
+  const shelvesError =
+    shelvesRes && 'error' in shelvesRes ? (shelvesRes as { error?: { message?: string } | null }).error : null;
+  if (shelvesError) {
+    throw new Error(shelvesError.message || 'Failed to load bookshelves for scholar card.');
+  }
 
   const pinnedAccoladesCount = Array.isArray(accoladesRes?.data)
     ? Math.min(MAX_PUBLIC_PINNED_BOOKPLATES, accoladesRes.data.length)

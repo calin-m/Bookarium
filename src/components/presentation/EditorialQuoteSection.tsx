@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useSyncExternalStore } from 'react';
+import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Quote, BookOpen, ArrowRight } from 'lucide-react';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
@@ -14,20 +14,9 @@ import {
 import { ROUTES } from '@/config/routes';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
+import { useHourlyTimestamp } from '@/hooks/useHourlyClock';
 import { useFeaturedQuotes, useQuoteEnrichedBooks } from '@/hooks/queries/useBooks';
 import type { CatalogBook } from '@/types/book.types';
-
-const subscribeHourly = (callback: () => void) => {
-  const interval = setInterval(callback, 60 * 1000);
-  return () => clearInterval(interval);
-};
-
-const getCurrentHourlyTimestamp = () => {
-  return Math.floor(Date.now() / (1000 * 60 * 60)) * (1000 * 60 * 60);
-};
-
-const getHourlyTimestampSnapshot = () => getCurrentHourlyTimestamp();
-const getHourlyTimestampServerSnapshot = () => getCurrentHourlyTimestamp();
 
 export interface EditorialQuoteSectionProps {
   heroBookId?: number;
@@ -41,11 +30,7 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
   const router = useRouter();
   const { country } = useJurisdiction();
 
-  const hourlyTimestamp = useSyncExternalStore(
-    subscribeHourly,
-    getHourlyTimestampSnapshot,
-    getHourlyTimestampServerSnapshot
-  );
+  const hourlyTimestamp = useHourlyTimestamp();
 
   const { data: quoteEnrichedBooks, isPoolSettled } = useQuoteEnrichedBooks();
 

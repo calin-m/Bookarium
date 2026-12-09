@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useAccoladesStore
  * @scope Literary accolades unlock ledger, pending celebration queue, personal Ex-Libris showcase pinning (`MAX_PINNED_ACCOLADES = 3`), offline pin outbox sync, and write-only pre-sign-out flushing (`flushPendingPinUpdates`).
- * @invariant Cap showcased bookplates strictly at `MAX_PINNED_ACCOLADES` (`3`), preserve pending offline pin mutations (`pendingPinUpdates`) until cloud flush succeeds (flushing pending pin diffs cleanly on voluntary sign-out via `flushPendingPinUpdates(userId)`), and coalesce sync via `accoladesSyncController` (`createUserSyncController`).
+ * @invariant Cap showcased bookplates strictly at `MAX_PINNED_ACCOLADES` (`3`), attach non-blocking error handlers to background `evaluateAndUnlock` upserts, gate `accoladesSyncController.markSynced()` strictly on zero-error cloud upserts while preserving pending offline pin mutations (`pendingPinUpdates`) until flush succeeds (`flushPendingPinUpdates(userId)`), and coalesce sync via `accoladesSyncController` (`createUserSyncController`).
  * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `accoladesSyncController` on explicit unlocks/pins (`invalidateAccoladesSyncCooldown`).
  * @rationale Coalescing sync flights via `accoladesSyncController` and flushing `pendingPinUpdates` before sign-out prevents celebration loops or un-pinned showcase regressions when switching devices after offline milestones.
  * @adr ADR-027, ADR-030, ADR-032, ADR-080, ADR-086
@@ -137,9 +137,11 @@ export const useAccoladesStore = create<AccoladesState>()(
               metadata: {},
             }));
 
-            void supabase
-              .from('user_accolades')
-              .upsert(inserts, { onConflict: 'user_id,accolade_id' });
+            void Promise.resolve(
+              supabase.from('user_accolades').upsert(inserts, { onConflict: 'user_id,accolade_id' })
+            ).catch(() => {
+              // Non-blocking background unlock sync failure
+            });
           }
         }
 
@@ -288,6 +290,7 @@ export const useAccoladesStore = create<AccoladesState>()(
                 (local) => !remoteMap.has(local.id)
               );
 
+              let uploadFailed = false;
               if (localOnly.length > 0) {
                 const inserts = localOnly.map((acc) => ({
                   user_id: userId,
@@ -297,9 +300,12 @@ export const useAccoladesStore = create<AccoladesState>()(
                   metadata: (acc.metadata || {}) as Json,
                 }));
 
-                await supabase
+                const upsertRes = await supabase
                   .from('user_accolades')
                   .upsert(inserts, { onConflict: 'user_id,accolade_id' });
+                if (upsertRes?.error) {
+                  uploadFailed = true;
+                }
               }
 
               // 2. Merge remote records into local state functionally so concurrent unlocks/pins are preserved
@@ -337,7 +343,9 @@ export const useAccoladesStore = create<AccoladesState>()(
                   lastSyncAt: new Date().toISOString(),
                 };
               });
-              accoladesSyncController.markSynced(userId);
+              if (!uploadFailed) {
+                accoladesSyncController.markSynced(userId);
+              }
             } catch {
               // Non-blocking fallback
             } finally {

@@ -1076,4 +1076,103 @@ describe('useReaderSession', () => {
     expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 0, chapterPage: 2 });
     unmount();
   });
+
+  it('prevents stale cloud restore from overwriting manual jumpTo and auto-dismisses cross-device resume notice', async () => {
+    useAuthStore.setState({
+      user: { id: 'user-race', email: 'race@bookarium.test' } as unknown as ReturnType<
+        typeof useAuthStore.getState
+      >['user'],
+    });
+
+    let resolveCloudRestore!: (val: {
+      chapterIndex: number;
+      chapterPage: number;
+      globalPage: number;
+      bookmarkRow?: number;
+      bookmarkText?: string;
+      lastReadAt: string;
+    }) => void;
+    const mockRestore = vi
+      .spyOn(useReaderStore.getState(), 'restoreReadingPositionFromCloud')
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveCloudRestore = resolve;
+          })
+      );
+
+    const { result: jumpResult, unmount: unmountJump } = renderHook(() =>
+      useReaderSession({
+        numericId: 701,
+        hasMounted: true,
+        chaptersWithPagination: mockChapters,
+        totalVolumePages: 3,
+        fontSize: 18,
+        readingMode: 'paginated',
+      })
+    );
+
+    act(() => {
+      jumpResult.current.jumpTo(1, 1);
+    });
+    expect(jumpResult.current.activeChapterIndex).toBe(1);
+
+    await act(async () => {
+      resolveCloudRestore({
+        chapterIndex: 0,
+        chapterPage: 2,
+        globalPage: 2,
+        lastReadAt: '2026-10-30T12:00:00.000Z',
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(jumpResult.current.activeChapterIndex).toBe(1);
+    expect(jumpResult.current.currentChapterPage).toBe(1);
+    unmountJump();
+
+    // Cross-device resume notice auto-dismisses after 4000ms
+    vi.useFakeTimers();
+    try {
+      mockRestore.mockResolvedValueOnce({
+        chapterIndex: 0,
+        chapterPage: 2,
+        globalPage: 2,
+        bookmarkRow: 4,
+        bookmarkText: 'Page 2 content',
+        lastReadAt: '2026-10-30T14:00:00.000Z',
+      });
+
+      const { result: noticeResult, unmount: unmountNotice } = renderHook(() =>
+        useReaderSession({
+          numericId: 702,
+          hasMounted: true,
+          chaptersWithPagination: mockChapters,
+          totalVolumePages: 3,
+          fontSize: 18,
+          readingMode: 'paginated',
+        })
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(noticeResult.current.resumeNotice).toEqual(
+        expect.objectContaining({ page: 2, row: 5 })
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(4100);
+      });
+
+      expect(noticeResult.current.resumeNotice).toBeNull();
+      unmountNotice();
+    } finally {
+      vi.useRealTimers();
+      mockRestore.mockRestore();
+    }
+  });
 });

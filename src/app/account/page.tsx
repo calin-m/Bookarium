@@ -257,6 +257,7 @@ function AccountDashboardContent() {
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
+  const cycleTheme = useThemeStore((s) => s.cycleTheme);
   const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
   const { isHeaderVisible } = useScrollDirection({ enabled: stickyScrollEnabled });
 
@@ -470,7 +471,7 @@ function AccountDashboardContent() {
       }
     },
     onSwipeDirection: setSwipeDirection,
-    enabled: !isDeleteModalOpen,
+    enabled: !isDeleteModalOpen && !isSignOutAllModalOpen,
   });
 
   return (
@@ -748,9 +749,10 @@ function AccountDashboardContent() {
         onFilterOpenChange={setIsAccoladeFilterOpen}
         theme={theme}
         onCycleTheme={() => {
-          const nextTheme: AppTheme =
-            theme === 'light' ? 'sepia' : theme === 'sepia' ? 'dark' : 'light';
-          handleThemeChange(nextTheme);
+          cycleTheme();
+          const nextTheme = useThemeStore.getState().theme;
+          setReaderTheme(nextTheme);
+          schedulePreferencesCloudSync(0);
         }}
         onSwitchGuestMode={setGuestOfflineTab}
         onRefreshSessions={() => {

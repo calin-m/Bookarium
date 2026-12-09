@@ -3,7 +3,7 @@
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, multi-format fallback archives (`books/<id>.epub`, `books/<id>.html.zip`), `covers/<id>.jpg`, and missing-asset/oversized cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
  * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`) and automatically promote `aleph.gutenberg.org` under `--rsync-host=auto` via `--list-only --no-motd` `pg_catalog.csv.gz` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`) whenever strictly newer, honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating both Pass 1/2 `.txt` probes (bypassed on `--force`/`--recheck-missing`) and Pass 3 rich fallback independently on RDF `pg_formats` + `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`), sub-chunking Pass 3 at `RICH_FALLBACK_BATCH_SIZE` (`25`), skipping empty Pass 1 `manifest.txt` handshakes, streaming `rsync --progress` telemetry into `cli-progress.js` heartbeats + per-book stdout status lines, and reporting accurate `Readable Catalog` + `Catalog Metadata Cache` + per-format deletion telemetry alongside `content_format = 'none'` reconciliation on oversized `.txt`-only misses while capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
  * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) requesting canonical `pg<id>.txt` and normalizing legacy `ISO-8859-1`/`Windows-1252` fallback texts to UTF-8 complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests or browser mojibake, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
- * @adr ADR-083, ADR-085
+ * @adr ADR-083, ADR-084, ADR-085, ADR-089
  */
 
 const crypto = require('crypto');
@@ -14,12 +14,18 @@ const zlib = require('zlib');
 const { spawn, spawnSync } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
 const {
+  PRIORITY_HERO_BOOK_IDS,
+  PRIORITY_HERO_BOOK_ID_SET,
+  loadEnv,
+  escapeMarkdownCell,
+  appendStepSummary,
+} = require('./lib/cli-common');
+const {
   R2_DEFAULT_TIMEOUT_MS,
   MAX_R2_BOOK_BYTES,
   MAX_R2_ARCHIVE_BYTES,
   DEFAULT_R2_PUT_CONCURRENCY,
   XML_ENTITY_MAP,
-  loadEnv,
   isHtmlPayload,
   isAllowedR2EndpointUrl,
   getR2Config,
@@ -35,7 +41,6 @@ const {
   listR2PrefixIds,
   fetchBookTextFromR2,
   runWithConcurrency,
-  escapeMarkdownCell,
 } = require('./lib/r2-sigv4');
 const {
   formatDuration,
@@ -181,11 +186,7 @@ function buildGutenbergPathDir(id) {
  * Canonical 27 Hero & Editorial Classic Book IDs (`FEATURED_HERO_BOOKS` in `src/config/featured-books.ts`).
  * Prioritized first ahead of `download_count DESC` so classics and Quote Pool volumes populate R2 first.
  */
-const PRIORITY_HERO_BOOK_IDS = [
-  1342, 84, 2701, 64317, 11, 174, 1661, 345, 98, 35, 2600, 135, 2554, 1260,
-  768, 5200, 43, 1184, 1232, 132, 2680, 1727, 514, 2147, 164, 205, 76,
-];
-const PRIORITY_HERO_BOOK_ID_SET = new Set(PRIORITY_HERO_BOOK_IDS);
+// PRIORITY_HERO_BOOK_IDS & PRIORITY_HERO_BOOK_ID_SET imported from ./lib/cli-common
 
 async function putR2Object(config, key, bodyBuffer, contentType, options = {}) {
   const fetchFn = options.fetchFn || globalThis.fetch;
@@ -1333,9 +1334,7 @@ function formatR2ConsoleSummary(summary, context = {}) {
 }
 
 function appendR2StepSummary(stepSummaryPath, reportMarkdown, fsImpl = fs) {
-  if (!stepSummaryPath || !reportMarkdown) return false;
-  fsImpl.appendFileSync(stepSummaryPath, `\n${reportMarkdown}\n`, 'utf8');
-  return true;
+  return appendStepSummary(stepSummaryPath, reportMarkdown ? `\n${reportMarkdown}\n` : '', fsImpl);
 }
 
 async function runR2AssetSync(customOptions = {}, deps = {}) {

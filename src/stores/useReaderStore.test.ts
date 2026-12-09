@@ -2327,6 +2327,69 @@ describe('useReaderStore', () => {
       await vi.advanceTimersByTimeAsync(2500);
       expect(upsertSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('records tombstones in clearAllVolumes on cloud delete failure and filters ghost rows with bookmark_text IS NULL', async () => {
+      useReaderStore.setState({
+        readingProgress: { 1342: 40 },
+        readingPositions: {
+          1342: {
+            chapterIndex: 1,
+            chapterPage: 5,
+            globalPage: 15,
+            lastReadAt: '2026-12-01T10:00:00.000Z',
+            bookTitle: 'Pride and Prejudice',
+            bookAuthors: ['Jane Austen'],
+          },
+        },
+        deletedPositionBookIds: [],
+        lastReaderSyncAt: null,
+      });
+
+      mockFrom.mockReturnValueOnce({
+        delete: () => ({
+          eq: () => Promise.resolve({ error: { message: 'RLS failure' } }),
+        }),
+      });
+      await useReaderStore.getState().clearAllVolumes('user-clear-tombstone');
+      expect(useReaderStore.getState().deletedPositionBookIds).toEqual([1342]);
+
+      const isMock = vi.fn().mockResolvedValue({ error: null });
+      const lteMock = vi.fn().mockReturnValue({ is: isMock });
+      const eq3Mock = vi.fn().mockReturnValue({ lte: lteMock });
+      const eq2Mock = vi.fn().mockReturnValue({ eq: eq3Mock });
+      const eq1Mock = vi.fn().mockReturnValue({ eq: eq2Mock });
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'reading_progress') {
+          return {
+            delete: vi.fn().mockReturnValue({ eq: eq1Mock }),
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({
+                  data: [
+                    {
+                      book_id: 84,
+                      current_chapter_index: 0,
+                      scroll_offset: 1,
+                      progress_percent: 0,
+                      bookmark_text: null,
+                      last_read_at: '2026-12-01T00:00:00Z',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return { select: vi.fn().mockReturnValue({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }) };
+      });
+
+      useReaderStore.setState({ deletedPositionBookIds: [], lastReaderSyncAt: null });
+      await useReaderStore.getState().syncWithCloud('user-ghost-is-null');
+      expect(lteMock).toHaveBeenCalledWith('scroll_offset', 1);
+      expect(isMock).toHaveBeenCalledWith('bookmark_text', null);
+    });
   });
 });
 

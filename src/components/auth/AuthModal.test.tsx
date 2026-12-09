@@ -976,4 +976,70 @@ describe('AuthModal Component', () => {
     rerender(<AuthModal />);
     expect((screen.getByPlaceholderText('reader@bookarium.org') as HTMLInputElement).value).toBe('');
   });
+
+  it('wires sign_up htmlFor/id labels, exposes alert role on errors, and clears resendSuccess timer on close', async () => {
+    const signUpState = {
+      user: null,
+      isAuthModalOpen: true,
+      authModalView: 'sign_up' as const,
+      error: null,
+      closeAuthModal: vi.fn(),
+      setAuthModalView: vi.fn(),
+      setError: vi.fn(),
+      signUpWithPassword: mockSignUpWithPassword,
+    };
+
+    (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => signUpState);
+    const { rerender } = render(<AuthModal />);
+
+    expect(screen.getByLabelText(/Full Name/i)).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText(/Email/i)).toHaveAttribute('type', 'email');
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText(/Confirm Password/i)).toHaveAttribute('type', 'password');
+
+    vi.useFakeTimers();
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      mockResendVerificationEmail.mockResolvedValueOnce({ error: null });
+      const resendState = {
+        user: null,
+        isAuthModalOpen: true,
+        authModalView: 'sign_in' as const,
+        error: 'Email not confirmed',
+        closeAuthModal: vi.fn(),
+        setAuthModalView: vi.fn(),
+        setError: vi.fn(),
+        signInWithPassword: mockSignInWithPassword,
+        resendVerificationEmail: mockResendVerificationEmail,
+      };
+      (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => resendState);
+      rerender(<AuthModal />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Email not confirmed');
+      fireEvent.change(screen.getByLabelText(/Email/i), {
+        target: { value: 'pending@bookarium.org' },
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Resend Link' }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockResendVerificationEmail).toHaveBeenCalledWith('pending@bookarium.org');
+      expect(screen.getByRole('button', { name: /Wait 60s/i })).toBeInTheDocument();
+
+      const clearsBeforeClose = clearTimeoutSpy.mock.calls.length;
+      resendState.isAuthModalOpen = false;
+      rerender(<AuthModal />);
+      expect(clearTimeoutSpy.mock.calls.length).toBeGreaterThan(clearsBeforeClose);
+
+      act(() => {
+        vi.advanceTimersByTime(5100);
+      });
+    } finally {
+      clearTimeoutSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

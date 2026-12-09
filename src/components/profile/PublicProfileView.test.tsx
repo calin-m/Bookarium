@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   PublicProfileView,
   type PublicScholarProfile,
@@ -63,6 +63,10 @@ describe('PublicProfileView', () => {
         writeText: writeTextMock,
       },
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders public scholar view with profile info, telemetry, and bookshelves', () => {
@@ -192,15 +196,17 @@ describe('PublicProfileView', () => {
   it('renders Invite to Reader Circle button for authenticated visitor and dispatches invite', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
-    const sendInviteMock = vi.fn().mockResolvedValue({ error: null, circle: null });
+    let sendInviteMock!: ReturnType<typeof vi.spyOn>;
     act(() => {
+      sendInviteMock = vi
+        .spyOn(useFellowshipStore.getState(), 'inviteFellowByUsername')
+        .mockResolvedValue({ error: null });
       useAuthStore.setState({
         user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
       });
       useFellowshipStore.setState({
         circles: [],
-        inviteFellowByUsername: sendInviteMock,
-      } as unknown as Partial<ReturnType<typeof useFellowshipStore.getState>>);
+      });
     });
 
     render(<PublicProfileView profile={mockProfile} />);
@@ -517,19 +523,24 @@ describe('PublicProfileView', () => {
   it('supports incoming circle Accept/Decline, outgoing Cancel with confirmation, and invite error display', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
-    const respondSpy = vi.fn().mockResolvedValue({ error: null });
-    const removeSpy = vi.fn().mockResolvedValue({ error: null });
-    const inviteErrorSpy = vi.fn().mockResolvedValue({ error: new Error('Rate limit reached') });
+    let respondSpy!: ReturnType<typeof vi.spyOn>;
+    let removeSpy!: ReturnType<typeof vi.spyOn>;
 
     // 1. Incoming pending circle invite from profile owner
     act(() => {
+      respondSpy = vi
+        .spyOn(useFellowshipStore.getState(), 'respondToCircleInvite')
+        .mockResolvedValue({ error: null });
+      removeSpy = vi
+        .spyOn(useFellowshipStore.getState(), 'removeFellow')
+        .mockResolvedValue({ error: null });
+      vi.spyOn(useFellowshipStore.getState(), 'inviteFellowByUsername').mockResolvedValue({
+        error: new Error('Rate limit reached'),
+      });
       useAuthStore.setState({
         user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
       });
       useFellowshipStore.setState({
-        respondToCircleInvite: respondSpy,
-        removeFellow: removeSpy,
-        inviteFellowByUsername: inviteErrorSpy,
         circles: [
           {
             id: 'c-in-1',
@@ -600,14 +611,14 @@ describe('PublicProfileView', () => {
   it('renders In Your Circle badge, Shared Symposiums strip, and per-book shelf Symposium triggers for accepted fellows', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
-    const acceptSymSpy = vi.fn().mockResolvedValue({ error: null });
-
     act(() => {
+      vi.spyOn(useFellowshipStore.getState(), 'respondToSymposiumInvite').mockResolvedValue({
+        error: null,
+      });
       useAuthStore.setState({
         user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
       });
       useFellowshipStore.setState({
-        respondToSymposiumInvite: acceptSymSpy,
         circles: [
           {
             id: 'c-acc',

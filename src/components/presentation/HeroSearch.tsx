@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
   X,
@@ -22,27 +22,12 @@ import {
 } from '@/config/featured-books';
 import type { CatalogBook } from '@/types/book.types';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
+import { useHourlyIndex } from '@/hooks/useHourlyClock';
+import { usePrefersReducedMotion } from '@/hooks/usePerformanceTier';
 import { useQuoteEnrichedBooks } from '@/hooks/queries/useBooks';
 import { LanguageSelector } from './LanguageSelector';
 import { HeroFeaturedBook3D } from './HeroFeaturedBook3D';
 import { attachHorizontalDragAndWheelScroll } from '@/lib/scroll-utils';
-
-const subscribeHourly = (callback: () => void) => {
-  const interval = setInterval(callback, 60 * 1000);
-  return () => clearInterval(interval);
-};
-
-const getCurrentHourlyIndex = () => {
-  return Math.floor(Date.now() / (1000 * 60 * 60));
-};
-
-const getHourlySnapshot = () => {
-  return getCurrentHourlyIndex();
-};
-
-const getHourlyServerSnapshot = () => {
-  return getCurrentHourlyIndex();
-};
 
 export interface HeroSearchProps {
   search?: string;
@@ -81,28 +66,6 @@ const FEATURES = [
   },
 ];
 
-const subscribeReducedMotion = (callback: () => void) => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
-  try {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    mq.addEventListener?.('change', callback);
-    return () => mq.removeEventListener?.('change', callback);
-  } catch {
-    return () => {};
-  }
-};
-
-const getReducedMotionSnapshot = () => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-};
-
-const getReducedMotionServerSnapshot = () => false;
-
 export interface HeroFeatureTypewriterProps {
   features?: typeof FEATURES;
   testId?: string;
@@ -119,11 +82,7 @@ export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
   const [phase, setPhase] = useState<
     'paused' | 'deleting_desc' | 'deleting_title' | 'paused_empty' | 'typing_title' | 'typing_desc'
   >('paused');
-  const prefersReducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    getReducedMotionServerSnapshot
-  );
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const currentFeature = activeFeatures[featureIdx % activeFeatures.length];
   const Icon = currentFeature.icon;
@@ -250,7 +209,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   }
 
   // Deterministic hourly rotation: the Featured Book changes every hour (3,600,000 ms)
-  const hourlyIndex = useSyncExternalStore(subscribeHourly, getHourlySnapshot, getHourlyServerSnapshot);
+  const hourlyIndex = useHourlyIndex();
 
   // Decoupled editorial spotlight: rotates strictly on an hourly basis by jurisdiction,
   // independent of catalog discovery filters (topic and language)

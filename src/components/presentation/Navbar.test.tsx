@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import { Navbar } from './Navbar';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -19,6 +19,10 @@ describe('Navbar component', () => {
     useBookshelfStore.getState().clearBookshelf();
     useThemeStore.setState({ theme: 'light' });
     document.documentElement.className = '';
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('should render brand and navigation items with responsive title classes', () => {
@@ -289,7 +293,11 @@ describe('Navbar component', () => {
   it('renders active account button styling when activeView is account', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     useAuthStore.setState({
-      user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+      user: {
+        id: 'u1',
+        email: 'reader@bookarium.test',
+        email_confirmed_at: '2026-10-01T00:00:00Z',
+      } as any,
       profile: { display_name: 'Test Reader' } as any,
     });
 
@@ -374,7 +382,11 @@ describe('Navbar component', () => {
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
     act(() => {
       useAuthStore.setState({
-        user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+        user: {
+          id: 'u1',
+          email: 'reader@bookarium.test',
+          email_confirmed_at: '2026-10-01T00:00:00Z',
+        } as any,
         profile: { display_name: 'Test Reader', username: 'reader', is_public: true } as any,
       });
       useFellowshipStore.setState({
@@ -397,19 +409,23 @@ describe('Navbar component', () => {
     });
 
     render(<Navbar activeView="catalog" />);
-    expect(screen.getByTestId('navbar-fellowship-dot')).toBeInTheDocument();
+    expect(screen.getByTestId('navbar-fellowship-dot')).toHaveTextContent('1');
 
     act(() => {
       useFellowshipStore.getState().clearFellowshipState();
     });
   });
 
-  it('reactively updates pending badge and renders Invitations and My Public Profile links inside Account hover menu', async () => {
+  it('renders simplified Account dropdown links and reactively updates notification bubbles across trigger and Invitations link', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
     act(() => {
       useAuthStore.setState({
-        user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+        user: {
+          id: 'u1',
+          email: 'reader@bookarium.test',
+          email_confirmed_at: '2026-10-01T00:00:00Z',
+        } as any,
         profile: { display_name: 'Test Reader', username: 'reader_pub', is_public: true } as any,
       });
       useFellowshipStore.getState().clearFellowshipState();
@@ -418,7 +434,20 @@ describe('Navbar component', () => {
     render(<Navbar activeView="catalog" />);
     expect(screen.queryByTestId('navbar-fellowship-dot')).toBeNull();
 
-    // Update store reactively after mount -> dot appears immediately
+    const wrapper = screen.getByLabelText('User Account').parentElement!;
+    fireEvent.mouseEnter(wrapper);
+    const menu = screen.getByTestId('navbar-account-hover-menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Account' })).toBeInTheDocument();
+    expect(within(menu).getByTestId('navbar-hover-fellowship-link')).toHaveTextContent('Fellowship');
+    expect(within(menu).getByTestId('navbar-hover-public-profile-link')).toHaveTextContent('Public Profile');
+    expect(within(menu).getByTestId('navbar-hover-sign-out-button')).toHaveTextContent('Sign Out');
+    expect(screen.queryByText('Account Sanctuary')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fellowships & Symposiums')).not.toBeInTheDocument();
+    expect(screen.queryByText('My Public Profile')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('navbar-hover-verify-badge')).toBeNull();
+    expect(screen.queryByTestId('navbar-hover-invite-count')).toBeNull();
+
+    // Update store reactively after mount -> trigger bubble displays count and Fellowship flips to Invitations
     act(() => {
       useFellowshipStore.setState({
         circles: [
@@ -438,10 +467,8 @@ describe('Navbar component', () => {
         symposiums: [],
       });
     });
-    expect(screen.getByTestId('navbar-fellowship-dot')).toBeInTheDocument();
+    expect(screen.getByTestId('navbar-fellowship-dot')).toHaveTextContent('1');
 
-    const wrapper = screen.getByLabelText('User Account').parentElement!;
-    fireEvent.mouseEnter(wrapper);
     const inviteLink = screen.getByTestId('navbar-hover-fellowship-link');
     expect(inviteLink).toHaveAttribute('href', '/account?tab=symposiums');
     expect(inviteLink).toHaveTextContent('Invitations');
@@ -455,6 +482,70 @@ describe('Navbar component', () => {
     });
   });
 
+  it('caps trigger bubble at 9+ and surfaces Verify notification badge on Account item for unverified email', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    const onlineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+
+    try {
+      act(() => {
+        useAuthStore.setState({
+          user: {
+            id: 'u1',
+            email: 'unverified@bookarium.test',
+            email_confirmed_at: null,
+          } as any,
+          profile: { display_name: 'Unverified Scholar' } as any,
+        });
+        useFellowshipStore.getState().clearFellowshipState();
+      });
+
+      render(<Navbar activeView="catalog" />);
+      expect(screen.getByTestId('navbar-fellowship-dot')).toHaveTextContent('1');
+
+      const wrapper = screen.getByLabelText('User Account').parentElement!;
+      fireEvent.mouseEnter(wrapper);
+      expect(screen.getByTestId('navbar-hover-verify-badge')).toHaveTextContent('Verify');
+      expect(screen.getByTestId('navbar-hover-fellowship-link')).toHaveTextContent('Fellowship');
+
+      // Add 10 incoming invitations -> trigger sums unverified + invites (11 -> 9+) while dropdown shows exact 10
+      act(() => {
+        useFellowshipStore.setState({
+          circles: Array.from({ length: 10 }, (_, idx) => ({
+            id: `c-overflow-${idx}`,
+            requester_id: `u-req-${idx}`,
+            requester_username: `fellow_${idx}`,
+            requester_display_name: `Fellow ${idx}`,
+            recipient_id: 'u1',
+            recipient_username: 'unverified',
+            recipient_display_name: 'Unverified Scholar',
+            status: 'pending' as const,
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          })),
+          symposiums: [],
+        });
+      });
+      expect(screen.getByTestId('navbar-fellowship-dot')).toHaveTextContent('9+');
+      expect(screen.getByTestId('navbar-hover-invite-count')).toHaveTextContent('10');
+
+      // When offline, offline indicator supersedes notification badges cleanly
+      onlineSpy.mockReturnValue(false);
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+      });
+      expect(screen.getByTestId('navbar-offline-dot')).toBeInTheDocument();
+      expect(screen.queryByTestId('navbar-fellowship-dot')).toBeNull();
+      expect(screen.queryByTestId('navbar-hover-verify-badge')).toBeNull();
+    } finally {
+      onlineSpy.mockRestore();
+      act(() => {
+        window.dispatchEvent(new Event('online'));
+        useFellowshipStore.getState().clearFellowshipState();
+      });
+    }
+  });
+
   it('renders red offline Account button and offline dot when authenticated user is offline', async () => {
     const { useAuthStore } = await import('@/stores/useAuthStore');
     const networkModule = await import('@/hooks/useNetworkStatus');
@@ -463,7 +554,11 @@ describe('Navbar component', () => {
       isOffline: true,
     });
     useAuthStore.setState({
-      user: { id: 'u1', email: 'reader@bookarium.test' } as any,
+      user: {
+        id: 'u1',
+        email: 'reader@bookarium.test',
+        email_confirmed_at: '2026-10-01T00:00:00Z',
+      } as any,
       profile: { display_name: 'Test Reader' } as any,
     });
 
@@ -768,7 +863,11 @@ describe('Navbar component', () => {
       const mockSignOut = vi.fn().mockResolvedValue(undefined);
       const { useAuthStore } = await import('@/stores/useAuthStore');
       useAuthStore.setState({
-        user: { id: 'u1', email: 'scholar@bookarium.test' } as unknown as ReturnType<
+        user: {
+          id: 'u1',
+          email: 'scholar@bookarium.test',
+          email_confirmed_at: '2026-10-01T00:00:00Z',
+        } as unknown as ReturnType<
           typeof useAuthStore.getState
         >['user'],
         profile: { display_name: 'Ada Lovelace' } as unknown as ReturnType<
@@ -820,7 +919,11 @@ describe('Navbar component', () => {
     it('toggles the hover quick-menu on touch pointer events and closes on outside tap', async () => {
       const { useAuthStore } = await import('@/stores/useAuthStore');
       useAuthStore.setState({
-        user: { id: 'u1', email: 'scholar@bookarium.test' } as unknown as ReturnType<
+        user: {
+          id: 'u1',
+          email: 'scholar@bookarium.test',
+          email_confirmed_at: '2026-10-01T00:00:00Z',
+        } as unknown as ReturnType<
           typeof useAuthStore.getState
         >['user'],
         profile: { display_name: 'Ada Lovelace' } as unknown as ReturnType<
@@ -843,13 +946,14 @@ describe('Navbar component', () => {
       fireEvent.pointerDown(document.body);
       expect(screen.queryByTestId('navbar-account-hover-menu')).not.toBeInTheDocument();
 
-      // Second touch tap toggles it open again, tapping Account Sanctuary closes menu
+      // Second touch tap toggles it open again, tapping Account closes menu
       fireEvent.touchStart(wrapper);
       fireEvent.click(userLink);
-      expect(screen.getByTestId('navbar-account-hover-menu')).toBeInTheDocument();
+      const menu = screen.getByTestId('navbar-account-hover-menu');
+      expect(menu).toBeInTheDocument();
 
-      const sanctuaryLink = screen.getByText('Account Sanctuary');
-      fireEvent.click(sanctuaryLink);
+      const accountLink = within(menu).getByRole('menuitem', { name: 'Account' });
+      fireEvent.click(accountLink);
       expect(screen.queryByTestId('navbar-account-hover-menu')).not.toBeInTheDocument();
 
       // Mouse pointerDown resets the touch suppression flag
@@ -857,6 +961,67 @@ describe('Navbar component', () => {
       fireEvent.mouseEnter(wrapper);
       expect(screen.getByTestId('navbar-account-hover-menu')).toBeInTheDocument();
       expect(screen.getByTestId('brand-monogram-icon')).toHaveAttribute('viewBox', '30 38 456 456');
+    });
+
+    it('supports Spacebar default prevention on brand, Primary navigation aria-current, and keyboard Account menu navigation', () => {
+      const handleViewChange = vi.fn();
+      render(<Navbar activeView="bookshelf" onViewChange={handleViewChange} />);
+
+      const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+      expect(nav).toBeInTheDocument();
+
+      const bookshelfTab = screen.getByRole('button', { name: /Bookshelf/i });
+      const catalogTab = screen.getByRole('button', { name: 'Catalog' });
+      expect(bookshelfTab).toHaveAttribute('aria-current', 'page');
+      expect(catalogTab).not.toHaveAttribute('aria-current');
+
+      const brandTrigger = screen.getByRole('button', { name: /Bookarium/i });
+      const spaceEvent = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      act(() => {
+        brandTrigger.dispatchEvent(spaceEvent);
+      });
+      expect(spaceEvent.defaultPrevented).toBe(true);
+      expect(handleViewChange).toHaveBeenCalledWith('catalog');
+    });
+
+    it('opens Account menu with ArrowDown, closes with Escape returning focus, and closes on outside blur', async () => {
+      const { useAuthStore } = await import('@/stores/useAuthStore');
+      useAuthStore.setState({
+        user: { id: 'u1', email: 'ada@example.com' } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['user'],
+        profile: { display_name: 'Ada Lovelace' } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['profile'],
+      });
+
+      render(<Navbar activeView="catalog" />);
+      const accountBtn = screen.getByLabelText('User Account');
+      expect(accountBtn).toHaveAttribute('aria-haspopup', 'menu');
+      expect(accountBtn).toHaveAttribute('aria-expanded', 'false');
+
+      accountBtn.focus();
+      fireEvent.keyDown(accountBtn, { key: 'ArrowDown' });
+
+      const menu = screen.getByTestId('navbar-account-hover-menu');
+      expect(menu).toBeInTheDocument();
+      expect(accountBtn).toHaveAttribute('aria-expanded', 'true');
+      expect(accountBtn).toHaveAttribute('aria-controls', menu.id);
+
+      const firstMenuItem = within(menu).getAllByRole('menuitem')[0];
+      await waitFor(() => {
+        expect(document.activeElement).toBe(firstMenuItem);
+      });
+
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      expect(screen.queryByTestId('navbar-account-hover-menu')).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(accountBtn);
+
+      fireEvent.keyDown(accountBtn, { key: 'ArrowDown' });
+      const reopenedMenu = screen.getByTestId('navbar-account-hover-menu');
+      const outsideButton = screen.getByRole('button', { name: 'Catalog' });
+      fireEvent.blur(reopenedMenu.parentElement!, { relatedTarget: outsideButton });
+      expect(screen.queryByTestId('navbar-account-hover-menu')).not.toBeInTheDocument();
     });
   });
 });

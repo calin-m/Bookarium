@@ -5,7 +5,7 @@
  * @scope Shared Cloudflare Turnstile Managed CAPTCHA widget wrapper for authentication, resend verification, and account password-reset forms.
  * @invariant Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, forward the per-request `useCspNonce()` token onto `<Script>` for strict `'nonce-...' 'strict-dynamic'` CSP compliance, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
  * @rationale Keeping CAPTCHA rendering strictly optional, nonce-aware, and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments.
- * @adr ADR-022, ADR-034, ADR-080
+ * @adr ADR-022, ADR-080
  */
 
 import React, { useEffect, useImperativeHandle, useRef } from 'react';

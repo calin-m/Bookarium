@@ -1078,6 +1078,32 @@ jobs:
       expect(violations.some((v) => v.includes('same browser'))).toBe(true);
       expect(violations.some((v) => v.includes('offline downloads'))).toBe(true);
     });
+
+    it('strips JSX, single-line, and block/JSDoc comments before scanning legal disclosures', () => {
+      const commentedOnly = `
+        // bookarium-app-shell-v99 300 covers 30-day cover_cache 100 MiB bookarium-geo-country
+        /* public, max-age=0, s-maxage=86400 public, max-age=86400, s-maxage=2592000 1836 1846 */
+        {/* Clear All Local Data offline downloads Same-browser archive cache rsync ftp.ibiblio.org */}
+        export default function Page() { return <main>Empty shell</main>; }
+      `;
+      const violations: string[] = sastValidators.auditLegalDocumentationParity({
+        privacySource: commentedOnly,
+        copyrightSource: commentedOnly,
+        deleteModalSource: commentedOnly,
+        swCacheName: 'bookarium-app-shell-v99',
+        maxCachedCovers: 300,
+        coverCacheTtlDays: 30,
+        defaultOfflineStorageLimitMb: 100,
+        cdnTextSeconds: 86400,
+        cdnCoverSeconds: 2592000,
+      });
+
+      expect(violations.some((v) => v.includes('bookarium-app-shell-v99'))).toBe(true);
+      expect(violations.some((v) => v.includes('300 covers') && v.includes('privacy/page.tsx'))).toBe(true);
+      expect(violations.some((v) => v.includes('300 covers') && v.includes('copyright/page.tsx'))).toBe(true);
+      expect(violations.some((v) => v.includes('bookarium-geo-country'))).toBe(true);
+      expect(violations.some((v) => v.includes('offline downloads'))).toBe(true);
+    });
   });
 
   describe('validateProxyAndAuthHardeningAst', () => {

@@ -7,7 +7,7 @@
  * @invariant Short-circuit non-plain-text volumes (`!isPlainTextBook`, i.e. `contentFormat` `'epub' | 'html_zip' | 'none'`) to empty `passages` without reading caches or fetching content, gate `readCachedBookPassages` and `shouldFetchFullContent` behind `useHasMounted()` so SSR and initial client hydration renders match identically without pre-mount network fetches, and prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present) before falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
  * @invariant Reset `isTurningLeaf` via timeout safety fallback so page-turn interactions never lock under `prefers-reduced-motion` or 2D mobile mode.
  * @rationale Avoiding unnecessary full-text fetches on quote-enriched Hero and Catalog volumes honors zero-pull homepage protection while preserving instant passage shuffling everywhere.
- * @adr ADR-074, ADR-080, ADR-081, ADR-087
+ * @adr ADR-074, ADR-080, ADR-081, ADR-087, ADR-089
  */
 
 import { useState, useMemo, useCallback, useEffect } from 'react';

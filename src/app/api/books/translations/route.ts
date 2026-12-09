@@ -3,7 +3,7 @@
  * @scope Stateless API route handler (`GET /api/books/translations`) serving FRBR-linked alternate language
  *        editions filtered by resolved client copyright jurisdiction.
  * @invariant Enforce IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
- * @invariant Emit `Cache-Control` with `Vary: x-vercel-ip-country, Accept-Encoding` and `Vercel-Cache-Tag: translations` on `200` responses (disabling cookie-based jurisdiction fallback so cookies never poison Edge caches), and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`500` errors.
+ * @invariant Emit `Cache-Control` with `Vary: x-vercel-ip-country, Accept-Encoding` and `Vercel-Cache-Tag: translations` on `200` responses (disabling cookie-based jurisdiction fallback so cookies never poison Edge caches), and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`503`/`504` outage or timeout errors (never poisoning Edge caches with `HTTP 200 []`).
  * @rationale Varying Edge caches strictly by Geo-IP country prevents cross-jurisdiction public-domain leakage while pinning error responses to `no-store` prevents Edge caching transient failures.
  * @adr ADR-010, ADR-016, ADR-022
  */
@@ -11,18 +11,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { booksApiRateLimiter } from '@/lib/rate-limiter';
 import {
+  MAX_BOOK_ID,
   getRateLimitClientKey,
   createRateLimitErrorResponse,
   buildApiSecurityHeaders,
   hasUnexpectedQueryParams,
   createNoStoreErrorResponse,
+  parsePositiveBookId,
 } from '@/lib/api-utils';
 import { supabaseCatalogProvider } from '@/lib/catalog/supabase-provider';
+import { CatalogProviderError } from '@/types/catalog.types';
 import { resolveClientCountryWithSource } from '@/lib/country-resolver';
 
 const ALLOWED_TRANSLATIONS_QUERY_KEYS = new Set(['id']);
 const DEV_ONLY_TRANSLATIONS_QUERY_KEYS = new Set(['country']);
-const MAX_BOOK_ID = 10_000_000;
 
 export const maxDuration = 15; // seconds
 
@@ -50,11 +52,9 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const rawId = (searchParams.get('id') || '').trim();
-  const isNumericToken = /^\d{1,8}$/.test(rawId);
-  const bookId = isNumericToken ? parseInt(rawId, 10) : NaN;
+  const bookId = parsePositiveBookId(searchParams.get('id'), MAX_BOOK_ID);
 
-  if (!isNumericToken || !Number.isInteger(bookId) || bookId <= 0 || bookId > MAX_BOOK_ID) {
+  if (!bookId) {
     return createNoStoreErrorResponse('Valid positive numeric book id is required', 400, {
       results: [],
     });
@@ -83,11 +83,12 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch {
+  } catch (err: unknown) {
     // Gracefully degrade to empty results with no-store to prevent edge caching error states
+    const status = err instanceof CatalogProviderError && err.statusCode === 504 ? 504 : 503;
     return createNoStoreErrorResponse(
       'Failed to fetch translations',
-      500,
+      status,
       { results: [] }
     );
   }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   saveOfflineBook,
   getOfflineBook,
@@ -15,6 +15,7 @@ import {
   warmCoverCache,
   resetCoverWarmState,
   getMemoryCachedCoverUrl,
+  getOrCreateMemoryCoverUrl,
   MAX_CACHED_COVERS,
   COVER_CACHE_TTL_MS,
   type OfflineBookRecord,
@@ -115,7 +116,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       onversionchange: null as (() => void) | null,
     };
 
-    (globalThis as any).indexedDB = {
+    vi.stubGlobal('indexedDB', {
       open: vi.fn(() => {
         const openRequest: any = {
           result: mockDB,
@@ -132,11 +133,16 @@ describe('offline-storage (IndexedDB engine)', () => {
         }, 0);
         return openRequest;
       }),
-    };
+    });
 
-    (globalThis as any).IDBKeyRange = {
+    vi.stubGlobal('IDBKeyRange', {
       only: vi.fn((val: any) => ({ _key: val })),
-    };
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('saves book text to offline storage', async () => {
@@ -488,18 +494,18 @@ describe('offline-storage (IndexedDB engine)', () => {
         onerror: null,
       };
 
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           setTimeout(() => mockOpenRequest.onsuccess?.(), 0);
           return mockOpenRequest;
         }),
-      };
+      });
 
       await saveOfflineBook(99, 'Retry After Quota', 'Sample book text');
       expect(store.has(99)).toBe(true);
       expect(putCount).toBe(2);
 
-      (globalThis as any).indexedDB = originalIndexedDB;
+      vi.stubGlobal('indexedDB', originalIndexedDB);
     });
 
     it('throws error when QuotaExceededError cannot free sufficient space', async () => {
@@ -538,25 +544,25 @@ describe('offline-storage (IndexedDB engine)', () => {
         onsuccess: null,
       };
 
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           setTimeout(() => mockOpenRequest.onsuccess?.(), 0);
           return mockOpenRequest;
         }),
-      };
+      });
 
       await expect(saveOfflineBook(100, 'Unrecoverable Quota', 'text')).rejects.toThrow(
         /Storage quota exceeded\. Please clear some offline books\./
       );
 
-      (globalThis as any).indexedDB = originalIndexedDB;
+      vi.stubGlobal('indexedDB', originalIndexedDB);
     });
 
     it('returns empty array from getOfflineBookIds when store error occurs', async () => {
       const { getOfflineBookIds } = await import('./offline-storage');
       const originalIndexedDB = (globalThis as any).indexedDB;
 
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           const req: any = { onsuccess: null, onerror: null };
           setTimeout(() => {
@@ -564,12 +570,12 @@ describe('offline-storage (IndexedDB engine)', () => {
           }, 0);
           return req;
         }),
-      };
+      });
 
       const ids = await getOfflineBookIds();
       expect(ids).toEqual([]);
 
-      (globalThis as any).indexedDB = originalIndexedDB;
+      vi.stubGlobal('indexedDB', originalIndexedDB);
     });
 
     it('covers database upgrade, transaction/request error handlers, and missing IndexedDB fallbacks', async () => {
@@ -593,7 +599,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       // 2. onupgradeneeded when objectStoreNames.contains returns false
       const originalIndexedDB = (globalThis as any).indexedDB;
       const createObjectStoreSpy = vi.fn();
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           const req: any = {
             result: {
@@ -644,7 +650,7 @@ describe('offline-storage (IndexedDB engine)', () => {
           }, 0);
           return req;
         }),
-      };
+      });
 
       expect(await isBookOffline(1)).toBe(false);
       expect(createObjectStoreSpy).toHaveBeenCalledWith('offline_books', { keyPath: 'bookId' });
@@ -655,7 +661,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       await expect(clearAllOfflineBooks()).rejects.toThrow(/Failed to clear offline books/);
 
       // 3. saveOfflineBook non-quota error and transaction error
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           const req: any = {
             result: {
@@ -680,15 +686,53 @@ describe('offline-storage (IndexedDB engine)', () => {
           setTimeout(() => req.onsuccess?.(), 0);
           return req;
         }),
-      };
+      });
       await expect(saveOfflineBook(55, 'Txn Fail', 'Content')).rejects.toThrow('Txn abort');
 
-      // 4. Missing indexedDB in window
+      // 4. Real DOMException and plain post-open Error inside clearAllOfflineBooks propagate instead of being swallowed
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: {
+              objectStoreNames: { contains: () => true },
+              transaction: vi.fn(() => {
+                throw new DOMException('Abort', 'AbortError');
+              }),
+            },
+            onsuccess: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(clearAllOfflineBooks()).rejects.toMatchObject({
+        message: 'Failed to clear offline books.',
+        cause: expect.objectContaining({ name: 'AbortError' }),
+      });
+
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: {
+              objectStoreNames: { contains: () => true },
+              transaction: vi.fn(() => {
+                throw new Error('Unexpected IDB crash');
+              }),
+            },
+            onsuccess: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(clearAllOfflineBooks()).rejects.toThrow(/Unexpected IDB crash/);
+
+      // 5. Missing indexedDB in window
       delete (window as any).indexedDB;
       expect(await isBookOffline(1)).toBe(false);
       expect(await evictOldestBooksToFreeSpace(100)).toBe(0);
 
-      (globalThis as any).indexedDB = originalIndexedDB;
+      vi.stubGlobal('indexedDB', originalIndexedDB);
     });
 
     it('updates offline book authors when stored record has missing or placeholder authors', async () => {
@@ -734,14 +778,14 @@ describe('offline-storage (IndexedDB engine)', () => {
 
       // 6. evictOldestBooksToFreeSpace catch fallback
       const originalDB = (globalThis as any).indexedDB;
-      (globalThis as any).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           throw new Error('DB Crash');
         }),
-      };
+      });
       const freed = await evictOldestBooksToFreeSpace(500);
       expect(freed).toBe(0);
-      (globalThis as any).indexedDB = originalDB;
+      vi.stubGlobal('indexedDB', originalDB);
     });
 
     it('persists and retrieves coverBlobs with patch and self-healing support', async () => {
@@ -917,7 +961,7 @@ describe('offline-storage (IndexedDB engine)', () => {
           return req;
         }),
       };
-      (globalThis as { indexedDB?: unknown }).indexedDB = {
+      vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
           const openReq: any = { onsuccess: null, onerror: null, result: null };
           setTimeout(() => {
@@ -934,10 +978,10 @@ describe('offline-storage (IndexedDB engine)', () => {
           }, 0);
           return openReq;
         }),
-      };
+      });
 
       expect(await getOfflineBookCover(602)).toBe(legacyBlob);
-      (globalThis as { indexedDB?: unknown }).indexedDB = origIndexedDb;
+      vi.stubGlobal('indexedDB', origIndexedDb);
     });
 
     it('evicts oldest cover_cache entries beyond MAX_CACHED_COVERS, refreshes changed coverBlob URLs, and skips offline warm queue', async () => {
@@ -1015,7 +1059,7 @@ describe('offline-storage (IndexedDB engine)', () => {
 
         // getOfflineBookCover handles missing stores and transaction errors cleanly
         const origIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
-        (globalThis as { indexedDB?: unknown }).indexedDB = {
+        vi.stubGlobal('indexedDB', {
           open: vi.fn(() => {
             const openReq: any = { onsuccess: null, onerror: null, result: null };
             setTimeout(() => {
@@ -1027,7 +1071,7 @@ describe('offline-storage (IndexedDB engine)', () => {
             }, 0);
             return openReq;
           }),
-        };
+        });
         expect(await getOfflineBookCover(77_777)).toBeNull();
 
         // Exercise onversionchange closing and request/transaction error branches in getOfflineBookCover
@@ -1037,7 +1081,7 @@ describe('offline-storage (IndexedDB engine)', () => {
           objectStoreNames: { contains: () => boolean };
           transaction: () => unknown;
         } | null = null;
-        (globalThis as { indexedDB?: unknown }).indexedDB = {
+        vi.stubGlobal('indexedDB', {
           open: vi.fn(() => {
             const openReq: any = { onsuccess: null, onerror: null, onblocked: null, result: null };
             setTimeout(() => {
@@ -1070,11 +1114,11 @@ describe('offline-storage (IndexedDB engine)', () => {
             }, 0);
             return openReq;
           }),
-        };
+        });
         expect(await getOfflineBookCover(77_779)).toBeNull();
         expect(capturedDb).not.toBeNull();
 
-        (globalThis as { indexedDB?: unknown }).indexedDB = origIndexedDb;
+        vi.stubGlobal('indexedDB', origIndexedDb);
       } finally {
         createUrlSpy.mockRestore();
         revokeUrlSpy.mockRestore();
@@ -1122,6 +1166,56 @@ describe('offline-storage (IndexedDB engine)', () => {
       } finally {
         unregister();
         window.removeEventListener(OFFLINE_BOOKS_UPDATED_EVENT, eventSpy);
+      }
+    });
+
+    it('evicts oldest coverObjectUrlCache entries via FIFO-LRU with URL.revokeObjectURL and ignores HTML or >2MiB cover responses', async () => {
+      const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation((_blob, idx = Math.random()) => {
+        return `blob:lru-cover-${idx}`;
+      });
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+      try {
+        await clearAllOfflineBooks();
+        const sampleBlob = new Blob(['img'], { type: 'image/jpeg' });
+        for (let id = 1; id <= MAX_CACHED_COVERS; id++) {
+          getOrCreateMemoryCoverUrl(id, sampleBlob);
+        }
+        // Promote ID 1 to MRU, then insert ID 301 -> should evict ID 2, keeping ID 1
+        getOrCreateMemoryCoverUrl(1, sampleBlob);
+        getOrCreateMemoryCoverUrl(MAX_CACHED_COVERS + 1, sampleBlob);
+
+        expect(getMemoryCachedCoverUrl(1)).toBeTruthy();
+        expect(getMemoryCachedCoverUrl(2)).toBeNull();
+        expect(revokeUrlSpy).toHaveBeenCalled();
+
+        // fetchAndPatchOfflineCover rejects text/html and > 2 MiB blobs without corrupting existing book record
+        await saveOfflineBook(409, 'Cover Guard Test', 'Body text');
+        const fetchSpy = vi
+          .spyOn(globalThis, 'fetch')
+          .mockResolvedValueOnce(
+            new Response('<html>502</html>', {
+              status: 200,
+              headers: { 'Content-Type': 'text/html' },
+            })
+          )
+          .mockResolvedValueOnce(
+            new Response(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)]), {
+              status: 200,
+              headers: { 'Content-Type': 'image/jpeg' },
+            })
+          );
+
+        await fetchAndPatchOfflineCover(409);
+        expect(store.get(409)?.coverBlob).toBeUndefined();
+
+        await fetchAndPatchOfflineCover(409);
+        expect(store.get(409)?.coverBlob).toBeUndefined();
+        fetchSpy.mockRestore();
+      } finally {
+        await clearAllOfflineBooks();
+        createUrlSpy.mockRestore();
+        revokeUrlSpy.mockRestore();
       }
     });
   });

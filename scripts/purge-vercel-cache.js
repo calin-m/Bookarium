@@ -19,6 +19,7 @@
  */
 
 const fs = require('fs');
+const { escapeMarkdownCell, appendStepSummaryBestEffort } = require('./lib/cli-common');
 
 const VERCEL_EDGE_CACHE_PURGE_ENDPOINT =
   'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags';
@@ -27,13 +28,6 @@ const DEFAULT_PURGE_TARGET = 'production';
 const ALLOWED_PURGE_TARGETS = new Set(['production', 'preview']);
 const VALID_TAG_REGEX = /^[a-z0-9][a-z0-9:_-]{0,63}$/i;
 const PURGE_REQUEST_TIMEOUT_MS = 15_000;
-
-function escapeMarkdownCell(val) {
-  return String(val === undefined || val === null ? '' : val)
-    .replace(/[\\|`<>[\]]/g, '\\$&')
-    .replace(/[\r\n]+/g, ' ')
-    .trim();
-}
 
 /**
  * Parses CLI flags (`--tags=a,b`, `--target=production|preview`, `--dry-run`, `--max-retries=N`).
@@ -101,14 +95,12 @@ function buildVercelCachePurgeUrl(projectId, teamId = '') {
  * Best-effort append of the Edge Cache Purge status block to `$GITHUB_STEP_SUMMARY`.
  */
 function appendPurgeStepSummary(filePath, markdown, logger = console, fsImpl = fs) {
-  if (!filePath) return false;
-  try {
-    fsImpl.appendFileSync(filePath, `${markdown}\n`, 'utf8');
-    return true;
-  } catch (err) {
-    logger.error(`[Edge Cache Purge] Could not write GitHub step summary: ${err.message}`);
-    return false;
-  }
+  return appendStepSummaryBestEffort(filePath, markdown, {
+    logger,
+    logPrefix: '[Edge Cache Purge]',
+    fsImpl,
+    trailingNewline: true,
+  });
 }
 
 function buildStepSummaryMarkdown({ statusLabel, tags, target, details }) {

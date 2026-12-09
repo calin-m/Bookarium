@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Award,
@@ -158,15 +158,36 @@ export function AccountAccoladesCard({
     return Object.values(progressMap).filter((p) => p.isUnlocked).length;
   }, [progressMap]);
 
+  const pinWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pinWarningTimerRef.current !== null) {
+        clearTimeout(pinWarningTimerRef.current);
+        pinWarningTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleTogglePin = useCallback(
     async (id: AccoladeId) => {
       const isAlreadyPinned = pinnedAccoladeIds.includes(id);
       if (!isAlreadyPinned && pinnedAccoladeIds.length >= MAX_PINNED_ACCOLADES) {
         setPinLimitWarning('Showcase limit reached (maximum 3 bookplates). Unpin one to add this.');
-        setTimeout(() => setPinLimitWarning(null), 4000);
+        if (pinWarningTimerRef.current !== null) {
+          clearTimeout(pinWarningTimerRef.current);
+        }
+        pinWarningTimerRef.current = setTimeout(() => {
+          pinWarningTimerRef.current = null;
+          setPinLimitWarning(null);
+        }, 4000);
         return false;
       }
 
+      if (pinWarningTimerRef.current !== null) {
+        clearTimeout(pinWarningTimerRef.current);
+        pinWarningTimerRef.current = null;
+      }
       setPinLimitWarning(null);
       return await togglePin(id, userId);
     },

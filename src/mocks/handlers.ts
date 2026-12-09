@@ -1,5 +1,6 @@
 import { http, HttpResponse, type UnhandledFrameHandle } from 'msw';
 import type { CatalogBook, CatalogResponse } from '@/types/book.types';
+import { buildR2BookFormats } from '@/lib/utils';
 
 export type { CatalogBook, CatalogResponse };
 
@@ -21,13 +22,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/1342.epub3.images',
-      'text/html; charset=utf-8': 'https://www.gutenberg.org/files/1342/1342-h/1342-h.htm',
-      'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/1342.txt.utf-8',
-      'application/x-mobipocket-ebook': 'https://www.gutenberg.org/ebooks/1342.kindle.images',
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg',
-    },
+    formats: buildR2BookFormats(1342, 'txt'),
     download_count: 65420,
   },
   {
@@ -48,13 +43,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/84.epub3.images',
-      'text/html; charset=utf-8': 'https://www.gutenberg.org/files/84/84-h/84-h.htm',
-      'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/84.txt.utf-8',
-      'application/x-mobipocket-ebook': 'https://www.gutenberg.org/ebooks/84.kindle.images',
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg',
-    },
+    formats: buildR2BookFormats(84, 'txt'),
     download_count: 54100,
   },
   {
@@ -73,13 +62,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/1497.epub3.images',
-      'text/html; charset=utf-8': 'https://www.gutenberg.org/files/1497/1497-h/1497-h.htm',
-      'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/1497.txt.utf-8',
-      'application/x-mobipocket-ebook': 'https://www.gutenberg.org/ebooks/1497.kindle.images',
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/1497/pg1497.cover.medium.jpg',
-    },
+    formats: buildR2BookFormats(1497, 'txt'),
     download_count: 32800,
   },
   {
@@ -96,13 +79,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/35.epub3.images',
-      'text/html; charset=utf-8': 'https://www.gutenberg.org/files/35/35-h/35-h.htm',
-      'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/35.txt.utf-8',
-      'application/x-mobipocket-ebook': 'https://www.gutenberg.org/ebooks/35.kindle.images',
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/35/pg35.cover.medium.jpg',
-    },
+    formats: buildR2BookFormats(35, 'txt'),
     download_count: 28900,
   },
   {
@@ -120,13 +97,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/11.epub3.images',
-      'text/html; charset=utf-8': 'https://www.gutenberg.org/files/11/11-h/11-h.htm',
-      'text/plain; charset=utf-8': 'https://www.gutenberg.org/ebooks/11.txt.utf-8',
-      'application/x-mobipocket-ebook': 'https://www.gutenberg.org/ebooks/11.kindle.images',
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg',
-    },
+    formats: buildR2BookFormats(11, 'txt'),
     download_count: 42100,
   },
   {
@@ -139,10 +110,7 @@ export const mockBooks: CatalogBook[] = [
     languages: ['en'],
     copyright: false,
     media_type: 'Text',
-    formats: {
-      'image/jpeg': 'https://www.gutenberg.org/cache/epub/55179/pg55179.cover.medium.jpg',
-      'application/epub+zip': 'https://www.gutenberg.org/ebooks/55179.epub3.images',
-    },
+    formats: buildR2BookFormats(55179, 'epub'),
     download_count: 12500,
   },
 ];

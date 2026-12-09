@@ -324,4 +324,88 @@ describe('fellow-marginalia-sync', () => {
     );
     expect(mockFrom).toHaveBeenCalledTimes(2);
   });
+
+  it('preserves bookMetaMap metadata and coalesces overlapping executeFetchFellowAnnotationsForBook calls', async () => {
+    state.fellowAnnotations = [
+      {
+        id: 'fa-existing',
+        userId: 'u2',
+        isFellow: true,
+        bookId: 1342,
+        bookTitle: 'Pride and Prejudice',
+        bookAuthor: 'Jane Austen',
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Existing highlight',
+        color: 'amber',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        fellowUsername: 'austen',
+        fellowDisplayName: 'Jane Austen',
+      },
+    ];
+
+    let releaseQuery!: (value: { data: unknown[]; error: null }) => void;
+    const orderMock = vi.fn(
+      () =>
+        new Promise<{ data: unknown[]; error: null }>((resolve) => {
+          releaseQuery = resolve;
+        })
+    );
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({ order: orderMock }),
+        }),
+      }),
+    });
+    mockRpc.mockResolvedValue({
+      data: [{ id: 'u2', username: 'austen', display_name: 'Jane Austen' }],
+      error: null,
+    });
+
+    const p1 = executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    const p2 = executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => undefined
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    releaseQuery({
+      data: [
+        {
+          id: 'ann-f2',
+          user_id: 'u2',
+          book_id: 1342,
+          chapter_index: 1,
+          chapter_page: 2,
+          selected_text: 'Mr. Bennet',
+          color: 'sky',
+          created_at: '2026-01-02T00:00:00Z',
+          updated_at: '2026-01-02T00:00:00Z',
+        },
+      ],
+      error: null,
+    });
+
+    const [res, res2] = await Promise.all([p1, p2]);
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+    expect(res).toEqual(res2);
+    expect(res[0].bookTitle).toBe('Pride and Prejudice');
+    expect(res[0].bookAuthor).toBe('Jane Austen');
+  });
 });

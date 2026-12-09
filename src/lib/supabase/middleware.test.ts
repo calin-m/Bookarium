@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest } from 'next/server';
 import { updateSession } from './middleware';
@@ -10,6 +10,10 @@ vi.mock('@supabase/ssr', () => ({
 describe('src/lib/supabase/middleware', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('bypasses Supabase client creation when environment variables are missing', async () => {

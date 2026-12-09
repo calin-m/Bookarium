@@ -1,9 +1,13 @@
 import React from 'react';
 import { render, screen, fireEvent, createEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { CollectionFilterDrawer } from './CollectionFilterDrawer';
 
 describe('CollectionFilterDrawer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const defaultProps = {
     isOpen: true,
     onClose: vi.fn(),

@@ -969,5 +969,92 @@ describe('useAccountSecurityActions', () => {
       globalThis.BroadcastChannel = OriginalBroadcastChannel;
     }
   });
+
+  it('ignores stale listActiveSessions responses across rapid user changes and cleans timers on unmount', async () => {
+    const firstUserSessions: ActiveUserSession[] = [
+      {
+        id: 'sess-user-1',
+        userAgent: 'Mozilla/5.0 Firefox/130',
+        ipAddress: '203.0.113.x',
+        createdAt: '2026-12-09T09:00:00.000Z',
+        updatedAt: '2026-12-09T10:00:00.000Z',
+        refreshedAt: '2026-12-09T10:00:00.000Z',
+        notAfter: null,
+        isCurrent: true,
+      },
+    ];
+    const secondUserSessions: ActiveUserSession[] = [
+      {
+        id: 'sess-user-2',
+        userAgent: 'Mozilla/5.0 Chrome/130',
+        ipAddress: '198.51.100.x',
+        createdAt: '2026-12-09T10:00:00.000Z',
+        updatedAt: '2026-12-09T11:00:00.000Z',
+        refreshedAt: '2026-12-09T11:00:00.000Z',
+        notAfter: null,
+        isCurrent: true,
+      },
+    ];
+
+    let resolveFirst!: (val: { sessions: ActiveUserSession[]; error: string | null }) => void;
+    const listActiveSessions = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ sessions: secondUserSessions, error: null });
+
+    const secondUser = {
+      id: 'user-2',
+      email: 'scholar2@bookarium.test',
+      user_metadata: {},
+    } as unknown as User;
+
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const { result, rerender, unmount } = renderHook(
+        ({ activeUser, tab }: { activeUser: User | null; tab: string }) =>
+          useAccountSecurityActions({
+            user: activeUser,
+            isRecoveryMode: false,
+            onClearRecoveryParam: vi.fn(),
+            updatePassword: vi.fn().mockResolvedValue({ error: null }),
+            resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+            requestAccountDeletion: vi.fn().mockResolvedValue({ error: null }),
+            resendVerificationEmail: vi.fn().mockResolvedValue({ error: null }),
+            activeTab: tab,
+            listActiveSessions,
+            revokeSession: vi.fn().mockResolvedValue({ error: null }),
+          }),
+        { initialProps: { activeUser: mockUser, tab: 'habits' } as { activeUser: User | null; tab: string } }
+      );
+
+      rerender({ activeUser: mockUser, tab: 'security' });
+      await waitFor(() => expect(listActiveSessions).toHaveBeenCalledTimes(1));
+
+      rerender({ activeUser: secondUser, tab: 'security' });
+      await waitFor(() => expect(listActiveSessions).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.sessions).toEqual(secondUserSessions));
+
+      await act(async () => {
+        resolveFirst({ sessions: firstUserSessions, error: null });
+        await Promise.resolve();
+      });
+      expect(result.current.sessions).toEqual(secondUserSessions);
+
+      await act(async () => {
+        await result.current.handleResendVerification();
+      });
+
+      const clearsBeforeUnmount = clearTimeoutSpy.mock.calls.length;
+      unmount();
+      expect(clearTimeoutSpy.mock.calls.length).toBeGreaterThan(clearsBeforeUnmount);
+    } finally {
+      clearTimeoutSpy.mockRestore();
+    }
+  });
 });
 

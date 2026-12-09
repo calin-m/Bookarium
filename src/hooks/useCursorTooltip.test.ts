@@ -8,6 +8,7 @@ describe('useCursorTooltip', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

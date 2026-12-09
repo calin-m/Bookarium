@@ -6,7 +6,6 @@ import React, {
   useRef,
   useEffect,
   useMemo,
-  useSyncExternalStore,
 } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Quote, Shuffle, Sparkles, BookOpen } from 'lucide-react';
@@ -21,34 +20,14 @@ import { formatAuthorNames, formatPrimarySubject } from '@/lib/utils';
 import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { useHasMounted } from '@/hooks/useHasMounted';
+import { useHourlyIndex } from '@/hooks/useHourlyClock';
 import { useFeaturedQuotes, useQuoteEnrichedBooks } from '@/hooks/queries/useBooks';
 import { Skeleton } from '@/components/ui/Skeleton';
-
-const subscribeHourly = (callback: () => void) => {
-  const interval = setInterval(callback, 60 * 1000);
-  return () => clearInterval(interval);
-};
-
-const getCurrentHourlyIndex = () => {
-  return Math.floor(Date.now() / (1000 * 60 * 60));
-};
-
-const getHourlySnapshot = () => {
-  return getCurrentHourlyIndex();
-};
-
-const getHourlyServerSnapshot = () => {
-  return getCurrentHourlyIndex();
-};
 
 export const LiteraryQuotes: React.FC = () => {
   const { country } = useJurisdiction();
   const hasMounted = useHasMounted();
-  const hourlyIndex = useSyncExternalStore(
-    subscribeHourly,
-    getHourlySnapshot,
-    getHourlyServerSnapshot
-  );
+  const hourlyIndex = useHourlyIndex();
 
   const baseSafeQuotes = useMemo(() => {
     if (!hasMounted) {

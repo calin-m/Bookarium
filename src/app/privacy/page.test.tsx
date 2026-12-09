@@ -170,6 +170,10 @@ describe('PrivacyPage', () => {
     expect(screen.getAllByText(/Supabase/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Project Gutenberg/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Cloudflare R2 & Turnstile/i)).toBeInTheDocument();
+    expect(screen.getByText(/loaded on sign-in, sign-up, magic-link, password reset\/update, email verification resend, and account deletion request\/confirmation resend forms/i)).toBeInTheDocument();
+    expect(screen.getByText(/loads only on sign-in, sign-up, magic-link, password reset\/update, email verification resend, and account deletion request\/confirmation resend forms/i)).toBeInTheDocument();
+    expect(screen.getByText(/when you click “Save Offline”/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Download for Offline/i)).not.toBeInTheDocument();
     expect(screen.getByText(/zero advertising or cross-site tracking cookies/i)).toBeInTheDocument();
     expect(screen.getByText(/Optional Google OAuth & Self-Hosted Typography:/i)).toBeInTheDocument();
     expect(

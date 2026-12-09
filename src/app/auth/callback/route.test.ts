@@ -467,4 +467,28 @@ describe('GET /auth/callback', () => {
     expect(throttledRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     checkSpy.mockRestore();
   });
+
+  it('fails closed with safe verification_failed redirects when createClient rejects in GET or POST', async () => {
+    vi.mocked(createClient).mockRejectedValueOnce(new Error('Supabase init failed'));
+    const getRes = await GET(new Request('http://localhost:3000/auth/callback?code=crash-code'));
+    expect(getRes.status).toBe(307);
+    expect(getRes.headers.get('location')).toBe('http://localhost:3000/?auth_error=verification_failed');
+
+    vi.mocked(createClient).mockRejectedValueOnce(new Error('Supabase init failed'));
+    const formBody = new FormData();
+    formBody.set('token_hash', 'crash-hash');
+    formBody.set('type', 'magiclink');
+    const postRes = await POST(
+      new Request('http://localhost:3000/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: formBody,
+      })
+    );
+    expect(postRes.status).toBe(303);
+    expect(postRes.headers.get('location')).toBe('http://localhost:3000/?auth_error=verification_failed');
+  });
 });

@@ -217,4 +217,38 @@ describe('auth-credentials-actions', () => {
     expect(state.user?.app_metadata?.providers).toEqual(['google', 'email']);
     expect(readConsumedRecoverySentAt('u-cred-1')).toBe('2026-02-01T00:00:00Z');
   });
+
+  it('normalizes thrown rejections in credential/identity actions and formats GitHub lockout errors', async () => {
+    mockSignInWithPassword.mockRejectedValueOnce(new Error('Connection reset'));
+    const signInErr = await state.signInWithPassword('reader@bookarium.org', 'secret');
+    expect(signInErr.error?.message).toBe('Connection reset');
+    expect(state.error).toBe('Connection reset');
+
+    // Lockout guard uses friendly GitHub casing
+    state.user = {
+      id: 'u-cred-1',
+      app_metadata: { providers: ['github'] },
+      identities: [{ id: 'id-gh', provider: 'github' } as UserIdentity],
+    } as unknown as User;
+    const ghLocked = await state.unlinkOAuthIdentity('github');
+    expect(ghLocked.error?.message).toContain('disconnecting GitHub');
+
+    // Thrown rejection in unlinkOAuthIdentity and updatePassword normalizes cleanly to { error }
+    state.user = {
+      id: 'u-cred-1',
+      email: 'reader@bookarium.org',
+      app_metadata: { providers: ['email', 'github'] },
+      identities: [
+        { id: 'id-email', provider: 'email' } as UserIdentity,
+        { id: 'id-gh', provider: 'github' } as UserIdentity,
+      ],
+    } as unknown as User;
+    mockUnlinkIdentity.mockRejectedValueOnce('unexpected crash');
+    const unlinkThrow = await state.unlinkOAuthIdentity('github');
+    expect(unlinkThrow.error?.message).toBe('Unable to disconnect GitHub right now.');
+
+    mockUpdateUser.mockRejectedValueOnce(new Error('Timeout during update'));
+    const updThrow = await state.updatePassword('new-strong-password-99');
+    expect(updThrow.error?.message).toBe('Timeout during update');
+  });
 });

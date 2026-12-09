@@ -5,7 +5,7 @@
  * @scope Shared Cloudflare Turnstile bot-protection wrapper (`TurnstileChallengePanel`) composing `TurnstileWidget` across auto-submit and gated verification flows in `AuthModal`, `AccountPasswordFormCard`, `AccountDeleteModal`, and `/auth/confirm-deletion`.
  * @invariant Preserve consistent `panelTestId`/`widgetTestId` test contracts, forward `onToken`/`onError`/`onCancel` cleanly, and suppress widget rendering when `getTurnstileSiteKey(siteKey)` is empty in unconfigured local/test environments.
  * @rationale Centralizing Turnstile framing, prompt copy, and error banners prevents UI/accessibility divergence across sign-in, password update, email resend, and GDPR deletion challenges.
- * @adr ADR-033, ADR-086
+ * @adr ADR-005, ADR-072, ADR-086
  */
 
 import React from 'react';

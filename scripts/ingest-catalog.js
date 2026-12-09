@@ -20,6 +20,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const {
+  resolveSiteOriginFallback,
+  resolveRepositoryOrSiteUrl,
+  formatBookariumUserAgent,
+  computeLifespanBounds,
+} = require('./lib/cli-common');
 
 const rootDir = path.resolve(__dirname, '..');
 const pkgVersion = (() => {
@@ -29,72 +35,8 @@ const pkgVersion = (() => {
     return '2.0';
   }
 })();
-function resolveSiteOriginFallback(env = process.env) {
-  const candidates = [
-    env.NEXT_PUBLIC_SITE_URL,
-    env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL,
-    env.VERCEL_PROJECT_PRODUCTION_URL,
-  ];
-  for (const raw of candidates) {
-    const trimmed = (raw || '').trim().replace(/\/+$/, '');
-    if (!trimmed) continue;
-    const withProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-    try {
-      const parsed = new URL(withProtocol);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin;
-      }
-    } catch {}
-  }
-  return 'https://bookarium.vercel.app';
-}
-
-function resolveRepositoryOrSiteUrl() {
-  if (process.env.NEXT_PUBLIC_GITHUB_REPO) {
-    return process.env.NEXT_PUBLIC_GITHUB_REPO.trim();
-  }
-  if (process.env.BOOKARIUM_REPO_URL) {
-    return process.env.BOOKARIUM_REPO_URL.trim();
-  }
-  if (process.env.GITHUB_REPOSITORY) {
-    return `https://github.com/${process.env.GITHUB_REPOSITORY.trim().replace(/^\/+|\/+$/g, '')}`;
-  }
-  if (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG) {
-    return `https://github.com/${process.env.VERCEL_GIT_REPO_OWNER.trim()}/${process.env.VERCEL_GIT_REPO_SLUG.trim()}`;
-  }
-  try {
-    const gitResult = require('child_process').spawnSync(
-      'git',
-      ['config', '--get', 'remote.origin.url'],
-      {
-        encoding: 'utf8',
-        shell: false,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }
-    );
-    const raw = gitResult.status === 0 ? String(gitResult.stdout || '').trim() : '';
-    if (raw) {
-      const normalized = raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
-      try {
-        const parsed = new URL(normalized);
-        parsed.username = '';
-        parsed.password = '';
-        return parsed.toString().replace(/\/$/, '');
-      } catch {
-        return normalized.replace(/\/\/[^/@]+@/, '//');
-      }
-    }
-  } catch {}
-  return resolveSiteOriginFallback(process.env);
-}
-
 function resolveIngestUserAgent(version) {
-  const originUrl = resolveRepositoryOrSiteUrl();
-  const email = (process.env.GUTENBERG_CONTACT_EMAIL || '').trim();
-  const contactPart = email ? `+${originUrl}; ${email}` : `+${originUrl}`;
-  return `Bookarium/${version} (${contactPart})`;
+  return formatBookariumUserAgent(`Bookarium/${version}`);
 }
 
 const _INGEST_USER_AGENT = resolveIngestUserAgent(pkgVersion);
@@ -256,47 +198,6 @@ const CURATED_CLASSICS = [
     min_author_birth_year: 1812,
   },
 ];
-
-// Helper: compute lifespan bounds from authors and translators
-function computeLifespanBounds(authors = [], translators = []) {
-  const people = [...authors, ...translators];
-  if (people.length === 0) return { maxDeath: null, minBirth: null };
-
-  let hasUnverifiedContributor = false;
-  let maxDeath = null;
-  let minBirth = null;
-
-  for (const person of people) {
-    if (!person) continue;
-    const death = typeof person.death_year === 'number' ? person.death_year : null;
-    const birth = typeof person.birth_year === 'number' ? person.birth_year : null;
-
-    if (death === null && birth === null) {
-      hasUnverifiedContributor = true;
-    }
-
-    if (death !== null) {
-      maxDeath = maxDeath === null ? death : Math.max(maxDeath, death);
-    } else if (birth !== null) {
-      // Conservative human longevity heuristic (birth + 100)
-      const estimatedDeath = birth + 100;
-      maxDeath = maxDeath === null ? estimatedDeath : Math.max(maxDeath, estimatedDeath);
-    }
-
-    if (birth !== null) {
-      minBirth = minBirth === null ? birth : Math.min(minBirth, birth);
-    }
-  }
-
-  // Under Berne Convention Art. 7bis, joint authorship copyright is measured from the
-  // death of the last surviving author. If any contributor's lifespan is completely unlisted,
-  // the volume cannot be verified as public domain in Life+70/80/100, so maxDeath is indeterminate (null).
-  if (hasUnverifiedContributor) {
-    maxDeath = null;
-  }
-
-  return { maxDeath, minBirth };
-}
 
 // Generate SQL statement for books
 function generateSql(books) {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SITE_CONFIG } from '@/config/site-config';
 import {
   CARD_DIMENSIONS,
@@ -34,6 +34,10 @@ function createMockCanvasContext(): CanvasRenderingContext2D {
 }
 
 describe('reading-card-export', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe('wrapCanvasText', () => {
     it('returns empty array for empty or whitespace-only text', () => {
       const ctx = createMockCanvasContext();

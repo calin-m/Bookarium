@@ -32,8 +32,6 @@ export interface BookPreviewModalProps {
   isOpen: boolean;
   activeView?: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
   isOffline?: boolean;
-  isDownloadingOffline?: boolean;
-  onToggleOffline?: (book: CatalogBook) => void;
   onWillClose?: () => void;
   onClose: () => void;
   onReadBook?: (book: CatalogBook) => void;
@@ -52,7 +50,8 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   const [isGlidedIn, setIsGlidedIn] = useState(false);
   const [isCoverOpen, setIsCoverOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const modalRef = useRef<HTMLDivElement>(null);
+  const willCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const isUnavailableOffline = isNetworkOffline && !isOffline;
 
@@ -140,23 +139,55 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     };
   }, [originRect]);
 
-  // Trigger unified continuous FLIP Glide-to-Center and 3D Cover Opening on Mount
-  useEffect(() => {
-    if (isOpen && book) {
-      let raf2: number;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          setIsGlidedIn(true);
-          setIsCoverOpen(true);
-        });
-      });
-
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
+  const clearClosingTimers = React.useCallback(() => {
+    if (willCloseTimerRef.current !== null) {
+      clearTimeout(willCloseTimerRef.current);
+      willCloseTimerRef.current = null;
     }
-  }, [isOpen, book]);
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearClosingTimers();
+    };
+  }, [clearClosingTimers]);
+
+  // Reset transient glide/flip booleans synchronously when closing or switching away from an active book
+  const isModalActive = isOpen && Boolean(book);
+  const [prevIsModalActive, setPrevIsModalActive] = useState(isModalActive);
+  if (prevIsModalActive !== isModalActive) {
+    setPrevIsModalActive(isModalActive);
+    if (!isModalActive) {
+      setIsGlidedIn(false);
+      setIsCoverOpen(false);
+      setIsClosing(false);
+    }
+  }
+
+  // Trigger unified continuous FLIP Glide-to-Center and 3D Cover Opening on Mount (and reset when closed externally)
+  useEffect(() => {
+    if (!isOpen || !book) {
+      clearClosingTimers();
+      return;
+    }
+
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setIsGlidedIn(true);
+        setIsCoverOpen(true);
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [isOpen, book, clearClosingTimers]);
 
   // Exact Synchronized Reverse of Opening: Cover flips shut while stage glides back simultaneously
   const handleClose = React.useCallback(() => {
@@ -165,26 +196,41 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     setIsTurningLeaf(false);
     setIsCoverOpen(false); // Cover rotates -180deg -> 0deg
     setIsGlidedIn(false);  // Stage glides & scales back to card slot
+    clearClosingTimers();
 
     // Pre-reveal underlying card 160ms before touchdown so it's 100% solid upon modal unmount
     if (onWillClose) {
-      setTimeout(() => {
+      willCloseTimerRef.current = setTimeout(() => {
+        willCloseTimerRef.current = null;
         onWillClose();
       }, Math.max(0, flipData.durationMs - 160));
     }
 
-    setTimeout(() => {
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
       onClose();
       setIsClosing(false);
     }, flipData.durationMs);
-  }, [isClosing, onClose, onWillClose, flipData.durationMs, setIsTurningLeaf]);
+  }, [isClosing, clearClosingTimers, onClose, onWillClose, flipData.durationMs, setIsTurningLeaf]);
 
 
-  // Freeze background scrolling without modifying body dimensions or scrollbars (zero layout shift)
+  // Freeze background scrolling without modifying body dimensions or scrollbars (zero layout shift),
+  // while permitting native scrolling inside scrollable interior book spread containers
   useEffect(() => {
     if (!isOpen || !book) return;
 
     const preventScroll = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      let cur = target;
+      while (cur && cur !== dialogRef.current) {
+        if (cur.scrollHeight > cur.clientHeight + 1) {
+          const overflowY = window.getComputedStyle(cur).overflowY;
+          if (overflowY === 'auto' || overflowY === 'scroll') {
+            return;
+          }
+        }
+        cur = cur.parentElement;
+      }
       e.preventDefault();
     };
 
@@ -255,7 +301,6 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
 
       {/* Modal Viewport Container */}
       <div
-        ref={modalRef}
         data-testid="preview-viewport-container"
         className="relative w-full max-w-5xl mx-auto flex flex-col items-center justify-center py-2 z-10 my-auto"
       >
@@ -298,9 +343,14 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
           {/* 3D Rig */}
           <div className="book-3d-rig relative">
             {/* Desktop Open Book Spread Base (Right Page: only visible when spread is open to prevent corner bleed on close) */}
-            <div className={`hidden lg:flex absolute inset-0 rounded-r-lg rounded-l-none open-book-page-right border border-border p-4 sm:p-5 flex-col justify-between text-foreground z-0 overflow-hidden transition-opacity duration-300 ${
-              isCoverOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
-            }`}>
+            <div
+              data-testid="book-preview-open-spread"
+              inert={!isCoverOpen || undefined}
+              aria-hidden={!isCoverOpen}
+              className={`hidden lg:flex absolute inset-0 rounded-r-lg rounded-l-none open-book-page-right border border-border p-4 sm:p-5 flex-col justify-between text-foreground z-0 overflow-hidden transition-opacity duration-300 ${
+                isCoverOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
               <div key={`right-page-base-${book.id}-${activePassageIndex}`} className="animate-ink-appear flex flex-col justify-between h-full relative">
                 <NotablePassagesSpread
                   passage={currentPassage}
@@ -455,6 +505,9 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
               
               {/* FRONT FACE: THE EXACT SHARED CARD (Automatic Synchronized Layout) */}
               <div
+                data-testid="book-preview-closed-cover"
+                inert={isCoverOpen || undefined}
+                aria-hidden={isCoverOpen}
                 className="absolute inset-0 book-3d-face-front rounded-xl overflow-hidden cursor-pointer group"
                 title="Click to flip open or close volume"
               >
@@ -476,7 +529,11 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
               </div>
 
               {/* BACK FACE OF FRONT COVER: THE LEFT OPEN PAGE (Inside Spread) */}
-              <div className="absolute inset-0 book-3d-face-back rounded-l-lg rounded-r-none open-book-page-left border border-border p-4 sm:p-5 flex flex-col justify-between text-foreground overflow-hidden">
+              <div
+                inert={!isCoverOpen || undefined}
+                aria-hidden={!isCoverOpen}
+                className="absolute inset-0 book-3d-face-back rounded-l-lg rounded-r-none open-book-page-left border border-border p-4 sm:p-5 flex flex-col justify-between text-foreground overflow-hidden"
+              >
                 <div key={`left-page-content-${book.id}-${isTurningLeaf ? prevPassageIndex : activePassageIndex}`} className="flex flex-col justify-between h-full relative">
                   <OpenBookLeftPageSpread
                     bookId={book.id}

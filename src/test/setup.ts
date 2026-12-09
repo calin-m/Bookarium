@@ -38,20 +38,34 @@ const pendingDynamicImports: Promise<unknown>[] = [];
 // Start MSW server and resolve dynamic imports before tests
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: handleUnhandledMswFrame });
-  await Promise.all(pendingDynamicImports);
-});
-
-// Reset handlers after each test
-afterEach(() => {
-  server.resetHandlers();
-  vi.clearAllMocks();
-  if (typeof localStorage !== 'undefined') {
-    localStorage.clear();
+  while (pendingDynamicImports.length > 0) {
+    await Promise.allSettled(pendingDynamicImports.splice(0, pendingDynamicImports.length));
   }
 });
 
-// Close MSW server after all tests
-afterAll(() => {
+// Reset handlers, timers, global/env stubs, mocks, and storage after each test
+afterEach(async () => {
+  server.resetHandlers();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  if (typeof localStorage !== 'undefined') {
+    localStorage.clear();
+  }
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.clear();
+  }
+  while (pendingDynamicImports.length > 0) {
+    await Promise.allSettled(pendingDynamicImports.splice(0, pendingDynamicImports.length));
+  }
+});
+
+// Close MSW server after all tests and flush any lazy dynamic chunks
+afterAll(async () => {
+  while (pendingDynamicImports.length > 0) {
+    await Promise.allSettled(pendingDynamicImports.splice(0, pendingDynamicImports.length));
+  }
   server.close();
 });
 
@@ -189,10 +203,82 @@ vi.mock('next/dynamic', () => ({
   },
 }));
 
-// Mock framer-motion for instantaneous synchronous test execution
-vi.mock('framer-motion', async () => {
-  const actual = await vi.importActual<typeof import('framer-motion')>('framer-motion');
+interface StubMotionValue<T> {
+  get: () => T;
+  set: (next: T) => void;
+  on: (event: 'change', callback: (latest: T) => void) => () => void;
+  onChange: (callback: (latest: T) => void) => () => void;
+  isAnimating: () => boolean;
+}
 
+function createStubMotionValue<T>(initial: T): StubMotionValue<T> {
+  let current = initial;
+  const listeners = new Set<(latest: T) => void>();
+
+  const subscribe = (callback: (latest: T) => void): (() => void) => {
+    listeners.add(callback);
+    return () => {
+      listeners.delete(callback);
+    };
+  };
+
+  return {
+    get: () => current,
+    set: (next: T) => {
+      current = next;
+      listeners.forEach((cb) => cb(next));
+    },
+    on: (_event: 'change', callback: (latest: T) => void) => subscribe(callback),
+    onChange: (callback: (latest: T) => void) => subscribe(callback),
+    isAnimating: () => false,
+  };
+}
+
+function isMotionValueLike(value: unknown): value is StubMotionValue<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'get' in value &&
+    typeof (value as { get?: unknown }).get === 'function' &&
+    'on' in value &&
+    typeof (value as { on?: unknown }).on === 'function'
+  );
+}
+
+function interpolateRangeValue(
+  inputValue: number,
+  inputRange: number[],
+  outputRange: Array<number | string>
+): number | string {
+  if (inputRange.length === 0 || outputRange.length === 0) {
+    return outputRange[0] ?? 0;
+  }
+  if (inputRange.length === 1 || inputValue <= inputRange[0]) {
+    return outputRange[0];
+  }
+  const lastIdx = Math.min(inputRange.length, outputRange.length) - 1;
+  if (inputValue >= inputRange[lastIdx]) {
+    return outputRange[lastIdx];
+  }
+  for (let i = 0; i < lastIdx; i++) {
+    const startIn = inputRange[i];
+    const endIn = inputRange[i + 1];
+    if (inputValue >= startIn && inputValue <= endIn) {
+      const startOut = outputRange[i];
+      const endOut = outputRange[i + 1];
+      if (typeof startOut === 'number' && typeof endOut === 'number') {
+        const span = endIn - startIn;
+        const t = span === 0 ? 0 : (inputValue - startIn) / span;
+        return startOut + (endOut - startOut) * t;
+      }
+      return inputValue - startIn <= (endIn - startIn) / 2 ? startOut : endOut;
+    }
+  }
+  return outputRange[lastIdx];
+}
+
+// Pure synchronous framer-motion mock (zero importActual) preserving all MotionValue/animate/style contracts
+vi.mock('framer-motion', () => {
   const motionComponentCache = new Map<
     string,
     React.ForwardRefExoticComponent<
@@ -207,10 +293,12 @@ vi.mock('framer-motion', async () => {
         {
           children,
           className,
+          style,
           whileHover: _whileHover,
           whileTap: _whileTap,
           whileFocus: _whileFocus,
           whileInView: _whileInView,
+          whileDrag: _whileDrag,
           initial: _initial,
           animate: _animate,
           exit: _exit,
@@ -218,6 +306,8 @@ vi.mock('framer-motion', async () => {
           variants: _variants,
           layout: _layout,
           layoutId: _layoutId,
+          custom: _custom,
+          viewport: _viewport,
           onAnimationStart: _onAnimationStart,
           onAnimationComplete: _onAnimationComplete,
           drag: _drag,
@@ -230,9 +320,18 @@ vi.mock('framer-motion', async () => {
         },
         ref
       ) => {
+        let resolvedStyle: React.CSSProperties | undefined;
+        if (style && typeof style === 'object') {
+          const styleObj = style as Record<string, unknown>;
+          const nextStyle: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(styleObj)) {
+            nextStyle[key] = isMotionValueLike(value) ? value.get() : value;
+          }
+          resolvedStyle = nextStyle as React.CSSProperties;
+        }
         return React.createElement(
           tag,
-          { ...props, ref, className },
+          { ...props, ...(resolvedStyle ? { style: resolvedStyle } : {}), ref, className },
           children as React.ReactNode
         );
       }
@@ -251,14 +350,106 @@ vi.mock('framer-motion', async () => {
     }
   );
 
+  const useMotionValue = <T,>(initial: T): StubMotionValue<T> => {
+    const ref = React.useRef<StubMotionValue<T> | null>(null);
+    if (ref.current === null) {
+      ref.current = createStubMotionValue(initial);
+    }
+    return ref.current;
+  };
+
+  const useTransform = (
+    input: StubMotionValue<unknown> | Array<StubMotionValue<unknown>>,
+    second:
+      | ((value: unknown) => unknown)
+      | ((values: unknown[]) => unknown)
+      | number[],
+    outputRange?: Array<number | string>
+  ): StubMotionValue<unknown> => {
+    const evaluate = React.useRef<() => unknown>(() => 0);
+    evaluate.current = () => {
+      if (Array.isArray(input) && typeof second === 'function') {
+        const multiFn = second as (values: unknown[]) => unknown;
+        return multiFn(input.map((mv) => mv.get()));
+      }
+      const singleInput = input as StubMotionValue<unknown>;
+      if (typeof second === 'function') {
+        const singleFn = second as (value: unknown) => unknown;
+        return singleFn(singleInput.get());
+      }
+      const numericInput = Number(singleInput.get() ?? 0);
+      return interpolateRangeValue(
+        numericInput,
+        Array.isArray(second) ? second : [],
+        outputRange ?? []
+      );
+    };
+
+    const derivedRef = React.useRef<StubMotionValue<unknown> | null>(null);
+    if (derivedRef.current === null) {
+      derivedRef.current = {
+        get: () => evaluate.current(),
+        set: () => {},
+        isAnimating: () => false,
+        on: (_event: 'change', callback: (latest: unknown) => void) => {
+          const sources = Array.isArray(input) ? input : [input];
+          const unsubs = sources.map((src) =>
+            src.on('change', () => callback(evaluate.current()))
+          );
+          return () => {
+            unsubs.forEach((unsub) => unsub());
+          };
+        },
+        onChange: (callback: (latest: unknown) => void) => {
+          const sources = Array.isArray(input) ? input : [input];
+          const unsubs = sources.map((src) =>
+            src.on('change', () => callback(evaluate.current()))
+          );
+          return () => {
+            unsubs.forEach((unsub) => unsub());
+          };
+        },
+      };
+    }
+    return derivedRef.current;
+  };
+
+  const animate = <T,>(
+    target: StubMotionValue<T>,
+    to: T,
+    options?: { duration?: number; ease?: unknown; onComplete?: () => void }
+  ): { stop: () => void } => {
+    let stopped = false;
+    const durationMs = Math.max(0, Math.round((options?.duration ?? 0) * 1000));
+    const timer = setTimeout(() => {
+      if (stopped) return;
+      if (isMotionValueLike(target)) {
+        target.set(to);
+      }
+      options?.onComplete?.();
+    }, durationMs);
+    return {
+      stop: () => {
+        stopped = true;
+        clearTimeout(timer);
+      },
+    };
+  };
+
   return {
-    ...actual,
-    AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+    AnimatePresence: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    MotionConfig: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
     motion: motionProxy,
+    motionValue: createStubMotionValue,
+    useMotionValue,
+    useTransform,
+    animate,
     useReducedMotion: () => true,
     useScroll: () => ({
-      scrollY: { get: () => 0, onChange: () => () => {} },
-      scrollYProgress: { get: () => 0, onChange: () => () => {} },
+      scrollY: createStubMotionValue(0),
+      scrollYProgress: createStubMotionValue(0),
     }),
   };
 });

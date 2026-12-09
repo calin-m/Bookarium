@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SITE_CONFIG } from '@/config/site-config';
 import { CARD_DIMENSIONS } from './share-card-primitives';
 import {
@@ -36,6 +36,10 @@ function createMockCanvasContext(): CanvasRenderingContext2D {
 }
 
 describe('profile-card-export', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('derives monogram initials cleanly across full names, single handles, and missing values', () => {
     expect(resolveScholarInitials('Jane Austen', 'jane_austen')).toBe('JA');
     expect(resolveScholarInitials('Aristotle', 'stagyrite')).toBe('AR');

@@ -1165,5 +1165,77 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('forwards caller AbortSignal in fetchQuoteEnrichedBooks and skips 1500ms settle timer when pool is warm', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const controller = new AbortController();
+
+    server.use(
+      http.get('/api/books', () =>
+        HttpResponse.json({
+          count: 1,
+          source: 'supabase',
+          results: [
+            {
+              id: 1342,
+              title: 'Pride and Prejudice',
+              authors: [{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }],
+              quotes: [
+                { chapterLabel: 'Chapter 1', openingLine: 'It is a truth...', quoteExcerpt: 'Truth' },
+              ],
+            },
+          ],
+        })
+      )
+    );
+
+    try {
+      await fetchQuoteEnrichedBooks(undefined, controller.signal);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/books'),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+
+      // Warm quote-enriched cache skips QUOTE_POOL_SETTLE_TIMEOUT_MS debounce delay
+      writeCachedQuoteEnrichedBooks([
+        {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          media_type: 'Text',
+          formats: {},
+          download_count: 100,
+          quotes: [
+            { chapterLabel: 'Chapter 1', openingLine: 'It is a truth...', quoteExcerpt: 'Truth' },
+          ],
+        },
+      ]);
+
+      vi.useFakeTimers();
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      const { TestWrapper } = createWrapper();
+      const { result } = renderHook(() => useQuoteEnrichedBooks({ enabled: true }), {
+        wrapper: TestWrapper,
+      });
+
+      expect(result.current.isLoading).toBe(false);
+      const settleCalls = setTimeoutSpy.mock.calls.filter(
+        ([, delay]) => delay === QUOTE_POOL_SETTLE_TIMEOUT_MS
+      );
+      expect(settleCalls).toHaveLength(0);
+    } finally {
+      configSpy.mockRestore();
+      clearCachedQuotePool();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
 });
 

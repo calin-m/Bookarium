@@ -35,16 +35,25 @@ describe('useMobileViewportCardFocus', () => {
 
     const onActiveIdChange = vi.fn();
 
-    renderHook(() =>
-      useMobileViewportCardFocus<number>({
-        containerId: 'test-cards-container',
-        cardDataAttribute: 'data-test-card-id',
-        parseCardId: (raw) => (raw ? Number(raw) : null),
-        onActiveIdChange,
-      })
+    const { rerender } = renderHook(
+      ({ reevaluateKey }: { reevaluateKey: number }) =>
+        useMobileViewportCardFocus<number>({
+          containerId: 'test-cards-container',
+          cardDataAttribute: 'data-test-card-id',
+          parseCardId: (raw) => (raw ? Number(raw) : null),
+          onActiveIdChange,
+          reevaluateKey,
+        }),
+      { initialProps: { reevaluateKey: 1 } }
     );
 
     expect(onActiveIdChange).toHaveBeenCalledWith(1342);
+
+    // Changing reevaluateKey re-triggers viewport evaluation cleanly with latest callbacks
+    const onUpdatedCallback = vi.fn();
+    onActiveIdChange.mockImplementation(onUpdatedCallback);
+    rerender({ reevaluateKey: 2 });
+    expect(onUpdatedCallback).toHaveBeenCalledWith(1342);
 
     // Clicking outside cards clears active focus
     act(() => {

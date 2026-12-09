@@ -1072,7 +1072,7 @@ describe('SupabaseCatalogProvider', () => {
       expect(results[1].languageCode).toBe('en');
     });
 
-    it('gracefully returns empty array on database error', async () => {
+    it('throws CatalogProviderError (503) instead of caching or returning [] on database error', async () => {
       const mockSupabase = {
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
@@ -1082,8 +1082,10 @@ describe('SupabaseCatalogProvider', () => {
       };
 
       const provider = new SupabaseCatalogProvider(mockSupabase as any);
-      const results = await provider.getBookTranslations(1342);
-      expect(results).toEqual([]);
+      await expect(provider.getBookTranslations(1342)).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 503,
+      });
     });
 
     it('filters out translation editions that are copyrighted or restricted in the caller jurisdiction', async () => {
@@ -1456,16 +1458,29 @@ describe('SupabaseCatalogProvider', () => {
       expect(() => defaultProvider.resetHealthCache()).not.toThrow();
     });
 
-    it('returns empty array on translation step errors and filters copyright=true editions in getBookTranslations', async () => {
-      // Case 1: workErr or empty workMappings
+    it('throws CatalogProviderError (503/504) on translation step errors and filters copyright=true editions in getBookTranslations', async () => {
+      // Case 1: workErr (503) or timeout workErr (504)
       const workErrProvider = new SupabaseCatalogProvider({
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ data: null, error: { message: 'work error' } }),
+            eq: vi
+              .fn()
+              .mockResolvedValueOnce({ data: null, error: { message: 'work error' } })
+              .mockResolvedValueOnce({
+                data: null,
+                error: { code: '57014', message: 'canceling statement due to statement timeout' },
+              }),
           }),
         }),
       } as never);
-      expect(await workErrProvider.getBookTranslations(1342, 'US')).toEqual([]);
+      await expect(workErrProvider.getBookTranslations(1342, 'US')).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 503,
+      });
+      await expect(workErrProvider.getBookTranslations(1342, 'US')).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 504,
+      });
 
       // Case 2: clusterErr on book_translations IN query
       const clusterErrProvider = new SupabaseCatalogProvider({
@@ -1476,7 +1491,10 @@ describe('SupabaseCatalogProvider', () => {
           }),
         }),
       } as never);
-      expect(await clusterErrProvider.getBookTranslations(1342, 'US')).toEqual([]);
+      await expect(clusterErrProvider.getBookTranslations(1342, 'US')).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 503,
+      });
 
       // Case 3: booksErr on books IN query
       const booksErrProvider = new SupabaseCatalogProvider({
@@ -1499,7 +1517,10 @@ describe('SupabaseCatalogProvider', () => {
           };
         }),
       } as never);
-      expect(await booksErrProvider.getBookTranslations(1342, 'US')).toEqual([]);
+      await expect(booksErrProvider.getBookTranslations(1342, 'US')).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 503,
+      });
 
       // Case 4: skips b.copyright === true
       const copyrightedEditionProvider = new SupabaseCatalogProvider({
@@ -1718,7 +1739,10 @@ describe('SupabaseCatalogProvider', () => {
           };
         }),
       } as never);
-      expect(await errRecoveryProvider.getBookTranslations(1342, 'US')).toEqual([]);
+      await expect(errRecoveryProvider.getBookTranslations(1342, 'US')).rejects.toMatchObject({
+        name: 'CatalogProviderError',
+        statusCode: 503,
+      });
       expect(await errRecoveryProvider.getBookTranslations(1342, 'US')).toEqual([]);
       expect(failingCalls).toBe(2); // Second call re-queried instead of hitting poisoned error cache
     });
@@ -1938,6 +1962,106 @@ describe('SupabaseCatalogProvider', () => {
         fetchSpy.mockRestore();
         clearClientCatalogHydrationCache();
       }
+    });
+
+    it('deduplicates multi-work edition IDs in getBookTranslations and preserves content_format in fetchQuoteEnrichedPool', async () => {
+      const booksInCalls: number[][] = [];
+      const dedupeClient = {
+        from: vi.fn((table: string) => {
+          if (table === 'book_translations') {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({ data: [{ work_id: 'Q1' }, { work_id: 'Q2' }], error: null }),
+                in: vi.fn().mockResolvedValue({
+                  data: [
+                    { book_id: 1342, language: 'en', is_original: true },
+                    { book_id: 1342, language: 'en', is_original: true },
+                    { book_id: 43647, language: 'fr', is_original: false },
+                  ],
+                  error: null,
+                }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              in: vi.fn((_col: string, ids: number[]) => {
+                booksInCalls.push(ids);
+                return Promise.resolve({
+                  data: [
+                    {
+                      id: 1342,
+                      title: 'Pride and Prejudice',
+                      download_count: 5000,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                    },
+                    {
+                      id: 43647,
+                      title: 'Unarchived French Edition',
+                      download_count: 100,
+                      copyright: false,
+                      content_format: 'none',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                    },
+                  ],
+                  error: null,
+                });
+              }),
+            }),
+          };
+        }),
+      };
+      const dedupeProvider = new SupabaseCatalogProvider(dedupeClient as never);
+      const translations = await dedupeProvider.getBookTranslations(1342, 'US');
+      expect(booksInCalls).toEqual([[1342, 43647]]);
+      expect(translations.map((t) => t.bookId)).toEqual([1342]);
+
+      const epubQuoteRow = {
+        id: 2600,
+        title: 'War and Peace',
+        authors: [{ name: 'Tolstoy, Leo', birth_year: 1828, death_year: 1910 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        download_count: 12000,
+        content_format: 'epub' as const,
+        quote0: { chapterLabel: 'Book I', openingLine: 'Well, Prince...', quoteExcerpt: 'Genoa and Lucca.' },
+        quote1: null,
+      };
+      const poolClient = {
+        from: vi.fn(() => {
+          const chain: Record<string, unknown> = {
+            select: vi.fn((cols: string) => {
+              if (cols === 'id') {
+                return {
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue({ data: [{ id: 2600 }], error: null }),
+                  }),
+                };
+              }
+              return chain;
+            }),
+            in: vi.fn().mockReturnThis(),
+            neq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockResolvedValue({ data: [epubQuoteRow], error: null }),
+          };
+          return chain;
+        }),
+      };
+      const poolProvider = new SupabaseCatalogProvider(poolClient as never);
+      const poolRes = await poolProvider.fetchQuoteEnrichedPool(
+        { page: 1, pool: 'quotes', limit: 24, country: 'US' },
+        'US_PUBLIC_DOMAIN'
+      );
+      expect(poolRes.results[0].formats['application/epub+zip']).toBeDefined();
+      expect(poolRes.results[0].formats['text/plain; charset=utf-8']).toBeUndefined();
     });
   });
 });

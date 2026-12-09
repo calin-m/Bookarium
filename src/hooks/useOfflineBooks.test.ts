@@ -62,7 +62,10 @@ vi.mock('@/lib/offline-storage', () => {
   };
 });
 
-vi.mock('@/components/reader/BookReaderClient', () => ({ BookReaderClient: () => null }));
+vi.mock('@/components/reader/BookReaderClient', () => ({
+  BookReaderClient: () => null,
+  preloadReaderDrawers: vi.fn(() => Promise.resolve()),
+}));
 vi.mock('@/components/presentation/BookPreviewModal', () => ({ BookPreviewModal: () => null }));
 vi.mock('@/components/presentation/DownloadDrawer', () => ({ DownloadDrawer: () => null }));
 
@@ -843,5 +846,44 @@ describe('useOfflineBooks hook', () => {
     expect(noneOk).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it('preloads reader drawers on downloadBook, uses O(1) isBookOffline Set lookup, and keeps clearOfflineError stable across rerenders', async () => {
+    const readerModule = await import('@/components/reader/BookReaderClient');
+    const storageModule = await import('@/lib/offline-storage');
+    vi.mocked(readerModule.preloadReaderDrawers).mockClear();
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('Full plain text body.', { status: 200 }));
+
+    try {
+      const { result, rerender } = renderHook(() => useOfflineBooks());
+      await waitFor(() => expect(result.current.isLoaded).toBe(true));
+
+      vi.mocked(storageModule.getOfflineBookIds).mockResolvedValue([mockBooks[0].id]);
+      vi.mocked(storageModule.getAllOfflineBookMetas).mockResolvedValue([mockBooks[0]]);
+
+      const clearBefore = result.current.clearOfflineError;
+      let ok = false;
+      await act(async () => {
+        ok = await result.current.downloadBook({
+          ...mockBooks[0],
+          content_format: 'txt' as const,
+        });
+      });
+
+      expect(ok).toBe(true);
+      expect(readerModule.preloadReaderDrawers).toHaveBeenCalledTimes(1);
+      expect(result.current.isBookOffline(mockBooks[0].id)).toBe(true);
+      expect(result.current.isBookOffline(999999)).toBe(false);
+
+      rerender();
+      expect(result.current.clearOfflineError).toBe(clearBefore);
+    } finally {
+      vi.mocked(storageModule.getOfflineBookIds).mockResolvedValue([]);
+      vi.mocked(storageModule.getAllOfflineBookMetas).mockResolvedValue([]);
+      fetchSpy.mockRestore();
+    }
   });
 });

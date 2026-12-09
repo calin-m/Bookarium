@@ -2,7 +2,7 @@
  * @module src/app/api/books/content/metadata-cache
  * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) cache powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
  * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`) and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
- * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) and return `null` cleanly rather than throwing on unconfigured or failed lookups.
+ * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and return `null` cleanly rather than throwing on unconfigured or failed lookups.
  * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
  * @adr ADR-036, ADR-039, ADR-070, ADR-082, ADR-084, ADR-086
  */
@@ -14,6 +14,7 @@ import {
   getSharedBookMetadataCache,
   type SharedBookMetadataCacheEntry,
 } from '@/lib/bounded-lru';
+import type { Author } from '@/types/book.types';
 import { parseLifespansFromName, type GenericBookInput } from '@/lib/copyright-engine';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
@@ -80,9 +81,28 @@ function getFeaturedHeroFallback(bookId: number): GenericBookInput | null {
   return null;
 }
 
+function sanitizeMetadataContributors(rawContributors: unknown): Author[] {
+  if (!Array.isArray(rawContributors)) return [];
+  const clean: Author[] = [];
+  for (const item of rawContributors) {
+    if (typeof item === 'string') {
+      clean.push({ name: item, birth_year: null, death_year: null });
+    } else if (
+      item !== null &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof (item as { name?: unknown }).name === 'string'
+    ) {
+      clean.push(item as Author);
+    }
+  }
+  return clean;
+}
+
 function enrichWithFeaturedLifespans(bookId: number, book: GenericBookInput): GenericBookInput {
   const hasLifespans = Boolean(
     book.authors?.some((a) => {
+      if (!a) return false;
       if (typeof a !== 'string' && (a.birth_year != null || a.death_year != null)) return true;
       const parsed = parseLifespansFromName(typeof a === 'string' ? a : a.name);
       return parsed.birthYear != null || parsed.deathYear != null;
@@ -136,8 +156,8 @@ export async function resolveBookMetadata(bookId: number): Promise<GenericBookIn
         const book = enrichWithFeaturedLifespans(bookId, {
           id: data.id,
           title: data.title,
-          authors: Array.isArray(data.authors) ? (data.authors as unknown as GenericBookInput['authors']) : [],
-          translators: Array.isArray(data.translators) ? (data.translators as unknown as GenericBookInput['translators']) : [],
+          authors: sanitizeMetadataContributors(data.authors),
+          translators: sanitizeMetadataContributors(data.translators),
           copyright: data.copyright,
         });
         setBookMetadataCache(bookId, {

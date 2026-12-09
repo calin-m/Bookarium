@@ -247,4 +247,100 @@ describe('bookshelf-shelf-crud', () => {
       },
     });
   });
+
+  it('removes overlapping defaultShelf items before reassignment and aborts shelf deletion on error', async () => {
+    state.cloudBookshelves.push({
+      id: 'shelf-2',
+      user_id: 'u1',
+      name: 'Essays',
+      is_default: false,
+      is_public: true,
+      created_at: '2026-01-02T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+    });
+    state.cloudBookshelfItems = [
+      { bookshelf_id: 'shelf-default', user_id: 'u1', book_id: 1342, created_at: '2026-01-01T00:00:00Z' },
+      { bookshelf_id: 'shelf-2', user_id: 'u1', book_id: 1342, created_at: '2026-01-02T00:00:00Z' },
+      { bookshelf_id: 'shelf-2', user_id: 'u1', book_id: 84, created_at: '2026-01-02T00:00:00Z' },
+    ];
+
+    const overlapInSpy = vi.fn().mockResolvedValue({ error: { message: 'Overlap delete blocked' } });
+    const deleteShelfEq2 = vi.fn().mockResolvedValue({ error: null });
+    const updateItemsEq2 = vi.fn().mockResolvedValue({ error: null });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          delete: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({ eq: deleteShelfEq2 }),
+          }),
+        };
+      }
+      return {
+        select: vi.fn().mockImplementation(() => ({
+          eq: vi.fn().mockImplementation((_col: string, val: string) => ({
+            eq: vi.fn().mockResolvedValue({
+              data: val === 'shelf-default' ? [{ book_id: 1342 }] : [{ book_id: 1342 }, { book_id: 84 }],
+              error: null,
+            }),
+          })),
+        })),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({ in: overlapInSpy }),
+          }),
+        }),
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({ eq: updateItemsEq2 }),
+        }),
+      };
+    });
+
+    // 1. Aborts before UPDATE or deleting bookshelf when overlap delete errors
+    expect(await executeDeleteCloudBookshelf('shelf-2', 'u1', get, set)).toBe(false);
+    expect(overlapInSpy).toHaveBeenCalledWith('book_id', [1342]);
+    expect(updateItemsEq2).not.toHaveBeenCalled();
+    expect(deleteShelfEq2).not.toHaveBeenCalled();
+
+    // 2. Aborts before deleting bookshelf when reassignment UPDATE errors
+    overlapInSpy.mockResolvedValueOnce({ error: null });
+    updateItemsEq2.mockResolvedValueOnce({ error: { message: 'Update failed' } });
+    expect(await executeDeleteCloudBookshelf('shelf-2', 'u1', get, set)).toBe(false);
+    expect(deleteShelfEq2).not.toHaveBeenCalled();
+
+    // 3. Succeeds and deduplicates local defaultShelf book_ids cleanly
+    overlapInSpy.mockResolvedValueOnce({ error: null });
+    updateItemsEq2.mockResolvedValueOnce({ error: null });
+    expect(await executeDeleteCloudBookshelf('shelf-2', 'u1', get, set)).toBe(true);
+    expect(deleteShelfEq2).toHaveBeenCalledTimes(1);
+    expect(state.cloudBookshelfItems.filter((i) => i.bookshelf_id === 'shelf-default')).toHaveLength(2);
+  });
+
+  it('does not set lastFavoritesSyncAt if migration favorites upsert fails, and falls back on 0-row move updates', async () => {
+    mockFrom.mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: new Error('Favorites upsert failed') }),
+    });
+    await executeMigrateLocalBooksToCloud('u1', get, set);
+    expect(state.lastFavoritesSyncAt).toBeNull();
+
+    // 0-row UPDATE triggers .upsert() fallback; upsert failure queues MOVE_BOOK to outbox
+    const upsertFallback = vi.fn().mockResolvedValue({ error: new Error('Upsert failed') });
+    mockFrom.mockReturnValue({
+      update: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        }),
+      }),
+      upsert: upsertFallback,
+    });
+
+    expect(await executeMoveBookToShelf(1342, 'shelf-2', 'u1', get, set)).toBe(true);
+    expect(upsertFallback).toHaveBeenCalled();
+    expect(queuedActions).toContainEqual({
+      type: 'MOVE_BOOK',
+      payload: { user_id: 'u1', book_id: 1342, bookshelf_id: 'shelf-2' },
+    });
+  });
 });

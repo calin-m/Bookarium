@@ -126,5 +126,20 @@ describe('public-profile-queries', () => {
       active_dates: [],
       completed_books_count: 3,
     });
+
+    const rpcAbortSignalMock = vi.fn().mockResolvedValue({
+      data: [{ annual_goal: 30, active_dates: ['2026-02-01'], completed_books_count: 9 }],
+      error: null,
+    });
+    const timedRpcClient = {
+      rpc: vi.fn().mockReturnValue({ abortSignal: rpcAbortSignalMock }),
+      from: vi.fn(),
+    };
+    expect(await fetchPublicReadingHabitsRow(timedRpcClient, 'u1', { timeoutMs: 1500 })).toEqual({
+      annual_goal: 30,
+      active_dates: ['2026-02-01'],
+      completed_books_count: 9,
+    });
+    expect(rpcAbortSignalMock).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
 });

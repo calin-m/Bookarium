@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -117,6 +117,19 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
+  const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (saveSuccessTimerRef.current !== null) {
+        clearTimeout(saveSuccessTimerRef.current);
+        saveSuccessTimerRef.current = null;
+      }
+    };
+  }, []);
   const { copiedKey, copyWithFeedback } = useCopyFeedback<'profile-link'>(2500);
   const copiedLink = copiedKey === 'profile-link';
   const [isHighlightPickerOpen, setIsHighlightPickerOpen] = useState(false);
@@ -237,6 +250,8 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
         show_custom_shelves: draft.showCustomShelves,
       });
 
+      if (!isMountedRef.current) return;
+
       if (error) {
         setSaveError(error.message);
       } else {
@@ -254,12 +269,24 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
         setIsHighlightPickerOpen(false);
         setIsEditing(false);
         setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3500);
+        if (saveSuccessTimerRef.current !== null) {
+          clearTimeout(saveSuccessTimerRef.current);
+        }
+        saveSuccessTimerRef.current = setTimeout(() => {
+          saveSuccessTimerRef.current = null;
+          if (isMountedRef.current) {
+            setSaveSuccess(false);
+          }
+        }, 3500);
       }
     } catch {
-      setSaveError('Failed to update scholar profile. Please try again.');
+      if (isMountedRef.current) {
+        setSaveError('Failed to update scholar profile. Please try again.');
+      }
     } finally {
-      setIsSaving(false);
+      if (isMountedRef.current) {
+        setIsSaving(false);
+      }
     }
   };
 

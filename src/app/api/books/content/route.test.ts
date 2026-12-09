@@ -480,8 +480,12 @@ describe('GET /api/books/content', () => {
     it('coalesces concurrent in-flight requests for the same bookId into a single R2 fetch', async () => {
       stubR2Credentials();
       const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      let releaseFetch!: () => void;
+      const fetchGate = new Promise<void>((resolve) => {
+        releaseFetch = resolve;
+      });
       const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async () => {
-        await new Promise((r) => setTimeout(r, 20));
+        await fetchGate;
         return new Response(new Uint8Array(gzipped), {
           status: 200,
           headers: { 'Content-Type': 'application/gzip' },
@@ -491,7 +495,10 @@ describe('GET /api/books/content', () => {
       const req1 = new NextRequest('http://localhost:3000/api/books/content?id=1342');
       const req2 = new NextRequest('http://localhost:3000/api/books/content?id=1342');
 
-      const [res1, res2] = await Promise.all([GET(req1), GET(req2)]);
+      const [p1, p2] = [GET(req1), GET(req2)];
+      await Promise.resolve();
+      releaseFetch();
+      const [res1, res2] = await Promise.all([p1, p2]);
 
       expect(res1.status).toBe(200);
       expect(res2.status).toBe(200);
@@ -1114,6 +1121,38 @@ describe('GET /api/books/content', () => {
         availableFormat: 'epub',
       });
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('forwards caller request.signal to archive fetches and fails closed with 503 no-store on unexpected GET exceptions', async () => {
+      stubR2Env();
+      const ac = new AbortController();
+      const payload = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01, 0x02]);
+      const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(payload, {
+          status: 200,
+          headers: { 'Content-Type': 'application/epub+zip', 'Content-Length': String(payload.byteLength) },
+        })
+      );
+
+      const okRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=epub', {
+          signal: ac.signal,
+        })
+      );
+      expect(okRes.status).toBe(200);
+      const passedSignal = fetchSpy.mock.calls[0]?.[1]?.signal as AbortSignal | undefined;
+      expect(passedSignal).toBeDefined();
+      expect(passedSignal?.aborted).toBe(false);
+      ac.abort();
+      expect(passedSignal?.aborted).toBe(true);
+
+      const assetRenders = await import('./asset-renders');
+      vi.spyOn(assetRenders, 'enforceBookAssetJurisdictionGate').mockRejectedValueOnce(
+        new Error('Unexpected gate crash')
+      );
+      const crashRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
+      expect(crashRes.status).toBe(503);
+      expect(crashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     });
   });
 });

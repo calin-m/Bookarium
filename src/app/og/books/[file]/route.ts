@@ -1,7 +1,7 @@
 /**
  * @module src/app/og/books/[file]/route
  * @scope Crawler-accessible stateless `1200x630` OpenGraph reading card endpoint (`/og/books/<id>.png`) operating outside `/api/*` for social unfurlers and fallback `Book.image` structured data.
- * @invariant Validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
+ * @invariant Validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, fail closed via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
  * @rationale Exposing clean `.png` OpenGraph card URLs outside `/api/*` satisfies `robots.txt`, prevents `?s=` cache-busting Satori CPU amplification without breaking truncated links, and guarantees zero `404` schema/social images even for volumes without R2 cover art.
  * @adr ADR-016, ADR-036, ADR-080
  */
@@ -14,6 +14,7 @@ import {
   createRateLimitErrorResponse,
   getRateLimitClientKey,
   hasUnexpectedQueryParams,
+  parseBookAssetFileId,
 } from '@/lib/api-utils';
 import { createCanonicalShareCardRedirect } from '@/lib/og-card-renderer';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
@@ -35,37 +36,40 @@ export async function GET(
     return createRateLimitErrorResponse(rateLimit);
   }
 
-  const { searchParams } = new URL(request.url);
-  if (
-    hasUnexpectedQueryParams(
-      searchParams,
-      ALLOWED_OG_CARD_QUERY_KEYS,
-      DEV_ONLY_OG_CARD_QUERY_KEYS
-    )
-  ) {
-    return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
-  }
+  try {
+    const { searchParams } = new URL(request.url);
+    if (
+      hasUnexpectedQueryParams(
+        searchParams,
+        ALLOWED_OG_CARD_QUERY_KEYS,
+        DEV_ONLY_OG_CARD_QUERY_KEYS
+      )
+    ) {
+      return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
+    }
 
-  const { file } = await params;
-  const match = file.match(/^(\d{1,8})\.png$/i);
-  const bookId = match ? parseInt(match[1], 10) : NaN;
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10000000) {
-    return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
-  }
+    const { file } = await params;
+    const bookId = parseBookAssetFileId(file, 'png');
+    if (!bookId) {
+      return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
+    }
 
-  const rawShareToken = searchParams.get('s');
-  if (searchParams.has('s') && decodeReadingCardShareToken(bookId, rawShareToken) === null) {
-    return createCanonicalShareCardRedirect(request, ROUTES.OG_BOOK_CARD(bookId));
-  }
+    const rawShareToken = searchParams.get('s');
+    if (searchParams.has('s') && decodeReadingCardShareToken(bookId, rawShareToken) === null) {
+      return createCanonicalShareCardRedirect(request, ROUTES.OG_BOOK_CARD(bookId));
+    }
 
-  const gate = await enforceBookAssetJurisdictionGate(bookId, request, searchParams);
-  if (!gate.allowed) {
-    return gate.response;
-  }
+    const gate = await enforceBookAssetJurisdictionGate(bookId, request, searchParams);
+    if (!gate.allowed) {
+      return gate.response;
+    }
 
-  return renderBookCardAssetResponse({
-    bookId,
-    metadata: gate.metadata,
-    shareToken: searchParams.get('s'),
-  });
+    return renderBookCardAssetResponse({
+      bookId,
+      metadata: gate.metadata,
+      shareToken: searchParams.get('s'),
+    });
+  } catch {
+    return createNoStoreErrorResponse('Failed to render book OpenGraph card.', 503);
+  }
 }

@@ -10,7 +10,13 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/config/site-config';
-import { resolveClientCookieSecureAttribute, safeLocalStorage } from '@/lib/safe-storage';
+import {
+  getCookieValue,
+  resolveClientCookieSecureAttribute,
+  safeLocalStorage,
+} from '@/lib/safe-storage';
+
+export { getCookieValue };
 
 export type AppTheme = 'light' | 'sepia' | 'dark';
 
@@ -18,12 +24,6 @@ export interface ThemeState {
   theme: AppTheme;
   setTheme: (theme: AppTheme) => void;
   cycleTheme: () => void;
-}
-
-export function getCookieValue(cookieName: string): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${cookieName}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
 }
 
 export function getClientPersistedTheme(): AppTheme | null {

@@ -11,6 +11,7 @@ import {
   FAVORITES_BASE_SORT_OPTIONS,
   resolveBookSortKey,
   decomposeBookSortKey,
+  chunkBooksIntoShelfRows,
 } from './book-sorting';
 import type { CatalogBook } from '@/types/book.types';
 
@@ -371,6 +372,21 @@ describe('book-sorting utility', () => {
       expect(merged).toHaveLength(1);
       expect(merged[0].subjects).toEqual(['Fantasy', 'Classics']);
       expect(merged[0].formats['image/jpeg']).toBe('blob:https://bookarium.app/local-cover-1');
+    });
+
+    it('partitions books cleanly into balanced or sequential shelf rows via chunkBooksIntoShelfRows', () => {
+      expect(chunkBooksIntoShelfRows([], 6)).toEqual([]);
+
+      const tenIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      expect(chunkBooksIntoShelfRows(tenIds, 6, true)).toEqual([
+        [1, 2, 3, 4, 5],
+        [6, 7, 8, 9, 10],
+      ]);
+      expect(chunkBooksIntoShelfRows(tenIds, 6, false)).toEqual([
+        [1, 2, 3, 4, 5, 6],
+        [7, 8, 9, 10],
+      ]);
+      expect(chunkBooksIntoShelfRows([1, 2], 0, false)).toEqual([[1], [2]]);
     });
   });
 });

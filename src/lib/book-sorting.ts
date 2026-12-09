@@ -325,4 +325,33 @@ export function filterCustomShelfBooks(
   return books.filter((b) => currentShelfBookIds.has(b.id));
 }
 
+/**
+ * Chunks a list of books into physical shelf rows bounded by `shelfCapacity`, filling sequentially
+ * or balancing evenly across compact catalog rows.
+ */
+export function chunkBooksIntoShelfRows<T>(
+  books: ReadonlyArray<T>,
+  shelfCapacity: number,
+  balanceCompactRows: boolean = true
+): T[][] {
+  if (books.length === 0) return [];
+  const capacity = Math.max(1, Math.floor(shelfCapacity));
+
+  if (!balanceCompactRows || books.length <= capacity) {
+    const sequential: T[][] = [];
+    for (let i = 0; i < books.length; i += capacity) {
+      sequential.push(books.slice(i, i + capacity));
+    }
+    return sequential;
+  }
+
+  const targetShelves = Math.ceil(books.length / capacity);
+  const balancedCapacity = Math.ceil(books.length / targetShelves);
+  const balanced: T[][] = [];
+  for (let i = 0; i < books.length; i += balancedCapacity) {
+    balanced.push(books.slice(i, i + balancedCapacity));
+  }
+  return balanced;
+}
+
 

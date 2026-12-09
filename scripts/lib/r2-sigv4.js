@@ -7,9 +7,8 @@
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const zlib = require('zlib');
+const { loadEnv, escapeMarkdownCell, appendStepSummary } = require('./cli-common');
 
 const R2_DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
@@ -29,35 +28,6 @@ const XML_ENTITY_MAP = Object.freeze(
     '&apos;': "'",
   })
 );
-
-function loadEnv(rootDir = path.resolve(__dirname, '../..')) {
-  const envFiles = ['.env.local', '.env'];
-  const env = { ...process.env };
-
-  for (const file of envFiles) {
-    const fullPath = path.join(rootDir, file);
-    if (fs.existsSync(fullPath)) {
-      const content = fs.readFileSync(fullPath, 'utf8');
-      content.split('\n').forEach((line) => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-          const m = trimmed.match(/^([A-Z0-9_]+)=(.*)$/);
-          if (m && !env[m[1]]) {
-            let val = m[2].trim();
-            if (
-              (val.startsWith('"') && val.endsWith('"')) ||
-              (val.startsWith("'") && val.endsWith("'"))
-            ) {
-              val = val.slice(1, -1);
-            }
-            env[m[1]] = val;
-          }
-        }
-      });
-    }
-  }
-  return env;
-}
 
 function isHtmlPayload(contentType, bodySnippet) {
   const normalizedType = String(contentType || '').trim().toLowerCase();
@@ -593,19 +563,6 @@ async function runWithConcurrency(tasks = [], concurrency = DEFAULT_R2_PUT_CONCU
     }
   });
   await Promise.all(workers);
-}
-
-function escapeMarkdownCell(val) {
-  return String(val === undefined || val === null ? '' : val)
-    .replace(/[\\|`<>[\]]/g, '\\$&')
-    .replace(/[\r\n]+/g, ' ')
-    .trim();
-}
-
-function appendStepSummary(stepSummaryPath, reportMarkdown, fsImpl = fs) {
-  if (!stepSummaryPath || !reportMarkdown) return false;
-  fsImpl.appendFileSync(stepSummaryPath, reportMarkdown, 'utf8');
-  return true;
 }
 
 module.exports = {

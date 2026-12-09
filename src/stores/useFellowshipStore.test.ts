@@ -52,6 +52,7 @@ describe('useFellowshipStore', () => {
       }),
       delete: vi.fn().mockReturnValue({
         eq: vi.fn().mockResolvedValue({ error: null }),
+        or: vi.fn().mockResolvedValue({ error: null }),
       }),
       ilike: vi.fn().mockReturnValue({
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
@@ -415,6 +416,9 @@ describe('useFellowshipStore', () => {
             ],
             error: null,
           }),
+          delete: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ error: null }),
+          }),
         };
       }
       if (table === 'symposium_sessions') {
@@ -461,6 +465,9 @@ describe('useFellowshipStore', () => {
               },
             ],
             error: null,
+          }),
+          delete: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({ error: null }),
           }),
         };
       }
@@ -1590,6 +1597,211 @@ describe('useFellowshipStore', () => {
       expect(pendingHandleOnly.hasActiveSymposium).toBe(false);
       expect(pendingHandleOnly.hasPendingSymposium).toBe(true);
       expect(pendingHandleOnly.companionLabel).toBe('@mary_s');
+    });
+
+    it('surfaces lookup failures cleanly, avoids phantom invite inserts, and rolls back state on Supabase write errors', async () => {
+      useAuthStore.setState({
+        user: { id: 'u-rollback', email: 'rb@test.com' } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['user'],
+        profile: { id: 'u-rollback', username: 'host_rb', is_public: true } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['profile'],
+      });
+
+      const initialCircle = {
+        id: 'c-rb-1',
+        requester_id: 'fellow-rb',
+        requester_username: 'fellow_rb',
+        requester_display_name: 'Fellow RB',
+        recipient_id: 'u-rollback',
+        recipient_username: 'host_rb',
+        recipient_display_name: 'Host RB',
+        status: 'pending' as const,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      const initialSym = {
+        id: 's-rb-1',
+        book_id: 1342,
+        book_title: 'Pride and Prejudice',
+        host_id: 'fellow-rb',
+        host_username: 'fellow_rb',
+        host_display_name: 'Fellow RB',
+        fellow_id: 'u-rollback',
+        fellow_username: 'host_rb',
+        fellow_display_name: 'Host RB',
+        status: 'pending' as const,
+        host_chapter: 0,
+        host_progress: 0,
+        fellow_chapter: 0,
+        fellow_progress: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      useFellowshipStore.setState({
+        circles: [initialCircle],
+        symposiums: [initialSym],
+      });
+
+      // 1. Lookup failure distinguishes DB error from non-existent handle
+      mockRpc.mockRejectedValueOnce(new Error('rpc unavailable'));
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          ilike: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'timeout' } }),
+          }),
+        }),
+      });
+      const lookupErr = await useFellowshipStore.getState().inviteFellowByUsername('real_user');
+      expect(lookupErr.error?.message).toBe(
+        'Unable to verify that scholar handle right now. Please try again.'
+      );
+
+      // 2. inviteFellowByProfile and createSymposiumInvite leave zero phantom rows when insert fails
+      mockFrom.mockReturnValue({
+        insert: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Insert failed' } }),
+          }),
+        }),
+      });
+      const circleInsertErr = await useFellowshipStore.getState().inviteFellowByProfile({
+        id: 'new-fellow',
+        username: 'new_fellow',
+        displayName: 'New Fellow',
+      });
+      expect(circleInsertErr.error?.message).toBe('Insert failed');
+      expect(useFellowshipStore.getState().circles).toHaveLength(1);
+
+      const symInsertErr = await useFellowshipStore.getState().createSymposiumInvite({
+        bookId: 84,
+        bookTitle: 'Frankenstein',
+        fellowId: 'fellow-rb',
+        fellowUsername: 'fellow_rb',
+        fellowDisplayName: 'Fellow RB',
+      });
+      expect(symInsertErr.error?.message).toBe('Insert failed');
+      expect(useFellowshipStore.getState().symposiums).toHaveLength(1);
+
+      // 3. Optimistic mutations roll back completely when Supabase returns { error }
+      mockFrom.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: { message: 'Update denied' } }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: { message: 'Delete denied' } }),
+          or: vi.fn().mockResolvedValue({ error: { message: 'Or delete denied' } }),
+        }),
+      });
+
+      await useFellowshipStore.getState().respondToCircleInvite('c-rb-1', 'accept');
+      expect(useFellowshipStore.getState().circles[0].status).toBe('pending');
+
+      await useFellowshipStore.getState().removeFellow('c-rb-1');
+      expect(useFellowshipStore.getState().circles).toHaveLength(1);
+
+      await useFellowshipStore.getState().respondToSymposiumInvite('s-rb-1', 'accept');
+      expect(useFellowshipStore.getState().symposiums[0].status).toBe('pending');
+
+      await useFellowshipStore.getState().leaveSymposium('s-rb-1');
+      expect(useFellowshipStore.getState().symposiums).toHaveLength(1);
+    });
+
+    it('suppresses stale in-flight optimistic rollbacks after clearFellowshipState() advances fellowshipStateEpoch', async () => {
+      useAuthStore.setState({ user: { id: 'u-epoch' } as any });
+
+      let resolveUpdate: ((value: { error: { message: string } }) => void) | undefined;
+      let resolveDelete: ((value: { error: { message: string } }) => void) | undefined;
+      mockFrom.mockImplementation(() => ({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockImplementation(
+            () =>
+              new Promise<{ error: { message: string } }>((resolve) => {
+                resolveUpdate = resolve;
+              })
+          ),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockImplementation(
+            () =>
+              new Promise<{ error: { message: string } }>((resolve) => {
+                resolveDelete = resolve;
+              })
+          ),
+        }),
+      }));
+
+      const staleCircle = {
+        id: 'c-epoch-1',
+        requester_id: 'fellow-ep',
+        requester_username: 'fellow_ep',
+        requester_display_name: 'Fellow EP',
+        recipient_id: 'u-epoch',
+        recipient_username: 'host_ep',
+        recipient_display_name: 'Host EP',
+        status: 'pending' as const,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      const staleSym = {
+        id: 's-epoch-1',
+        book_id: 1342,
+        book_title: 'Pride and Prejudice',
+        host_id: 'fellow-ep',
+        host_username: 'fellow_ep',
+        host_display_name: 'Fellow EP',
+        fellow_id: 'u-epoch',
+        fellow_username: 'host_ep',
+        fellow_display_name: 'Host EP',
+        status: 'pending' as const,
+        host_chapter: 0,
+        host_progress: 0,
+        fellow_chapter: 0,
+        fellow_progress: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+
+      // 1. respondToCircleInvite ('accept') & respondToSymposiumInvite ('accept')
+      useFellowshipStore.setState({ circles: [staleCircle], symposiums: [staleSym] });
+      resolveUpdate = undefined;
+      const circlePromise = useFellowshipStore.getState().respondToCircleInvite('c-epoch-1', 'accept');
+      await vi.waitFor(() => expect(resolveUpdate).toBeTypeOf('function'));
+      useFellowshipStore.getState().clearFellowshipState();
+      resolveUpdate!({ error: { message: 'Late circle error' } });
+      await circlePromise;
+      expect(useFellowshipStore.getState().circles).toEqual([]);
+
+      useFellowshipStore.setState({ circles: [staleCircle], symposiums: [staleSym] });
+      resolveUpdate = undefined;
+      const symAcceptPromise = useFellowshipStore
+        .getState()
+        .respondToSymposiumInvite('s-epoch-1', 'accept');
+      await vi.waitFor(() => expect(resolveUpdate).toBeTypeOf('function'));
+      useFellowshipStore.getState().clearFellowshipState();
+      resolveUpdate!({ error: { message: 'Late symposium error' } });
+      await symAcceptPromise;
+      expect(useFellowshipStore.getState().symposiums).toEqual([]);
+
+      // 2. removeFellow & leaveSymposium
+      useFellowshipStore.setState({ circles: [staleCircle], symposiums: [staleSym] });
+      resolveDelete = undefined;
+      const removePromise = useFellowshipStore.getState().removeFellow('c-epoch-1');
+      await vi.waitFor(() => expect(resolveDelete).toBeTypeOf('function'));
+      useFellowshipStore.getState().clearFellowshipState();
+      resolveDelete!({ error: { message: 'Late delete circle error' } });
+      await removePromise;
+      expect(useFellowshipStore.getState().circles).toEqual([]);
+
+      useFellowshipStore.setState({ circles: [staleCircle], symposiums: [staleSym] });
+      resolveDelete = undefined;
+      const leavePromise = useFellowshipStore.getState().leaveSymposium('s-epoch-1');
+      await vi.waitFor(() => expect(resolveDelete).toBeTypeOf('function'));
+      useFellowshipStore.getState().clearFellowshipState();
+      resolveDelete!({ error: { message: 'Late leave error' } });
+      await leavePromise;
+      expect(useFellowshipStore.getState().symposiums).toEqual([]);
     });
   });
 });

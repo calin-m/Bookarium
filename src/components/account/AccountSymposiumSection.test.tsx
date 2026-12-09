@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AccountSymposiumSection } from './AccountSymposiumSection';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -22,6 +22,10 @@ describe('AccountSymposiumSection', () => {
       user: { id: 'u1', email: 'austen@bookarium.test' } as any,
       profile: { id: 'u1', username: 'jane_austen', display_name: 'Jane Austen' } as any,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders un-tabbed Active Symposiums, Reader Circle, and conditional Pending Invitations simultaneously', async () => {
@@ -97,10 +101,14 @@ describe('AccountSymposiumSection', () => {
     // Conditional Pending Invitations card visible with amber badge
     expect(screen.getByTestId('symposium-pending-badge')).toHaveTextContent('1');
     expect(screen.getByText(/Mary Shelley \(@shelley\)/i)).toBeInTheDocument();
+    const respondCircleSpy = vi.spyOn(useFellowshipStore.getState(), 'respondToCircleInvite');
     fireEvent.click(screen.getByRole('button', { name: /Accept Fellow/i }));
 
     await waitFor(() => {
       expect(useFellowshipStore.getState().getAcceptedFellows('u1')).toHaveLength(2);
+    });
+    await act(async () => {
+      await respondCircleSpy.mock.results[0]?.value;
     });
   });
 
@@ -124,13 +132,27 @@ describe('AccountSymposiumSection', () => {
     fireEvent.click(submitBtn);
     expect(screen.queryByText(/Fellowship invitation sent/i)).not.toBeInTheDocument();
 
-    // Mock inviteFellowByUsername failure
-    const mockStore = useFellowshipStore.getState();
-    const originalInvite = mockStore.inviteFellowByUsername;
-    mockStore.inviteFellowByUsername = vi.fn().mockResolvedValue({
-      error: { message: 'Scholar handle not found.' },
-      circle: null,
-    });
+    // Mock inviteFellowByUsername failure & success via spy so store action is restored automatically
+    const inviteSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'inviteFellowByUsername')
+      .mockResolvedValueOnce({
+        error: new Error('Scholar handle not found.'),
+      })
+      .mockResolvedValueOnce({
+        error: null,
+        circle: {
+          id: 'c-new',
+          requester_id: 'u1',
+          requester_username: 'jane_austen',
+          requester_display_name: 'Jane Austen',
+          recipient_id: 'u9',
+          recipient_username: 'woolf',
+          recipient_display_name: 'Virginia Woolf',
+          status: 'pending',
+          created_at: '',
+          updated_at: '',
+        },
+      });
 
     fireEvent.change(input, { target: { value: 'unknown_scholar' } });
     fireEvent.click(submitBtn);
@@ -139,20 +161,13 @@ describe('AccountSymposiumSection', () => {
       expect(screen.getByText('Scholar handle not found.')).toBeInTheDocument();
     });
 
-    // Mock inviteFellowByUsername success
-    mockStore.inviteFellowByUsername = vi.fn().mockResolvedValue({
-      error: null,
-      circle: { recipient_username: 'woolf' },
-    });
-
     fireEvent.change(input, { target: { value: 'woolf' } });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(screen.getByText(/Fellowship invitation sent to @woolf\./i)).toBeInTheDocument();
     });
-
-    mockStore.inviteFellowByUsername = originalInvite;
+    expect(inviteSpy).toHaveBeenCalledTimes(2);
   });
 
   it('allows declining an incoming circle invitation', async () => {
@@ -192,18 +207,23 @@ describe('AccountSymposiumSection', () => {
     expect(useFellowshipStore.getState().circles.find((c) => c.id === 'c-decline')).toBeDefined();
 
     // Re-open and confirm decline
+    const respondCircleSpy = vi.spyOn(useFellowshipStore.getState(), 'respondToCircleInvite');
     fireEvent.click(declineBtn);
     fireEvent.click(screen.getByTestId('confirm-fellowship-action-btn'));
 
     await waitFor(() => {
       expect(useFellowshipStore.getState().circles.find((c) => c.id === 'c-decline')).toBeUndefined();
     });
+    await act(async () => {
+      await respondCircleSpy.mock.results[0]?.value;
+    });
   });
 
   it('renders completed companion symposium cards, opens New Symposium Pact modal, and handles leaving a symposium with confirmation', async () => {
-    const leaveSpy = vi.fn().mockResolvedValue({ error: null });
+    const leaveSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'leaveSymposium')
+      .mockResolvedValue({ error: null });
     useFellowshipStore.setState({
-      leaveSymposium: leaveSpy,
       symposiums: [
         {
           id: 's-completed-fellow',
@@ -254,14 +274,17 @@ describe('AccountSymposiumSection', () => {
   });
 
   it('supports Reader Circle fellow Symposium launch, fellow removal with confirmation, and all pending invitation actions', async () => {
-    const removeFellowSpy = vi.fn().mockResolvedValue({ error: null });
-    const respondSymposiumSpy = vi.fn().mockResolvedValue({ error: null });
-    const leaveSymposiumSpy = vi.fn().mockResolvedValue({ error: null });
+    const removeFellowSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'removeFellow')
+      .mockResolvedValue({ error: null });
+    const respondSymposiumSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'respondToSymposiumInvite')
+      .mockResolvedValue({ error: null });
+    const leaveSymposiumSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'leaveSymposium')
+      .mockResolvedValue({ error: null });
 
     useFellowshipStore.setState({
-      removeFellow: removeFellowSpy,
-      respondToSymposiumInvite: respondSymposiumSpy,
-      leaveSymposium: leaveSymposiumSpy,
       circles: [
         {
           id: 'c-accepted-fellow',

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/reader-cloud-sync
  * @scope Complete Supabase `reading_progress` synchronization, coalescing (`readerSyncController` via `createUserSyncController`), debounce scheduler (`scheduleDebouncedPositionSync`), write-only pre-sign-out batch flush (`executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), fractional row-bookmark decoding, synthetic Page-1 ghost detection (`isGhostReadingPosition`, `isGhostCloudRow`), stored-resume (`hasMeaningfulReadingPosition`) vs. session-engagement (`isEngagedReadingPosition`) thresholds, cycle-free local pool lookup (`registerLocalBookPoolResolver`, `resolveLocalCachedBook`), and lifespan-preserving reconciliation for `public.reading_progress`.
- * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, identify empty Page-1 rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow`, cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
+ * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, coerce malformed numeric fields safely via `toFiniteNumber`, identify and purge empty Page-1 ghost rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow` (preserving non-null `bookmark_text` rows via `.is('bookmark_text', null)`), cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, record `deletedPositionBookIds` tombstones when `executeClearAllCloudVolumes` fails or runs offline, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
  * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), coalesce reads via `readerSyncController` (`invalidateReaderSyncCooldown`), verify active cloud sessions ahead of mutations, reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`fetchCatalogBooksByIds`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
  * @rationale Extracting batched cloud sync, debounce timers, and zero-cycle metadata hydration into `reader-cloud-sync.ts` protects reading coordinates across reloads and clean logouts while preventing `HTTP 451` lifespan regressions and redundant metadata writes.
  * @adr ADR-014, ADR-068, ADR-070, ADR-080, ADR-086, ADR-087
@@ -192,6 +192,11 @@ export function isGhostCloudRow(row: Record<string, unknown>): boolean {
   );
 }
 
+function toFiniteNumber(value: unknown, fallback: number): number {
+  const num = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(num) ? num : fallback;
+}
+
 export function decodeRemoteReadingPosition(
   row: Record<string, unknown>,
   localPos?: BookReadingPosition,
@@ -201,7 +206,7 @@ export function decodeRemoteReadingPosition(
   progress: number;
   shouldKeepLocalAuthors: boolean;
 } {
-  const bookId = Number(row.book_id);
+  const bookId = toFiniteNumber(row.book_id, 0);
   const hydratedMeta = hydratedBook ? extractBookPositionMetadata(bookId, hydratedBook) : {};
   const remoteTitle = typeof row.book_title === 'string' ? row.book_title : null;
   const hasExplicitRemoteAuthorArray = Array.isArray(row.book_authors);
@@ -213,17 +218,17 @@ export function decodeRemoteReadingPosition(
   const hasRemoteAuthors = hasAuthenticPositionAuthors(remoteAuthors);
   const hasHydratedAuthors = hasAuthenticPositionAuthors(hydratedMeta.bookAuthors);
   const hasLocalAuthors = hasAuthenticPositionAuthors(localPos?.bookAuthors);
+  const safeRemoteAuthors = hasRemoteAuthors && remoteAuthors ? remoteAuthors : undefined;
+  const safeRemoteTitle = hasRemoteTitle && remoteTitle ? remoteTitle : undefined;
 
   const authoritativeAuthors =
     hasHydratedAuthors && hasEmbeddedLifespans(hydratedMeta.bookAuthors)
       ? hydratedMeta.bookAuthors
-      : hasRemoteAuthors && hasEmbeddedLifespans(remoteAuthors ?? undefined)
-        ? remoteAuthors!
+      : safeRemoteAuthors && hasEmbeddedLifespans(safeRemoteAuthors)
+        ? safeRemoteAuthors
         : hasHydratedAuthors
           ? hydratedMeta.bookAuthors
-          : hasRemoteAuthors
-            ? remoteAuthors!
-            : undefined;
+          : safeRemoteAuthors;
 
   const shouldKeepLocalAuthors =
     !hasEmbeddedLifespans(authoritativeAuthors) &&
@@ -233,9 +238,10 @@ export function decodeRemoteReadingPosition(
       ? localPos?.bookAuthors
       : authoritativeAuthors || (hasLocalAuthors ? localPos?.bookAuthors : remoteAuthors || undefined);
 
-  const rawOffset = Math.max(1, Number(row.scroll_offset));
+  const rawOffset = Math.max(1, toFiniteNumber(row.scroll_offset, 1));
   const decodedPage = Math.max(1, Math.floor(rawOffset));
   const decodedRow = Math.round((rawOffset - decodedPage) * 1000);
+  const chapterIndex = Math.max(0, Math.floor(toFiniteNumber(row.current_chapter_index, 0)));
   const remoteBookmarkText =
     typeof row.bookmark_text === 'string' && row.bookmark_text.trim().length > 0
       ? row.bookmark_text.trim()
@@ -243,7 +249,7 @@ export function decodeRemoteReadingPosition(
   const fallbackBookmarkText =
     !remoteBookmarkText &&
     decodedRow > 0 &&
-    localPos?.chapterIndex === Number(row.current_chapter_index) &&
+    localPos?.chapterIndex === chapterIndex &&
     localPos?.chapterPage === decodedPage &&
     localPos?.bookmarkRow === decodedRow
       ? localPos?.bookmarkText
@@ -252,16 +258,20 @@ export function decodeRemoteReadingPosition(
     decodedRow > 0 || remoteBookmarkText
       ? remoteBookmarkText || fallbackBookmarkText
       : undefined;
+  const lastReadAt =
+    typeof row.last_read_at === 'string' && row.last_read_at.trim().length > 0
+      ? row.last_read_at
+      : new Date(0).toISOString();
   const position: BookReadingPosition = {
-    chapterIndex: Number(row.current_chapter_index),
+    chapterIndex,
     chapterPage: decodedPage,
     globalPage: decodedPage,
     ...(decodedRow > 0 ? { bookmarkRow: decodedRow } : {}),
     ...(resolvedBookmarkText ? { bookmarkText: resolvedBookmarkText } : {}),
-    lastReadAt: String(row.last_read_at),
+    lastReadAt,
     bookTitle:
       (hasHydratedTitle ? hydratedMeta.bookTitle : undefined) ||
-      (hasRemoteTitle ? remoteTitle! : undefined) ||
+      safeRemoteTitle ||
       localPos?.bookTitle ||
       remoteTitle ||
       undefined,
@@ -272,7 +282,7 @@ export function decodeRemoteReadingPosition(
     ),
   };
   const progress = Math.min(
-    Math.max(Math.round(Number(row.progress_percent)), 0),
+    Math.max(Math.round(toFiniteNumber(row.progress_percent, 0)), 0),
     100
   );
   return {
@@ -663,15 +673,22 @@ export function executeReaderCloudSync(
 
         if (error || !data) return;
 
-        // Cloud sanitization: purge legacy 0% Page-1 orphaned records only when present
+        // Cloud sanitization: purge legacy 0% Page-1 orphaned records only when present (never deleting bookmarked rows)
         if (data.some((row) => isGhostCloudRow(row))) {
-          await supabase
+          const ghostDeleteQuery = supabase
             .from('reading_progress')
             .delete()
             .eq('user_id', userId)
             .eq('progress_percent', 0)
             .eq('current_chapter_index', 0)
             .lte('scroll_offset', 1);
+          await (typeof (ghostDeleteQuery as { is?: unknown })?.is === 'function'
+            ? (
+                ghostDeleteQuery as {
+                  is: (col: string, val: null) => PromiseLike<{ error?: unknown }>;
+                }
+              ).is('bookmark_text', null)
+            : ghostDeleteQuery);
         }
 
         // Batch-hydrate cold-device book metadata (reusing in-memory bookshelf/featured cache first, then one PK query)
@@ -970,13 +987,42 @@ export async function executeClearCloudReadingPosition(
   }
 }
 
-export async function executeClearAllCloudVolumes(userId: string): Promise<void> {
-  if (!userId) return;
+export async function executeClearAllCloudVolumes(
+  userId: string,
+  options?: {
+    clearedBookIds?: number[];
+    set?: ReaderSetState;
+  }
+): Promise<boolean> {
+  if (!userId) return false;
+  const clearedIds = (options?.clearedBookIds || []).filter(
+    (id) => Number.isInteger(id) && id > 0
+  );
+  const recordTombstones = () => {
+    if (!options?.set || clearedIds.length === 0) return;
+    options.set((state) => ({
+      deletedPositionBookIds: Array.from(
+        new Set([...state.deletedPositionBookIds, ...clearedIds])
+      ),
+    }));
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    recordTombstones();
+    return false;
+  }
+
   try {
     const supabase = createClient();
-    await supabase.from('reading_progress').delete().eq('user_id', userId);
+    const { error } = await supabase.from('reading_progress').delete().eq('user_id', userId);
+    if (error) {
+      recordTombstones();
+      return false;
+    }
+    return true;
   } catch {
-    // Non-blocking fallback
+    recordTombstones();
+    return false;
   }
 }
 

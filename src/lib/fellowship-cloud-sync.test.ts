@@ -7,6 +7,8 @@ import {
   hydrateSymposiumSessionRow,
   fetchScholarProfilesMap,
   resolveSelfScholarIdentity,
+  executeFlushPendingSymposiumProgress,
+  type FellowshipSyncSlice,
 } from './fellowship-cloud-sync';
 import type { createClient } from '@/lib/supabase/client';
 import type { User } from '@supabase/supabase-js';
@@ -193,6 +195,58 @@ describe('fellowship-cloud-sync', () => {
     expect(hasReadableSymposiums(activeSessions, 'u1', 1342)).toBe(true);
     expect(hasReadableSymposiums(activeSessions, 'u1', 2701)).toBe(true);
     expect(hasReadableSymposiums(activeSessions, 'u1', 9999)).toBe(false);
+  });
+
+  it('skips symposium progress DB updates and retains pendingSymposiumProgress when verifyActiveCloudSession fails', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const updateSpy = vi.fn();
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: {
+            session: {
+              access_token: 'other-token',
+              user: { id: 'different-user-id' },
+            },
+          },
+          error: null,
+        }),
+      },
+      from: vi.fn().mockReturnValue({ update: updateSpy }),
+    } as never);
+
+    let symState: FellowshipSyncSlice = {
+      circles: [],
+      symposiums: [],
+      isLoading: false,
+      error: null,
+      flushPendingSymposiumProgress: async () => {},
+      pendingSymposiumProgress: {
+        'sym-pending-flush': {
+          chapterIndex: 3,
+          progressPct: 45,
+          status: 'active',
+          isHost: true,
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      },
+    };
+
+    try {
+      await executeFlushPendingSymposiumProgress(
+        'u-expected-owner',
+        () => symState,
+        (partial) => {
+          const patch = typeof partial === 'function' ? partial(symState) : partial;
+          symState = { ...symState, ...patch };
+        }
+      );
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(symState.pendingSymposiumProgress['sym-pending-flush']).toBeDefined();
+    } finally {
+      clientSpy.mockRestore();
+    }
   });
 });
 

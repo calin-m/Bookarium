@@ -104,6 +104,10 @@ describe('CopyrightPage', () => {
     expect(screen.getByText(/gutenberg-epub\/feeds/i)).toBeInTheDocument();
     expect(screen.getByText(/<dcterms:rights>/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium-Gatekeeper\/1\.0/i)).toBeInTheDocument();
+    expect(screen.getByText(/optionally appending the operator's server-side contact email in CI when configured/i)).toBeInTheDocument();
+    expect(screen.getByText(/fallback archives, and OpenGraph cards/i)).toBeInTheDocument();
+    expect(screen.getAllByText('.epub').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('.html.zip').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/aleph\.pglaf\.org/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/gutenberg\.pglaf\.org/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/gutenberg\.readingroo\.ms/i)).not.toBeInTheDocument();
@@ -137,6 +141,7 @@ describe('CopyrightPage', () => {
 
     expect(screen.getByText(/4\. HTTP 451: Unavailable For Legal Reasons/i)).toBeInTheDocument();
     expect(screen.getByText(/blocked globally, including in the United States/i)).toBeInTheDocument();
+    expect(screen.getByText(/halts plain-text & fallback/i)).toBeInTheDocument();
     expect(screen.getByText(/\/og\/books\/\[file\]/i)).toBeInTheDocument();
     expect(screen.getByText(/Privacy-First Functional Verification:/i)).toBeInTheDocument();
     expect(screen.getByText(/bookarium-geo-country/i)).toBeInTheDocument();

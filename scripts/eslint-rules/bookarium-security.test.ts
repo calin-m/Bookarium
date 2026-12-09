@@ -409,6 +409,10 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
           const bookId = parseInt(searchParams.get('id') || '', 10);
           await supabase.from('reading_progress').upsert({ book_id: bookId });
 
+          const strictBookId = parsePositiveBookId(searchParams.get('strictId'));
+          const assetBookId = parseBookAssetFileId(searchParams.get('file') || '', '.jpg');
+          await supabase.from('books').eq('id', strictBookId ?? assetBookId);
+
           const safeNext = sanitizeRedirectPath(searchParams.get('next'));
           const safeOrigin = resolveCanonicalAuthOrigin(origin);
           return NextResponse.redirect(new URL(safeNext, safeOrigin));

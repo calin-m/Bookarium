@@ -1,15 +1,24 @@
 /**
  * @module src/lib/sync-primitives
  * @scope Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
- * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, execute one trailing rerun when a mutation arrives mid-flight (`dirtyUsers`), bypass passive `minSyncIntervalMs` whenever pending local work exists, and safely discard cross-account outbox entries (`payload.user_id !== userId`) while retaining failed network mutations for retry.
+ * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`), bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
  * @rationale Consolidating the 7 identical store sync cooldown/in-flight controllers and 2 outbox flushers eliminates duplicated state machines, closes cross-account/concurrency gaps in `useAnnotationStore.flushOutbox`, and decouples sibling stores from importing `useAuthStore.ts` purely for coalescing primitives.
  * @adr ADR-005, ADR-069, ADR-080, ADR-086
  */
 
+const MAX_DIRTY_RERUNS = 5;
+const PERMANENT_POSTGRES_SQLSTATE_REGEX = /^(22|23)[0-9A-Z]{3}$/;
+
+function isPermanentPostgrestError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && PERMANENT_POSTGRES_SQLSTATE_REGEX.test(code.trim());
+}
+
 /**
  * Coalesces concurrent async operations keyed by `userId` into a single active promise.
  * When `dirtyRerunUsers` contains `userId` (set when a local mutation arrives mid-flight),
- * executes one trailing pass after the active run settles instead of dropping the write.
+ * executes up to `MAX_DIRTY_RERUNS` trailing passes after the active run settles instead of dropping writes.
  */
 export function coalesceInFlightByUser(
   inFlightMap: Map<string, Promise<void>>,
@@ -23,10 +32,12 @@ export function coalesceInFlightByUser(
   }
 
   const run = (async () => {
+    let passes = 0;
     do {
       dirtyRerunUsers?.delete(userId);
       await task();
-    } while (dirtyRerunUsers?.has(userId));
+      passes += 1;
+    } while (dirtyRerunUsers?.has(userId) && passes < MAX_DIRTY_RERUNS);
   })().finally(() => {
     if (inFlightMap.get(userId) === run) {
       inFlightMap.delete(userId);
@@ -240,7 +251,11 @@ export function flushTypedOutbox<TAction extends TypedOutboxAction>({
           throw result.error;
         }
         completedActionIds.add(action.id);
-      } catch {
+      } catch (err) {
+        if (isPermanentPostgrestError(err)) {
+          // Evict permanent SQLSTATE 22*/23* poison-pill mutations so they never block cooldowns indefinitely
+          completedActionIds.add(action.id);
+        }
         continue;
       }
     }

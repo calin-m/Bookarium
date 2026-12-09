@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 export interface UseMobileViewportCardFocusOptions<T extends string | number> {
   /** ID of the DOM container holding the cards */
@@ -11,8 +11,8 @@ export interface UseMobileViewportCardFocusOptions<T extends string | number> {
   onActiveIdChange: (id: T | null) => void;
   /** Viewport vertical ratio for the central focus band (default: 0.45) */
   focusBandRatio?: number;
-  /** Dependencies that should re-trigger initial evaluation when the card list or pagination changes */
-  deps?: ReadonlyArray<unknown>;
+  /** Scalar key whose change re-triggers initial evaluation when cards or pagination change */
+  reevaluateKey?: string | number;
 }
 
 /**
@@ -25,8 +25,16 @@ export function useMobileViewportCardFocus<T extends string | number>({
   parseCardId,
   onActiveIdChange,
   focusBandRatio = 0.45,
-  deps = [],
+  reevaluateKey,
 }: UseMobileViewportCardFocusOptions<T>): void {
+  const parseCardIdRef = useRef(parseCardId);
+  const onActiveIdChangeRef = useRef(onActiveIdChange);
+
+  useEffect(() => {
+    parseCardIdRef.current = parseCardId;
+    onActiveIdChangeRef.current = onActiveIdChange;
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -43,9 +51,9 @@ export function useMobileViewportCardFocus<T extends string | number>({
 
       // Top boundary: near page top
       if (window.scrollY <= 32) {
-        const firstId = parseCardId(cardEls[0].getAttribute(cardDataAttribute));
+        const firstId = parseCardIdRef.current(cardEls[0].getAttribute(cardDataAttribute));
         if (firstId !== null) {
-          onActiveIdChange(firstId);
+          onActiveIdChangeRef.current(firstId);
           return;
         }
       }
@@ -55,11 +63,11 @@ export function useMobileViewportCardFocus<T extends string | number>({
         window.innerHeight + window.scrollY >=
         document.documentElement.scrollHeight - 32;
       if (isAtBottom) {
-        const lastId = parseCardId(
+        const lastId = parseCardIdRef.current(
           cardEls[cardEls.length - 1].getAttribute(cardDataAttribute)
         );
         if (lastId !== null) {
-          onActiveIdChange(lastId);
+          onActiveIdChangeRef.current(lastId);
           return;
         }
       }
@@ -76,7 +84,7 @@ export function useMobileViewportCardFocus<T extends string | number>({
           const dist = Math.abs(cardCenterY - targetY);
           if (dist < minDistance) {
             minDistance = dist;
-            const parsed = parseCardId(el.getAttribute(cardDataAttribute));
+            const parsed = parseCardIdRef.current(el.getAttribute(cardDataAttribute));
             if (parsed !== null) {
               closestId = parsed;
             }
@@ -85,7 +93,7 @@ export function useMobileViewportCardFocus<T extends string | number>({
       }
 
       if (closestId !== null) {
-        onActiveIdChange(closestId);
+        onActiveIdChangeRef.current(closestId);
       }
     };
 
@@ -107,7 +115,7 @@ export function useMobileViewportCardFocus<T extends string | number>({
         typeof target.closest !== 'function' ||
         !target.closest(selector)
       ) {
-        onActiveIdChange(null);
+        onActiveIdChangeRef.current(null);
       }
     };
 
@@ -121,6 +129,5 @@ export function useMobileViewportCardFocus<T extends string | number>({
       window.removeEventListener('resize', onScroll);
       document.removeEventListener('pointerdown', handleDocumentPointerDown);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containerId, cardDataAttribute, focusBandRatio, ...deps]);
+  }, [containerId, cardDataAttribute, focusBandRatio, reevaluateKey]);
 }

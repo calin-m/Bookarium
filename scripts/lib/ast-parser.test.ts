@@ -83,6 +83,7 @@ interface RouteCatalogEntry {
 interface SqlSchemaEntities {
   hasMigrationLedger: boolean;
   tableNames: string[];
+  tableColumns: Map<string, Set<string>>;
   userScopedTables: string[];
   indexes: Array<{ name: string; type: string; table: string; definition: string }>;
   triggers: Array<{ name: string; table: string; functionName: string }>;
@@ -293,6 +294,7 @@ interface WorkflowSpecEntry {
   filename: string;
   name: string;
   cron: string | null;
+  crons: string[];
   hasWorkflowDispatch: boolean;
   pushBranches: string[];
   pushTags: string[];
@@ -553,6 +555,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
 
     const sqlEntities = astParser.extractSqlSchemaEntities(sampleSql);
     expect(sqlEntities.tableNames).toEqual(['reading_metrics']);
+    expect(Array.from(sqlEntities.tableColumns.get('reading_metrics') ?? [])).toEqual([
+      'id',
+      'score',
+    ]);
     expect(sqlEntities.indexes).toEqual([
       {
         name: 'idx_metrics_score',
@@ -972,9 +978,12 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(catalog.validationIssues).toEqual([]);
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(28);
     expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(45);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(58);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(59);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(190);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(59);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(63);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(195);
+    expect(astParser.TIER_3_CONTRACTED_MODULES).toContain('src/hooks/useAccountSessionsManager.ts');
+    expect(astParser.TIER_4_CONTRACTED_MODULES).toContain('scripts/lib/cli-common.js');
+    expect(astParser.TIER_4_CONTRACTED_MODULES).toContain('src/lib/book-export-runner.ts');
     expect(astParser.TIER_1_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining(['scripts/lib/gutenberg-rsync.js', 'src/app/auth/callback/route.ts'])
     );
@@ -982,7 +991,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
       expect.arrayContaining(['src/components/reader/EpubContentRenderer.tsx'])
     );
     expect(astParser.TIER_4_CONTRACTED_MODULES).toEqual(
-      expect.arrayContaining(['src/components/ui/Skeleton.tsx'])
+      expect.arrayContaining([
+        'src/components/ui/Skeleton.tsx',
+        'src/lib/cover-palette.ts',
+        'src/hooks/useCoverPalette.ts',
+      ])
     );
 
     const byFile = new Map(catalog.modules.map((m) => [m.file, m]));
@@ -1541,6 +1554,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
         'on:',
         '  schedule:',
         "    - cron: '15 4 * * 2'",
+        "    - cron: '30 6 * * 5'",
         '  push:',
         '    branches: [main, master]',
         '  pull_request:',
@@ -1600,6 +1614,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(wf.filename).toBe('nightly.yml');
     expect(wf.name).toBe('Nightly Fixture Audit');
     expect(wf.cron).toBe('15 4 * * 2');
+    expect(wf.crons).toEqual(['15 4 * * 2', '30 6 * * 5']);
     expect(wf.pushBranches).toEqual(['main', 'master']);
     expect(wf.pullRequestBranches).toEqual(['main', 'master']);
     expect(wf.hasWorkflowDispatch).toBe(true);

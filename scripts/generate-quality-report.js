@@ -300,7 +300,7 @@ const isIdenticalMetrics =
 
 let securityRuleCount = 9;
 try {
-  const { bookariumSecurityPlugin } = require('./eslint-rules/bookarium-security');
+  const bookariumSecurityPlugin = require('./eslint-rules/bookarium-security');
   securityRuleCount = Object.keys(bookariumSecurityPlugin?.rules || {}).length || 9;
 } catch (_e) {}
 
@@ -497,7 +497,7 @@ let mdContent = `# Quality Audit & Test Suite Catalog Report
 
 | Gateway | Check | Status | Details |
 |---|---|---|---|
-| **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, undocumented \`NEXT_PUBLIC_*\` vars, or transitive client->server leaks |
+| **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, undocumented \`process.env.*\` vars, or transitive client->server leaks |
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\` & \`scripts/\` |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`tsc --noEmit\`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across \`src/hooks/queries\` & \`src/app/api\` |

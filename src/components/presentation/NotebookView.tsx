@@ -257,7 +257,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
     parseCardId: (raw) => raw || null,
     onActiveIdChange: setActiveAnnotationId,
     focusBandRatio: 0.46,
-    deps: [totalItems, groupMode, safeCurrentPage],
+    reevaluateKey: `${totalItems}:${groupMode}:${safeCurrentPage}`,
   });
 
   // Unique volume count across own and fellow annotations

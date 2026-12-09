@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AccountBottomDock } from './AccountBottomDock';
 
 describe('AccountBottomDock', () => {
@@ -8,6 +8,10 @@ describe('AccountBottomDock', () => {
     vi.clearAllMocks();
     Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: 0 });
     window.scrollTo = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders ambient capsule with data-no-swipe, muted scroll-to-top at scrollY=0, and active scroll-to-top when scrolled', () => {

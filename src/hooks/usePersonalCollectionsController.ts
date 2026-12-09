@@ -34,11 +34,18 @@ export interface UsePersonalCollectionsControllerOptions {
   removeAllOfflineBooks?: (books: CatalogBook[]) => Promise<void> | void;
 }
 
+const EMPTY_CATALOG_BOOKS: CatalogBook[] = [];
+const EMPTY_BOOK_IDS: number[] = [];
+const EMPTY_CLOUD_SHELVES: ReturnType<typeof useBookshelfStore.getState>['cloudBookshelves'] = [];
+const EMPTY_CLOUD_SHELF_ITEMS: ReturnType<
+  typeof useBookshelfStore.getState
+>['cloudBookshelfItems'] = [];
+const EMPTY_READING_PROGRESS: Record<number, number> = {};
+
 export function usePersonalCollectionsController({
   hasMounted,
   activeView,
   isMobile,
-  isOffline,
   isBookOffline,
   offlineBooks,
   catalogResults,
@@ -71,33 +78,15 @@ export function usePersonalCollectionsController({
   );
   const rawReadingProgress = useReaderStore((s) => s.readingProgress);
 
-  const {
-    savedBooks,
-    favoriteBooks,
-    favoriteBookIds,
-    activeBookshelfId,
-    cloudBookshelves,
-    cloudBookshelfItems,
-    readingProgress,
-  } = hasMounted
-    ? {
-        savedBooks: rawSavedBooks,
-        favoriteBooks: rawFavoriteBooks,
-        favoriteBookIds: rawFavoriteBookIds,
-        activeBookshelfId: rawActiveBookshelfId,
-        cloudBookshelves: rawCloudBookshelves,
-        cloudBookshelfItems: rawCloudBookshelfItems,
-        readingProgress: rawReadingProgress,
-      }
-    : {
-        savedBooks: [] as CatalogBook[],
-        favoriteBooks: [] as CatalogBook[],
-        favoriteBookIds: [] as number[],
-        activeBookshelfId: null as string | null,
-        cloudBookshelves: [] as typeof rawCloudBookshelves,
-        cloudBookshelfItems: [] as typeof rawCloudBookshelfItems,
-        readingProgress: {} as Record<number, number>,
-      };
+  const savedBooks = hasMounted ? rawSavedBooks : EMPTY_CATALOG_BOOKS;
+  const favoriteBooks = hasMounted ? rawFavoriteBooks : EMPTY_CATALOG_BOOKS;
+  const favoriteBookIds = hasMounted ? rawFavoriteBookIds : EMPTY_BOOK_IDS;
+  const activeBookshelfId = hasMounted ? rawActiveBookshelfId : null;
+  const cloudBookshelves = hasMounted ? rawCloudBookshelves : EMPTY_CLOUD_SHELVES;
+  const cloudBookshelfItems = hasMounted
+    ? rawCloudBookshelfItems
+    : EMPTY_CLOUD_SHELF_ITEMS;
+  const readingProgress = hasMounted ? rawReadingProgress : EMPTY_READING_PROGRESS;
 
   // Shelf resolution for general vs custom shelves
   const {
@@ -115,16 +104,11 @@ export function usePersonalCollectionsController({
     [cloudBookshelves, activeBookshelfId]
   );
 
-  const resolvedOfflineBooks = useMemo(() => {
-    return mergeDownloadedShelfBooks(savedBooks, offlineBooks, isBookOffline);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
+  const resolvedOfflineBooks = mergeDownloadedShelfBooks(
     savedBooks,
     offlineBooks,
-    isBookOffline,
-    isViewingDownloaded,
-    isOffline,
-  ]);
+    isBookOffline
+  );
 
   const currentShelfBooks = useMemo(() => {
     if (isViewingDownloaded) {

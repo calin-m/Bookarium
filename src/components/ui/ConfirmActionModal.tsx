@@ -5,7 +5,7 @@
  * @scope Shared warning/primary confirmation dialog (`ConfirmActionModal`) built atop `<Modal>` for collection removals, session revocations, offline deletes, and account confirmations.
  * @invariant Compose `<Modal>` with transparent backdrop override (`bg-transparent backdrop-blur-none`), support optional semantic `heading` banners, `tone?: 'destructive' | 'primary'` styling, and async `isLoading` lockstates (disabling Cancel and displaying spinner feedback on Confirm) while keeping buttons explicitly typed (`type="button"`) with caller `buttonSize` and explicit test IDs.
  * @rationale Centralizing warning/primary confirmation typography, async loading locks, and backdrop pass-through prevents duplicate confirmation modal markup across cards, drawers, and account dialogs.
- * @adr ADR-075, ADR-080, ADR-086
+ * @adr ADR-080, ADR-086
  */
 
 import React from 'react';

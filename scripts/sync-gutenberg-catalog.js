@@ -12,7 +12,7 @@
  * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, and eliminates retired column writes from PostgREST upserts and cache snapshots.
- * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087
+ * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089
  *
  * Usage:
  *   node scripts/sync-gutenberg-catalog.js --dry-run
@@ -29,6 +29,12 @@ const zlib = require('zlib');
 const { spawn, spawnSync } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
 const { createCliProgressReporter } = require('./lib/cli-progress');
+const {
+  PRIORITY_HERO_BOOK_ID_SET,
+  loadEnv,
+  appendStepSummary,
+  computeLifespanBounds,
+} = require('./lib/cli-common');
 const {
   MAX_R2_BOOK_BYTES,
   MAX_R2_ARCHIVE_BYTES,
@@ -51,33 +57,7 @@ const {
   runRsyncFileDownload,
 } = require('./lib/gutenberg-rsync');
 
-// 1. Environment Loading (Native, zero-dependency)
-function loadEnv() {
-  const rootDir = path.resolve(__dirname, '..');
-  const envFiles = ['.env.local', '.env'];
-  const env = { ...process.env };
-
-  for (const file of envFiles) {
-    const fullPath = path.join(rootDir, file);
-    if (fs.existsSync(fullPath)) {
-      const content = fs.readFileSync(fullPath, 'utf8');
-      content.split('\n').forEach((line) => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-          const m = trimmed.match(/^([A-Z0-9_]+)=(.*)$/);
-          if (m && !env[m[1]]) {
-            let val = m[2].trim();
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.slice(1, -1);
-            }
-            env[m[1]] = val;
-          }
-        }
-      });
-    }
-  }
-  return env;
-}
+// 1. Environment Loading & Lifespan Helpers (re-exported from ./lib/cli-common)
 
 // 2. Author and Translator Lifespan Normalization
 function parseYear(val) {
@@ -157,47 +137,6 @@ function parseContributors(rawString) {
   }
 
   return { authors, translators };
-}
-
-// 3. Compute Lifespan Bounds for fast Copyright Filtering
-function computeLifespanBounds(authors = [], translators = []) {
-  const people = [...authors, ...translators];
-  if (people.length === 0) return { maxDeath: null, minBirth: null };
-
-  let hasUnverifiedContributor = false;
-  let maxDeath = null;
-  let minBirth = null;
-
-  for (const person of people) {
-    if (!person) continue;
-    const death = typeof person.death_year === 'number' ? person.death_year : null;
-    const birth = typeof person.birth_year === 'number' ? person.birth_year : null;
-
-    if (death === null && birth === null) {
-      hasUnverifiedContributor = true;
-    }
-
-    if (death !== null) {
-      maxDeath = maxDeath === null ? death : Math.max(maxDeath, death);
-    } else if (birth !== null) {
-      // Conservative human longevity heuristic (birth + 100)
-      const estimatedDeath = birth + 100;
-      maxDeath = maxDeath === null ? estimatedDeath : Math.max(maxDeath, estimatedDeath);
-    }
-
-    if (birth !== null) {
-      minBirth = minBirth === null ? birth : Math.min(minBirth, birth);
-    }
-  }
-
-  // Under Berne Convention Art. 7bis, joint authorship copyright is measured from the
-  // death of the last surviving author. If any contributor's lifespan is completely unlisted,
-  // the volume cannot be verified as public domain in Life+70/80/100, so maxDeath is indeterminate (null).
-  if (hasUnverifiedContributor) {
-    maxDeath = null;
-  }
-
-  return { maxDeath, minBirth };
 }
 
 // 4. Parse Raw CSV Row into Normalized Book Record (formats derived deterministically via R2)
@@ -1176,10 +1115,7 @@ const CATALOG_DIFF_SELECT_COLUMNS =
 
 const MIN_ACTIVE_CATALOG_FOR_PRUNE = 50000;
 const MAX_WITHDRAWN_PRUNE_PER_RUN = 500;
-const PROTECTED_HERO_BOOK_IDS = new Set([
-  1342, 84, 2701, 64317, 11, 174, 1661, 345, 98, 35, 2600, 135, 2554, 1260,
-  768, 5200, 43, 1184, 1232, 132, 2680, 1727, 514, 2147, 164, 205, 76,
-]);
+const PROTECTED_HERO_BOOK_IDS = PRIORITY_HERO_BOOK_ID_SET;
 
 function areStringArraysEqual(arrA, arrB) {
   const a = Array.isArray(arrA) ? arrA : [];
@@ -2486,8 +2422,7 @@ function appendCatalogStepSummary(summaryData, options = {}) {
     rows.push(`| RDF Feed Transport | \`${summaryData.rdfTransport}\` |`);
   }
   const block = `\n## 📚 Gutenberg Catalog Sync Integrity Summary\n\n${rows.join('\n')}\n`;
-  fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
-  return true;
+  return appendStepSummary(stepSummaryPath, block, fsImpl);
 }
 
 function appendFormatReconciliationStepSummary(reconcileData, options = {}) {
@@ -2504,8 +2439,7 @@ function appendFormatReconciliationStepSummary(reconcileData, options = {}) {
     `| Final Snapshot SHA-256 | \`${reconcileData.finalCacheSha256 || 'unchanged / n/a'}\` |`,
   ];
   const block = `\n## 🔄 Post-R2 Format Reconciliation\n\n${rows.join('\n')}\n`;
-  fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
-  return true;
+  return appendStepSummary(stepSummaryPath, block, fsImpl);
 }
 
 async function fetchR2FormatSignals(env = process.env, logger = console) {

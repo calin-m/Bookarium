@@ -1,10 +1,10 @@
 /**
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `redirect: 'manual'` on all outbound R2 requests, and bound streamed cover payloads (`MAX_R2_COVER_BYTES`), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES`), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
- * @adr ADR-016, ADR-082
+ * @adr ADR-016, ADR-082, ADR-084, ADR-089
  */
 
 import crypto from 'node:crypto';
@@ -15,6 +15,11 @@ export const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 export const R2_DEFAULT_TIMEOUT_MS = 10_000;
 export const R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS = 20_000;
+const MAX_R2_BOOK_ID = 10_000_000;
+
+function isValidR2BookId(bookId: number): boolean {
+  return Number.isInteger(bookId) && bookId > 0 && bookId <= MAX_R2_BOOK_ID;
+}
 
 const R2_ACCOUNT_ID_REGEX = /^[a-z0-9]{16,64}$/i;
 const R2_BUCKET_NAME_REGEX = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -172,6 +177,16 @@ export function signR2HeadRequest(
   return signR2MethodRequest('HEAD', config, objectKey, now);
 }
 
+function cancelUnreadBody(response: Response | null | undefined): void {
+  try {
+    if (response?.body && typeof response.body.cancel === 'function') {
+      void response.body.cancel().catch(() => {});
+    }
+  } catch {
+    // Ignore stream cancellation cleanup failures on already closed responses
+  }
+}
+
 async function readBoundedArrayBuffer(
   response: Response,
   maxBytes: number,
@@ -181,6 +196,7 @@ async function readBoundedArrayBuffer(
   if (contentLengthHeader) {
     const declaredLength = parseInt(contentLengthHeader, 10);
     if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      cancelUnreadBody(response);
       return null;
     }
   }
@@ -197,6 +213,11 @@ async function readBoundedArrayBuffer(
         totalBytes += value.byteLength;
         if (totalBytes > maxBytes) {
           controller.abort();
+          try {
+            void reader.cancel().catch(() => {});
+          } catch {
+            // Ignore reader cancel cleanup failures
+          }
           return null;
         }
         chunks.push(value);
@@ -234,7 +255,15 @@ function gunzipBounded(compressed: Buffer, maxOutputLength: number): Promise<Buf
 }
 
 type SignedR2ExecuteResult =
-  | { status: 'ok'; response: Response; contentType: string; controller: AbortController; cleanup: () => void }
+  | {
+      status: 'ok';
+      response: Response;
+      contentType: string;
+      controller: AbortController;
+      clearHeaderTimeout: () => void;
+      detachExternalSignal: () => void;
+      cleanup: () => void;
+    }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
   | { status: 'error' };
@@ -254,11 +283,17 @@ async function executeSignedR2Request(options: {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
-  const cleanup = () => {
+  const clearHeaderTimeout = () => {
     clearTimeout(timeoutId);
+  };
+  const detachExternalSignal = () => {
     if (externalSignal) {
       externalSignal.removeEventListener('abort', onExternalAbort);
     }
+  };
+  const cleanup = () => {
+    clearHeaderTimeout();
+    detachExternalSignal();
   };
 
   if (externalSignal) {
@@ -282,22 +317,33 @@ async function executeSignedR2Request(options: {
     });
 
     if (response.status === 404) {
+      cancelUnreadBody(response);
       cleanup();
       return { status: 'not_found' };
     }
 
     if ((response.status >= 300 && response.status < 400) || !response.ok) {
+      cancelUnreadBody(response);
       cleanup();
       return { status: 'error' };
     }
 
     const contentType = (response.headers?.get('content-type') || '').trim();
     if (isHtmlPayload(contentType)) {
+      cancelUnreadBody(response);
       cleanup();
       return { status: 'error' };
     }
 
-    return { status: 'ok', response, contentType, controller, cleanup };
+    return {
+      status: 'ok',
+      response,
+      contentType,
+      controller,
+      clearHeaderTimeout,
+      detachExternalSignal,
+      cleanup,
+    };
   } catch {
     cleanup();
     return { status: 'error' };
@@ -349,7 +395,7 @@ export async function headR2CoverExists(
   bookId: number,
   externalSignal?: AbortSignal
 ): Promise<'ok' | 'not_found' | 'unconfigured' | 'error'> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+  if (!isValidR2BookId(bookId)) {
     return 'error';
   }
 
@@ -370,7 +416,7 @@ export async function fetchR2CoverBytes(
   bookId: number,
   signal?: AbortSignal
 ): Promise<R2CoverFetchResult> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+  if (!isValidR2BookId(bookId)) {
     return { status: 'error' };
   }
 
@@ -417,7 +463,7 @@ export async function fetchR2BookArchiveStream(
   archiveType: 'epub' | 'html_zip',
   externalSignal?: AbortSignal
 ): Promise<R2BookArchiveStreamResult> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+  if (!isValidR2BookId(bookId)) {
     return { status: 'error' };
   }
 
@@ -445,6 +491,7 @@ export async function fetchR2BookArchiveStream(
   if (rawLengthHeader) {
     const parsedLength = Number(rawLengthHeader);
     if (!Number.isFinite(parsedLength) || parsedLength <= 0 || parsedLength > MAX_R2_ARCHIVE_BYTES) {
+      cancelUnreadBody(reqResult.response);
       reqResult.cleanup();
       return { status: 'error' };
     }
@@ -469,6 +516,11 @@ export async function fetchR2BookArchiveStream(
         initialBytes += value.byteLength;
         if (initialBytes > MAX_R2_ARCHIVE_BYTES) {
           reqResult.controller.abort();
+          try {
+            void reader.cancel().catch(() => {});
+          } catch {
+            // Ignore reader cancel cleanup failures
+          }
           reqResult.cleanup();
           return { status: 'error' };
         }
@@ -476,6 +528,11 @@ export async function fetchR2BookArchiveStream(
     }
 
     if (initialBytes < 4) {
+      try {
+        void reader.cancel().catch(() => {});
+      } catch {
+        // Ignore reader cancel cleanup failures
+      }
       reqResult.cleanup();
       return { status: 'error' };
     }
@@ -491,17 +548,27 @@ export async function fetchR2BookArchiveStream(
 
     if (!isValidZipLeadingBytes(headerProbe)) {
       reqResult.controller.abort();
+      try {
+        void reader.cancel().catch(() => {});
+      } catch {
+        // Ignore reader cancel cleanup failures
+      }
       reqResult.cleanup();
       return { status: 'error' };
     }
   } catch {
     reqResult.controller.abort();
+    try {
+      void reader.cancel().catch(() => {});
+    } catch {
+      // Ignore reader cancel cleanup failures
+    }
     reqResult.cleanup();
     return { status: 'error' };
   }
 
-  // Clear initial header timeout so long mobile archive streams rely on external/cancel signals
-  reqResult.cleanup();
+  // Clear initial header timeout while preserving externalSignal abort propagation during active streaming
+  reqResult.clearHeaderTimeout();
   let totalStreamedBytes = initialBytes;
   let headFlushed = false;
 
@@ -515,9 +582,14 @@ export async function fetchR2BookArchiveStream(
         return;
       }
 
+      const idleTimeoutId = setTimeout(() => {
+        reqResult.controller.abort();
+      }, R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS);
+
       try {
         const { done, value } = await reader.read();
         if (done) {
+          reqResult.detachExternalSignal();
           controller.close();
           return;
         }
@@ -525,6 +597,12 @@ export async function fetchR2BookArchiveStream(
           totalStreamedBytes += value.byteLength;
           if (totalStreamedBytes > MAX_R2_ARCHIVE_BYTES) {
             reqResult.controller.abort();
+            reqResult.detachExternalSignal();
+            try {
+              void reader.cancel().catch(() => {});
+            } catch {
+              // Ignore reader cancel cleanup failures
+            }
             controller.error(new Error('Archive exceeded MAX_R2_ARCHIVE_BYTES'));
             return;
           }
@@ -532,11 +610,15 @@ export async function fetchR2BookArchiveStream(
         }
       } catch (err) {
         reqResult.controller.abort();
+        reqResult.detachExternalSignal();
         controller.error(err instanceof Error ? err : new Error('R2 archive stream error'));
+      } finally {
+        clearTimeout(idleTimeoutId);
       }
     },
     async cancel() {
       reqResult.controller.abort();
+      reqResult.detachExternalSignal();
       try {
         await reader.cancel();
       } catch {
@@ -561,7 +643,7 @@ export async function headR2AvailableArchiveFormat(
   bookId: number,
   externalSignal?: AbortSignal
 ): Promise<'epub' | 'html_zip' | null> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+  if (!isValidR2BookId(bookId)) {
     return null;
   }
 
@@ -594,7 +676,7 @@ export async function fetchR2BookText(
   bookId: number,
   signal?: AbortSignal
 ): Promise<R2BookTextFetchResult> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10_000_000) {
+  if (!isValidR2BookId(bookId)) {
     return { status: 'error' };
   }
 

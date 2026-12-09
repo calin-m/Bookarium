@@ -108,6 +108,40 @@ describe('bookshelf-outbox', () => {
       payload: { bookshelf_id: 'shelf-1', book_id: 1342 },
     };
     expect(sanitizeBookshelfOutboxAction(cleanDelete)).toBe(cleanDelete);
+
+    const cleanInsert: OutboxAction = {
+      id: 'a4',
+      timestamp: '2026-01-01T00:00:00Z',
+      type: 'INSERT_BOOK',
+      payload: { bookshelf_id: 'shelf-1', user_id: 'u1', book_id: 1342 },
+    };
+    expect(sanitizeBookshelfOutboxAction(cleanInsert)).toBe(cleanInsert);
+
+    const cleanFav: OutboxAction = {
+      id: 'a5',
+      timestamp: '2026-01-01T00:00:00Z',
+      type: 'UPSERT_FAVORITE',
+      payload: { user_id: 'u1', book_id: 84 },
+    };
+    expect(sanitizeBookshelfOutboxAction(cleanFav)).toBe(cleanFav);
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a6',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'INSERT_BOOK',
+        payload: { bookshelf_id: 's1', user_id: 'u1', book_id: 1, book_authors: ['Author'] },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ bookshelf_id: 's1', user_id: 'u1', book_id: 1 });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a7',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'UPSERT_FAVORITE',
+        payload: { user_id: 'u1', book_id: 2, book_title: 'Legacy Title' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ user_id: 'u1', book_id: 2 });
   });
 
   it('dispatches all outbox mutation types and retains only failed items', async () => {
@@ -170,5 +204,60 @@ describe('bookshelf-outbox', () => {
     invalidateBookshelfSyncCooldown('u1');
     expect(bookshelfSyncController.canSkipPassiveSync('u1', 15_000, false)).toBe(false);
     expect(() => markBookshelfOutboxDirty('u1')).not.toThrow();
+  });
+
+  it('scopes DELETE_BOOK by optional user_id, supports single-field UPDATE_SHELF updates, and ignores unknown action types', async () => {
+    const updateEq2 = vi.fn().mockResolvedValue({ error: null });
+    const updateEq1 = vi.fn().mockReturnValue({ eq: updateEq2 });
+    const updateSpy = vi.fn().mockReturnValue({ eq: updateEq1 });
+    const deleteUserEqMock = vi.fn().mockResolvedValue({ error: null });
+    const deleteChainWithUser = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: deleteUserEqMock,
+        }),
+      }),
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelf_items') {
+        return {
+          delete: deleteChainWithUser,
+        };
+      }
+      return {
+        update: updateSpy,
+      };
+    });
+
+    state.outbox = [
+      { id: 'u-del', timestamp: '', type: 'DELETE_BOOK', payload: { bookshelf_id: 's1', book_id: 84, user_id: 'u1' } },
+      { id: 'u-name', timestamp: '', type: 'UPDATE_SHELF', payload: { shelf_id: 's1', user_id: 'u1', name: 'Philosophy' } },
+      { id: 'u-pub', timestamp: '', type: 'UPDATE_SHELF', payload: { shelf_id: 's2', user_id: 'u1', is_public: true } },
+      { id: 'u-unknown', timestamp: '', type: 'LEGACY_REMOVED_ACTION', payload: {} } as unknown as OutboxAction,
+    ];
+
+    await executeFlushOutbox('u1', get, set);
+
+    expect(deleteUserEqMock).toHaveBeenCalledWith('user_id', 'u1');
+    expect(updateSpy).toHaveBeenCalledWith({ name: 'Philosophy' });
+    expect(updateSpy).toHaveBeenCalledWith({ is_public: true });
+    expect(state.outbox).toEqual([]);
+
+    // DELETE_BOOK without user_id settles on 2-eq chain
+    const deleteBookOnlyMock = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValueOnce({
+      delete: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: deleteBookOnlyMock,
+        }),
+      }),
+    });
+    state.outbox = [
+      { id: 'u-del-no-uid', timestamp: '', type: 'DELETE_BOOK', payload: { bookshelf_id: 's1', book_id: 99 } },
+    ];
+    await executeFlushOutbox('u1', get, set);
+    expect(deleteBookOnlyMock).toHaveBeenCalledWith('book_id', 99);
+    expect(state.outbox).toEqual([]);
   });
 });

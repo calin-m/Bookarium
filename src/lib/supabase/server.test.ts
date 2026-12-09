@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { createClient } from './server';
 
 vi.mock('@supabase/ssr', () => ({
@@ -11,11 +11,18 @@ vi.mock('@supabase/ssr', () => ({
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn(),
+  headers: vi.fn(),
 }));
 
 describe('src/lib/supabase/server', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    vi.mocked(headers).mockResolvedValue(new Headers() as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('wires Next.js cookieStore getAll and setAll into createServerClient', async () => {
@@ -98,6 +105,56 @@ describe('src/lib/supabase/server', () => {
     expect(forwardedUa).not.toMatch(/[\r\n]/);
     expect(forwardedUa).toContain('Mozilla/5.0');
     expect(forwardedUa).toContain('TestAgent');
+  });
+
+  it('resolves protocol-aware secure cookie defaults across x-forwarded-proto, loopback hosts, production env, and rejected headers()', async () => {
+    const setupCookieCapture = async (options?: { secure?: boolean }) => {
+      const mockSet = vi.fn();
+      vi.mocked(cookies).mockResolvedValueOnce({
+        getAll: vi.fn().mockReturnValue([]),
+        set: mockSet,
+      } as never);
+      let adapter: {
+        setAll: (items: { name: string; value: string; options?: Record<string, unknown> }[]) => void;
+      } | null = null;
+      vi.mocked(createServerClient).mockImplementationOnce((_url, _key, clientOpts) => {
+        adapter = clientOpts.cookies as never;
+        return { auth: { getUser: vi.fn() } } as never;
+      });
+      await createClient(options);
+      adapter!.setAll([{ name: 'sb-test', value: 'v', options: { path: '/' } }]);
+      return mockSet.mock.calls[0]?.[2] as { secure?: boolean };
+    };
+
+    // 1. x-forwarded-proto takes precedence when present
+    vi.mocked(headers).mockResolvedValueOnce(
+      new Headers({ 'x-forwarded-proto': 'https', host: 'bookarium.app' }) as never
+    );
+    expect(await setupCookieCapture()).toEqual({ path: '/', secure: true });
+
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.mocked(headers).mockResolvedValueOnce(
+      new Headers({ 'x-forwarded-proto': 'http', host: 'bookarium.app' }) as never
+    );
+    expect(await setupCookieCapture()).toEqual({ path: '/', secure: false });
+
+    // 2. Loopback hostnames force secure: false even in production without x-forwarded-proto
+    for (const host of ['localhost:3000', '127.0.0.1:3000', '[::1]:3000']) {
+      vi.mocked(headers).mockResolvedValueOnce(new Headers({ host }) as never);
+      expect(await setupCookieCapture()).toEqual({ path: '/', secure: false });
+    }
+
+    // 3. Non-loopback host in production falls back to secure: true
+    vi.mocked(headers).mockResolvedValueOnce(new Headers({ host: 'bookarium.app' }) as never);
+    expect(await setupCookieCapture()).toEqual({ path: '/', secure: true });
+
+    // 4. Outside request scope (headers() rejects) falls back safely to NODE_ENV === 'production'
+    vi.mocked(headers).mockRejectedValueOnce(new Error('Outside request scope'));
+    expect(await setupCookieCapture()).toEqual({ path: '/', secure: true });
+
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.mocked(headers).mockRejectedValueOnce(new Error('Outside request scope'));
+    expect(await setupCookieCapture()).toEqual({ path: '/', secure: false });
   });
 });
 

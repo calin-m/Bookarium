@@ -49,8 +49,35 @@ describe('AccountDeleteModal', () => {
     expect(screen.getByText('Verification Link Sent')).toBeInTheDocument();
     expect(screen.getByText(/We sent a secure deletion confirmation link to/i)).toBeInTheDocument();
     expect(screen.getByText(/this same browser/i)).toBeInTheDocument();
-    expect(screen.getByText(/offline downloads on this device/i)).toBeInTheDocument();
+    expect(screen.getByText(/offline downloads, cached covers, app-shell/i)).toBeInTheDocument();
     expect(screen.getByText(/deletion challenge & invite throttle telemetry/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
+    expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('prevents dismissal while email dispatch is in flight (isSendingDeletionEmail)', () => {
+    const handleClose = vi.fn();
+    const handleRequestDeletion = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <AccountDeleteModal
+        isOpen={true}
+        onClose={handleClose}
+        userEmail="reader@bookarium.test"
+        isSendingDeletionEmail={true}
+        deletionEmailSent={false}
+        deleteError={null}
+        onRequestDeletion={handleRequestDeletion}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /Cancel/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Close modal/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('modal-backdrop'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(handleClose).not.toHaveBeenCalled();
   });
 });
 

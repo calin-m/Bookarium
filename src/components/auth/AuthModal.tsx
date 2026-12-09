@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useId, useCallback } from 'react';
+import React, { useState, useRef, useId, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { X, Mail, Lock, User as UserIcon, Sparkles, AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Check } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
@@ -146,6 +146,23 @@ export const AuthModal: React.FC = () => {
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const resendSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!isAuthModalOpen && resendSuccessTimerRef.current !== null) {
+      clearTimeout(resendSuccessTimerRef.current);
+      resendSuccessTimerRef.current = null;
+    }
+  }, [isAuthModalOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (resendSuccessTimerRef.current !== null) {
+        clearTimeout(resendSuccessTimerRef.current);
+        resendSuccessTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const resetTurnstileWidget = useCallback(() => {
     setCaptchaToken(null);
@@ -190,7 +207,13 @@ export const AuthModal: React.FC = () => {
       } else {
         setResendSuccess(true);
         startResendCooldown(60);
-        setTimeout(() => setResendSuccess(false), 5000);
+        if (resendSuccessTimerRef.current !== null) {
+          clearTimeout(resendSuccessTimerRef.current);
+        }
+        resendSuccessTimerRef.current = setTimeout(() => {
+          resendSuccessTimerRef.current = null;
+          setResendSuccess(false);
+        }, 5000);
       }
     } catch {
       setError('Failed to resend verification email. Please try again.');
@@ -369,7 +392,6 @@ export const AuthModal: React.FC = () => {
         {error && (
           <Alert
             variant="error"
-            role={null}
             icon={<AlertCircle className="w-4 h-4 shrink-0" />}
             footer={
               error.toLowerCase().includes('email not confirmed') ? (
@@ -496,10 +518,14 @@ export const AuthModal: React.FC = () => {
 
             {authModalView === 'sign_up' && (
               <div className="space-y-0.5 sm:space-y-1">
-                <label className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5">
+                <label
+                  htmlFor={`${titleId}-full-name`}
+                  className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
+                >
                   <UserIcon className="w-3 h-3" /> Full Name
                 </label>
                 <Input
+                  id={`${titleId}-full-name`}
                   type="text"
                   placeholder="Jane Austen"
                   value={fullName}
@@ -511,10 +537,14 @@ export const AuthModal: React.FC = () => {
             )}
 
             <div className="space-y-0.5 sm:space-y-1">
-              <label className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5">
+              <label
+                htmlFor={`${titleId}-email`}
+                className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
+              >
                 <Mail className="w-3 h-3" /> Email Address
               </label>
               <Input
+                id={`${titleId}-email`}
                 type="email"
                 placeholder="reader@bookarium.org"
                 value={email}
@@ -527,7 +557,10 @@ export const AuthModal: React.FC = () => {
             {authModalView !== 'magic_link' && authModalView !== 'forgot_password' && (
               <div className="space-y-1 sm:space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5">
+                  <label
+                    htmlFor={`${titleId}-password`}
+                    className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
+                  >
                     <Lock className="w-3 h-3" /> Password
                   </label>
                   {authModalView === 'sign_in' && (
@@ -566,6 +599,7 @@ export const AuthModal: React.FC = () => {
 
                 <div className="relative">
                   <Input
+                    id={`${titleId}-password`}
                     type={showPassword ? 'text' : 'password'}
                     placeholder="••••••••••••"
                     value={password}
@@ -587,11 +621,15 @@ export const AuthModal: React.FC = () => {
 
                 {authModalView === 'sign_up' && (
                   <div className="space-y-1 sm:space-y-1.5 pt-1 sm:pt-1.5">
-                    <label className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5">
+                    <label
+                      htmlFor={`${titleId}-confirm-password`}
+                      className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
+                    >
                       <Lock className="w-3 h-3" /> Confirm Password
                     </label>
                     <div className="relative">
                       <Input
+                        id={`${titleId}-confirm-password`}
                         type={showPassword ? 'text' : 'password'}
                         placeholder="••••••••••••"
                         value={confirmPassword}

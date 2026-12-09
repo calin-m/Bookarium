@@ -3,7 +3,7 @@
  * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification, session revocation RPCs, fresh `amr` account-deletion re-auth, atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
  * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books` and pruning HTML/RSC (`/`, `/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries from `bookarium-app-shell-*` Cache Storage; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
  * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, and sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`).
- * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session actions (`request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding) via `createAuthCredentialsActions`, while verifying `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
+ * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session actions (`request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active cleanup awaits so stale sign-outs never clobber rapid sign-ins, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -561,6 +561,7 @@ export const useAuthStore = create<AuthState>()(
 
     let lastKnownUserId: string | null = get().user?.id ?? null;
     let activeCleanupPromise: Promise<void> | null = null;
+    let authTransitionSeq = 0;
 
     const cleanPreviousUserStoresIfSwitched = async (nextUser: User | null): Promise<void> => {
       const nextUserId = nextUser?.id ?? null;
@@ -687,6 +688,7 @@ export const useAuthStore = create<AuthState>()(
       if (event === 'INITIAL_SESSION' && (!session || inFlightInitialUserCheck !== null)) {
         return;
       }
+      const transitionSeq = ++authTransitionSeq;
       const user = session?.user ?? null;
       const currentCachedId = get().user?.id ?? lastKnownUserId;
       const needsStoreCleanup = Boolean(currentCachedId && currentCachedId !== (user?.id ?? null));
@@ -712,9 +714,34 @@ export const useAuthStore = create<AuthState>()(
                 : state.isPasswordRecovery,
         }));
         void cleanPreviousUserStoresIfSwitched(user).then(() => {
+          if (transitionSeq !== authTransitionSeq) return;
           set({ user, isLoading: false });
           if (user) {
             get().fetchProfile();
+          }
+        });
+        return;
+      }
+
+      if (activeCleanupPromise) {
+        lastKnownUserId = user?.id ?? null;
+        set((state) => ({
+          user: null,
+          isLoading: Boolean(user),
+          isPasswordRecovery:
+            event === 'PASSWORD_RECOVERY'
+              ? true
+              : event === 'SIGNED_OUT'
+                ? false
+                : state.isPasswordRecovery,
+        }));
+        void activeCleanupPromise.then(() => {
+          if (transitionSeq !== authTransitionSeq) return;
+          set({ user, isLoading: false });
+          if (user) {
+            get().fetchProfile();
+          } else {
+            set({ profile: null, pendingProfileUpdates: null });
           }
         });
         return;
@@ -1012,41 +1039,55 @@ export const useAuthStore = create<AuthState>()(
     }
 
     set({ error: null });
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    // Stamp server-side deletion challenge timestamp so routine Magic Link logins cannot satisfy delete_current_user()
-    if (typeof supabase.rpc === 'function') {
-      const challengeRes = await supabase.rpc('request_account_deletion_challenge');
-      const challengeErr = extractSupabaseError(challengeRes);
-      if (challengeErr) {
-        const isMissingChallengeRpc =
-          challengeErr.code === 'PGRST202' ||
-          challengeErr.code === '42883' ||
-          String(challengeErr.message || '').toLowerCase().includes('request_account_deletion_challenge');
-        if (!isMissingChallengeRpc) {
-          const msg = challengeErr.message || 'Unable to initiate account deletion verification.';
-          set({ error: msg });
-          return { error: { message: msg } as AuthError };
+      // Stamp server-side deletion challenge timestamp so routine Magic Link logins cannot satisfy delete_current_user()
+      if (typeof supabase.rpc === 'function') {
+        const challengeRes = await supabase.rpc('request_account_deletion_challenge');
+        const challengeErr = extractSupabaseError(challengeRes);
+        if (challengeErr) {
+          const isMissingChallengeRpc =
+            challengeErr.code === 'PGRST202' ||
+            challengeErr.code === '42883' ||
+            String(challengeErr.message || '').toLowerCase().includes('request_account_deletion_challenge');
+          if (!isMissingChallengeRpc) {
+            const msg = challengeErr.message || 'Unable to initiate account deletion verification.';
+            set({ error: msg });
+            return { error: { message: msg } as AuthError };
+          }
         }
       }
-    }
 
-    const redirectTo = buildAuthRedirectUrl(
-      `/auth/callback?next=${encodeURIComponent('/auth/confirm-deletion')}`
-    );
-    const { error } = await supabase.auth.signInWithOtp({
-      email: user.email,
-      options: {
-        emailRedirectTo: redirectTo,
-        ...(captchaToken ? { captchaToken } : {}),
-      },
-    });
+      const redirectTo = buildAuthRedirectUrl(
+        `/auth/callback?next=${encodeURIComponent('/auth/confirm-deletion')}`
+      );
+      const { error } = await supabase.auth.signInWithOtp({
+        email: user.email,
+        options: {
+          emailRedirectTo: redirectTo,
+          ...(captchaToken ? { captchaToken } : {}),
+        },
+      });
 
-    if (error) {
-      set({ error: error.message });
-      return { error };
+      if (error) {
+        set({ error: error.message });
+        return { error };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' &&
+              err !== null &&
+              'message' in err &&
+              typeof (err as { message?: unknown }).message === 'string'
+            ? (err as { message: string }).message
+            : 'Unable to send account deletion confirmation email.';
+      set({ error: message });
+      return { error: { message } as AuthError };
     }
-    return { error: null };
   },
 
   deleteAccount: async () => {

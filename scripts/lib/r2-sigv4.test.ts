@@ -230,7 +230,7 @@ describe('scripts/lib/r2-sigv4', () => {
     const tasks = Array.from({ length: 6 }, (_unused, idx) => async () => {
       running++;
       activeSamples.push(running);
-      await new Promise((r) => setTimeout(r, 5));
+      await Promise.resolve();
       running--;
       return idx;
     });

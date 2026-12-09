@@ -62,11 +62,11 @@ const ROADMAP_MILESTONES = [
     title: 'Milestone 0: Core Architecture & Production Hardening',
     version: 'v1.7.0 (Completed)',
     badge: 'https://img.shields.io/badge/Status-100%25%20Completed-brightgreen?style=flat-square',
-    description: 'Foundational Next.js 16 App Router architecture, tactile skeuomorphic bookshelves, 3D spine physics, edge caching, and security hardening.',
+    description: 'Foundational Next.js 16 App Router architecture, recessed wall-alcove matte fine-press bookshelves (`v2.9.146`), edge caching, and security hardening.',
     features: [
       {
         title: 'Paged Virtual Layout & Flip Transitions',
-        description: 'Virtual continuous pagination in `ReaderSurface.tsx` (Paginated vs Continuous Scroll modes), touch swipe, keyboard controls, and hardware-accelerated 180ms page-turn transitions (`animate-page-turn`).',
+        description: 'Virtual continuous pagination in `ReaderSurface.tsx` (Paginated vs Continuous Scroll modes), touch swipe, keyboard controls, and interactive 3D corner page-curl (`ReaderPageCurlOverlay.tsx`, default) alongside hardware-accelerated 180ms `Fade` (`animate-page-turn`) and `Off` transitions.',
         check: () => fileExists('src/components/reader/ReaderSurface.tsx') && fileContains('src/components/reader/ReaderSurface.tsx', 'paginated'),
       },
       {
@@ -603,7 +603,7 @@ ${renderProgressBar(totalCompleted, totalFeatures)}
 
 This document is generated programmatically by \`scripts/generate-roadmap.js\` during **Pass 4 of the 7-Gateway Quality Engine** (\`npm run verify\` / \`npm run docs:sync\`). 
 
-- **Single Source of Truth**: Features are marked \`[x]\` only when their source files, exports, and co-located unit tests exist in \`src/\`.
+- **Single Source of Truth**: Features are marked \`[x]\` only when their corresponding source, schema, or workflow patterns exist in live repository files (\`src/\`, \`supabase/schema.sql\`, \`scripts/\`, \`.github/workflows/\`), while 100% 1:1 co-located unit test coverage is enforced by \`Pass 5\`.
 - **Zero Manual Edits**: Prevents stale documentation, phantom features, or milestone drift.
 `;
 

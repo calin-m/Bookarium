@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import path from 'path';
+import os from 'os';
 import fs from 'fs';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -417,7 +418,7 @@ describe('sync-featured-quotes pipeline', () => {
   });
 
   it('queries public.books by download_count DESC and executes runFeaturedQuotesSync strictly against Cloudflare R2 with sentinel fallback', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-quotes-env-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-quotes-env-'));
     try {
       fs.writeFileSync(path.join(tmpDir, '.env'), 'TEST_QUOTE_ENV="loaded_val"\n# comment\n', 'utf8');
       const loaded = quotesSync.loadEnv(tmpDir);
@@ -927,7 +928,7 @@ describe('sync-featured-quotes run report: tier progress & per-book ledger', () 
   });
 
   it('appends the report to the GitHub step summary best-effort without ever throwing', () => {
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-quotes-summary-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-quotes-summary-'));
     try {
       const summaryFile = path.join(tmpDir, 'step-summary.md');
       expect(quotesSync.writeStepSummary(summaryFile, '## Report A', { error: vi.fn() })).toBe(true);
@@ -964,7 +965,7 @@ describe('sync-featured-quotes run report: tier progress & per-book ledger', () 
       [newerRelease, newRelease]
     );
 
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-quotes-manual-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-quotes-manual-'));
     const summaryFile = path.join(tmpDir, 'step-summary.md');
     const logger = { log: vi.fn(), error: vi.fn() };
     try {
@@ -1120,7 +1121,7 @@ describe('sync-featured-quotes run report: tier progress & per-book ledger', () 
     expect(parsedArgs.diffFile).toBe('quote-diff.json');
     expect(quotesSync.loadQuoteDiffFile('/non-existent-quote-diff.json')).toBeNull();
 
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-quotes-diff-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-quotes-diff-'));
     const diffPath = path.join(tmpDir, 'quote-diff.json');
     try {
       const pride = catalogRow({

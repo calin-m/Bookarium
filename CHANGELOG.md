@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.152] - 2026-12-09
+### *Track 4 Code Quality Hardening — Structural Modularization, Domain/Edge Resilience & Governance Tooling*
+
+### Changed
+- **CLI/Governance Leaf Libraries & UI/Hook Modularization (`scripts/lib/{cli-common,mermaid-validator,schema-workflow-parser}.js`, `scripts/eslint-rules/security-taint-helpers.js`, `BookshelfSpineHoverCard`, `book-export-runner.ts`, `PublicProfile*Section`, `BookshelfHeaderBar`, `useAccountSessionsManager.ts`, `useBookshelfCapacity.ts`)**: Extracted shared CLI, Mermaid, SQL/YAML, and AST taint helpers behind `ast-parser.js`/`bookarium-security.js` facades, consolidated 7 CLI scripts onto `cli-common.js` and `r2-sigv4.js`, modularized 5 oversized UI/export/session modules (`BookshelfSpine`, `DownloadDrawer`, `PublicProfileView`, `BookshelfRack`, `useAccountSecurityActions`), removed unreachable SSR branches in `useBookshelfCapacity.ts`, and expanded contracted modules `192 -> 195` (`ADR-058`, `ADR-081`).
+
+### Improved
+- **Edge Card Caching, Bounded Stores & O(N) Gutenberg Parsing (`api-utils.ts`, `og-card-renderer.ts`, `profile-card-render.ts`, `reader-layout-utils.ts`, `safe-storage.ts`, `offline-storage.ts`, `useHabitsStore.ts`, `segmentation.ts`, `passages.ts`, `354` Suites)**: Unified strict bounded `parsePositiveBookId`/`parseBookAssetFileId`, cancelled unread Satori PNG `ImageResponse` streams, added 64-entry LRU caching on `renderPublicScholarCardResponse`, added `24h` metadata TTL + per-request `isConfirmedMissing` isolation, shared `getCookieValue`, capped `coverObjectUrlCache` (`300`) + `fetchAndPatchOfflineCover` + `dailyActivitySeconds` (`90d`), upgraded TOC dedup to O(N) + 2-chapter quote splitting, and added `11` test suites (`99` `node` + `255` `jsdom`, `3,389` tests) (`ADR-080`, `ADR-086`).
+
+### Fixed
+- **Governance Verifier SQL, Multi-Cron, Diagram-Floor & Comment-Stripped Parity (`scripts/{verify-build,generate-quality-report,generate-architecture-matrix,generate-parser-docs}.js`, `scripts/lib/sast-validators.js`)**: Reused `extractSqlSchemaEntities().tableColumns` and all `wfSpec.crons` in `verify-build.js`, enforced the `< 17` Mermaid diagram floor, fixed `generate-quality-report.js` plugin loading, added Babel comment stripping in `auditLegalDocumentationParity`, and synchronized all generator lookup registries (`ADR-081`).
+
+
+## [2.9.151] - 2026-12-09
+### *Track 3 Code Quality Hardening — Dual-Project Vitest Speed, Test Isolation, Fellowship Rollback Guard & Branch Coverage*
+
+### Changed
+- **Dual-Project Vitest 5 Runner & Zero-Actual Motion Stub (`vitest.config.mts`, `src/test/{setup.ts,setup-node.ts,factories.ts}`, `src/mocks/handlers.ts`, `BookCard.test.tsx`, `DownloadDrawer.test.tsx`)**: Split Vitest across disjoint `node` (`95` suites via `setup-node.ts`) and `jsdom` (`248` suites via `setup.ts`) projects sharing one Vite server, replaced `vi.importActual('framer-motion')` with a synchronous zero-`any` stub, drained `pendingDynamicImports` in lifecycle hooks (+ `preloadReaderDrawers` mock in `DownloadDrawer.test.tsx`, `141.83s` full run), added `src/test/factories.ts`, and unified `mockBooks` to `buildR2BookFormats` (`ADR-034`, `ADR-058`).
+
+### Fixed
+- **Fellowship Epoch Rollback Guard & Hermetic Test Isolation (`src/stores/useFellowshipStore.ts`, `AccountSymposiumSection.test.tsx`, `25`+ Test Suites)**: Added `fellowshipStateEpoch` incremented on `clearFellowshipState()` to block stale optimistic rollbacks, awaited in-flight circle/symposium promises cleanly, converted Zustand action overrides & `vi.spyOn` leaks (`HeroFeaturedBook3D` + `14` suites) to `afterEach` restore, moved `offline-storage.test.ts` globals onto `vi.stubGlobal`, eliminated `setTimeout` sleeps (`7` suites) and `process.cwd()` `.tmp-*` dirs (`os.tmpdir()`, `9` sites) (`ADR-058`, `ADR-080`, `ADR-086`).
+
+### Improved
+- **Targeted Branch Coverage Lifts Across Lowest-Coverage Modules (`export-rich-formats.test.ts`, `supabase/server.test.ts`, `useRichBookArchive.test.tsx`, `bookshelf-outbox.test.ts`, `HeroFeaturedBook2DCard.test.tsx`, `ReaderDrawerBookmarkCard.test.tsx`)**: Added authentic multi-theme/MIME, `x-forwarded-proto`/loopback/production SSR cookie, offline EPUB/`retry`/malformed-`451`, optional `user_id` outbox, omitted-metadata, and Spacebar/static-quote tests, raising V8 coverage to `96.82%` lines / `95.53%` stmts / `95.56%` funcs / `87.99%` branches across `343` suites (`ADR-058`, `ADR-080`).
+
+
+## [2.9.150] - 2026-12-09
+### *Track 2 Code Quality Hardening — Reader Code-Splitting, Shared Hooks, Render Memoization & WCAG Accessibility*
+
+### Changed
+- **Shared Clock/Motion/Network/Offline Stores & Render Memoization (`useHourlyClock.ts`, `usePerformanceTier.ts`, `useNetworkStatus.ts`, `useOfflineBooks.ts`, `BookReaderClient.tsx`, `BookCard.tsx`, `BookshelfSpine.tsx`, `BookshelfRack.tsx`, `page.tsx`)**: Consolidated hourly clocks (`useHourlyClock`) and `usePrefersReducedMotion()` (`0->1`/`1->0`), moved `useNetworkStatus` and `useOfflineBooks` onto shared external stores (`O(1)` `Set`, coalesced sync, `preloadReaderDrawers()`), split `10` Reader drawers via `next/dynamic` + `mountedDrawers`, and memoized `BookCard`/`BookshelfSpine`/`BookshelfRack` (`ADR-020`, `ADR-058`, `ADR-069`, `ADR-080`).
+
+### Fixed
+- **Reader Lifecycle, Query Abort/Timeout Signals, Modal Teardown & Clean ESLint Hooks (`ReaderSurface.tsx`, `useReader{Session,Speech,HabitTelemetry}.ts`, `useBooks.ts`, `DownloadDrawer.tsx`, `BookPreviewModal.tsx`, `useScrollDirection.ts`, `useAccountSecurityActions.ts`, `use{PersonalCollectionsController,MobileViewportCardFocus}.ts`, `account/page.tsx`)**: Gated `prevSnapshot` cascades to `3D Paginated`, bounded `pageScrollTopCacheRef` (`100` entries), synced `resume()`/`defaultRate` + `jumpTo` restore guards, forwarded `AbortSignal` (`12s` timeout + warm settle skip), aborted closing drawer fetches, and removed all `3` `eslint-disable` comments (`ADR-018`, `ADR-069`, `ADR-080`).
+- **WCAG 2.2 AA Control Semantics & Keyboard Access (`BookCard.tsx`, `BookshelfSpine.tsx`, `AuthModal.tsx`, `Navbar.tsx`, `BookPreviewModal.tsx`, Co-Located Tests — `343` Suites)**: Removed nested interactive controls on `BookCard`/`BookshelfSpine` (native `<button>` topics/ratings, `Escape` popover, `focus-within` preview), wired `AuthModal` `htmlFor`/`id` bindings & `role="alert"`, added `Navbar` `Primary navigation`/`aria-current="page"`/Spacebar `preventDefault()`/`ArrowDown`+`Escape`+blur Account menu, added `inert` inactive preview faces, and added `useHourlyClock.test.ts` (`ADR-058`, `ADR-080`).
+
+
+## [2.9.149] - 2026-12-09
+### *Track 1 Code Quality Hardening — Cloud Sync Integrity, Auth Sequencing, Edge Cache & Stream Resilience*
+
+### Fixed
+- **Sync, Outbox & IndexedDB Integrity (`sync-primitives.ts`, `bookshelf-{outbox,shelf-crud,cloud-sync}.ts`, `useBookshelfStore.ts`, `offline-storage.ts`, `annotation-cloud-sync.ts`, `reader-cloud-sync.ts`, `useReaderStore.ts`, `useAccoladesStore.ts`)**: Bounded `MAX_DIRTY_RERUNS` and evicted SQLSTATE `22*`/`23*` poison-pills in `flushTypedOutbox`, scoped `DELETE_BOOK` by `user_id`, deleted overlapping `defaultShelf` items ahead of `ON DELETE CASCADE` (`{ error }`-gated), added `.select('book_id')` 0-row move fallbacks, gated sync timestamps/cooldowns on upload success, fixed numeric `toggleFavoriteBook`, propagated post-open IDB errors in `clearAllOfflineBooks()`, and added `toFiniteNumber`/`.is('bookmark_text', null)`/`clearedBookIds` guards (`ADR-005`, `ADR-020`, `ADR-069`, `ADR-070`, `ADR-071`).
+- **Auth Sequencing, Fellowship Rollbacks, Preferences Drift & Public Profiles (`useAuthStore.ts`, `auth-credentials-actions.ts`, `useFellowshipStore.ts`, `{fellow-marginalia,fellowship,preferences}-sync.ts`, `public-profile-queries.ts`, `profile-layout-utils.ts`, `/auth/callback`, `/api/profiles/card`)**: Ordered `initializeAuth` transitions via `authTransitionSeq`, normalized `toAuthError` rejections with `GitHub`/`Google` labels, coalesced `executeFetchFellowAnnotationsForBook` with `verifyActiveCloudSession` & `buildAnnotationBookMetaMap`, prevented phantom fellowship invites & rolled back failed mutations, kept `customDefaults` across theme drift, added RPC `.abortSignal()`, and failed closed on profile/auth errors (`ADR-005`, `ADR-070`, `ADR-086`).
+- **Edge Cache, R2 Stream Signals, Metadata Sanitization & SW Durability (`supabase-provider.ts`, `/api/books/translations`, `r2-client.ts`, `/api/books/content`, `/og/books/[file]`, `metadata-cache.ts`, `reader-layout-utils.ts`, `public/sw.js`)**: Enforced `TRANSLATIONS_QUERY_TIMEOUT_MS`, multi-`work_id` dedupe, `content_format` in `fetchQuoteEnrichedPool`, and `503`/`504 no-store` translation outage responses; added `cancelUnreadBody`, live `externalSignal`/`request.signal` abort propagation, and fail-closed `503 no-store` catches on content/OG routes; sanitized `metadata-cache` contributors & `quote0` sentinels; and wrapped `public/sw.js` `cache.put`/`caches.match` inside `trackCacheBackgroundTask` (`ADR-010`, `ADR-016`, `ADR-070`, `ADR-082`, `ADR-086`, `ADR-089`).
+
+
+## [2.9.148] - 2026-12-09
+### *Simplified Navbar Account Menu, Notification Bubbles & Non-Breaking Architecture/Contract Parity*
+
+### Changed
+- **Simplified `Navbar` Account Dropdown & Unified Notification Bubbles (`src/components/presentation/Navbar{.tsx,.test.tsx}`, `docs/DECISIONS.md`, `README.md`)**: Streamlined signed-in dropdown items to `Account`, `Fellowship` (dynamically switching to `Invitations` with a solid amber count badge when incoming invites exist), `Public Profile`, and `Sign Out`, upgraded the `Account` button corner indicator to an `absolute` amber numeric bubble (`accountNotificationCount`, capped at `9+`) covering pending invitations and unverified email state, and added an inline `Verify` badge on the `Account` item when `!user.email_confirmed_at` (`ADR-011`, `ADR-055`, `ADR-061`, `ADR-080`).
+- **ADR Governance Cap Reform, Retired-ADR Guard & `@adr` Tag Alignment (`scripts/verify-build.js`, `scripts/lib/ast-parser.js`, `docs/DECISIONS.md`, `src/`, `scripts/`)**: Removed Pass 5's artificial `1..3` ADR-per-release cap in `verify-build.js` while retaining `1..6` bullets, `<= 1,200`-char ceilings, active minor-series latest-ADR sync, and a new retired-ADR `@adr` guard (`retiredAdrSet`); added `src/lib/cover-palette.ts` and `src/hooks/useCoverPalette.ts` into `TIER_4_CONTRACTED_MODULES` (`190 -> 192` protected modules); resolved factual contradictions in `ADR-083`, `ADR-080`, `ADR-039`, and `ADR-073`; and fixed misattributed and missing `@adr` JSDoc citations (`ADR-081`).
+- **Upstream Architecture Generators & Static Guides Parity (`scripts/generate-{architecture-matrix,parser-docs,roadmap,quality-report}.js`, `scripts/lib/ast-parser.js`, `README.md`, `DEVELOPMENT.md`, `docs/*.md`, `AGENTS.md`, `.agents/AGENTS.md`, `.github/pull_request_template.md`)**: Updated `blob:` object URLs and sentence TTS labels in Diagrams 17 & 4, `Navbar` Diagram 15 bubbles, `globals.css` bookshelf CSS, `useReaderSpeech` / `useCoverPalette` / `src/proxy.ts` / `SECURITY.md` Turnstile rows, `varMetaMap`, `GUTENBERG_PARSER.md` (`TOC_SEARCH_WINDOW_BYTES`, `DIVISION_KEYWORD_PATTERN`), `ROADMAP.md` `m0` + verification methodology, and static guide inaccuracies (`ADR-079`, `ADR-081`).
+
+### Fixed
+- **`AccountDeleteModal` Dispatch Lock, Contract Literals & Legal Disclosure Parity (`src/components/account/AccountDeleteModal{.tsx,.test.tsx}`, `src/app/{privacy,copyright}/page{.tsx,.test.tsx}`, `src/lib/gutenberg/metadata.ts`, `src/lib/cover-palette.ts`)**: Enforced the `@invariant` close-lock inside `handleClose` during active `isSendingDeletionEmail` dispatch, fixed `HEADER_SCAN_BYTES` (`5,000` vs `15,000`) in `metadata.ts` and `ShelfBookCoverPreview` scope in `cover-palette.ts`, updated `/privacy` Turnstile placement + `"Save Offline"` copy, and synced `/copyright` `.epub`/`.html.zip` `HTTP 451`/`s-maxage=86400` and `Bookarium-Gatekeeper/1.0` disclosures (`ADR-044`, `ADR-072`, `ADR-081`).
+
+
 ## [2.9.147] - 2026-12-08
 ### *Synchronous Commit-Phase Read Aloud Text-Change & Viewport-Metrics Reconciliation*
 

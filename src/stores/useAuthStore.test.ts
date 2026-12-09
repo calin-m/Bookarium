@@ -385,10 +385,11 @@ describe('useAuthStore', () => {
     // 1. Anonymous visitor: getSession returns null -> getUser is NOT called
     useAuthStore.setState({ user: null, profile: null, isLoading: true });
     useAuthStore.getState().initializeAuth();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(mockGetSession).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      expect(mockGetSession).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().isLoading).toBe(false);
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
-    expect(useAuthStore.getState().isLoading).toBe(false);
 
     // 2. Signed-in visitor: getSession returns session -> getUser IS called
     mockGetUser.mockResolvedValueOnce({
@@ -407,10 +408,11 @@ describe('useAuthStore', () => {
     });
 
     useAuthStore.getState().initializeAuth();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(mockGetSession).toHaveBeenCalledTimes(2);
-    expect(mockGetUser).toHaveBeenCalledTimes(1);
-    expect(useAuthStore.getState().user?.id).toBe('session-user');
+    await vi.waitFor(() => {
+      expect(mockGetSession).toHaveBeenCalledTimes(2);
+      expect(mockGetUser).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().user?.id).toBe('session-user');
+    });
 
     createClientSpy.mockRestore();
   });
@@ -2304,6 +2306,58 @@ describe('useAuthStore', () => {
         configurable: true,
         value: originalCaches,
       });
+    });
+
+    it('guards initializeAuth transitions with monotonic authTransitionSeq and normalizes thrown requestAccountDeletion rejections', async () => {
+      const userOld = { id: 'user-seq-old', email: 'old@example.com' } as any;
+      const userNew = { id: 'user-seq-new', email: 'new@example.com' } as any;
+      useAuthStore.setState({ user: userOld, isLoading: false });
+      mockGetUser.mockResolvedValueOnce({ data: { user: userOld }, error: null });
+
+      let capturedCallback!: (event: string, session: { user: unknown } | null) => void;
+      mockOnAuthStateChange.mockImplementationOnce((cb) => {
+        capturedCallback = cb;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+
+      let releaseCleanup!: (keys: string[]) => void;
+      const originalCaches = (globalThis as Record<string, unknown>).caches;
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: {
+          keys: vi.fn(
+            () =>
+              new Promise<string[]>((resolve) => {
+                releaseCleanup = resolve;
+              })
+          ),
+          open: vi.fn(),
+          delete: vi.fn(),
+        },
+      });
+
+      const unsubscribe = useAuthStore.getState().initializeAuth();
+      try {
+        await vi.waitFor(() => expect(typeof capturedCallback).toBe('function'));
+        capturedCallback('SIGNED_OUT', null);
+        capturedCallback('SIGNED_IN', { user: userNew });
+
+        releaseCleanup([]);
+        await vi.waitFor(() => expect(useAuthStore.getState().user?.id).toBe('user-seq-new'));
+      } finally {
+        unsubscribe();
+        Object.defineProperty(globalThis, 'caches', {
+          configurable: true,
+          value: originalCaches,
+        });
+      }
+
+      // Thrown RPC rejection in requestAccountDeletion normalizes to { error }
+      useAuthStore.setState({ user: userNew });
+      mockRpc.mockRejectedValueOnce(new Error('Challenge RPC crashed'));
+      const delRes = await useAuthStore.getState().requestAccountDeletion();
+      expect(delRes.error?.message).toBe('Challenge RPC crashed');
+      expect(useAuthStore.getState().error).toBe('Challenge RPC crashed');
     });
   });
 });

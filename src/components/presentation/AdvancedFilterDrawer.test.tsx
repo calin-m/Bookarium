@@ -491,6 +491,7 @@ describe('AdvancedFilterDrawer component', () => {
       document.body.style.overflow = '';
       document.documentElement.style.overflow = '';
       document.body.style.paddingRight = '';
+      vi.restoreAllMocks();
     });
 
     it('never locks body or documentElement overflow across mobile, tablet, and desktop viewports for zero CLS', () => {

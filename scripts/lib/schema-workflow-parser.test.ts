@@ -1,0 +1,142 @@
+// @vitest-environment node
+import { createRequire } from 'module';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const schemaWorkflowParser = require('./schema-workflow-parser');
+
+describe('scripts/lib/schema-workflow-parser', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir && fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('extracts tables, explicit per-table columns, indexes, triggers, functions, and delete_current_user targets', () => {
+    const sampleSql = `
+CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+  version TEXT PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY,
+  username TEXT NOT NULL, -- trailing comment
+  bio TEXT,
+  CONSTRAINT chk_profiles_username CHECK (length(username) >= 3)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_username_lower ON public.profiles (lower(trim(username))) WHERE username IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_books_subjects ON public.books USING GIN (subjects);
+
+CREATE OR REPLACE FUNCTION public.delete_current_user()
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  DELETE FROM public.reading_progress WHERE user_id = auth.uid();
+  DELETE FROM public.profiles WHERE id = auth.uid();
+END;
+$$;
+
+CREATE TRIGGER trg_profiles_updated
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+CREATE POLICY "self_read" ON public.profiles FOR SELECT USING (true);
+ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_len CHECK (length(bio) <= 500);
+ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_min CHECK (length(bio) >= 0);
+`;
+
+    const entities = schemaWorkflowParser.extractSqlSchemaEntities(sampleSql);
+    expect(entities.hasMigrationLedger).toBe(true);
+    expect(entities.tableNames).toEqual(['profiles']);
+    expect(Array.from(entities.tableColumns.get('profiles') ?? [])).toEqual([
+      'id',
+      'username',
+      'bio',
+    ]);
+    expect(entities.userScopedTables).toEqual(['reading_progress', 'profiles']);
+    expect(entities.indexes).toHaveLength(2);
+    expect(entities.indexes[0].type).toBe('Partial Unique Index');
+    expect(entities.indexes[1].type).toBe('GIN Index');
+    expect(entities.triggers).toEqual([
+      { name: 'trg_profiles_updated', table: 'public.profiles', functionName: 'handle_updated_at' },
+    ]);
+    expect(entities.functions).toEqual([{ rawName: 'delete_current_user', returnType: 'VOID' }]);
+    expect(entities.policyCount).toBe(1);
+    expect(entities.checkConstraintCount).toBe(2);
+  });
+
+  it('parses single workflows with multiple cron schedules alongside Dependabot config', () => {
+    const multiCronYaml = [
+      'name: Multi Cron Sync',
+      'on:',
+      '  schedule:',
+      "    - cron: '10 2 * * 0'",
+      "    - cron: '30 6 * * 3'",
+      '  push:',
+      '    branches:',
+      '      - main',
+      '      - release',
+      '    tags: [v*]',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  sync:',
+      '    timeout-minutes: 25',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '      - run: npm ci',
+      '        env:',
+      '          SECRET_A: ${{ secrets.R2_ACCESS_KEY_ID }}',
+    ].join('\n');
+
+    const parsed = schemaWorkflowParser.parseSingleWorkflowYaml('multi.yml', multiCronYaml);
+    expect(parsed.cron).toBe('10 2 * * 0');
+    expect(parsed.crons).toEqual(['10 2 * * 0', '30 6 * * 3']);
+    expect(parsed.pushBranches).toEqual(['main', 'release']);
+    expect(parsed.pushTags).toEqual(['v*']);
+    expect(parsed.topPermissions).toEqual(['contents: read']);
+    expect(parsed.secrets).toEqual(['R2_ACCESS_KEY_ID']);
+    expect(parsed.actions).toHaveLength(1);
+
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-wf-parser-'));
+    tempDirs.push(rootDir);
+    fs.mkdirSync(path.join(rootDir, '.github', 'workflows'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, '.github', 'workflows', 'multi.yml'), multiCronYaml, 'utf8');
+    fs.writeFileSync(
+      path.join(rootDir, '.github', 'dependabot.yml'),
+      [
+        'version: 2',
+        'updates:',
+        '  - package-ecosystem: "npm"',
+        '    schedule:',
+        '      interval: "weekly"',
+        '    target-branch: "main"',
+        '    open-pull-requests-limit: 5',
+        '    commit-message:',
+        '      prefix: "chore"',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const catalog = schemaWorkflowParser.extractWorkflowSpecCatalog(rootDir);
+    expect(catalog.workflows).toHaveLength(1);
+    expect(catalog.workflows[0].crons).toEqual(['10 2 * * 0', '30 6 * * 3']);
+    expect(catalog.dependabotUpdates).toEqual([
+      {
+        ecosystem: 'npm',
+        interval: 'weekly',
+        targetBranch: 'main',
+        openPullRequestsLimit: 5,
+        prefix: 'chore',
+      },
+    ]);
+  });
+});

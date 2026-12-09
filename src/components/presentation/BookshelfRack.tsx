@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Library, Plus, Edit2, Trash2, Lock, AlertTriangle } from 'lucide-react';
+import { BookOpen, Library } from 'lucide-react';
 import { resolveShelfRowLayout } from '@/config/spine-styles';
 
 const SymposiumInviteModal = dynamic(
@@ -23,10 +23,11 @@ import {
   mergeDownloadedShelfBooks,
   resolveBookshelfViewState,
   filterCustomShelfBooks,
+  chunkBooksIntoShelfRows,
 } from '@/lib/book-sorting';
-import { attachHorizontalDragAndWheelScroll } from '@/lib/scroll-utils';
 import { Button } from '@/components/ui/Button';
 import { BookshelfSpine } from './bookshelf/BookshelfSpine';
+import { BookshelfHeaderBar } from './bookshelf/BookshelfHeaderBar';
 import { BookshelfMobileModal } from './bookshelf/BookshelfMobileModal';
 import { BookshelfManageModals } from './bookshelf/BookshelfManageModals';
 import { CollectionEmptyState, COLLECTION_EMPTY_ACTION_CLASS } from './CollectionEmptyState';
@@ -135,26 +136,19 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   const [hasOpenedSymposiumModal, setHasOpenedSymposiumModal] = useState(false);
   const openModalTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const handleOpenSymposium = (book: CatalogBook) => {
+  const handleOpenSymposium = useCallback((book: CatalogBook) => {
     setSymposiumBook(book);
     setHasOpenedSymposiumModal(true);
     setIsSymposiumModalOpen(true);
-  };
+  }, []);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const shelfRowRef = useRef<HTMLDivElement>(null);
   const [shelfCapacity, setShelfCapacity] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       return calculateShelfCapacity(window.innerWidth);
     }
     return 18;
   });
-
-  useEffect(() => {
-    const el = shelfRowRef.current;
-    if (!el) return;
-    return attachHorizontalDragAndWheelScroll(el);
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -193,32 +187,35 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
     setActiveSpineBookId(null);
   };
 
-  const handleSpineClick = (book: CatalogBook) => {
-    const isRestricted = !isBookPublicDomainInJurisdiction(book, country).isAllowed;
-    const isUnavailableOffline = isNetworkOffline && !isBookOffline(book.id);
-    const hasTouchTabletViewport =
-      typeof window !== 'undefined' &&
-      typeof navigator !== 'undefined' &&
-      (navigator.maxTouchPoints || 0) > 0 &&
-      window.innerWidth <= 1366;
-    const isTouchOrCompact =
-      isTouchDevice ||
-      hasTouchTabletViewport ||
-      (typeof window !== 'undefined' && window.innerWidth < 1024);
+  const handleSpineClick = useCallback(
+    (book: CatalogBook) => {
+      const isRestricted = !isBookPublicDomainInJurisdiction(book, country).isAllowed;
+      const isUnavailableOffline = isNetworkOffline && !isBookOffline(book.id);
+      const hasTouchTabletViewport =
+        typeof window !== 'undefined' &&
+        typeof navigator !== 'undefined' &&
+        (navigator.maxTouchPoints || 0) > 0 &&
+        window.innerWidth <= 1366;
+      const isTouchOrCompact =
+        isTouchDevice ||
+        hasTouchTabletViewport ||
+        (typeof window !== 'undefined' && window.innerWidth < 1024);
 
-    if (isTouchOrCompact || isRestricted || isUnavailableOffline) {
-      if (openModalTimerRef.current) {
-        clearTimeout(openModalTimerRef.current);
+      if (isTouchOrCompact || isRestricted || isUnavailableOffline) {
+        if (openModalTimerRef.current) {
+          clearTimeout(openModalTimerRef.current);
+        }
+        setActiveSpineBookId(book.id);
+        openModalTimerRef.current = setTimeout(() => {
+          setSelectedMobileBook(book);
+        }, 120);
+      } else {
+        if (onBookClick) onBookClick(book);
+        else router.push(ROUTES.READ(book.id));
       }
-      setActiveSpineBookId(book.id);
-      openModalTimerRef.current = setTimeout(() => {
-        setSelectedMobileBook(book);
-      }, 120);
-    } else {
-      if (onBookClick) onBookClick(book);
-      else router.push(ROUTES.READ(book.id));
-    }
-  };
+    },
+    [country, isNetworkOffline, isBookOffline, isTouchDevice, onBookClick, router]
+  );
 
   const handleCreateShelf = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,34 +315,16 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
     return partitionBooksByJurisdiction(effectiveShelfBooks, country);
   }, [effectiveShelfBooks, country]);
 
-  // Chunk books into shelves:
-  // - On Bookshelf page (showShelfControls = true): fill sequentially up to physical shelfCapacity per row
-  //   (e.g. 18 on desktop, 14 on laptop, 10 on tablet, 6 on mobile). Shelf 1 fills first, then Shelf 2.
-  // - On Catalog page (showShelfControls = false): predetermined batch sizes (8 or 16) up to shelfCapacity (18).
-  const shelves = useMemo(() => {
-    if (effectiveShelfBooks.length === 0) return [];
+  // Chunk books into sequential (Bookshelf page) or balanced compact (Catalog) rows
+  const shelves = useMemo(
+    () => chunkBooksIntoShelfRows(effectiveShelfBooks, shelfCapacity, !showShelfControls),
+    [effectiveShelfBooks, shelfCapacity, showShelfControls]
+  );
 
-    if (showShelfControls) {
-      const effectiveRowLimit = shelfCapacity;
-      const result: CatalogBook[][] = [];
-      for (let i = 0; i < effectiveShelfBooks.length; i += effectiveRowLimit) {
-        result.push(effectiveShelfBooks.slice(i, i + effectiveRowLimit));
-      }
-      return result;
-    }
-
-    if (effectiveShelfBooks.length <= shelfCapacity) {
-      return [effectiveShelfBooks];
-    }
-
-    const targetShelves = Math.ceil(effectiveShelfBooks.length / shelfCapacity);
-    const balancedCapacity = Math.ceil(effectiveShelfBooks.length / targetShelves);
-    const result: CatalogBook[][] = [];
-    for (let i = 0; i < effectiveShelfBooks.length; i += balancedCapacity) {
-      result.push(effectiveShelfBooks.slice(i, i + balancedCapacity));
-    }
-    return result;
-  }, [effectiveShelfBooks, shelfCapacity, showShelfControls]);
+  const shelfRowLayouts = useMemo(
+    () => shelves.map((shelfBooks) => resolveShelfRowLayout(shelfBooks, shelfCapacity)),
+    [shelves, shelfCapacity]
+  );
 
   const activeShelf = cloudBookshelves.find((s) => s.id === currentActiveShelfId) || defaultShelf;
   const activeShelfDisplayName = effectiveIsViewingDownloaded
@@ -361,161 +340,34 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
       <div className="w-full space-y-6 sm:space-y-8">
         {/* Cloud Bookshelf Header & Multi-Shelf Switcher */}
         {showShelfControls && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-2 min-h-[32px]">
-            <div
-              ref={shelfRowRef}
-              data-testid="bookshelf-shelves-strip"
-              data-no-swipe
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth flex-1 min-w-0 select-none py-1 px-1 touch-pan-x"
-            >
-          {user && cloudBookshelves.length > 0 ? (
-            <>
-              {cloudBookshelves.map((shelf, index) => {
-                const isActive = !isViewingDownloaded && ((activeBookshelfId === shelf.id) || (!activeBookshelfId && shelf.is_default));
-                const shelfDisplayName = shelf.is_default ? 'General' : shelf.name;
-                const isGeneral = shelf.is_default || index === 0;
-                return (
-                  <React.Fragment key={shelf.id}>
-                    <button
-                      type="button"
-                      onClick={() => setActiveBookshelfId(shelf.id)}
-                      aria-label={shelfDisplayName}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                        isActive
-                          ? 'bg-primary text-primary-foreground border-primary shadow-sm'
-                          : 'bg-card hover:bg-muted text-muted-foreground hover:text-foreground border-border'
-                      }`}
-                    >
-                      <span>{shelfDisplayName}</span>
-                      {!shelf.is_default && shelf.is_public === false && (
-                        <Lock className="w-2.5 h-2.5 text-amber-500 inline ml-1 shrink-0" data-testid="private-shelf-badge" />
-                      )}
-                      {shelf.is_default && (
-                        <span className="ml-1.5 opacity-70 text-[10px]">({totalBooksCount ?? books.length})</span>
-                      )}
-                      {!shelf.is_default && (
-                        <span className="ml-1.5 opacity-70 text-[10px]">
-                          ({cloudBookshelfItems.filter((item) => item.bookshelf_id === shelf.id).length})
-                        </span>
-                      )}
-                    </button>
-                    {isGeneral && downloadedSavedBooks.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveBookshelfId(DOWNLOADED_SHELF_ID)}
-                        aria-label="Downloaded"
-                        data-testid="downloaded-shelf-pill"
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                          isViewingDownloaded
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
-                        }`}
-                      >
-                        <span>Downloaded</span>
-                        <span className="ml-1.5 opacity-80 text-[10px]">({downloadedSavedBooks.length})</span>
-                      </button>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => setIsCreatingShelf(true)}
-                className="px-2.5 py-1.5 rounded-full text-xs font-mono text-muted-foreground hover:text-foreground hover:bg-muted border border-dashed border-border transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                title="Create New Shelf"
-                aria-label="Create New Shelf"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">New Shelf</span>
-              </button>
-            </>
-          ) : (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveBookshelfId(null)}
-                aria-label="General"
-                className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                  !isViewingDownloaded
-                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
-                    : 'bg-card hover:bg-muted text-muted-foreground hover:text-foreground border-border'
-                }`}
-              >
-                <span>General</span>
-              </button>
-              <span className="text-xs font-mono text-muted-foreground shrink-0 whitespace-nowrap">({totalBooksCount ?? books.length} volumes)</span>
-              {downloadedSavedBooks.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveBookshelfId(DOWNLOADED_SHELF_ID)}
-                  aria-label="Downloaded"
-                  data-testid="downloaded-shelf-pill"
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                    isViewingDownloaded
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                      : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
-                  }`}
-                >
-                  <span>Downloaded</span>
-                  <span className="ml-1.5 opacity-80 text-[10px]">({downloadedSavedBooks.length})</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Actions Cluster: Shelf Management (Edit/Delete) & Offline Downloads */}
-        {((user && activeShelf && !activeShelf.is_default && !isViewingDownloaded) || effectiveShelfBooks.length > 0) && (
-          <div className="flex items-center gap-2 flex-wrap" data-testid="shelf-action-controls">
-            {/* Action Controls for Non-Default Custom Shelves */}
-            {user && activeShelf && !activeShelf.is_default && !isViewingDownloaded && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingShelfId(activeShelf.id);
-                    setEditingShelfName(activeShelf.name);
-                    setEditingShelfIsPublic(activeShelf.is_public ?? true);
-                  }}
-                  className="h-[26px] w-[26px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted border border-border transition-colors cursor-pointer shrink-0"
-                  title={`Rename ${activeShelf.name}`}
-                  aria-label={`Rename ${activeShelf.name}`}
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeletingShelfId(activeShelf.id)}
-                  className="h-[26px] w-[26px] flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 border border-destructive/20 transition-colors cursor-pointer shrink-0"
-                  title={`Delete ${activeShelf.name}`}
-                  aria-label={`Delete ${activeShelf.name}`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Jurisdiction Restriction Notice */}
-            {effectiveShelfBooks.length > 0 && downloadableBooks.length === 0 && restrictedBooks.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <div
-                  role="status"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-400 select-none cursor-default"
-                  title={`All titles on this shelf are protected by copyright in ${country}`}
-                  aria-label={`All Restricted in ${country}`}
-                  data-testid="all-restricted-offline-notice"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span className="hidden sm:inline font-medium">All Restricted in {country}</span>
-                  <span className="sm:hidden font-medium">Restricted ({country})</span>
-                </div>
-              </div>
-            )}
-          </div>
+          <BookshelfHeaderBar
+            user={user}
+            cloudBookshelves={cloudBookshelves}
+            cloudBookshelfItems={cloudBookshelfItems}
+            activeBookshelfId={activeBookshelfId}
+            downloadedShelfId={DOWNLOADED_SHELF_ID}
+            downloadedCount={downloadedSavedBooks.length}
+            totalBooksCount={totalBooksCount}
+            booksCount={books.length}
+            activeShelf={activeShelf}
+            isViewingDownloaded={isViewingDownloaded}
+            effectiveShelfBooksCount={effectiveShelfBooks.length}
+            hasOnlyRestrictedBooks={
+              effectiveShelfBooks.length > 0 &&
+              downloadableBooks.length === 0 &&
+              restrictedBooks.length > 0
+            }
+            country={country}
+            onSelectShelf={setActiveBookshelfId}
+            onOpenCreateShelf={() => setIsCreatingShelf(true)}
+            onStartEditShelf={(shelf) => {
+              setEditingShelfId(shelf.id);
+              setEditingShelfName(shelf.name);
+              setEditingShelfIsPublic(shelf.is_public ?? true);
+            }}
+            onStartDeleteShelf={setDeletingShelfId}
+          />
         )}
-      </div>
-    )}
 
       {/* Empty State vs Hardwood Shelf Rails with tactile page turn */}
       <div
@@ -605,7 +457,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
           />
         ) : (
           shelves.map((shelfBooks, shelfIndex) => {
-            const rowLayout = resolveShelfRowLayout(shelfBooks, shelfCapacity);
+            const rowLayout = shelfRowLayouts[shelfIndex];
 
             return (
               <div key={`shelf-${shelfIndex}`} className="relative z-10 hover:z-30 w-full mb-8">
@@ -629,7 +481,6 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                             key={book.id}
                             book={book}
                             bookIndex={bookIndex}
-                            shelfIndex={shelfIndex}
                             rowLength={shelfBooks.length}
                             spec={itemLayout.spec}
                             hasTallerLeftNeighbor={itemLayout.hasTallerLeftNeighbor}

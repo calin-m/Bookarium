@@ -14,6 +14,7 @@ import {
   getRateLimitClientKey,
   guardContentAssetRequest,
   hasUnexpectedQueryParams,
+  parseBookAssetFileId,
 } from '@/lib/api-utils';
 import { fetchR2CoverAssetResponse } from '@/app/api/books/content/asset-renders';
 
@@ -47,9 +48,8 @@ export async function GET(
   }
 
   const { file } = await params;
-  const match = file.match(/^(\d{1,8})\.jpg$/i);
-  const bookId = match ? parseInt(match[1], 10) : NaN;
-  if (!Number.isInteger(bookId) || bookId <= 0 || bookId > 10000000) {
+  const bookId = parseBookAssetFileId(file, 'jpg');
+  if (!bookId) {
     return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
   }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   HighlightBioPickerModal,
   formatHighlightForScholarBio,
@@ -58,13 +58,18 @@ describe('HighlightBioPickerModal & pure helpers', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true, writable: true });
     act(() => {
       useAuthStore.setState({ user: null, profile: null });
-      useAnnotationStore.setState({ annotations: [], syncWithCloud: vi.fn().mockResolvedValue(undefined) });
+      useAnnotationStore.setState({ annotations: [] });
+      vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
       useBookshelfStore.setState({
         savedBooks: [],
         favoriteBooks: [],
         recentBooks: [],
       });
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('normalizes whitespace and truncates highlights cleanly at word boundaries', () => {
@@ -122,6 +127,10 @@ describe('HighlightBioPickerModal & pure helpers', () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders empty state and passively syncs annotations online when local list is empty', async () => {
     const syncWithCloudMock = vi.fn().mockResolvedValue(undefined);
     act(() => {
@@ -150,6 +159,10 @@ describe('HighlightBioPickerModal & pure helpers', () => {
         minSyncIntervalMs: 15_000,
       });
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('searches highlights via multi-token matching, filters no-match queries, and emits clean selection payload', () => {

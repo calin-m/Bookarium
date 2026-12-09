@@ -8,7 +8,7 @@
  * @module scripts/lib/ast-parser
  * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance & architecture corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`), `.env.example` consumer discovery (`src/`, `next.config.ts`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
  * @invariant Separate runtime edges from `_(type)_` edges cleanly (`analyzeDependencyGraph`) with OS-independent codepoint sorting (`compareCodepoint`) across dependency graphs, cross-boundary catalogs, and pending contract queues, detect import cycles (`hasCycles` strictly matches `cycles.length > 0`), normalize LF byte counts for text assets (`getDeterministicTextOrBinaryBytes`), classify all Next.js App Router HTTP `route.ts` handlers alongside `src/proxy.ts` under `'Edge Proxy & API Routes'`, resolve `process.env`, defaulted parameter (`env = process.env`/`loadEnv`), and local `loadEnv()` variable bindings cleanly across `scripts/` (`collectScriptFiles`), extract declared constants/thresholds/triggers read-only from configs/sources/workflows (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), and surface Babel syntax parse failures (`getAstParseErrors`) rather than silently swallowing broken modules.
- * @invariant Audit all `15` `generate-architecture-matrix.js` lookup registries plus `varMetaMap`, `workerRoleMap`, and `roleMap` (`findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
+ * @invariant Audit all `generate-architecture-matrix.js` and `ast-parser.js` lookup registries (`GENERATOR_LOOKUP_MAP_COUNT` registries via `findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
  * @rationale Providing one shared AST engine across `docs:sync` generators and `Pass 5` guarantees that architecture diagrams, contract docs, schema parity, and CI verification never diverge on different parsers or regexes.
  * @adr ADR-078, ADR-079, ADR-081, ADR-084
  */
@@ -18,14 +18,13 @@ const path = require('path');
 const parser = require('@babel/parser');
 const traverseModule = require('@babel/traverse');
 const traverse = traverseModule.default || traverseModule;
-
-/**
- * OS-independent UTF-16 codepoint string comparator ensuring identical ordering
- * across Windows NTFS and Linux ext4/overlay filesystems regardless of locale.
- */
-function compareCodepoint(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
+const { compareCodepoint } = require('./cli-common');
+const { validateMermaidDiagramsInMarkdown } = require('./mermaid-validator');
+const {
+  extractSqlSchemaEntities,
+  extractWorkflowTriggerBranches,
+  extractWorkflowSpecCatalog,
+} = require('./schema-workflow-parser');
 
 /**
  * Computes LF-normalized UTF-8 byte length for text files (preventing CRLF vs LF
@@ -1180,127 +1179,6 @@ function extractTestsFromSourceAst(content) {
   }
 }
 
-/**
- * Extracts canonical SQL table names, indexes, triggers, and stored functions
- * from idempotent `supabase/schema.sql` DDL using balanced parameter scanning.
- */
-function extractSqlSchemaEntities(schemaSql) {
-  const content = String(schemaSql || '');
-  const hasMigrationLedger = content.includes(
-    'CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations'
-  );
-
-  const tableNames = [];
-  const tableRegex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.(\w+)\s*\([\s\S]*?\r?\n[ \t]*\);/gi;
-  let tableMatch;
-  while ((tableMatch = tableRegex.exec(content)) !== null) {
-    tableNames.push(tableMatch[1]);
-  }
-
-  const indexes = [];
-  const idxRegex =
-    /CREATE\s+(UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+(\w+)\s+ON\s+(public\.\w+)\s*(?:USING\s+(GIN)\s*)?\(([^;]+?)\)(?:\s+WHERE\s+([^;]+?))?;/gi;
-  let idxMatch;
-  while ((idxMatch = idxRegex.exec(content)) !== null) {
-    const isUnique = Boolean(idxMatch[1]);
-    const idxName = idxMatch[2];
-    const targetTable = idxMatch[3];
-    const isGin = Boolean(idxMatch[4]);
-    const expr = idxMatch[5].replace(/\s+/g, ' ').trim();
-    const whereClause = idxMatch[6] ? ` WHERE ${idxMatch[6].replace(/\s+/g, ' ').trim()}` : '';
-    let idxType = 'B-Tree Index';
-    if (isGin) idxType = 'GIN Index';
-    else if (isUnique && whereClause) idxType = 'Partial Unique Index';
-    else if (isUnique) idxType = 'Unique B-Tree Index';
-    else if (whereClause) idxType = 'Partial B-Tree Index';
-
-    indexes.push({
-      name: idxName,
-      type: idxType,
-      table: targetTable,
-      definition: `\`(${expr})${whereClause}\``,
-    });
-  }
-
-  const triggers = [];
-  const triggersByFunction = new Map();
-  const triggerRegex =
-    /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]*?ON\s+([\w.]+)\s+FOR\s+EACH\s+ROW(?:\s+WHEN\s*\([\s\S]*?\))?\s+EXECUTE\s+FUNCTION\s+public\.(\w+)\s*\([^)]*\)\s*;/gi;
-  let trgMatch;
-  while ((trgMatch = triggerRegex.exec(content)) !== null) {
-    const trgName = trgMatch[1];
-    const trgTable = trgMatch[2];
-    const fnName = trgMatch[3];
-    triggers.push({ name: trgName, table: trgTable, functionName: fnName });
-    if (!triggersByFunction.has(fnName)) {
-      triggersByFunction.set(fnName, []);
-    }
-    triggersByFunction.get(fnName).push({ name: trgName, table: trgTable });
-  }
-
-  // Balanced parenthesis scan on CREATE OR REPLACE FUNCTION so defaults/types like numeric(10, 2) or DEFAULT now() never clip
-  const functions = [];
-  const fnHeaderRegex = /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.(\w+)\s*\(/gi;
-  let fnHeaderMatch;
-  while ((fnHeaderMatch = fnHeaderRegex.exec(content)) !== null) {
-    const fnName = fnHeaderMatch[1];
-    let cursor = fnHeaderRegex.lastIndex;
-    let depth = 1;
-    let inSingleQuote = false;
-    while (cursor < content.length && depth > 0) {
-      const ch = content[cursor];
-      if (ch === "'" && content[cursor - 1] !== '\\') {
-        inSingleQuote = !inSingleQuote;
-      } else if (!inSingleQuote) {
-        if (ch === '(') depth++;
-        else if (ch === ')') depth--;
-      }
-      cursor++;
-    }
-    if (depth !== 0) continue;
-    const afterArgs = content.slice(cursor, cursor + 1500);
-    const returnsMatch = afterArgs.match(/^\s*RETURNS\s+([\s\S]+?)\s+LANGUAGE\b/i);
-    if (!returnsMatch) continue;
-    const returnType = returnsMatch[1].replace(/\s+/g, ' ').trim().toUpperCase();
-    functions.push({
-      rawName: fnName,
-      returnType,
-    });
-  }
-
-  const userScopedTables = [];
-  const delFnStart = content.indexOf('public.delete_current_user');
-  if (delFnStart !== -1) {
-    const bodyStart = content.indexOf('$$', delFnStart);
-    const bodyEnd = bodyStart !== -1 ? content.indexOf('$$', bodyStart + 2) : -1;
-    if (bodyStart !== -1 && bodyEnd !== -1) {
-      const delFnBody = content.slice(bodyStart + 2, bodyEnd);
-      const delMatches = delFnBody.matchAll(/DELETE\s+FROM\s+public\.([a-z0-9_]+)/gi);
-      for (const dm of delMatches) {
-        if (dm[1] && !userScopedTables.includes(dm[1])) {
-          userScopedTables.push(dm[1]);
-        }
-      }
-    }
-  }
-
-  const hasRlsAutoEnable = content.includes("p.proname = 'rls_auto_enable'");
-  const policyCount = (content.match(/CREATE\s+POLICY\s+/gi) || []).length;
-  const checkConstraintCount = (content.match(/ADD\s+CONSTRAINT\s+chk_\w+/gi) || []).length;
-
-  return {
-    hasMigrationLedger,
-    tableNames,
-    userScopedTables,
-    indexes,
-    triggers,
-    triggersByFunction,
-    functions,
-    hasRlsAutoEnable,
-    policyCount,
-    checkConstraintCount,
-  };
-}
 function extractTestHarnessCatalog(srcDir, rootDir) {
   const harnessModules = [];
 
@@ -1309,13 +1187,25 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       name: 'setup',
       file: 'src/test/setup.ts',
       layer: 'JSDOM & Browser API Test Bootstrap',
-      role: 'Global Vitest setup bootstrapping `@testing-library/jest-dom/vitest`, fail-closed MSW v3 server lifecycle (`onUnhandledFrame: handleUnhandledMswFrame`, `resetHandlers`, `close`), pre-test `next/dynamic` chunk resolution (`pendingDynamicImports`), `localStorage` sanitization, and deterministic JSDOM polyfills (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `scrollTo`, `AnimationEvent`, `SpeechSynthesis`, `IndexedDB`).',
+      role: 'Project-scoped `jsdom` 31 Vitest bootstrap (`255` DOM/React suites) configuring `@testing-library/jest-dom/vitest`, fail-closed MSW v3 server lifecycle (`onUnhandledFrame: handleUnhandledMswFrame`, `resetHandlers`, `close`), lifecycle `pendingDynamicImports` draining (`beforeAll`/`afterEach`/`afterAll`), pure synchronous zero-`any` `framer-motion` stub, per-test timer/global/env/storage teardown (`useRealTimers`, `unstubAllGlobals`, `unstubAllEnvs`, `localStorage.clear`, `sessionStorage.clear`), and JSDOM polyfills (`matchMedia`, `ResizeObserver`, `IntersectionObserver`, `scrollTo`, `AnimationEvent`, `SpeechSynthesis`, `IndexedDB`).',
+    },
+    {
+      name: 'setup-node',
+      file: 'src/test/setup-node.ts',
+      layer: 'Pure-Node & MSW Test Bootstrap',
+      role: 'Project-scoped pure-`node` Vitest bootstrap (`99` domain/API/CLI suites) wiring fail-closed MSW v3 `setupServer` interception alongside zero-DOM `afterEach` resets (`resetHandlers`, `clearAllMocks`, `useRealTimers`, `unstubAllGlobals`, `unstubAllEnvs`).',
+    },
+    {
+      name: 'factories',
+      file: 'src/test/factories.ts',
+      layer: 'Typed Zero-Any Test Fixture Factories',
+      role: 'Strictly-typed (`0` `any`) domain fixture factories (`createTestBook`, `createTestUser`, `createTestProfile`, `createTestCircle`, `createTestSymposium`, `createTestAnnotation`, `createTestOfflineBookRecord`) deriving canonical R2 `buildR2BookFormats` URLs for deterministic test setup.',
     },
     {
       name: 'handlers',
       file: 'src/mocks/handlers.ts',
       layer: 'MSW v3 HTTP Interception Handlers',
-      role: 'Canonical Mock Service Worker v3 HTTP request handlers, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` & `handleUnhandledMswRequest` guards (blocking unmocked external/PG/Supabase HTTP & WebSocket URLs and same-origin `/api/*` calls), hosted `*.supabase.co` & local `:54321` `(rest|auth|storage|realtime|functions|graphql)/v1` 503 catch-alls, and `mockBooks` fixtures intercepting `/api/books`, `/api/books/content`, and `/api/books/translations` for zero-network deterministic testing.',
+      role: 'Canonical Mock Service Worker v3 HTTP request handlers, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` & `handleUnhandledMswRequest` guards (blocking unmocked external/PG/Supabase HTTP & WebSocket URLs and same-origin `/api/*` calls), hosted `*.supabase.co` & local `:54321` `(rest|auth|storage|realtime|functions|graphql)/v1` 503 catch-alls, and `mockBooks` fixtures (`buildR2BookFormats`) intercepting `/api/books`, `/api/books/content`, and `/api/books/translations` for zero-network deterministic testing.',
     },
     {
       name: 'server',
@@ -1326,8 +1216,8 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     {
       name: 'vitest.config.mts',
       file: 'vitest.config.mts',
-      layer: 'Vitest Runner & Tiered V8 Coverage Engine (95/95/92/85)',
-      role: 'Vite-native test runner configuration (`jsdom`, environment-aware `maxWorkers: 4` in CI / `<= 8` locally, `@` path alias) enforcing the hard tiered V8 coverage floor (`lines: 95%`, `statements: 95%`, `functions: 92%`, `branches: 85%`) while excluding non-executable type contracts and barrels.',
+      layer: 'Vitest Runner & Tiered V8 Coverage Gate (95/95/92/85)',
+      role: 'Dual-project Vitest 5 runner (`node` `99` suites via `src/test/setup-node.ts` using explicit `PURE_NODE_CONFIG_SUITES`/`PURE_NODE_CATALOG_SUITES`/`PURE_NODE_LIB_SUITES` + `jsdom` 31 `255` suites via `src/test/setup.ts` over one shared Vite server, environment-aware `maxWorkers: 4` in CI / `<= 8` locally, `@` path alias) enforcing the hard tiered V8 coverage floor (`lines: 95%`, `statements: 95%`, `functions: 92%`, `branches: 85%`) while excluding non-executable type contracts and barrels.',
     },
   ];
 
@@ -1423,7 +1313,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       layer: 'CLI Data Ingestion Pipelines & AST Security Rules',
       scope: '`scripts/**/*.test.ts`',
       match: (f) => f.startsWith('scripts/'),
-      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` `rsync`-only acquisition (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`, `--list-only --no-motd` server `mtime` freshness check + `--rsync-host` pinning, `--progress` telemetry, `< 64 KB/s` throttle abort, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`ftp.ibiblio.org` ↔ `aleph.gutenberg.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency R2 SigV4 (`r2-sigv4.test.ts`) & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification.',
+      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` `rsync`-only acquisition (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`, `--list-only --no-motd` server `mtime` freshness check + `--rsync-host` pinning, `--progress` telemetry, `< 64 KB/s` throttle abort, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`ftp.ibiblio.org` ↔ `aleph.gutenberg.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency CLI common utilities (`cli-common.test.ts`), R2 SigV4 (`r2-sigv4.test.ts`), & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), Mermaid validator (`mermaid-validator.test.ts`), SQL/YAML schema parser (`schema-workflow-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification (`bookarium-security.test.ts`, `security-taint-helpers.test.ts`).',
     },
   ];
 
@@ -1490,6 +1380,8 @@ function extractTestHarnessAstDependencies(rootDir, graph) {
     ['src', 'mocks', 'handlers.ts'],
     ['src', 'mocks', 'server.ts'],
     ['src', 'test', 'setup.ts'],
+    ['src', 'test', 'setup-node.ts'],
+    ['src', 'test', 'factories.ts'],
   ];
 
   const harnessRelPaths = harnessPaths.map((segments) => segments.join('/'));
@@ -1712,7 +1604,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     VERCEL_API_TOKEN: {
       scope: 'GitHub Actions Cache Purge CLI (Optional CI)',
       fallback: 'None (when unset, `scripts/purge-vercel-cache.js` cleanly skips Edge cache invalidation with exit code 0).',
-      purpose: 'Authenticates `POST https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName={projectId}` at the end of catalog, quote, and translation CI workflows and via standalone manual `.github/workflows/cache-purge.yml` runs to purge stale `Vercel-Cache-Tag` entries.',
+      purpose: 'Authenticates `POST https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName={projectId}` at the end of catalog, quote, translation, and conditional `r2-sync.yml` CI workflows and via standalone manual `.github/workflows/cache-purge.yml` runs to purge stale `Vercel-Cache-Tag` entries.',
     },
     VERCEL_PROJECT_ID: {
       scope: 'GitHub Actions Cache Purge CLI (Optional CI)',
@@ -1727,7 +1619,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     R2_ACCOUNT_ID: {
       scope: 'Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`)',
       fallback: 'Required in production for online covers, plain-text books, and `.epub`/`.html.zip` fallback archives. When any `R2_*` variable is omitted locally or in tests, `/api/books/content?type=cover` returns `404` (`dark typographic cover` fallback), uncached plain text and archive requests fail closed with `HTTP 503` (zero runtime PG fallback), CI R2 sync/scan skips cleanly (`exit 0`), and `quotes:sync` fails fast on missing credentials (strict R2-only). *Operator note: Full 78k+ R2 storage exceeds Cloudflare R2 10 GB free-tier allowance.*',
-      purpose: 'Cloudflare account identifier building the private R2 S3 endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, and `scripts/scan-r2-content.js`.',
+      purpose: 'Cloudflare account identifier building the private R2 S3 endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-gutenberg-catalog.js`, `scripts/sync-featured-quotes.js`, `scripts/sync-r2-assets.js`, and `scripts/scan-r2-content.js`.',
     },
     R2_BUCKET_NAME: {
       scope: 'Server-Only & CI Runtime Environment Variable (Vercel, GitHub Actions Secrets & `.env.local`)',
@@ -1737,20 +1629,20 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     R2_ACCESS_KEY_ID: {
       scope: 'Server-Only & CI R2 S3 Credential (Vercel Read-Only Recommended, GitHub Secrets Read/Write & `.env.local`)',
       fallback: 'Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured.',
-      purpose: 'S3 API access key ID used strictly server-side and in CI/CLI pipelines for AWS SigV4 signed `GET` (`r2-client.ts`, `r2-sigv4.js`, `sync-featured-quotes.js`, `scan-r2-content.js`) and `ListObjectsV2`/`PutObject`/`DeleteObject` (`sync-r2-assets.js`).',
+      purpose: 'S3 API access key ID used strictly server-side and in CI/CLI pipelines for AWS SigV4 signed `GET` / `ListObjectsV2` (`r2-client.ts`, `r2-sigv4.js`, `sync-gutenberg-catalog.js`, `sync-featured-quotes.js`, `scan-r2-content.js`) and `ListObjectsV2`/`PutObject`/`DeleteObject` (`sync-r2-assets.js`).',
     },
     R2_SECRET_ACCESS_KEY: {
       scope: 'Server-Only & CI Signing Secret (Vercel Read-Only Recommended, GitHub Secrets Read/Write & `.env.local`)',
       fallback: 'Omitted in local UI/test runs (`isR2Configured() === false`); online cover/text endpoints fail closed (`404`/`503`) until R2 is configured.',
-      purpose: 'HMAC-SHA256 secret signing AWS Signature V4 requests to private Cloudflare R2 storage inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-r2-assets.js`, `scripts/scan-r2-content.js`, and `scripts/sync-featured-quotes.js`.',
+      purpose: 'HMAC-SHA256 signing secret paired with `R2_ACCESS_KEY_ID` to sign AWS Signature V4 requests to private Cloudflare R2 storage inside `src/lib/r2-client.ts`, `scripts/lib/r2-sigv4.js`, `scripts/sync-gutenberg-catalog.js`, `scripts/sync-r2-assets.js`, `scripts/scan-r2-content.js`, and `scripts/sync-featured-quotes.js`.',
     },
     R2_READ_ACCESS_KEY_ID: {
-      scope: 'Optional Read-Only CI Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `quotes_sync`)',
+      scope: 'Optional Read-Only CI Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `catalog_sync` / `quotes_sync`)',
       fallback: 'Falls back to `R2_ACCESS_KEY_ID` when unset.',
-      purpose: 'Optional bucket-scoped Object Read-only S3 access key preferred by read-only R2 workflows (`quotes-sync.yml`, `r2-content-scan.yml`, `catalog-sync.yml` quotes step) to isolate read-only jobs from write-capable R2 tokens.',
+      purpose: 'Optional bucket-scoped Object Read-only S3 access key preferred by read-only R2 steps (`quotes-sync.yml`, `r2-content-scan.yml`, `catalog-sync.yml` `catalog_sync` preflight and `quotes_sync` steps) to isolate read-only operations from write-capable R2 tokens.',
     },
     R2_READ_SECRET_ACCESS_KEY: {
-      scope: 'Optional Read-Only CI Signing Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `quotes_sync`)',
+      scope: 'Optional Read-Only CI Signing Secret (GitHub Actions `quotes-sync.yml`, `r2-content-scan.yml`, & `catalog-sync.yml` `catalog_sync` / `quotes_sync`)',
       fallback: 'Falls back to `R2_SECRET_ACCESS_KEY` when unset.',
       purpose: 'Optional HMAC-SHA256 signing secret paired with `R2_READ_ACCESS_KEY_ID` for read-only CI R2 workflows, falling back to `R2_SECRET_ACCESS_KEY` when unset.',
     },
@@ -2722,6 +2614,7 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/hooks/queries/useRichBookArchive.ts',
   'src/hooks/queries/useBookTranslations.ts',
   'src/hooks/useAccountSecurityActions.ts',
+  'src/hooks/useAccountSessionsManager.ts',
   'src/hooks/useNetworkStatus.ts',
   'src/hooks/useBookPassageShuffle.ts',
   'src/hooks/useCollectionAutoHeal.ts',
@@ -2823,6 +2716,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/scan-r2-content.js',
   'scripts/eslint-rules/bookarium-security.js',
   'scripts/lib/ast-parser.js',
+  'scripts/lib/cli-common.js',
   'scripts/lib/cli-progress.js',
   'scripts/lib/sast-validators.js',
   'src/lib/tab-scrubber.ts',
@@ -2834,8 +2728,11 @@ const TIER_4_CONTRACTED_MODULES = [
   'src/components/ui/SegmentedControl.tsx',
   'src/components/reader/ReaderDrawerShell.tsx',
   'src/components/presentation/DownloadDrawer.tsx',
+  'src/lib/book-export-runner.ts',
   'src/config/api-endpoints.ts',
   'src/components/ui/Skeleton.tsx',
+  'src/lib/cover-palette.ts',
+  'src/hooks/useCoverPalette.ts',
 ];
 
 const PROTECTED_CONTRACTED_MODULES = [
@@ -3822,459 +3719,6 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
   );
 }
 
-const MERMAID_RESERVED_NODE_IDS = new Set([
-  'end',
-  'subgraph',
-  'graph',
-  'flowchart',
-  'direction',
-  'classDef',
-  'class',
-  'style',
-  'linkStyle',
-  'click',
-  'call',
-  'default',
-]);
-
-/**
- * Validates fenced ```mermaid diagrams in Markdown for render-breaking syntax,
- * HTML-tag swallowing hazards, parent/compound subgraph cycles, undeclared nodes/actors,
- * and strictly disconnected orphan nodes.
- */
-function validateMermaidDiagramsInMarkdown(markdownText, relPath = 'markdown') {
-  const violations = [];
-  if (typeof markdownText !== 'string' || markdownText.length === 0) {
-    return violations;
-  }
-
-  const lines = markdownText.split(/\r?\n/);
-  let inBlock = false;
-  let blockStart = 0;
-  let blockLines = [];
-  let blockIdx = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!inBlock && /^```mermaid\s*$/.test(line)) {
-      inBlock = true;
-      blockStart = i + 1;
-      blockLines = [];
-      blockIdx++;
-      continue;
-    }
-    if (inBlock && /^```\s*$/.test(line)) {
-      inBlock = false;
-      inspectMermaidBlock(relPath, blockIdx, blockStart, blockLines, violations);
-      continue;
-    }
-    if (inBlock) {
-      blockLines.push({ lineNo: i + 1, text: line });
-    }
-  }
-
-  if (inBlock) {
-    violations.push(`${relPath}:${blockStart} Unclosed \`\`\`mermaid code fence.`);
-  }
-
-  return violations;
-}
-
-function inspectMermaidLabelText(relPath, blockIdx, lineNo, context, rawText, violations) {
-  if (!rawText) return;
-  const htmlTags = rawText.match(/<[a-zA-Z][a-zA-Z0-9:_-]*>/g);
-  if (htmlTags) {
-    violations.push(
-      `${relPath}:${lineNo} (Diagram #${blockIdx}) HTML-like tag ${htmlTags.join(', ')} in ${context} will be stripped under htmlLabels:true (escape with &lt;...&gt; or use {name}/*.ext).`
-    );
-  }
-  if (/<>/.test(rawText)) {
-    violations.push(
-      `${relPath}:${lineNo} (Diagram #${blockIdx}) Empty "<>" operator in ${context} under htmlLabels:true (use "!=" or "≠").`
-    );
-  }
-  const quoteCount = (rawText.match(/"/g) || []).length;
-  if (quoteCount % 2 !== 0) {
-    violations.push(
-      `${relPath}:${lineNo} (Diagram #${blockIdx}) Unbalanced double quotes in ${context}.`
-    );
-  }
-}
-
-const MERMAID_FLOW_ARROWS = ['<-->', '<-.->', '-->', '-.->', '==>'];
-
-/**
- * Splits a Mermaid flowchart edge chain (e.g. `A --> B -.->|"note"| C`) on unquoted
- * arrow operators via linear string scanning so no regex mimics HTML comment delimiters.
- */
-function splitMermaidEdgeChainSegments(line) {
-  const segments = [];
-  let segStart = 0;
-  let inQuotes = false;
-  let arrowCount = 0;
-  let i = 0;
-
-  while (i < line.length) {
-    const ch = line[i];
-    if (ch === '\\' && inQuotes && i + 1 < line.length) {
-      i += 2;
-      continue;
-    }
-    if (ch === '"') {
-      inQuotes = !inQuotes;
-      i++;
-      continue;
-    }
-    if (inQuotes) {
-      i++;
-      continue;
-    }
-
-    const matchedArrow = MERMAID_FLOW_ARROWS.find((op) => line.startsWith(op, i));
-    if (!matchedArrow) {
-      i++;
-      continue;
-    }
-
-    arrowCount++;
-    segments.push(line.slice(segStart, i).trim());
-    i += matchedArrow.length;
-
-    if (line[i] === '|') {
-      i++;
-      let labelInQuotes = false;
-      while (i < line.length) {
-        const lch = line[i];
-        if (lch === '\\' && labelInQuotes && i + 1 < line.length) {
-          i += 2;
-          continue;
-        }
-        if (lch === '"') {
-          labelInQuotes = !labelInQuotes;
-        } else if (lch === '|' && !labelInQuotes) {
-          i++;
-          break;
-        }
-        i++;
-      }
-    }
-
-    segStart = i;
-  }
-
-  if (arrowCount === 0) {
-    return null;
-  }
-  segments.push(line.slice(segStart).trim());
-  return segments;
-}
-
-function inspectMermaidBlock(relPath, blockIdx, startLine, rows, violations) {
-  const firstNonEmpty = rows.find((r) => r.text.trim() && !r.text.trim().startsWith('%%'));
-  if (!firstNonEmpty) {
-    violations.push(`${relPath}:${startLine} (Diagram #${blockIdx}) Empty Mermaid diagram block.`);
-    return;
-  }
-
-  const header = firstNonEmpty.text.trim();
-  const isFlow = /^(?:flowchart|graph)\s+(?:TD|TB|BT|RL|LR)\s*$/.test(header);
-  const isSeq = /^sequenceDiagram\s*$/.test(header);
-  const isOtherValid = /^(?:stateDiagram(?:-v2)?|classDiagram|erDiagram|xychart-beta)\s*$/.test(header);
-
-  if (!isFlow && !isSeq && !isOtherValid) {
-    violations.push(
-      `${relPath}:${firstNonEmpty.lineNo} (Diagram #${blockIdx}) Invalid Mermaid diagram header "${header}".`
-    );
-    return;
-  }
-
-  if (isFlow) {
-    const sgStack = [];
-    const subgraphs = new Map();
-    const nodes = new Map();
-    const edges = [];
-
-    for (const { lineNo, text } of rows) {
-      if (lineNo === firstNonEmpty.lineNo) continue;
-      const t = text.trim();
-      if (!t || t.startsWith('%%')) continue;
-
-      const sgMatch = t.match(/^subgraph\s+([A-Za-z0-9_]+)(?:\s+\[(.*)\])?\s*$/);
-      if (sgMatch) {
-        const sgId = sgMatch[1];
-        if (MERMAID_RESERVED_NODE_IDS.has(sgId)) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Reserved Mermaid keyword "${sgId}" used as subgraph ID.`);
-        }
-        if (subgraphs.has(sgId) || nodes.has(sgId)) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Duplicate Mermaid identifier "${sgId}".`);
-        }
-        subgraphs.set(sgId, { parent: sgStack.length ? sgStack[sgStack.length - 1] : null, lineNo });
-        sgStack.push(sgId);
-        if (sgMatch[2]) {
-          inspectMermaidLabelText(relPath, blockIdx, lineNo, `subgraph "${sgId}"`, sgMatch[2], violations);
-        }
-        continue;
-      }
-
-      if (/^end$/.test(t)) {
-        if (!sgStack.length) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Unexpected "end" outside any subgraph.`);
-        } else {
-          sgStack.pop();
-        }
-        continue;
-      }
-
-      if (/^(?:direction|classDef|class|style|linkStyle|click)\s/.test(t)) continue;
-
-      const edgeMatch = t.match(
-        /^([A-Za-z0-9_]+)\s*(<-->|-->|<-\.->|-\.->|==>|---|-\.-)(?:\|([^|]*)\|)?\s*([A-Za-z0-9_]+)\s*$/
-      );
-      if (edgeMatch) {
-        const [, from, arrow, edgeLabel, to] = edgeMatch;
-        edges.push({ lineNo, from, arrow, to });
-        if (edgeLabel !== undefined) {
-          const trimmedLbl = edgeLabel.trim();
-          const isQuoted = trimmedLbl.startsWith('"') && trimmedLbl.endsWith('"');
-          if (!isQuoted && /[()[\]{}<>]/.test(trimmedLbl)) {
-            violations.push(
-              `${relPath}:${lineNo} (Diagram #${blockIdx}) Unquoted Mermaid edge label |${trimmedLbl}| contains parentheses/brackets/angle-brackets; wrap in |"..."| quotes.`
-            );
-          }
-          inspectMermaidLabelText(relPath, blockIdx, lineNo, `edge ${from} ${arrow} ${to}`, trimmedLbl, violations);
-        }
-        continue;
-      }
-
-      const parts = splitMermaidEdgeChainSegments(t);
-      if (parts) {
-        const ids = [];
-        for (const p of parts) {
-          const nm = p.trim().match(/^([A-Za-z0-9_]+)(.*)$/);
-          if (nm) {
-            ids.push(nm[1]);
-            if (MERMAID_RESERVED_NODE_IDS.has(nm[1])) {
-              violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Reserved Mermaid keyword "${nm[1]}" used as node ID.`);
-            }
-            if (nm[2] && !nodes.has(nm[1])) {
-              nodes.set(nm[1], { subgraph: sgStack.length ? sgStack[sgStack.length - 1] : null, lineNo });
-              inspectMermaidLabelText(relPath, blockIdx, lineNo, `node "${nm[1]}"`, nm[2], violations);
-            }
-          }
-        }
-        for (let k = 0; k < ids.length - 1; k++) {
-          edges.push({ lineNo, from: ids[k], arrow: '-->', to: ids[k + 1] });
-        }
-        continue;
-      }
-
-      const nodeMatch = t.match(/^([A-Za-z0-9_]+)\s*(\[.*|\(.*|\{.*)$/);
-      if (nodeMatch) {
-        const id = nodeMatch[1];
-        const rawLabel = nodeMatch[2];
-        if (MERMAID_RESERVED_NODE_IDS.has(id)) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Reserved Mermaid keyword "${id}" used as node ID.`);
-        }
-        if (subgraphs.has(id)) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Node ID "${id}" collides with subgraph ID.`);
-        }
-        if (nodes.has(id)) {
-          violations.push(
-            `${relPath}:${lineNo} (Diagram #${blockIdx}) Duplicate node declaration "${id}" (previously at L${nodes.get(id).lineNo}).`
-          );
-        }
-        nodes.set(id, { subgraph: sgStack.length ? sgStack[sgStack.length - 1] : null, lineNo });
-        inspectMermaidLabelText(relPath, blockIdx, lineNo, `node "${id}"`, rawLabel, violations);
-        continue;
-      }
-
-      violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Unrecognized Mermaid flowchart line: "${t}".`);
-    }
-
-    if (sgStack.length) {
-      violations.push(`${relPath}:${startLine} (Diagram #${blockIdx}) Unclosed subgraph(s): ${sgStack.join(', ')}.`);
-    }
-
-    const isDescendantOf = (entityId, targetSg) => {
-      let cur = nodes.has(entityId)
-        ? nodes.get(entityId).subgraph
-        : subgraphs.has(entityId)
-          ? subgraphs.get(entityId).parent
-          : null;
-      while (cur) {
-        if (cur === targetSg) return true;
-        cur = subgraphs.has(cur) ? subgraphs.get(cur).parent : null;
-      }
-      return false;
-    };
-
-    const getContainingChain = (entityId) => {
-      const chain = [];
-      let cur = subgraphs.has(entityId)
-        ? entityId
-        : nodes.has(entityId)
-          ? nodes.get(entityId).subgraph
-          : null;
-      while (cur) {
-        chain.push(cur);
-        cur = subgraphs.has(cur) ? subgraphs.get(cur).parent : null;
-      }
-      return chain;
-    };
-
-    const directlyConnected = new Set();
-    const sgEdgePairs = new Set();
-
-    for (const e of edges) {
-      directlyConnected.add(e.from);
-      directlyConnected.add(e.to);
-
-      if (!nodes.has(e.from) && !subgraphs.has(e.from)) {
-        violations.push(`${relPath}:${e.lineNo} (Diagram #${blockIdx}) Undeclared edge source "${e.from}".`);
-      }
-      if (!nodes.has(e.to) && !subgraphs.has(e.to)) {
-        violations.push(`${relPath}:${e.lineNo} (Diagram #${blockIdx}) Undeclared edge target "${e.to}".`);
-      }
-
-      if (subgraphs.has(e.to) && isDescendantOf(e.from, e.to)) {
-        violations.push(
-          `${relPath}:${e.lineNo} (Diagram #${blockIdx}) Fatal parent-child subgraph cycle: "${e.from}" is nested inside "${e.to}" (${e.from} ${e.arrow} ${e.to}).`
-        );
-      } else if (subgraphs.has(e.from) && isDescendantOf(e.to, e.from)) {
-        violations.push(
-          `${relPath}:${e.lineNo} (Diagram #${blockIdx}) Fatal parent-child subgraph cycle: "${e.to}" is nested inside "${e.from}" (${e.from} ${e.arrow} ${e.to}).`
-        );
-      } else if (e.from === e.to && subgraphs.has(e.from)) {
-        violations.push(
-          `${relPath}:${e.lineNo} (Diagram #${blockIdx}) Subgraph self-loop "${e.from} ${e.arrow} ${e.to}".`
-        );
-      }
-
-      if (subgraphs.has(e.from) || subgraphs.has(e.to)) {
-        const fromChain = getContainingChain(e.from);
-        const toChain = getContainingChain(e.to);
-        for (const a of fromChain) {
-          for (const b of toChain) {
-            if (a !== b && !isDescendantOf(a, b) && !isDescendantOf(b, a)) {
-              sgEdgePairs.add(`${a}->${b}`);
-              if (e.arrow === '<-->' || e.arrow === '<-.->') {
-                sgEdgePairs.add(`${b}->${a}`);
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // Also record child-to-child inter-subgraph edges to catch opposing compound subgraph cycles
-    for (const e of edges) {
-      if (!subgraphs.has(e.from) && !subgraphs.has(e.to)) {
-        const fromChain = getContainingChain(e.from);
-        const toChain = getContainingChain(e.to);
-        for (const a of fromChain) {
-          for (const b of toChain) {
-            if (a !== b && !isDescendantOf(a, b) && !isDescendantOf(b, a)) {
-              if (sgEdgePairs.has(`${b}->${a}`)) {
-                const [pairA, pairB] = [a, b].sort(compareCodepoint);
-                violations.push(
-                  `${relPath}:${e.lineNo} (Diagram #${blockIdx}) Compound subgraph cycle between "${pairA}" and "${pairB}" (mix of subgraph-level and child-level opposing edges).`
-                );
-              }
-            }
-          }
-        }
-      } else {
-        const fromChain = getContainingChain(e.from);
-        const toChain = getContainingChain(e.to);
-        for (const a of fromChain) {
-          for (const b of toChain) {
-            if (a !== b && sgEdgePairs.has(`${a}->${b}`) && sgEdgePairs.has(`${b}->${a}`)) {
-              const [pairA, pairB] = [a, b].sort(compareCodepoint);
-              violations.push(
-                `${relPath}:${e.lineNo} (Diagram #${blockIdx}) Bidirectional subgraph-level compound cycle between "${pairA}" and "${pairB}".`
-              );
-            }
-          }
-        }
-      }
-    }
-
-    const hasConnectedSubgraph = (sgId) => {
-      let cur = sgId;
-      while (cur) {
-        if (directlyConnected.has(cur)) return true;
-        cur = subgraphs.has(cur) ? subgraphs.get(cur).parent : null;
-      }
-      return false;
-    };
-
-    for (const [id, info] of nodes.entries()) {
-      if (!directlyConnected.has(id) && !hasConnectedSubgraph(info.subgraph)) {
-        violations.push(
-          `${relPath}:${info.lineNo} (Diagram #${blockIdx}) Disconnected orphan node "${id}" with 0 edges and no connected parent subgraph.`
-        );
-      }
-    }
-  } else if (isSeq) {
-    const actors = new Set();
-    let altDepth = 0;
-    for (const { lineNo, text } of rows) {
-      if (lineNo === firstNonEmpty.lineNo) continue;
-      const t = text.trim();
-      if (!t || t.startsWith('%%') || t === 'autonumber') continue;
-
-      const pm = t.match(/^(?:actor|participant)\s+([A-Za-z0-9_]+)(?:\s+as\s+(.*))?$/);
-      if (pm) {
-        if (actors.has(pm[1])) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Duplicate sequence participant "${pm[1]}".`);
-        }
-        actors.add(pm[1]);
-        if (pm[2]) {
-          inspectMermaidLabelText(relPath, blockIdx, lineNo, `participant "${pm[1]}"`, pm[2], violations);
-        }
-        continue;
-      }
-
-      if (/^(?:alt|opt|loop|par|critical|break)\b/.test(t)) {
-        altDepth++;
-        continue;
-      }
-      if (/^(?:else|and)\b/.test(t)) {
-        if (altDepth === 0) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Unexpected "${t}" outside alt/opt/par block.`);
-        }
-        continue;
-      }
-      if (/^end$/.test(t)) {
-        if (altDepth === 0) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Extra "end" in sequenceDiagram.`);
-        } else {
-          altDepth--;
-        }
-        continue;
-      }
-
-      const mm = t.match(/^([A-Za-z0-9_]+)\s*-+>{1,2}[+-]?\s*([A-Za-z0-9_]+)\s*:\s*(.*)$/);
-      if (mm) {
-        if (!actors.has(mm[1])) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Undeclared sequence actor "${mm[1]}".`);
-        }
-        if (!actors.has(mm[2])) {
-          violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Undeclared sequence actor "${mm[2]}".`);
-        }
-        inspectMermaidLabelText(relPath, blockIdx, lineNo, `sequence message ${mm[1]}->${mm[2]}`, mm[3], violations);
-        continue;
-      }
-
-      violations.push(`${relPath}:${lineNo} (Diagram #${blockIdx}) Unrecognized sequenceDiagram line: "${t}".`);
-    }
-
-    if (altDepth !== 0) {
-      violations.push(`${relPath}:${startLine} (Diagram #${blockIdx}) Unclosed sequenceDiagram alt/opt block.`);
-    }
-  }
-}
-
 function parseModuleAstQuiet(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return null;
   try {
@@ -4459,38 +3903,6 @@ function collectDeclaredAstValues(filePath, targetNames = null) {
   });
 
   return { scalars, arrays, arrayLengths, objects, objectKeyCounts, rateLimiterRequests };
-}
-
-function extractWorkflowTriggerBranches(wfText) {
-  const lines = String(wfText || '').split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const inlineMatch = line.match(/^\s*branches:\s*\[([^\]]+)\]/);
-    if (inlineMatch) {
-      return inlineMatch[1]
-        .split(',')
-        .map((b) => b.trim().replace(/^['"]|['"]$/g, ''))
-        .filter(Boolean);
-    }
-    const blockHeader = line.match(/^(\s*)branches:\s*(?:#.*)?$/);
-    if (blockHeader) {
-      const baseIndent = blockHeader[1].length;
-      const collected = [];
-      for (let j = i + 1; j < lines.length; j++) {
-        const nextLine = lines[j];
-        if (!nextLine.trim() || nextLine.trim().startsWith('#')) continue;
-        const itemMatch = nextLine.match(/^(\s*)-\s+(.+?)\s*$/);
-        if (itemMatch && itemMatch[1].length > baseIndent) {
-          const branchName = itemMatch[2].replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '').trim();
-          if (branchName) collected.push(branchName);
-          continue;
-        }
-        break;
-      }
-      if (collected.length > 0) return collected;
-    }
-  }
-  return [];
 }
 
 function extractVercelConfigSpecs(rootDirPath) {
@@ -5259,251 +4671,6 @@ function extractRuntimeSpecConstants(rootDirPath) {
       };
     })(),
   };
-}
-
-function extractPermissionsPairsFromYamlLines(lines, startIndex, headerIndent) {
-  const pairs = [];
-  for (let i = startIndex + 1; i < lines.length; i++) {
-    const raw = lines[i];
-    if (!raw.trim() || raw.trim().startsWith('#')) continue;
-    const indent = raw.search(/\S/);
-    if (indent <= headerIndent) break;
-    const kv = raw.trim().match(/^([a-z0-9_-]+):\s*([a-z0-9_-]+)\s*(?:#.*)?$/i);
-    if (kv) {
-      pairs.push(`${kv[1]}: ${kv[2]}`);
-    }
-  }
-  return pairs;
-}
-
-function parseSingleWorkflowYaml(wfFile, wfText) {
-  const lines = String(wfText || '').split(/\r?\n/);
-  const cleanVal = (raw) => String(raw || '').trim().replace(/^['"]|['"]$/g, '');
-
-  let name = wfFile;
-  for (const line of lines) {
-    const nm = line.match(/^name:\s*(.+?)\s*(?:#.*)?$/);
-    if (nm) {
-      name = cleanVal(nm[1]);
-      break;
-    }
-  }
-
-  let cron = null;
-  let hasWorkflowDispatch = false;
-  let pushBranches = [];
-  let pushTags = [];
-  let pullRequestBranches = [];
-  const dispatchInputs = [];
-
-  let inOnBlock = false;
-  let currentOnSub = '';
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    if (!raw.trim() || raw.trim().startsWith('#')) continue;
-    const indent = raw.search(/\S/);
-    const trimmed = raw.trim();
-
-    if (indent === 0) {
-      inOnBlock = /^on:\s*(?:#.*)?$/.test(trimmed);
-      currentOnSub = '';
-      continue;
-    }
-    if (!inOnBlock) continue;
-
-    if (indent === 2) {
-      const subMatch = trimmed.match(/^(schedule|push|pull_request|workflow_dispatch):\s*(?:#.*)?$/);
-      currentOnSub = subMatch ? subMatch[1] : '';
-      if (currentOnSub === 'workflow_dispatch') hasWorkflowDispatch = true;
-      continue;
-    }
-
-    if (currentOnSub === 'schedule') {
-      const cm = trimmed.match(/^-\s*cron:\s*['"]([^'"]+)['"]/);
-      if (cm && !cron) cron = cm[1].trim();
-    } else if (currentOnSub === 'push') {
-      if (trimmed.startsWith('branches:')) {
-        pushBranches = extractWorkflowTriggerBranches(lines.slice(i).join('\n'));
-      } else if (trimmed.startsWith('tags:')) {
-        const inlineTags = trimmed.match(/^tags:\s*\[([^\]]+)\]/);
-        if (inlineTags) {
-          pushTags = inlineTags[1].split(',').map((t) => cleanVal(t)).filter(Boolean);
-        } else {
-          for (let j = i + 1; j < lines.length; j++) {
-            const nl = lines[j];
-            if (!nl.trim() || nl.trim().startsWith('#')) continue;
-            if (nl.search(/\S/) <= indent) break;
-            const tm = nl.trim().match(/^-\s+(.+?)\s*$/);
-            if (tm) pushTags.push(cleanVal(tm[1]));
-          }
-        }
-      }
-    } else if (currentOnSub === 'pull_request' && trimmed.startsWith('branches:')) {
-      pullRequestBranches = extractWorkflowTriggerBranches(lines.slice(i).join('\n'));
-    } else if (currentOnSub === 'workflow_dispatch' && indent === 6) {
-      const inpMatch = trimmed.match(/^([a-z0-9_-]+):\s*$/i);
-      if (inpMatch) {
-        let defaultVal = null;
-        for (let j = i + 1; j < lines.length; j++) {
-          const nl = lines[j];
-          if (!nl.trim() || nl.trim().startsWith('#')) continue;
-          if (nl.search(/\S/) <= indent) break;
-          const dm = nl.trim().match(/^default:\s*(.+?)\s*$/);
-          if (dm) {
-            defaultVal = cleanVal(dm[1]);
-            break;
-          }
-        }
-        dispatchInputs.push({ name: inpMatch[1], defaultValue: defaultVal });
-      }
-    }
-  }
-
-  let topPermissions = [];
-  const jobPermissions = [];
-  let concurrencyGroup = null;
-  let concurrencyCancelInProgress = null;
-  let timeoutMinutes = null;
-  const jobTimeouts = [];
-  let nodeVersion = null;
-  let usesNpmCache = false;
-  let usesNpmCi = false;
-  let usesFetchDepthZero = false;
-  const secretsSet = new Set();
-  const actions = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    if (!raw.trim() || raw.trim().startsWith('#')) continue;
-    const indent = raw.search(/\S/);
-    const trimmed = raw.trim();
-
-    if (/^permissions:\s*$/.test(trimmed)) {
-      const pairs = extractPermissionsPairsFromYamlLines(lines, i, indent);
-      if (indent === 0) topPermissions = pairs;
-      else if (pairs.length > 0) jobPermissions.push(...pairs);
-    } else if (indent === 0 && /^concurrency:\s*$/.test(trimmed)) {
-      for (let j = i + 1; j < lines.length; j++) {
-        const nl = lines[j];
-        if (!nl.trim() || nl.trim().startsWith('#')) continue;
-        if (nl.search(/\S/) === 0) break;
-        const gm = nl.trim().match(/^group:\s*(.+?)\s*$/);
-        if (gm) concurrencyGroup = cleanVal(gm[1]);
-        const cm = nl.trim().match(/^cancel-in-progress:\s*(.+?)\s*$/);
-        if (cm) concurrencyCancelInProgress = cleanVal(cm[1]);
-      }
-    } else if (trimmed.startsWith('timeout-minutes:')) {
-      const tm = trimmed.match(/^timeout-minutes:\s*(\d+)/);
-      if (tm) {
-        const mins = Number(tm[1]);
-        jobTimeouts.push(mins);
-        if (timeoutMinutes === null) timeoutMinutes = mins;
-      }
-    } else if (trimmed.startsWith('node-version:')) {
-      const nvm = trimmed.match(/^node-version:\s*['"]?([0-9.]+)['"]?/);
-      if (nvm && nodeVersion === null) nodeVersion = nvm[1];
-    } else if (/^cache:\s*['"]?npm['"]?/.test(trimmed)) {
-      usesNpmCache = true;
-    } else if (/^(?:-\s+)?run:\s*npm ci\b/.test(trimmed)) {
-      usesNpmCi = true;
-    } else if (/^fetch-depth:\s*0\b/.test(trimmed)) {
-      usesFetchDepthZero = true;
-    } else {
-      const usesMatch = trimmed.match(/^(?:-\s+)?uses:\s*([^\s@]+)@([0-9a-f]{40})(?:\s*#\s*(.+))?$/);
-      if (usesMatch) {
-        actions.push({
-          repo: usesMatch[1],
-          sha: usesMatch[2],
-          versionTag: usesMatch[3] ? usesMatch[3].trim() : null,
-        });
-      }
-    }
-
-    for (const exprMatch of raw.matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
-      for (const sm of exprMatch[1].matchAll(/\bsecrets\.([A-Z0-9_]+)\b/g)) {
-        secretsSet.add(sm[1]);
-      }
-    }
-  }
-
-  return {
-    file: `.github/workflows/${wfFile}`,
-    filename: wfFile,
-    name,
-    cron,
-    hasWorkflowDispatch,
-    pushBranches,
-    pushTags,
-    pullRequestBranches,
-    dispatchInputs,
-    topPermissions,
-    jobPermissions,
-    concurrencyGroup,
-    concurrencyCancelInProgress,
-    timeoutMinutes,
-    jobTimeouts,
-    nodeVersion,
-    usesNpmCache,
-    usesNpmCi,
-    usesFetchDepthZero,
-    secrets: [...secretsSet].sort(compareCodepoint),
-    actions,
-  };
-}
-
-/**
- * Parses all `.github/workflows/*.yml` files and `.github/dependabot.yml` into a deterministic catalog
- * covering triggers, cron schedules, permissions, concurrency, timeouts, secret bindings, and SHA-pinned actions.
- */
-function extractWorkflowSpecCatalog(rootDirPath) {
-  const workflowsDir = path.join(rootDirPath, '.github', 'workflows');
-  const workflows = [];
-  if (fs.existsSync(workflowsDir)) {
-    const wfFiles = fs
-      .readdirSync(workflowsDir)
-      .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))
-      .sort(compareCodepoint);
-    for (const wfFile of wfFiles) {
-      const wfText = fs.readFileSync(path.join(workflowsDir, wfFile), 'utf-8');
-      workflows.push(parseSingleWorkflowYaml(wfFile, wfText));
-    }
-  }
-
-  const dependabotUpdates = [];
-  const depPath = path.join(rootDirPath, '.github', 'dependabot.yml');
-  if (fs.existsSync(depPath)) {
-    const depLines = fs.readFileSync(depPath, 'utf-8').split(/\r?\n/);
-    const cleanVal = (raw) => String(raw || '').trim().replace(/^['"]|['"]$/g, '');
-    let current = null;
-    for (const raw of depLines) {
-      const trimmed = raw.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const ecoMatch = trimmed.match(/^-\s*package-ecosystem:\s*(.+)$/);
-      if (ecoMatch) {
-        if (current) dependabotUpdates.push(current);
-        current = {
-          ecosystem: cleanVal(ecoMatch[1]),
-          interval: null,
-          targetBranch: null,
-          openPullRequestsLimit: null,
-          prefix: null,
-        };
-        continue;
-      }
-      if (!current) continue;
-      const iv = trimmed.match(/^interval:\s*(.+)$/);
-      if (iv) current.interval = cleanVal(iv[1]);
-      const tb = trimmed.match(/^target-branch:\s*(.+)$/);
-      if (tb) current.targetBranch = cleanVal(tb[1]);
-      const lim = trimmed.match(/^open-pull-requests-limit:\s*(\d+)/);
-      if (lim) current.openPullRequestsLimit = Number(lim[1]);
-      const pf = trimmed.match(/^prefix:\s*(.+)$/);
-      if (pf) current.prefix = cleanVal(pf[1]);
-    }
-    if (current) dependabotUpdates.push(current);
-  }
-
-  return { workflows, dependabotUpdates };
 }
 
 module.exports = {

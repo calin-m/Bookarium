@@ -2,7 +2,7 @@
  * @module src/stores/useBookshelfStore
  * @scope Personal library state (saved volumes, queue, favorites, custom named shelves, ratings, statuses), tombstone tracking, and offline outbox orchestration.
  * @invariant Preserve authentic contributor lifespans (`isPlaceholderAuthor`) and heal placeholder titles (`isPlaceholderTitle`, `"Volume #<id>"`) during `enrichSavedBooks` and `syncFavoriteBooks`, register the cycle-free in-memory lookup pool (`registerLocalBookPoolResolver`) for Reader cloud sync, sanitize persisted legacy Gutenberg covers to same-origin R2 routes locally (`sanitizeCatalogBookCover`), scrub retired bibliographic fields from persisted `outbox` and `cloudBookshelfItems` entries on rehydration (`sanitizeBookshelfOutboxAction`), and retain IndexedDB `offline_books` whenever a removed book still exists on another shelf, in `favoriteBookIds`, or in active reading progress.
- * @invariant Route all Supabase persistence through `bookshelf-cloud-sync.ts` lean relational outbox queues, tombstone filters (`deletedBookIds`, `deletedFavoriteBookIds`), and passive mount cooldown invalidation (`invalidateBookshelfSyncCooldown`, `PASSIVE_SYNC_COOLDOWN_MS`).
+ * @invariant Route all Supabase persistence through `bookshelf-cloud-sync.ts` lean relational outbox queues (queueing `DELETE_BOOK` with `user_id` on failed `clearCustomShelfBooks` deletes and supporting numeric `toggleFavoriteBook` cloud/outbox upserts), tombstone filters (`deletedBookIds`, `deletedFavoriteBookIds`), and passive mount cooldown invalidation (`invalidateBookshelfSyncCooldown`, `PASSIVE_SYNC_COOLDOWN_MS`).
  * @rationale Scoped IndexedDB retention prevents losing downloaded chapters while organizing multiple shelves, outbox + tombstone separation keeps offline edits deterministic across multi-device syncs, and stripping retired metadata columns from persisted outboxes keeps returning offline PWAs 100% compatible.
  * @adr ADR-003, ADR-069, ADR-071, ADR-080, ADR-087
  */
@@ -248,7 +248,7 @@ export const useBookshelfStore = create<BookshelfState>()(
             if (exists) {
               get().queueOutboxAction({
                 type: 'DELETE_BOOK',
-                payload: { bookshelf_id: targetShelfId, book_id: book.id },
+                payload: { bookshelf_id: targetShelfId, book_id: book.id, user_id: currentUserId },
               });
             } else {
               const insertPayload = toCloudBookInsert(book, currentUserId, targetShelfId);
@@ -338,15 +338,30 @@ export const useBookshelfStore = create<BookshelfState>()(
         scheduleBatchedOfflineRemovals(customShelfRemovalIds);
 
         if (currentUserId) {
+          const queueClearedShelfDeletes = () => {
+            shelfBookIds.forEach((bookId) => {
+              get().queueOutboxAction({
+                type: 'DELETE_BOOK',
+                payload: {
+                  bookshelf_id: shelfId,
+                  book_id: bookId,
+                  user_id: currentUserId,
+                },
+              });
+            });
+          };
           try {
             const supabase = createClient();
-            await supabase
+            const { error } = await supabase
               .from('bookshelf_items')
               .delete()
               .eq('bookshelf_id', shelfId)
               .eq('user_id', currentUserId);
+            if (error) {
+              queueClearedShelfDeletes();
+            }
           } catch {
-            // Non-blocking fallback
+            queueClearedShelfDeletes();
           }
         }
       },
@@ -526,6 +541,9 @@ export const useBookshelfStore = create<BookshelfState>()(
 
         // Cloud sync if authenticated
         if (currentUserId) {
+          const favoritePayload = sanitizedFavorite
+            ? toCloudBookInsert(sanitizedFavorite, currentUserId)
+            : { user_id: currentUserId, book_id: id };
           try {
             const supabase = createClient();
             if (exists) {
@@ -535,9 +553,8 @@ export const useBookshelfStore = create<BookshelfState>()(
                 .eq('user_id', currentUserId)
                 .eq('book_id', id);
               if (error) throw error;
-            } else if (sanitizedFavorite) {
-              const payload = toCloudBookInsert(sanitizedFavorite, currentUserId);
-              const { error } = await supabase.from('user_favorites').upsert(payload);
+            } else {
+              const { error } = await supabase.from('user_favorites').upsert(favoritePayload);
               if (error) throw error;
             }
           } catch {
@@ -547,10 +564,10 @@ export const useBookshelfStore = create<BookshelfState>()(
                 type: 'DELETE_FAVORITE',
                 payload: { user_id: currentUserId, book_id: id },
               });
-            } else if (sanitizedFavorite) {
+            } else {
               get().queueOutboxAction({
                 type: 'UPSERT_FAVORITE',
-                payload: toCloudBookInsert(sanitizedFavorite, currentUserId),
+                payload: favoritePayload,
               });
             }
           }

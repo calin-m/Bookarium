@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellow-marginalia-sync
  * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
- * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed fetches via `coalesceInFlight`.
+ * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed and per-book fetches via `coalesceInFlight`.
  * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
  * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-080
  */
@@ -9,6 +9,10 @@
 import { createClient } from '@/lib/supabase/client';
 import { coalesceInFlight } from '@/lib/bounded-lru';
 import type { SymposiumSessionRow } from '@/types/database.types';
+import {
+  shouldVerifyCloudSession,
+  verifyActiveCloudSession,
+} from '@/stores/useAuthStore';
 import {
   useFellowshipStore,
   isPlaceholderUsername,
@@ -33,8 +37,27 @@ export type FellowMarginaliaSetState = (
 ) => void;
 
 const inFlightAllFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
+const inFlightBookFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
 const lastAllFellowSyncByUser = new Map<string, number>();
 const lastFellowBookSyncByKey = new Map<string, number>();
+
+function buildAnnotationBookMetaMap(
+  currentOwn: Annotation[],
+  currentFellow: FellowAnnotation[]
+): Map<number, { title?: string; author?: string }> {
+  const bookMetaMap = new Map<number, { title?: string; author?: string }>();
+  for (const a of currentOwn) {
+    if (a.bookTitle || a.bookAuthor) {
+      bookMetaMap.set(a.bookId, { title: a.bookTitle, author: a.bookAuthor });
+    }
+  }
+  for (const fa of currentFellow) {
+    if ((fa.bookTitle || fa.bookAuthor) && !bookMetaMap.has(fa.bookId)) {
+      bookMetaMap.set(fa.bookId, { title: fa.bookTitle, author: fa.bookAuthor });
+    }
+  }
+  return bookMetaMap;
+}
 
 /**
  * Clears fellow marginalia cooldown timestamps for a scholar (or all scholars).
@@ -434,6 +457,12 @@ export function executeFetchAllFellowAnnotations(
     async (): Promise<FellowAnnotation[]> => {
       try {
         const supabase = createClient();
+        if (
+          shouldVerifyCloudSession(supabase) &&
+          !(await verifyActiveCloudSession(supabase, currentUserId))
+        ) {
+          return get().fellowAnnotations;
+        }
         const { data, error } = await supabase
           .from('user_annotations')
           .select('*')
@@ -450,19 +479,10 @@ export function executeFetchAllFellowAnnotations(
           supabase
         );
 
-        const currentFellow = get().fellowAnnotations;
-        const currentOwn = get().annotations;
-        const bookMetaMap = new Map<number, { title?: string; author?: string }>();
-        for (const a of currentOwn) {
-          if (a.bookTitle || a.bookAuthor) {
-            bookMetaMap.set(a.bookId, { title: a.bookTitle, author: a.bookAuthor });
-          }
-        }
-        for (const fa of currentFellow) {
-          if ((fa.bookTitle || fa.bookAuthor) && !bookMetaMap.has(fa.bookId)) {
-            bookMetaMap.set(fa.bookId, { title: fa.bookTitle, author: fa.bookAuthor });
-          }
-        }
+        const bookMetaMap = buildAnnotationBookMetaMap(
+          get().annotations,
+          get().fellowAnnotations
+        );
 
         const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
           mapRowToFellowAnnotation(row, resolvedMap, bookMetaMap.get(Number(row.book_id)))
@@ -501,39 +521,56 @@ export async function executeFetchFellowAnnotationsForBook(
       return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
     }
   }
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from('user_annotations')
-      .select('*')
-      .eq('book_id', bookId)
-      .neq('user_id', currentUserId)
-      .order('created_at', { ascending: false });
+  return coalesceInFlight(
+    inFlightBookFellowAnnotationSyncs,
+    fellowKey,
+    async (): Promise<FellowAnnotation[]> => {
+      try {
+        const supabase = createClient();
+        if (
+          shouldVerifyCloudSession(supabase) &&
+          !(await verifyActiveCloudSession(supabase, currentUserId))
+        ) {
+          return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
+        }
+        const { data, error } = await supabase
+          .from('user_annotations')
+          .select('*')
+          .eq('book_id', bookId)
+          .neq('user_id', currentUserId)
+          .order('created_at', { ascending: false });
 
-    if (error) throw error;
+        if (error) throw error;
 
-    const rows = (data || []) as Record<string, unknown>[];
-    const resolvedMap = await resolveFellowIdentityMap(
-      rows,
-      currentUserId,
-      fellowScholarsMap,
-      supabase
-    );
+        const rows = (data || []) as Record<string, unknown>[];
+        const resolvedMap = await resolveFellowIdentityMap(
+          rows,
+          currentUserId,
+          fellowScholarsMap,
+          supabase
+        );
 
-    const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
-      mapRowToFellowAnnotation(row, resolvedMap)
-    );
+        const bookMetaMap = buildAnnotationBookMetaMap(
+          get().annotations,
+          get().fellowAnnotations
+        );
 
-    set((state) => ({
-      fellowAnnotations: [
-        ...state.fellowAnnotations.filter((fa) => fa.bookId !== bookId),
-        ...mapped,
-      ],
-    }));
-    lastFellowBookSyncByKey.set(fellowKey, Date.now());
+        const mapped: FellowAnnotation[] = rows.map((row: Record<string, unknown>) =>
+          mapRowToFellowAnnotation(row, resolvedMap, bookMetaMap.get(Number(row.book_id)))
+        );
 
-    return mapped;
-  } catch {
-    return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
-  }
+        set((state) => ({
+          fellowAnnotations: [
+            ...state.fellowAnnotations.filter((fa) => fa.bookId !== bookId),
+            ...mapped,
+          ],
+        }));
+        lastFellowBookSyncByKey.set(fellowKey, Date.now());
+
+        return mapped;
+      } catch {
+        return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
+      }
+    }
+  );
 }

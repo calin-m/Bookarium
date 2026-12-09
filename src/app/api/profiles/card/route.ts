@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/profiles/card/route
  * @scope Stateless Next.js GET route orchestrating rate limits, handle validation (`isValidScholarHandle`), canonical `?s=` redirects (`createCanonicalShareCardRedirect`), and delegated Satori profile card rendering (`profile-card-render.ts`) with strict ADR-033 anti-enumeration fallback and isolate-cached neutral fallback bytes.
- * @invariant Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`), validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), delegate neutral fallback PNG reuse (`renderNeutralScholarCardResponse`) and live public card rendering (`renderPublicScholarCardResponse`) to `./profile-card-render`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+ * @invariant Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), delegate neutral fallback PNG reuse (`renderNeutralScholarCardResponse`) and live public card rendering (`renderPublicScholarCardResponse`) to `./profile-card-render`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
  * @rationale Separating Satori card rendering (`profile-card-render.ts`) and shared canonical redirect helpers (`og-card-renderer.ts`) keeps security headers and rate limits crystal-clear in `route.ts` while blocking Satori CPU amplification and profile enumeration.
  * @adr ADR-022, ADR-033, ADR-080, ADR-086
  */
@@ -44,45 +44,50 @@ export async function GET(request: NextRequest) {
     return createRateLimitErrorResponse(rateLimit);
   }
 
-  const { searchParams } = new URL(request.url);
-  if (hasUnexpectedQueryParams(searchParams, ALLOWED_PROFILE_CARD_QUERY_KEYS)) {
-    return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
+  try {
+    const { searchParams } = new URL(request.url);
+    if (hasUnexpectedQueryParams(searchParams, ALLOWED_PROFILE_CARD_QUERY_KEYS)) {
+      return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
+    }
+
+    const rawUsername = (searchParams.get('username') || '').trim();
+    const normalizedHandle = rawUsername ? normalizeScholarHandle(rawUsername) : '';
+    const hasValidHandle = isValidScholarHandle(normalizedHandle);
+    const sParam = searchParams.get('s');
+
+    // Short-circuit invalid/malformed handles immediately without querying Supabase or re-rasterizing
+    if (!hasValidHandle) {
+      return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
+    }
+
+    // Canonicalize malformed ?s= tokens ahead of Supabase I/O so both public and private handles
+    // return identical 307 redirects (preserving ADR-033 anti-enumeration with 0 DB/Satori cost).
+    if (searchParams.has('s') && decodeProfileCardShareToken(normalizedHandle, sParam) === null) {
+      return createCanonicalShareCardRedirect(
+        request,
+        `${ROUTES.API_PROFILE_CARD}?username=${encodeURIComponent(normalizedHandle)}`
+      );
+    }
+
+    const resolution = await fetchPublicScholarCardPayload(normalizedHandle);
+
+    // Strict ADR-033 anti-enumeration: private, missing, malformed, and unavailable handles collapse
+    // uniformly to an identical cached neutral Bookarium card with zero account details leaked.
+    if (resolution.status !== 'public') {
+      return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
+    }
+
+    return await renderPublicScholarCardResponse({
+      card: resolution.card,
+      shareToken: sParam,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+        Vary: 'Accept-Encoding',
+        ...buildApiSecurityHeaders('cross-origin'),
+      },
+    });
+  } catch {
+    return createNoStoreErrorResponse('Failed to render scholar sanctuary card.', 503);
   }
-
-  const rawUsername = (searchParams.get('username') || '').trim();
-  const normalizedHandle = rawUsername ? normalizeScholarHandle(rawUsername) : '';
-  const hasValidHandle = isValidScholarHandle(normalizedHandle);
-  const sParam = searchParams.get('s');
-
-  // Short-circuit invalid/malformed handles immediately without querying Supabase or re-rasterizing
-  if (!hasValidHandle) {
-    return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
-  }
-
-  // Canonicalize malformed ?s= tokens ahead of Supabase I/O so both public and private handles
-  // return identical 307 redirects (preserving ADR-033 anti-enumeration with 0 DB/Satori cost).
-  if (searchParams.has('s') && decodeProfileCardShareToken(normalizedHandle, sParam) === null) {
-    return createCanonicalShareCardRedirect(
-      request,
-      `${ROUTES.API_PROFILE_CARD}?username=${encodeURIComponent(normalizedHandle)}`
-    );
-  }
-
-  const resolution = await fetchPublicScholarCardPayload(normalizedHandle);
-
-  // Strict ADR-033 anti-enumeration: private, missing, malformed, and unavailable handles collapse
-  // uniformly to an identical cached neutral Bookarium card with zero account details leaked.
-  if (resolution.status !== 'public') {
-    return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
-  }
-
-  return renderPublicScholarCardResponse({
-    card: resolution.card,
-    shareToken: sParam,
-    headers: {
-      'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-      Vary: 'Accept-Encoding',
-      ...buildApiSecurityHeaders('cross-origin'),
-    },
-  });
 }

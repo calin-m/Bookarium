@@ -8,6 +8,11 @@ import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 import type { CatalogBook } from '@/types/book.types';
 
+vi.mock('@/components/reader/BookReaderClient', () => ({
+  BookReaderClient: () => null,
+  preloadReaderDrawers: vi.fn(() => Promise.resolve()),
+}));
+
 vi.mock('@/lib/offline-storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
   return {
@@ -184,6 +189,7 @@ describe('DownloadDrawer component', () => {
       return originalAppendChild(node);
     });
 
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(
         <DownloadDrawer
@@ -201,15 +207,24 @@ describe('DownloadDrawer component', () => {
         fireEvent.click(txtDownloadBtn);
       });
 
-      expect(fetchSpy).toHaveBeenCalledWith(`/api/books/content?id=${mockBooks[0].id}`);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/books/content?id=${mockBooks[0].id}`,
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
       expect(appendedDownloadName).toBe('pride-and-prejudice-pg1342.txt');
       expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
       expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:https://bookarium.app/mock-txt');
       expect(screen.getByTestId('download-export-success')).toHaveTextContent(
         'Plain text (.txt) download started.'
       );
     } finally {
+      vi.useRealTimers();
       HTMLAnchorElement.prototype.click = originalAnchorClick;
       appendSpy.mockRestore();
       fetchSpy.mockRestore();
@@ -831,7 +846,8 @@ describe('DownloadDrawer component', () => {
         );
       });
       expect(fetchSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`/api/books/content?id=${epubBook.id}&type=epub`)
+        expect.stringContaining(`/api/books/content?id=${epubBook.id}&type=epub`),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
       );
 
       // 'none' format disables Save Offline
@@ -1120,6 +1136,56 @@ describe('DownloadDrawer component', () => {
       HTMLAnchorElement.prototype.click = originalAnchorClick;
       fetchSpy.mockRestore();
       useOfflineSpy.mockRestore();
+    }
+  });
+
+  it('aborts in-flight export fetch on drawer close and skips triggerBlobDownload', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const createObjectUrlMock = vi.fn(() => 'blob:mock-aborted');
+    let capturedSignal: AbortSignal | undefined;
+
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createObjectUrlMock,
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = init?.signal as AbortSignal | undefined;
+          capturedSignal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        })
+    );
+
+    try {
+      const { rerender } = render(
+        <DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={vi.fn()} />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: /Download Pride and Prejudice as plain text \(\.txt\)/i,
+        })
+      );
+
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      expect(capturedSignal).toBeDefined();
+      expect(capturedSignal?.aborted).toBe(false);
+
+      rerender(<DownloadDrawer book={mockBooks[0]} isOpen={false} onClose={vi.fn()} />);
+
+      await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+      expect(createObjectUrlMock).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      fetchSpy.mockRestore();
     }
   });
 });

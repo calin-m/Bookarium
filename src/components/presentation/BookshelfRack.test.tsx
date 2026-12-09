@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import React from 'react';
 import { BookshelfRack, calculateShelfCapacity } from './BookshelfRack';
@@ -38,13 +38,17 @@ describe('BookshelfRack Component', () => {
     vi.mocked(getStorageQuota).mockResolvedValue(null);
     useAuthStore.setState({ user: null, profile: null });
     useBookshelfStore.getState().clearBookshelf();
-    useBookshelfStore.setState({ syncWithCloud: vi.fn().mockResolvedValue(undefined) });
+    vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     useReaderStore.getState().closeReader();
     useJurisdictionStore.setState({
       country: 'US',
       rule: 'US_PUBLIC_DOMAIN',
       overrideCountry: null,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders shelf with books and invariant minimum shelf height to prevent layout shifts', () => {
@@ -66,7 +70,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} onBookClick={handleBookClick} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
     expect(handleBookClick).toHaveBeenCalledWith(mockBooks[0]);
   });
 
@@ -75,17 +79,18 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} onBookClick={handleBookClick} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.keyDown(bookElem, { key: 'Enter' });
+    const spineBtn = bookElem.firstElementChild as HTMLElement;
+    fireEvent.keyDown(spineBtn, { key: 'Enter' });
     expect(handleBookClick).toHaveBeenCalledWith(mockBooks[0]);
 
-    fireEvent.keyDown(bookElem, { key: ' ' });
+    fireEvent.keyDown(spineBtn, { key: ' ' });
     expect(handleBookClick).toHaveBeenCalledTimes(2);
   });
 
   it('opens reader route using default handler if onBookClick is omitted', () => {
     render(<BookshelfRack books={mockBooks} />);
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
     expect(pushMock).toHaveBeenCalledWith(`/read/${mockBooks[0].id}`);
   });
 
@@ -100,7 +105,7 @@ describe('BookshelfRack Component', () => {
 
       const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
       act(() => {
-        fireEvent.click(bookElem);
+        fireEvent.click(bookElem.firstElementChild as HTMLElement);
       });
       expect(bookElem).toHaveAttribute('data-active-spine', 'true');
 
@@ -125,7 +130,7 @@ describe('BookshelfRack Component', () => {
       const { unmount: unmountPortraitTablet } = render(<BookshelfRack books={mockBooks} />);
       const tabletBookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
       act(() => {
-        fireEvent.click(tabletBookElem);
+        fireEvent.click(tabletBookElem.firstElementChild as HTMLElement);
       });
       expect(tabletBookElem).toHaveAttribute('data-active-spine', 'true');
 
@@ -144,7 +149,7 @@ describe('BookshelfRack Component', () => {
       render(<BookshelfRack books={mockBooks} />);
       const landscapeTabletBookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
       act(() => {
-        fireEvent.click(landscapeTabletBookElem);
+        fireEvent.click(landscapeTabletBookElem.firstElementChild as HTMLElement);
       });
       expect(landscapeTabletBookElem).toHaveAttribute('data-active-spine', 'true');
 
@@ -177,7 +182,7 @@ describe('BookshelfRack Component', () => {
 
     const bookElem = screen.getByTestId(`shelf-book-${restrictedBook.id}`);
     act(() => {
-      fireEvent.click(bookElem);
+      fireEvent.click(bookElem.firstElementChild as HTMLElement);
     });
     expect(bookElem).toHaveAttribute('data-active-spine', 'true');
 
@@ -539,7 +544,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} onBookClick={handleBookClick} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
 
     // Should immediately mark spine active
     expect(bookElem).toHaveAttribute('data-active-spine', 'true');
@@ -562,7 +567,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} onBookClick={handleBookClick} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
     const sheet = await waitFor(() => screen.getByTestId('mobile-book-action-sheet'));
     expect(sheet).toBeInTheDocument();
 
@@ -583,7 +588,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
     expect(bookElem).toHaveAttribute('data-active-spine', 'true');
 
     expect(await waitFor(() => screen.getByTestId('mobile-book-action-sheet'))).toBeInTheDocument();
@@ -604,7 +609,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
     expect(bookElem).toHaveAttribute('data-active-spine', 'true');
 
     const sheet = await waitFor(() => screen.getByTestId('mobile-book-action-sheet'));
@@ -625,7 +630,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} onDownloadClick={handleDownload} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
 
     const sheet = await waitFor(() => screen.getByTestId('mobile-book-action-sheet'));
     const downloadBtn = within(sheet).getByRole('button', { name: `Download ${mockBooks[0].title}` });
@@ -649,7 +654,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
 
     const sheet = await waitFor(() => screen.getByTestId('mobile-book-action-sheet'));
 
@@ -694,7 +699,7 @@ describe('BookshelfRack Component', () => {
     render(<BookshelfRack books={mockBooks} />);
 
     const bookElem = screen.getByTestId(`shelf-book-${mockBooks[0].id}`);
-    fireEvent.click(bookElem);
+    fireEvent.click(bookElem.firstElementChild as HTMLElement);
 
     const sheet = await waitFor(() => screen.getByTestId('mobile-book-action-sheet'));
 

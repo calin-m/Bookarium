@@ -1,7 +1,7 @@
 /**
  * @module src/lib/bookshelf-outbox
  * @scope Offline bookshelf outbox queue types, legacy payload sanitization, PostgREST action dispatchers, and per-user sync controllers.
- * @invariant Strip retired bibliographic snapshot columns (`book_title`, `book_authors`, `cover_url`) via `sanitizeBookshelfOutboxAction` before PostgREST `.upsert()`, flush mutations coalesced per `userId` via `outboxFlushController` and `flushTypedOutbox`, and invalidate passive mount cooldowns on local writes (`invalidateBookshelfSyncCooldown`, `markBookshelfOutboxDirty`).
+ * @invariant Strip retired bibliographic snapshot columns (`book_title`, `book_authors`, `cover_url`) via `sanitizeBookshelfOutboxAction` before PostgREST `.upsert()`, flush mutations coalesced per `userId` via `outboxFlushController` and `flushTypedOutbox` (scoping `DELETE_BOOK` by optional `user_id` when present while preserving legacy queued items), and invalidate passive mount cooldowns on local writes (`invalidateBookshelfSyncCooldown`, `markBookshelfOutboxDirty`).
  * @rationale Isolating the relational outbox mechanics from multi-table cloud reconciliation keeps returning offline PWAs compatible with slim normalized schemas without bloating `bookshelf-cloud-sync.ts`.
  * @adr ADR-005, ADR-069, ADR-071, ADR-080, ADR-087
  */
@@ -21,7 +21,7 @@ import type { Bookshelf, BookshelfItem, Database } from '@/types/database.types'
 export type OutboxActionInput =
   | {
       type: 'DELETE_BOOK';
-      payload: { bookshelf_id: string; book_id: number };
+      payload: { bookshelf_id: string; book_id: number; user_id?: string };
     }
   | {
       type: 'INSERT_BOOK';
@@ -141,12 +141,24 @@ export function sanitizeBookshelfOutboxAction(action: OutboxAction): OutboxActio
 }
 
 const OUTBOX_DISPATCHERS: Record<OutboxAction['type'], OutboxDispatcher> = {
-  DELETE_BOOK: (sb, p) =>
-    sb
+  DELETE_BOOK: (sb, p) => {
+    const query = sb
       .from('bookshelf_items')
       .delete()
       .eq('bookshelf_id', String(p.bookshelf_id))
-      .eq('book_id', Number(p.book_id)),
+      .eq('book_id', Number(p.book_id));
+    if (
+      typeof p.user_id === 'string' &&
+      p.user_id &&
+      query &&
+      typeof (query as { eq?: unknown }).eq === 'function'
+    ) {
+      return (
+        query as { eq: (col: string, val: string) => PromiseLike<{ error: unknown }> }
+      ).eq('user_id', p.user_id);
+    }
+    return query;
+  },
   DELETE_FAVORITE: (sb, p) =>
     sb
       .from('user_favorites')

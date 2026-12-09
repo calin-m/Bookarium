@@ -326,5 +326,25 @@ describe('useAccoladesStore', () => {
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ is_pinned: true }));
     expect(useAccoladesStore.getState().pendingPinUpdates).toEqual({});
   });
+
+  it('prevents unhandled rejections during evaluateAndUnlock upsert failures and skips markSynced on sync upload errors', async () => {
+    mockUpsert.mockRejectedValueOnce(new Error('Background upsert timeout'));
+    const unlockRes = useAccoladesStore.getState().evaluateAndUnlock(
+      { currentStreak: 7, longestStreak: 7 },
+      'user-acc-err'
+    );
+    expect(unlockRes.newlyUnlocked.length).toBeGreaterThan(0);
+    await Promise.resolve();
+
+    // syncWithCloud skips cooldown markSynced if uploading localOnly accolades returns { error }
+    mockEq.mockResolvedValue({ data: [], error: null });
+    mockUpsert.mockResolvedValueOnce({ error: new Error('Upsert denied') });
+    await useAccoladesStore.getState().syncWithCloud('user-acc-err', { minSyncIntervalMs: 15_000 });
+    expect(mockEq).toHaveBeenCalledTimes(1);
+
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    await useAccoladesStore.getState().syncWithCloud('user-acc-err', { minSyncIntervalMs: 15_000 });
+    expect(mockEq).toHaveBeenCalledTimes(2);
+  });
 });
 

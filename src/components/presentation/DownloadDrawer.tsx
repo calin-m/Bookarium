@@ -2,25 +2,23 @@
 
 /**
  * @module src/components/presentation/DownloadDrawer
- * @scope Jurisdictional-gated book export and IndexedDB offline-bundle management modal (`DownloadDrawer`) supporting `.txt`, `.html`, `.epub`, and `.html.zip` downloads plus client-side `EPUB <-> HTML` cross-conversion (`src/lib/epub/export-rich-formats.ts`).
- * @invariant Enforce `useBookCopyright` clearance before exposing export formats, read IndexedDB `.txt`/`archiveBlob`/`coverBlob` caches before network requests to `API_ENDPOINTS.INTERNAL_API_CONTENT` (bounded by `MAX_EXPORT_COVER_BYTES` and `COVER_FETCH_TIMEOUT_MS`), distinguish `contentFormat`-unavailable formats (`Unavailable`) from `.mobi` (`Coming Soon`), surface `OfflineStorageLimitError` cleanly, render `ContentAdvisoryBanner` non-blockingly, and confirm offline eviction via `RemoveOfflineBookModal`.
- * @rationale Unifying browser exports, rich cross-conversion, and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches and accidental local library deletion.
- * @adr ADR-016, ADR-020, ADR-069, ADR-082, ADR-084
+ * @scope Jurisdictional-gated book export and IndexedDB offline-bundle management modal (`DownloadDrawer`) delegating file resolution and download execution to `src/lib/book-export-runner.ts` (`executeBookExport`) while managing cancellation aborts and IndexedDB persistence UI.
+ * @invariant Enforce `useBookCopyright` clearance before exposing export formats, delegate `.txt`, `.html`, `.epub`, and `EPUB <-> HTML` cross-conversion downloads to `executeBookExport` (`src/lib/book-export-runner.ts`, which prioritizes IndexedDB offline storage before same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` within `MAX_EXPORT_COVER_BYTES` and `COVER_FETCH_TIMEOUT_MS`), abort in-flight exports via `exportAbortControllerRef` on drawer close, `!isOpen`, book switches, or unmount, distinguish `contentFormat`-unavailable formats (`Unavailable`) from `.mobi` (`Coming Soon`), surface `OfflineStorageLimitError` cleanly, render `ContentAdvisoryBanner` non-blockingly, and confirm offline eviction via `RemoveOfflineBookModal`.
+ * @rationale Unifying browser exports, rich cross-conversion, cancellation-safe aborts, and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches, post-dismiss downloads, and accidental local library deletion.
+ * @adr ADR-020, ADR-069, ADR-082, ADR-084, ADR-089
  */
 
 import React from 'react';
-import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, HardDriveDownload, CheckCircle2, Loader2, Trash2, WifiOff, Info } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import { formatAuthorNames } from '@/lib/utils';
-import { API_ENDPOINTS } from '@/config/api-endpoints';
-import { getOfflineBook, getOfflineBookCover, getOfflineBookRecord } from '@/lib/offline-storage';
+import type { BookExportExtension } from '@/lib/gutenberg/export-shared';
 import {
-  buildExportFilename,
-  type BookExportExtension,
-  type ExportBookMetadata,
-  type ExportCoverAsset,
-} from '@/lib/gutenberg/export-shared';
+  EXPORT_SUCCESS_LABELS,
+  executeBookExport,
+  isAbortException,
+} from '@/lib/book-export-runner';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -56,168 +54,11 @@ interface DownloadOptionItem {
   unavailableLabel?: 'Coming Soon' | 'Unavailable';
 }
 
-const MAX_EXPORT_COVER_BYTES = 2 * 1024 * 1024;
-const COVER_FETCH_TIMEOUT_MS = 3000;
-
-const EXPORT_SUCCESS_LABELS: Record<DownloadableExportExtension, string> = {
-  '.txt': 'Plain text (.txt) download started.',
-  '.html': 'Web HTML (.html) edition download started.',
-  '.epub': 'EPUB (.epub) e-book download started.',
-};
-
 const FORMAT_ARIA_LABELS: Record<DownloadableExportExtension, string> = {
   '.txt': 'plain text (.txt)',
   '.html': 'Web HTML (.html)',
   '.epub': 'EPUB (.epub)',
 };
-
-function detectCoverMimeType(
-  contentTypeHeader: string | null,
-  bytes: Uint8Array
-): 'image/jpeg' | 'image/png' | null {
-  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return 'image/png';
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  const normalized = (contentTypeHeader ?? '').split(';')[0].trim().toLowerCase();
-  if (normalized === 'image/png') return 'image/png';
-  if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'image/jpeg';
-  return null;
-}
-
-function buildExportMetadataFromBook(book: CatalogBook): ExportBookMetadata {
-  return {
-    id: book.id,
-    title: book.title,
-    authors: book.authors,
-    translators: book.translators,
-    languages: book.languages,
-    subjects: book.subjects,
-    bookshelves: book.bookshelves,
-  };
-}
-
-function triggerBlobDownload(parts: BlobPart[], mimeType: string, filename: string): boolean {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
-    return false;
-  }
-  const blob = new Blob(parts, { type: mimeType });
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  if (typeof URL.revokeObjectURL === 'function') {
-    URL.revokeObjectURL(objectUrl);
-  }
-  return true;
-}
-
-async function resolvePlainTextForExport(
-  targetBookId: number,
-  isOfflineCached: boolean,
-  isNetworkOffline: boolean,
-  queryClient: QueryClient | undefined
-): Promise<string> {
-  let text: string | null = isOfflineCached ? await getOfflineBook(targetBookId) : null;
-
-  if (!text || text.trim().length === 0) {
-    const cachedText = queryClient?.getQueryData<string>(['book-content', undefined, targetBookId]);
-    if (cachedText && cachedText.trim().length > 0) {
-      text = cachedText;
-    }
-  }
-
-  if (!text || text.trim().length === 0) {
-    if (isNetworkOffline) {
-      throw new Error('Connect to the internet to download this volume.');
-    }
-    const res = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${targetBookId}`);
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
-      const fallbackMessage =
-        res.status === 451
-          ? 'This title is restricted in your region under local copyright law.'
-          : res.status === 404
-            ? 'Plain text for this title is currently unavailable in archive storage.'
-            : 'Unable to download plain text right now. Please try again.';
-      throw new Error(payload?.error || fallbackMessage);
-    }
-    const fetchedText = await res.text();
-    if (!fetchedText || fetchedText.trim().length === 0) {
-      throw new Error('Received empty text from archive storage.');
-    }
-    text = fetchedText;
-    queryClient?.setQueryData(['book-content', undefined, targetBookId], text);
-  }
-
-  return text;
-}
-
-async function resolveCoverAssetForExport(
-  targetBookId: number,
-  isOfflineCached: boolean,
-  isNetworkOffline: boolean
-): Promise<ExportCoverAsset | null> {
-  try {
-    const cachedCoverBlob = await getOfflineBookCover(targetBookId).catch(() => null);
-    if (cachedCoverBlob && cachedCoverBlob.size > 0 && cachedCoverBlob.size <= MAX_EXPORT_COVER_BYTES) {
-      const cachedBuffer = await cachedCoverBlob.arrayBuffer();
-      const bytes = new Uint8Array(cachedBuffer);
-      const mimeType = detectCoverMimeType(cachedCoverBlob.type, bytes);
-      if (mimeType && bytes.length > 0 && bytes.length <= MAX_EXPORT_COVER_BYTES) {
-        return { bytes, mimeType };
-      }
-    }
-  } catch {
-    // Ignore local cover decoding failures and proceed cleanly
-  }
-
-  if (isNetworkOffline) {
-    return null;
-  }
-
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutHandle = controller
-    ? setTimeout(() => {
-        controller.abort();
-      }, COVER_FETCH_TIMEOUT_MS)
-    : null;
-
-  try {
-    const res = await fetch(
-      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${targetBookId}&type=cover`,
-      controller ? { signal: controller.signal } : undefined
-    );
-    if (!res.ok) return null;
-
-    const contentLengthHeader = res.headers.get('content-length');
-    if (contentLengthHeader) {
-      const parsedLength = Number(contentLengthHeader);
-      if (Number.isFinite(parsedLength) && parsedLength > MAX_EXPORT_COVER_BYTES) {
-        return null;
-      }
-    }
-
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length === 0 || bytes.length > MAX_EXPORT_COVER_BYTES) {
-      return null;
-    }
-
-    const mimeType = detectCoverMimeType(res.headers.get('content-type'), bytes);
-    return mimeType ? { bytes, mimeType } : null;
-  } catch {
-    return null;
-  } finally {
-    if (timeoutHandle !== null) {
-      clearTimeout(timeoutHandle);
-    }
-  }
-}
 
 export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, onClose }) => {
   const queryClient = React.useContext(QueryClientContext);
@@ -242,13 +83,29 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
     success: boolean;
   } | null>(null);
   const isMountedRef = React.useRef(true);
+  const exportAbortControllerRef = React.useRef<AbortController | null>(null);
+  const activeBookId = book?.id ?? null;
+
+  const abortInFlightExport = React.useCallback(() => {
+    if (exportAbortControllerRef.current) {
+      exportAbortControllerRef.current.abort();
+      exportAbortControllerRef.current = null;
+    }
+  }, []);
 
   React.useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      abortInFlightExport();
     };
-  }, []);
+  }, [abortInFlightExport]);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      abortInFlightExport();
+    }
+  }, [isOpen, activeBookId, abortInFlightExport]);
 
   if (!book) return null;
 
@@ -263,6 +120,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
       : null;
 
   const handleCloseDrawer = () => {
+    abortInFlightExport();
     setExportFeedback(null);
     setDownloadingExport(null);
     clearOfflineError?.();
@@ -275,127 +133,40 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
   const isPlainTextBook = contentFormat === 'txt';
   const canSaveOffline = contentFormat !== 'none';
 
-  const resolveArchiveBytesForExport = async (
-    targetBookId: number,
-    archiveType: 'epub' | 'html_zip'
-  ): Promise<Uint8Array> => {
-    if (isOffline) {
-      const offlineRecord = await getOfflineBookRecord(targetBookId).catch(() => null);
-      if (offlineRecord?.archiveBlob && offlineRecord.archiveBlob.size > 0) {
-        return new Uint8Array(await offlineRecord.archiveBlob.arrayBuffer());
-      }
-    }
-    if (isNetworkOffline) {
-      throw new Error('Connect to the internet to download this volume.');
-    }
-    const res = await fetch(
-      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${targetBookId}&type=${archiveType}`
-    );
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(
-        payload?.error ||
-          (res.status === 451
-            ? 'This title is restricted in your region under local copyright law.'
-            : 'Unable to download archive right now. Please try again.')
-      );
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength === 0) {
-      throw new Error('Received empty archive from storage.');
-    }
-    return bytes;
-  };
-
   const handleDownloadFormat = async (extension: DownloadableExportExtension): Promise<void> => {
     if (isRestricted || isAnyExportDownloading) return;
     if (isNetworkOffline && !isOffline) return;
 
     const targetBookId = book.id;
-    const exportMetadata = buildExportMetadataFromBook(book);
+    abortInFlightExport();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    exportAbortControllerRef.current = controller;
+    const exportSignal = controller?.signal;
+    const isExportAborted = () => Boolean(exportSignal?.aborted || !isMountedRef.current);
+
     setDownloadingExport({ bookId: targetBookId, extension });
     setExportFeedback(null);
 
     try {
-      let triggered = false;
-
-      if (contentFormat === 'epub' && extension === '.epub') {
-        const bytes = await resolveArchiveBytesForExport(targetBookId, 'epub');
-        triggered = triggerBlobDownload(
-          [new Uint8Array(bytes)],
-          'application/epub+zip',
-          buildExportFilename(targetBookId, book.title, '.epub')
-        );
-      } else if (contentFormat === 'epub' && extension === '.html') {
-        const bytes = await resolveArchiveBytesForExport(targetBookId, 'epub');
-        const { buildRichHtmlFromArchive } = await import('@/lib/epub/export-rich-formats');
-        const htmlResult = await buildRichHtmlFromArchive(bytes, 'epub', exportMetadata, {
-          theme: activeTheme,
-        });
-        triggered = triggerBlobDownload(
-          [htmlResult.content],
-          htmlResult.mimeType,
-          htmlResult.filename
-        );
-      } else if (contentFormat === 'html_zip' && extension === '.html') {
-        const bytes = await resolveArchiveBytesForExport(targetBookId, 'html_zip');
-        triggered = triggerBlobDownload(
-          [new Uint8Array(bytes)],
-          'application/zip',
-          buildExportFilename(targetBookId, book.title, '.html').replace(/\.html$/, '.html.zip')
-        );
-      } else if (contentFormat === 'html_zip' && extension === '.epub') {
-        const bytes = await resolveArchiveBytesForExport(targetBookId, 'html_zip');
-        const { buildEpubFromHtmlZipArchive } = await import('@/lib/epub/export-rich-formats');
-        const epubResult = await buildEpubFromHtmlZipArchive(bytes, exportMetadata);
-        triggered = triggerBlobDownload(
-          [new Uint8Array(epubResult.bytes)],
-          epubResult.mimeType,
-          epubResult.filename
-        );
-      } else {
-        const [text, coverAsset] = await Promise.all([
-          resolvePlainTextForExport(targetBookId, isOffline, isNetworkOffline, queryClient),
-          extension === '.txt'
-            ? Promise.resolve<ExportCoverAsset | null>(null)
-            : resolveCoverAssetForExport(targetBookId, isOffline, isNetworkOffline),
-        ]);
-
-        if (extension === '.txt') {
-          triggered = triggerBlobDownload(
-            [text],
-            'text/plain;charset=utf-8',
-            buildExportFilename(targetBookId, book.title, '.txt')
-          );
-        } else if (extension === '.html') {
-          const { buildBookHtmlDocument } = await import('@/lib/gutenberg/export-html');
-          const htmlResult = buildBookHtmlDocument(text, exportMetadata, coverAsset, {
-            theme: activeTheme,
-          });
-          triggered = triggerBlobDownload(
-            [htmlResult.content],
-            htmlResult.mimeType,
-            htmlResult.filename
-          );
-        } else {
-          const { buildBookEpubArchive } = await import('@/lib/gutenberg/export-epub');
-          const epubResult = buildBookEpubArchive(text, exportMetadata, coverAsset);
-          triggered = triggerBlobDownload(
-            [new Uint8Array(epubResult.bytes)],
-            epubResult.mimeType,
-            epubResult.filename
-          );
-        }
-      }
-
-      if (!triggered) {
-        throw new Error('File export is not supported in this browser environment.');
-      }
+      const completed = await executeBookExport({
+        book,
+        extension,
+        activeTheme,
+        isOffline,
+        isNetworkOffline,
+        queryClient,
+        signal: exportSignal,
+        isAborted: isExportAborted,
+      });
+      if (!completed || isExportAborted()) return;
 
       if (isMountedRef.current) {
         setExportFeedback({ bookId: targetBookId, extension, error: null, success: true });
       }
     } catch (err) {
+      if (isExportAborted() || isAbortException(err)) {
+        return;
+      }
       if (isMountedRef.current) {
         setExportFeedback({
           bookId: targetBookId,
@@ -408,6 +179,9 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
         });
       }
     } finally {
+      if (exportAbortControllerRef.current === controller) {
+        exportAbortControllerRef.current = null;
+      }
       if (isMountedRef.current) {
         setDownloadingExport((current) => (current?.bookId === targetBookId ? null : current));
       }

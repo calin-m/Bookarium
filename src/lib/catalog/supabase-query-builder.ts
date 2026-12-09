@@ -3,7 +3,7 @@
  * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`) and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
  * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
- * @adr ADR-036, ADR-037, ADR-080, ADR-086, ADR-087
+ * @adr ADR-036, ADR-037, ADR-080, ADR-086, ADR-087, ADR-089
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';

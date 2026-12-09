@@ -485,5 +485,40 @@ Copyright 1927 by New Century Publishing House, all rights reserved throughout a
       expect(passage.openingLine).not.toContain('Footnote');
     }
   });
+
+  it('splits Chapter II midpoint paragraphs on 2-chapter volumes with >= 2 paragraphs so Chapter II and Act III quotes differ', () => {
+    const twoChapterText = [
+      '*** START OF THE PROJECT GUTENBERG EBOOK TWO CHAPTER TALE ***',
+      '',
+      'CHAPTER I',
+      '',
+      'Morning light spilled across the cobblestones as the young cartographer opened the brass compass case and measured the steady eastern wind blowing off the dark sea wall.',
+      '',
+      '"Every chart begins with a quiet certainty before the storm gathers over the ancient harbor," murmured the elder navigator beside the quiet quay.',
+      '',
+      'CHAPTER II',
+      '',
+      'At noon the vessel cleared the northern breakwater and entered deep indigo waters far beyond the coastal lighthouse.',
+      '',
+      'Hours later the lookout sighted an uncharted limestone archipelago rising through silver mist beneath the western horizon.',
+      '',
+      'When midnight settled over the deck, the crew gathered around the lantern to log the stars that guided their safe return home.',
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK TWO CHAPTER TALE ***',
+    ].join('\n');
+
+    const passages = extractDynamicBookPassages(twoChapterText, {
+      id: 4242,
+      title: 'Two Chapter Tale',
+    });
+
+    expect(passages).toHaveLength(3);
+    const chapterTwoPassage = passages[1];
+    const thirdActPassage = passages[2];
+    expect(chapterTwoPassage.chapterLabel).toContain('Chapter II');
+    expect(thirdActPassage.chapterLabel).toContain('Act III');
+    expect(thirdActPassage.quoteExcerpt).not.toBe(chapterTwoPassage.quoteExcerpt);
+    expect(thirdActPassage.quoteExcerpt).toContain('When midnight settled over the deck');
+  });
 });
 

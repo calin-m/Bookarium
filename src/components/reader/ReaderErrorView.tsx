@@ -3,7 +3,7 @@
  * @scope Focus Reader error, regional `HTTP 451` legal restriction, and non-plain-text archive fallback notice component (`ReaderErrorView`).
  * @invariant Render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
  * @rationale Surfacing distinct legal-compliance, missing-format, and transient-error recovery paths keeps Core Principle 2 copyright enforcement transparent to readers.
- * @adr ADR-036, ADR-084, ADR-087
+ * @adr ADR-036, ADR-084, ADR-087, ADR-089
  */
 
 import React from 'react';

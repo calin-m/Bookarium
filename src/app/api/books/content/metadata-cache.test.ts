@@ -290,4 +290,46 @@ describe('metadata-cache', () => {
     expect(globalState.__bookariumMetadataCache?.has(4321)).toBe(true);
     expect(globalState.__bookariumContentLruCache?.has(4321)).toBe(true);
   });
+
+  it('sanitizes malformed or null elements in Supabase authors and translators arrays cleanly', async () => {
+    const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+
+    const mockMaybeSingle = vi.fn().mockResolvedValue({
+      data: {
+        id: 2600,
+        title: 'War and Peace',
+        authors: [null, { name: null }, ['nested'], { name: 'Tolstoy, Leo', birth_year: 1828, death_year: 1910 }],
+        translators: [undefined, 'Maude, Louise'],
+        copyright: false,
+      },
+      error: null,
+    });
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            abortSignal: vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
+          }),
+        }),
+      }),
+    } as never);
+
+    try {
+      const sanitized = await resolveBookMetadata(2600);
+      expect(sanitized?.authors).toEqual([
+        { name: 'Tolstoy, Leo', birth_year: 1828, death_year: 1910 },
+      ]);
+      expect(sanitized?.translators).toEqual([
+        { name: 'Maude, Louise', birth_year: null, death_year: null },
+      ]);
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+      clientSpy.mockRestore();
+    }
+  });
 });

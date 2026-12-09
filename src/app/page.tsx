@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/presentation/Navbar';
 import { HeroSearch } from '@/components/presentation/HeroSearch';
@@ -418,16 +418,52 @@ function HomeContent() {
   }, [isDisplayLoading, page]);
 
   useEffect(() => {
-    if (pendingSortScrollLockRef.current !== null && !isDisplayLoading) {
-      const targetY = pendingSortScrollLockRef.current;
-      pendingSortScrollLockRef.current = null;
-      requestAnimationFrame(() => {
-        if (typeof window !== 'undefined' && Math.abs((window.scrollY || 0) - targetY) > 2) {
-          window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
-        }
-      });
-    }
+    if (pendingSortScrollLockRef.current === null || isDisplayLoading) return;
+    const targetY = pendingSortScrollLockRef.current;
+    pendingSortScrollLockRef.current = null;
+    const rafId = requestAnimationFrame(() => {
+      if (typeof window !== 'undefined' && Math.abs((window.scrollY || 0) - targetY) > 2) {
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isDisplayLoading, booksData]);
+
+  const handleGridDownloadClick = useCallback((book: CatalogBook) => {
+    setSelectedDownloadBook(book);
+  }, []);
+
+  const handleGridPreviewClick = useCallback(
+    (
+      book: CatalogBook,
+      rect?: { top: number; left: number; width: number; height: number }
+    ) => {
+      setSelectedPreviewBook(book);
+      setActivePreviewBookId(book.id);
+      setPreviewOriginRect(rect || null);
+    },
+    []
+  );
+
+  const handleGridBrowseCatalog = useCallback(() => {
+    clearTransition();
+    setActiveView('catalog');
+  }, [clearTransition, setActiveView]);
+
+  const handleGridClearSearch = useCallback(() => {
+    setCollectionSearchQuery('');
+  }, [setCollectionSearchQuery]);
+
+  const handleGridTopicClick = useCallback(
+    (topicName: string) => {
+      handleTopicChange(topicName);
+      if (activeView !== 'catalog') {
+        clearTransition();
+        setActiveView('catalog');
+      }
+    },
+    [handleTopicChange, activeView, clearTransition, setActiveView]
+  );
 
   const viewConfig =
     VIEW_CONTENT_CONFIG[activeView as 'catalog' | 'bookshelf' | 'favorites'] ||
@@ -700,33 +736,20 @@ function HomeContent() {
                 pageSize={pageSize}
                 onPageChange={activeView === 'catalog' ? handlePageChange : undefined}
                 hasNextPage={hasNextPage}
-                onDownloadClick={(book) => setSelectedDownloadBook(book)}
-                onPreviewClick={(book, rect) => {
-                  setSelectedPreviewBook(book);
-                  setActivePreviewBookId(book.id);
-                  setPreviewOriginRect(rect || null);
-                }}
+                onDownloadClick={handleGridDownloadClick}
+                onPreviewClick={handleGridPreviewClick}
                 activePreviewBookId={activePreviewBookId}
                 viewMode={activeView === 'bookshelf' ? 'shelf' : activeView === 'favorites' ? 'grid' : viewMode}
                 onViewModeChange={handleViewModeChange}
                 showViewToggle={false} // Managed by StickyToolbar
-                onBrowseCatalog={() => {
-                  clearTransition();
-                  setActiveView('catalog');
-                }}
+                onBrowseCatalog={handleGridBrowseCatalog}
                 searchQuery={collectionSearchQuery}
-                onClearSearch={collectionSearchQuery.trim() ? () => setCollectionSearchQuery('') : undefined}
+                onClearSearch={collectionSearchQuery.trim() ? handleGridClearSearch : undefined}
                 activeView={activeView}
                 totalBooksCount={savedBooks.length}
                 favoritesOnly={isShelf && isShelfFavoritesActive}
                 onClearFavoritesOnly={clearShelfFavoritesFilter}
-                onTopicClick={(topicName) => {
-                  handleTopicChange(topicName);
-                  if (activeView !== 'catalog') {
-                    clearTransition();
-                    setActiveView('catalog');
-                  }
-                }}
+                onTopicClick={handleGridTopicClick}
                 emptyTitle={emptyStateCopy.title}
                 emptyDescription={emptyStateCopy.description}
               />

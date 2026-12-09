@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { headers } from 'next/headers';
 import {
   MAX_SERVER_METADATA_CACHE_ENTRIES,
+  SERVER_METADATA_TTL_MS,
   serverMetadataCache,
   setServerMetadataCache,
   clearServerMetadataCache,
@@ -467,6 +468,130 @@ describe('reader-layout-utils', () => {
       expect(layoutCtx.meta.title).toBe('Pride and Prejudice');
       expect(layoutCtx.seo.authorNames).toEqual(['Jane Austen']);
       expect(layoutCtx.hasVerifiedCover).toBe(false);
+    });
+
+    it('filters sentinel quote0 entries via filterValidBookPassages inside fetchBookData', async () => {
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+
+      const mockAbortSignal = vi.fn().mockReturnValue({
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 55512,
+            title: 'Sentinel Test Volume',
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            download_count: 10,
+            quote0: {
+              chapterLabel: 'Catalog Note',
+              openingLine: 'Placeholder',
+              quoteExcerpt: 'Placeholder excerpt',
+              commentary: 'Bibliographic sentinel record: unextracted',
+            },
+          },
+          error: null,
+        }),
+      });
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({ abortSignal: mockAbortSignal }),
+          }),
+        }),
+      } as never);
+
+      try {
+        const fetched = await fetchBookData(55512);
+        expect(fetched?.title).toBe('Sentinel Test Volume');
+        expect(fetched?.quotes).toBeUndefined();
+      } finally {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+        clientSpy.mockRestore();
+        clearServerMetadataCache();
+      }
+    });
+
+    it('expires cached server metadata entries after SERVER_METADATA_TTL_MS and isolates per-request isConfirmedMissing', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-09T12:00:00.000Z'));
+
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+
+      const staleBook: CatalogBook = {
+        id: 1342,
+        title: 'Cached Title',
+        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 100,
+      };
+      setServerMetadataCache(1342, staleBook);
+
+      const mockMaybeSingle = vi.fn().mockResolvedValue({
+        data: {
+          id: 1342,
+          title: 'Refreshed After TTL',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          download_count: 200,
+        },
+        error: null,
+      });
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              abortSignal: vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
+            }),
+          }),
+        }),
+      } as never);
+
+      try {
+        // Fresh within 24h TTL hits LRU without Supabase call
+        const cachedHit = await fetchBookData(1342);
+        expect(cachedHit?.title).toBe('Cached Title');
+        expect(mockMaybeSingle).not.toHaveBeenCalled();
+
+        // Advance past SERVER_METADATA_TTL_MS to trigger re-fetch
+        vi.advanceTimersByTime(SERVER_METADATA_TTL_MS + 1);
+        const refreshed = await fetchBookData(1342);
+        expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+        expect(refreshed?.title).toBe('Refreshed After TTL');
+
+        // Confirm missing book sets per-request isConfirmedMissing without polluting client transitions
+        mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+        const missingCtx = await resolveReaderLayoutContext(999111);
+        expect(missingCtx.bookData).toBeNull();
+        expect(missingCtx.isConfirmedMissing).toBe(true);
+      } finally {
+        vi.useRealTimers();
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+        clientSpy.mockRestore();
+        clearServerMetadataCache();
+      }
     });
   });
 });

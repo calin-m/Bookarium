@@ -41,20 +41,25 @@ describe('AccountPage', () => {
       profile: null,
       isLoading: false,
       isPasswordRecovery: false,
-      verifyPasswordRecoverySession: vi.fn().mockResolvedValue(false),
-      listActiveSessions: vi.fn().mockResolvedValue({ sessions: [], error: null }),
-      revokeSession: vi.fn().mockResolvedValue({ error: null }),
-      signOutOtherDevices: vi.fn().mockResolvedValue({ error: null }),
-      clearGuestDeviceData: vi.fn().mockResolvedValue(undefined),
     });
-    useFellowshipStore.setState({ fetchFellowshipData: vi.fn().mockResolvedValue(undefined) });
+    vi.spyOn(useAuthStore.getState(), 'verifyPasswordRecoverySession').mockResolvedValue(false);
+    vi.spyOn(useAuthStore.getState(), 'listActiveSessions').mockResolvedValue({
+      sessions: [],
+      error: null,
+    });
+    vi.spyOn(useAuthStore.getState(), 'revokeSession').mockResolvedValue({ error: null });
+    vi.spyOn(useAuthStore.getState(), 'signOutOtherDevices').mockResolvedValue({ error: null });
+    vi.spyOn(useAuthStore.getState(), 'clearGuestDeviceData').mockResolvedValue(undefined);
+    vi.spyOn(useFellowshipStore.getState(), 'fetchFellowshipData').mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
     cleanup();
     cancelPendingPreferencesCloudSync();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
   });
 
@@ -1268,9 +1273,12 @@ describe('AccountPage', () => {
       mockSearchParams = new URLSearchParams('tab=security&recovery=true');
       window.location.href = 'http://localhost:3000/account?tab=security&recovery=true';
       const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
-      const verifyMock = vi.fn().mockResolvedValue(false);
-      const originalUpdatePassword = useAuthStore.getState().updatePassword;
-      const updatePasswordSpy = vi.fn().mockResolvedValue({ error: null });
+      const verifyMock = vi
+        .spyOn(useAuthStore.getState(), 'verifyPasswordRecoverySession')
+        .mockResolvedValue(false);
+      const updatePasswordSpy = vi
+        .spyOn(useAuthStore.getState(), 'updatePassword')
+        .mockResolvedValue({ error: null });
 
       useAuthStore.setState({
         user: {
@@ -1287,8 +1295,6 @@ describe('AccountPage', () => {
         } as NonNullable<StoreState['profile']>,
         isLoading: false,
         isPasswordRecovery: false,
-        verifyPasswordRecoverySession: verifyMock,
-        updatePassword: updatePasswordSpy,
       });
 
       try {
@@ -1325,7 +1331,6 @@ describe('AccountPage', () => {
         ).toBeInTheDocument();
         expect(updatePasswordSpy).not.toHaveBeenCalled();
       } finally {
-        useAuthStore.setState({ updatePassword: originalUpdatePassword });
         window.location.href = originalHref;
         replaceStateSpy.mockRestore();
       }

@@ -25,96 +25,16 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { createClient } = require('@supabase/supabase-js');
+const {
+  loadEnv,
+  resolveSiteOriginFallback,
+  formatBookariumUserAgent,
+  appendStepSummary,
+} = require('./lib/cli-common');
 
-// 1. Environment Loading (Native, zero-dependency)
-function loadEnv() {
-  const rootDir = path.resolve(__dirname, '..');
-  const envFiles = ['.env.local', '.env'];
-  const env = { ...process.env };
-
-  for (const file of envFiles) {
-    const fullPath = path.join(rootDir, file);
-    if (fs.existsSync(fullPath)) {
-      const content = fs.readFileSync(fullPath, 'utf8');
-      content.split('\n').forEach((line) => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-          const m = trimmed.match(/^([A-Z0-9_]+)=(.*)$/);
-          if (m && !env[m[1]]) {
-            let val = m[2].trim();
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.slice(1, -1);
-            }
-            env[m[1]] = val;
-          }
-        }
-      });
-    }
-  }
-  return env;
-}
-
-function resolveSiteOriginFallback(env = process.env) {
-  const candidates = [
-    env.NEXT_PUBLIC_SITE_URL,
-    env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL,
-    env.VERCEL_PROJECT_PRODUCTION_URL,
-  ];
-  for (const raw of candidates) {
-    const trimmed = (raw || '').trim().replace(/\/+$/, '');
-    if (!trimmed) continue;
-    const withProtocol = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-    try {
-      const parsed = new URL(withProtocol);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin;
-      }
-    } catch {}
-  }
-  return 'https://bookarium.vercel.app';
-}
-
+// 1. Environment & User-Agent Helpers (re-exported from ./lib/cli-common)
 function resolveUserAgent(env = loadEnv()) {
-  let repo = env.NEXT_PUBLIC_GITHUB_REPO || env.BOOKARIUM_REPO_URL;
-  if (!repo && env.GITHUB_REPOSITORY) {
-    repo = `https://github.com/${env.GITHUB_REPOSITORY.trim().replace(/^\/+|\/+$/g, '')}`;
-  }
-  if (!repo && env.VERCEL_GIT_REPO_OWNER && env.VERCEL_GIT_REPO_SLUG) {
-    repo = `https://github.com/${env.VERCEL_GIT_REPO_OWNER.trim()}/${env.VERCEL_GIT_REPO_SLUG.trim()}`;
-  }
-  if (!repo) {
-    try {
-      const gitResult = require('child_process').spawnSync(
-        'git',
-        ['config', '--get', 'remote.origin.url'],
-        {
-          encoding: 'utf8',
-          shell: false,
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }
-      );
-      const raw = gitResult.status === 0 ? String(gitResult.stdout || '').trim() : '';
-      if (raw) {
-        const normalized = raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
-        try {
-          const parsed = new URL(normalized);
-          parsed.username = '';
-          parsed.password = '';
-          repo = parsed.toString().replace(/\/$/, '');
-        } catch {
-          repo = normalized.replace(/\/\/[^/@]+@/, '//');
-        }
-      }
-    } catch {}
-  }
-  if (!repo) {
-    repo = resolveSiteOriginFallback(env);
-  }
-  const email = (env.GUTENBERG_CONTACT_EMAIL || '').trim();
-  const contactPart = email ? `+${repo}; ${email}` : `+${repo}`;
-  return `Bookarium-Gatekeeper/1.0 (${contactPart})`;
+  return formatBookariumUserAgent('Bookarium-Gatekeeper/1.0', env);
 }
 
 // 2. Language Code Normalization (Defense 7)
@@ -767,8 +687,7 @@ function appendTranslationsStepSummary(summaryData, options = {}) {
       : []),
   ];
   const block = `\n## 🌐 Relational Translations Sync — Run Report\n\n${rows.join('\n')}\n`;
-  fsImpl.appendFileSync(stepSummaryPath, block, 'utf8');
-  return true;
+  return appendStepSummary(stepSummaryPath, block, fsImpl);
 }
 
 if (require.main === module) {

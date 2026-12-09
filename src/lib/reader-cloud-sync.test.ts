@@ -78,6 +78,18 @@ describe('reader-cloud-sync', () => {
     expect(verified).toEqual([
       { name: 'Herman Melville (1819-1891)', birth_year: 1819, death_year: 1891 },
     ]);
+
+    // Sanitizes NaN / non-finite remote numbers cleanly instead of propagating NaN into reader coordinates
+    const malformedDecoded = decodeRemoteReadingPosition({
+      current_chapter_index: Number.NaN,
+      scroll_offset: 'not-a-number' as unknown as number,
+      progress_percent: Number.POSITIVE_INFINITY,
+      last_read_at: '2026-02-02T00:00:00Z',
+    });
+    expect(malformedDecoded.position.chapterIndex).toBe(0);
+    expect(malformedDecoded.position.chapterPage).toBe(1);
+    expect(malformedDecoded.position.bookmarkRow).toBeUndefined();
+    expect(malformedDecoded.position.globalPage).toBe(1);
   });
 
   it('extracts position metadata cleanly and hydrates lean cloud rows from public.books or local fallbacks', () => {

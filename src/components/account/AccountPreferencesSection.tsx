@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Check,
   BookmarkCheck,
@@ -121,11 +121,25 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
 }) => {
   const [isFactoryResetModalOpen, setIsFactoryResetModalOpen] = useState(false);
   const [savedNoticeVisible, setSavedNoticeVisible] = useState(false);
+  const savedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedNoticeTimerRef.current !== null) {
+        clearTimeout(savedNoticeTimerRef.current);
+        savedNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleSaveCustomPreset = () => {
     onSaveCustomDefaults?.();
     setSavedNoticeVisible(true);
-    setTimeout(() => {
+    if (savedNoticeTimerRef.current !== null) {
+      clearTimeout(savedNoticeTimerRef.current);
+    }
+    savedNoticeTimerRef.current = setTimeout(() => {
+      savedNoticeTimerRef.current = null;
       setSavedNoticeVisible(false);
     }, 2200);
   };

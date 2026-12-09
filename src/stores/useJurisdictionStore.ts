@@ -10,6 +10,9 @@
 import { create } from 'zustand';
 import { getJurisdictionRule, type JurisdictionRule, normalizeCountryCode } from '@/lib/copyright-engine';
 import { GEO_COOKIE_NAME, getCountryFromTimezone } from '@/lib/country-resolver';
+import { getCookieValue } from '@/lib/safe-storage';
+
+export { getCookieValue };
 
 export interface JurisdictionState {
   country: string;
@@ -19,15 +22,6 @@ export interface JurisdictionState {
   setOverrideCountry: (country: string | null) => void;
   resetOverride: () => void;
   getEffectiveCountry: () => string;
-}
-
-/**
- * Extracts a cookie value by name from document.cookie in browser environments.
- */
-export function getCookieValue(cookieName: string): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${cookieName}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
 }
 
 /**

@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-342%20Suites%20%7C%203297%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-354%20Suites%20%7C%203389%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.9-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-97.11%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.87%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,11 +73,11 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3297 tests across 342 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3389 tests across 354 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`190` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled code-level `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`195` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 89 validated ADRs (`ADR-001` through `ADR-089`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery (`txt.gz`, `.epub`, `.html.zip`), 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D & pure-JSX rich readers, OWASP/AST security gates, multi-tier Edge CDN caching, `rsync`-only Gutenberg ingestion, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -103,7 +103,7 @@ The repository enforces a closed-loop quality verification engine before any rel
 | Pass 0.75 | 7-Pillar SAST/OWASP | CVEs, GPL/AGPL, CLI & 9-rule AST/SAST   |
 | Pass 1    | TypeScript Engine   | Strict typecheck with 0 compile errors    |
 | Pass 2    | Vitest MSW & Query  | Validates MSW v3 handlers and query hooks |
-| Pass 3    | Vitest Full Suite   | All 342 suites & coverage (95/95/92/85)   |
+| Pass 3    | Vitest Full Suite   | All 354 suites & coverage (95/95/92/85)   |
 | Pass 4    | Living Docs Sync    | Auto-updates ARCHITECTURE, SECURITY & CHG |
 | Pass 5    | ADR & Parity Gate   | ADRs, SECURITY, SQL<->TS & 1:1 test parity|
 | Pass 6    | Quality & Dead Code | ESLint (--max-warnings 0) and Knip audit  |
@@ -116,9 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.147)
+## 🛠️ Latest Improvements (v2.9.152)
 
-- **Commit-Phase Read Aloud Text Reconciliation & Viewport Metrics (`src/hooks/reader/useReaderSpeech{.ts,.test.ts}`, `src/components/reader/ReaderSurface.tsx`, `docs/DECISIONS.md`)**: Upgraded `prevTextRef` page/text-change detection and `speakSentenceRef` sync in `useReaderSpeech.ts` plus `onRegisterViewportMetricsGetter` registration in `ReaderSurface.tsx` from passive `useEffect` to commit-phase `useLayoutEffect`, added a defensive `prevTextRef.current = textRef.current` guard inside `play()`, and added a deterministic commit-phase regression test in `useReaderSpeech.test.ts`, closing a race where deferred passive effects after chapter restoration could invoke `speakSentence(0)` and overwrite immediate `play(startIndex)` bookmark/scroll playback (`ADR-018`).
+- **CLI/Governance Leaf Libraries & UI/Hook Modularization (`scripts/lib/{cli-common,mermaid-validator,schema-workflow-parser}.js`, `scripts/eslint-rules/security-taint-helpers.js`, `BookshelfSpineHoverCard`, `book-export-runner.ts`, `PublicProfile*Section`, `BookshelfHeaderBar`, `useAccountSessionsManager.ts`, `useBookshelfCapacity.ts`)**: Extracted shared CLI, Mermaid, SQL/YAML, and AST taint helpers behind `ast-parser.js`/`bookarium-security.js` facades, consolidated 7 CLI scripts onto `cli-common.js` and `r2-sigv4.js`, modularized 5 oversized UI/export/session modules (`BookshelfSpine`, `DownloadDrawer`, `PublicProfileView`, `BookshelfRack`, `useAccountSecurityActions`), removed unreachable SSR branches in `useBookshelfCapacity.ts`, and expanded contracted modules `192 -> 195` (`ADR-058`, `ADR-081`).
+- **Governance Verifier SQL, Multi-Cron, Diagram-Floor & Comment-Stripped Parity (`scripts/{verify-build,generate-quality-report,generate-architecture-matrix,generate-parser-docs}.js`, `scripts/lib/sast-validators.js`)**: Reused `extractSqlSchemaEntities().tableColumns` and all `wfSpec.crons` in `verify-build.js`, enforced the `< 17` Mermaid diagram floor, fixed `generate-quality-report.js` plugin loading, added Babel comment stripping in `auditLegalDocumentationParity`, and synchronized all generator lookup registries (`ADR-081`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -176,7 +177,7 @@ Bookarium is structured around six core engineering pillars:
 * **Hardened Authentication, Active Device Sessions & 3-Tier Zero-Retention Erasure (`/account`, `/privacy`)**: Supports Email/Password, Magic Link, and Google OAuth 2.0 PKCE with Cloudflare Turnstile (including `/account` recovery & resend gating) + Honeypot bot protection, fail-closed JWT `amr` password recovery (`auth-recovery.ts`), owner-scoped **Active Device Sessions** inspection & single-device/peer revocation (`public.get_active_sessions()`, `public.revoke_user_session(UUID)`, `verifyActiveSessionValidity`), Connected Accounts linking, dual Reading/Listening streak & annual challenge telemetry (`useHabitsStore`), Dynamic OpenGraph Reading Quote Cards, and a **Two-Step Email-Verified 3-Tier Zero-Retention Data Erasure Protocol** (`public.delete_current_user()` + device storage wipe).
 
 ### 5. 🤝 Reader Circles, Literary Symposiums & Scholarly Honors
-* **Mutual Reader Circle Fellowships (`public.reader_circles`)**: Opt-in two-way fellowship connections (`useFellowshipStore.ts`, `AccountSymposiumSection.tsx`, `Navbar.tsx` `Invitations` / `My Public Profile` quick links) with append-only rate-limited `@username` invitations (`public.invite_scholar_by_username`, `10/15m` global & `3/15m` per target via `public.invite_rate_limit_events`), undirected pair uniqueness, monotonic state guards, contextual `/u/[username]` accept/cancel actions on `PublicProfileView.tsx`, and privacy-scoped scholar identity hydration (`public.get_fellow_profiles` returning `is_public` so `ScholarIdentityLink` links public fellows while masking private outbound pending display names & renamed handles).
+* **Mutual Reader Circle Fellowships (`public.reader_circles`)**: Opt-in two-way fellowship connections (`useFellowshipStore.ts`, `AccountSymposiumSection.tsx`, `Navbar.tsx` `Account` / `Fellowship` (`Invitations`) / `Public Profile` quick links & attention bubbles) with append-only rate-limited `@username` invitations (`public.invite_scholar_by_username`, `10/15m` global & `3/15m` per target via `public.invite_rate_limit_events`), undirected pair uniqueness, monotonic state guards, contextual `/u/[username]` accept/cancel actions on `PublicProfileView.tsx`, and privacy-scoped scholar identity hydration (`public.get_fellow_profiles` returning `is_public` so `ScholarIdentityLink` links public fellows while masking private outbound pending display names & renamed handles).
 * **Per-Volume Literary Symposium Pacts (`public.symposium_sessions`)**: Co-read specific volumes (`SymposiumInviteModal.tsx`, `ReaderShareModal.tsx` `Read Together` trigger, `PublicProfileView.tsx` shared strip & per-book pact CTAs, and amber `BookmarkCard` highlights) with synchronized companion progress micro-pills, layered dual-band in-book highlights, `All | Mine | Fellows` filters, and a chapter-bound **Spoiler Shield**.
 * **Deterministic Literary Accolades, Ex-Libris Bookplates, Highlight Mottos & Public Sanctuaries (`/u/[username]`)**: Client-side accolades engine (`src/lib/accolades-engine.ts`) unlocking 3D woodcut **Ex-Libris Bookplates** (`ExLibrisBookplate.tsx`), opt-in public scholar profiles (`PublicProfileView.tsx`) protected by strict `is_public` Row-Level Security, searchable **Highlight Motto** picking (`HighlightBioPickerModal.tsx`) with attributed `/u/[username]` `"Read Book"` links, and the **`1200×630` Scholar Share Canvas** (`ProfileShareModal.tsx`, `profile-card-export.ts`, handle-salted visual `?s=` tokens, and `/api/profiles/card` OpenGraph previews).
 
@@ -383,7 +384,7 @@ DEV_COUNTRY=
 | `public.get_active_sessions()` | RPC Function | Owner-scoped (`(select auth.uid())`) active device session inspection returning masked IP addresses (IPv4 `.x`, IPv6 `/48 ::x`), user-agent strings, and `"isCurrent"` UUID claim matching (`authenticated`-only, `SET search_path = ''`). |
 | `public.revoke_user_session()` | RPC Function | Owner-scoped remote device session revocation deleting target `auth.sessions` rows for `(select auth.uid())` (`authenticated`-only, `SET search_path = ''`). |
 | `public.books_search_vector_trigger()` | Trigger | Maintains `search_vector` across `title`, `subjects`, and `bookshelves` with an `IS DISTINCT FROM` guard that skips recomputation on `download_count`-only updates (`SET search_path = ''`, execute revoked from `PUBLIC, anon, authenticated`). |
-| `public.rls_auto_enable()` | Event Trigger | Conditional `ddl_command_end` hardening guard (installed when Supabase event-trigger privileges allow) automatically enabling Row Level Security (`ENABLE ROW LEVEL SECURITY`) on newly created `public.*` schema tables (`SET search_path = ''`). |
+| `public.rls_auto_enable()` | Conditional Hardening Guard | Conditional hardening block applied when Supabase has already provisioned `public.rls_auto_enable()` on the target DB (`REVOKE EXECUTE` + `SET search_path = ''`, not installed by `schema.sql` directly). |
 
 ### Step 3: Populate Public Domain Catalog & Private Cloudflare R2 Storage
 To activate the dedicated PostgreSQL book catalog, pre-seed private Cloudflare R2 assets (`books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, `covers/<id>.jpg`), and bypass third-party rate limits, run the ingestion pipelines below (see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for all 11 workflow triggers, secrets, `workflow_dispatch` inputs, `catalog-cache` setup, security scans, and manual tag purging, plus [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md#-autonomous-ingestion-pipelines--telemetry-reference) for console telemetry banners and run-report formats):

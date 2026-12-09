@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useNetworkStatus } from './useNetworkStatus';
 
@@ -95,5 +95,62 @@ describe('useNetworkStatus', () => {
       return React.createElement('span', null, `${status.isOnline}:${status.isOffline}`);
     }
     expect(renderToString(React.createElement(SsrProbe))).toContain('true:false');
+  });
+
+  it('shares a single online/offline window listener pair and frozen snapshots across subscribers', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+    const originalNavigator = globalThis.navigator;
+    let onlineValue = true;
+
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        get onLine() {
+          return onlineValue;
+        },
+      },
+    });
+
+    try {
+      const first = renderHook(() => useNetworkStatus());
+      const second = renderHook(() => useNetworkStatus());
+
+      const addedEvents = addSpy.mock.calls
+        .map((call) => call[0])
+        .filter((event) => event === 'online' || event === 'offline');
+      expect(addedEvents).toEqual(['online', 'offline']);
+      expect(first.result.current).toBe(second.result.current);
+      expect(Object.isFrozen(first.result.current)).toBe(true);
+      expect(first.result.current).toEqual({ isOnline: true, isOffline: false });
+
+      act(() => {
+        onlineValue = false;
+        window.dispatchEvent(new Event('offline'));
+      });
+
+      expect(first.result.current).toBe(second.result.current);
+      expect(Object.isFrozen(first.result.current)).toBe(true);
+      expect(first.result.current).toEqual({ isOnline: false, isOffline: true });
+
+      first.unmount();
+      const removedAfterFirst = removeSpy.mock.calls
+        .map((call) => call[0])
+        .filter((event) => event === 'online' || event === 'offline');
+      expect(removedAfterFirst).toEqual([]);
+
+      second.unmount();
+      const removedAfterSecond = removeSpy.mock.calls
+        .map((call) => call[0])
+        .filter((event) => event === 'online' || event === 'offline');
+      expect(removedAfterSecond).toEqual(['online', 'offline']);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: originalNavigator,
+      });
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
   });
 });

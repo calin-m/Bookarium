@@ -1,5 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
+  MAX_BOOK_ID,
+  parsePositiveBookId,
+  parseBookAssetFileId,
   getClientIp,
   normalizeRateLimitIp,
   getRateLimitClientKey,
@@ -487,6 +490,34 @@ describe('api-utils', () => {
       for (const bot of DISALLOWED_SCRAPER_BOT_USER_AGENTS) {
         expect(isDisallowedRawTextBotUserAgent(`${bot}/1.0`)).toBe(true);
       }
+    });
+  });
+
+  describe('parsePositiveBookId & parseBookAssetFileId', () => {
+    it('validates strictly positive bounded integer book IDs and rejects malformed or oversized values', () => {
+      expect(parsePositiveBookId('1342')).toBe(1342);
+      expect(parsePositiveBookId('  84  ')).toBe(84);
+      expect(parsePositiveBookId(String(MAX_BOOK_ID))).toBe(MAX_BOOK_ID);
+
+      expect(parsePositiveBookId(null)).toBeNull();
+      expect(parsePositiveBookId('')).toBeNull();
+      expect(parsePositiveBookId('0')).toBeNull();
+      expect(parsePositiveBookId('-42')).toBeNull();
+      expect(parsePositiveBookId('1342abc')).toBeNull();
+      expect(parsePositiveBookId('12.5')).toBeNull();
+      expect(parsePositiveBookId('999999999')).toBeNull();
+      expect(parsePositiveBookId(String(MAX_BOOK_ID + 1))).toBeNull();
+    });
+
+    it('extracts bounded book IDs from asset filenames with exact extension matching', () => {
+      expect(parseBookAssetFileId('1342.jpg', 'jpg')).toBe(1342);
+      expect(parseBookAssetFileId(' 2701.JPG ', 'jpg')).toBe(2701);
+      expect(parseBookAssetFileId('84.png', 'png')).toBe(84);
+
+      expect(parseBookAssetFileId('1342.png', 'jpg')).toBeNull();
+      expect(parseBookAssetFileId('abc.jpg', 'jpg')).toBeNull();
+      expect(parseBookAssetFileId('0.jpg', 'jpg')).toBeNull();
+      expect(parseBookAssetFileId('../1342.jpg', 'jpg')).toBeNull();
     });
   });
 });

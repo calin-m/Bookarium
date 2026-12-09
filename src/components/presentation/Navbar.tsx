@@ -3,12 +3,12 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` for pending-invite dots and Account menu shortcuts (`Invitations` / `Fellowships & Symposiums`, `My Public Profile` when public), disambiguate touch taps from desktop pointer hover on the Account dropdown inside `<AnimatePresence>`, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `activeView === 'account'`.
- * @rationale Coupling server auth hints, touch/pointer separation, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, and main-thread jank on lower-tier devices.
- * @adr ADR-005, ADR-072, ADR-080
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `activeView === 'account'`.
+ * @rationale Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
+ * @adr ADR-005, ADR-011, ADR-055, ADR-061, ADR-072, ADR-080
  */
 
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -83,12 +83,23 @@ export const Navbar: React.FC<NavbarProps> = ({
           .length +
         fellowshipSymposiums.filter((s) => s.status === 'pending' && s.fellow_id === user.id).length
       : 0;
+  const isEmailVerified = Boolean(
+    user &&
+      (user.email_confirmed_at ||
+        ('confirmed_at' in user &&
+          typeof user.confirmed_at === 'string' &&
+          user.confirmed_at))
+  );
+  const isEmailUnverified = Boolean(hasMounted && user && user.email && !isEmailVerified);
+  const accountNotificationCount = incomingInviteCount + (isEmailUnverified ? 1 : 0);
   const { isOffline } = useNetworkStatus();
 
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const accountMenuId = useId();
   const accountMenuCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTouchPointerRef = useRef(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountTriggerRef = useRef<HTMLAnchorElement>(null);
 
   const clearAccountMenuCloseTimer = () => {
     if (accountMenuCloseTimerRef.current) {
@@ -250,6 +261,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
               handleBrandClick();
             }
           }}
@@ -279,7 +291,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Right Navigation & Actions */}
         <div className="flex items-center gap-0.5 sm:gap-1.5 lg:gap-2 shrink-0">
           {/* Navigation Tabs */}
-          <nav ref={navRef} className="relative flex items-center gap-0.5 sm:gap-1.5 lg:gap-2">
+          <nav
+            ref={navRef}
+            aria-label="Primary navigation"
+            className="relative flex items-center gap-0.5 sm:gap-1.5 lg:gap-2"
+          >
             {NAV_ITEMS.map((item) => {
               const isActive = activeView === item.id;
               const theme = LIBRARY_THEMES[item.themeKey];
@@ -302,6 +318,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }
                   }}
                   title={item.title}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isActive
                       ? `${theme.navActiveText} ${isGlidingActive ? 'border-transparent' : theme.navActiveBorder}`
@@ -346,10 +363,43 @@ export const Navbar: React.FC<NavbarProps> = ({
               onTouchStart={handleAccountTouchStart}
               onMouseEnter={handleAccountMouseEnter}
               onMouseLeave={handleAccountMouseLeave}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && isAccountMenuOpen) {
+                  e.preventDefault();
+                  setIsAccountMenuOpen(false);
+                  accountTriggerRef.current?.focus();
+                }
+              }}
+              onBlur={(e) => {
+                const nextFocused = e.relatedTarget;
+                if (
+                  nextFocused instanceof Node &&
+                  !e.currentTarget.contains(nextFocused)
+                ) {
+                  setIsAccountMenuOpen(false);
+                }
+              }}
             >
               <Link
+                ref={accountTriggerRef}
                 href={ROUTES.ACCOUNT}
                 onClick={handleAccountClick}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    clearAccountMenuCloseTimer();
+                    setIsAccountMenuOpen(true);
+                    requestAnimationFrame(() => {
+                      const firstItem = accountMenuRef.current?.querySelector<HTMLElement>(
+                        '[role="menuitem"]'
+                      );
+                      firstItem?.focus();
+                    });
+                  }
+                }}
+                aria-haspopup="menu"
+                aria-expanded={isAccountMenuOpen}
+                aria-controls={accountMenuId}
                 title={isOffline ? 'User Account (Offline Mode)' : 'User Account'}
                 className={`relative h-8 w-8 lg:w-auto px-0 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded text-xs font-mono border transition-all cursor-pointer select-none active:scale-95 shadow-2xs ${
                   isOffline
@@ -373,12 +423,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     aria-label="Offline Mode"
                   />
                 ) : (
-                  incomingInviteCount > 0 && (
+                  accountNotificationCount > 0 && (
                     <span
                       data-testid="navbar-fellowship-dot"
-                      className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary"
-                      aria-label="Pending Reader Circle or Symposium invitations"
-                    />
+                      className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white border border-background text-[10px] font-bold leading-none inline-flex items-center justify-center shadow-xs pointer-events-none"
+                      aria-label={`${accountNotificationCount} pending account notification${accountNotificationCount === 1 ? '' : 's'}`}
+                    >
+                      {accountNotificationCount > 9 ? '9+' : accountNotificationCount}
+                    </span>
                   )
                 )}
               </Link>
@@ -386,6 +438,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <AnimatePresence>
                 {isAccountMenuOpen && (
                   <motion.div
+                    id={accountMenuId}
                     key="navbar-account-hover-menu"
                     data-testid="navbar-account-hover-menu"
                     role="menu"
@@ -411,10 +464,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       href={ROUTES.ACCOUNT}
                       role="menuitem"
                       onClick={() => setIsAccountMenuOpen(false)}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span>Account Sanctuary</span>
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span className="truncate">Account</span>
+                      </span>
+                      {isEmailUnverified && !isOffline && (
+                        <span
+                          data-testid="navbar-hover-verify-badge"
+                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white shrink-0"
+                          title="Verify your email address"
+                        >
+                          Verify
+                        </span>
+                      )}
                     </Link>
 
                     <Link
@@ -427,15 +491,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <Users className="w-3.5 h-3.5 text-primary shrink-0" />
                         <span className="truncate">
-                          {incomingInviteCount > 0 ? 'Invitations' : 'Fellowships & Symposiums'}
+                          {incomingInviteCount > 0 ? 'Invitations' : 'Fellowship'}
                         </span>
                       </span>
                       {incomingInviteCount > 0 && (
                         <span
                           data-testid="navbar-hover-invite-count"
-                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0"
+                          className="min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold bg-amber-600 text-white inline-flex items-center justify-center shrink-0"
                         >
-                          {incomingInviteCount}
+                          {incomingInviteCount > 99 ? '99+' : incomingInviteCount}
                         </span>
                       )}
                     </Link>
@@ -449,7 +513,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5"
                       >
                         <Globe className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span>My Public Profile</span>
+                        <span>Public Profile</span>
                       </Link>
                     )}
 

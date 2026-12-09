@@ -6,12 +6,14 @@ import { SITE_CONFIG } from '@/config/site-config';
 import { profileCardRateLimiter } from '@/lib/rate-limiter';
 import { encodeProfileCardShareToken } from '@/lib/profile-card-export';
 import * as profileLayoutUtils from '@/app/u/[username]/profile-layout-utils';
+import { clearPublicScholarCardCache } from './profile-card-render';
 
 describe('GET /api/profiles/card', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     profileCardRateLimiter.reset();
     delete (globalThis as Record<string, unknown>).__bookariumNeutralScholarCardBytes;
+    clearPublicScholarCardCache();
   });
 
   afterEach(() => {
@@ -159,5 +161,18 @@ describe('GET /api/profiles/card', () => {
     const fallbackChildren = createElementSpy.mock.calls.flatMap((args) => args.slice(2));
     expect(fallbackChildren).toContain('14d Streak');
     expect(fallbackChildren).toContain('10/25 Goal');
+  });
+
+  it('fails closed with 503 no-store if scholar card resolution throws unexpectedly', async () => {
+    vi.spyOn(profileLayoutUtils, 'fetchPublicScholarCardPayload').mockRejectedValueOnce(
+      new Error('Unexpected upstream crash')
+    );
+
+    const res503 = await GET(
+      new NextRequest('http://localhost:3000/api/profiles/card?username=jane_austen')
+    );
+    expect(res503.status).toBe(503);
+    expect(res503.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(res503.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
   });
 });

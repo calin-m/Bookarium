@@ -489,7 +489,7 @@ function pass05SecretScanner() {
   }
 
   logPass(
-    `Scanned ${scannedFiles.length} files. Zero exposed credentials, forbidden files, undocumented NEXT_PUBLIC_* vars, or transitive client->server leaks detected.`
+    `Scanned ${scannedFiles.length} files. Zero exposed credentials, forbidden files, undocumented process.env.* vars, or transitive client->server leaks detected.`
   );
   return true;
 }
@@ -1258,12 +1258,17 @@ function pass5AdrValidation() {
   const adrBlocks = content.split(/(?=^## ADR-\d+:)/m).filter((b) => /^## ADR-\d+:/.test(b));
   const requiredAdrFields = ['- **Status**:', '- **Context**:', '- **Decision**:', '- **Consequences**:'];
   const validAdrSet = new Set();
+  const retiredAdrSet = new Set();
 
   adrBlocks.forEach((block, index) => {
     const idMatch = block.match(/^## ADR-(\d+):/);
     const num = idMatch ? parseInt(idMatch[1], 10) : -1;
     if (num > 0) {
-      validAdrSet.add(`ADR-${String(num).padStart(3, '0')}`);
+      const adrId = `ADR-${String(num).padStart(3, '0')}`;
+      validAdrSet.add(adrId);
+      if (/^-\s*\*\*Status\*\*:\s*Retired\b/mi.test(block)) {
+        retiredAdrSet.add(adrId);
+      }
     }
     const expectedNum = index + 1;
     if (num !== expectedNum) {
@@ -1382,28 +1387,8 @@ function pass5AdrValidation() {
     const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
     const dbTypesCode = fs.readFileSync(dbTypesPath, 'utf-8');
 
-    // Extract SQL tables and their columns from CREATE TABLE IF NOT EXISTS public.<name> (...)
-    const sqlTablesMap = new Map();
-    const createTableRegex =
-      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\r?\n\);/gi;
-    let tblMatch;
-    while ((tblMatch = createTableRegex.exec(schemaSql)) !== null) {
-      const tableName = tblMatch[1];
-      const body = tblMatch[2];
-      const cols = new Set();
-      for (const rawLine of body.split(/\r?\n/)) {
-        const cleaned = rawLine.replace(/--.*$/, '').trim();
-        if (!cleaned) continue;
-        if (/^(?:PRIMARY\s+KEY|UNIQUE\b|CHECK\b|FOREIGN\s+KEY|CONSTRAINT\b|\))/i.test(cleaned)) {
-          continue;
-        }
-        const colMatch = cleaned.match(/^([a-z0-9_]+)\s+[A-Za-z]/i);
-        if (colMatch) {
-          cols.add(colMatch[1]);
-        }
-      }
-      sqlTablesMap.set(tableName, cols);
-    }
+    // Extract SQL tables and their columns via shared parser helper (src -> schema-workflow-parser.js)
+    const sqlTablesMap = extractSqlSchemaEntities(schemaSql).tableColumns;
 
     // Extract TypeScript Database['public']['Tables'][<name>]['Row'] properties via Babel TS AST
     const tsTablesMap = new Map();
@@ -1659,6 +1644,10 @@ function pass5AdrValidation() {
         if (!validAdrSet.has(adrId)) {
           docViolations.push(
             `Unknown @adr reference "${adrId}" in "${mod.file}" (not found in docs/DECISIONS.md).`
+          );
+        } else if (retiredAdrSet.has(adrId)) {
+          docViolations.push(
+            `Retired @adr reference "${adrId}" in "${mod.file}" (marked Status: Retired in docs/DECISIONS.md — update to active governing ADR).`
           );
         }
       }
@@ -2271,6 +2260,8 @@ function pass5AdrValidation() {
       const wfFiles = fs
         .readdirSync(workflowsDir)
         .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'));
+      const workflowSpec = extractWorkflowSpecCatalog(rootDir);
+      const wfSpecByFile = new Map(workflowSpec.workflows.map((wf) => [wf.filename, wf]));
       for (const wfFile of wfFiles) {
         const relWfPath = `.github/workflows/${wfFile}`;
         if (!archContent.includes(relWfPath)) {
@@ -2283,10 +2274,8 @@ function pass5AdrValidation() {
             `GitHub Actions workflow "${relWfPath}" is missing from docs/GITHUB_ACTIONS.md (document its triggers, inputs, secrets, and commands).`
           );
         }
-        const wfText = fs.readFileSync(path.join(workflowsDir, wfFile), 'utf-8');
-        const cronMatch = wfText.match(/cron:\s*['"]([^'"]+)['"]/);
-        if (cronMatch && cronMatch[1]) {
-          const cronExpr = cronMatch[1].trim();
+        const wfSpec = wfSpecByFile.get(wfFile);
+        for (const cronExpr of wfSpec?.crons || []) {
           if (!archContent.includes(`cron: ${cronExpr}`)) {
             docViolations.push(
               `Cron schedule "cron: ${cronExpr}" for "${relWfPath}" is out of sync in docs/ARCHITECTURE.md (run "npm run docs:sync").`
@@ -2314,7 +2303,6 @@ function pass5AdrValidation() {
             );
           }
         }
-        const workflowSpec = extractWorkflowSpecCatalog(rootDir);
         const seenShas = new Set();
         for (const wfSpec of workflowSpec.workflows) {
           for (const act of wfSpec.actions) {
@@ -2387,9 +2375,9 @@ function pass5AdrValidation() {
     if (fs.existsSync(readmeFilePath)) {
       const readmeText = fs.readFileSync(readmeFilePath, 'utf-8');
       const archMermaidCount = (archContent.match(/```mermaid/g) || []).length;
-      if (archMermaidCount < 16) {
+      if (archMermaidCount < 17) {
         docViolations.push(
-          `Architecture corpus (docs/ARCHITECTURE.md + docs/architecture/*.md) is missing expected 360-degree diagrams (found ${archMermaidCount}, expected at least 16; run "npm run docs:sync").`
+          `Architecture corpus (docs/ARCHITECTURE.md + docs/architecture/*.md) is missing expected 360-degree diagrams (found ${archMermaidCount}, expected at least 17; run "npm run docs:sync").`
         );
       }
       if (!readmeText.includes('End-to-End System Context & Data Flow') || !readmeText.includes('<!-- BEGIN:architecture-diagrams -->')) {
@@ -2829,12 +2817,13 @@ function pass5AdrValidation() {
         }
       }
 
-      // Box-Capacity Auto-Bump (<= 6 bullets/release, <= 1200 chars/bullet, 1..3 ADRs/release for >= 2.9.0) & Active Minor-Series ADR Sync
+      // Box-Capacity Auto-Bump (<= 6 bullets/release, <= 1200 chars/bullet, valid non-capped ADRs for >= 2.9.0) & Active Minor-Series ADR Sync
+      let latestReleaseAdrs = new Set();
       try {
         const { RELEASES } = require('./generate-changelog');
         if (Array.isArray(RELEASES)) {
-          for (const rel of RELEASES) {
-            if (!rel || !rel.version || compareSemVer(rel.version, '2.9.0') < 0) continue;
+          RELEASES.forEach((rel, relIdx) => {
+            if (!rel || !rel.version || compareSemVer(rel.version, '2.9.0') < 0) return;
             const bullets = Object.values(rel.sections || {}).flat();
             if (bullets.length < 1 || bullets.length > 6) {
               docViolations.push(
@@ -2853,12 +2842,17 @@ function pass5AdrValidation() {
                 typeof b === 'string' ? [...b.matchAll(/\bADR-\d{3}\b/g)].map((m) => m[0]) : []
               )
             );
-            if (relAdrs.size < 1 || relAdrs.size > 3) {
-              docViolations.push(
-                `SemVer ADR Cap violation: Release [${rel.version}] in scripts/generate-changelog.js cites ${relAdrs.size} ADRs (${Array.from(relAdrs).join(', ') || 'none'}), outside the required 1..3 ADR range per release.`
-              );
+            if (relIdx === 0) {
+              latestReleaseAdrs = relAdrs;
             }
-          }
+            for (const adrId of relAdrs) {
+              if (validAdrSet.size > 0 && !validAdrSet.has(adrId)) {
+                docViolations.push(
+                  `Unknown CHANGELOG ADR reference "${adrId}" in release [${rel.version}] of scripts/generate-changelog.js (not found in docs/DECISIONS.md).`
+                );
+              }
+            }
+          });
         }
       } catch (err) {
         docViolations.push(`Failed to validate RELEASES in scripts/generate-changelog.js: ${err.message}`);
@@ -2879,7 +2873,7 @@ function pass5AdrValidation() {
             `Latest decision record ${latestAdrId} from docs/DECISIONS.md is not cited in active series [${majorMinor}.x] of CHANGELOG.md (update scripts/generate-changelog.js and run "npm run docs:sync").`
           );
         }
-        if (latestReadmeBlock && !/\bADR-\d{3}\b/.test(latestReadmeBlock)) {
+        if (latestReleaseAdrs.size > 0 && latestReadmeBlock && !/\bADR-\d{3}\b/.test(latestReadmeBlock)) {
           docViolations.push(
             `README.md Latest Improvements (v${pkgVersion}) does not cite any ADR-XXX decision record (run "npm run docs:sync").`
           );

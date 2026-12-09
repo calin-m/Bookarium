@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import React from 'react';
 import { Providers, useAuthHint, VISIBILITY_SYNC_COOLDOWN_MS } from './providers';
@@ -20,8 +20,13 @@ describe('Providers component', () => {
       isAuthModalOpen: false,
       error: null,
       statusMessage: null,
-      initializeAuth: vi.fn(() => () => {}),
     });
+    vi.spyOn(useAuthStore.getState(), 'initializeAuth').mockImplementation(() => () => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('should render children within QueryClientProvider', () => {

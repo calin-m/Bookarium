@@ -2,8 +2,8 @@
  * @module
  * @scope TanStack React Query hooks and fetchers for `/api/books` catalog search (`useBooks`),
  *        featured passage hydration (`useFeaturedQuotes`), popularity-ranked quote pools (`useQuoteEnrichedBooks`), and quote-pool cache teardown (`clearCachedQuotePool`).
- * @invariant Force `copyright=false` on every outbound `/api/books` request, bound requests with a `15s` `AbortController`, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
- * @invariant Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; consult `bookarium-extracted-passages-v1` read-only (`>= 3` locally extracted passages) inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
+ * @invariant Force `copyright=false` on every outbound `/api/books` request, forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
+ * @invariant Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`, skipped when warm cached books already exist) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; consult `bookarium-extracted-passages-v1` read-only (`>= 3` locally extracted passages) inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
  * @rationale Client-side copyright filtering, deterministic quote sorting, and non-retrying timeout errors prevent regional/visual flash regressions and retry storms against timed-out catalog scans, while read-only passage reuse avoids redundant deep-quote requests without suppressing dynamic text extraction.
  * @adr ADR-004, ADR-036, ADR-043, ADR-080, ADR-086
  */
@@ -100,7 +100,40 @@ export function shouldRetryCatalogQuery(
   return failureCount < 1;
 }
 
-export async function fetchBooks(params: UseBooksParams = {}): Promise<CatalogResponse> {
+export const QUOTE_FETCH_TIMEOUT_MS = 12_000;
+
+function createTimeoutLinkedController(
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): { controller: AbortController; cleanup: () => void } {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let abortListener: (() => void) | null = null;
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      abortListener = () => controller.abort();
+      externalSignal.addEventListener('abort', abortListener, { once: true });
+    }
+  }
+
+  return {
+    controller,
+    cleanup: () => {
+      clearTimeout(timeoutId);
+      if (externalSignal && abortListener) {
+        externalSignal.removeEventListener('abort', abortListener);
+      }
+    },
+  };
+}
+
+export async function fetchBooks(
+  params: UseBooksParams = {},
+  externalSignal?: AbortSignal
+): Promise<CatalogResponse> {
   const searchParams = new URLSearchParams();
 
   // Always enforce upstream public domain clearance
@@ -142,8 +175,7 @@ export async function fetchBooks(params: UseBooksParams = {}): Promise<CatalogRe
     ? `${API_ENDPOINTS.INTERNAL_API_BOOKS}?${searchParams.toString()}`
     : `${SITE_CONFIG.SITE_URL}${API_ENDPOINTS.INTERNAL_API_BOOKS}?${searchParams.toString()}`;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const { controller, cleanup: cleanupAbort } = createTimeoutLinkedController(15000, externalSignal);
   const requestStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   let res: Response;
@@ -153,7 +185,7 @@ export async function fetchBooks(params: UseBooksParams = {}): Promise<CatalogRe
       signal: controller.signal,
     });
   } catch (netErr: unknown) {
-    clearTimeout(timeoutId);
+    cleanupAbort();
     const isAbortTimeout =
       controller.signal.aborted ||
       (netErr instanceof Error && netErr.name === 'AbortError');
@@ -164,7 +196,7 @@ export async function fetchBooks(params: UseBooksParams = {}): Promise<CatalogRe
       isAbortTimeout
     );
   }
-  clearTimeout(timeoutId);
+  cleanupAbort();
 
   if (!res.ok) {
     throw new CatalogRequestError(
@@ -219,7 +251,7 @@ export function useBooks(params: UseBooksParams = {}, options: UseBooksOptions =
   const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
   return useQuery({
     queryKey: ['books', params, effectiveCountry],
-    queryFn: () => fetchBooks(params),
+    queryFn: ({ signal }) => fetchBooks(params, signal),
     retry: (failureCount, error) => shouldRetryCatalogQuery(failureCount, error, defaultRetry),
     placeholderData: keepPreviousData, // Keep previous page data while new page is loading
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -321,7 +353,8 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
  * Fail-safe: returns `{}` if Supabase is unconfigured, offline, or pre-migration.
  */
 export async function fetchFeaturedQuotesMap(
-  bookIds: number[]
+  bookIds: number[],
+  externalSignal?: AbortSignal
 ): Promise<Record<number, BookPassage[]>> {
   const uniqueIds = Array.from(
     new Set(bookIds.filter((id) => Number.isInteger(id) && id > 0))
@@ -364,15 +397,20 @@ export async function fetchFeaturedQuotesMap(
     return quotesMap;
   }
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (externalSignal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return quotesMap;
   }
+
+  const { controller, cleanup: cleanupAbort } = createTimeoutLinkedController(
+    QUOTE_FETCH_TIMEOUT_MS,
+    externalSignal
+  );
 
   // 1. Primary: Query the 7-day Edge-cached /api/books?ids=...&has_quotes=true endpoint (s-maxage=604800)
   try {
     const res = await fetch(
       `/api/books?ids=${remainingIds.join(',')}&has_quotes=true&include_restricted_metadata=true`,
-      { headers: { Accept: 'application/json' } }
+      { headers: { Accept: 'application/json' }, signal: controller.signal }
     );
     if (res.ok) {
       const json = (await res.json()) as { results?: unknown; source?: string };
@@ -399,6 +437,11 @@ export async function fetchFeaturedQuotesMap(
     // Edge API unavailable or network glitch; gracefully fall through to direct Supabase client
   }
 
+  if (controller.signal.aborted) {
+    cleanupAbort();
+    return quotesMap;
+  }
+
   // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
   try {
     const supabase = createClient();
@@ -423,6 +466,8 @@ export async function fetchFeaturedQuotesMap(
     return quotesMap;
   } catch {
     return quotesMap;
+  } finally {
+    cleanupAbort();
   }
 }
 
@@ -497,7 +542,8 @@ export function clearCachedQuotePool(): void {
  * Trims quote spreads to 2 passages per volume to safely respect the 5 MB browser localStorage quota.
  */
 export async function fetchQuoteEnrichedBooks(
-  limit: number = DEFAULT_QUOTE_POOL_LIMIT
+  limit: number = DEFAULT_QUOTE_POOL_LIMIT,
+  externalSignal?: AbortSignal
 ): Promise<CatalogBook[]> {
   const boundedLimit = Math.max(1, Math.min(DEFAULT_QUOTE_POOL_LIMIT, limit));
 
@@ -505,14 +551,20 @@ export async function fetchQuoteEnrichedBooks(
     return [];
   }
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (externalSignal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
   }
+
+  const { controller, cleanup: cleanupAbort } = createTimeoutLinkedController(
+    QUOTE_FETCH_TIMEOUT_MS,
+    externalSignal
+  );
 
   // 1. Primary: Query the Edge-cached /api/books?pool=quotes endpoint (s-maxage=43200)
   try {
     const res = await fetch(`/api/books?pool=quotes&limit=${boundedLimit}`, {
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     });
     if (res.ok) {
       const json = (await res.json()) as { results?: unknown };
@@ -542,11 +594,12 @@ export async function fetchQuoteEnrichedBooks(
     // Edge API unavailable or network glitch; gracefully fall through to client Supabase fallback
   }
 
-  // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
-  if (!isSupabaseConfigured()) {
+  if (controller.signal.aborted) {
+    cleanupAbort();
     return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
   }
 
+  // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
   try {
     const supabase = createClient();
     const candidateIdSet = new Set<number>([
@@ -649,6 +702,8 @@ export async function fetchQuoteEnrichedBooks(
     return sortedBooks;
   } catch {
     return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
+  } finally {
+    cleanupAbort();
   }
 }
 
@@ -677,7 +732,7 @@ export function useFeaturedQuotes(bookIds: number[], options: UseBooksOptions = 
   return useQuery(
     {
       queryKey: ['featured-quotes', normalizedIds],
-      queryFn: () => fetchFeaturedQuotesMap(normalizedIds),
+      queryFn: ({ signal }) => fetchFeaturedQuotesMap(normalizedIds, signal),
       staleTime: 60 * 60 * 1000, // 1 hour
       gcTime: 2 * 60 * 60 * 1000, // 2 hours
       enabled: (options.enabled ?? true) && normalizedIds.length > 0 && isSupabaseConfigured(),
@@ -713,18 +768,19 @@ export function useQuoteEnrichedBooks(
     [hasMounted, limit]
   );
   const isCacheFresh = Boolean(cached?.isFresh);
+  const hasCachedBooks = Boolean(cached?.books && cached.books.length > 0);
   const [hasTimedOut, setHasTimedOut] = React.useState(false);
 
   useEffect(() => {
-    if (!hasMounted || !isEnabled) return;
+    if (!hasMounted || !isEnabled || hasCachedBooks || !isSupabaseConfigured()) return;
     const timer = setTimeout(() => setHasTimedOut(true), QUOTE_POOL_SETTLE_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [hasMounted, isEnabled]);
+  }, [hasMounted, isEnabled, hasCachedBooks]);
 
   const query = useQuery(
     {
       queryKey: ['quote-enriched-books', limit],
-      queryFn: () => fetchQuoteEnrichedBooks(limit),
+      queryFn: ({ signal }) => fetchQuoteEnrichedBooks(limit, signal),
       staleTime: QUOTE_POOL_CACHE_TTL_MS, // 12 hours
       gcTime: QUOTE_POOL_CACHE_TTL_MS, // 12 hours
       enabled: isEnabled && hasMounted && isSupabaseConfigured() && !isCacheFresh,
@@ -732,7 +788,6 @@ export function useQuoteEnrichedBooks(
     contextClient ?? fallbackFeaturedQuotesClient
   );
 
-  const hasCachedBooks = Boolean(cached?.books && cached.books.length > 0);
   const isPoolSettled =
     !isEnabled ||
     !isSupabaseConfigured() ||

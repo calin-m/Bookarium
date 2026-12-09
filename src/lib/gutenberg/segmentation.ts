@@ -16,6 +16,62 @@ const SPELLED_NUMBER_PATTERN =
 const DIVISION_KEYWORD_PATTERN =
   '(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section|STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)';
 
+const START_MARKER_REGEX = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
+const END_MARKER_REGEX = /\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
+const TOC_MARKER_REGEX = /(?:^|\n\n)(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b/i;
+const TOC_HEADING_REGEX = /(?:^|\n\n)\s*(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b\.?/i;
+const KEYWORD_ID_REGEX = new RegExp(
+  `^${DIVISION_KEYWORD_PATTERN}\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`,
+  'i'
+);
+const KEYWORD_SUBTITLE_REGEX = new RegExp(
+  `^${DIVISION_KEYWORD_PATTERN}\\s+(?:${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)[:\\s\\-.]+(.+)$`,
+  'i'
+);
+const TOC_ITEM_SUBTITLE_REGEX =
+  /^[ \t]*([IVXLCDM]{1,8}|\d{1,4})(?:\.[ \t]*|[ \t]*-[ \t]*|[ \t]+)([A-Za-z][^\n]{1,160}?)(?:[ \t]+(?:\.{2,}|\d+))?$/i;
+const PREFIX_TITLE_REGEX = new RegExp(
+  `^(${DIVISION_KEYWORD_PATTERN})\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`,
+  'i'
+);
+const FALLBACK_HEADING_PATTERN = `(?:^[ \\t\\n]*|\\n[ \\t]*\\n)[ \\t]*(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`;
+const ANTHOLOGY_EXCLUDED_REGEX =
+  /^(?:THE\s+PROJECT\s+GUTENBERG|PROJECT\s+GUTENBERG|GUTENBERG|BIBLIOGRAPHY|SELECTED\s+BIBLIOGRAPHY|OTHER\s+TRANSLATIONS|RECOMMENDED\s+READING|ORIGINAL\s+TEXT|TRANSLATED\s+BY|EDITED\s+BY|PUBLISHED\s+BY|ILLUSTRATIONS|CONTENTS|TABLE\s+OF\s+CONTENTS|INDEX|PAGE|PART\s+OF|LETTER\s+(?:[IVXLCDM]+|\d+))\b/i;
+const BODY_SUBTITLE_EXCLUDED_REGEX =
+  /^(?:by|illustrated|transcribed|published|page|gutenberg)\b/i;
+
+function formatSubtitleText(sub: string): string {
+  return sub
+    .toLowerCase()
+    .replace(/(?:^|\s)\S/g, (a) => a.toUpperCase())
+    .replace(
+      /\b(And|Of|The|In|On|A|An|Or|For|With|To|At|By|From|De|Et|La|Le|Du)\b/g,
+      (mText, _p1, offset) => (offset === 0 ? mText : mText.toLowerCase())
+    );
+}
+
+function normalizeHeadingId(title: string): string {
+  const clean = title.trim();
+  const keywordMatch = clean.match(KEYWORD_ID_REGEX);
+  if (keywordMatch) {
+    const prefix = keywordMatch[0].split(/\s+/)[0].toLowerCase().slice(0, 2);
+    const num = keywordMatch[1].toLowerCase().replace(/^the\s+/i, '').trim();
+    return `${prefix}-${num}`;
+  }
+
+  const romanMatch = clean.match(/^([IVXLCDM]{1,8})\b/i);
+  if (romanMatch) {
+    return `ch-${romanMatch[1].toLowerCase()}`;
+  }
+
+  const arabicMatch = clean.match(/^(\d{1,4})\b/);
+  if (arabicMatch) {
+    return `ch-${arabicMatch[1]}`;
+  }
+
+  return clean.toLowerCase().replace(/\s+/g, ' ').slice(0, 15);
+}
+
 function normalizeHeadingComparisonText(input: string): string {
   return formatGutenbergTypography(input)
     .toLowerCase()
@@ -135,11 +191,8 @@ export function parseGutenbergChapters(
   };
 
   // 1. Separate Gutenberg Start and End markers if present
-  const startMarkerRegex = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
-  const endMarkerRegex = /\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
-
-  const startMatch = startMarkerRegex.exec(text);
-  const endMatch = endMarkerRegex.exec(text);
+  const startMatch = START_MARKER_REGEX.exec(text);
+  const endMatch = END_MARKER_REGEX.exec(text);
 
   const bodyStart = startMatch ? startMatch.index + startMatch[0].length : 0;
   const bodyEnd = endMatch ? endMatch.index : text.length;
@@ -154,7 +207,7 @@ export function parseGutenbergChapters(
   // 2. Special literary sections (ETYMOLOGY, EXTRACTS, PREFACE, PROLOGUE, EPILOGUE, INTRODUCTION, etc.)
   // 3. Standalone or dotted Roman numerals optionally followed by a single-line subtitle (e.g. "\n\n  IV  \n\n" or "\n\n  I.\n  Introduction\n\n" as in The Time Machine, The Great Gatsby, Dorian Gray, etc.)
   const headingRegex = /(?:^[ \t\n]*|\n[ \t]*\n)[ \t]*(?:(?:(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section)\s+([IVXLCDM\d]+[^\n]*))|(?:(?:ETYMOLOGY|EXTRACTS|PREFACE|PROLOGUE|EPILOGUE|INTRODUCTION)\b[^\n]*)|(?:([IVXLCDM]{1,8})\.?(?:(?=\n[ \t]*\n)|\n[ \t]*([A-Za-z][^\n]{1,60})(?=\n[ \t]*\n))))/g;
-  const tocMatch = /(?:^|\n\n)(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b/i.exec(mainBody);
+  const tocMatch = TOC_MARKER_REGEX.exec(mainBody);
 
   const rawMatches: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
   let m: RegExpExecArray | null;
@@ -183,40 +236,6 @@ export function parseGutenbergChapters(
   }
 
   // Harvest descriptive chapter subtitles from short TOC items if available
-  const formatSubtitleText = (sub: string): string => {
-    return sub
-      .toLowerCase()
-      .replace(/(?:^|\s)\S/g, (a) => a.toUpperCase())
-      .replace(
-        /\b(And|Of|The|In|On|A|An|Or|For|With|To|At|By|From|De|Et|La|Le|Du)\b/g,
-        (mText, _p1, offset) => (offset === 0 ? mText : mText.toLowerCase())
-      );
-  };
-
-  const normalizeHeadingId = (title: string): string => {
-    const clean = title.trim();
-    const keywordMatch = clean.match(
-      new RegExp(`^${DIVISION_KEYWORD_PATTERN}\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`, 'i')
-    );
-    if (keywordMatch) {
-      const prefix = keywordMatch[0].split(/\s+/)[0].toLowerCase().slice(0, 2);
-      const num = keywordMatch[1].toLowerCase().replace(/^the\s+/i, '').trim();
-      return `${prefix}-${num}`;
-    }
-
-    const romanMatch = clean.match(/^([IVXLCDM]{1,8})\b/i);
-    if (romanMatch) {
-      return `ch-${romanMatch[1].toLowerCase()}`;
-    }
-
-    const arabicMatch = clean.match(/^(\d{1,4})\b/);
-    if (arabicMatch) {
-      return `ch-${arabicMatch[1]}`;
-    }
-
-    return clean.toLowerCase().replace(/\s+/g, ' ').slice(0, 15);
-  };
-
   const tocSubtitles = new Map<string, string>();
 
   const recordSubtitle = (rawTitle: string) => {
@@ -224,12 +243,7 @@ export function parseGutenbergChapters(
     if (!clean) return;
 
     // Pattern 1: Explicit keyword: "CHAPTER I: THE HIRED CAR", "STAVE I: MARLEY'S GHOST", or "CHAPTER ONE - THE BEGINNING"
-    const keywordMatch = clean.match(
-      new RegExp(
-        `^${DIVISION_KEYWORD_PATTERN}\\s+(?:${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)[:\\s\\-\\.]+(.+)$`,
-        'i'
-      )
-    );
+    const keywordMatch = clean.match(KEYWORD_SUBTITLE_REGEX);
     if (keywordMatch && keywordMatch[1]?.trim()) {
       const norm = normalizeHeadingId(clean);
       const sub = keywordMatch[1].replace(/\s+(?:\.{2,}|\d+|[IVXLCDM]+)\s*$/i, '').trim();
@@ -240,9 +254,7 @@ export function parseGutenbergChapters(
     }
 
     // Pattern 2: Front-matter TOC item: "I. THE HIRED CAR 1" or "1. Down the Rabbit-Hole ... 1"
-    const tocItemMatch = clean.match(
-      /^[ \t]*([IVXLCDM]{1,8}|\d{1,4})(?:\.[ \t]*|[ \t]*-[ \t]*|[ \t]+)([A-Za-z][^\n]{1,160}?)(?:[ \t]+(?:\.{2,}|\d+))?$/i
-    );
+    const tocItemMatch = clean.match(TOC_ITEM_SUBTITLE_REGEX);
     if (tocItemMatch && tocItemMatch[2]?.trim()) {
       const norm = normalizeHeadingId(clean);
       const sub = tocItemMatch[2].replace(/\s+(?:\.{2,}|\d+|[IVXLCDM]+)\s*$/i, '').trim();
@@ -269,25 +281,30 @@ export function parseGutenbergChapters(
     }
   }
 
-  // 3. Filter out Front-Matter Table of Contents lines
+  // 3. Filter out Front-Matter Table of Contents lines in O(N) via reverse-pass duplicate & bodyLength maps
   const filterTocMatches = (
     candidates: { index: number; title: string; displayTitle?: string; bodyLength: number }[]
   ): { index: number; title: string; displayTitle?: string; bodyLength: number }[] => {
+    const normIds = candidates.map((c) => normalizeHeadingId(c.title));
+    const hasLaterDuplicateArr = new Array<boolean>(candidates.length).fill(false);
+    const maxLaterBodyLengthArr = new Array<number>(candidates.length).fill(0);
+    const seenLaterMaxBody = new Map<string, number>();
+
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const norm = normIds[i];
+      if (seenLaterMaxBody.has(norm)) {
+        hasLaterDuplicateArr[i] = true;
+        maxLaterBodyLengthArr[i] = seenLaterMaxBody.get(norm) ?? 0;
+      }
+      seenLaterMaxBody.set(norm, Math.max(seenLaterMaxBody.get(norm) ?? 0, candidates[i].bodyLength));
+    }
+
     const filtered: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
-      const prevItem = candidates[i - 1];
-      const nextItem = candidates[i + 1];
-
       const isVeryShort = item.bodyLength < GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH;
-      const isInsideTOCCluster =
-        (prevItem && prevItem.bodyLength < GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH) ||
-        (nextItem && nextItem.bodyLength < GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH);
-
-      const currentNorm = normalizeHeadingId(item.title);
-      const hasLaterDuplicate = candidates.some(
-        (other, idx) => idx > i && normalizeHeadingId(other.title) === currentNorm
-      );
+      const hasLaterDuplicate = hasLaterDuplicateArr[i];
+      const maxLaterBodyLength = maxLaterBodyLengthArr[i];
 
       // Check if item is an analytical TOC synopsis with a later full-length chapter
       const isAnalyticalTocEntry = Boolean(
@@ -296,25 +313,11 @@ export function parseGutenbergChapters(
           item.index < tocMatch.index + GUTENBERG_PARSER_CONFIG.TOC_SEARCH_WINDOW_BYTES &&
           item.bodyLength < GUTENBERG_PARSER_CONFIG.TOC_ANALYTICAL_MAX_LENGTH &&
           hasLaterDuplicate &&
-          candidates.some(
-            (other, idx) =>
-              idx > i &&
-              normalizeHeadingId(other.title) === currentNorm &&
-              other.bodyLength > item.bodyLength * 2 &&
-              other.bodyLength >= 2000
-          )
+          maxLaterBodyLength > item.bodyLength * 2 &&
+          maxLaterBodyLength >= 2000
       );
 
-      if (
-        (isVeryShort && hasLaterDuplicate) ||
-        isAnalyticalTocEntry ||
-        (isInsideTOCCluster &&
-          isVeryShort &&
-          tocMatch &&
-          item.index < tocMatch.index + GUTENBERG_PARSER_CONFIG.TOC_SEARCH_WINDOW_BYTES &&
-          item.bodyLength < GUTENBERG_PARSER_CONFIG.TOC_CLUSTER_BODY_THRESHOLD &&
-          hasLaterDuplicate)
-      ) {
+      if ((isVeryShort && hasLaterDuplicate) || isAnalyticalTocEntry) {
         continue;
       }
 
@@ -331,10 +334,7 @@ export function parseGutenbergChapters(
   // Because this only runs when validMatches.length <= 1, it guarantees zero chapter_index shift on
   // all volumes already segmented by Strategy 1A.
   if (validMatches.length <= 1) {
-    const fallbackHeadingRegex = new RegExp(
-      `(?:^[ \\t\\n]*|\\n[ \\t]*\\n)[ \\t]*(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`,
-      'g'
-    );
+    const fallbackHeadingRegex = new RegExp(FALLBACK_HEADING_PATTERN, 'g');
     const fallbackRaw: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
     let fm: RegExpExecArray | null;
     while ((fm = fallbackHeadingRegex.exec(mainBody)) !== null) {
@@ -377,8 +377,7 @@ export function parseGutenbergChapters(
 
   // Strategy 2: If standard CHAPTER/BOOK regex found <= 2 matches, check for a structured Front-Matter TOC (e.g. short story anthologies)
   if (validMatches.length <= 2) {
-    const tocHeadingRegex = /(?:^|\n\n)\s*(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b\.?/i;
-    const match = tocHeadingRegex.exec(mainBody);
+    const match = TOC_HEADING_REGEX.exec(mainBody);
     if (match) {
       const start = match.index + match[0].length;
       const tocSlice = mainBody.slice(start, start + GUTENBERG_PARSER_CONFIG.TOC_SLICE_BYTES);
@@ -474,9 +473,7 @@ export function parseGutenbergChapters(
 
       // Exclude Gutenberg front/back legal & bibliographic notices and standalone LETTER headings (handled by Strategy 1B)
       const isExcluded =
-        /^(?:THE\s+PROJECT\s+GUTENBERG|PROJECT\s+GUTENBERG|GUTENBERG|BIBLIOGRAPHY|SELECTED\s+BIBLIOGRAPHY|OTHER\s+TRANSLATIONS|RECOMMENDED\s+READING|ORIGINAL\s+TEXT|TRANSLATED\s+BY|EDITED\s+BY|PUBLISHED\s+BY|ILLUSTRATIONS|CONTENTS|TABLE\s+OF\s+CONTENTS|INDEX|PAGE|PART\s+OF|LETTER\s+(?:[IVXLCDM]+|\d+))\b/i.test(
-          cleaned
-        ) ||
+        ANTHOLOGY_EXCLUDED_REGEX.test(cleaned) ||
         /^--.*--$/.test(cleaned) ||
         /^--\s*[A-Z]/.test(cleaned) ||
         /^[A-Z\s]+:\s*$/.test(cleaned);
@@ -577,11 +574,6 @@ export function parseGutenbergChapters(
   }
 
   // Chapters
-  const prefixTitleRegex = new RegExp(
-    `^(${DIVISION_KEYWORD_PATTERN})\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`,
-    'i'
-  );
-
   for (let i = 0; i < validMatches.length; i++) {
     const current = validMatches[i];
     const next = validMatches[i + 1];
@@ -602,7 +594,7 @@ export function parseGutenbergChapters(
         line.length <= 90 &&
         !/[.!?;:]$/.test(line) &&
         !/^["'“‘(]/.test(line) &&
-        !/^(?:by|illustrated|transcribed|published|page|gutenberg)\b/i.test(line) &&
+        !BODY_SUBTITLE_EXCLUDED_REGEX.test(line) &&
         (nextLine === '' || nextLine === undefined);
 
       if (isCandidate) {
@@ -621,7 +613,7 @@ export function parseGutenbergChapters(
     }
 
     if (subtitle && !displayTitle.includes(':')) {
-      const prefixMatch = displayTitle.match(prefixTitleRegex);
+      const prefixMatch = displayTitle.match(PREFIX_TITLE_REGEX);
       if (prefixMatch) {
         const keyword = prefixMatch[1]
           .toLowerCase()

@@ -201,7 +201,13 @@ describe('BookCard component', () => {
   });
 
   it('routes Gutenberg cover URLs through /api/books/content and renders dark typographic fallback immediately on cover error', async () => {
-    const book = mockBooks[0];
+    const book = {
+      ...mockBooks[0],
+      formats: {
+        ...mockBooks[0].formats,
+        'image/jpeg': 'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg',
+      },
+    };
     render(<BookCard book={book} onPreviewClick={vi.fn()} />);
 
     const coverImg = screen.getByAltText(`Cover of ${book.title}`);
@@ -686,7 +692,9 @@ describe('BookCard component', () => {
 
     rerender(<BookCard book={restrictedBook} onDownloadClick={onDownloadClick} />);
     const cardEl = screen.getByTestId('book-card-865');
-    fireEvent.click(cardEl.firstElementChild as HTMLElement);
+    const coverTrigger = cardEl.firstElementChild?.querySelector('button') as HTMLButtonElement;
+    expect(coverTrigger).not.toBeNull();
+    fireEvent.click(coverTrigger);
     expect(onDownloadClick).toHaveBeenCalledWith(restrictedBook);
   });
 
@@ -896,7 +904,7 @@ describe('BookCard component', () => {
 
       networkSpy.mockReturnValue({ isOnline: true, isOffline: false });
       await act(async () => {
-        rerender(<BookCard book={book} isOffline={false} activeView="favorites" />);
+        rerender(<BookCard book={{ ...book }} isOffline={false} activeView="favorites" />);
       });
       expect(coverAura).toHaveClass('opacity-100');
       expect(metaSpill).toHaveClass('opacity-100');
@@ -951,6 +959,43 @@ describe('BookCard component', () => {
       networkSpy.mockRestore();
       warmSpy.mockRestore();
     }
+  });
+
+  it('keeps overlay actions outside the cover button, renders keyboard topic buttons, and closes tag popover on Escape', () => {
+    const book = mockBooks[0];
+    const handleTopicClick = vi.fn();
+    render(
+      <BookCard
+        book={book}
+        isOffline={true}
+        onPreviewClick={vi.fn()}
+        onTopicClick={handleTopicClick}
+      />
+    );
+
+    // Cover trigger button is a sibling of overlay buttons (no invalid nested interactive controls)
+    const coverBtn = screen.getByRole('button', { name: `Click to preview quotes for ${book.title}` });
+    const offlineBtn = screen.getByTestId(`book-card-offline-badge-${book.id}`);
+    const favBtn = screen.getByRole('button', { name: /Add to favorites/i });
+    expect(coverBtn.contains(offlineBtn)).toBe(false);
+    expect(coverBtn.contains(favBtn)).toBe(false);
+
+    // Interactive topic tags are native <button type="button"> elements
+    const topicBtns = screen.getAllByRole('button', { name: 'Classics' });
+    expect(topicBtns.length).toBeGreaterThan(0);
+
+    // +N overflow button exposes ARIA expanded state and dismisses cleanly on Escape
+    const overflowBtn = screen.getAllByRole('button', { name: /more topics/i })[0];
+    expect(overflowBtn).toHaveAttribute('aria-haspopup', 'true');
+    expect(overflowBtn).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(overflowBtn);
+    expect(overflowBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/All Topics \(/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(overflowBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/All Topics \(/i)).not.toBeInTheDocument();
   });
 });
 

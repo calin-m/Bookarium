@@ -744,7 +744,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       const tasks = Array.from({ length: 10 }, () => async () => {
         activeWorkers++;
         peakWorkers = Math.max(peakWorkers, activeWorkers);
-        await new Promise((r) => setTimeout(r, 5));
+        await Promise.resolve();
         activeWorkers--;
       });
       await syncR2Assets.runWithConcurrency(tasks, 3);
@@ -762,7 +762,7 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
       expect(() => syncR2Assets.parseCliArgs(['--catalog-source=invalid'])).toThrow(/Unsupported --catalog-source/);
 
       // 6) --force overwrite emits purge tags file, preserves remote state even on readFailed, and enforces failure-ratio exit rules
-      const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-r2-hardening-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-r2-hardening-'));
       try {
         const purgeFile = path.join(tmpDir, 'r2-tags.txt');
         const forceFetch = vi.fn(async (url: string, init: RequestInit = {}) => {

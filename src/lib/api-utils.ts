@@ -8,6 +8,41 @@
 
 import { NextResponse } from 'next/server';
 
+export const MAX_BOOK_ID = 10_000_000;
+
+/**
+ * Parses and bounds-checks a positive Project Gutenberg book ID string (`1..maxId`).
+ */
+export function parsePositiveBookId(
+  rawId: string | null | undefined,
+  maxId: number = MAX_BOOK_ID
+): number | null {
+  const trimmed = typeof rawId === 'string' ? rawId.trim() : '';
+  if (!/^\d{1,8}$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > maxId) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Parses a `<bookId>.jpg` or `<bookId>.png` route asset filename segment into a bounded ID.
+ */
+export function parseBookAssetFileId(
+  fileParam: string | null | undefined,
+  extension: 'jpg' | 'png'
+): number | null {
+  const raw = typeof fileParam === 'string' ? fileParam.trim() : '';
+  const suffix = `.${extension}`;
+  if (!raw.toLowerCase().endsWith(suffix)) {
+    return null;
+  }
+  return parsePositiveBookId(raw.slice(0, -suffix.length));
+}
+
 export interface RateLimitInfo {
   resetMs: number;
   limit: number;

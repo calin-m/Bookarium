@@ -698,6 +698,47 @@ ${'The novella continues for many pages after the two short letters. '.repeat(60
       formatReaderDisplayContent('CHAPTER I\n\nScroll body.', ch1, 1, 2, 'scroll', false)
     ).toBe('Scroll body.');
   });
+
+  it('prunes front-matter TOC entries matching multiple later body headings linearly without losing body sections', () => {
+    const repeatingSubHeadingVolume = [
+      '*** START OF THE PROJECT GUTENBERG EBOOK REPEATING CHAPTERS ***',
+      '',
+      'CONTENTS',
+      '',
+      'CHAPTER 1. The Departure',
+      'CHAPTER 2. The Return',
+      '',
+      'PART 1',
+      '',
+      'CHAPTER 1',
+      '',
+      `${'Paragraph opening for chapter one across the first volume. '.repeat(25)}`,
+      '',
+      'CHAPTER 2',
+      '',
+      `${'Paragraph opening for chapter two in part one of the volume. '.repeat(25)}`,
+      '',
+      'PART 2',
+      '',
+      'CHAPTER 1',
+      '',
+      `${'Revisited parallel opening chapter in the second book section. '.repeat(25)}`,
+      '',
+      'CHAPTER 2',
+      '',
+      `${'Concluding return chapter prose in the second book section. '.repeat(25)}`,
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK REPEATING CHAPTERS ***',
+    ].join('\n');
+
+    const chapters = parseGutenbergChapters(repeatingSubHeadingVolume);
+    const ch1List = chapters.filter((c) => /CHAPTER 1\b/i.test(c.title));
+    const ch2List = chapters.filter((c) => /CHAPTER 2\b/i.test(c.title));
+    expect(ch1List).toHaveLength(2);
+    expect(ch2List).toHaveLength(2);
+    expect(ch1List[0].content).toContain('first volume');
+    expect(ch1List[1].content).toContain('second book section');
+  });
 });
 
 

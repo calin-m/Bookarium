@@ -6,9 +6,9 @@
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors`.
  * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, propagate `contentFormat` across `getAllOfflineBooks()` and `getAllOfflineBookMetas()`, and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
- * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
- * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086
+ * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
 
 import type { Author, CatalogBook } from '@/types/book.types';
@@ -60,10 +60,17 @@ export function getOrCreateMemoryCoverUrl(bookId: number, blob: Blob): string | 
   }
   const existing = coverObjectUrlCache.get(bookId);
   if (existing && existing.size === blob.size) {
+    coverObjectUrlCache.delete(bookId);
+    coverObjectUrlCache.set(bookId, existing);
     return existing.url;
   }
   if (existing) {
     revokeCachedCoverObjectUrl(bookId);
+  }
+  while (coverObjectUrlCache.size >= MAX_CACHED_COVERS) {
+    const oldestKey = coverObjectUrlCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    revokeCachedCoverObjectUrl(oldestKey);
   }
   const url = URL.createObjectURL(blob);
   coverObjectUrlCache.set(bookId, { size: blob.size, url });
@@ -699,9 +706,12 @@ export async function fetchAndPatchOfflineCover(bookId: number): Promise<void> {
     const coverUrl = `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=cover`;
     const res = await fetch(coverUrl, { cache: 'force-cache' });
     if (res.ok) {
-      const blob = await res.blob();
-      if (blob && blob.size > 0) {
-        await patchOfflineBookCover(bookId, blob);
+      const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
+      if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+        const blob = await res.blob();
+        if (blob && blob.size > 0 && blob.size <= MAX_COVER_CACHE_BYTES) {
+          await patchOfflineBookCover(bookId, blob);
+        }
       }
     }
   } catch {
@@ -936,8 +946,10 @@ export async function clearAllOfflineBooks(): Promise<void> {
       // Non-blocking listener isolation
     }
   });
+  let dbOpened = false;
   try {
     const db = await openDB();
+    dbOpened = true;
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
@@ -946,7 +958,22 @@ export async function clearAllOfflineBooks(): Promise<void> {
       request.onsuccess = () => {
         resolve();
       };
-      request.onerror = () => reject(request.error || new Error('Failed to clear offline books.'));
+      request.onerror = () => {
+        const rawErr = request.error;
+        const message =
+          rawErr && typeof rawErr.message === 'string' && rawErr.message.trim().length > 0
+            ? `Failed to clear offline books: ${rawErr.message}`
+            : 'Failed to clear offline books.';
+        reject(new Error(message, { cause: rawErr }));
+      };
+      transaction.onerror = () => {
+        const rawErr = transaction.error;
+        const message =
+          rawErr && typeof rawErr.message === 'string' && rawErr.message.trim().length > 0
+            ? `Failed to clear offline books: ${rawErr.message}`
+            : 'Failed to clear offline books.';
+        reject(new Error(message, { cause: rawErr }));
+      };
     });
 
     if (db.objectStoreNames.contains(COVER_CACHE_STORE)) {
@@ -966,10 +993,15 @@ export async function clearAllOfflineBooks(): Promise<void> {
 
     notifyOfflineStorageChanged();
   } catch (error) {
-    if (error instanceof Error && error.message.includes('Failed to clear offline books')) {
-      throw error;
+    if (
+      dbOpened ||
+      (error instanceof Error && error.message.includes('Failed to clear offline books'))
+    ) {
+      throw error instanceof Error
+        ? error
+        : new Error('Failed to clear offline books.', { cause: error });
     }
-    // Non-blocking fallback
+    // Non-blocking fallback when IndexedDB is unavailable in environment
   }
 }
 

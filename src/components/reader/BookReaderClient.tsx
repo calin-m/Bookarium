@@ -2,13 +2,14 @@
 
 /**
  * @module src/components/reader/BookReaderClient
- * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, bookmark/viewport-aware Read Aloud orchestration, and reader drawer/surface state.
- * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, align `textToRead` with `ReaderSurface`'s formatted/paginated prose while anchoring playback to active silk bookmarks or scroll viewports (`resolveSpeechStartSentenceIndex`, remote `"Bookmark p. X"` jump orchestration, and retained paused speech highlights), and mirror preference mutations locally before scheduling debounced cloud sync (`schedulePreferencesCloudSync`).
- * @rationale Isolating stateful reader orchestration from static SSR metadata shells preserves instant shell painting while coordinating plain-text and rich-archive bookmarks, highlights, bookmark/scroll-aware TTS narration, and offline content reads.
- * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068
+ * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, bookmark/viewport-aware Read Aloud orchestration, and lazy `next/dynamic` secondary drawer/modal orchestration (`preloadReaderDrawers`).
+ * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, share one memoized `formatReaderDisplayContent` pass between `textToRead` and `canAdjustActivePopoverSelection` while anchoring Read Aloud playback to active silk bookmarks or scroll viewports (`resolveSpeechStartSentenceIndex`, remote `"Bookmark p. X"` jump orchestration, and retained paused speech highlights), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), and code-split the 10 secondary drawers/modals behind `next/dynamic` with open-latch mounting plus online idle and offline download `preloadReaderDrawers()` pre-warming so offline reading remains seamless.
+ * @rationale Isolating stateful reader orchestration from static SSR metadata shells and dynamically splitting secondary drawers shrinks initial reader bundle hydration while pre-warming guarantees full offline PWA drawer availability.
+ * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068, ADR-089
  */
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useBookContent } from '@/hooks/queries/useBookContent';
 import { useRichBookArchive } from '@/hooks/queries/useRichBookArchive';
@@ -31,18 +32,8 @@ import {
 } from '@/lib/reader-annotator';
 import { ReaderHeader } from '@/components/reader/ReaderHeader';
 import { ReaderFooter } from '@/components/reader/ReaderFooter';
-import { ReaderTocDrawer } from '@/components/reader/ReaderTocDrawer';
-import { ReaderSearchDrawer } from '@/components/reader/ReaderSearchDrawer';
-import { ReaderControls } from '@/components/reader/ReaderControls';
-import { ReaderLanguageDrawer } from '@/components/reader/ReaderLanguageDrawer';
-import { ReaderSpeechBar } from '@/components/reader/ReaderSpeechBar';
 import { ReaderSurface } from '@/components/reader/ReaderSurface';
 import { ReaderLoadingView } from '@/components/reader/ReaderLoadingView';
-import { TextHighlightPopover } from '@/components/reader/TextHighlightPopover';
-import { ReaderAnnotationsDrawer } from '@/components/reader/ReaderAnnotationsDrawer';
-import { DeleteAnnotationModal } from '@/components/reader/DeleteAnnotationModal';
-import { VolumeCompletionModal } from '@/components/reader/VolumeCompletionModal';
-import { ReaderExitBookmarkModal } from '@/components/reader/ReaderExitBookmarkModal';
 import { useReaderDrawers } from '@/hooks/reader/useReaderDrawers';
 import { useReaderSpeech } from '@/hooks/reader/useReaderSpeech';
 import { resolveSpeechStartSentenceIndex } from '@/lib/speech-utils';
@@ -70,6 +61,57 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore, useBookRating, useReadingStatus } from '@/stores/useBookshelfStore';
 import { ROUTES } from '@/config/routes';
 import type { CatalogBook } from '@/types/book.types';
+
+const loadReaderTocDrawer = () =>
+  import('@/components/reader/ReaderTocDrawer').then((mod) => mod.ReaderTocDrawer);
+const loadReaderSearchDrawer = () =>
+  import('@/components/reader/ReaderSearchDrawer').then((mod) => mod.ReaderSearchDrawer);
+const loadReaderControls = () =>
+  import('@/components/reader/ReaderControls').then((mod) => mod.ReaderControls);
+const loadReaderLanguageDrawer = () =>
+  import('@/components/reader/ReaderLanguageDrawer').then((mod) => mod.ReaderLanguageDrawer);
+const loadReaderSpeechBar = () =>
+  import('@/components/reader/ReaderSpeechBar').then((mod) => mod.ReaderSpeechBar);
+const loadTextHighlightPopover = () =>
+  import('@/components/reader/TextHighlightPopover').then((mod) => mod.TextHighlightPopover);
+const loadReaderAnnotationsDrawer = () =>
+  import('@/components/reader/ReaderAnnotationsDrawer').then((mod) => mod.ReaderAnnotationsDrawer);
+const loadDeleteAnnotationModal = () =>
+  import('@/components/reader/DeleteAnnotationModal').then((mod) => mod.DeleteAnnotationModal);
+const loadVolumeCompletionModal = () =>
+  import('@/components/reader/VolumeCompletionModal').then((mod) => mod.VolumeCompletionModal);
+const loadReaderExitBookmarkModal = () =>
+  import('@/components/reader/ReaderExitBookmarkModal').then((mod) => mod.ReaderExitBookmarkModal);
+
+const ReaderTocDrawer = dynamic(loadReaderTocDrawer, { ssr: false });
+const ReaderSearchDrawer = dynamic(loadReaderSearchDrawer, { ssr: false });
+const ReaderControls = dynamic(loadReaderControls, { ssr: false });
+const ReaderLanguageDrawer = dynamic(loadReaderLanguageDrawer, { ssr: false });
+const ReaderSpeechBar = dynamic(loadReaderSpeechBar, { ssr: false });
+const TextHighlightPopover = dynamic(loadTextHighlightPopover, { ssr: false });
+const ReaderAnnotationsDrawer = dynamic(loadReaderAnnotationsDrawer, { ssr: false });
+const DeleteAnnotationModal = dynamic(loadDeleteAnnotationModal, { ssr: false });
+const VolumeCompletionModal = dynamic(loadVolumeCompletionModal, { ssr: false });
+const ReaderExitBookmarkModal = dynamic(loadReaderExitBookmarkModal, { ssr: false });
+
+/**
+ * Pre-warms all secondary lazy-loaded reader drawer and modal chunks so offline
+ * reading never fails with a chunk load error after downloading or opening online.
+ */
+export async function preloadReaderDrawers(): Promise<void> {
+  await Promise.allSettled([
+    loadReaderTocDrawer(),
+    loadReaderSearchDrawer(),
+    loadReaderControls(),
+    loadReaderLanguageDrawer(),
+    loadReaderSpeechBar(),
+    loadTextHighlightPopover(),
+    loadReaderAnnotationsDrawer(),
+    loadDeleteAnnotationModal(),
+    loadVolumeCompletionModal(),
+    loadReaderExitBookmarkModal(),
+  ]);
+}
 
 export interface BookReaderClientProps {
   initialBook?: CatalogBook | null;
@@ -481,37 +523,43 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     updateAnnotationSelection,
   });
 
+  const rawPageText = readingMode === 'paginated' ? currentPageText : (activeChapter?.content || '');
+  const hasTitleOrAuthor = Boolean(bookTitle || bookAuthor);
+  const formattedPlainText = useMemo(
+    () =>
+      formatReaderDisplayContent(
+        rawPageText,
+        activeChapter,
+        activeChapterIndex,
+        currentChapterPage,
+        readingMode,
+        hasTitleOrAuthor
+      ),
+    [
+      rawPageText,
+      activeChapter,
+      activeChapterIndex,
+      currentChapterPage,
+      readingMode,
+      hasTitleOrAuthor,
+    ]
+  );
+
   // Compute exact visible surface text so split-page highlights safely skip Adjust Mode when partial
   const canAdjustActivePopoverSelection = useMemo(() => {
     if (!selectionPopover.activeAnnotation || selectionPopover.isFellowOnly) {
       return false;
     }
-    const rawVisible =
-      readingMode === 'paginated' ? currentPageText : (activeChapter?.content || '');
-    const visibleText = formatReaderDisplayContent(
-      rawVisible,
-      activeChapter,
-      activeChapterIndex,
-      currentChapterPage,
-      readingMode,
-      Boolean(bookTitle || bookAuthor)
-    );
     return Boolean(
       resolveInitialSelectionOffsets(
-        visibleText,
+        formattedPlainText,
         selectionPopover.activeAnnotation.selectedText
       )
     );
   }, [
     selectionPopover.activeAnnotation,
     selectionPopover.isFellowOnly,
-    activeChapter,
-    activeChapterIndex,
-    bookTitle,
-    bookAuthor,
-    readingMode,
-    currentChapterPage,
-    currentPageText,
+    formattedPlainText,
   ]);
 
   // Dismiss floating text selection popover and selection adjust overlay whenever a reader drawer is toggled
@@ -560,8 +608,6 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     isImmersiveBarsHidden && !activeDrawer && !isSpeechOpen && !selectionPopover.isOpen;
 
   // Active reading content aligned 1:1 with ReaderSurface display prose
-  const rawPageText = readingMode === 'paginated' ? currentPageText : (activeChapter?.content || '');
-
   const textToRead = useMemo(() => {
     if (isRichMode) {
       return (
@@ -570,24 +616,14 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         ] ?? rawPageText
       );
     }
-    return formatReaderDisplayContent(
-      rawPageText,
-      activeChapter,
-      activeChapterIndex,
-      currentChapterPage,
-      readingMode,
-      Boolean(bookTitle || bookAuthor)
-    );
+    return formattedPlainText;
   }, [
     isRichMode,
     richPagination,
     activeChapterIndex,
     currentChapterPage,
     rawPageText,
-    activeChapter,
-    readingMode,
-    bookTitle,
-    bookAuthor,
+    formattedPlainText,
   ]);
   const speechLanguage = resolvedIdentity.languages?.[0] || 'en';
 
@@ -610,6 +646,34 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   const handleFontSizeChange = useMemo(
     () => createSyncedPreferenceSetter(setFontSize),
     [setFontSize]
+  );
+  const handleLineHeightChange = useMemo(
+    () => createSyncedPreferenceSetter(setLineHeight),
+    [setLineHeight]
+  );
+  const handleFontFamilyChange = useMemo(
+    () => createSyncedPreferenceSetter(setFontFamily),
+    [setFontFamily]
+  );
+  const handleThemeChange = useMemo(
+    () => createSyncedPreferenceSetter(setTheme),
+    [setTheme]
+  );
+  const handleBrightnessChange = useMemo(
+    () => createSyncedPreferenceSetter(setBrightness),
+    [setBrightness]
+  );
+  const handleReadingModeChange = useMemo(
+    () => createSyncedPreferenceSetter(setReadingMode),
+    [setReadingMode]
+  );
+  const handleColumnWidthChange = useMemo(
+    () => createSyncedPreferenceSetter(setColumnWidth),
+    [setColumnWidth]
+  );
+  const handlePageTransitionChange = useMemo(
+    () => createSyncedPreferenceSetter(setPageTransition),
+    [setPageTransition]
   );
   const handleSpeechRateChange = useMemo(
     () => createSyncedPreferenceSetter(setSpeechRate),
@@ -637,8 +701,6 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     bookTitle,
     bookAuthor,
     language: speechLanguage,
-    currentPage: currentChapterPage,
-    totalPages: activeChapterPageCount,
     defaultRate: speechRate,
     preferredVoiceURI: speechVoiceURI,
     onRateChange: handleSpeechRateChange,
@@ -705,7 +767,14 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     currentChapterPage,
   ]);
 
-  const { sentenceSpans: speechSentenceSpans, play: playSpeech } = speech;
+  const {
+    sentenceSpans: speechSentenceSpans,
+    play: playSpeech,
+    stop: stopSpeech,
+    isPlaying: isSpeechPlaying,
+    isPaused: isSpeechPaused,
+    currentSentenceIndex: speechCurrentSentenceIndex,
+  } = speech;
 
   const handleToggleSpeech = useCallback(() => {
     setIsImmersiveBarsHidden(false);
@@ -713,25 +782,33 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     setIsSpeechOpen(next);
     if (next) {
       closeDrawer();
-      if (!speech.isPlaying && !speech.isPaused) {
-        speech.play(resolveCurrentSpeechStartIndex());
+      if (!isSpeechPlaying && !isSpeechPaused) {
+        playSpeech(resolveCurrentSpeechStartIndex());
       }
-    } else if (speech.isPlaying || speech.isPaused) {
-      speech.stop();
+    } else if (isSpeechPlaying || isSpeechPaused) {
+      stopSpeech();
     }
-  }, [isSpeechOpen, closeDrawer, speech, resolveCurrentSpeechStartIndex]);
+  }, [
+    isSpeechOpen,
+    closeDrawer,
+    isSpeechPlaying,
+    isSpeechPaused,
+    playSpeech,
+    stopSpeech,
+    resolveCurrentSpeechStartIndex,
+  ]);
 
   const handlePlaySpeech = useCallback(() => {
-    if (speech.currentSentenceIndex > 0) {
-      speech.play();
+    if (speechCurrentSentenceIndex > 0) {
+      playSpeech();
     } else {
-      speech.play(resolveCurrentSpeechStartIndex());
+      playSpeech(resolveCurrentSpeechStartIndex());
     }
-  }, [speech, resolveCurrentSpeechStartIndex]);
+  }, [speechCurrentSentenceIndex, playSpeech, resolveCurrentSpeechStartIndex]);
 
   const handleJumpToBookmarkAndSpeak = useCallback(() => {
     if (!resolvedPinnedBookmark || resolvedPinnedBookmark.bookmarkRow <= 0) return;
-    speech.stop();
+    stopSpeech();
     pendingBookmarkSpeechRef.current = {
       chapterIndex: resolvedPinnedBookmark.chapterIndex,
       chapterPage: resolvedPinnedBookmark.chapterPage,
@@ -740,7 +817,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     };
     jumpTo(resolvedPinnedBookmark.chapterIndex, resolvedPinnedBookmark.chapterPage);
     setBookmarkJumpNonce((n) => n + 1);
-  }, [resolvedPinnedBookmark, speech, jumpTo]);
+  }, [resolvedPinnedBookmark, stopSpeech, jumpTo]);
 
   useEffect(() => {
     const pending = pendingBookmarkSpeechRef.current;
@@ -843,6 +920,68 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
       window.scrollTo(0, 0);
     }
   }, []);
+
+  // Idle pre-warming of lazy-loaded reader drawer chunks when online so offline transitions succeed cleanly
+  useEffect(() => {
+    if (isOffline || typeof window === 'undefined') return;
+    const isIdleSupported = typeof window.requestIdleCallback === 'function';
+    const idleId = isIdleSupported
+      ? window.requestIdleCallback(() => {
+          void preloadReaderDrawers();
+        })
+      : (window.setTimeout(() => {
+          void preloadReaderDrawers();
+        }, 1500) as unknown as number);
+    return () => {
+      if (isIdleSupported && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      } else {
+        window.clearTimeout(idleId);
+      }
+    };
+  }, [isOffline]);
+
+  const isPopoverOpen = selectionPopover.isOpen && !activeDrawer;
+  const isDeleteModalOpen = annotationToDelete !== null;
+
+  const [mountedDrawers, setMountedDrawers] = useState({
+    controls: false,
+    toc: false,
+    search: false,
+    translations: false,
+    speech: false,
+    popover: false,
+    annotations: false,
+    deleteModal: false,
+    completion: false,
+    exitModal: false,
+  });
+
+  if (
+    (isControlsOpen && !mountedDrawers.controls) ||
+    (isTocOpen && !mountedDrawers.toc) ||
+    (isSearchOpen && !mountedDrawers.search) ||
+    (isTranslationsOpen && !mountedDrawers.translations) ||
+    (isSpeechOpen && !mountedDrawers.speech) ||
+    (isPopoverOpen && !mountedDrawers.popover) ||
+    (isAnnotationsOpen && !mountedDrawers.annotations) ||
+    (isDeleteModalOpen && !mountedDrawers.deleteModal) ||
+    (isCompletionModalOpen && !mountedDrawers.completion) ||
+    (isExitModalOpen && !mountedDrawers.exitModal)
+  ) {
+    setMountedDrawers((prev) => ({
+      controls: prev.controls || isControlsOpen,
+      toc: prev.toc || isTocOpen,
+      search: prev.search || isSearchOpen,
+      translations: prev.translations || isTranslationsOpen,
+      speech: prev.speech || isSpeechOpen,
+      popover: prev.popover || isPopoverOpen,
+      annotations: prev.annotations || isAnnotationsOpen,
+      deleteModal: prev.deleteModal || isDeleteModalOpen,
+      completion: prev.completion || isCompletionModalOpen,
+      exitModal: prev.exitModal || isExitModalOpen,
+    }));
+  }
 
   return (
     <div className={`fixed inset-0 h-[100dvh] w-full flex flex-col overflow-hidden overscroll-none transition-colors duration-theme ${activeTheme.surface}`}>
@@ -992,221 +1131,220 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
       />
 
       {/* Floating Appearance & Typography Controls Popover */}
-      <ReaderControls
-        isOpen={isControlsOpen}
-        onClose={closeDrawer}
-        fontSize={fontSize}
-        onFontSizeChange={handleFontSizeChange}
-        lineHeight={lineHeight}
-        onLineHeightChange={(height) => {
-          setLineHeight(height);
-          schedulePreferencesCloudSync();
-        }}
-        fontFamily={fontFamily}
-        onFontFamilyChange={(family) => {
-          setFontFamily(family);
-          schedulePreferencesCloudSync();
-        }}
-        theme={theme}
-        onThemeChange={(nextTheme) => {
-          setTheme(nextTheme);
-          schedulePreferencesCloudSync();
-        }}
-        brightness={brightness}
-        onBrightnessChange={(val) => {
-          setBrightness(val);
-          schedulePreferencesCloudSync();
-        }}
-        readingMode={readingMode}
-        onReadingModeChange={(mode) => {
-          setReadingMode(mode);
-          schedulePreferencesCloudSync();
-        }}
-        columnWidth={columnWidth}
-        onColumnWidthChange={(width) => {
-          setColumnWidth(width);
-          schedulePreferencesCloudSync();
-        }}
-        pageTransition={pageTransition}
-        onPageTransitionChange={(transition) => {
-          setPageTransition(transition);
-          schedulePreferencesCloudSync();
-        }}
-        hasCustomDefaults={Boolean(customDefaults)}
-        isAtCustomDefaults={isAtReaderCustomDefaults}
-        isAtFactoryDefaults={isAtReaderFactoryDefaults}
-        onRevertToCustomDefaults={() => {
-          resetReaderAppearanceToDefaults('custom');
-        }}
-        onResetToFactoryDefaults={() => {
-          resetReaderAppearanceToDefaults('factory', { tier: performanceTier });
-        }}
-        exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
-        onExitBookmarkReminderChange={handleExitBookmarkReminderChange}
-      />
+      {(isControlsOpen || mountedDrawers.controls) && (
+        <ReaderControls
+          isOpen={isControlsOpen}
+          onClose={closeDrawer}
+          fontSize={fontSize}
+          onFontSizeChange={handleFontSizeChange}
+          lineHeight={lineHeight}
+          onLineHeightChange={handleLineHeightChange}
+          fontFamily={fontFamily}
+          onFontFamilyChange={handleFontFamilyChange}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+          brightness={brightness}
+          onBrightnessChange={handleBrightnessChange}
+          readingMode={readingMode}
+          onReadingModeChange={handleReadingModeChange}
+          columnWidth={columnWidth}
+          onColumnWidthChange={handleColumnWidthChange}
+          pageTransition={pageTransition}
+          onPageTransitionChange={handlePageTransitionChange}
+          hasCustomDefaults={Boolean(customDefaults)}
+          isAtCustomDefaults={isAtReaderCustomDefaults}
+          isAtFactoryDefaults={isAtReaderFactoryDefaults}
+          onRevertToCustomDefaults={() => {
+            resetReaderAppearanceToDefaults('custom');
+          }}
+          onResetToFactoryDefaults={() => {
+            resetReaderAppearanceToDefaults('factory', { tier: performanceTier });
+          }}
+          exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
+          onExitBookmarkReminderChange={handleExitBookmarkReminderChange}
+        />
+      )}
 
       {/* Slide-out Table of Contents Drawer */}
-      <ReaderTocDrawer
-        isOpen={isTocOpen}
-        onClose={closeDrawer}
-        chapters={chaptersWithPagination}
-        activeChapterIndex={activeChapterIndex}
-        onSelectChapter={handleSelectChapter}
-        bookTitle={bookTitle}
-        theme={theme}
-      />
+      {(isTocOpen || mountedDrawers.toc) && (
+        <ReaderTocDrawer
+          isOpen={isTocOpen}
+          onClose={closeDrawer}
+          chapters={chaptersWithPagination}
+          activeChapterIndex={activeChapterIndex}
+          onSelectChapter={handleSelectChapter}
+          bookTitle={bookTitle}
+          theme={theme}
+        />
+      )}
 
       {/* Slide-out In-Book Full-Text Search Drawer */}
-      <ReaderSearchDrawer
-        isOpen={isSearchOpen}
-        onClose={closeDrawer}
-        chapters={chaptersWithPagination}
-        fontSize={fontSize}
-        onSelectMatch={handleSelectSearchMatch}
-        bookTitle={bookTitle}
-        theme={theme}
-      />
+      {(isSearchOpen || mountedDrawers.search) && (
+        <ReaderSearchDrawer
+          isOpen={isSearchOpen}
+          onClose={closeDrawer}
+          chapters={chaptersWithPagination}
+          fontSize={fontSize}
+          onSelectMatch={handleSelectSearchMatch}
+          bookTitle={bookTitle}
+          theme={theme}
+        />
+      )}
 
       {/* Slide-out Language Editions & Translations Drawer */}
-      <ReaderLanguageDrawer
-        isOpen={isTranslationsOpen}
-        onClose={closeDrawer}
-        translations={translations}
-        onSelectTranslation={(targetBookId) => {
-          router.replace(ROUTES.READ(targetBookId));
-        }}
-        theme={theme}
-      />
+      {(isTranslationsOpen || mountedDrawers.translations) && (
+        <ReaderLanguageDrawer
+          isOpen={isTranslationsOpen}
+          onClose={closeDrawer}
+          translations={translations}
+          onSelectTranslation={(targetBookId) => {
+            router.replace(ROUTES.READ(targetBookId));
+          }}
+          theme={theme}
+        />
+      )}
 
       {/* Floating Read Aloud Audio Narration Mini-Bar */}
-      <ReaderSpeechBar
-        speech={speech}
-        isOpen={isSpeechOpen}
-        isDrawerOpen={Boolean(activeDrawer)}
-        onPlay={handlePlaySpeech}
-        onClose={() => {
-          speech.stop();
-          setIsSpeechOpen(false);
-        }}
-        remoteBookmarkPage={remoteBookmarkPage}
-        onStartFromRemoteBookmark={handleJumpToBookmarkAndSpeak}
-        theme={theme}
-        bookTitle={bookTitle}
-        currentPage={currentChapterPage}
-        totalPages={activeChapterPageCount}
-        isPrevDisabled={isPrevDisabled}
-        isNextDisabled={isNextDisabled}
-      />
+      {(isSpeechOpen || mountedDrawers.speech) && (
+        <ReaderSpeechBar
+          speech={speech}
+          isOpen={isSpeechOpen}
+          isDrawerOpen={Boolean(activeDrawer)}
+          onPlay={handlePlaySpeech}
+          onClose={() => {
+            stopSpeech();
+            setIsSpeechOpen(false);
+          }}
+          remoteBookmarkPage={remoteBookmarkPage}
+          onStartFromRemoteBookmark={handleJumpToBookmarkAndSpeak}
+          theme={theme}
+          bookTitle={bookTitle}
+          currentPage={currentChapterPage}
+          totalPages={activeChapterPageCount}
+          isPrevDisabled={isPrevDisabled}
+          isNextDisabled={isNextDisabled}
+        />
+      )}
 
       {/* Text Highlight & Annotations Floating Contextual Popover */}
-      <TextHighlightPopover
-        isOpen={selectionPopover.isOpen && !activeDrawer}
-        selectedText={selectionPopover.selectedText}
-        position={selectionPopover.position}
-        activeColor={selectionPopover.activeAnnotation?.color}
-        existingNote={selectionPopover.activeAnnotation?.note}
-        existingAnnotationId={selectionPopover.activeAnnotation?.id}
-        fellowAnnotation={selectionPopover.fellowAnnotation}
-        isFellowOnly={selectionPopover.isFellowOnly}
-        isSpeechOpen={isSpeechOpen}
-        onSelectColor={handleSelectColor}
-        onSaveNote={handleSaveNote}
-        onDelete={handleDeleteAnnotation}
-        onAdjustSelection={
-          canAdjustActivePopoverSelection
-            ? () => startAdjustingSelection(selectionPopover.activeAnnotation)
-            : undefined
-        }
-        onClose={dismissSelectionPopover}
-        theme={theme}
-      />
+      {(isPopoverOpen || mountedDrawers.popover) && (
+        <TextHighlightPopover
+          isOpen={isPopoverOpen}
+          selectedText={selectionPopover.selectedText}
+          position={selectionPopover.position}
+          activeColor={selectionPopover.activeAnnotation?.color}
+          existingNote={selectionPopover.activeAnnotation?.note}
+          existingAnnotationId={selectionPopover.activeAnnotation?.id}
+          fellowAnnotation={selectionPopover.fellowAnnotation}
+          isFellowOnly={selectionPopover.isFellowOnly}
+          isSpeechOpen={isSpeechOpen}
+          onSelectColor={handleSelectColor}
+          onSaveNote={handleSaveNote}
+          onDelete={handleDeleteAnnotation}
+          onAdjustSelection={
+            canAdjustActivePopoverSelection
+              ? () => startAdjustingSelection(selectionPopover.activeAnnotation)
+              : undefined
+          }
+          onClose={dismissSelectionPopover}
+          theme={theme}
+        />
+      )}
 
       {/* Slide-out Annotations & Highlights Drawer */}
-      <ReaderAnnotationsDrawer
-        isOpen={isAnnotationsOpen}
-        onClose={closeDrawer}
-        annotations={bookAnnotations}
-        fellowAnnotations={bookFellowAnnotations}
-        pinnedBookmark={resolvedPinnedBookmark}
-        isViewingPinnedBookmarkPage={isViewingPinnedBookmarkPage}
-        onJumpToBookmark={() => {
-          if (!resolvedPinnedBookmark) return;
-          setActiveAnnotationTargetId(null);
-          jumpTo(resolvedPinnedBookmark.chapterIndex, resolvedPinnedBookmark.chapterPage);
-          setBookmarkJumpNonce((n) => n + 1);
-          closeDrawer();
-        }}
-        onClearBookmark={() => setBookmarkRow(0)}
-        hasActiveSymposium={Boolean(activeSymposium)}
-        symposiumCompanionUsername={symposiumCompanion?.username}
-        symposiumCompanionDisplayName={symposiumCompanion?.displayName}
-        activeChapterIndex={activeChapterIndex}
-        activeChapterPage={currentChapterPage}
-        furthestChapterIndex={furthestReadPosition.chapterIndex}
-        furthestChapterPage={furthestReadPosition.chapterPage}
-        spoilerShieldEnabled={spoilerShieldEnabled}
-        onToggleSpoilerShield={handleSpoilerShieldChange}
-        bookTitle={bookTitle}
-        theme={theme}
-        onJumpToAnnotation={handleJumpToAnnotation}
-        onDeleteAnnotation={(id) => deleteAnnotation(id, user?.id)}
-        onUpdateNote={(id, note) => updateAnnotationNote(id, note, user?.id)}
-        onSaveFellowAnnotation={async (fellow, noteText, color) => {
-          await saveNewBookAnnotation({
-            chapterIndex: fellow.chapterIndex,
-            chapterPage: fellow.chapterPage,
-            selectedText: fellow.selectedText,
-            color: color || 'yellow',
-            note: noteText,
-          });
-        }}
-      />
+      {(isAnnotationsOpen || mountedDrawers.annotations) && (
+        <ReaderAnnotationsDrawer
+          isOpen={isAnnotationsOpen}
+          onClose={closeDrawer}
+          annotations={bookAnnotations}
+          fellowAnnotations={bookFellowAnnotations}
+          pinnedBookmark={resolvedPinnedBookmark}
+          isViewingPinnedBookmarkPage={isViewingPinnedBookmarkPage}
+          onJumpToBookmark={() => {
+            if (!resolvedPinnedBookmark) return;
+            setActiveAnnotationTargetId(null);
+            jumpTo(resolvedPinnedBookmark.chapterIndex, resolvedPinnedBookmark.chapterPage);
+            setBookmarkJumpNonce((n) => n + 1);
+            closeDrawer();
+          }}
+          onClearBookmark={() => setBookmarkRow(0)}
+          hasActiveSymposium={Boolean(activeSymposium)}
+          symposiumCompanionUsername={symposiumCompanion?.username}
+          symposiumCompanionDisplayName={symposiumCompanion?.displayName}
+          activeChapterIndex={activeChapterIndex}
+          activeChapterPage={currentChapterPage}
+          furthestChapterIndex={furthestReadPosition.chapterIndex}
+          furthestChapterPage={furthestReadPosition.chapterPage}
+          spoilerShieldEnabled={spoilerShieldEnabled}
+          onToggleSpoilerShield={handleSpoilerShieldChange}
+          bookTitle={bookTitle}
+          theme={theme}
+          onJumpToAnnotation={handleJumpToAnnotation}
+          onDeleteAnnotation={(id) => deleteAnnotation(id, user?.id)}
+          onUpdateNote={(id, note) => updateAnnotationNote(id, note, user?.id)}
+          onSaveFellowAnnotation={async (fellow, noteText, color) => {
+            await saveNewBookAnnotation({
+              chapterIndex: fellow.chapterIndex,
+              chapterPage: fellow.chapterPage,
+              selectedText: fellow.selectedText,
+              color: color || 'yellow',
+              note: noteText,
+            });
+          }}
+        />
+      )}
 
       {/* Delete Single Annotation Confirmation Modal */}
-      <DeleteAnnotationModal
-        isOpen={annotationToDelete !== null}
-        onClose={() => setAnnotationToDelete(null)}
-        onConfirm={async () => {
-          if (annotationToDelete) {
-            await deleteAnnotation(annotationToDelete.id, user?.id);
-            setAnnotationToDelete(null);
-          }
-        }}
-        annotation={annotationToDelete}
-        theme={theme}
-        backdropClassName="bg-black/40 backdrop-blur-xs"
-      />
+      {(isDeleteModalOpen || mountedDrawers.deleteModal) && (
+        <DeleteAnnotationModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setAnnotationToDelete(null)}
+          onConfirm={async () => {
+            if (annotationToDelete) {
+              await deleteAnnotation(annotationToDelete.id, user?.id);
+              setAnnotationToDelete(null);
+            }
+          }}
+          annotation={annotationToDelete}
+          theme={theme}
+          backdropClassName="bg-black/40 backdrop-blur-xs"
+        />
+      )}
 
       {/* Volume Completion Modal */}
-      <VolumeCompletionModal
-        isOpen={isCompletionModalOpen}
-        onClose={dismissCompletionModal}
-        bookTitle={bookTitle}
-        bookRating={bookRating}
-        onRateChange={(newRating) => setBookRating(numericId, newRating, user?.id)}
-        onOpenBookshelf={() => {
-          router.push(ROUTES.BOOKSHELF);
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }
-        }}
-        theme={theme}
-      />
+      {(isCompletionModalOpen || mountedDrawers.completion) && (
+        <VolumeCompletionModal
+          isOpen={isCompletionModalOpen}
+          onClose={dismissCompletionModal}
+          bookTitle={bookTitle}
+          bookRating={bookRating}
+          onRateChange={(newRating) => setBookRating(numericId, newRating, user?.id)}
+          onOpenBookshelf={() => {
+            router.push(ROUTES.BOOKSHELF);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
+          }}
+          theme={theme}
+        />
+      )}
 
       {/* Exit Bookmark Discovery & Reminder Modal */}
-      <ReaderExitBookmarkModal
-        isOpen={isExitModalOpen}
-        onClose={closeExitModal}
-        onConfirmExitWithoutSaving={handleConfirmExitWithoutSaving}
-        onConfirmBookmarkAndExit={handleConfirmBookmarkAndExit}
-        bookTitle={bookTitle}
-        currentPage={currentGlobalPage}
-        isUnderThreshold={isUnderThreshold}
-        theme={theme}
-        backdropClassName="bg-black/40 backdrop-blur-xs"
-        initialReminderEnabled={exitBookmarkReminderEnabled}
-        onToggleReminder={handleExitBookmarkReminderChange}
-      />
+      {(isExitModalOpen || mountedDrawers.exitModal) && (
+        <ReaderExitBookmarkModal
+          isOpen={isExitModalOpen}
+          onClose={closeExitModal}
+          onConfirmExitWithoutSaving={handleConfirmExitWithoutSaving}
+          onConfirmBookmarkAndExit={handleConfirmBookmarkAndExit}
+          bookTitle={bookTitle}
+          currentPage={currentGlobalPage}
+          isUnderThreshold={isUnderThreshold}
+          theme={theme}
+          backdropClassName="bg-black/40 backdrop-blur-xs"
+          initialReminderEnabled={exitBookmarkReminderEnabled}
+          onToggleReminder={handleExitBookmarkReminderChange}
+        />
+      )}
 
     </div>
   );

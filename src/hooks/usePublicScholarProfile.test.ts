@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { usePublicScholarProfile } from './usePublicScholarProfile';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -25,16 +25,20 @@ describe('usePublicScholarProfile', () => {
       savedBooks: [],
       favoriteBooks: [],
       recentBooks: [],
-      syncWithCloud: vi.fn().mockResolvedValue(undefined),
     });
+    vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     useReaderStore.setState({
       readingProgress: {},
-      syncWithCloud: vi.fn().mockResolvedValue(undefined),
     });
+    vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     useHabitsStore.setState({
       activeDates: [],
       annualGoal: 12,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('rejects malformed handles immediately and sets not-found title without querying Supabase', async () => {
@@ -176,8 +180,8 @@ describe('usePublicScholarProfile', () => {
       cloudBookshelves: [],
       cloudBookshelfItems: [],
       bookStatuses: { 1342: 'finished' },
-      syncWithCloud: vi.fn().mockResolvedValue(undefined),
     });
+    vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'profiles') {

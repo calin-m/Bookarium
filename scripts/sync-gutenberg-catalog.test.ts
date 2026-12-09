@@ -1010,7 +1010,7 @@ describe('sync-gutenberg-catalog parser', () => {
         const emittedRows: string[][] = [];
         const meta = await streamGutenbergCatalog(
           async (row: string[]) => {
-            await new Promise((r) => setTimeout(r, 5));
+            await Promise.resolve();
             emittedRows.push(row);
           },
           {
@@ -1069,7 +1069,7 @@ describe('sync-gutenberg-catalog parser', () => {
 
   describe('Permanent Catalog Snapshot Cache & Quote Pool Diff Engine', () => {
     it('saves and loads compressed .json.gz snapshot caches and enforces the minCatalogSize safety floor', () => {
-      const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-catalog-cache-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-catalog-cache-'));
       const cacheFile = path.join(tmpDir, 'gutenberg-catalog-cache.json.gz');
       const silentLogger = { log: vi.fn(), warn: vi.fn() };
 
@@ -1229,7 +1229,7 @@ describe('sync-gutenberg-catalog parser', () => {
     });
 
     it('computes Two-Tier quote pool promotedIds, demotedIds, and candidatePoolIds and writes quote-diff.json', () => {
-      const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-quote-diff-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-quote-diff-'));
       const diffFile = path.join(tmpDir, 'quote-diff.json');
       try {
         const booksById = new Map([

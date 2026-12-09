@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   FACTORY_PREFERENCES,
   getFactoryPreferences,
@@ -41,6 +41,11 @@ describe('preferences-sync', () => {
     });
     useAnnotationStore.getState().setSpoilerShieldEnabled(true);
     useAuthStore.setState({ user: null, profile: null });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   describe('sanitizePreferencesSnapshot & equality helpers', () => {
@@ -238,10 +243,11 @@ describe('preferences-sync', () => {
     it('schedules debounced cloud sync and pushes preferences payload to updateProfile', () => {
       vi.useFakeTimers();
       try {
-        const mockUpdateProfile = vi.fn().mockResolvedValue({ error: null });
+        const mockUpdateProfile = vi
+          .spyOn(useAuthStore.getState(), 'updateProfile')
+          .mockResolvedValue({ error: null });
         useAuthStore.setState({
           user: { id: 'user-123' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
-          updateProfile: mockUpdateProfile,
         });
 
         applyPreferencesSnapshot({ theme: 'dark', fontSize: 20 }, { syncDelayMs: 300 });
@@ -298,10 +304,11 @@ describe('preferences-sync', () => {
     });
 
     it('pushes newer local preferences to cloud when local preferencesUpdatedAt is newer than remote', () => {
-      const mockUpdateProfile = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdateProfile = vi
+        .spyOn(useAuthStore.getState(), 'updateProfile')
+        .mockResolvedValue({ error: null });
       useAuthStore.setState({
         user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
-        updateProfile: mockUpdateProfile,
       });
 
       applyPreferencesSnapshot({ theme: 'dark', fontSize: 24 }, { syncCloud: false });
@@ -370,10 +377,11 @@ describe('preferences-sync', () => {
     });
 
     it('self-heals divergent useThemeStore vs useReaderStore theme and preserves local dark/sepia over empty cloud preferences on refresh', () => {
-      const mockUpdateProfile = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdateProfile = vi
+        .spyOn(useAuthStore.getState(), 'updateProfile')
+        .mockResolvedValue({ error: null });
       useAuthStore.setState({
         user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
-        updateProfile: mockUpdateProfile,
       });
 
       // 1. Divergent state: useThemeStore is dark while useReaderStore is light
@@ -428,11 +436,65 @@ describe('preferences-sync', () => {
       });
     });
 
-    it('flushPendingPreferencesCloudSync short-circuits when clean or offline and flushes scheduled updates immediately', async () => {
-      const mockUpdateProfile = vi.fn().mockResolvedValue({ error: null });
+    it('reconciles newer cloud customDefaults and non-theme preferences even when self-healing globalTheme !== readerTheme drift', () => {
+      const mockUpdateProfile = vi
+        .spyOn(useAuthStore.getState(), 'updateProfile')
+        .mockResolvedValue({ error: null });
       useAuthStore.setState({
         user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
-        updateProfile: mockUpdateProfile,
+      });
+
+      usePreferencesStore.getState().setPreferencesUpdatedAt('2026-10-01T00:00:00.000Z');
+      useThemeStore.getState().setTheme('light');
+      useReaderStore.setState({ theme: 'dark', fontSize: 16 });
+
+      const newerCloudProfile: Profile = {
+        id: 'u1',
+        display_name: 'Scholar',
+        username: 'scholar',
+        bio: null,
+        is_public: false,
+        show_streak: true,
+        show_challenge: true,
+        show_bookshelves: true,
+        preferences: {
+          active: {
+            ...FACTORY_PREFERENCES,
+            theme: 'sepia',
+            fontSize: 22,
+          },
+          customDefaults: {
+            ...FACTORY_PREFERENCES,
+            theme: 'sepia',
+            fontSize: 20,
+          },
+          updatedAt: '2026-11-15T12:00:00.000Z',
+        },
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-11-15T12:00:00.000Z',
+      };
+
+      reconcileCloudPreferencesWithLocal(newerCloudProfile);
+
+      // Theme drift heals to globalTheme ('light') while preserving cloud customDefaults & fontSize
+      expect(useThemeStore.getState().theme).toBe('light');
+      expect(useReaderStore.getState().theme).toBe('light');
+      expect(useReaderStore.getState().fontSize).toBe(22);
+      expect(usePreferencesStore.getState().customDefaults?.fontSize).toBe(20);
+      expect(mockUpdateProfile).toHaveBeenCalledWith({
+        preferences: expect.objectContaining({
+          active: expect.objectContaining({ theme: 'light', fontSize: 22 }),
+          customDefaults: expect.objectContaining({ fontSize: 20 }),
+        }),
+      });
+    });
+
+    it('flushPendingPreferencesCloudSync short-circuits when clean or offline and flushes scheduled updates immediately', async () => {
+      const mockUpdateProfile = vi
+        .spyOn(useAuthStore.getState(), 'updateProfile')
+        .mockResolvedValue({ error: null });
+      useAuthStore.setState({
+        user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
       });
 
       // 1. Clean state triggers zero updateProfile calls

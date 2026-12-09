@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ConfirmDeletionPage from './page';
 import { useAuthStore } from '@/stores/useAuthStore';
 
@@ -14,6 +14,11 @@ vi.mock('next/navigation', () => ({
 describe('ConfirmDeletionPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('renders loading state when isLoading is true', () => {
@@ -38,16 +43,15 @@ describe('ConfirmDeletionPage', () => {
   });
 
   it('blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link', async () => {
-    const mockDeleteAccount = vi.fn().mockResolvedValue({ error: null });
-    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(false);
-    const mockRequestAccountDeletion = vi.fn().mockResolvedValue({ error: null });
+    vi.spyOn(useAuthStore.getState(), 'deleteAccount').mockResolvedValue({ error: null });
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(false);
+    const mockRequestAccountDeletion = vi
+      .spyOn(useAuthStore.getState(), 'requestAccountDeletion')
+      .mockResolvedValue({ error: null });
 
     useAuthStore.setState({
       user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
       isLoading: false,
-      deleteAccount: mockDeleteAccount,
-      verifyDeletionSession: mockVerifyDeletionSession,
-      requestAccountDeletion: mockRequestAccountDeletion,
     });
 
     render(<ConfirmDeletionPage />);
@@ -65,14 +69,14 @@ describe('ConfirmDeletionPage', () => {
   });
 
   it('renders authenticated confirmation portal and handles successful deletion', async () => {
-    const mockDeleteAccount = vi.fn().mockResolvedValue({ error: null });
-    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(true);
+    const mockDeleteAccount = vi
+      .spyOn(useAuthStore.getState(), 'deleteAccount')
+      .mockResolvedValue({ error: null });
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(true);
 
     useAuthStore.setState({
       user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
       isLoading: false,
-      deleteAccount: mockDeleteAccount,
-      verifyDeletionSession: mockVerifyDeletionSession,
     });
 
     render(<ConfirmDeletionPage />);
@@ -95,14 +99,14 @@ describe('ConfirmDeletionPage', () => {
   });
 
   it('renders error message if deleteAccount fails', async () => {
-    const mockDeleteAccount = vi.fn().mockResolvedValue({ error: { message: 'Network deletion error' } });
-    const mockVerifyDeletionSession = vi.fn().mockResolvedValue(true);
+    const mockDeleteAccount = vi
+      .spyOn(useAuthStore.getState(), 'deleteAccount')
+      .mockResolvedValue({ error: new Error('Network deletion error') });
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(true);
 
     useAuthStore.setState({
       user: { id: 'u-del', email: 'delete-me@bookarium.test' } as any,
       isLoading: false,
-      deleteAccount: mockDeleteAccount,
-      verifyDeletionSession: mockVerifyDeletionSession,
     });
 
     render(<ConfirmDeletionPage />);

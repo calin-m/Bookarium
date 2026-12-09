@@ -3,9 +3,9 @@
 /**
  * @module src/components/reader/ReaderSurface
  * @scope Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, safe-band Read Aloud auto-scrolling and lazy viewport-offset metrics (`onRegisterViewportMetricsGetter`), synchronous render-phase 3D curl state (`ReaderPageCurlOverlay` / `.animate-page-turn`), and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, and `ReaderSectionBanner`.
- * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside in-memory `pageScrollTopCacheRef` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, `underlayHighlightedSentence: undefined` isolation on forward underlays, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips; keep Read Aloud's active `[data-testid="speech-highlight"]` inside the safe visible band above `ReaderSpeechBar` (`useLayoutEffect` commit registration for `onRegisterViewportMetricsGetter`, `resolveFirstVisibleSourceOffset` + smooth auto-scroll guarded by `!isFlipping3d && !isDraggingBookmark && !targetAnnotationId && !adjustingAnnotation && mainEl.clientHeight > 0 && markRect.height > 0` while honoring `prefersReducedMotion`); allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
- * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, lazy viewport-metrics callbacks and safe-band speech auto-scrolling keep Read Aloud synchronized without scroll-listener thrash, and tactile finger drags peel annotated paper sheets seamlessly without shifting session/progress state until release commits.
- * @adr ADR-001, ADR-016, ADR-018, ADR-019, ADR-068, ADR-080
+ * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; record pre-flip `scrollTop` per `${activeChapterIndex}:${chapterPage}` inside a layout-scoped, LRU-bounded `pageScrollTopCacheRef` (`100` entries, purged cleanly after mount when font/layout props change) and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate both triggered clicks and finger-scrubbed tactile `'3d'` curls (`scrubProgress`, `scrubAnchorY`, velocity-scaled settlement, read-only `prevPagePreview`/`nextPagePreview` with `pageScrollTopCacheRef`-first / `prevPageBookmarkRow`-fallback `incoming-unfurl` offsets, `outgoingBookmarkRow` preview badges, `underlayHighlightedSentence: undefined` isolation on forward underlays, and annotated snapshot/underlay previews isolated under `isOverlayPreview: true` without duplicate `data-annotation-id` anchors or interactive test IDs) exclusively to a viewport-pinned `sticky` `ReaderPageCurlOverlay` preserving `outgoingScrollTop` and suppressing duplicate post-commit flips (updating `hasRenderVisualsChanged` only when `effectiveTransition === '3d' && readingMode === 'paginated'` and cleaning up nested annotation highlight timers on unmount); keep Read Aloud's active `[data-testid="speech-highlight"]` inside the safe visible band above `ReaderSpeechBar` (`useLayoutEffect` commit registration for `onRegisterViewportMetricsGetter`, `resolveFirstVisibleSourceOffset` + smooth auto-scroll guarded by `!isFlipping3d && !isDraggingBookmark && !targetAnnotationId && !adjustingAnnotation && mainEl.clientHeight > 0 && markRect.height > 0` while honoring `usePrefersReducedMotion`); allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`) so tap-and-release still opens annotation popovers; cancel active curls immediately when bookmark interaction, pinch, selection, or `touchcancel` occurs; downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, gating visual-change re-renders to 3D paginated mode avoids double-renders on every spoken TTS sentence, and purging layout-reflow scroll caches prevents stale pixel offsets after typography changes.
+ * @adr ADR-001, ADR-018, ADR-019, ADR-068, ADR-080, ADR-089
  */
 
 import React, {
@@ -14,11 +14,12 @@ import React, {
   useEffect,
   useLayoutEffect,
   useCallback,
-  useSyncExternalStore,
+  useMemo,
 } from 'react';
 import { animate, motion, AnimatePresence, useMotionValue } from 'framer-motion';
 import { BookOpen, ZoomIn } from 'lucide-react';
 import { motionTokens } from '@/components/motion/motion-config';
+import { usePrefersReducedMotion } from '@/hooks/usePerformanceTier';
 import type {
   ReaderTheme,
   ReaderFontFamily,
@@ -56,24 +57,7 @@ import { ReaderPageCurlOverlay } from './ReaderPageCurlOverlay';
 import { ReaderHighlightAdjustOverlay } from './ReaderHighlightAdjustOverlay';
 import { ReaderAnnotatedProse, ReaderSectionBanner } from './ReaderAnnotatedProse';
 
-function subscribePrefersReducedMotion(callback: () => void): () => void {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return () => {};
-  }
-  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (media.addEventListener) {
-    media.addEventListener('change', callback);
-    return () => media.removeEventListener('change', callback);
-  }
-  return () => {};
-}
-
-function getPrefersReducedMotionSnapshot(): boolean {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+const MAX_SCROLL_TOP_CACHE_ENTRIES = 100;
 
 interface PageRenderSnapshot {
   key: string;
@@ -247,14 +231,12 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const activeTheme = getReaderTheme(theme);
   const mainRef = useRef<HTMLElement>(null);
   const pageScrollTopCacheRef = useRef<Map<string, number>>(new Map());
+  const layoutScrollCacheKey = `${fontSize}:${lineHeight}:${columnWidth}:${fontFamily}:${readingMode}`;
+  const prevLayoutScrollCacheKeyRef = useRef<string>(layoutScrollCacheKey);
   const overlayContainerRef = useRef<HTMLDivElement>(null);
   const contentBodyRef = useRef<HTMLDivElement>(null);
   const bookmarkElRef = useRef<HTMLDivElement>(null);
-  const prefersReducedMotion = useSyncExternalStore(
-    subscribePrefersReducedMotion,
-    getPrefersReducedMotionSnapshot,
-    () => false
-  );
+  const prefersReducedMotion = usePrefersReducedMotion();
   const isRichMode = richPageNodes !== undefined;
   const effectiveTransition: ReaderPageTransition = prefersReducedMotion
     ? 'off'
@@ -282,16 +264,28 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const chapterTitleText = chapter?.displayTitle || chapter?.title;
   const rawContentToDisplay =
     readingMode === 'paginated' ? currentPageText : (chapter?.content || '');
-  const contentToDisplay = isRichMode
-    ? rawContentToDisplay
-    : formatReaderDisplayContent(
-        rawContentToDisplay,
-        chapter,
-        activeChapterIndex,
-        chapterPage,
-        readingMode,
-        hasTitleOrAuthor
-      );
+  const contentToDisplay = useMemo(
+    () =>
+      isRichMode
+        ? rawContentToDisplay
+        : formatReaderDisplayContent(
+            rawContentToDisplay,
+            chapter,
+            activeChapterIndex,
+            chapterPage,
+            readingMode,
+            hasTitleOrAuthor
+          ),
+    [
+      isRichMode,
+      rawContentToDisplay,
+      chapter,
+      activeChapterIndex,
+      chapterPage,
+      readingMode,
+      hasTitleOrAuthor,
+    ]
+  );
 
   const clearAllActiveFlips = useCallback(() => {
     if (scrubSettleTimerRef.current) {
@@ -430,10 +424,17 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         };
       }
       const currentScrollTop = mainRef.current?.scrollTop ?? capturedScrollRef.current.top;
-      pageScrollTopCacheRef.current.set(
-        `${activeChapterIndex}:${chapterPage ?? 1}`,
-        currentScrollTop
-      );
+      const scrollCacheKey = `${activeChapterIndex}:${chapterPage ?? 1}`;
+      const scrollCache = pageScrollTopCacheRef.current;
+      if (scrollCache.has(scrollCacheKey)) {
+        scrollCache.delete(scrollCacheKey);
+      } else if (scrollCache.size >= MAX_SCROLL_TOP_CACHE_ENTRIES) {
+        const oldestKey = scrollCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          scrollCache.delete(oldestKey);
+        }
+      }
+      scrollCache.set(scrollCacheKey, currentScrollTop);
       const viewportHeight =
         mainRef.current?.clientHeight ||
         capturedScrollRef.current.height ||
@@ -633,6 +634,12 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 
   // Pre-paint paginated scroll-to-top on page/chapter turn, or synchronous bookmark centering on resume
   useLayoutEffect(() => {
+    if (prevLayoutScrollCacheKeyRef.current !== layoutScrollCacheKey) {
+      prevLayoutScrollCacheKeyRef.current = layoutScrollCacheKey;
+      pageScrollTopCacheRef.current.clear();
+      lastAutoScrolledTargetRef.current = null;
+    }
+
     const pageContextKey = `${activeChapterIndex}:${chapterPage ?? 1}:${currentPageText.length}`;
     if (lastAutoScrollPageContextRef.current !== pageContextKey) {
       lastAutoScrollPageContextRef.current = pageContextKey;
@@ -644,12 +651,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       const currentScrollKey = `${activeChapterIndex}:${chapterPage ?? 1}`;
       const cachedScrollTop = pageScrollTopCacheRef.current.get(currentScrollKey);
       const behavior: ScrollBehavior =
-        effectiveTransition === '3d' ||
-        prefersReducedMotion ||
-        (typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        effectiveTransition === '3d' || prefersReducedMotion
           ? 'instant'
-          : 'smooth';
+          : resolveAccessibleScrollBehavior('smooth');
       if (cachedScrollTop !== undefined && lastAutoScrolledTargetRef.current === null) {
         lastAutoScrolledTargetRef.current = `${currentScrollKey}:cached`;
         mainRef.current.scrollTo({
@@ -707,6 +711,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     effectiveTransition,
     prefersReducedMotion,
     targetAnnotationId,
+    layoutScrollCacheKey,
     bookmarkRow,
     bookmarkText,
     activeSpan,
@@ -719,6 +724,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   // Center and visually accent the targeted highlighted passage
   useEffect(() => {
     if (!targetAnnotationId || isLoading) return;
+    let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
     const timer = setTimeout(() => {
       try {
@@ -735,17 +741,21 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
             block: 'center',
           });
           targetEl.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse', 'motion-reduce:animate-none');
-          const clearTimer = setTimeout(() => {
+          clearTimer = setTimeout(() => {
             targetEl.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'animate-pulse', 'motion-reduce:animate-none');
           }, 2500);
-          return () => clearTimeout(clearTimer);
         }
       } catch {
         // Ignore malformed annotation query parameters cleanly
       }
     }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (clearTimer !== null) {
+        clearTimeout(clearTimer);
+      }
+    };
   }, [targetAnnotationId, currentPageText, activeChapterIndex, isLoading, readingMode]);
 
   const { handleSelection } = useReaderTextSelection({
@@ -781,6 +791,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     annotations: effectiveAnnotations,
     highlightedSentence,
     highlightedSentenceOffsetRatio,
+    layoutScrollCacheKey,
     bookmarkRow,
     isLoading,
     isError,
@@ -790,11 +801,14 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     setActiveFlip(null);
   }
 
+  const shouldTrackRenderVisuals =
+    effectiveTransition === '3d' && readingMode === 'paginated';
   const hasRenderVisualsChanged =
-    prevSnapshot.highlightedSentence !== highlightedSentence ||
-    prevSnapshot.highlightedSentenceOffsetRatio !== highlightedSentenceOffsetRatio ||
-    prevSnapshot.bookmarkRow !== bookmarkRow ||
-    !areAnnotationRenderListsEqual(prevSnapshot.annotations, effectiveAnnotations);
+    shouldTrackRenderVisuals &&
+    (prevSnapshot.highlightedSentence !== highlightedSentence ||
+      prevSnapshot.highlightedSentenceOffsetRatio !== highlightedSentenceOffsetRatio ||
+      prevSnapshot.bookmarkRow !== bookmarkRow ||
+      !areAnnotationRenderListsEqual(prevSnapshot.annotations, effectiveAnnotations));
 
   if (
     prevSnapshot.key !== effectivePageKey ||

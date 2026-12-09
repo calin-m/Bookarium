@@ -356,5 +356,80 @@ describe('profile-layout-utils', () => {
         },
       });
     });
+
+    it('returns unavailable instead of rendering partial zeroed counts when accolades or shelves fail', async () => {
+      vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
+
+      const profileRow = {
+        id: 'scholar-uuid-1',
+        display_name: 'Jane Austen',
+        username: 'Jane_Austen',
+        bio: null,
+        bio_book_id: null,
+        bio_book_title: null,
+        bio_book_author: null,
+        is_public: true,
+        show_streak: true,
+        show_challenge: true,
+        show_bookshelves: true,
+        show_saved_books: true,
+        show_custom_shelves: true,
+        created_at: '2025-06-15T00:00:00.000Z',
+      };
+
+      vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn((table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: vi.fn().mockReturnValue({
+                ilike: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    abortSignal: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({ data: profileRow, error: null }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === 'user_accolades') {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    abortSignal: vi.fn().mockResolvedValue({
+                      data: null,
+                      error: { message: 'accolades timeout' },
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === 'user_reading_habits') {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  abortSignal: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                abortSignal: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          };
+        }),
+      } as unknown as MockSupabaseClient);
+
+      expect(await fetchPublicScholarCardPayload('jane_austen')).toEqual({
+        status: 'unavailable',
+      });
+    });
   });
 });

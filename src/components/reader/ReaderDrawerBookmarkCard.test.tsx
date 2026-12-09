@@ -74,5 +74,41 @@ describe('ReaderDrawerBookmarkCard', () => {
     expect(screen.getByTestId('drawer-bookmark-item')).toHaveClass('bg-[#332219]');
     fireEvent.keyDown(screen.getByTestId('drawer-bookmark-quote-text'), { key: 'Enter' });
     expect(onJumpBookmark).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(screen.getByTestId('drawer-bookmark-quote-text'), { key: ' ' });
+    expect(onJumpBookmark).toHaveBeenCalledTimes(2);
+
+    fireEvent.keyDown(screen.getByTestId('drawer-bookmark-quote-text'), { key: 'Escape' });
+    expect(onJumpBookmark).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders static quote without button semantics when onJumpBookmark is omitted and renders nothing below header when both text and chapterTitle are absent', () => {
+    const { rerender } = render(
+      <ReaderDrawerBookmarkCard
+        pinnedBookmark={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          bookmarkRow: 0,
+          bookmarkText: 'Plain bookmark text.',
+        }}
+      />
+    );
+
+    const quoteEl = screen.getByTestId('drawer-bookmark-quote-text');
+    expect(quoteEl).not.toHaveAttribute('role', 'button');
+    expect(quoteEl).not.toHaveAttribute('tabindex');
+    expect(quoteEl.className).not.toContain('cursor-pointer');
+
+    rerender(
+      <ReaderDrawerBookmarkCard
+        pinnedBookmark={{
+          chapterIndex: 0,
+          chapterPage: 2,
+          bookmarkRow: 0,
+        }}
+      />
+    );
+    expect(screen.queryByTestId('drawer-bookmark-quote-text')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-bookmark-chapter-fallback')).not.toBeInTheDocument();
   });
 });

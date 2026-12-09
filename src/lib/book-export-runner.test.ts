@@ -1,0 +1,189 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { zipSync, strToU8 } from 'fflate';
+import {
+  MAX_EXPORT_COVER_BYTES,
+  EXPORT_SUCCESS_LABELS,
+  buildExportMetadataFromBook,
+  createLinkedAbortSignal,
+  detectCoverMimeType,
+  executeBookExport,
+  isAbortException,
+  resolveArchiveBytesForExport,
+  resolveCoverAssetForExport,
+  resolvePlainTextForExport,
+  triggerBlobDownload,
+} from './book-export-runner';
+import { mockBooks } from '@/mocks/handlers';
+import type { CatalogBook } from '@/types/book.types';
+import * as offlineStorage from '@/lib/offline-storage';
+
+vi.mock('@/lib/offline-storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
+  return {
+    ...actual,
+    getOfflineBook: vi.fn().mockResolvedValue(null),
+    getOfflineBookRecord: vi.fn().mockResolvedValue(null),
+    getOfflineBookCover: vi.fn().mockResolvedValue(null),
+  };
+});
+
+describe('src/lib/book-export-runner', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(offlineStorage.getOfflineBook).mockResolvedValue(null);
+    vi.mocked(offlineStorage.getOfflineBookRecord).mockResolvedValue(null);
+    vi.mocked(offlineStorage.getOfflineBookCover).mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('detects cover MIME signatures, builds metadata, linked abort signals, and triggers Blob downloads', () => {
+    expect(detectCoverMimeType(null, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe(
+      'image/png'
+    );
+    expect(detectCoverMimeType(null, new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+    expect(detectCoverMimeType('image/png; charset=utf-8', new Uint8Array([1, 2, 3, 4]))).toBe(
+      'image/png'
+    );
+    expect(detectCoverMimeType('image/jpg', new Uint8Array([1, 2, 3, 4]))).toBe('image/jpeg');
+    expect(detectCoverMimeType('text/html', new Uint8Array([1, 2, 3, 4]))).toBeNull();
+
+    const meta = buildExportMetadataFromBook(mockBooks[0]);
+    expect(meta.id).toBe(mockBooks[0].id);
+    expect(meta.title).toBe(mockBooks[0].title);
+    expect(EXPORT_SUCCESS_LABELS['.txt']).toContain('.txt');
+    expect(isAbortException(new DOMException('Stopped', 'AbortError'))).toBe(true);
+    expect(isAbortException(new Error('Other'))).toBe(false);
+
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const linked = createLinkedAbortSignal([c1.signal, c2.signal]);
+    expect(linked.signal?.aborted).toBe(false);
+    c2.abort('cancelled');
+    expect(linked.signal?.aborted).toBe(true);
+    linked.cleanup();
+
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-export');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    expect(triggerBlobDownload(['hello world'], 'text/plain', 'test.txt')).toBe(true);
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    revokeSpy.mockRestore();
+  });
+
+  it('resolves plain text from IndexedDB, QueryClient, and fetch with offline & error guards', async () => {
+    const qc = new QueryClient();
+    vi.mocked(offlineStorage.getOfflineBook).mockResolvedValueOnce('Offline chapter prose.');
+    expect(await resolvePlainTextForExport(1342, true, true, qc)).toBe('Offline chapter prose.');
+
+    qc.setQueryData(['book-content', undefined, 1342], 'Cached React Query prose.');
+    expect(await resolvePlainTextForExport(1342, false, true, qc)).toBe(
+      'Cached React Query prose.'
+    );
+
+    await expect(resolvePlainTextForExport(84, false, true, new QueryClient())).rejects.toThrow(
+      /Connect to the internet/
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Fetched R2 plain text.', { status: 200 }))
+    );
+    const freshQc = new QueryClient();
+    expect(await resolvePlainTextForExport(84, false, false, freshQc)).toBe(
+      'Fetched R2 plain text.'
+    );
+    expect(freshQc.getQueryData(['book-content', undefined, 84])).toBe('Fetched R2 plain text.');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Restricted' }), { status: 451 }))
+    );
+    await expect(resolvePlainTextForExport(99, false, false, new QueryClient())).rejects.toThrow(
+      'Restricted'
+    );
+  });
+
+  it('resolves cover assets from IndexedDB or bounded fetch and rejects oversized payloads', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const mockBlob = {
+      size: jpegBytes.byteLength,
+      type: 'image/jpeg',
+      arrayBuffer: async () => jpegBytes.buffer,
+    } as unknown as Blob;
+    vi.mocked(offlineStorage.getOfflineBookCover).mockResolvedValueOnce(mockBlob);
+
+    const offlineCover = await resolveCoverAssetForExport(1342, true);
+    expect(offlineCover?.mimeType).toBe('image/jpeg');
+    expect(offlineCover?.bytes.length).toBe(jpegBytes.byteLength);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 200,
+          headers: { 'content-length': String(MAX_EXPORT_COVER_BYTES + 10) },
+        })
+      )
+    );
+    expect(await resolveCoverAssetForExport(1342, false)).toBeNull();
+  });
+
+  it('executes rich archive and plain-text exports cleanly and respects abort guards', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-archive');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const zipBytes = zipSync({ 'index.html': strToU8('<html><body><p>Archive text</p></body></html>') });
+    vi.mocked(offlineStorage.getOfflineBookRecord).mockResolvedValueOnce({
+      bookId: 777,
+      title: 'Archive Book',
+      text: 'Archive Book fallback text',
+      downloadedAt: '2026-12-09T00:00:00.000Z',
+      byteSize: zipBytes.byteLength,
+      archiveBlob: {
+        size: zipBytes.byteLength,
+        arrayBuffer: async () => zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength),
+      } as unknown as Blob,
+    });
+
+    expect(
+      Array.from(await resolveArchiveBytesForExport(777, 'epub', true, true))
+    ).toEqual(Array.from(zipBytes));
+
+    const richBook: CatalogBook = { ...mockBooks[0], id: 777, content_format: 'html_zip' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => new Response(zipBytes.slice(), { status: 200 }))
+    );
+    const completed = await executeBookExport({
+      book: richBook,
+      extension: '.html',
+      activeTheme: 'light',
+      isOffline: false,
+      isNetworkOffline: false,
+      queryClient: undefined,
+      isAborted: () => false,
+    });
+    expect(completed).toBe(true);
+
+    const aborted = await executeBookExport({
+      book: richBook,
+      extension: '.html',
+      activeTheme: 'light',
+      isOffline: false,
+      isNetworkOffline: false,
+      queryClient: undefined,
+      isAborted: () => true,
+    });
+    expect(aborted).toBe(false);
+  });
+});

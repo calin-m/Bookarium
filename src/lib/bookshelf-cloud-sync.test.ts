@@ -525,7 +525,11 @@ describe('bookshelf-cloud-sync', () => {
     ];
 
     const insertSpy = vi.fn().mockResolvedValue({ error: null });
-    const reassignUpdateEq2 = vi.fn().mockResolvedValue({ error: new Error('Row missing') });
+    const reassignUpdateEq2 = vi
+      .fn()
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: new Error('Row missing') })
+      .mockResolvedValue({ error: null });
     const reassignUpdateEq1 = vi.fn().mockReturnValue({ eq: reassignUpdateEq2 });
     const reassignUpdateSpy = vi.fn().mockReturnValue({ eq: reassignUpdateEq1 });
     mockFrom.mockReturnValue({
@@ -1369,5 +1373,82 @@ describe('bookshelf-cloud-sync', () => {
     expect(upsertSelectSpy).toHaveBeenCalledTimes(1);
     expect(itemsSelectCalls).toBe(1);
     expect(state.cloudBookshelfItems.map((i) => i.book_id)).toEqual([42, 1342]);
+  });
+
+  it('skips lastFavoritesSyncAt and bookshelfSyncController.markSynced when guest curation or favorites upserts fail', async () => {
+    invalidateBookshelfSyncCooldown('u-partial-err');
+    state.favoriteBooks = [
+      {
+        id: 84,
+        title: 'Frankenstein',
+        authors: [{ name: 'Shelley, Mary', birth_year: 1797, death_year: 1851 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 25000,
+      },
+    ];
+    state.favoriteBookIds = [84];
+    state.bookRatings = { 84: 5 };
+    state.lastFavoritesSyncAt = null;
+    state.lastBookshelfSyncAt = null;
+
+    let shelvesSelectCount = 0;
+    const favUpsertSpy = vi.fn().mockResolvedValue({ error: { message: 'Favorites RLS error' } });
+    const curationUpsertSpy = vi.fn().mockResolvedValue({ error: { message: 'Curation RLS error' } });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        shelvesSelectCount += 1;
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 'shelf-def', user_id: 'u-partial-err', name: 'General', is_default: true, is_public: false }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+          upsert: favUpsertSpy,
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+          upsert: curationUpsertSpy,
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-partial-err', get, set, { minSyncIntervalMs: 15_000 });
+    expect(favUpsertSpy).toHaveBeenCalledTimes(1);
+    expect(curationUpsertSpy).toHaveBeenCalledTimes(1);
+    expect(state.lastFavoritesSyncAt).toBeNull();
+    expect(state.lastBookshelfSyncAt).not.toBeNull();
+    expect(shelvesSelectCount).toBe(1);
+
+    // Passive sync within minSyncIntervalMs still executes because markSynced was skipped on upload errors
+    await executeBookshelfCloudSync('u-partial-err', get, set, { minSyncIntervalMs: 15_000 });
+    expect(shelvesSelectCount).toBe(2);
   });
 });

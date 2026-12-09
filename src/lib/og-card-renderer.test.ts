@@ -103,4 +103,21 @@ describe('og-card-renderer shared server helpers', () => {
     expect(new Uint8Array(await thirdRes.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
     expect(buildElement).toHaveBeenCalledTimes(1);
   });
+
+  it('cancels unread original ImageResponse stream after cloning PNG bytes', async () => {
+    const cancelSpy = vi.spyOn(ReadableStream.prototype, 'cancel');
+    const inFlightMap = new Map<string, Promise<ArrayBuffer | null>>();
+
+    const res = await renderCachedOgCardPng({
+      cacheKey: 'book:9999',
+      getCached: () => undefined,
+      setCached: () => {},
+      inFlightMap,
+      buildElement: () => React.createElement('div', { style: { display: 'flex' } }, 'Cancel Check'),
+      headers: { 'Content-Type': 'image/png' },
+    });
+
+    expect(res.status).toBe(200);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
 });

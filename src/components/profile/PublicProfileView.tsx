@@ -9,17 +9,12 @@ import {
   Share2,
   Check,
   Calendar,
-  Flame,
-  Target,
   BookOpen,
-  Library,
-  BookMarked,
   Shield,
   Users,
   Handshake,
   WifiOff,
   X,
-  ArrowUpRight,
   Clock,
   UserCheck,
 } from 'lucide-react';
@@ -28,13 +23,11 @@ import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
-import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { PrivateProfileNotice } from '@/components/profile/PrivateProfileNotice';
 import { PinnedAccoladesShelf, type PinnedBookplateItem } from '@/components/profile/PinnedAccoladesShelf';
+import { PublicProfileSymposiumsSection } from '@/components/profile/PublicProfileSymposiumsSection';
+import { PublicProfileTelemetrySection } from '@/components/profile/PublicProfileTelemetrySection';
+import { PublicProfileBookshelvesSection } from '@/components/profile/PublicProfileBookshelvesSection';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -314,10 +307,6 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
     if (typeof window === 'undefined' || !navigator.clipboard) return;
     navigator.clipboard.writeText(window.location.href);
   };
-
-  const hasTelemetry =
-    (profile.show_streak && habits && habits.current_streak >= 0) ||
-    (profile.show_challenge && habits && habits.annual_goal > 0);
 
   const suggestedShelfBooks: Array<{ id: number; title: string }> = [];
   const seenSuggestedBookIds = new Set<number>();
@@ -642,141 +631,17 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       </header>
 
       {/* Shared Literary Symposiums Strip (Visible to Accepted Fellows with Shared Pacts) */}
-      {isOtherAuthenticatedScholar &&
-        existingCircle?.status === 'accepted' &&
-        sharedSymposiums.length > 0 && (
-          <section
-            aria-label="Shared Literary Symposiums"
-            data-testid="public-profile-shared-symposiums"
-            className="bg-card border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <h2 className="text-sm font-serif font-bold text-foreground">
-                  Shared Literary Symposiums
-                </h2>
-              </div>
-              <span className="text-[11px] font-mono text-muted-foreground">
-                {sharedSymposiums.length} {sharedSymposiums.length === 1 ? 'Pact' : 'Pacts'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sharedSymposiums.map((sym) => {
-                const isIncomingSym = sym.status === 'pending' && sym.host_id === profile.id;
-                const isHostViewer = user ? sym.host_id === user.id : false;
-                const myProgress = isHostViewer ? sym.host_progress : sym.fellow_progress;
-                const fellowProgress = isHostViewer ? sym.fellow_progress : sym.host_progress;
-                const symTitle = sym.book_title || `Volume #${sym.book_id}`;
-                const isSymUnavailableOffline = isOffline && !isBookOffline(sym.book_id);
-
-                return (
-                  <div
-                    key={sym.id}
-                    data-testid={`public-profile-shared-symposium-${sym.book_id}`}
-                    className="p-3.5 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 sepia:text-amber-300 font-bold">
-                          {sym.status === 'completed'
-                            ? 'Completed Pact'
-                            : sym.status === 'active'
-                              ? 'Active Symposium'
-                              : isIncomingSym
-                                ? 'Incoming Pact'
-                                : 'Pact Sent'}
-                        </span>
-                        {sym.status !== 'pending' && (
-                          <span className="text-[11px] font-mono text-muted-foreground">
-                            You {myProgress}% · Fellow {fellowProgress}%
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm font-serif font-bold text-foreground truncate" title={symTitle}>
-                        {symTitle}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {sym.status === 'pending' ? (
-                        isIncomingSym ? (
-                          <>
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              disabled={isOffline}
-                              onClick={() => void handleAcceptSymposium(sym.id)}
-                              data-testid={`shared-symposium-accept-btn-${sym.book_id}`}
-                              className="font-mono text-xs"
-                            >
-                              Accept Pact
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={isOffline}
-                              onClick={() =>
-                                setPendingConfirmAction({
-                                  type: 'decline-symposium',
-                                  sessionId: sym.id,
-                                  bookTitle: symTitle,
-                                })
-                              }
-                              className="font-mono text-xs"
-                            >
-                              Decline
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isOffline}
-                            onClick={() =>
-                              setPendingConfirmAction({
-                                type: 'cancel-symposium',
-                                sessionId: sym.id,
-                                bookTitle: symTitle,
-                              })
-                            }
-                            data-testid={`shared-symposium-cancel-btn-${sym.book_id}`}
-                            className="font-mono text-xs"
-                          >
-                            Cancel Pact
-                          </Button>
-                        )
-                      ) : isSymUnavailableOffline ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled
-                          className="font-mono text-xs opacity-60"
-                        >
-                          <WifiOff className="w-3.5 h-3.5 mr-1" />
-                          <span>Offline</span>
-                        </Button>
-                      ) : (
-                        <Link
-                          href={ROUTES.READ(sym.book_id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-mono font-bold text-primary shrink-0"
-                        >
-                          <span>Continue</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+      {isOtherAuthenticatedScholar && existingCircle?.status === 'accepted' && (
+        <PublicProfileSymposiumsSection
+          profileId={profile.id}
+          viewerUserId={user?.id ?? null}
+          sharedSymposiums={sharedSymposiums}
+          isOffline={isOffline}
+          isBookOffline={isBookOffline}
+          onAcceptSymposium={handleAcceptSymposium}
+          onRequestConfirmAction={setPendingConfirmAction}
+        />
+      )}
 
       {hasOpenedSymposiumModal && profile.username && (
         <SymposiumInviteModal
@@ -823,219 +688,23 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       )}
 
       {/* Reading Telemetry & Milestone Progress (Controlled by Privacy Toggles) */}
-      {hasTelemetry && (
-        <section aria-label="Reading Milestones & Telemetry" className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Reading Streak Card */}
-          {profile.show_streak && habits && (
-            <div className="bg-card border border-border rounded-2xl p-6 shadow-booksaw space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-400 flex items-center justify-center">
-                    <Flame className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-base font-serif font-bold text-foreground">
-                    Reading Consistency
-                  </h2>
-                </div>
-                <span className="text-xs font-mono text-muted-foreground">Habit Tracking</span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 text-center pt-2">
-                <div className="bg-muted/30 border border-border rounded-xl p-3">
-                  <p className="text-2xl font-serif font-bold text-amber-600 dark:text-amber-400 sepia:text-amber-400">
-                    {habits.current_streak}
-                  </p>
-                  <p className="text-[10px] font-mono text-muted-foreground uppercase mt-1">
-                    Current Streak
-                  </p>
-                </div>
-                <div className="bg-muted/30 border border-border rounded-xl p-3">
-                  <p className="text-2xl font-serif font-bold text-foreground">
-                    {habits.longest_streak}
-                  </p>
-                  <p className="text-[10px] font-mono text-muted-foreground uppercase mt-1">
-                    Longest Streak
-                  </p>
-                </div>
-                <div className="bg-muted/30 border border-border rounded-xl p-3">
-                  <p className="text-2xl font-serif font-bold text-foreground">
-                    {habits.active_days}
-                  </p>
-                  <p className="text-[10px] font-mono text-muted-foreground uppercase mt-1">
-                    Active Days
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Annual Reading Goal Card */}
-          {profile.show_challenge && habits && habits.annual_goal > 0 && (
-            <div className="bg-card border border-border rounded-2xl p-6 shadow-booksaw space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 flex items-center justify-center">
-                    <Target className="w-4 h-4" />
-                  </div>
-                  <h2 className="text-base font-serif font-bold text-foreground">
-                    Annual Reading Challenge
-                  </h2>
-                </div>
-                <span className="text-xs font-mono font-bold text-primary">
-                  {Math.min(100, Math.round((habits.completed_books_count / habits.annual_goal) * 100))}%
-                </span>
-              </div>
-
-              <div className="space-y-2 pt-2">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">Volumes Read</span>
-                  <span className="font-bold text-foreground">
-                    {habits.completed_books_count} / {habits.annual_goal}
-                  </span>
-                </div>
-                <div className="w-full h-3 bg-muted rounded-full overflow-hidden border border-border">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-600 to-primary rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.min(100, Math.round((habits.completed_books_count / habits.annual_goal) * 100))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+      <PublicProfileTelemetrySection
+        showStreak={Boolean(profile.show_streak)}
+        showChallenge={Boolean(profile.show_challenge)}
+        habits={habits}
+      />
 
       {/* Pinned Accolades Shelf Showcase */}
       <PinnedAccoladesShelf pinnedItems={pinnedAccolades} />
 
       {/* Curated Public Bookshelves (Controlled by show_bookshelves) */}
       {profile.show_bookshelves && (
-        <section aria-label="Curated Public Bookshelves" className="space-y-6">
-          <div className="flex items-center justify-between border-b border-border pb-4">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 border border-border text-primary flex items-center justify-center shadow-xs">
-                <Library className="w-4 h-4" />
-              </div>
-              <h2 className="text-xl font-serif font-bold text-foreground">
-                Public Bookshelves & Preserved Works
-              </h2>
-            </div>
-            <span className="text-xs font-mono text-muted-foreground">
-              {bookshelves.length} {bookshelves.length === 1 ? 'Shelf' : 'Shelves'}
-            </span>
-          </div>
-
-          {bookshelves.length > 0 ? (
-            <div className="space-y-6">
-              {bookshelves.map((shelf) => (
-                <div
-                  key={shelf.id}
-                  className="bg-card border border-border rounded-2xl p-6 shadow-booksaw space-y-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <h3 className="text-lg font-serif font-bold text-foreground flex items-center gap-2">
-                        <BookMarked className="w-4 h-4 text-primary" />
-                        <span>{shelf.name}</span>
-                      </h3>
-                      {shelf.description && (
-                        <p className="text-xs text-muted-foreground font-sans">{shelf.description}</p>
-                      )}
-                    </div>
-                    <span className="text-[11px] font-mono text-muted-foreground px-2 py-0.5 rounded-md bg-muted border border-border">
-                      {shelf.items.length} {shelf.items.length === 1 ? 'book' : 'books'}
-                    </span>
-                  </div>
-
-                  {shelf.items.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pt-2">
-                      {shelf.items.map((item) => {
-                        const isBookCached = isBookOffline(item.book_id);
-                        const isUnavailableOffline = isOffline && !isBookCached;
-
-                        return (
-                          <div
-                            key={`item-${shelf.id}-${item.book_id}`}
-                            className={`group border border-border rounded-xl p-4 bg-muted/20 hover:bg-card hover:shadow-booksaw-hover transition-all flex flex-col justify-between space-y-3 ${
-                              isUnavailableOffline ? 'opacity-75 border-dashed' : ''
-                            }`}
-                          >
-                            <CopyBookLinkBlock
-                              bookId={item.book_id}
-                              testId={`public-shelf-copy-meta-${item.book_id}`}
-                              tooltipText={`${item.book_title} — by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                              ariaLabel={`Copy link to ${item.book_title} by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                              className="space-y-1 min-w-0 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
-                            >
-                              <div className="flex items-start justify-between gap-1.5">
-                                <h4 className="font-serif font-bold text-sm text-foreground group-hover:text-primary group-hover/copy:text-primary transition-colors line-clamp-2">
-                                  {item.book_title}
-                                </h4>
-                                {isUnavailableOffline && (
-                                  <OfflineUnavailableNotice
-                                    variant="badge"
-                                    testId={`public-shelf-offline-badge-${item.book_id}`}
-                                    className="px-1.5 rounded font-bold shrink-0 normal-case text-amber-600 dark:text-amber-400 sepia:text-amber-400"
-                                  />
-                                )}
-                              </div>
-                              <p className="text-xs font-sans text-muted-foreground flex items-center min-w-0">
-                                <span className="truncate">
-                                  {item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}
-                                </span>
-                                <CopyBookLinkIndicator bookId={item.book_id} />
-                              </p>
-                            </CopyBookLinkBlock>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {isUnavailableOffline ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled
-                                  data-testid={`public-shelf-read-disabled-${item.book_id}`}
-                                  className="flex-1 text-xs font-mono opacity-50 cursor-not-allowed justify-center"
-                                >
-                                  Unavailable Offline
-                                </Button>
-                              ) : (
-                                <Link
-                                  href={ROUTES.READ(item.book_id)}
-                                  className="inline-flex items-center justify-center gap-1.5 flex-1 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
-                                >
-                                  <BookOpen className="w-3.5 h-3.5" />
-                                  <span>Read Work</span>
-                                </Link>
-                              )}
-                              {renderBookSymposiumControl(
-                                item.book_id,
-                                item.book_title,
-                                'public-shelf'
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs font-serif italic text-muted-foreground pt-2">
-                      This shelf contains no public volumes yet.
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-border p-8 text-center bg-muted/10">
-              <p className="text-sm font-serif italic text-muted-foreground">
-                No public bookshelves published by this scholar yet.
-              </p>
-            </div>
-          )}
-        </section>
+        <PublicProfileBookshelvesSection
+          bookshelves={bookshelves}
+          isOffline={isOffline}
+          isBookOffline={isBookOffline}
+          renderBookSymposiumControl={renderBookSymposiumControl}
+        />
       )}
     </article>
   );

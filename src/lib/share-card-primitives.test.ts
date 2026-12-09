@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   CARD_DIMENSIONS,
   CARD_PALETTES,
@@ -38,6 +38,10 @@ function createMockCtx(): CanvasRenderingContext2D {
 }
 
 describe('share-card-primitives', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('wraps text lines cleanly and truncates overflow with ellipsis at maxLines', () => {
     const ctx = createMockCtx();
     expect(wrapCanvasText(ctx, '   \n\t  ', 300, 2)).toEqual([]);

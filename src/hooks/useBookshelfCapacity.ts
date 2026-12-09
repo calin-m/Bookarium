@@ -4,13 +4,11 @@ import { useSyncExternalStore } from 'react';
 import { calculateShelfCapacity } from '@/components/presentation/BookshelfRack';
 
 function subscribeWindowResize(callback: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
   window.addEventListener('resize', callback, { passive: true });
   return () => window.removeEventListener('resize', callback);
 }
 
 function getShelfCapacitySnapshot(): number {
-  if (typeof window === 'undefined') return 18;
   return calculateShelfCapacity(window.innerWidth);
 }
 

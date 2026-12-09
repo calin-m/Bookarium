@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeroFeaturedBook3D } from './HeroFeaturedBook3D';
 import * as perfTier from '@/hooks/usePerformanceTier';
@@ -60,6 +60,10 @@ const mockFeaturedBook = {
 };
 
 describe('HeroFeaturedBook3D', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders book title, author, and public domain badges', () => {
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
 

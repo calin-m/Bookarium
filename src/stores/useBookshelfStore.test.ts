@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { useAuthStore } from './useAuthStore';
+import { useReaderStore } from './useReaderStore';
 import {
   useBookshelfStore,
   useHydratedBookshelf,
@@ -26,6 +28,12 @@ describe('useBookshelfStore', () => {
   beforeEach(() => {
     useBookshelfStore.getState().clearBookshelf();
     useBookshelfStore.setState({ outbox: [] });
+    useReaderStore.setState({ readingProgress: {} });
+    useAuthStore.setState({ user: null, profile: null });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('should initialize with empty collections', () => {
@@ -2325,6 +2333,55 @@ describe('useBookshelfStore', () => {
       useBookshelfStore.getState().syncFavoriteBooks([healedBook]);
       expect(useBookshelfStore.getState().favoriteBooks[0].title).toBe('The Restored Volume');
       expect(useBookshelfStore.getState().favoriteBooks[0].authors[0].name).toBe('Author, Classic');
+    });
+
+    it('supports numeric toggleFavoriteBook upsert/fallback and queues DELETE_BOOK on clearCustomShelfBooks error', async () => {
+      const { useAuthStore } = await import('@/stores/useAuthStore');
+      useAuthStore.setState({
+        user: { id: 'user-shelf-err' } as unknown as ReturnType<typeof useAuthStore.getState>['user'],
+      });
+      useBookshelfStore.setState({
+        savedBooks: [{ ...mockBooks[0], id: 84, title: 'Frankenstein' }],
+        cloudBookshelves: [
+          { id: 'shelf-custom', user_id: 'user-shelf-err', name: 'Gothic', is_default: false, is_public: true, created_at: '', updated_at: '' },
+        ],
+        cloudBookshelfItems: [
+          { bookshelf_id: 'shelf-custom', user_id: 'user-shelf-err', book_id: 84, created_at: '' },
+        ],
+      });
+
+      const favUpsert = vi.fn().mockResolvedValue({ error: { message: 'Favorites write failed' } });
+      const shelfDeleteEq2 = vi.fn().mockResolvedValue({ error: { message: 'Delete denied' } });
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'user_favorites') {
+          return { upsert: favUpsert };
+        }
+        return {
+          delete: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({ eq: shelfDeleteEq2 }),
+          }),
+        };
+      });
+
+      await useBookshelfStore.getState().toggleFavoriteBook(84, 'user-shelf-err');
+      expect(favUpsert).toHaveBeenCalledWith({ user_id: 'user-shelf-err', book_id: 84 });
+
+      await useBookshelfStore.getState().clearCustomShelfBooks('shelf-custom');
+      expect(shelfDeleteEq2).toHaveBeenCalledWith('user_id', 'user-shelf-err');
+      expect(useBookshelfStore.getState().outbox).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'UPSERT_FAVORITE',
+            payload: { user_id: 'user-shelf-err', book_id: 84 },
+          }),
+          expect.objectContaining({
+            type: 'DELETE_BOOK',
+            payload: { bookshelf_id: 'shelf-custom', book_id: 84, user_id: 'user-shelf-err' },
+          }),
+        ])
+      );
+
+      useAuthStore.setState({ user: null });
     });
   });
 });

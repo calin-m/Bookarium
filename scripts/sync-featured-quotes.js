@@ -28,9 +28,12 @@ const {
   PRIORITY_HERO_BOOK_IDS,
   PRIORITY_HERO_BOOK_ID_SET,
   loadEnv,
+  appendStepSummaryBestEffort,
+} = require('./lib/cli-common');
+const {
   assertValidR2ConfigIfPresent,
   fetchBookTextFromR2,
-} = require('./sync-r2-assets');
+} = require('./lib/r2-sigv4');
 const {
   formatDuration,
   formatEtaSuffix,
@@ -72,7 +75,7 @@ function normalizeQuoteTextSource(rawSource) {
 }
 
 /**
- * Canonical 27 Hero & Editorial Classic Book IDs imported from `scripts/sync-r2-assets.js` (`FEATURED_HERO_BOOKS`).
+ * Canonical 27 Hero & Editorial Classic Book IDs imported from `scripts/lib/cli-common.js` (`FEATURED_HERO_BOOKS`).
  */
 
 function parseCliArgs(argv = process.argv.slice(2)) {
@@ -1529,14 +1532,12 @@ function formatConsoleSummary(summary, context = {}) {
  * Never throws: a write failure is logged and the sync result is unaffected.
  */
 function writeStepSummary(filePath, markdown, logger = console, fsImpl = fs) {
-  if (!filePath) return false;
-  try {
-    fsImpl.appendFileSync(filePath, `${markdown}\n`, 'utf8');
-    return true;
-  } catch (err) {
-    logger.error(`[Run Report] Could not write GitHub step summary: ${err.message}`);
-    return false;
-  }
+  return appendStepSummaryBestEffort(filePath, markdown, {
+    logger,
+    logPrefix: '[Run Report]',
+    fsImpl,
+    trailingNewline: true,
+  });
 }
 
 /**

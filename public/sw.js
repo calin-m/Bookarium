@@ -5,7 +5,7 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), cap dynamic HTML/RSC cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080
  */
@@ -82,8 +82,8 @@ function isProtectedStaticCacheUrl(rawUrl) {
 }
 
 async function putDynamicCacheEntry(cache, request, response) {
-  await cache.put(request, response);
   try {
+    await cache.put(request, response);
     const keys = await cache.keys();
     const dynamicKeys = keys.filter((key) => !isProtectedStaticCacheUrl(key.url));
     if (dynamicKeys.length > MAX_DYNAMIC_CACHE_ENTRIES) {
@@ -91,7 +91,18 @@ async function putDynamicCacheEntry(cache, request, response) {
       await Promise.allSettled(dynamicKeys.slice(0, overflow).map((key) => cache.delete(key)));
     }
   } catch {
-    // Non-blocking dynamic cache eviction
+    // Non-blocking dynamic cache write and eviction
+  }
+}
+
+function trackCacheBackgroundTask(event, promise) {
+  const safePromise = Promise.resolve(promise).catch(() => {});
+  if (typeof event?.waitUntil === 'function') {
+    try {
+      event.waitUntil(safePromise);
+    } catch {
+      // Non-blocking fallback when event lifetime extension is unavailable
+    }
   }
 }
 
@@ -244,7 +255,7 @@ self.addEventListener('message', (event) => {
             if (!existing) {
               const response = await fetchPrecacheAsset(rawUrl);
               if (response && response.status === 200) {
-                await cache.put(rawUrl, response.clone());
+                await putDynamicCacheEntry(cache, rawUrl, response.clone());
                 await warmStaticAssetsFromHtmlResponse(cache, response);
               }
             } else {
@@ -307,23 +318,24 @@ self.addEventListener('fetch', (event) => {
 
   // 2. Navigation requests: Network-first, fallback to cached document or App Shell ('/')
   if (request.mode === 'navigate') {
-    const isPrivateAuthRoute = url.pathname.startsWith('/auth/');
-
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.status === 200 && !isPrivateAuthRoute) {
+          if (response && response.status === 200) {
             const copy = response.clone();
             const warmCopy = response.clone();
-            caches.open(CACHE_NAME).then(async (cache) => {
-              await putDynamicCacheEntry(cache, request, copy);
-              await warmStaticAssetsFromHtmlResponse(cache, warmCopy);
-            });
+            trackCacheBackgroundTask(
+              event,
+              caches.open(CACHE_NAME).then(async (cache) => {
+                await putDynamicCacheEntry(cache, request, copy);
+                await warmStaticAssetsFromHtmlResponse(cache, warmCopy);
+              })
+            );
           }
           return response;
         })
         .catch(async () => {
-          if (!isPrivateAuthRoute) {
+          try {
             const cached = await caches.match(request);
             if (cached) return cached;
             const cachedWithoutSearch = await caches.match(url.pathname, { ignoreSearch: true });
@@ -342,9 +354,11 @@ self.addEventListener('fetch', (event) => {
                 }
               }
             }
+            const shell = await caches.match('/');
+            return shell || Response.error();
+          } catch {
+            return Response.error();
           }
-          const shell = await caches.match('/');
-          return shell || Response.error();
         })
     );
     return;
@@ -360,18 +374,24 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.js')
   ) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) return cached;
-        return fetch(request)
-          .then((response) => {
-            if (response && response.status === 200) {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => Response.error());
-      })
+      caches
+        .match(request)
+        .catch(() => null)
+        .then((cached) => {
+          if (cached) return cached;
+          return fetch(request)
+            .then((response) => {
+              if (response && response.status === 200) {
+                const copy = response.clone();
+                trackCacheBackgroundTask(
+                  event,
+                  caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+                );
+              }
+              return response;
+            })
+            .catch(() => Response.error());
+        })
     );
     return;
   }
@@ -385,21 +405,28 @@ self.addEventListener('fetch', (event) => {
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const copy = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => putDynamicCacheEntry(cache, request, copy));
+          trackCacheBackgroundTask(
+            event,
+            caches.open(CACHE_NAME).then((cache) => putDynamicCacheEntry(cache, request, copy))
+          );
         }
         return networkResponse;
       })
       .catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) {
-          if (isRscRequest) {
-            const ct = cached.headers.get('content-type') || '';
-            if (!ct.includes('text/html')) {
-              return cached;
+        try {
+          const cached = await caches.match(request);
+          if (cached) {
+            if (isRscRequest) {
+              const ct = cached.headers.get('content-type') || '';
+              if (!ct.includes('text/html')) {
+                return cached;
+              }
+              return Response.error();
             }
-            return Response.error();
+            return cached;
           }
-          return cached;
+        } catch {
+          // Ignore CacheStorage lookup failures
         }
         return Response.error();
       })

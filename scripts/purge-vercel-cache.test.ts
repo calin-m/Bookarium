@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -52,7 +53,7 @@ describe('purge-vercel-cache pipeline', () => {
   });
 
   it('skips cleanly and writes step summary when Vercel credentials are unconfigured or --dry-run is active', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-purge-skip-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-purge-skip-'));
     const summaryPath = path.join(tmpDir, 'summary.md');
     const logger = { log: vi.fn(), error: vi.fn() };
     const fetchFn = vi.fn();
@@ -111,7 +112,7 @@ describe('purge-vercel-cache pipeline', () => {
   });
 
   it('sends authenticated POST requests to dangerously-delete-by-tags and retries transient 429/5xx errors', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-purge-ok-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-purge-ok-'));
     const summaryPath = path.join(tmpDir, 'summary.md');
     const logger = { log: vi.fn(), error: vi.fn() };
     const sleepFn = vi.fn().mockResolvedValue(undefined);

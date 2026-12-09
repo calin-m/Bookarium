@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   syncAllStoresWithCloud,
   flushAllPendingWritesBeforeSignOut,
@@ -20,22 +20,18 @@ describe('syncAllStoresWithCloud', () => {
     vi.clearAllMocks();
   });
 
-  it('triggers syncWithCloud concurrently on Auth, Bookshelf, Annotation, Reader, Habits, and Accolades stores, plus Fellowship hydration', async () => {
-    const authMock = vi.fn().mockResolvedValue(undefined);
-    const bookshelfMock = vi.fn().mockResolvedValue(undefined);
-    const annotationMock = vi.fn().mockResolvedValue(undefined);
-    const readerMock = vi.fn().mockResolvedValue(undefined);
-    const habitsMock = vi.fn().mockResolvedValue(undefined);
-    const accoladesMock = vi.fn().mockResolvedValue(undefined);
-    const fellowshipMock = vi.fn().mockResolvedValue(undefined);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    useAuthStore.setState({ syncWithCloud: authMock });
-    useBookshelfStore.setState({ syncWithCloud: bookshelfMock });
-    useAnnotationStore.setState({ syncWithCloud: annotationMock });
-    useReaderStore.setState({ syncWithCloud: readerMock });
-    useHabitsStore.setState({ syncWithCloud: habitsMock });
-    useAccoladesStore.setState({ syncWithCloud: accoladesMock });
-    useFellowshipStore.setState({ fetchFellowshipData: fellowshipMock });
+  it('triggers syncWithCloud concurrently on Auth, Bookshelf, Annotation, Reader, Habits, and Accolades stores, plus Fellowship hydration', async () => {
+    const authMock = vi.spyOn(useAuthStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const bookshelfMock = vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const annotationMock = vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const readerMock = vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const habitsMock = vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const accoladesMock = vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const fellowshipMock = vi.spyOn(useFellowshipStore.getState(), 'fetchFellowshipData').mockResolvedValue(undefined);
 
     await syncAllStoresWithCloud('user-456');
 
@@ -49,12 +45,9 @@ describe('syncAllStoresWithCloud', () => {
   });
 
   it('safely exits without calling stores if userId is empty', async () => {
-    const bookshelfMock = vi.fn().mockResolvedValue(undefined);
-    const habitsMock = vi.fn().mockResolvedValue(undefined);
-    const accoladesMock = vi.fn().mockResolvedValue(undefined);
-    useBookshelfStore.setState({ syncWithCloud: bookshelfMock });
-    useHabitsStore.setState({ syncWithCloud: habitsMock });
-    useAccoladesStore.setState({ syncWithCloud: accoladesMock });
+    const bookshelfMock = vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const habitsMock = vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const accoladesMock = vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
 
     await syncAllStoresWithCloud('');
 
@@ -64,17 +57,11 @@ describe('syncAllStoresWithCloud', () => {
   });
 
   it('gracefully settles and does not throw if one store encounters a network rejection', async () => {
-    const bookshelfMock = vi.fn().mockRejectedValue(new Error('Network error'));
-    const annotationMock = vi.fn().mockResolvedValue(undefined);
-    const readerMock = vi.fn().mockResolvedValue(undefined);
-    const habitsMock = vi.fn().mockResolvedValue(undefined);
-    const accoladesMock = vi.fn().mockResolvedValue(undefined);
-
-    useBookshelfStore.setState({ syncWithCloud: bookshelfMock });
-    useAnnotationStore.setState({ syncWithCloud: annotationMock });
-    useReaderStore.setState({ syncWithCloud: readerMock });
-    useHabitsStore.setState({ syncWithCloud: habitsMock });
-    useAccoladesStore.setState({ syncWithCloud: accoladesMock });
+    const bookshelfMock = vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockRejectedValue(new Error('Network error'));
+    const annotationMock = vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const readerMock = vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const habitsMock = vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const accoladesMock = vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
 
     await expect(syncAllStoresWithCloud('user-789')).resolves.toBeUndefined();
 
@@ -109,9 +96,8 @@ describe('syncAllStoresWithCloud', () => {
         auth: { getSession: mockGetSession },
       } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
 
-    const readerMock = vi.fn().mockResolvedValue(undefined);
+    const readerMock = vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     useReaderStore.setState({
-      syncWithCloud: readerMock,
       readingProgress: { 1342: 40 },
       readingPositions: {
         1342: {
@@ -230,21 +216,13 @@ describe('syncAllStoresWithCloud', () => {
         auth: { getSession: mockGetSession },
       } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
 
-    const authMock = vi.fn().mockResolvedValue(undefined);
-    const bookshelfMock = vi.fn().mockResolvedValue(undefined);
-    const annotationMock = vi.fn().mockResolvedValue(undefined);
-    const readerMock = vi.fn().mockResolvedValue(undefined);
-    const habitsMock = vi.fn().mockResolvedValue(undefined);
-    const accoladesMock = vi.fn().mockResolvedValue(undefined);
-    const fellowshipMock = vi.fn().mockResolvedValue(undefined);
-
-    useAuthStore.setState({ syncWithCloud: authMock });
-    useBookshelfStore.setState({ syncWithCloud: bookshelfMock });
-    useAnnotationStore.setState({ syncWithCloud: annotationMock });
-    useReaderStore.setState({ syncWithCloud: readerMock });
-    useHabitsStore.setState({ syncWithCloud: habitsMock });
-    useAccoladesStore.setState({ syncWithCloud: accoladesMock });
-    useFellowshipStore.setState({ fetchFellowshipData: fellowshipMock });
+    const authMock = vi.spyOn(useAuthStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const bookshelfMock = vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const annotationMock = vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const readerMock = vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const habitsMock = vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const accoladesMock = vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const fellowshipMock = vi.spyOn(useFellowshipStore.getState(), 'fetchFellowshipData').mockResolvedValue(undefined);
 
     const p1 = syncAllStoresWithCloud('user-concurrent-1');
     const p2 = syncAllStoresWithCloud('user-concurrent-1');
@@ -295,24 +273,18 @@ describe('syncAllStoresWithCloud', () => {
         auth: { getSession: mockGetSession },
       } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
 
-    const annotationSyncMock = vi.fn().mockResolvedValue(undefined);
-    const fetchAllFellowMock = vi.fn().mockResolvedValue([]);
-    const noop = vi.fn().mockResolvedValue(undefined);
-
-    useAuthStore.setState({ syncWithCloud: noop });
-    useBookshelfStore.setState({ syncWithCloud: noop });
-    useReaderStore.setState({ syncWithCloud: noop });
-    useHabitsStore.setState({ syncWithCloud: noop });
-    useAccoladesStore.setState({ syncWithCloud: noop });
-    useAnnotationStore.setState({
-      syncWithCloud: annotationSyncMock,
-      fetchAllFellowAnnotations: fetchAllFellowMock,
-    });
+    const annotationSyncMock = vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const fetchAllFellowMock = vi.spyOn(useAnnotationStore.getState(), 'fetchAllFellowAnnotations').mockResolvedValue([]);
+    vi.spyOn(useAuthStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    vi.spyOn(useFellowshipStore.getState(), 'fetchFellowshipData').mockResolvedValue(undefined);
 
     // 1. No active/completed symposiums -> skips fetchAllFellowAnnotations completely
     useFellowshipStore.setState({
       symposiums: [],
-      fetchFellowshipData: vi.fn().mockResolvedValue(undefined),
     });
 
     await syncAllStoresWithCloud('user-sym-1', { minSyncIntervalMs: 15_000 });
@@ -344,7 +316,6 @@ describe('syncAllStoresWithCloud', () => {
           updated_at: '2026-01-01T00:00:00Z',
         },
       ],
-      fetchFellowshipData: vi.fn().mockResolvedValue(undefined),
     });
 
     await syncAllStoresWithCloud('user-sym-1', { minSyncIntervalMs: 15_000 });
@@ -357,21 +328,13 @@ describe('syncAllStoresWithCloud', () => {
   });
 
   it('flushAllPendingWritesBeforeSignOut coordinates all 7 store flushes, respects offline/empty guards, and isolates rejections', async () => {
-    const authFlush = vi.fn().mockResolvedValue(undefined);
-    const bookshelfFlush = vi.fn().mockRejectedValue(new Error('Bookshelf timeout'));
-    const annotationFlush = vi.fn().mockResolvedValue(undefined);
-    const readerFlush = vi.fn().mockResolvedValue(undefined);
-    const habitsFlush = vi.fn().mockResolvedValue(undefined);
-    const fellowshipFlush = vi.fn().mockResolvedValue(undefined);
-    const accoladesFlush = vi.fn().mockResolvedValue(undefined);
-
-    useAuthStore.setState({ flushPendingProfileUpdates: authFlush });
-    useBookshelfStore.setState({ flushOutbox: bookshelfFlush });
-    useAnnotationStore.setState({ flushOutbox: annotationFlush });
-    useReaderStore.setState({ flushPendingPositions: readerFlush });
-    useHabitsStore.setState({ flushPendingSync: habitsFlush });
-    useFellowshipStore.setState({ flushPendingSymposiumProgress: fellowshipFlush });
-    useAccoladesStore.setState({ flushPendingPinUpdates: accoladesFlush });
+    const authFlush = vi.spyOn(useAuthStore.getState(), 'flushPendingProfileUpdates').mockResolvedValue(undefined);
+    const bookshelfFlush = vi.spyOn(useBookshelfStore.getState(), 'flushOutbox').mockRejectedValue(new Error('Bookshelf timeout'));
+    const annotationFlush = vi.spyOn(useAnnotationStore.getState(), 'flushOutbox').mockResolvedValue(undefined);
+    const readerFlush = vi.spyOn(useReaderStore.getState(), 'flushPendingPositions').mockResolvedValue(undefined);
+    const habitsFlush = vi.spyOn(useHabitsStore.getState(), 'flushPendingSync').mockResolvedValue(undefined);
+    const fellowshipFlush = vi.spyOn(useFellowshipStore.getState(), 'flushPendingSymposiumProgress').mockResolvedValue(undefined);
+    const accoladesFlush = vi.spyOn(useAccoladesStore.getState(), 'flushPendingPinUpdates').mockResolvedValue(undefined);
 
     await flushAllPendingWritesBeforeSignOut('');
     expect(bookshelfFlush).not.toHaveBeenCalled();

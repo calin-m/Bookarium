@@ -148,4 +148,48 @@ describe('sync-primitives', () => {
     expect(dispatch).not.toHaveBeenCalled();
     expect(outbox).toHaveLength(1);
   });
+
+  it('bounds continuous dirty reruns with MAX_DIRTY_RERUNS in coalesceInFlightByUser', async () => {
+    const inFlight = new Map<string, Promise<void>>();
+    const dirty = new Set<string>();
+    const task = vi.fn(async () => {
+      dirty.add('user-loop');
+    });
+
+    await coalesceInFlightByUser(inFlight, 'user-loop', task, dirty);
+    expect(task).toHaveBeenCalledTimes(5);
+    expect(inFlight.size).toBe(0);
+    expect(dirty.size).toBe(0);
+  });
+
+  it('evicts permanent SQLSTATE 22*/23* poison-pill outbox entries while retaining transient failures', async () => {
+    const controller = createUserSyncController();
+    let outbox: TypedOutboxAction[] = [
+      { id: 'fk-poison', type: 'UPSERT', payload: { user_id: 'user-a' } },
+      { id: 'syntax-poison', type: 'UPSERT', payload: { user_id: 'user-a' } },
+      { id: 'transient-rls', type: 'UPSERT', payload: { user_id: 'user-a' } },
+    ];
+    const dispatch = vi.fn(async (action: TypedOutboxAction) => {
+      if (action.id === 'fk-poison') {
+        return { error: { code: '23503', message: 'violates foreign key constraint' } };
+      }
+      if (action.id === 'syntax-poison') {
+        return { error: { code: '22P02', message: 'invalid input syntax' } };
+      }
+      return { error: { code: '42501', message: 'temporary policy check failure' } };
+    });
+
+    await flushTypedOutbox({
+      userId: 'user-a',
+      controller,
+      getOutbox: () => outbox,
+      setOutbox: (next) => {
+        outbox = next;
+      },
+      verifySession: async () => true,
+      dispatch,
+    });
+
+    expect(outbox.map((a) => a.id)).toEqual(['transient-rls']);
+  });
 });

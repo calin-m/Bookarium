@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-08`  
-> **Topology Health**: `333` Modules Analyzed • `1583` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-09`  
+> **Topology Health**: `341` Modules Analyzed • `1616` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -21,7 +21,7 @@ flowchart TD
         EvtCopyLink["📋 CustomEvent: bookarium:book-link-copied\n(CursorTooltip Copy Feedback Sync)"]
         EvtSessionSync["🔄 BroadcastChannel: bookarium-sessions-sync\n& CustomEvent: bookarium:auth-token-refreshed"]
         EvtVis["👁️ document.visibilitychange & window focus/blur\n(2-Minute Active Immersion Guard & Visible Poll)"]
-        EvtSpeech["🔊 speechSynthesis.onvoiceschanged & boundary\n(Web Speech Neural Voice & Word Sync)"]
+        EvtSpeech["🔊 speechSynthesis.onvoiceschanged & utterance onstart/onend/onerror\n(Web Speech Neural Voice & Sentence Sync)"]
     end
 
     subgraph Coordinators ["Cross-Store Coordinators & Bridges"]
@@ -93,8 +93,8 @@ flowchart TD
 
 | Event / Signal Channel | Emitter Module | Subscriber Module(s) | Payload Contract | Architectural Side-Effect |
 | :--- | :--- | :--- | :--- | :--- |
-| **`BroadcastChannel: bookarium-sessions-sync`** | [`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts) | [`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts) | `{ type: "sessions-changed", userId, senderId }` | Synchronizes the Active Device Sessions list across open same-origin sibling tabs (filtering own `senderId` echoes) immediately after single-device revocation or Sign Out Other Devices. |
-| **`bookarium:auth-token-refreshed`** | [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts) | `CustomEvent<{ userId: string }>` | Bypasses the `60,000ms` `visibilitychange` throttle to re-trigger `syncAllStoresWithCloud(userId, { authMinSyncIntervalMs: 15_000 })` after background JWT `TOKEN_REFRESHED` recovery and refreshes active session IP/UA metadata when the Account Security tab is open. |
+| **`BroadcastChannel: bookarium-sessions-sync`** | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts) | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts) | `{ type: "sessions-changed", userId, senderId }` | Synchronizes the Active Device Sessions list across open same-origin sibling tabs (filtering own `senderId` echoes) immediately after single-device revocation or Sign Out Other Devices. |
+| **`bookarium:auth-token-refreshed`** | [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts) | `CustomEvent<{ userId: string }>` | Bypasses the `60,000ms` `visibilitychange` throttle to re-trigger `syncAllStoresWithCloud(userId, { authMinSyncIntervalMs: 15_000 })` after background JWT `TOKEN_REFRESHED` recovery and refreshes active session IP/UA metadata when the Account Security tab is open. |
 | **`bookarium:book-link-copied`** | [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx) | [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx) | `CustomEvent<{ bookId: string; url: string }>` | Synchronizes `Copied!` inline indicators and floating `CursorTooltip` feedback (`1,800ms`) across concurrent `[data-copy-book-id]` surfaces. |
 | **`bookarium:offline-downloading`** | [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) | [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) | `CustomEvent<{ bookId: number | null }>` | Synchronizes active download progress indicators across BookCard, BookmarkCard, BookshelfSpine, and DownloadDrawer. |
 | **`bookarium:offline-updated`** | [`src/lib/offline-storage.ts`](../../src/lib/offline-storage.ts) | [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) | `CustomEvent<void>` | Re-enumerates IndexedDB keys/metadata (`useOfflineBooks`) and updates `Downloaded (N)` smart shelf & offline badges across mounted components. |

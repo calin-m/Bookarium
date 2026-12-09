@@ -228,6 +228,9 @@ export async function renderCachedOgCardPng(
         .catch(() => null)
     );
     if (bytes) {
+      if (typeof rendered.body?.cancel === 'function') {
+        void rendered.body.cancel().catch(() => {});
+      }
       return new NextResponse(bytes.slice(0), {
         status: 200,
         headers,

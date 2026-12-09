@@ -286,9 +286,23 @@ export function extractDynamicBookPassages(
     passages.push(createPassageFromChapter(targetChapters[2], 3, 'Act III'));
   } else if (targetChapters.length === 2) {
     passages.push(createPassageFromChapter(targetChapters[0], 1, 'Chapter I'));
-    passages.push(createPassageFromChapter(targetChapters[1], 2, 'Chapter II'));
-    const midIdx = 1;
-    passages.push(createPassageFromChapter(targetChapters[midIdx], midIdx + 1, 'Act III'));
+    const ch2 = targetChapters[1];
+    const ch2Paras = cleanParagraphs(ch2.content);
+    if (ch2Paras.length >= 2) {
+      const splitAt = Math.ceil(ch2Paras.length / 2);
+      const ch2FirstTitle = ch2.displayTitle ? `Chapter II • ${ch2.displayTitle}` : 'Chapter II';
+      const ch2SecondTitle = ch2.displayTitle ? `Act III • ${ch2.displayTitle}` : 'Act III';
+      const attribution = `Dynamically extracted from the authentic unabridged text (ID #${book.id}).`;
+      passages.push(
+        buildPassageFromParagraphs(ch2Paras.slice(0, splitAt), ch2.content, ch2FirstTitle, attribution)
+      );
+      passages.push(
+        buildPassageFromParagraphs(ch2Paras.slice(splitAt), ch2.content, ch2SecondTitle, attribution)
+      );
+    } else {
+      passages.push(createPassageFromChapter(ch2, 2, 'Chapter II'));
+      passages.push(createPassageFromChapter(ch2, 2, 'Act III'));
+    }
   } else {
     // For single un-segmented texts, create 3 passages from different paragraph offsets
     const paras = cleanParagraphs(targetChapters[0].content);
@@ -369,6 +383,71 @@ export function resolveSpreadQuoteLayout(
       ? 11.5
       : 13.5;
 
+  const packQuotesForPage = ({
+    rawPool,
+    budget,
+    excludeKeys,
+    allowThirdQuote = true,
+    fallbackRaw,
+  }: {
+    rawPool: Array<string | undefined>;
+    budget: number;
+    excludeKeys?: Set<string>;
+    allowThirdQuote?: boolean;
+    fallbackRaw?: string;
+  }): string[] => {
+    const seen = new Set<string>();
+    const candidates: string[] = [];
+
+    for (const raw of rawPool) {
+      const cleaned = formatCleanQuote(raw);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key) && !excludeKeys?.has(key)) {
+        seen.add(key);
+        candidates.push(cleaned);
+      }
+    }
+
+    if (candidates.length === 0 && fallbackRaw) {
+      const fallbackPrimary = formatCleanQuote(fallbackRaw);
+      if (fallbackPrimary) {
+        candidates.push(fallbackPrimary);
+      }
+    }
+
+    const packed: string[] = [];
+    if (candidates.length === 0) {
+      return packed;
+    }
+
+    packed.push(candidates[0]);
+    let usedLines = estimateQuoteLines(candidates[0]);
+
+    for (let i = 1; i < candidates.length; i++) {
+      const cand = candidates[i];
+      const candLines = estimateQuoteLines(cand);
+
+      if (packed.length === 1) {
+        if (usedLines + BOX_OVERHEAD_LINES + candLines <= budget) {
+          packed.push(cand);
+          usedLines += BOX_OVERHEAD_LINES + candLines;
+        }
+      } else if (
+        packed.length === 2 &&
+        allowThirdQuote &&
+        packed.every((q) => q.length <= 120) &&
+        cand.length <= 120 &&
+        usedLines + BOX_OVERHEAD_LINES + candLines <= budget
+      ) {
+        packed.push(cand);
+        usedLines += BOX_OVERHEAD_LINES + candLines;
+      }
+    }
+
+    return packed;
+  };
+
   const titleLen = (options.title || '').trim().length;
   const isLongTitle = titleLen > 36;
   const isVeryLongTitle = titleLen > 55;
@@ -376,103 +455,23 @@ export function resolveSpreadQuoteLayout(
   const advisoryOverhead = options.hasContentAdvisory ? 2.5 : 0;
   const leftBudget = baseCapacity - titleOverhead - advisoryOverhead;
 
-  const seenOnLeft = new Set<string>();
-  const leftCandidates: string[] = [];
-  for (const raw of [passage.openingLine, passage.secondaryQuote, passage.leftPageQuote2]) {
-    const cleaned = formatCleanQuote(raw);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (!seenOnLeft.has(key)) {
-      seenOnLeft.add(key);
-      leftCandidates.push(cleaned);
-    }
-  }
-
-  const leftQuotes: string[] = [];
-  let usedLeftLines = 0;
-
-  if (leftCandidates.length > 0) {
-    leftQuotes.push(leftCandidates[0]);
-    usedLeftLines = estimateQuoteLines(leftCandidates[0]);
-
-    for (let i = 1; i < leftCandidates.length; i++) {
-      const cand = leftCandidates[i];
-      const candLines = estimateQuoteLines(cand);
-
-      if (leftQuotes.length === 1) {
-        if (usedLeftLines + BOX_OVERHEAD_LINES + candLines <= leftBudget) {
-          leftQuotes.push(cand);
-          usedLeftLines += BOX_OVERHEAD_LINES + candLines;
-        }
-      } else if (leftQuotes.length === 2) {
-        if (
-          !isLongTitle &&
-          !options.hasContentAdvisory &&
-          leftQuotes.every((q) => q.length <= 120) &&
-          cand.length <= 120 &&
-          usedLeftLines + BOX_OVERHEAD_LINES + candLines <= leftBudget
-        ) {
-          leftQuotes.push(cand);
-          usedLeftLines += BOX_OVERHEAD_LINES + candLines;
-        }
-      }
-    }
-  }
+  const leftQuotes = packQuotesForPage({
+    rawPool: [passage.openingLine, passage.secondaryQuote, passage.leftPageQuote2],
+    budget: leftBudget,
+    allowThirdQuote: !isLongTitle && !options.hasContentAdvisory,
+  });
 
   const renderedLeftKeys = new Set(leftQuotes.map((q) => q.toLowerCase()));
   const commentaryOverhead = options.hasCommentary ? 1.5 : 0;
   const rightBudget = baseCapacity - commentaryOverhead;
 
-  const seenOnRight = new Set<string>();
-  const rightCandidates: string[] = [];
-  const rawRightPool = [passage.quoteExcerpt, passage.rightPageQuote2, passage.tertiaryQuote];
-
-  for (const raw of rawRightPool) {
-    const cleaned = formatCleanQuote(raw);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (!seenOnRight.has(key) && !renderedLeftKeys.has(key)) {
-      seenOnRight.add(key);
-      rightCandidates.push(cleaned);
-    }
-  }
-
-  // Fallback if all right-page quotes were identical to left-page quotes
-  if (rightCandidates.length === 0) {
-    const fallbackPrimary = formatCleanQuote(passage.quoteExcerpt || passage.openingLine);
-    if (fallbackPrimary) {
-      rightCandidates.push(fallbackPrimary);
-    }
-  }
-
-  const rightQuotes: string[] = [];
-  let usedRightLines = 0;
-
-  if (rightCandidates.length > 0) {
-    rightQuotes.push(rightCandidates[0]);
-    usedRightLines = estimateQuoteLines(rightCandidates[0]);
-
-    for (let i = 1; i < rightCandidates.length; i++) {
-      const cand = rightCandidates[i];
-      const candLines = estimateQuoteLines(cand);
-
-      if (rightQuotes.length === 1) {
-        if (usedRightLines + BOX_OVERHEAD_LINES + candLines <= rightBudget) {
-          rightQuotes.push(cand);
-          usedRightLines += BOX_OVERHEAD_LINES + candLines;
-        }
-      } else if (rightQuotes.length === 2) {
-        if (
-          rightQuotes.every((q) => q.length <= 120) &&
-          cand.length <= 120 &&
-          usedRightLines + BOX_OVERHEAD_LINES + candLines <= rightBudget
-        ) {
-          rightQuotes.push(cand);
-          usedRightLines += BOX_OVERHEAD_LINES + candLines;
-        }
-      }
-    }
-  }
+  // Fallback to primary excerpt/openingLine if every right-page candidate matched leftQuotes
+  const rightQuotes = packQuotesForPage({
+    rawPool: [passage.quoteExcerpt, passage.rightPageQuote2, passage.tertiaryQuote],
+    budget: rightBudget,
+    excludeKeys: renderedLeftKeys,
+    fallbackRaw: passage.quoteExcerpt || passage.openingLine,
+  });
 
   // Closed Cover Quote Selection (Featured Book)
   const isLongCoverTitle = titleLen > 40;

@@ -5,7 +5,7 @@
  * @scope Account Security Google OAuth identity linking and unlink-lockout protection card (`AccountConnectedAccountsCard`).
  * @invariant Disable both Google linking and disconnection when `isOffline` is true, enforce `!canUnlinkGoogle` lockout protection with `google-unlink-lockout-hint` so OAuth-only users cannot unlink their sole authentication method without setting a password first, and route disconnects through `onRequestDisconnect`.
  * @rationale Enforcing identity-lockout guardrails directly in the UI alongside Supabase identity checks prevents users from stranding themselves outside their accounts.
- * @adr ADR-033, ADR-086
+ * @adr ADR-005, ADR-072, ADR-086
  */
 
 import React from 'react';

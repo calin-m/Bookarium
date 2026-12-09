@@ -2,7 +2,7 @@
  * @module
  * @scope OAuth PKCE code exchange (`GET /auth/callback`) and Login-CSRF-protected email OTP verification callback route (`GET` -> `/auth/verify` interstitial + `POST /auth/callback`).
  * @invariant Enforce `authCallbackRateLimiter` (`429 no-store`) and bounded auth token lengths (`MAX_AUTH_TOKEN_LENGTH = 512`) ahead of Supabase Auth exchanges; validate origins via `resolveCanonicalAuthOrigin`, constrain `?next=` targets via `sanitizeRedirectPath`, strip recovery query routes on non-recovery flows (`stripRecoveryFromRedirectPath`), and allowlist strictly known `VALID_OTP_TYPES`.
- * @invariant Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp`; wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
+ * @invariant Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp`; wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, catch transient `createClient()`/`exchangeCodeForSession`/`verifyOtp` exceptions cleanly into `/?auth_error=verification_failed` redirects, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
  * @rationale Prevents Login CSRF, email-scanner single-use token burning, open redirects, brute-force/DoS amplification against Supabase Auth, accidental recovery-mode entry via normal logins, and confusing error screens on secondary mobile mail clients.
  * @adr ADR-005, ADR-022, ADR-034, ADR-072, ADR-080
  */
@@ -169,42 +169,46 @@ export async function GET(request: Request) {
   }
 
   if (code) {
-    const supabase = await createClient({ userAgent: forwardedUserAgent, secure: secureCookie });
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      const redirectType =
-        data && typeof data === 'object' && 'redirectType' in data
-          ? (data as { redirectType?: string | null }).redirectType
-          : undefined;
-      const isRecoveryFlow = redirectType === 'recovery';
-      const destination = sanitizeRedirectPath(
-        isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
-      );
-      return createAuthenticatedRedirectResponse({
-        destination,
-        targetOrigin,
-        isRecoveryFlow,
-        secureCookie,
-      });
-    }
+    try {
+      const supabase = await createClient({ userAgent: forwardedUserAgent, secure: secureCookie });
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error) {
+        const redirectType =
+          data && typeof data === 'object' && 'redirectType' in data
+            ? (data as { redirectType?: string | null }).redirectType
+            : undefined;
+        const isRecoveryFlow = redirectType === 'recovery';
+        const destination = sanitizeRedirectPath(
+          isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
+        );
+        return createAuthenticatedRedirectResponse({
+          destination,
+          targetOrigin,
+          isRecoveryFlow,
+          secureCookie,
+        });
+      }
 
-    // When a user initiates verification, password reset, or account deletion on one browser
-    // and clicks the link on another, Supabase's PKCE exchange rejects the missing verifier.
-    // Route reset and deletion links back with browser-match notices; confirm regular email signups.
-    if (isCrossDevicePkceVerifierError(error)) {
-      if (isRecoveryRedirectPath(next)) {
+      // When a user initiates verification, password reset, or account deletion on one browser
+      // and clicks the link on another, Supabase's PKCE exchange rejects the missing verifier.
+      // Route reset and deletion links back with browser-match notices; confirm regular email signups.
+      if (isCrossDevicePkceVerifierError(error)) {
+        if (isRecoveryRedirectPath(next)) {
+          return applyAuthRedirectHeaders(
+            NextResponse.redirect(new URL('/?auth_notice=recovery_cross_device', targetOrigin))
+          );
+        }
+        if (isConfirmDeletionRedirectPath(next)) {
+          return applyAuthRedirectHeaders(
+            NextResponse.redirect(new URL('/?auth_notice=deletion_cross_device', targetOrigin))
+          );
+        }
         return applyAuthRedirectHeaders(
-          NextResponse.redirect(new URL('/?auth_notice=recovery_cross_device', targetOrigin))
+          NextResponse.redirect(new URL('/?auth_notice=email_verified', targetOrigin))
         );
       }
-      if (isConfirmDeletionRedirectPath(next)) {
-        return applyAuthRedirectHeaders(
-          NextResponse.redirect(new URL('/?auth_notice=deletion_cross_device', targetOrigin))
-        );
-      }
-      return applyAuthRedirectHeaders(
-        NextResponse.redirect(new URL('/?auth_notice=email_verified', targetOrigin))
-      );
+    } catch {
+      // Fall through cleanly to verification_failed redirect instead of exposing a raw HTTP 500
     }
   }
 
@@ -276,23 +280,27 @@ export async function POST(request: Request) {
   const next = sanitizeRedirectPath(rawNext);
 
   if (tokenHash && isValidEmailOtpType(rawOtpType)) {
-    const supabase = await createClient({ userAgent: forwardedUserAgent, secure: secureCookie });
-    const { error } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type: rawOtpType,
-    });
-    if (!error) {
-      const isRecoveryFlow = rawOtpType === 'recovery';
-      const destination = sanitizeRedirectPath(
-        isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
-      );
-      return createAuthenticatedRedirectResponse({
-        destination,
-        targetOrigin,
-        status: 303,
-        isRecoveryFlow,
-        secureCookie,
+    try {
+      const supabase = await createClient({ userAgent: forwardedUserAgent, secure: secureCookie });
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: rawOtpType,
       });
+      if (!error) {
+        const isRecoveryFlow = rawOtpType === 'recovery';
+        const destination = sanitizeRedirectPath(
+          isRecoveryFlow ? next : stripRecoveryFromRedirectPath(next)
+        );
+        return createAuthenticatedRedirectResponse({
+          destination,
+          targetOrigin,
+          status: 303,
+          isRecoveryFlow,
+          secureCookie,
+        });
+      }
+    } catch {
+      // Fall through cleanly to verification_failed redirect instead of exposing a raw HTTP 500
     }
   }
 

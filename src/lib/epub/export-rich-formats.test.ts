@@ -54,4 +54,85 @@ describe('export-rich-formats client cross-converter', () => {
     expect(unzipped['OEBPS/chapter-1.xhtml']).toBeDefined();
     expect(unzipped['OEBPS/images/img-1.png']).toEqual(pngBytes);
   });
+
+  it('supports light/dark themes, authorNames & empty metadata defaults, EPUB fallbackLanguage, and repeated image cache hits', async () => {
+    const htmlWithDupImg = zipSync({
+      'book-h.html': strToU8(`<!DOCTYPE html><html><body>
+        <h1>Opticks</h1>
+        <img src="images/prism.png" alt="First prism" />
+        <img src="images/prism.png" alt="Second prism" />
+        <img src="images/missing.png" alt="Missing" />
+      </body></html>`),
+      'images/prism.png': pngBytes,
+    });
+
+    const lightHtml = await buildRichHtmlFromArchive(
+      htmlWithDupImg,
+      'html_zip',
+      { id: 33504, title: 'Opticks', authorNames: ['Sir Isaac Newton'], languages: ['en'] },
+      { theme: 'light' }
+    );
+    expect(lightHtml.content).toContain('id="bookarium-theme-light" checked');
+    expect(lightHtml.content).toContain('Sir Isaac Newton');
+    expect(lightHtml.content.match(/data:image\/png;base64,/g)).toHaveLength(2);
+
+    const epubArchive = await buildEpubFromHtmlZipArchive(sampleHtmlZip, {
+      id: 777,
+      title: 'Essais',
+      authors: [{ name: 'Montaigne, Michel de', birth_year: 1533, death_year: 1592 }],
+      languages: ['fr'],
+    });
+
+    const darkFromEpub = await buildRichHtmlFromArchive(
+      epubArchive.bytes,
+      'epub',
+      { id: 99, title: '' },
+      { theme: 'dark' }
+    );
+    expect(darkFromEpub.content).toContain('id="bookarium-theme-dark" checked');
+    expect(darkFromEpub.content).toContain('<html lang="fr">');
+    expect(darkFromEpub.content).toContain('Public Domain Author');
+    expect(darkFromEpub.content).toContain('Bookarium Volume #99');
+
+    const htmlDefaultLang = await buildRichHtmlFromArchive(sampleHtmlZip, 'html_zip', {
+      id: 101,
+      title: 'Untitled',
+    });
+    expect(htmlDefaultLang.content).toContain('<html lang="en">');
+  });
+
+  it('embeds png, gif, webp, and jpeg images with matching OPF media types when building EPUB 3', async () => {
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    const webpBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    ]);
+    const jpgBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+
+    const multiMediaZip = zipSync({
+      'book-h.html': strToU8(`<!DOCTYPE html><html><body>
+        <h1>Plates</h1>
+        <img src="images/a.png" alt="PNG" />
+        <img src="images/b.gif" alt="GIF" />
+        <img src="images/c.webp" alt="WEBP" />
+        <img src="images/d.jpg" alt="JPG" />
+      </body></html>`),
+      'images/a.png': pngBytes,
+      'images/b.gif': gifBytes,
+      'images/c.webp': webpBytes,
+      'images/d.jpg': jpgBytes,
+    });
+
+    const epubOut = await buildEpubFromHtmlZipArchive(multiMediaZip, metadata);
+    const unzipped = unzipSync(epubOut.bytes);
+    const opfXml = new TextDecoder().decode(unzipped['OEBPS/content.opf']);
+
+    expect(opfXml).toContain('media-type="image/png"');
+    expect(opfXml).toContain('media-type="image/gif"');
+    expect(opfXml).toContain('media-type="image/webp"');
+    expect(opfXml).toContain('media-type="image/jpeg"');
+    expect(unzipped['OEBPS/images/img-1.png']).toBeDefined();
+    expect(unzipped['OEBPS/images/img-2.gif']).toBeDefined();
+    expect(unzipped['OEBPS/images/img-3.webp']).toBeDefined();
+    expect(unzipped['OEBPS/images/img-4.jpg']).toBeDefined();
+  });
 });

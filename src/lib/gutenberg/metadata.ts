@@ -1,7 +1,7 @@
 /**
  * @module src/lib/gutenberg/metadata
  * @scope Project Gutenberg plain-text preamble header extractor (`extractGutenbergHeaderMetadata`) and ISO 639-1 language normalizer (`normalizeLanguageToCode`).
- * @invariant Scan at most `GUTENBERG_PARSER_CONFIG.HEADER_SCAN_BYTES` (`15,000` bytes) of leading preamble text and normalize both full language names and 2–3 letter ISO tags case-insensitively without throwing on null/malformed input.
+ * @invariant Scan at most `GUTENBERG_PARSER_CONFIG.HEADER_SCAN_BYTES` of leading preamble text and normalize both full language names and 2–3 letter ISO tags case-insensitively without throwing on null/malformed input.
  * @rationale Bounding header inspection strictly to preamble bytes prevents expensive full-book regex scans while extracting authentic Title, Author, and Language metadata for offline/uploaded editions.
  * @adr ADR-014, ADR-017
  */

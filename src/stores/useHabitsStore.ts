@@ -32,7 +32,22 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 
 export const MIN_STREAK_DURATION_SECONDS = 300; // 5 minutes of active immersion required for daily streak credit
+export const MAX_DAILY_ACTIVITY_DAYS = 90;
 const ISO_CALENDAR_DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function pruneDailyActivitySeconds(
+  record: Record<string, number>,
+  maxDays: number = MAX_DAILY_ACTIVITY_DAYS
+): Record<string, number> {
+  const keys = Object.keys(record);
+  if (keys.length <= maxDays) return record;
+  const retained = keys.sort().slice(-maxDays);
+  const next: Record<string, number> = {};
+  for (const key of retained) {
+    next[key] = record[key];
+  }
+  return next;
+}
 
 function filterValidIsoDates(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -109,7 +124,7 @@ function recordImmersionDuration(
 
   set((state) => ({
     [channel]: state[channel] + rounded,
-    dailyActivitySeconds: { ...currentDaily, [todayStr]: newDailyToday },
+    dailyActivitySeconds: pruneDailyActivitySeconds({ ...currentDaily, [todayStr]: newDailyToday }),
     activeDates: nextDates,
   }));
 

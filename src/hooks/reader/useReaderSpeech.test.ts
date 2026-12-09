@@ -851,4 +851,54 @@ describe('useReaderSpeech', () => {
     expect(latestSpeech!.currentSentenceIndex).toBe(1);
     expect(latestSpeech!.currentSentence).toBe('He had always intended to visit him.');
   });
+
+  it('sets playing state synchronously in resume() before immediate onend and honors manual rate overrides over async defaultRate', () => {
+    const { result, rerender } = renderHook(
+      ({ defaultRate }: { defaultRate: number }) =>
+        useReaderSpeech({
+          text: 'Sentence one. Sentence two.',
+          language: 'en',
+          defaultRate,
+        }),
+      { initialProps: { defaultRate: 1.0 } }
+    );
+
+    // 1. Async defaultRate update reconciles rate until the user manually overrides it
+    rerender({ defaultRate: 1.25 });
+    expect(result.current.rate).toBe(1.25);
+
+    act(() => {
+      result.current.setRate(1.75);
+    });
+    expect(result.current.rate).toBe(1.75);
+
+    rerender({ defaultRate: 1.1 });
+    expect(result.current.rate).toBe(1.75);
+
+    // 2. resume() marks isPlayingRef=true & isPausedRef=false BEFORE window.speechSynthesis.resume()
+    act(() => {
+      result.current.play(0);
+    });
+    act(() => {
+      result.current.pause();
+    });
+    expect(result.current.isPaused).toBe(true);
+
+    (window.speechSynthesis as unknown as { paused: boolean }).paused = true;
+    resumeMock.mockImplementationOnce(() => {
+      lastUtterance?.onend?.();
+    });
+
+    act(() => {
+      result.current.resume();
+      vi.advanceTimersByTime(50);
+    });
+
+    // Synchronous onend inside resume() seamlessly advanced to sentence 2 instead of bailing on stale pause state
+    expect(resumeMock).toHaveBeenCalledTimes(1);
+    expect(result.current.isPaused).toBe(false);
+    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(lastUtterance.text).toBe('Sentence two.');
+  });
 });

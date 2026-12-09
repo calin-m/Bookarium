@@ -1,8 +1,8 @@
 # Background Data Pipelines, Database RLS & Query-to-Index Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-08`  
-> **Topology Health**: `333` Modules Analyzed • `1583` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-09`  
+> **Topology Health**: `341` Modules Analyzed • `1616` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 

@@ -1,7 +1,7 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-05`  
+> **Last Synchronized**: `2026-12-09`  
 > **Target Subsystem**: `src/lib/gutenberg/` & `src/lib/epub/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
@@ -43,7 +43,7 @@ All limits, thresholds, and window sizes are centralized in `src/lib/gutenberg/t
 | `MIN_CHARS_PER_PAGE` | `1200` | Safety floor preventing pages from becoming too small on large typography |
 | `TOC_MAX_HEADING_LENGTH` | `180` | Maximum character length of a heading candidate before discarding as prose |
 | `TOC_ANALYTICAL_MAX_LENGTH` | `2000` | Safety threshold for analytical TOC entries containing multi-line plot synopses |
-| `TOC_SEARCH_WINDOW_BYTES` | `45000` | Byte offset window from start of text to search for front-matter Table of Contents |
+| `TOC_SEARCH_WINDOW_BYTES` | `45000` | Character search window relative to `tocMatch.index` inside `mainBody` to parse front-matter Table of Contents entries |
 | `TOC_CLUSTER_BODY_THRESHOLD` | `25000` | Maximum candidate body length (`item.bodyLength < 25000`) below which adjacent heading matches form a front-matter TOC cluster |
 | `ESTIMATED_WORDS_PER_MINUTE` | `200` | Average reading speed used to calculate chapter read times |
 | `HEADER_SCAN_BYTES` | `5000` | Initial byte window scanned for Project Gutenberg title, author, and language metadata |
@@ -212,7 +212,7 @@ Converts rich EPUB 2/3 archives into standalone Day/Sepia/Dark `.html` files (`b
 
 ### 1. Heading Normalization (`normalizeHeadingId`)
 To bridge the gap between front-matter Tables of Contents and actual body chapters, headings are mapped to a canonical key format (`${prefix}-${num}`):
-- **Keyword Headings**: `CHAPTER I`, `Chapter 1`, `BOOK II`, `ACT III`, `SCENE IV`, `PART V`, `CANTO VI`, `SECTION VII`, `STORY VIII`, `TALE IX`.
+- **Keyword Headings (`DIVISION_KEYWORD_PATTERN`)**: `CHAPTER`, `BOOK`, `ACT`, `SCENE`, `PART`, `CANTO`, `SECTION`, `STORY`, `TALE`, `STAVE`, `LETTER`, `ADVENTURE`, `VOLUME`, `EPISODE`, and `FIT` (Arabic/Roman numerals or `SPELLED_NUMBER_PATTERN`, stripping optional leading `THE`, e.g., `CHAPTER ONE` -> `ch-one`, `BOOK THE FIRST` -> `bo-first`).
 - **Roman Numeral TOC**: `I. THE HIRED CAR` maps to `ch-i`.
 - **Arabic Numeral TOC**: `1. Down the Rabbit-Hole` maps to `ch-1`.
 - **Casing Rule**: Roman numerals in chapter titles are strictly formatted uppercase (`Chapter I: The Hired Car`, `Chapter XVI`).
@@ -225,7 +225,7 @@ Subtitles are harvested across three primary vectors:
 
 ### 3. Phantom Chapter & Analytical TOC Deduplication
 When a book includes a Table of Contents in the front-matter, naive splitters treat TOC lines as individual chapters. Bookarium applies layered deduplication guards:
-- **Duplicate Heading Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing if `isVeryShort` (`item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (a subsequent section shares the same normalized heading key).
+- **Duplicate Heading Guard Condition**: A candidate chapter is only dropped as a ghost TOC listing in O(N) reverse-indexed linear time (`filterTocMatches`) if it is preceded by/contained in front-matter TOC bounds (`isVeryShort` `item.bodyLength < 180` via `GUTENBERG_PARSER_CONFIG.TOC_MAX_HEADING_LENGTH`) **AND** `hasLaterDuplicate` (the final occurrence of that normalized heading appears later in the text).
 - **Analytical Synopsis & TOC Cluster Guards**: `isAnalyticalTocEntry` suppresses plot-synopsis TOC blocks within `TOC_ANALYTICAL_MAX_LENGTH` (`< 2000` bytes) when paired with a matching subsequent section (`bodyLength >= 2000`), and front-matter cluster pruning discards tight TOC clusters below `TOC_CLUSTER_BODY_THRESHOLD` (`< 25000` bytes).
 - **Safety**: Legitimate short chapters (e.g. epigrams, author notes) are never dropped because they lack later duplicates.
 
@@ -260,4 +260,4 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 
 ## 🔒 Verification & Compliance
 
-This living specification is verified deterministically by **Pass 4 of the 7-Gateway Quality Engine** (`npm run verify`) and synchronized via `npm run docs:sync`. Any drift between AST exports and this specification triggers an immediate verification failure.
+This living specification is synchronized programmatically by **Pass 4 of the 7-Gateway Quality Engine** (`npm run verify` / `npm run docs:sync`), structurally verified in **Pass 5**, and guarded against AST drift in CI via `git diff --exit-code`.

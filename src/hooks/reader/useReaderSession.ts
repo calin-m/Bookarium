@@ -1,12 +1,11 @@
 'use client';
 
 /**
- * @module
- * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume (`resolveReflowedChapterPage`), Page-2+ resume vs. Page-3+ engagement thresholds (`hasMeaningfulReadingPosition`, `isEngagedReadingPosition`), bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), monotonic session `furthestReadPosition` high-water tracking, read-only adjacent page previews (`prevPagePreview`, `nextPagePreview`), active `pinnedBookmark` inspection, and coordinate persistence.
- * @invariant Restore saved positions via `resolveReflowedChapterPage` when `bookmarkText` shifts pages across font/viewport reflows, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, maintain monotonic in-memory `furthestReadPosition` across forward progress and backward review (resetting cleanly on `'finished'` start-over or explicit `handleRestart`), derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory without mutating `readingPositions` or `pageTurnCount`, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user bookmark mutations (`hasUserModifiedSessionRef`).
- * @invariant Flush position and percentage progress updates (`saveReadingPosition`, `setProgress`) synchronously on chapter/page navigation and unmount cleanup without dropping `bookmarkRow`, `bookmarkText`, or caller-supplied `bookMetadata` (`BookPositionMetadata`) when `currentBook` has not yet hydrated.
- * @rationale Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, tracking `furthestReadPosition` in memory unlocks page-level Spoiler Shield marginalia by actual reading progress rather than optional silk bookmarks, and exposing `pinnedBookmark` lets drawers display and jump back to the active silk bookmark across chapters.
- * @adr ADR-003, ADR-014, ADR-068, ADR-070, ADR-080
+ * @module src/hooks/reader/useReaderSession
+ * @scope Headless Reader session controller managing chapter pagination state, `bookmarkText`-first reflow-resilient auto-resume (`resolveReflowedChapterPage`), Page-2+ resume vs. Page-3+ engagement thresholds (`hasMeaningfulReadingPosition`, `isEngagedReadingPosition`), bidirectional page navigation (`pageTurnDirection`, `pageTurnCount`), monotonic session `furthestReadPosition` high-water tracking, read-only adjacent page previews (`prevPagePreview`, `nextPagePreview`), active `pinnedBookmark` inspection, unified auto-dismissed resume notices, and cancellation-safe coordinate persistence.
+ * @invariant Restore saved positions via `resolveReflowedChapterPage` when `bookmarkText` shifts pages across font/viewport reflows, guard async `restoreReadingPositionFromCloud` resolutions and restore microtasks behind unmount `isMountedRef` and `hasUserModifiedSessionRef` (plus `.catch(() => {})`) while cleaning unified `resumeNoticeTimerRef` timers on dismissal/unmount, expose immutable `pinnedBookmark` coordinates (`PinnedBookmarkCoordinate`) while preserving them across passive page turns, maintain monotonic in-memory `furthestReadPosition` across forward progress and backward review (resetting cleanly on `'finished'` start-over or explicit `handleRestart`), derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory without mutating `readingPositions` or `pageTurnCount`, clamp out-of-bounds chapter/page indices safely, increment navigation-only `pageTurnCount` cleanly across forward/backward jumps without firing on mount restore or layout reflow healing, and separate layout adjustments (`isLayoutSync`) from user navigation/bookmark mutations (`hasUserModifiedSessionRef`, including `jumpTo`).
+ * @rationale Font size changes and desktop-to-mobile transitions alter virtual page numbers; phrase-anchored coordinate resolution keeps readers anchored to their exact sentence, guarding async cloud restores against user jumps prevents backward pulls, unified timer refs prevent stuck cross-device banners, and tracking `furthestReadPosition` unlocks page-level Spoiler Shield marginalia cleanly.
+ * @adr ADR-003, ADR-014, ADR-058, ADR-068, ADR-070, ADR-080
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -177,6 +176,32 @@ export function useReaderSession({
   const [pageTurnCount, setPageTurnCount] = useState(0);
   const [pinnedBookmark, setPinnedBookmark] = useState<PinnedBookmarkCoordinate | null>(null);
   const [resumeNotice, setResumeNotice] = useState<ResumeNotice | null>(null);
+  const isMountedRef = useRef(true);
+  const resumeNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearResumeNoticeTimer = useCallback(() => {
+    if (resumeNoticeTimerRef.current !== null) {
+      clearTimeout(resumeNoticeTimerRef.current);
+      resumeNoticeTimerRef.current = null;
+    }
+  }, []);
+  const showResumeNotice = useCallback(
+    (notice: ResumeNotice) => {
+      clearResumeNoticeTimer();
+      setResumeNotice(notice);
+      resumeNoticeTimerRef.current = setTimeout(() => {
+        resumeNoticeTimerRef.current = null;
+        setResumeNotice(null);
+      }, 4000);
+    },
+    [clearResumeNoticeTimer]
+  );
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearResumeNoticeTimer();
+    };
+  }, [clearResumeNoticeTimer]);
   const hasRestoredPositionRef = useRef(false);
   const isRestoringPositionRef = useRef(false);
   const hasUserModifiedSessionRef = useRef(false);
@@ -346,6 +371,7 @@ export function useReaderSession({
 
       isRestoringPositionRef.current = true;
       queueMicrotask(() => {
+        if (!isMountedRef.current) return;
         isRestoringPositionRef.current = false;
         restoredPositionRef.current = nextPinned
           ? {
@@ -365,7 +391,7 @@ export function useReaderSession({
         setActiveChapterIndex(clampedChap);
         setCurrentChapterPage(clampedPage);
         setPinnedBookmark(nextPinned);
-        setResumeNotice({
+        showResumeNotice({
           chapterTitle:
             targetChap.displayTitle ||
             targetChap.title ||
@@ -374,11 +400,6 @@ export function useReaderSession({
           ...(savedRow > 0 ? { row: savedRow + 1 } : {}),
         });
       });
-
-      const timer = setTimeout(() => {
-        setResumeNotice(null);
-      }, 4000);
-      return () => clearTimeout(timer);
     };
 
     // Direct initial position override (e.g. navigation from Notebook or URL params)
@@ -414,13 +435,15 @@ export function useReaderSession({
           }
         }
       }
-      return restoreToPosition(initialPosition, existingPinned);
+      restoreToPosition(initialPosition, existingPinned);
+      return;
     }
 
     // When volume is completed/finished, start fresh from Chapter 0, Page 1 with archival completion notice
     if (readingStatus === 'finished') {
       isRestoringPositionRef.current = true;
       queueMicrotask(() => {
+        if (!isMountedRef.current) return;
         isRestoringPositionRef.current = false;
         restoredPositionRef.current = null;
         setActiveChapterIndex(0);
@@ -430,28 +453,24 @@ export function useReaderSession({
           coord: { chapterIndex: 0, chapterPage: 1 },
         });
         setPinnedBookmark(null);
-        setResumeNotice({
+        showResumeNotice({
           chapterTitle: 'Completed Volume (100%)',
           page: 1,
         });
       });
 
-      const timer = setTimeout(() => {
-        setResumeNotice(null);
-      }, 4000);
-      return () => clearTimeout(timer);
+      return;
     }
 
     const applyPosition = (savedPos: BookReadingPosition) => {
       if (hasMeaningfulReadingPosition(savedPos)) {
-        return restoreToPosition(savedPos);
+        restoreToPosition(savedPos);
       }
     };
 
     const localPos = getReadingPosition(numericId);
-    let cleanupRestoreTimer: (() => void) | undefined;
     if (localPos) {
-      cleanupRestoreTimer = applyPosition(localPos);
+      applyPosition(localPos);
     }
 
     const currentUserId = useAuthStore.getState().user?.id;
@@ -461,7 +480,7 @@ export function useReaderSession({
         .getState()
         .restoreReadingPositionFromCloud(numericId, currentUserId)
         .then((remotePos) => {
-          if (!remotePos) return;
+          if (!isMountedRef.current || hasUserModifiedSessionRef.current || !remotePos) return;
           const remoteTime = remotePos.lastReadAt ? new Date(remotePos.lastReadAt).getTime() : 0;
           const isRemoteNewer = !localPos || remoteTime > localTime;
           const hasRemoteBookmarkEnrichment =
@@ -470,16 +489,20 @@ export function useReaderSession({
             !localPos?.bookmarkText &&
             Boolean(remotePos.bookmarkText);
           if (isRemoteNewer || hasRemoteBookmarkEnrichment) {
-            cleanupRestoreTimer?.();
-            cleanupRestoreTimer = applyPosition(remotePos);
+            applyPosition(remotePos);
           }
-        });
+        })
+        .catch(() => {});
     }
-
-    return () => {
-      cleanupRestoreTimer?.();
-    };
-  }, [isMounted, numericId, chaptersWithPagination, getReadingPosition, readingStatus, initialPosition]);
+  }, [
+    isMounted,
+    numericId,
+    chaptersWithPagination,
+    getReadingPosition,
+    readingStatus,
+    initialPosition,
+    showResumeNotice,
+  ]);
 
   // Adopt newer cross-device position when syncWithCloud updates the store prior to user navigation
   useEffect(() => {
@@ -531,6 +554,7 @@ export function useReaderSession({
         lastReadAt: storedPosition.lastReadAt,
       };
       queueMicrotask(() => {
+        if (!isMountedRef.current || hasUserModifiedSessionRef.current) return;
         setActiveChapterIndex(clampedChap);
         setCurrentChapterPage(clampedPage);
         setPinnedBookmark(
@@ -545,7 +569,7 @@ export function useReaderSession({
               }
             : null
         );
-        setResumeNotice({
+        showResumeNotice({
           chapterTitle:
             targetChap.displayTitle ||
             targetChap.title ||
@@ -555,7 +579,14 @@ export function useReaderSession({
         });
       });
     }
-  }, [storedPosition, readingStatus, initialPosition, chaptersWithPagination, pinnedBookmark?.lastReadAt]);
+  }, [
+    storedPosition,
+    readingStatus,
+    initialPosition,
+    chaptersWithPagination,
+    pinnedBookmark?.lastReadAt,
+    showResumeNotice,
+  ]);
 
   const getChapterPages = useCallback(
     (chap: ChapterSection | undefined): string[] => {
@@ -950,10 +981,12 @@ export function useReaderSession({
   }, [chaptersWithPagination, activeChapterIndex, currentChapterPage]);
 
   const dismissResumeNotice = useCallback(() => {
+    clearResumeNoticeTimer();
     setResumeNotice(null);
-  }, []);
+  }, [clearResumeNoticeTimer]);
 
   const jumpTo = useCallback((chapterIndex: number, page: number) => {
+    hasUserModifiedSessionRef.current = true;
     if (chapterIndex !== activeChapterIndex || page !== currentChapterPage) {
       const nextDir: 1 | -1 =
         chapterIndex < activeChapterIndex ||

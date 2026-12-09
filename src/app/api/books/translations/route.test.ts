@@ -117,15 +117,16 @@ describe('GET /api/books/translations', () => {
     expect(res.status).toBe(429);
   });
 
-  it('returns 500 with no-store cache when provider throws an unexpected error', async () => {
-    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockRejectedValue(
+  it('returns 503 with no-store cache on generic provider outage and 504 on timeout', async () => {
+    const { CatalogProviderError } = await import('@/types/catalog.types');
+    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockRejectedValueOnce(
       new Error('Connection terminated')
     );
 
     const req = new NextRequest('http://localhost:3000/api/books/translations?id=1342');
     const res = await GET(req);
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     expect(res.headers.get('Cache-Control')).toContain('no-store');
     expect(res.headers.get('Vercel-Cache-Tag')).toBeNull();
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
@@ -133,5 +134,15 @@ describe('GET /api/books/translations', () => {
     const json = await res.json();
     expect(json.error).toBe('Failed to fetch translations');
     expect(json.results).toEqual([]);
+
+    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockRejectedValueOnce(
+      new CatalogProviderError('Translations query timed out', 504, 'supabase')
+    );
+    const timeoutRes = await GET(
+      new NextRequest('http://localhost:3000/api/books/translations?id=1342')
+    );
+    expect(timeoutRes.status).toBe(504);
+    expect(timeoutRes.headers.get('Cache-Control')).toContain('no-store');
+    expect(timeoutRes.headers.get('Vercel-Cache-Tag')).toBeNull();
   });
 });

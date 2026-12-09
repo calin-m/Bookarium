@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import PublicScholarProfilePage from './page';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
@@ -40,12 +40,16 @@ describe('PublicScholarProfilePage (/u/[username])', () => {
       cloudBookshelves: [],
       cloudBookshelfItems: [],
       savedBooks: [],
-      syncWithCloud: vi.fn().mockResolvedValue(undefined),
     });
+    vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     useReaderStore.setState({
       readingProgress: {},
-      syncWithCloud: vi.fn().mockResolvedValue(undefined),
     });
+    vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders public scholar profile with habits, accolades, and bookshelves', async () => {

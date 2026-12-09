@@ -8,6 +8,9 @@ import {
   ANNOTATION_OUTBOX_DISPATCHERS,
   resolveFellowIdentityMap,
   generateValidAnnotationUuid,
+  executeAnnotationCloudSync,
+  invalidateAnnotationSyncCooldown,
+  type AnnotationSyncSlice,
 } from './annotation-cloud-sync';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import type { createClient } from '@/lib/supabase/client';
@@ -308,6 +311,86 @@ describe('annotation-cloud-sync', () => {
         globalThis.crypto = originalCrypto;
       }
     });
+  });
+
+  it('defers lastAnnotationSyncAt on guest upload failure without outbox queuing and queues UPSERT_ANNOTATION when available', async () => {
+    invalidateAnnotationSyncCooldown();
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const upsertSpy = vi.fn().mockRejectedValue(new Error('Upload crash'));
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        }),
+        upsert: upsertSpy,
+      }),
+    } as never);
+
+    const guestAnn = {
+      id: generateValidAnnotationUuid(),
+      bookId: 1342,
+      chapterIndex: 0,
+      chapterPage: 1,
+      selectedText: 'Guest highlight',
+      color: 'amber' as const,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+
+    try {
+      // 1. Without queueOutboxAction, failed guest upload leaves lastAnnotationSyncAt null for retry
+      let stateNoOutbox: AnnotationSyncSlice = {
+        annotations: [guestAnn],
+        fellowAnnotations: [],
+        outbox: [],
+        tombstones: [],
+        lastAnnotationSyncAt: null,
+        isSyncing: false,
+        queueOutboxAction: undefined as unknown as AnnotationSyncSlice['queueOutboxAction'],
+        flushOutbox: async () => {},
+        fetchAllFellowAnnotations: async () => [],
+      };
+      await executeAnnotationCloudSync(
+        'u-ann-err-1',
+        () => stateNoOutbox,
+        (partial) => {
+          const patch = typeof partial === 'function' ? partial(stateNoOutbox) : partial;
+          stateNoOutbox = { ...stateNoOutbox, ...patch };
+        },
+        { skipFellowAnnotations: true }
+      );
+      expect(upsertSpy).toHaveBeenCalledTimes(1);
+      expect(stateNoOutbox.lastAnnotationSyncAt).toBeNull();
+
+      // 2. With queueOutboxAction, failed guest upload queues UPSERT_ANNOTATION into outbox
+      invalidateAnnotationSyncCooldown();
+      let stateWithOutbox: AnnotationSyncSlice = {
+        ...stateNoOutbox,
+        outbox: [],
+        queueOutboxAction: (action) => {
+          stateWithOutbox.outbox = [
+            ...stateWithOutbox.outbox,
+            { id: 'queued-1', timestamp: '2026-01-01T00:00:00Z', ...action },
+          ];
+        },
+      };
+      await executeAnnotationCloudSync(
+        'u-ann-err-1',
+        () => stateWithOutbox,
+        (partial) => {
+          const patch = typeof partial === 'function' ? partial(stateWithOutbox) : partial;
+          stateWithOutbox = { ...stateWithOutbox, ...patch };
+        },
+        { skipFellowAnnotations: true }
+      );
+      expect(stateWithOutbox.outbox).toHaveLength(1);
+      expect(stateWithOutbox.outbox[0].type).toBe('UPSERT_ANNOTATION');
+    } finally {
+      clientSpy.mockRestore();
+      invalidateAnnotationSyncCooldown();
+    }
   });
 });
 

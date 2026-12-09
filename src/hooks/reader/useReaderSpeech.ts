@@ -16,8 +16,6 @@ export interface UseReaderSpeechOptions {
   bookTitle?: string;
   bookAuthor?: string;
   language?: string;
-  currentPage?: number;
-  totalPages?: number;
   defaultRate?: number;
   preferredVoiceURI?: string | null;
   onRateChange?: (rate: number) => void;
@@ -123,8 +121,6 @@ export function useReaderSpeech({
   bookTitle = 'Bookarium',
   bookAuthor = 'Public Domain',
   language = 'en',
-  currentPage: _currentPage,
-  totalPages: _totalPages,
   defaultRate = 1.0,
   preferredVoiceURI,
   onRateChange,
@@ -139,7 +135,13 @@ export function useReaderSpeech({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [currentSentenceIndex, setCurrentSentenceIndex] = useState<number>(0);
-  const [rate, setRateState] = useState<number>(defaultRate || 1.0);
+  const normalizedDefaultRate =
+    typeof defaultRate === 'number' && Number.isFinite(defaultRate) && defaultRate > 0
+      ? defaultRate
+      : 1.0;
+  const [rate, setRateState] = useState<number>(normalizedDefaultRate);
+  const prevDefaultRateRef = useRef<number>(normalizedDefaultRate);
+  const hasUserModifiedRateRef = useRef<boolean>(false);
   const [voicePartitions, setVoicePartitions] = useState(() =>
     computeVoicePartitions(language, preferredVoiceURI)
   );
@@ -358,9 +360,11 @@ export function useReaderSpeech({
   const resume = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
+        isPausedRef.current = false;
+        isPlayingRef.current = true;
         setIsPaused(false);
         setIsPlaying(true);
+        window.speechSynthesis.resume();
       } else {
         play(currentIndexRef.current);
       }
@@ -399,7 +403,17 @@ export function useReaderSpeech({
     }
   }, [speakSentence]);
 
+  useEffect(() => {
+    if (prevDefaultRateRef.current === normalizedDefaultRate) return;
+    prevDefaultRateRef.current = normalizedDefaultRate;
+    if (!hasUserModifiedRateRef.current) {
+      rateRef.current = normalizedDefaultRate;
+      setRateState(normalizedDefaultRate);
+    }
+  }, [normalizedDefaultRate]);
+
   const setRate = useCallback((newRate: number) => {
+    hasUserModifiedRateRef.current = true;
     rateRef.current = newRate;
     setRateState(newRate);
     if (onRateChange) {
@@ -472,33 +486,60 @@ export function useReaderSpeech({
     };
   }, [isPlaying, isPaused, bookTitle, bookAuthor, resume, pause, stop, skipNext, skipPrev]);
 
+  const currentSentence = sentences[currentSentenceIndex] || '';
   const currentSentenceSpan = sentenceSpans[currentSentenceIndex] || null;
   const currentSentenceOffsetRatio =
     text && text.length > 0 && currentSentenceSpan ? currentSentenceSpan.start / text.length : 0;
 
-  return {
-    isSupported,
-    isPlaying,
-    isPaused,
-    currentSentenceIndex,
-    totalSentences: sentences.length,
-    sentences,
-    sentenceSpans,
-    currentSentence: sentences[currentSentenceIndex] || '',
-    currentSentenceSpan,
-    currentSentenceOffsetRatio,
-    rate,
-    availableVoices,
-    naturalVoices,
-    standardVoices,
-    selectedVoice,
-    play,
-    pause,
-    resume,
-    stop,
-    skipNext,
-    skipPrev,
-    setRate,
-    setVoice,
-  };
+  return useMemo(
+    () => ({
+      isSupported,
+      isPlaying,
+      isPaused,
+      currentSentenceIndex,
+      totalSentences: sentences.length,
+      sentences,
+      sentenceSpans,
+      currentSentence,
+      currentSentenceSpan,
+      currentSentenceOffsetRatio,
+      rate,
+      availableVoices,
+      naturalVoices,
+      standardVoices,
+      selectedVoice,
+      play,
+      pause,
+      resume,
+      stop,
+      skipNext,
+      skipPrev,
+      setRate,
+      setVoice,
+    }),
+    [
+      isSupported,
+      isPlaying,
+      isPaused,
+      currentSentenceIndex,
+      sentences,
+      sentenceSpans,
+      currentSentence,
+      currentSentenceSpan,
+      currentSentenceOffsetRatio,
+      rate,
+      availableVoices,
+      naturalVoices,
+      standardVoices,
+      selectedVoice,
+      play,
+      pause,
+      resume,
+      stop,
+      skipNext,
+      skipPrev,
+      setRate,
+      setVoice,
+    ]
+  );
 }

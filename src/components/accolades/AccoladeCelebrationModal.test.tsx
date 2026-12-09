@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AccoladeCelebrationModal } from './AccoladeCelebrationModal';
 import { ACCOLADES_CATALOG } from '@/config/accolades-config';
@@ -12,6 +12,10 @@ describe('AccoladeCelebrationModal', () => {
     useAccoladesStore.setState({
       activeCelebration: null,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders nothing when activeAccolade is null', () => {

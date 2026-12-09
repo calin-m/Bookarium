@@ -1,7 +1,7 @@
 /**
  * @module src/lib/public-profile-queries
  * @scope Strictly isomorphic Supabase public scholar profile, reading habit RPC (`get_public_profile_by_username`, `get_public_reading_habits`), handle regex/normalization (`VALID_HANDLE_REGEX`, `normalizeScholarHandle`, `isValidScholarHandle`), and shelf visibility helpers (`PUBLIC_PROFILE_SUMMARY_COLUMNS`, `PUBLIC_PROFILE_FULL_COLUMNS`, `MAX_PUBLIC_PINNED_BOOKPLATES`, `resolveShelfVisibilityFlags`, `isPublicShelfEligible`, `fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`).
- * @invariant Keep zero `next/cache` or server-only LRU imports so browser and Edge/SSR callers share identical validation, use `get_public_profile_by_username` RPC-first with escaped `.ilike()` (`escapePostgrestIlikePattern`) and exact lowercase equality checks (`ADR-033` anti-enumeration), clamp public bookplate queries cleanly to `MAX_PUBLIC_PINNED_BOOKPLATES`, and enforce optional `timeoutMs` `AbortSignal` bounds cleanly.
+ * @invariant Keep zero `next/cache` or server-only LRU imports so browser and Edge/SSR callers share identical validation, use `get_public_profile_by_username` RPC-first with escaped `.ilike()` (`escapePostgrestIlikePattern`) and exact lowercase equality checks (`ADR-033` anti-enumeration), clamp public bookplate queries cleanly to `MAX_PUBLIC_PINNED_BOOKPLATES`, and enforce optional `timeoutMs` `AbortSignal` bounds across both profile and reading-habit (`get_public_reading_habits`) RPCs as well as table fallbacks.
  * @rationale Sharing one dependency-free query and handle-validation module prevents SSR vs. client drift on `/u/[username]` and `/api/profiles/card` without triggering client-to-server Next.js bundle violations.
  * @adr ADR-033, ADR-080, ADR-086, ADR-087
  */
@@ -206,9 +206,13 @@ export async function fetchPublicReadingHabitsRow(
 
   if (typeof client.rpc === 'function') {
     try {
-      const rpcRes = await client.rpc('get_public_reading_habits', {
+      const rpcQuery = client.rpc('get_public_reading_habits', {
         target_user_id: targetUserId,
       });
+      const rpcRes =
+        timeoutMs !== undefined && rpcQuery && typeof rpcQuery.abortSignal === 'function'
+          ? await rpcQuery.abortSignal(AbortSignal.timeout(timeoutMs))
+          : await rpcQuery;
       if (!rpcRes?.error) {
         const first = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
         return (first as HabitTelemetryRow | null) ?? null;

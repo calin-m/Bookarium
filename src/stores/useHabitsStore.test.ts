@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useHabitsStore } from './useHabitsStore';
+import { MAX_DAILY_ACTIVITY_DAYS, useHabitsStore } from './useHabitsStore';
 
 const { mockMaybeSingle, mockUpsert } = vi.hoisted(() => ({
   mockMaybeSingle: vi.fn(),
@@ -574,5 +574,25 @@ describe('useHabitsStore', () => {
       useHabitsStore.getState().resetHabits();
       vi.useRealTimers();
     }
+  });
+
+  it('prunes dailyActivitySeconds to the newest MAX_DAILY_ACTIVITY_DAYS (90) entries on immersion recording', () => {
+    const seeded: Record<string, number> = {};
+    for (let i = 0; i < MAX_DAILY_ACTIVITY_DAYS + 10; i++) {
+      const d = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+      seeded[d] = (i + 1) * 10;
+    }
+    useHabitsStore.setState({ dailyActivitySeconds: seeded });
+
+    useHabitsStore.getState().addReadingDuration(45);
+
+    const updated = useHabitsStore.getState().dailyActivitySeconds;
+    const keys = Object.keys(updated).sort();
+    expect(keys).toHaveLength(MAX_DAILY_ACTIVITY_DAYS);
+    // Oldest entries (starting 2025-01-01) were pruned while today's entry is retained
+    expect(updated['2025-01-01']).toBeUndefined();
+    expect(updated['2025-01-11']).toBeUndefined();
+    const todayStr = new Date().toLocaleDateString('en-CA');
+    expect(updated[todayStr]).toBe(45);
   });
 });

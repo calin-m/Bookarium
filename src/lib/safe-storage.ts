@@ -64,3 +64,23 @@ export function resolveClientCookieSecureAttribute(): string {
   }
   return '';
 }
+
+/**
+ * Reads and URL-decodes a browser cookie value by exact name, returning `null`
+ * during SSR, when absent, or when percent-encoding is malformed.
+ */
+export function getCookieValue(cookieName: string): string | null {
+  if (typeof document === 'undefined' || !cookieName) return null;
+  const prefix = `${cookieName}=`;
+  for (const segment of document.cookie.split(';')) {
+    const trimmed = segment.trimStart();
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}

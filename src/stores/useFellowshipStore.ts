@@ -2,7 +2,7 @@
  * @module src/stores/useFellowshipStore
  * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
  * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit error surfacing, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and roll back optimistic circle/symposium mutations via `fellowshipStateEpoch`-guarded rollbacks on DB write or transport failures (preventing stale rollbacks after `clearFellowshipState()` while retaining local fallback only when keyless/unconfigured), hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
  * @rationale Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -108,6 +108,8 @@ export interface FellowshipState {
   ) => SymposiumSessionRow | undefined;
   clearFellowshipState: () => void;
 }
+
+let fellowshipStateEpoch = 0;
 
 function generateId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -237,6 +239,7 @@ export const useFellowshipStore = create<FellowshipState>()(
         }
 
         let targetScholar: { id: string; username: string; displayName: string } | null = null;
+        let lookupFailed = false;
         if (supabase) {
           try {
             let resolvedData: { id: string; username: string | null; display_name: string | null } | null = null;
@@ -253,11 +256,14 @@ export const useFellowshipStore = create<FellowshipState>()(
               }
             }
             if (!usedPublicRpc) {
-              const { data } = await supabase
+              const { data, error: lookupError } = await supabase
                 .from('profiles')
                 .select('id, username, display_name')
                 .ilike('username', escapePostgrestIlikePattern(cleaned))
                 .maybeSingle();
+              if (lookupError) {
+                lookupFailed = true;
+              }
               resolvedData = data;
             }
 
@@ -269,13 +275,17 @@ export const useFellowshipStore = create<FellowshipState>()(
               };
             }
           } catch {
-            // Ignore network error
+            lookupFailed = true;
           }
         }
 
         if (!targetScholar) {
           return {
-            error: new Error(`No scholar sanctuary found with handle @${cleaned}.`),
+            error: new Error(
+              lookupFailed
+                ? 'Unable to verify that scholar handle right now. Please try again.'
+                : `No scholar sanctuary found with handle @${cleaned}.`
+            ),
           };
         }
 
@@ -334,7 +344,7 @@ export const useFellowshipStore = create<FellowshipState>()(
 
         if (supabase) {
           try {
-            const { data, error } = await supabase
+            const res = await supabase
               .from('reader_circles')
               .insert({
                 requester_id: optimisticCircle.requester_id,
@@ -344,6 +354,7 @@ export const useFellowshipStore = create<FellowshipState>()(
               .select('*')
               .single();
 
+            const { data, error } = res ?? {};
             if (error && (error.code === 'P0001' || String(error.message || '').toLowerCase().includes('too many reader circle invitations'))) {
               return {
                 error: new Error(
@@ -352,7 +363,15 @@ export const useFellowshipStore = create<FellowshipState>()(
               };
             }
 
-            if (!error && data) {
+            if (error) {
+              return {
+                error:
+                  extractSupabaseWriteError(res, 'Failed to send Reader Circle invitation.') ??
+                  new Error('Failed to send Reader Circle invitation.'),
+              };
+            }
+
+            if (data) {
               const inviteIdentities = new Map<string, ScholarProfileIdentity>([
                 [
                   currentUser.id,
@@ -381,8 +400,13 @@ export const useFellowshipStore = create<FellowshipState>()(
               void invalidateFellowshipAndAnnotationCooldowns(currentUser.id);
               return { error: null, circle: hydratedCircle };
             }
-          } catch {
-            // Fall through to local optimistic state
+          } catch (err) {
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to send Reader Circle invitation.'),
+            };
           }
         }
 
@@ -397,6 +421,8 @@ export const useFellowshipStore = create<FellowshipState>()(
         }
 
         const authUserId = useAuthStore.getState().user?.id;
+        const mutationEpoch = fellowshipStateEpoch;
+        const previousCircles = get().circles;
         const now = new Date().toISOString();
         set((s) => ({
           circles: s.circles.map((c) =>
@@ -417,17 +443,32 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to accept Reader Circle invitation.'
             );
             if (writeError) {
+              if (fellowshipStateEpoch === mutationEpoch) {
+                set({ circles: previousCircles });
+              }
               return { error: writeError };
             }
-          } catch {
-            // Local state preserved
+          } catch (err) {
+            if (fellowshipStateEpoch === mutationEpoch) {
+              set({ circles: previousCircles });
+            }
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to accept Reader Circle invitation.'),
+            };
           }
         }
         return { error: null };
       },
 
       removeFellow: async (circleId) => {
-        const target = get().circles.find((c) => c.id === circleId);
+        const mutationEpoch = fellowshipStateEpoch;
+        const previousCircles = get().circles;
+        const previousSymposiums = get().symposiums;
+        const previousPendingSymposiumProgress = get().pendingSymposiumProgress;
+        const target = previousCircles.find((c) => c.id === circleId);
         const authUserId = useAuthStore.getState().user?.id;
         const fellowId =
           target && authUserId
@@ -435,6 +476,15 @@ export const useFellowshipStore = create<FellowshipState>()(
               ? target.recipient_id
               : target.requester_id
             : null;
+
+        const rollbackOptimisticRemoval = () => {
+          if (fellowshipStateEpoch !== mutationEpoch) return;
+          set({
+            circles: previousCircles,
+            symposiums: previousSymposiums,
+            pendingSymposiumProgress: previousPendingSymposiumProgress,
+          });
+        };
 
         set((s) => {
           const remainingSymposiums = fellowId
@@ -454,14 +504,6 @@ export const useFellowshipStore = create<FellowshipState>()(
           };
         });
 
-        if (fellowId) {
-          try {
-            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
-            useAnnotationStore.getState().pruneFellowAnnotationsByFellow(fellowId);
-          } catch {
-            // Non-blocking cache prune
-          }
-        }
         await invalidateFellowshipAndAnnotationCooldowns(authUserId);
 
         const supabase = createClient();
@@ -473,6 +515,7 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to remove fellow from Reader Circle.'
             );
             if (circleErr) {
+              rollbackOptimisticRemoval();
               return { error: circleErr };
             }
             if (isSafePostgrestFilterId(authUserId) && isSafePostgrestFilterId(fellowId)) {
@@ -487,11 +530,26 @@ export const useFellowshipStore = create<FellowshipState>()(
                 'Failed to clean up shared symposiums.'
               );
               if (symErr) {
+                rollbackOptimisticRemoval();
                 return { error: symErr };
               }
             }
+          } catch (err) {
+            rollbackOptimisticRemoval();
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to remove fellow from Reader Circle.'),
+            };
+          }
+        }
+        if (fellowId) {
+          try {
+            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
+            useAnnotationStore.getState().pruneFellowAnnotationsByFellow(fellowId);
           } catch {
-            // Local state preserved
+            // Non-blocking cache prune
           }
         }
         return { error: null };
@@ -567,7 +625,7 @@ export const useFellowshipStore = create<FellowshipState>()(
 
         if (supabase) {
           try {
-            const { data, error } = await supabase
+            const res = await supabase
               .from('symposium_sessions')
               .insert({
                 book_id: optimisticSession.book_id,
@@ -579,7 +637,16 @@ export const useFellowshipStore = create<FellowshipState>()(
               .select('*')
               .single();
 
-            if (!error && data) {
+            const { data, error } = res ?? {};
+            if (error) {
+              return {
+                error:
+                  extractSupabaseWriteError(res, 'Failed to create Literary Symposium invitation.') ??
+                  new Error('Failed to create Literary Symposium invitation.'),
+              };
+            }
+
+            if (data) {
               const symIdentities = new Map<string, ScholarProfileIdentity>([
                 [
                   currentUser.id,
@@ -606,8 +673,13 @@ export const useFellowshipStore = create<FellowshipState>()(
               void invalidateFellowshipAndAnnotationCooldowns(currentUser.id);
               return { error: null, session: hydratedSession };
             }
-          } catch {
-            // Fall through to local state
+          } catch (err) {
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to create Literary Symposium invitation.'),
+            };
           }
         }
 
@@ -622,6 +694,8 @@ export const useFellowshipStore = create<FellowshipState>()(
         }
 
         const authUserId = useAuthStore.getState().user?.id;
+        const mutationEpoch = fellowshipStateEpoch;
+        const previousSymposiums = get().symposiums;
         const now = new Date().toISOString();
         set((s) => ({
           symposiums: s.symposiums.map((sym) =>
@@ -642,17 +716,31 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to accept symposium invitation.'
             );
             if (writeError) {
+              if (fellowshipStateEpoch === mutationEpoch) {
+                set({ symposiums: previousSymposiums });
+              }
               return { error: writeError };
             }
-          } catch {
-            // Local state preserved
+          } catch (err) {
+            if (fellowshipStateEpoch === mutationEpoch) {
+              set({ symposiums: previousSymposiums });
+            }
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to accept symposium invitation.'),
+            };
           }
         }
         return { error: null };
       },
 
       leaveSymposium: async (sessionId) => {
-        const target = get().symposiums.find((sym) => sym.id === sessionId);
+        const mutationEpoch = fellowshipStateEpoch;
+        const previousSymposiums = get().symposiums;
+        const previousPendingSymposiumProgress = get().pendingSymposiumProgress;
+        const target = previousSymposiums.find((sym) => sym.id === sessionId);
         const authUserId = useAuthStore.getState().user?.id;
         const fellowId =
           target && authUserId
@@ -660,6 +748,14 @@ export const useFellowshipStore = create<FellowshipState>()(
               ? target.fellow_id
               : target.host_id
             : undefined;
+
+        const rollbackLeave = () => {
+          if (fellowshipStateEpoch !== mutationEpoch) return;
+          set({
+            symposiums: previousSymposiums,
+            pendingSymposiumProgress: previousPendingSymposiumProgress,
+          });
+        };
 
         set((s) => {
           const nextPending = { ...s.pendingSymposiumProgress };
@@ -670,16 +766,6 @@ export const useFellowshipStore = create<FellowshipState>()(
           };
         });
 
-        if (target?.book_id) {
-          try {
-            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
-            useAnnotationStore
-              .getState()
-              .pruneFellowAnnotationsForSymposium(target.book_id, fellowId);
-          } catch {
-            // Non-blocking cache prune
-          }
-        }
         await invalidateFellowshipAndAnnotationCooldowns(authUserId);
 
         const supabase = createClient();
@@ -691,10 +777,27 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to leave symposium session.'
             );
             if (writeError) {
+              rollbackLeave();
               return { error: writeError };
             }
+          } catch (err) {
+            rollbackLeave();
+            return {
+              error:
+                err instanceof Error
+                  ? err
+                  : new Error('Failed to leave symposium session.'),
+            };
+          }
+        }
+        if (target?.book_id) {
+          try {
+            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
+            useAnnotationStore
+              .getState()
+              .pruneFellowAnnotationsForSymposium(target.book_id, fellowId);
           } catch {
-            // Local state preserved
+            // Non-blocking cache prune
           }
         }
         return { error: null };
@@ -751,6 +854,7 @@ export const useFellowshipStore = create<FellowshipState>()(
       },
 
       clearFellowshipState: () => {
+        fellowshipStateEpoch += 1;
         resetFellowshipSyncState();
         set({ circles: [], symposiums: [], pendingSymposiumProgress: {}, isLoading: false, error: null });
       },

@@ -43,7 +43,7 @@ import { StarRating } from '@/components/ui/StarRating';
 import { ROUTES } from '@/config/routes';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
-import { useOfflineBooks } from '@/hooks/useOfflineBooks';
+import { removeOfflineBook } from '@/lib/offline-storage';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -63,7 +63,7 @@ export interface BookCardProps {
   onTopicClick?: (topic: string) => void;
 }
 
-export const BookCard: React.FC<BookCardProps> = ({
+export const BookCard: React.FC<BookCardProps> = React.memo(({
   book,
   isOffline = false,
   hideOfflineBadge = false,
@@ -89,13 +89,12 @@ export const BookCard: React.FC<BookCardProps> = ({
     formats.coverImage
   );
   const [pendingRemoval, setPendingRemoval] = React.useState<CollectionRemovalType | null>(null);
-  const { removeBook } = useOfflineBooks();
   const {
     isRemoveOfflineModalOpen,
     requestRemoveOfflineBook,
     closeRemoveOfflineModal,
     confirmRemoveOfflineBook,
-  } = useOfflineToggleConfirm<CatalogBook>({ removeBook });
+  } = useOfflineToggleConfirm<CatalogBook>({ removeBook: removeOfflineBook });
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const isUnavailableOffline = isNetworkOffline && !isOffline;
 
@@ -138,8 +137,17 @@ export const BookCard: React.FC<BookCardProps> = ({
         setIsTagPopoverOpen(false);
       }
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsTagPopoverOpen(false);
+      }
+    };
     document.addEventListener('pointerdown', handleClickOutside);
-    return () => document.removeEventListener('pointerdown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, [isTagPopoverOpen]);
 
   const {
@@ -217,98 +225,105 @@ export const BookCard: React.FC<BookCardProps> = ({
       }`}
       data-testid={`book-card-${book.id}`}
     >
-      {/* Top Cover Visual with Booksaw Directional Depth & Click-to-Open Affordance */}
+      {/* Top Cover Visual with Booksaw Directional Depth & Accessible Cover Action Button */}
       <div
-        onClick={handleCoverClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleCoverClick(e);
-          }
-        }}
         onMouseEnter={onPreviewClick ? handleMouseEnter : undefined}
         onMouseMove={onPreviewClick ? handleMouseMove : undefined}
         onMouseLeave={onPreviewClick ? handleMouseLeave : undefined}
-        tabIndex={onPreviewClick ? 0 : undefined}
-        role={onPreviewClick ? 'button' : undefined}
-        aria-label={onPreviewClick ? `Click to preview quotes for ${book.title}` : undefined}
-        data-cursor-tooltip-zone={onPreviewClick ? 'true' : undefined}
-        className={`relative aspect-[3/4] w-full overflow-hidden flex items-center justify-center p-2.5 sm:p-3 border-b border-border bg-muted dark:bg-secondary/30 select-none ${
-          onPreviewClick ? 'cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary' : ''
-        }`}
+        className="relative aspect-[3/4] w-full overflow-hidden flex items-center justify-center select-none"
       >
-        {/* Cover-Centered Ambient Stage Halo Backdrop */}
-        <div
-          aria-hidden="true"
-          data-testid="book-card-cover-aura"
-          className={`pointer-events-none absolute inset-0 z-0 transition-opacity duration-500 motion-reduce:transition-none ${
-            resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
-          }`}
+        <button
+          type="button"
+          onClick={handleCoverClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleCoverClick(e);
+            }
+          }}
+          aria-label={
+            onPreviewClick
+              ? `Click to preview quotes for ${book.title}`
+              : isRestricted && onDownloadClick
+                ? `Download options for ${book.title}`
+                : `Open ${book.title} in Focus Reader`
+          }
+          data-cursor-tooltip-zone={onPreviewClick ? 'true' : undefined}
+          className="relative z-10 w-full h-full flex items-center justify-center p-2.5 sm:p-3 border-b border-border bg-muted dark:bg-secondary/30 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
         >
-          <div
-            data-testid="book-card-cover-aura-fill"
-            className="h-full w-full book-card-cover-halo group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none"
-            style={{ opacity: resolvedCoverPalette?.intensity ?? 0 }}
-          />
-        </div>
-
-        {activeCoverUrl && !imageError ? (
-          <div className="relative z-10 w-full h-full flex items-center justify-center group-hover:scale-[1.03] transition-transform duration-300">
-            <img
-              ref={coverImgRef}
-              src={activeCoverUrl}
-              alt={`Cover of ${book.title}`}
-              className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${
-                isRestricted
-                  ? 'grayscale opacity-80 contrast-[1.05]'
-                  : isUnavailableOffline
-                  ? 'opacity-65 grayscale-[35%]'
-                  : ''
-              }`}
-              loading="lazy"
-              onLoad={handleCoverImageLoad}
-              onError={handleImageError}
-            />
-          </div>
-        ) : isCheckingLocalCache ? (
+          {/* Cover-Centered Ambient Stage Halo Backdrop */}
           <div
             aria-hidden="true"
-            data-testid={`book-card-cover-loading-${book.id}`}
-            className="relative z-10 w-full h-full rounded-md bg-muted/60 animate-pulse motion-reduce:animate-none"
-          />
-        ) : (
-          <div className="relative z-10 w-full h-full rounded-md bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 text-white p-4 flex flex-col justify-between shadow-xs border border-stone-700">
-            <div>
-              <div className="flex items-center gap-1 text-[10px] uppercase font-mono tracking-widest font-semibold mb-2">
-                {isRestricted ? (
-                  <span className="text-amber-400 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" /> Protected ({country})
-                  </span>
-                ) : isUnavailableOffline ? (
-                  <span className="text-amber-400 flex items-center gap-1">
-                    <WifiOff className="w-3 h-3" /> Not Downloaded
-                  </span>
-                ) : (
-                  <span className="text-primary-400 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> Public Domain
-                  </span>
-                )}
-              </div>
-              <h4
-                className="font-serif font-bold text-sm sm:text-base line-clamp-4 leading-snug"
-                title={book.title}
-              >
-                {book.title}
-              </h4>
-            </div>
-            <p
-              className="text-xs text-stone-300 font-serif italic line-clamp-2"
-              title={authorNames}
-            >
-              {authorNames}
-            </p>
+            data-testid="book-card-cover-aura"
+            className={`pointer-events-none absolute inset-0 z-0 transition-opacity duration-500 motion-reduce:transition-none ${
+              resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div
+              data-testid="book-card-cover-aura-fill"
+              className="h-full w-full book-card-cover-halo group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none"
+              style={{ opacity: resolvedCoverPalette?.intensity ?? 0 }}
+            />
           </div>
-        )}
+
+          {activeCoverUrl && !imageError ? (
+            <div className="relative z-10 w-full h-full flex items-center justify-center group-hover:scale-[1.03] transition-transform duration-300">
+              <img
+                ref={coverImgRef}
+                src={activeCoverUrl}
+                alt={`Cover of ${book.title}`}
+                className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${
+                  isRestricted
+                    ? 'grayscale opacity-80 contrast-[1.05]'
+                    : isUnavailableOffline
+                    ? 'opacity-65 grayscale-[35%]'
+                    : ''
+                }`}
+                loading="lazy"
+                onLoad={handleCoverImageLoad}
+                onError={handleImageError}
+              />
+            </div>
+          ) : isCheckingLocalCache ? (
+            <div
+              aria-hidden="true"
+              data-testid={`book-card-cover-loading-${book.id}`}
+              className="relative z-10 w-full h-full rounded-md bg-muted/60 animate-pulse motion-reduce:animate-none"
+            />
+          ) : (
+            <div className="relative z-10 w-full h-full rounded-md text-left bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 text-white p-4 flex flex-col justify-between shadow-xs border border-stone-700">
+              <div>
+                <div className="flex items-center gap-1 text-[10px] uppercase font-mono tracking-widest font-semibold mb-2">
+                  {isRestricted ? (
+                    <span className="text-amber-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" /> Protected ({country})
+                    </span>
+                  ) : isUnavailableOffline ? (
+                    <span className="text-amber-400 flex items-center gap-1">
+                      <WifiOff className="w-3 h-3" /> Not Downloaded
+                    </span>
+                  ) : (
+                    <span className="text-primary-400 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3" /> Public Domain
+                    </span>
+                  )}
+                </div>
+                <h4
+                  className="font-serif font-bold text-sm sm:text-base line-clamp-4 leading-snug"
+                  title={book.title}
+                >
+                  {book.title}
+                </h4>
+              </div>
+              <p
+                className="text-xs text-stone-300 font-serif italic line-clamp-2"
+                title={authorNames}
+              >
+                {authorNames}
+              </p>
+            </div>
+          )}
+        </button>
 
         {/* Unconstrained Portal Cursor Tooltip (Follows cursor exactly at 12px offset, free from any card transform or clipping) */}
         {Boolean(onPreviewClick) && (
@@ -443,49 +458,57 @@ export const BookCard: React.FC<BookCardProps> = ({
           <div className="relative">
             <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-hidden min-h-[26px] py-0.5">
               {/* Mobile Single Primary Tag */}
-              {tagSet.primaryMobile.map((tag) => (
-                <Badge
-                  key={`mobile-${tag}`}
-                  variant="outline"
-                  size="sm"
-                  onClick={
-                    onTopicClick
-                      ? (e) => {
-                          e.stopPropagation();
-                          onTopicClick(tag);
-                        }
-                      : undefined
-                  }
-                  className={`sm:hidden text-[9px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0 ${
-                    onTopicClick ? 'cursor-pointer hover:text-primary' : ''
-                  }`}
-                >
-                  {tag}
-                </Badge>
-              ))}
+              {tagSet.primaryMobile.map((tag) =>
+                onTopicClick ? (
+                  <button
+                    key={`mobile-${tag}`}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTopicClick(tag);
+                    }}
+                    className="sm:hidden inline-flex items-center rounded-full font-medium text-[9px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {tag}
+                  </button>
+                ) : (
+                  <Badge
+                    key={`mobile-${tag}`}
+                    variant="outline"
+                    size="sm"
+                    className="sm:hidden text-[9px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0"
+                  >
+                    {tag}
+                  </Badge>
+                )
+              )}
 
               {/* Desktop Up to 2 Primary Tags */}
-              {tagSet.primaryDesktop.map((tag) => (
-                <Badge
-                  key={`desktop-${tag}`}
-                  variant="outline"
-                  size="sm"
-                  title={onTopicClick ? `Filter catalog by ${tag}` : undefined}
-                  onClick={
-                    onTopicClick
-                      ? (e) => {
-                          e.stopPropagation();
-                          onTopicClick(tag);
-                        }
-                      : undefined
-                  }
-                  className={`hidden sm:inline-flex text-[10px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0 ${
-                    onTopicClick ? 'cursor-pointer hover:text-primary' : ''
-                  }`}
-                >
-                  {tag}
-                </Badge>
-              ))}
+              {tagSet.primaryDesktop.map((tag) =>
+                onTopicClick ? (
+                  <button
+                    key={`desktop-${tag}`}
+                    type="button"
+                    title={`Filter catalog by ${tag}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTopicClick(tag);
+                    }}
+                    className="hidden sm:inline-flex items-center rounded-full font-medium text-[10px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {tag}
+                  </button>
+                ) : (
+                  <Badge
+                    key={`desktop-${tag}`}
+                    variant="outline"
+                    size="sm"
+                    className="hidden sm:inline-flex text-[10px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0"
+                  >
+                    {tag}
+                  </Badge>
+                )
+              )}
 
               {/* Mobile +N Count Badge */}
               {tagSet.overflowMobile > 0 && (
@@ -495,6 +518,8 @@ export const BookCard: React.FC<BookCardProps> = ({
                     e.stopPropagation();
                     setIsTagPopoverOpen((prev) => !prev);
                   }}
+                  aria-expanded={isTagPopoverOpen}
+                  aria-haspopup="true"
                   className="sm:hidden px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
                   aria-label={`View ${tagSet.overflowMobile} more topics for ${book.title}`}
                   title="Click to view all topics"
@@ -511,6 +536,8 @@ export const BookCard: React.FC<BookCardProps> = ({
                     e.stopPropagation();
                     setIsTagPopoverOpen((prev) => !prev);
                   }}
+                  aria-expanded={isTagPopoverOpen}
+                  aria-haspopup="true"
                   className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
                   aria-label={`View ${tagSet.overflowDesktop} more topics for ${book.title}`}
                   title="Click to view all topics"
@@ -578,38 +605,28 @@ export const BookCard: React.FC<BookCardProps> = ({
           <div className="space-y-1.5 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-border">
           {(() => {
             const isInteractiveRating = (activeView === 'favorites' || activeView === 'bookshelf') && !isRestricted;
+            const ratingContent = rating ? (
+              <StarRating value={rating} readOnly size="sm" showLabel compactOnMobile />
+            ) : (
+              <span className="font-mono text-[10px] sm:text-[11px] truncate">{formatDownloadCount(book.download_count)} reads</span>
+            );
             return (
               <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] sm:text-xs text-muted-foreground">
-                <div
-                  onClick={isInteractiveRating ? handleCoverClick : undefined}
-                  onKeyDown={
-                    isInteractiveRating
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleCoverClick(e);
-                          }
-                        }
-                      : undefined
-                  }
-                  role={isInteractiveRating ? 'button' : undefined}
-                  tabIndex={isInteractiveRating ? 0 : undefined}
-                  aria-label={
-                    isInteractiveRating
-                      ? `Click to rate or change reading status for ${book.title}`
-                      : undefined
-                  }
-                  className={`min-w-0 flex items-center ${
-                    isInteractiveRating ? 'cursor-pointer hover:opacity-80 transition-opacity rounded-sm' : ''
-                  }`}
-                  title={isInteractiveRating ? 'Click to rate or change reading status' : undefined}
-                >
-                  {rating ? (
-                    <StarRating value={rating} readOnly size="sm" showLabel compactOnMobile />
-                  ) : (
-                    <span className="font-mono text-[10px] sm:text-[11px] truncate">{formatDownloadCount(book.download_count)} reads</span>
-                  )}
-                </div>
+                {isInteractiveRating ? (
+                  <button
+                    type="button"
+                    onClick={handleCoverClick}
+                    aria-label={`Click to rate or change reading status for ${book.title}`}
+                    className="min-w-0 flex items-center cursor-pointer hover:opacity-80 transition-opacity rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                    title="Click to rate or change reading status"
+                  >
+                    {ratingContent}
+                  </button>
+                ) : (
+                  <div className="min-w-0 flex items-center">
+                    {ratingContent}
+                  </div>
+                )}
                 {isRestricted ? (
                   <span
                     className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 sepia:text-amber-400 uppercase shrink-0 whitespace-nowrap"
@@ -759,4 +776,6 @@ export const BookCard: React.FC<BookCardProps> = ({
     />
   </Card>
 );
-};
+});
+
+BookCard.displayName = 'BookCard';

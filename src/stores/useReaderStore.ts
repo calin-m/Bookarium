@@ -495,11 +495,19 @@ export const useReaderStore = create<ReaderState>()(
       },
 
       clearAllVolumes: async (userId) => {
+        const snapshot = get();
+        const clearedBookIds = Array.from(
+          new Set([
+            ...Object.keys(snapshot.readingPositions).map(Number),
+            ...Object.keys(snapshot.readingProgress).map(Number),
+          ])
+        ).filter((id) => Number.isInteger(id) && id > 0);
+
         get().resetReaderSession();
 
         const currentUserId = userId || useAuthStore.getState().user?.id;
         if (currentUserId) {
-          await executeClearAllCloudVolumes(currentUserId);
+          await executeClearAllCloudVolumes(currentUserId, { clearedBookIds, set });
         }
       },
     }),

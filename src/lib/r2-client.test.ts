@@ -13,6 +13,7 @@ import {
   headR2AvailableArchiveFormat,
   MAX_R2_COVER_BYTES,
   MAX_R2_ARCHIVE_BYTES,
+  R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS,
 } from './r2-client';
 
 describe('r2-client', () => {
@@ -508,5 +509,121 @@ describe('r2-client', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(5);
     expect(String(fetchSpy.mock.calls[0][0])).toContain('/bookarium-assets/books/1342.epub');
     expect(String(fetchSpy.mock.calls[2][0])).toContain('/bookarium-assets/books/1342.html.zip');
+  });
+
+  it('cancels unread error bodies, keeps externalSignal live during archive streaming, and enforces per-chunk idle timeouts', async () => {
+    stubValidR2Env();
+
+    // 1. Unconsumed GET error body triggers body.cancel()
+    const unreadCancelSpy = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      headers: new Headers(),
+      body: { cancel: unreadCancelSpy },
+    } as unknown as Response);
+
+    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(unreadCancelSpy).toHaveBeenCalledTimes(1);
+
+    // 2. externalSignal stays attached after headers resolve to abort an active archive pull
+    const ac = new AbortController();
+    let activeFetchSignal: AbortSignal | undefined;
+    const activeStreamBody = {
+      getReader: () => ({
+        read: vi
+          .fn()
+          .mockResolvedValueOnce({ done: false, value: new Uint8Array([0x50, 0x4b, 0x03, 0x04]) })
+          .mockImplementationOnce(
+            () =>
+              new Promise((_resolve, reject) => {
+                if (activeFetchSignal?.aborted) {
+                  reject(new Error('Aborted externally'));
+                  return;
+                }
+                activeFetchSignal?.addEventListener(
+                  'abort',
+                  () => reject(new Error('Aborted externally')),
+                  { once: true }
+                );
+              })
+          ),
+        cancel: vi.fn().mockResolvedValue(undefined),
+      }),
+    };
+    vi.spyOn(global, 'fetch').mockImplementationOnce((_url, init) => {
+      activeFetchSignal = init?.signal as AbortSignal | undefined;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/epub+zip' }),
+        body: activeStreamBody,
+      } as unknown as Response);
+    });
+
+    const extStreamRes = await fetchR2BookArchiveStream(84, 'epub', ac.signal);
+    expect(extStreamRes.status).toBe('ok');
+    if (extStreamRes.status === 'ok') {
+      const reader = extStreamRes.stream.getReader();
+      await reader.read(); // flushes initial header chunk
+      const stalledPull = reader.read();
+      const rejectExpect = expect(stalledPull).rejects.toThrow(/Aborted externally/);
+      await Promise.resolve();
+      await Promise.resolve();
+      ac.abort();
+      await rejectExpect;
+      expect(activeFetchSignal?.aborted).toBe(true);
+    }
+
+    // 3. Per-chunk idle timeout aborts stalled pulls after R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS
+    vi.useFakeTimers();
+    try {
+      let idleFetchSignal: AbortSignal | undefined;
+      const idleStreamBody = {
+        getReader: () => ({
+          read: vi
+            .fn()
+            .mockResolvedValueOnce({ done: false, value: new Uint8Array([0x50, 0x4b, 0x03, 0x04]) })
+            .mockImplementationOnce(
+              () =>
+                new Promise((_resolve, reject) => {
+                  if (idleFetchSignal?.aborted) {
+                    reject(new Error('Idle timeout abort'));
+                    return;
+                  }
+                  idleFetchSignal?.addEventListener(
+                    'abort',
+                    () => reject(new Error('Idle timeout abort')),
+                    { once: true }
+                  );
+                })
+            ),
+          cancel: vi.fn().mockResolvedValue(undefined),
+        }),
+      };
+      vi.spyOn(global, 'fetch').mockImplementationOnce((_url, init) => {
+        idleFetchSignal = init?.signal as AbortSignal | undefined;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/epub+zip' }),
+          body: idleStreamBody,
+        } as unknown as Response);
+      });
+
+      const idleRes = await fetchR2BookArchiveStream(84, 'epub');
+      expect(idleRes.status).toBe('ok');
+      if (idleRes.status === 'ok') {
+        const reader = idleRes.stream.getReader();
+        await reader.read(); // flushes initialChunks
+        const secondPull = reader.read();
+        const rejectExpect = expect(secondPull).rejects.toThrow(/Idle timeout abort/);
+        await vi.advanceTimersByTimeAsync(R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS + 10);
+        await rejectExpect;
+        expect(idleFetchSignal?.aborted).toBe(true);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

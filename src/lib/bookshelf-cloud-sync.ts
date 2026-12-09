@@ -7,7 +7,7 @@
  *
  * @module src/lib/bookshelf-cloud-sync
  * @scope Supabase bi-directional synchronization facade for `bookshelves`, `bookshelf_items`, `user_favorites`, and `user_book_curation`.
- * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
+ * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), gate `lastBookshelfSyncAt`, `lastFavoritesSyncAt`, and `bookshelfSyncController.markSynced()` strictly on zero-error uploads, and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
  * @invariant Hydrate missing or placeholder-titled (`isPlaceholderTitle`) cold-device book metadata from `public.books` in one batched primary-key query (`fetchCatalogBooksByIds`) while preserving authentic local `CatalogBook` titles, lifespans, and subjects non-regressively on warm syncs (`mergeCloudBookWithLocal`, `sanitizeCatalogBookCover`), delete tombstoned shelf items via composite `(bookshelf_id, book_id)` keys, and enforce tombstone filtering (`reconcileTombstonedBookCollection`) before committing multi-shelf deduplicated state.
  * @rationale Single-commit atomic state reconciliation, batched `public.books` hydration, shared tombstone collection merging, and modular outbox/CRUD submodules keep multi-device shelf sync maintainable without breaking public facade imports.
  * @adr ADR-005, ADR-069, ADR-071, ADR-080, ADR-087
@@ -64,47 +64,61 @@ async function upsertBookshelfItemsAndReconcile(
   userId: string,
   inserts: Array<Database['public']['Tables']['bookshelf_items']['Insert']>,
   existingCloudItems: BookshelfItem[]
-): Promise<BookshelfItem[] | null> {
-  const upsertQuery = supabase.from('bookshelf_items').upsert(inserts, {
-    onConflict: 'bookshelf_id,book_id',
-  });
+): Promise<{ items: BookshelfItem[] | null; error: unknown | null }> {
+  try {
+    const upsertQuery = supabase.from('bookshelf_items').upsert(inserts, {
+      onConflict: 'bookshelf_id,book_id',
+    });
 
-  if (
-    upsertQuery &&
-    typeof (upsertQuery as unknown as { select?: unknown }).select === 'function'
-  ) {
-    const { data: returnedItems, error } = await (
-      upsertQuery as unknown as {
-        select: () => Promise<{ data?: BookshelfItem[] | null; error?: unknown }>;
-      }
-    ).select();
+    if (
+      upsertQuery &&
+      typeof (upsertQuery as unknown as { select?: unknown }).select === 'function'
+    ) {
+      const { data: returnedItems, error } = await (
+        upsertQuery as unknown as {
+          select: () => Promise<{ data?: BookshelfItem[] | null; error?: unknown }>;
+        }
+      ).select();
 
-    if (!error && Array.isArray(returnedItems)) {
-      const mergedByKey = new Map<string, BookshelfItem>();
-      for (const item of existingCloudItems) {
-        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+      if (error) {
+        return { items: null, error };
       }
-      for (const item of returnedItems) {
-        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+
+      if (Array.isArray(returnedItems)) {
+        const mergedByKey = new Map<string, BookshelfItem>();
+        for (const item of existingCloudItems) {
+          mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+        }
+        for (const item of returnedItems) {
+          mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+        }
+        return {
+          items: Array.from(mergedByKey.values()).sort((a, b) => {
+            const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+            const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+            if (timeB !== timeA) return timeB - timeA;
+            return a.book_id - b.book_id;
+          }),
+          error: null,
+        };
       }
-      return Array.from(mergedByKey.values()).sort((a, b) => {
-        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-        if (timeB !== timeA) return timeB - timeA;
-        return a.book_id - b.book_id;
-      });
+    } else {
+      const upsertRes = (await upsertQuery) as { error?: unknown } | undefined;
+      if (upsertRes?.error) {
+        return { items: null, error: upsertRes.error };
+      }
     }
-  } else {
-    await upsertQuery;
-  }
 
-  const { data: updatedItems } = await safeSelectByUser<BookshelfItem>(
-    supabase,
-    'bookshelf_items',
-    userId,
-    'deterministic_items'
-  );
-  return updatedItems;
+    const { data: updatedItems, error: selectErr } = await safeSelectByUser<BookshelfItem>(
+      supabase,
+      'bookshelf_items',
+      userId,
+      'deterministic_items'
+    );
+    return { items: updatedItems, error: selectErr ?? null };
+  } catch (err) {
+    return { items: null, error: err };
+  }
 }
 
 /**
@@ -425,6 +439,9 @@ export function executeBookshelfCloudSync(
 
         const { data: shelves, error: shelvesError } = shelvesRes;
         let currentDefaultShelf: Bookshelf | undefined;
+        let bookshelfUploadFailed = false;
+        let favoritesUploadFailed = false;
+        let curationsUploadFailed = false;
 
         if (shelves && shelves.length > 0) {
           const uniqueMap = new Map<string, Bookshelf>();
@@ -473,22 +490,32 @@ export function executeBookshelfCloudSync(
                   .eq('bookshelf_id', delItem.bookshelf_id)
                   .eq('book_id', delItem.book_id),
               uploadUnSyncedLocal: async (unSyncedLocalBooks) => {
-                if (!currentDefaultShelf?.id) return;
+                if (!currentDefaultShelf?.id) {
+                  bookshelfUploadFailed = true;
+                  return;
+                }
                 const inserts = unSyncedLocalBooks.map((b) =>
                   toCloudBookInsert(b, userId, currentDefaultShelf!.id)
                 );
-                const updatedItems = await upsertBookshelfItemsAndReconcile(
-                  supabase,
-                  userId,
-                  inserts,
-                  nextState.cloudBookshelfItems ?? []
-                );
+                const { items: updatedItems, error: uploadError } =
+                  await upsertBookshelfItemsAndReconcile(
+                    supabase,
+                    userId,
+                    inserts,
+                    nextState.cloudBookshelfItems ?? []
+                  );
+                if (uploadError) {
+                  bookshelfUploadFailed = true;
+                  return;
+                }
                 if (updatedItems) {
                   nextState.cloudBookshelfItems = updatedItems;
                 }
               },
             });
-            nextState.lastBookshelfSyncAt = new Date().toISOString();
+            if (!bookshelfUploadFailed) {
+              nextState.lastBookshelfSyncAt = new Date().toISOString();
+            }
           }
         } else if (!shelvesError && !shelvesRes.unmocked) {
           // Create default 'General' shelf for user
@@ -519,18 +546,23 @@ export function executeBookshelfCloudSync(
                   toCloudBookInsert(b, userId, currentDefaultShelf!.id)
                 );
 
-                const updatedItems = await upsertBookshelfItemsAndReconcile(
-                  supabase,
-                  userId,
-                  inserts,
-                  nextState.cloudBookshelfItems ?? []
-                );
-                if (updatedItems) {
+                const { items: updatedItems, error: uploadError } =
+                  await upsertBookshelfItemsAndReconcile(
+                    supabase,
+                    userId,
+                    inserts,
+                    nextState.cloudBookshelfItems ?? []
+                  );
+                if (uploadError) {
+                  bookshelfUploadFailed = true;
+                } else if (updatedItems) {
                   nextState.cloudBookshelfItems = updatedItems;
                 }
               }
             }
-            nextState.lastBookshelfSyncAt = new Date().toISOString();
+            if (!bookshelfUploadFailed) {
+              nextState.lastBookshelfSyncAt = new Date().toISOString();
+            }
           }
         }
 
@@ -564,15 +596,24 @@ export function executeBookshelfCloudSync(
                 .eq('book_id', delFav.book_id),
             uploadUnSyncedLocal: async (unSyncedFavorites) => {
               const favoriteInserts = unSyncedFavorites.map((b) => toCloudBookInsert(b, userId));
-              await supabase.from('user_favorites').upsert(favoriteInserts, {
-                onConflict: 'user_id,book_id',
-              });
+              try {
+                const favRes = await supabase.from('user_favorites').upsert(favoriteInserts, {
+                  onConflict: 'user_id,book_id',
+                });
+                if (favRes?.error) {
+                  favoritesUploadFailed = true;
+                }
+              } catch {
+                favoritesUploadFailed = true;
+              }
             },
           });
 
           nextState.favoriteBooks = finalFavorites;
           nextState.favoriteBookIds = finalFavorites.map((b) => b.id);
-          nextState.lastFavoritesSyncAt = new Date().toISOString();
+          if (!favoritesUploadFailed) {
+            nextState.lastFavoritesSyncAt = new Date().toISOString();
+          }
         }
 
         // 4. Reconcile user curation (ratings & statuses)
@@ -654,9 +695,16 @@ export function executeBookshelfCloudSync(
           if (unSyncedCurations.length > 0) {
             const curationTable = supabase.from('user_book_curation');
             if (typeof curationTable?.upsert === 'function') {
-              await curationTable.upsert(unSyncedCurations, {
-                onConflict: 'user_id,book_id',
-              });
+              try {
+                const curationUpsertRes = await curationTable.upsert(unSyncedCurations, {
+                  onConflict: 'user_id,book_id',
+                });
+                if (curationUpsertRes?.error) {
+                  curationsUploadFailed = true;
+                }
+              } catch {
+                curationsUploadFailed = true;
+              }
             }
           }
         }
@@ -666,6 +714,9 @@ export function executeBookshelfCloudSync(
           !itemsRes.error &&
           !favoritesRes.error &&
           !curationsRes.error &&
+          !bookshelfUploadFailed &&
+          !favoritesUploadFailed &&
+          !curationsUploadFailed &&
           !shelvesRes.unmocked &&
           !itemsRes.unmocked &&
           !favoritesRes.unmocked &&

@@ -221,14 +221,13 @@ export function useReaderHabitTelemetry({
   }, [symposiumCompanion, isMilestoneDismissed]);
 
   // Synchronize reading progress with active Literary Symposium session
+  const activeSymposiumId = activeSymposium?.status === 'active' ? activeSymposium.id : undefined;
   useEffect(() => {
-    if (activeSymposium && activeSymposium.status === 'active' && numericId > 0) {
+    if (activeSymposiumId && numericId > 0) {
       void syncSymposiumProgress(numericId, activeChapterIndex, volumeProgress);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- narrowed to scalar fields to avoid infinite cycles
   }, [
-    activeSymposium?.id,
-    activeSymposium?.status,
+    activeSymposiumId,
     numericId,
     volumeProgress,
     activeChapterIndex,
@@ -236,7 +235,6 @@ export function useReaderHabitTelemetry({
   ]);
 
   // Flush any debounced symposium progress write on tab exit or reader unmount
-  const activeSymposiumId = activeSymposium?.status === 'active' ? activeSymposium.id : undefined;
   useEffect(() => {
     if (!activeSymposiumId || numericId <= 0) return;
 

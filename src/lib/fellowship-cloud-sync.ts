@@ -2,7 +2,7 @@
  * @module src/lib/fellowship-cloud-sync
  * @scope Privacy-safe scholar identity resolution, `public.get_fellow_profiles()` hydration, coalesced `reader_circles` / `symposium_sessions` synchronization (`executeFetchFellowshipData`, `fellowshipSyncController` via `createUserSyncController`), debounced symposium progress uploads (`executeSyncSymposiumProgress`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS`), and write-only pre-sign-out flushing (`executeFlushPendingSymposiumProgress`).
  * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
- * @invariant Guard `executeFetchFellowshipData` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress`.
+ * @invariant Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing safely when offline or session-unverified).
  * @rationale Keeping `public.profiles` as the single source of truth alongside coalesced RPC hydration and PostgREST filter validation eliminates profile cascade triggers while protecting companion progress across debounced page turns and voluntary sign-out.
  * @adr ADR-033, ADR-055, ADR-059, ADR-068, ADR-080, ADR-086, ADR-087
  */
@@ -696,6 +696,11 @@ export async function executeFlushPendingSymposiumProgress(
 
   const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
   const supabase = !isOfflineNow ? createClient() : null;
+  const hasVerifiedCloudSession =
+    !supabase ||
+    !targetUserId ||
+    !shouldVerifyCloudSession(supabase) ||
+    (await verifyActiveCloudSession(supabase, targetUserId));
 
   const allEntries = [...entriesToFlush, ...persistedToFlush];
   for (const entry of allEntries) {
@@ -721,7 +726,7 @@ export async function executeFlushPendingSymposiumProgress(
       }
     };
 
-    if (isOfflineNow || !supabase) {
+    if (isOfflineNow || !supabase || !hasVerifiedCloudSession) {
       queuePendingSymposiumUpdate();
       continue;
     }

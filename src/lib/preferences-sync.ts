@@ -2,7 +2,7 @@
  * @module src/lib/preferences-sync
  * @scope Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
  * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
- * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
+ * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), heal unsynced local `useThemeStore` vs. `useReaderStore` theme drift without aborting cloud `customDefaults` / LWW reconciliation, flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
  * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
  * @adr ADR-071, ADR-073, ADR-079, ADR-080, ADR-086, ADR-087
  */
@@ -486,13 +486,13 @@ export function reconcileCloudPreferencesWithLocal(
 ): void {
   if (!profile) return;
 
-  // Self-heal any un-synced local Navbar theme change where useThemeStore diverged from useReaderStore
+  // Self-heal any un-synced local Navbar theme change where useThemeStore diverged from useReaderStore,
+  // while continuing full LWW reconciliation so newer cloud active settings / customDefaults are preserved.
   const globalTheme = useThemeStore.getState().theme;
   const readerTheme = useReaderStore.getState().theme;
-  if (isValidTheme(globalTheme) && globalTheme !== readerTheme) {
+  const hadThemeDrift = isValidTheme(globalTheme) && globalTheme !== readerTheme;
+  if (hadThemeDrift) {
     useReaderStore.getState().setTheme(globalTheme);
-    schedulePreferencesCloudSync(0);
-    return;
   }
 
   const localUpdatedAt = usePreferencesStore.getState().preferencesUpdatedAt;
@@ -521,7 +521,10 @@ export function reconcileCloudPreferencesWithLocal(
           cloudRecord.active,
           getActivePreferencesSnapshot()
         );
-        applyPreferencesSnapshot(sanitizedActive, { syncCloud: false });
+        applyPreferencesSnapshot(
+          hadThemeDrift ? { ...sanitizedActive, theme: globalTheme } : sanitizedActive,
+          { syncCloud: false }
+        );
         if (!hasExplicitCloudPageTransition) {
           useReaderStore.setState({ isPageTransitionCustomized: false });
         }
@@ -532,7 +535,9 @@ export function reconcileCloudPreferencesWithLocal(
           : null;
         usePreferencesStore.getState().setCustomDefaults(remoteCustom);
       }
-      if (remoteUpdatedAt) {
+      if (hadThemeDrift) {
+        schedulePreferencesCloudSync(0);
+      } else if (remoteUpdatedAt) {
         usePreferencesStore.getState().setPreferencesUpdatedAt(remoteUpdatedAt);
       }
     } else {
@@ -540,6 +545,10 @@ export function reconcileCloudPreferencesWithLocal(
       schedulePreferencesCloudSync(0);
     }
     return;
+  }
+
+  if (hadThemeDrift) {
+    schedulePreferencesCloudSync(0);
   }
 
   // Non-writing read fallback for any pre-migration profile row that still carries legacy keys
