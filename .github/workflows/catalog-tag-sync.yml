@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: catalog-cache-tag-sync
@@ -18,6 +18,8 @@ jobs:
     name: Advance catalog-cache Tag Ref
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
 
     steps:
       - name: Advance catalog-cache Git Tag In Place

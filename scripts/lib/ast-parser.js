@@ -6,7 +6,7 @@
  * and dependency topologies with mathematical zero-drift.
  *
  * @module scripts/lib/ast-parser
- * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance & architecture corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`), `.env.example` consumer discovery (`src/`, `next.config.ts`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
+ * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance & architecture corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`), `.env.example` consumer discovery (`src/`, root JS/TS config files `next.config.ts`/`vitest.config.mts`/`eslint.config.mjs`/`postcss.config.mjs`, `public/sw.js`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
  * @invariant Separate runtime edges from `_(type)_` edges cleanly (`analyzeDependencyGraph`) with OS-independent codepoint sorting (`compareCodepoint`) across dependency graphs, cross-boundary catalogs, and pending contract queues, detect import cycles (`hasCycles` strictly matches `cycles.length > 0`), normalize LF byte counts for text assets (`getDeterministicTextOrBinaryBytes`), classify all Next.js App Router HTTP `route.ts` handlers alongside `src/proxy.ts` under `'Edge Proxy & API Routes'`, resolve `process.env`, defaulted parameter (`env = process.env`/`loadEnv`), and local `loadEnv()` variable bindings cleanly across `scripts/` (`collectScriptFiles`), extract declared constants/thresholds/triggers read-only from configs/sources/workflows (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), and surface Babel syntax parse failures (`getAstParseErrors`) rather than silently swallowing broken modules.
  * @invariant Audit all `generate-architecture-matrix.js` and `ast-parser.js` lookup registries (`GENERATOR_LOOKUP_MAP_COUNT` registries via `findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
  * @rationale Providing one shared AST engine across `docs:sync` generators and `Pass 5` guarantees that architecture diagrams, contract docs, schema parity, and CI verification never diverge on different parsers or regexes.
@@ -1029,8 +1029,8 @@ function extractTypeCatalog(srcDir) {
  */
 function extractServiceWorkerMetadata(rootDir) {
   const swPath = path.join(rootDir, 'public', 'sw.js');
-  let cacheName = 'bookarium-app-shell-v7';
-  let versionLabel = 'v7';
+  let cacheName = 'bookarium-app-shell-v8';
+  let versionLabel = 'v8';
 
   if (fs.existsSync(swPath)) {
     const content = fs.readFileSync(swPath, 'utf-8');
@@ -1540,7 +1540,8 @@ function extractDeclaredEnvVarNames(rootDir) {
 
 /**
  * Extracts environment variable definitions from .env.example (never reading .env or secret values)
- * and AST-scans src/**, next.config.ts, scripts/**, and .github/workflows/*.yml for consuming modules.
+ * and AST-scans src/**, root JS/TS config files (next.config.ts, vitest.config.mts, eslint.config.mjs,
+ * postcss.config.mjs), public/sw.js, scripts/**, and .github/workflows/*.yml for consuming modules.
  */
 function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
   const envVarNames = extractDeclaredEnvVarNames(rootDir);
@@ -1588,8 +1589,18 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     DEV_COUNTRY: {
       scope: 'Edge Proxy & Server Route Development Override',
-      fallback: 'Production uses Vercel Edge `x-vercel-ip-country` header (or `cf-ipcountry` when `VERCEL !== "1"`) -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default.',
+      fallback: 'Production uses Vercel Edge `x-vercel-ip-country` header (or `cf-ipcountry` when `VERCEL !== "1"` and `TRUST_CLOUDFLARE_HEADERS="true"`) -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default.',
       purpose: 'ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`).',
+    },
+    TRUST_CLOUDFLARE_HEADERS: {
+      scope: 'Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments)',
+      fallback: 'Default unset (`false`): ignores `cf-ipcountry` and `cf-connecting-ip` headers so clients behind Vercel or untrusted proxies cannot spoof client IP or jurisdiction.',
+      purpose: 'When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading Cloudflare `cf-ipcountry` and `cf-connecting-ip` headers and appends `cf-ipcountry` to CDN `Vary` headers via `resolveVaryCountryHeader()`.',
+    },
+    TRUST_X_REAL_IP: {
+      scope: 'Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments)',
+      fallback: 'Default unset (`false`): ignores `x-real-ip` when deriving rate-limiter keys (`getClientIp`), falling back to rightmost `x-forwarded-for`.',
+      purpose: 'When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading a proxy-overwritten `x-real-ip` header in `src/lib/api-utils.ts`.',
     },
     GUTENBERG_CONTACT_EMAIL: {
       scope: 'CLI Catalog, Translation & Config Pipelines (Optional)',
@@ -1663,9 +1674,17 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     });
   }
 
-  const nextConfigPath = path.join(rootDir, 'next.config.ts');
-  if (fs.existsSync(nextConfigPath)) {
-    scanTargets.push({ abs: nextConfigPath, rel: 'next.config.ts', kind: 'code' });
+  for (const relConfig of [
+    'next.config.ts',
+    'vitest.config.mts',
+    'eslint.config.mjs',
+    'postcss.config.mjs',
+    'public/sw.js',
+  ]) {
+    const absConfig = path.join(rootDir, relConfig);
+    if (fs.existsSync(absConfig)) {
+      scanTargets.push({ abs: absConfig, rel: relConfig, kind: 'code' });
+    }
   }
 
   for (const scriptFile of collectScriptFiles(rootDir)) {
@@ -4121,22 +4140,39 @@ function extractRouteCacheDirectives(rootDirPath) {
         const fields = extractObjectScalarFields(node);
         if (fields && fields['Vercel-Cache-Tag'] === 'translations') {
           let cc = fields['Cache-Control'] || null;
-          if (!cc && Array.isArray(node.properties)) {
+          let vary = fields['Vary'] || null;
+          if (Array.isArray(node.properties)) {
             for (const prop of node.properties) {
+              if (prop.type !== 'ObjectProperty') continue;
+              const propKeyName =
+                prop.key?.type === 'StringLiteral'
+                  ? prop.key.value
+                  : prop.key?.type === 'Identifier'
+                    ? prop.key.name
+                    : '';
               if (
-                prop.type === 'ObjectProperty' &&
-                ((prop.key?.type === 'StringLiteral' && prop.key.value === 'Cache-Control') ||
-                  (prop.key?.type === 'Identifier' && prop.key.name === 'Cache-Control')) &&
+                !cc &&
+                propKeyName === 'Cache-Control' &&
                 prop.value?.type === 'ConditionalExpression' &&
                 prop.value.alternate?.type === 'StringLiteral'
               ) {
                 cc = prop.value.alternate.value;
+              }
+              if (
+                !vary &&
+                propKeyName === 'Vary' &&
+                prop.value?.type === 'CallExpression' &&
+                prop.value.callee?.type === 'Identifier' &&
+                prop.value.callee.name === 'resolveVaryCountryHeader'
+              ) {
+                vary = 'x-vercel-ip-country, Accept-Encoding';
               }
             }
           }
           translationsHeaders = {
             ...fields,
             ...(cc ? { 'Cache-Control': cc } : {}),
+            ...(vary ? { Vary: vary } : {}),
           };
         }
       },

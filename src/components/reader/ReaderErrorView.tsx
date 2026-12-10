@@ -1,7 +1,7 @@
 /**
  * @module src/components/reader/ReaderErrorView
  * @scope Focus Reader error, regional `HTTP 451` legal restriction, and non-plain-text archive fallback notice component (`ReaderErrorView`).
- * @invariant Render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
+ * @invariant Evaluate `LegalRestrictionError` (`HTTP 451`) before `contentFormat !== 'txt'` archive notices so legally blocked `.epub`/`.html.zip` books render `reader-legal-restriction-view` instead of download prompts; render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
  * @rationale Surfacing distinct legal-compliance, missing-format, and transient-error recovery paths keeps Core Principle 2 copyright enforcement transparent to readers.
  * @adr ADR-036, ADR-084, ADR-087, ADR-089
  */
@@ -43,63 +43,6 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
       Boolean((error as { isLegalRestriction: boolean }).isLegalRestriction));
 
   const details = isLegalRestriction ? (error as LegalRestrictionError).details : undefined;
-
-  if (isNonTxtFormat) {
-    const isEpub = contentFormat === 'epub';
-    const isHtmlZip = contentFormat === 'html_zip';
-    const downloadHref =
-      bookId && bookId > 0 && (isEpub || isHtmlZip)
-        ? `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${isEpub ? 'epub' : 'html_zip'}`
-        : null;
-
-    return (
-      <main
-        data-testid="reader-format-notice"
-        className={`flex-1 flex flex-col items-center justify-center p-8 text-center overflow-y-auto overscroll-y-contain ${activeTheme.surface}`}
-      >
-        <FileArchive className="w-10 h-10 text-primary mb-4" aria-hidden="true" />
-        <h2 className="text-2xl font-serif font-bold mb-2">
-          {isEpub
-            ? 'Original EPUB Edition'
-            : isHtmlZip
-              ? 'Original HTML Archive'
-              : 'Edition Currently Unavailable'}
-        </h2>
-        {bookTitle && (
-          <p className="text-sm font-serif opacity-90 mb-3">
-            {bookTitle}
-            {bookAuthor ? ` — ${bookAuthor}` : ''}
-          </p>
-        )}
-        <p className="text-sm opacity-75 max-w-md mb-6 leading-relaxed">
-          {isEpub
-            ? 'This volume is archived in its original EPUB format and is available for direct download rather than in-browser plain-text reading.'
-            : isHtmlZip
-              ? 'This volume is archived as an original HTML package and is available for direct download rather than in-browser plain-text reading.'
-              : 'No readable plain-text or archive edition is currently archived for this catalog record.'}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {downloadHref && (
-            <a
-              href={downloadHref}
-              download
-              data-testid="reader-format-download-link"
-              className="px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer"
-            >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              <span>{isEpub ? 'Download EPUB' : 'Download HTML Archive (.zip)'}</span>
-            </a>
-          )}
-          <Link
-            href={ROUTES.HOME}
-            className="px-5 py-2.5 rounded-lg border border-current/25 text-sm font-medium hover:bg-muted/20 transition-colors flex items-center gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Return to Library
-          </Link>
-        </div>
-      </main>
-    );
-  }
 
   if (isLegalRestriction) {
     return (
@@ -160,6 +103,63 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-card hover:bg-muted text-foreground text-xs font-mono font-medium transition-colors cursor-pointer"
           >
             <span>Learn About Copyright Jurisdictions →</span>
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (isNonTxtFormat) {
+    const isEpub = contentFormat === 'epub';
+    const isHtmlZip = contentFormat === 'html_zip';
+    const downloadHref =
+      bookId && bookId > 0 && (isEpub || isHtmlZip)
+        ? `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${isEpub ? 'epub' : 'html_zip'}`
+        : null;
+
+    return (
+      <main
+        data-testid="reader-format-notice"
+        className={`flex-1 flex flex-col items-center justify-center p-8 text-center overflow-y-auto overscroll-y-contain ${activeTheme.surface}`}
+      >
+        <FileArchive className="w-10 h-10 text-primary mb-4" aria-hidden="true" />
+        <h2 className="text-2xl font-serif font-bold mb-2">
+          {isEpub
+            ? 'Original EPUB Edition'
+            : isHtmlZip
+              ? 'Original HTML Archive'
+              : 'Edition Currently Unavailable'}
+        </h2>
+        {bookTitle && (
+          <p className="text-sm font-serif opacity-90 mb-3">
+            {bookTitle}
+            {bookAuthor ? ` — ${bookAuthor}` : ''}
+          </p>
+        )}
+        <p className="text-sm opacity-75 max-w-md mb-6 leading-relaxed">
+          {isEpub
+            ? 'This volume is archived in its original EPUB format and is available for direct download rather than in-browser plain-text reading.'
+            : isHtmlZip
+              ? 'This volume is archived as an original HTML package and is available for direct download rather than in-browser plain-text reading.'
+              : 'No readable plain-text or archive edition is currently archived for this catalog record.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {downloadHref && (
+            <a
+              href={downloadHref}
+              download
+              data-testid="reader-format-download-link"
+              className="px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity flex items-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{isEpub ? 'Download EPUB' : 'Download HTML Archive (.zip)'}</span>
+            </a>
+          )}
+          <Link
+            href={ROUTES.HOME}
+            className="px-5 py-2.5 rounded-lg border border-current/25 text-sm font-medium hover:bg-muted/20 transition-colors flex items-center gap-2"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Return to Library
           </Link>
         </div>
       </main>

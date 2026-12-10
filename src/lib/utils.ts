@@ -1,10 +1,10 @@
 /**
  * @module src/lib/utils
- * @scope Core presentation, R2 asset URL derivation, protocol sanitization, author/LCSH normalization, and Tailwind class-merge utilities.
- * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, preserve caller `blob:` / `data:` URIs when permitted, and fall back safely to R2 defaults inside `extractBookFormats`.
- * @invariant Enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
- * @rationale Eliminating runtime Gutenberg cover URLs at the normalization boundary prevents browser mirror hotlinking and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
- * @adr ADR-070, ADR-080, ADR-084, ADR-087
+ * @scope Core presentation, R2 asset URL derivation, protocol sanitization, raster image magic-byte inspection, author/LCSH normalization, and Tailwind class-merge utilities.
+ * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to safe same-origin paths, `https:` URLs, `blob:` URLs, and raster base64 `data:` images (upgrading/falling back SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
+ * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
+ * @rationale Eliminating runtime Gutenberg cover URLs, unverified non-raster cover payloads, and unsafe data/script URIs at the normalization boundary prevents browser mirror hotlinking, SVG/HTML content spoofing, and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
+ * @adr ADR-070, ADR-080, ADR-084, ADR-087, ADR-089
  */
 
 import { type ClassValue, clsx } from 'clsx';
@@ -96,27 +96,146 @@ export function buildR2BookFormats(
  * `/api/books/content?id=<bookId>&type=cover` while preserving `blob:`, `data:`,
  * custom relative paths, and custom third-party URLs.
  */
+export type RasterImageMimeType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+
+const SAFE_RASTER_DATA_URI_RE =
+  /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+/**
+ * Inspects the leading magic bytes of an image buffer and returns its canonical
+ * raster MIME type, or `null` if the payload is not a supported raster image
+ * (JPEG, PNG, GIF87a/GIF89a, or WebP).
+ */
+export function detectRasterImageMimeType(
+  bytes: Uint8Array | null | undefined
+): RasterImageMimeType | null {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 3) {
+    return null;
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+
+  // GIF87a / GIF89a: 47 49 46 38 (37|39) 61
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return 'image/gif';
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+
+  return null;
+}
+
+/**
+ * Validates that a cached or fetched `Blob` contains genuine JPEG, PNG, GIF,
+ * or WebP raster header bytes (rejecting HTML error pages or SVG payloads even
+ * when served with a forged MIME type).
+ */
+export async function isValidRasterImageBlob(blob: Blob | null | undefined): Promise<boolean> {
+  if (!blob || typeof blob.size !== 'number' || blob.size < 3) {
+    return false;
+  }
+
+  const declaredType = (blob.type || '').trim().toLowerCase();
+  if (
+    declaredType.startsWith('image/svg') ||
+    declaredType.startsWith('text/') ||
+    declaredType === 'application/xhtml+xml'
+  ) {
+    return false;
+  }
+
+  try {
+    const headerSlice = typeof blob.slice === 'function' ? blob.slice(0, 16) : blob;
+    const buffer =
+      typeof headerSlice.arrayBuffer === 'function'
+        ? await headerSlice.arrayBuffer()
+        : await new Response(headerSlice).arrayBuffer();
+    return detectRasterImageMimeType(new Uint8Array(buffer)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveBookCoverUrl(bookId: number, primaryUrl?: string | null): string | null {
   const trimmed = (primaryUrl || '').trim();
   if (!trimmed) {
     return buildR2CoverUrl(bookId);
   }
 
-  if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
+  // Reject ASCII control characters before URL parsing
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return buildR2CoverUrl(bookId);
+  }
+
+  // Same-origin relative path (disallow protocol-relative '//' and backslash bypasses)
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+      return buildR2CoverUrl(bookId);
+    }
     return trimmed;
+  }
+
+  if (trimmed.toLowerCase().startsWith('blob:')) {
+    return trimmed;
+  }
+
+  if (trimmed.toLowerCase().startsWith('data:')) {
+    return SAFE_RASTER_DATA_URI_RE.test(trimmed) ? trimmed : buildR2CoverUrl(bookId);
   }
 
   try {
     const parsed = new URL(trimmed);
-    const isHttp = parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    if (isHttp && GUTENBERG_COVER_HOSTS.has(parsed.hostname.toLowerCase())) {
-      return buildR2CoverUrl(bookId);
+    const protocol = parsed.protocol.toLowerCase();
+    if (protocol === 'https:') {
+      if (GUTENBERG_COVER_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return buildR2CoverUrl(bookId);
+      }
+      return trimmed;
     }
+    // Reject cleartext http:, javascript:, vbscript:, file:, etc.
+    return buildR2CoverUrl(bookId);
   } catch {
-    // Relative paths preserve direct same-origin loading
+    return buildR2CoverUrl(bookId);
   }
-
-  return trimmed;
 }
 
 const customTwMerge = extendTailwindMerge({

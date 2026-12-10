@@ -118,6 +118,12 @@ describe('share-card-primitives', () => {
     expect(fromBase64Url(encoded)).toBe('s.1.sig99xyz');
     expect(fromBase64Url('short')).toBeNull();
     expect(fromBase64Url('bad!chars')).toBeNull();
+    expect(fromBase64Url('AAAAAAAAA')).toBeNull(); // length % 4 === 1
+    // Flipping unused trailing padding bits on non-3-byte-aligned payload must fail canonical roundtrip
+    const padTestEncoded = toBase64Url('l.1.50.1.1');
+    const lastChar = padTestEncoded.slice(-1);
+    const alteredLastChar = String.fromCharCode(lastChar.charCodeAt(0) ^ 1);
+    expect(fromBase64Url(`${padTestEncoded.slice(0, -1)}${alteredLastChar}`)).toBeNull();
 
     const sig1 = computeSaltedShareSignature('salt-a', 'alice', 's.1');
     const sig2 = computeSaltedShareSignature('salt-b', 'alice', 's.1');

@@ -2,7 +2,7 @@
  * @module src/lib/sync-utils
  * @scope Cross-store Supabase cloud synchronization coordinator (`syncAllStoresWithCloud`), pre-sign-out write flush coordinator (`flushAllPendingWritesBeforeSignOut`), and session-validity re-export hub.
  * @invariant Reject empty `userId` and coalesce overlapping pull/reconcile calls per `userId` via `coalesceInFlightByUser` so concurrent mount/focus events share one Promise identity (`p1 === p2`), and execute `flushAllPendingWritesBeforeSignOut(userId)` across all 7 synced stores (`useBookshelfStore.flushOutbox`, `useAnnotationStore.flushOutbox`, `useReaderStore.flushPendingPositions`, `useHabitsStore.flushPendingSync`, `useFellowshipStore.flushPendingSymposiumProgress`, `useAccoladesStore.flushPendingPinUpdates`, and `flushPendingPreferencesCloudSync` -> `useAuthStore.flushPendingProfileUpdates`) under `Promise.allSettled` while short-circuiting cleanly when clean or offline.
- * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` before dispatching PostgREST queries across the 7 syncable stores, gating post-settlement `fetchAllFellowAnnotations` on `hasReadableSymposiums` (`skipFellowAnnotations: true` during the parallel wave), and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
+ * @invariant Verify an active authenticated cookie/session via `verifyActiveCloudSession` after awaiting `waitForActiveLocalStoreCleanup()` before dispatching PostgREST queries across the 7 syncable stores, gating post-settlement `fetchAllFellowAnnotations` on `hasReadableSymposiums` (`skipFellowAnnotations: true` during the parallel wave), and forwarding optional `PASSIVE_SYNC_COOLDOWN_MS` (`authMinSyncIntervalMs` / `minSyncIntervalMs`) cleanly when supplied.
  * @rationale Without pre-sync token verification, stale tabs whose `sb-*-auth-token` cookies were cleared emit bursts of PostgreSQL `42501` RLS write violations and overwrite state with false empty `SELECT` arrays, while flushing debounced/queued writes strictly before voluntary `signOut()` prevents cross-device data loss without slowing clean logouts.
  * @adr ADR-005, ADR-035, ADR-069, ADR-080, ADR-086
  */
@@ -14,6 +14,7 @@ import {
   hasSupabaseAuthCookie,
   shouldVerifyCloudSession,
   verifyActiveCloudSession,
+  waitForActiveLocalStoreCleanup,
   type SessionVerifiableClient,
 } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
@@ -61,7 +62,7 @@ export interface CloudSyncable {
  * does not block or abort synchronization in other stores.
  *
  * @scope Fans out unified 7-store cloud synchronization for a verified `userId`.
- * @invariant Must execute `verifyActiveCloudSession` inside the coalesced per-user flight before calling `syncWithCloud` / `fetchFellowshipData`.
+ * @invariant Must execute `waitForActiveLocalStoreCleanup()` and `verifyActiveCloudSession` inside the coalesced per-user flight before calling `syncWithCloud` / `fetchFellowshipData`.
  */
 export function syncAllStoresWithCloud(
   userId: string,
@@ -70,6 +71,9 @@ export function syncAllStoresWithCloud(
   if (!userId) return Promise.resolve();
 
   return coalesceInFlightByUser(inFlightSyncByUser, userId, async () => {
+    if (typeof waitForActiveLocalStoreCleanup === 'function') {
+      await waitForActiveLocalStoreCleanup();
+    }
     if (!(await verifyActiveCloudSession(createClient(), userId))) return;
 
     const authCooldownMs = options?.authMinSyncIntervalMs ?? options?.minSyncIntervalMs;

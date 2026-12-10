@@ -1,9 +1,9 @@
 /**
  * @module src/lib/gutenberg/export-html
  * @scope Standalone UTF-8 HTML5 book exporter (`buildBookHtmlDocument`) wrapping prepared Gutenberg chapters, Bookarium `<head>` metadata, website-seeded Day/Sepia/Dark theming with a zero-JS pure-CSS switcher pill, linked TOC, optional inline Base64 cover artwork, and the conversion-only Bookarium closing edition page.
- * @invariant Escape every dynamic string via `escapeXmlText`, restrict inline `data:` image URIs strictly to allowlisted `image/jpeg` and `image/png` MIME types encoded in chunked Base64 without stack overflow, seed initial theme styling strictly from the caller's normalized `HtmlExportTheme` (`light` | `sepia` | `dark`) with zero `@media (prefers-color-scheme: dark)` OS overrides and zero inline `<script>` tags, preserve all Project Gutenberg license matter verbatim ahead of the Bookarium closing section, and execute zero network calls.
+ * @invariant Escape every dynamic string via `escapeXmlText`, restrict inline `data:` image URIs strictly to allowlisted `image/jpeg` and `image/png` MIME types encoded in chunked Base64 without stack overflow, emit an explicit sandbox `<meta http-equiv="Content-Security-Policy" ... />` (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';`), seed initial theme styling strictly from the caller's normalized `HtmlExportTheme` (`light` | `sepia` | `dark`) with zero `@media (prefers-color-scheme: dark)` OS overrides and zero inline `<script>` tags, preserve all Project Gutenberg license matter verbatim ahead of the Bookarium closing section, and execute zero network calls.
  * @rationale Producing a self-contained single-file `.html` archive directly from plain-text + cached cover bytes enables offline browser reading across any OS in Bookarium's Day/Sepia/Dark palettes without external stylesheets, third-party trackers, inline scripts, or companion asset files.
- * @adr ADR-017, ADR-081, ADR-082
+ * @adr ADR-017, ADR-081, ADR-082, ADR-089
  */
 
 import {
@@ -279,6 +279,7 @@ ${headerXhtml}
 <html lang="${escapeXmlText(prepared.language)}">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeXmlText(prepared.title)} — ${escapeXmlText(prepared.authorsLabel)} | ${escapeXmlText(prepared.siteName)}</title>
   <meta name="generator" content="${escapeXmlText(prepared.siteName)}" />

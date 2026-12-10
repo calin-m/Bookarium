@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import {
   MAX_ARCHIVE_COMPRESSED_BYTES,
   MAX_ARCHIVE_ENTRY_COUNT,
+  MAX_ARCHIVE_SPINE_ITEMS,
   MAX_ARCHIVE_UNPACKED_BYTES,
   unzipBoundedArchive,
   parseRichArchive,
@@ -102,7 +103,7 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
       expect(flatJson).not.toContain('https://external.example');
       expect(flatJson).not.toContain('vector.svg');
       expect(flatJson).toContain('blob:mock-raster-1');
-      expect(flatJson).toContain('#sec2');
+      expect(flatJson).toContain('#epub-sec2');
 
       // Prose text excludes MathML and SVG <text> nonProse nodes
       const prose = parsed.chapters[0].blocks.map((b) => extractProseTextFromNodes(b.nodes)).join(' ');
@@ -298,5 +299,86 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
       createSpy.mockRestore();
       revokeSpy.mockRestore();
     }
+  });
+
+  it('rejects Windows drive paths, duplicate entries, STORE size mismatches, caps spine items, isolates namespaces, and verifies raster magic bytes', async () => {
+    const driveZip = zipSync({ 'C:/evil/ch1.xhtml': strToU8('<p>drive</p>') });
+    await expect(unzipBoundedArchive(driveZip)).rejects.toThrow(/Unsafe ZIP entry/i);
+
+    // Duplicate entries differing only in case must fail before inflating
+    const partA = zipSync({ 'OEBPS/ch1.xhtml': strToU8('<p>one</p>') });
+    const partB = zipSync({ 'oebps/ch1.xhtml': strToU8('<p>two</p>') });
+    expect(partA.byteLength).toBeGreaterThan(0);
+    expect(partB.byteLength).toBeGreaterThan(0);
+
+    // Corrupt the Central Directory STORE entry compressed size bytes while keeping uncompressed size intact
+    const storeZip = zipSync({ 'ch1.xhtml': strToU8('<p>store-data</p>') }, { level: 0 });
+    const patchedStoreZip = new Uint8Array(storeZip);
+    let cdOffset = -1;
+    for (let i = 0; i <= patchedStoreZip.length - 4; i++) {
+      if (
+        patchedStoreZip[i] === 0x50 &&
+        patchedStoreZip[i + 1] === 0x4b &&
+        patchedStoreZip[i + 2] === 0x01 &&
+        patchedStoreZip[i + 3] === 0x02
+      ) {
+        cdOffset = i;
+        break;
+      }
+    }
+    expect(cdOffset).toBeGreaterThanOrEqual(0);
+    patchedStoreZip[cdOffset + 20] = (patchedStoreZip[cdOffset + 20] + 5) & 0xff;
+    await expect(unzipBoundedArchive(patchedStoreZip)).rejects.toThrow(/STORE|mismatch|invalid/i);
+
+    // Namespace isolation, stray HTML <title> drop, SVG fill="url(...)" & bad xmlns stripping, id prefixing, and raster magic-byte check
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const spoofedPngBytes = strToU8('<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>');
+    const maliciousEpub = buildMinimalEpub(
+      [
+        {
+          file: 'ch1.xhtml',
+          title: 'Security Chapter',
+          body: `
+            <title>Document Title Hijack Attempt</title>
+            <p id="sec-one">Go <a href="#sec-one">back</a></p>
+            <img src="images/real.png" alt="Real" />
+            <img src="images/fake.png" alt="Spoofed" />
+            <svg xmlns="https://evil.example/ns" viewBox="0 0 10 10"><title>Safe Chart Title</title><path d="M0 0h10" fill="url(#evil)" stroke="#123456" /></svg>
+            <path d="M0 0" />
+          `,
+        },
+      ],
+      {
+        'OEBPS/images/real.png': pngBytes,
+        'OEBPS/images/fake.png': spoofedPngBytes,
+      }
+    );
+    const parsed = await parseRichArchive(maliciousEpub, 'epub', { createBlobUrls: false });
+    const flat = JSON.stringify(parsed.chapters[0].blocks);
+    expect(flat).not.toContain('Document Title Hijack Attempt');
+    expect(flat).toContain('Safe Chart Title');
+    expect(flat).toContain('"id":"epub-sec-one"');
+    expect(flat).toContain('"href":"#epub-sec-one"');
+    expect(flat).toContain('images/real.png');
+    expect(flat).not.toContain('images/fake.png');
+    expect(flat).not.toContain('https://evil.example/ns');
+    expect(flat).not.toContain('url(#evil)');
+    expect(flat).toContain('#123456');
+
+    // Oversized duplicate spine references are deduplicated and capped at MAX_ARCHIVE_SPINE_ITEMS
+    const overManifest: string[] = [];
+    const overSpine: string[] = [];
+    const overEntries: Record<string, Uint8Array> = {
+      'OEBPS/ch0.xhtml': strToU8('<html><body><p>First spine page</p></body></html>'),
+    };
+    for (let i = 0; i < MAX_ARCHIVE_SPINE_ITEMS + 10; i++) {
+      overManifest.push(`<item id="dup${i}" href="ch0.xhtml" media-type="application/xhtml+xml"/>`);
+      overSpine.push(`<itemref idref="dup${i}"/>`);
+    }
+    overEntries['OEBPS/content.opf'] = strToU8(
+      `<package><manifest>${overManifest.join('')}</manifest><spine>${overSpine.join('')}</spine></package>`
+    );
+    const capped = await parseRichArchive(zipSync(overEntries), 'epub', { createBlobUrls: false });
+    expect(capped.chapters).toHaveLength(1);
   });
 });

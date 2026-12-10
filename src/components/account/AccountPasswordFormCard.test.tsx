@@ -149,4 +149,26 @@ describe('AccountPasswordFormCard', () => {
     expect(screen.getByTestId('security-offline-hint')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set Password' })).toBeDisabled();
   });
+
+  it('displays Minimum 8 characters hint and progressive Security Verification Code input when needsReauthNonce is true', () => {
+    const onReauthNonceChange = vi.fn();
+    const onRequestPasswordReauthentication = vi.fn();
+    render(
+      <AccountPasswordFormCard
+        {...baseProps}
+        needsReauthNonce={true}
+        reauthNonce="123456"
+        onReauthNonceChange={onReauthNonceChange}
+        onRequestPasswordReauthentication={onRequestPasswordReauthentication}
+      />
+    );
+
+    expect(screen.getByText('Minimum 8 characters')).toBeInTheDocument();
+    const nonceInput = screen.getByLabelText('Security Verification Code');
+    expect(nonceInput).toHaveValue('123456');
+    fireEvent.change(nonceInput, { target: { value: '654321' } });
+    expect(onReauthNonceChange).toHaveBeenCalledWith('654321');
+    fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+    expect(onRequestPasswordReauthentication).toHaveBeenCalledTimes(1);
+  });
 });

@@ -155,6 +155,7 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
         book,
         extension,
         activeTheme,
+        clientCountry: country,
         isOffline,
         isNetworkOffline,
         queryClient,

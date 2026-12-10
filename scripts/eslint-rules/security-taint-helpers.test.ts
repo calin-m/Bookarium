@@ -147,4 +147,101 @@ describe('scripts/eslint-rules/security-taint-helpers', () => {
       })
     ).toBe(true);
   });
+
+  it('enforces polarity-sound De Morgan decomposition in extractUrlValidatorGuardedVars', () => {
+    const andPositive = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('isAllowedR2EndpointUrl(a) && Number.isInteger(b)')
+    );
+    expect(andPositive.positiveGuarded.map((g: { name: string }) => g.name)).toEqual(['a', 'b']);
+    expect(andPositive.negativeGuarded).toEqual([]);
+
+    const orPositive = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('isAllowedR2EndpointUrl(a) || Number.isInteger(b)')
+    );
+    expect(orPositive.positiveGuarded).toEqual([]);
+    expect(orPositive.negativeGuarded).toEqual([]);
+
+    const truthyAndNegated = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('a && !isAllowedR2EndpointUrl(a)')
+    );
+    expect(truthyAndNegated.positiveGuarded).toEqual([]);
+    expect(truthyAndNegated.negativeGuarded).toEqual([]);
+
+    const negatedAndPositive = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('!isAllowedR2EndpointUrl(a) && Number.isInteger(b)')
+    );
+    expect(negatedAndPositive.positiveGuarded.map((g: { name: string }) => g.name)).toEqual(['b']);
+    expect(negatedAndPositive.negativeGuarded).toEqual([]);
+
+    const deMorganNeg = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('!(isAllowedR2EndpointUrl(a) && hasAccess)')
+    );
+    expect(deMorganNeg.positiveGuarded).toEqual([]);
+    expect(deMorganNeg.negativeGuarded.map((g: { name: string }) => g.name)).toEqual(['a']);
+
+    const deMorganPos = helpers.extractUrlValidatorGuardedVars(
+      parseIfTest('!(!isAllowedR2EndpointUrl(a) || blocked)')
+    );
+    expect(deMorganPos.positiveGuarded.map((g: { name: string }) => g.name)).toEqual(['a']);
+    expect(deMorganPos.negativeGuarded).toEqual([]);
+  });
+
+  it('supports expanded taint sources, recursive patterns, global/alias isFetchCall, and narrow local-dev-url sink tags', () => {
+    expect(helpers.isApiRouteFile('src/app/auth/callback/route.js')).toBe(true);
+    expect(helpers.isApiRouteFile('src/app/api/ping/route.mjs')).toBe(true);
+
+    expect(helpers.detectDirectTaintSource(parseExpr("searchParams.getAll('tag')"))).toBe(
+      'URL searchParams.getAll()'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr("cookies().getAll('sid')"))).toBe(
+      'request cookies.getAll()'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr("formData.get('url')"))).toBe(
+      'user-submitted formData.get()'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr("(await req.formData()).getAll('items')"))).toBe(
+      'user-submitted formData.getAll()'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr('process.argv'))).toBe('CLI process.argv');
+    expect(helpers.detectDirectTaintSource(parseExpr('window.location.search'))).toBe(
+      'window.location.search'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr('window.location.href'))).toBe(
+      'window.location.href'
+    );
+    expect(helpers.detectDirectTaintSource(parseExpr('window.location.origin'))).toBeNull();
+
+    const tainted = new Map<string, string>([['rawInput', 'URL searchParams.get()']]);
+    expect(
+      helpers.evaluateNodeTaint(parseExpr('new Request(rawInput)'), tainted, new Map(), 'fetch')
+    ).toBe('URL searchParams.get()');
+    expect(
+      helpers.evaluateNodeTaint(parseExpr('window.location.origin'), tainted, new Map(), 'fetch')
+    ).toBeNull();
+
+    const localDevSinks = helpers.getNodeSanitizedSinks(
+      parseExpr("sanitizeLocalDevUrl('http://localhost:3000')")
+    );
+    expect(localDevSinks.has('local-dev-url')).toBe(true);
+    expect(localDevSinks.has('shell')).toBe(false);
+
+    const patternAst = parser.parse('const [, { nested: [a, ...rest] }, def = 1] = input;', {
+      sourceType: 'module',
+    }).program.body[0] as { declarations: Array<{ id: unknown }> };
+    expect(helpers.extractPatternBindingNames(patternAst.declarations[0].id)).toEqual([
+      'a',
+      'rest',
+      'def',
+    ]);
+
+    expect(helpers.isFetchCall(parseExpr('globalThis.fetch("https://example.com")'))).toBe(true);
+    expect(helpers.isFetchCall(parseExpr('self.fetch("https://example.com")'))).toBe(true);
+    expect(
+      helpers.isFetchCall(
+        parseExpr('myFetch("https://example.com")'),
+        new Set(['myFetch'])
+      )
+    ).toBe(true);
+    expect(helpers.isFetchCall(parseExpr('globalThis?.fetch?.("https://example.com")'))).toBe(true);
+  });
 });

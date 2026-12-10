@@ -9,7 +9,7 @@
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, and R2 `content_format` into `public.books`.
  * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
- * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+ * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089
@@ -32,6 +32,7 @@ const { createCliProgressReporter } = require('./lib/cli-progress');
 const {
   PRIORITY_HERO_BOOK_ID_SET,
   loadEnv,
+  escapeMarkdownCell,
   appendStepSummary,
   computeLifespanBounds,
 } = require('./lib/cli-common');
@@ -318,12 +319,39 @@ function resolveEffectiveBookFormat({
   return allowTxt ? 'txt' : 'none';
 }
 
-function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
+function parseRdfCatalogSignalsStream(readableStream, onProgress = null, options = {}) {
   return new Promise((resolve, reject) => {
     const countsMap = new Map();
     const copyrightedIds = new Set();
     const predictedFormats = new Map();
     const pgFormatsById = new Map();
+    const maxUncompressedBytes =
+      typeof options.maxUncompressedBytes === 'number' && options.maxUncompressedBytes > 0
+        ? options.maxUncompressedBytes
+        : MAX_RDF_UNCOMPRESSED_BYTES;
+    const maxLineBytes =
+      typeof options.maxLineBytes === 'number' && options.maxLineBytes > 0
+        ? options.maxLineBytes
+        : MAX_RDF_LINE_BYTES;
+    let totalStreamBytes = 0;
+    let settled = false;
+    const safeReject = (err) => {
+      if (settled) return;
+      settled = true;
+      if (readableStream && typeof readableStream.destroy === 'function') {
+        try {
+          readableStream.destroy(err);
+        } catch {
+          // Ignore stream destroy error
+        }
+      }
+      reject(err);
+    };
+    const safeResolve = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
     let currentBookId = null;
     let activeRightsCapture = null;
     let currentBookHasFileEntries = false;
@@ -447,7 +475,7 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
             }
           }
           const mimeMatch = line.match(rdfValueRegex);
-          if (mimeMatch && mimeMatch[1]) {
+          if (mimeMatch && mimeMatch[1] && fileMimes.length < 32) {
             fileMimes.push(mimeMatch[1].trim());
           }
           if (line.includes('</pgterms:file>')) {
@@ -491,20 +519,55 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
     };
 
     readableStream.on('data', (chunk) => {
-      const text = remainder + chunk.toString('utf8');
+      if (settled) return;
+      const chunkByteLen = Buffer.isBuffer(chunk) ? chunk.byteLength : Buffer.byteLength(String(chunk), 'utf8');
+      totalStreamBytes += chunkByteLen;
+      if (totalStreamBytes > maxUncompressedBytes) {
+        safeReject(
+          new Error(`RDF archive exceeded maximum uncompressed size (${maxUncompressedBytes} bytes).`)
+        );
+        return;
+      }
+      const chunkStr = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      if (remainder.length + chunkStr.length > maxLineBytes && !chunkStr.includes('\n')) {
+        safeReject(
+          new Error(`RDF XML line exceeded maximum line length (${maxLineBytes} bytes).`)
+        );
+        return;
+      }
+      const text = remainder + chunkStr;
       const lines = text.split('\n');
       remainder = lines.pop() || '';
+      if (remainder.length > maxLineBytes) {
+        safeReject(
+          new Error(`RDF XML line exceeded maximum line length (${maxLineBytes} bytes).`)
+        );
+        return;
+      }
       for (let i = 0; i < lines.length; i++) {
+        if (lines[i].length > maxLineBytes) {
+          safeReject(
+            new Error(`RDF XML line exceeded maximum line length (${maxLineBytes} bytes).`)
+          );
+          return;
+        }
         processLine(lines[i]);
       }
     });
 
     readableStream.on('end', () => {
+      if (settled) return;
       if (remainder) {
+        if (remainder.length > maxLineBytes) {
+          safeReject(
+            new Error(`RDF XML line exceeded maximum line length (${maxLineBytes} bytes).`)
+          );
+          return;
+        }
         processLine(remainder);
         remainder = '';
       }
-      resolve({
+      safeResolve({
         downloadCounts: countsMap,
         copyrightedIds,
         predictedFormats,
@@ -512,7 +575,7 @@ function parseRdfCatalogSignalsStream(readableStream, onProgress = null) {
       });
     });
 
-    readableStream.on('error', reject);
+    readableStream.on('error', safeReject);
   });
 }
 
@@ -646,6 +709,9 @@ function parseCsvStreamRecords(gunzipStream, onRecord, options = {}) {
   });
 }
 
+const MAX_RDF_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024;
+const MAX_RDF_LINE_BYTES = 2 * 1024 * 1024;
+
 function parseRdfArchiveFile(rdfFilePath, options = {}) {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(rdfFilePath) || fs.statSync(rdfFilePath).size === 0) {
@@ -658,6 +724,14 @@ function parseRdfArchiveFile(rdfFilePath, options = {}) {
     }
 
     const totalBytes = fs.statSync(rdfFilePath).size;
+    const maxUncompressedBytes =
+      typeof options.maxUncompressedBytes === 'number' && options.maxUncompressedBytes > 0
+        ? options.maxUncompressedBytes
+        : MAX_RDF_UNCOMPRESSED_BYTES;
+    const maxLineBytes =
+      typeof options.maxLineBytes === 'number' && options.maxLineBytes > 0
+        ? options.maxLineBytes
+        : MAX_RDF_LINE_BYTES;
     const tarProc = (options.spawnFn || spawn)('tar', ['-xOjf', rdfFilePath], {
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -676,10 +750,21 @@ function parseRdfArchiveFile(rdfFilePath, options = {}) {
     });
 
     Promise.all([
-      parseRdfCatalogSignalsStream(tarProc.stdout, (count) => {
-        if (typeof options.onProgress === 'function') {
-          options.onProgress(count, totalBytes, totalBytes);
+      parseRdfCatalogSignalsStream(
+        tarProc.stdout,
+        (count) => {
+          if (typeof options.onProgress === 'function') {
+            options.onProgress(count, totalBytes, totalBytes);
+          }
+        },
+        { maxUncompressedBytes, maxLineBytes }
+      ).catch((streamErr) => {
+        try {
+          tarProc.kill();
+        } catch {
+          // Ignore tar kill failure
         }
+        throw streamErr;
       }),
       tarExitPromise,
     ])
@@ -1982,11 +2067,17 @@ async function main() {
   const noRdf = args.includes('--no-rdf');
   const requireChecksum = args.includes('--require-checksum');
   const limitArg = args.find((a) => a.startsWith('--limit='));
-  const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : null;
+  const limit = limitArg ? parseInt(limitArg.slice('--limit='.length), 10) : null;
+  if (limitArg && (!Number.isInteger(limit) || limit <= 0)) {
+    throw new Error(`Invalid --limit value "${limitArg}": must be a positive integer.`);
+  }
   const languagesArg = args.find((a) => a.startsWith('--languages='));
   const allowedLanguages = languagesArg ? new Set(languagesArg.split('=')[1].toLowerCase().split(',')) : null;
   const batchSizeArg = args.find((a) => a.startsWith('--batch-size='));
-  const batchSize = batchSizeArg ? parseInt(batchSizeArg.split('=')[1], 10) : 200;
+  const batchSize = batchSizeArg ? parseInt(batchSizeArg.slice('--batch-size='.length), 10) : 200;
+  if (batchSizeArg && (!Number.isInteger(batchSize) || batchSize <= 0 || batchSize > 1000)) {
+    throw new Error(`Invalid --batch-size value "${batchSizeArg}": must be an integer between 1 and 1000.`);
+  }
   const cacheFileArg = args.find((a) => a.startsWith('--cache-file='));
   const cacheFilePath = cacheFileArg ? cacheFileArg.slice('--cache-file='.length).trim() : null;
   const diffOutputArg = args.find((a) => a.startsWith('--diff-output='));
@@ -2026,6 +2117,7 @@ Options:
   --languages=en,fr     Filter by ISO languages (default: all languages)
   --batch-size=N        Number of books per Supabase upsert (default: 200)
   --cache-file=PATH     Load/save compressed catalog snapshot cache (.json.gz) for in-RAM diffing
+  --require-checksum    Fail closed if .sha256 sidecar for catalog snapshot cache is missing or invalid
   --diff-output=PATH    Write Two-Tier quote pool diff JSON (quote-diff.json) for sync-featured-quotes.js
   --rsync-host=HOST     Mirror order: auto (ftp.ibiblio.org -> aleph.gutenberg.org with --list-only freshness check), aleph, or ibiblio
   --update-existing     Force full overwrite of all existing records (default: smart exact-diff update preserving quotes)
@@ -2410,16 +2502,16 @@ function appendCatalogStepSummary(summaryData, options = {}) {
     ...(summaryData.durationSeconds
       ? [`| Duration | \`${summaryData.durationSeconds}s\` |`]
       : []),
-    `| CSV Archive Wire SHA-256 | \`${summaryData.csvSha256 || 'n/a'}\` |`,
-    `| RDF Archive Wire SHA-256 | \`${summaryData.rdfSha256 || 'skipped / n/a'}\` |`,
-    `| Restored Cache SHA-256 | \`${summaryData.restoredCacheSha256 || 'cold start'}\` |`,
-    `| Published Cache SHA-256 | \`${summaryData.savedCacheSha256 || 'unchanged / skipped'}\` |`,
+    `| CSV Archive Wire SHA-256 | \`${escapeMarkdownCell(summaryData.csvSha256 || 'n/a')}\` |`,
+    `| RDF Archive Wire SHA-256 | \`${escapeMarkdownCell(summaryData.rdfSha256 || 'skipped / n/a')}\` |`,
+    `| Restored Cache SHA-256 | \`${escapeMarkdownCell(summaryData.restoredCacheSha256 || 'cold start')}\` |`,
+    `| Published Cache SHA-256 | \`${escapeMarkdownCell(summaryData.savedCacheSha256 || 'unchanged / skipped')}\` |`,
   ];
   if (summaryData.csvTransport) {
-    rows.push(`| CSV Feed Transport | \`${summaryData.csvTransport}\` |`);
+    rows.push(`| CSV Feed Transport | \`${escapeMarkdownCell(summaryData.csvTransport)}\` |`);
   }
   if (summaryData.rdfTransport) {
-    rows.push(`| RDF Feed Transport | \`${summaryData.rdfTransport}\` |`);
+    rows.push(`| RDF Feed Transport | \`${escapeMarkdownCell(summaryData.rdfTransport)}\` |`);
   }
   const block = `\n## 📚 Gutenberg Catalog Sync Integrity Summary\n\n${rows.join('\n')}\n`;
   return appendStepSummary(stepSummaryPath, block, fsImpl);
@@ -2436,7 +2528,7 @@ function appendFormatReconciliationStepSummary(reconcileData, options = {}) {
     '| :--- | :--- |',
     `| Volumes Reconciled | \`${(reconcileData.updated || 0).toLocaleString()}\` (\`txt\`: ${(c.txt || 0).toLocaleString()} · \`epub\`: ${(c.epub || 0).toLocaleString()} · \`html_zip\`: ${(c.html_zip || 0).toLocaleString()} · \`none\`: ${(c.none || 0).toLocaleString()}) |`,
     `| DB / Snapshot Patched | \`${(reconcileData.dbUpdated || 0).toLocaleString()}\` DB row(s) / \`${(reconcileData.cachePatched || 0).toLocaleString()}\` snapshot row(s) |`,
-    `| Final Snapshot SHA-256 | \`${reconcileData.finalCacheSha256 || 'unchanged / n/a'}\` |`,
+    `| Final Snapshot SHA-256 | \`${escapeMarkdownCell(reconcileData.finalCacheSha256 || 'unchanged / n/a')}\` |`,
   ];
   const block = `\n## 🔄 Post-R2 Format Reconciliation\n\n${rows.join('\n')}\n`;
   return appendStepSummary(stepSummaryPath, block, fsImpl);
@@ -2647,6 +2739,8 @@ module.exports = {
   isFileLeadingBytesHtml,
   computeFileSha256Hex,
   isRdfCopyrightedNotice,
+  MAX_RDF_UNCOMPRESSED_BYTES,
+  MAX_RDF_LINE_BYTES,
   parseRdfCatalogSignalsStream,
   parseRdfDownloadCountsStream,
   parseRdfArchiveFile,

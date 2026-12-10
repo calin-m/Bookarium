@@ -168,6 +168,7 @@ function AccountDashboardContent() {
     isPasswordRecovery,
     updateProfile,
     updatePassword,
+    requestPasswordReauthentication,
     resetPasswordForEmail,
     clearPasswordRecovery,
     verifyPasswordRecoverySession,
@@ -189,6 +190,7 @@ function AccountDashboardContent() {
       isPasswordRecovery: s.isPasswordRecovery,
       updateProfile: s.updateProfile,
       updatePassword: s.updatePassword,
+      requestPasswordReauthentication: s.requestPasswordReauthentication,
       resetPasswordForEmail: s.resetPasswordForEmail,
       clearPasswordRecovery: s.clearPasswordRecovery,
       verifyPasswordRecoverySession: s.verifyPasswordRecoverySession,
@@ -385,6 +387,11 @@ function AccountDashboardContent() {
     isUpdatingPassword,
     passwordSuccess,
     passwordError,
+    needsReauthNonce,
+    reauthNonce,
+    setReauthNonce,
+    isSendingReauthCode,
+    handleRequestPasswordReauthentication,
     strength,
     generateStrongPassword,
     handleUpdatePassword,
@@ -431,6 +438,7 @@ function AccountDashboardContent() {
     onClearRecoveryParam: clearRecoveryParamInUrl,
     clearPasswordRecovery,
     updatePassword,
+    requestPasswordReauthentication,
     resetPasswordForEmail,
     requestAccountDeletion,
     resendVerificationEmail,
@@ -673,6 +681,11 @@ function AccountDashboardContent() {
                 isUpdatingPassword={isUpdatingPassword}
                 passwordSuccess={passwordSuccess}
                 passwordError={passwordError}
+                needsReauthNonce={needsReauthNonce}
+                reauthNonce={reauthNonce}
+                isSendingReauthCode={isSendingReauthCode}
+                onReauthNonceChange={setReauthNonce}
+                onRequestPasswordReauthentication={handleRequestPasswordReauthentication}
                 strength={strength}
                 isRecoveryMode={isRecoveryMode}
                 isSendingResetEmail={isSendingResetEmail}

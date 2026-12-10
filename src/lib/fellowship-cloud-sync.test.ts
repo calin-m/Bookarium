@@ -26,6 +26,8 @@ describe('fellowship-cloud-sync', () => {
     );
     expect(formatFellowScholarLabel(null, 'jane_austen')).toBe('@jane_austen');
     expect(formatFellowScholarLabel('Jane Austen', 'scholar')).toBe('Jane Austen');
+    expect(formatFellowScholarLabel('Scholar', 'scholar')).toBe('Fellow Scholar');
+    expect(formatFellowScholarLabel('Fellow_Scholar', 'scholar')).toBe('Fellow Scholar');
     expect(formatFellowScholarLabel(null, 'scholar')).toBe('Fellow Scholar');
   });
 

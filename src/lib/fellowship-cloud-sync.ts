@@ -213,7 +213,9 @@ export function formatFellowScholarLabel(
   if (!isPlaceholder && cleanUsername) {
     return `@${cleanUsername}`;
   }
-  return cleanDisplayName || 'Fellow Scholar';
+  return cleanDisplayName && !isPlaceholderUsername(cleanDisplayName)
+    ? cleanDisplayName
+    : 'Fellow Scholar';
 }
 
 export function healProfileIdentity(

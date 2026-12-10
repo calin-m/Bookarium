@@ -66,6 +66,35 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
       expect(gate451.response.status).toBe(451);
       expect(gate451.response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     }
+
+    // Transient configured Supabase outage fails closed 503 even for US callers; confirmed missing returns 404
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const failingClientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            abortSignal: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'timeout' } }),
+            }),
+          }),
+        }),
+      }),
+    } as never);
+    const usReq = new NextRequest('http://localhost:3000/og/books/77777.png', {
+      headers: { 'x-vercel-ip-country': 'US' },
+    });
+    const usOutageGate = await enforceBookAssetJurisdictionGate(
+      77777,
+      usReq,
+      usReq.nextUrl.searchParams
+    );
+    expect(usOutageGate.allowed).toBe(false);
+    if (!usOutageGate.allowed) {
+      expect(usOutageGate.response.status).toBe(503);
+    }
+    failingClientSpy.mockRestore();
   });
 
   it('renders 1200x630 PNG cards with CORP cross-origin and maps R2 cover states accurately', async () => {

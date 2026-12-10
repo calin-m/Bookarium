@@ -2281,7 +2281,7 @@ describe('useAuthStore', () => {
       Object.defineProperty(globalThis, 'caches', {
         configurable: true,
         value: {
-          keys: vi.fn().mockResolvedValue(['bookarium-app-shell-v7', 'other-cache']),
+          keys: vi.fn().mockResolvedValue(['bookarium-app-shell-v8', 'other-cache']),
           open: vi.fn().mockResolvedValue(fakeCache),
           delete: deleteCacheMock,
         },
@@ -2299,7 +2299,7 @@ describe('useAuthStore', () => {
 
       // Full device wipe clears entire bookarium-app-shell-* Cache Storage
       await useAuthStore.getState().clearGuestDeviceData();
-      expect(deleteCacheMock).toHaveBeenCalledWith('bookarium-app-shell-v7');
+      expect(deleteCacheMock).toHaveBeenCalledWith('bookarium-app-shell-v8');
       expect(deleteCacheMock).not.toHaveBeenCalledWith('other-cache');
 
       Object.defineProperty(globalThis, 'caches', {
@@ -2358,6 +2358,65 @@ describe('useAuthStore', () => {
       const delRes = await useAuthStore.getState().requestAccountDeletion();
       expect(delRes.error?.message).toBe('Challenge RPC crashed');
       expect(useAuthStore.getState().error).toBe('Challenge RPC crashed');
+    });
+
+    it('clears customDefaults, speechVoiceURI, and auth theme on sign-out while syncing sibling device-wipe broadcasts', async () => {
+      const { usePreferencesStore } = await import('@/stores/usePreferencesStore');
+      const { useThemeStore } = await import('@/stores/useThemeStore');
+      useThemeStore.getState().setTheme('dark');
+      usePreferencesStore.getState().setSpeechVoiceURI('Microsoft Zira');
+      usePreferencesStore.getState().setCustomDefaults({
+        theme: 'dark',
+        stickyScrollEnabled: true,
+        fontFamily: 'serif',
+        fontSize: 18,
+        lineHeight: 1.75,
+        brightness: 100,
+        readingMode: 'paginated',
+        columnWidth: 'wide',
+        spoilerShieldEnabled: true,
+        speechRate: 1.0,
+        speechVoiceURI: 'Microsoft Zira',
+        speechAutoPageAdvance: true,
+        speechHighlightEnabled: true,
+      });
+      useAuthStore.setState({
+        user: { id: 'user-pref-clear', email: 'pref@example.com' } as any,
+      });
+
+      mockSignOut.mockResolvedValueOnce({ error: null });
+      await useAuthStore.getState().signOut();
+      expect(usePreferencesStore.getState().customDefaults).toBeNull();
+      expect(usePreferencesStore.getState().speechVoiceURI).toBeNull();
+      expect(useThemeStore.getState().theme).toBe('light');
+
+      // Sibling-tab device-wipe broadcast wipes local state via initializeAuth BroadcastChannel listener
+      const originalBroadcast = globalThis.BroadcastChannel;
+      const listeners: Array<(event: MessageEvent) => void> = [];
+      class MockBroadcastChannel {
+        addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+          listeners.push(fn);
+        }
+        removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+          const idx = listeners.indexOf(fn);
+          if (idx !== -1) listeners.splice(idx, 1);
+        }
+        postMessage() {}
+        close() {}
+      }
+      globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+      mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null });
+      const unsubscribe = useAuthStore.getState().initializeAuth();
+      try {
+        useThemeStore.getState().setTheme('sepia');
+        listeners.forEach((fn) =>
+          fn({ data: { type: 'device-wipe', userId: 'sibling-user', senderId: 'other-tab' } } as MessageEvent)
+        );
+        await vi.waitFor(() => expect(useThemeStore.getState().theme).toBe('light'));
+      } finally {
+        unsubscribe();
+        globalThis.BroadcastChannel = originalBroadcast;
+      }
     });
   });
 });

@@ -1013,13 +1013,13 @@ describe('AccountPage', () => {
       const confirmPwdInput = within(securityPanel).getByLabelText('Confirm New Password');
       const updatePwdBtn = within(securityPanel).getByRole('button', { name: /Update Password/i });
 
-      // Short password (< 6 chars) validation
+      // Short password (< 8 chars) validation
       fireEvent.change(currentPwdInput, { target: { value: 'oldpass123' } });
-      fireEvent.change(newPwdInput, { target: { value: '123' } });
-      fireEvent.change(confirmPwdInput, { target: { value: '123' } });
+      fireEvent.change(newPwdInput, { target: { value: '1234567' } });
+      fireEvent.change(confirmPwdInput, { target: { value: '1234567' } });
       fireEvent.click(updatePwdBtn);
       expect(
-        within(securityPanel).getByText('Password must be at least 6 characters long.')
+        within(securityPanel).getByText('Password must be at least 8 characters long.')
       ).toBeInTheDocument();
 
       // Toggle show/hide password

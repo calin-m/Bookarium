@@ -142,6 +142,74 @@ describe('bookshelf-outbox', () => {
         payload: { user_id: 'u1', book_id: 2, book_title: 'Legacy Title' },
       } as unknown as OutboxAction).payload
     ).toEqual({ user_id: 'u1', book_id: 2 });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a8',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'UPSERT_CURATION',
+        payload: {
+          user_id: 'u1',
+          book_id: 42,
+          rating: 5,
+          reading_status: 'finished',
+          updated_at: '2026-02-01T00:00:00Z',
+          created_at: 'spoofed-created',
+          is_admin: true,
+        },
+      } as unknown as OutboxAction).payload
+    ).toEqual({
+      user_id: 'u1',
+      book_id: 42,
+      rating: 5,
+      reading_status: 'finished',
+      updated_at: '2026-02-01T00:00:00Z',
+    });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a9',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'DELETE_BOOK',
+        payload: { bookshelf_id: 's1', book_id: 9, user_id: 'u1', extra: 'drop' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ bookshelf_id: 's1', book_id: 9, user_id: 'u1' });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a10',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'DELETE_FAVORITE',
+        payload: { user_id: 'u1', book_id: 9, extra: 'drop' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ user_id: 'u1', book_id: 9 });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a11',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'DELETE_CURATION',
+        payload: { user_id: 'u1', book_id: 9, extra: 'drop' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ user_id: 'u1', book_id: 9 });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a12',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'MOVE_BOOK',
+        payload: { user_id: 'u1', book_id: 9, bookshelf_id: 's2', extra: 'drop' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ user_id: 'u1', book_id: 9, bookshelf_id: 's2' });
+
+    expect(
+      sanitizeBookshelfOutboxAction({
+        id: 'a13',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'UPDATE_SHELF',
+        payload: { shelf_id: 's2', user_id: 'u1', name: 'Classics', is_public: true, extra: 'drop' },
+      } as unknown as OutboxAction).payload
+    ).toEqual({ shelf_id: 's2', user_id: 'u1', name: 'Classics', is_public: true });
   });
 
   it('dispatches all outbox mutation types and retains only failed items', async () => {
@@ -173,7 +241,18 @@ describe('bookshelf-outbox', () => {
     state.outbox = [
       { id: '1', timestamp: '', type: 'INSERT_BOOK', payload: { bookshelf_id: 's1', user_id: 'u1', book_id: 11 } },
       { id: '2', timestamp: '', type: 'UPSERT_FAVORITE', payload: { user_id: 'u1', book_id: 11 } },
-      { id: '3', timestamp: '', type: 'UPSERT_CURATION', payload: { user_id: 'u1', book_id: 11, rating: 5 } },
+      {
+        id: '3',
+        timestamp: '',
+        type: 'UPSERT_CURATION',
+        payload: {
+          user_id: 'u1',
+          book_id: 11,
+          rating: 5,
+          created_at: 'spoofed-created',
+          unexpected_col: 'strip-me',
+        },
+      } as unknown as OutboxAction,
       { id: '4', timestamp: '', type: 'MOVE_BOOK', payload: { user_id: 'u1', book_id: 11, bookshelf_id: 's2' } },
       { id: '5', timestamp: '', type: 'UPDATE_SHELF', payload: { shelf_id: 's2', user_id: 'u1', name: 'Poetry', is_public: false } },
       { id: '6', timestamp: '', type: 'DELETE_FAVORITE', payload: { user_id: 'u1', book_id: 84 } },
@@ -183,6 +262,10 @@ describe('bookshelf-outbox', () => {
     await executeFlushOutbox('u1', get, set);
 
     expect(upsertSpy).toHaveBeenCalledTimes(3);
+    expect(upsertSpy).toHaveBeenCalledWith(
+      { user_id: 'u1', book_id: 11, rating: 5 },
+      { onConflict: 'user_id,book_id' }
+    );
     expect(updateSpy).toHaveBeenCalledWith({ bookshelf_id: 's2' });
     expect(updateSpy).toHaveBeenCalledWith({ name: 'Poetry', is_public: false });
     expect(state.outbox).toHaveLength(1);

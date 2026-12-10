@@ -739,6 +739,15 @@ ${'The novella continues for many pages after the two short letters. '.repeat(60
     expect(ch1List[0].content).toContain('first volume');
     expect(ch1List[1].content).toContain('second book section');
   });
+
+  it('completes adversarial 25,000-char blank/newline payloads in linear time without backtracking', () => {
+    const padding = `${' \t\n'.repeat(8000)}`;
+    const startedAt = performance.now();
+    const chapters = parseGutenbergChapters(`${padding}\n\nCHAPTER I\n\nBody sentence.`);
+    const elapsedMs = performance.now() - startedAt;
+    expect(chapters.length).toBeGreaterThanOrEqual(1);
+    expect(elapsedMs).toBeLessThan(200);
+  });
 });
 
 

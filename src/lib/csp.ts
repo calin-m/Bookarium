@@ -1,7 +1,7 @@
 /**
  * @module src/lib/csp
  * @scope Per-request cryptographic CSP nonce generation, HTML document route gating, origin-safe JSON-LD escaping (`serializeJsonLd`), dynamic Supabase `connect-src` resolution (`resolveSupabaseConnectOrigin`), and strict Content-Security-Policy header assembly shared across `src/proxy.ts` and root/route layouts.
- * @invariant Generate 128-bit Base64 nonces strictly via Web Crypto CSPRNG (`generateCspNonce`), attach per-request `'nonce-<value>' 'strict-dynamic'` CSP only on HTML document routes while skipping `/api/*`, `/covers/*`, `/og/*`, prefetches, and App Router RSC payloads (`shouldAttachDocumentCspNonce`), emit explicit `worker-src 'self' blob:` so `'strict-dynamic'` never blocks `public/sw.js` or `gutenberg.worker.ts`, never include `'unsafe-inline'` in `script-src`, gate `'unsafe-eval'` strictly behind `isDev`, and escape `<`, `>`, `&`, `\u2028`, `\u2029` inside `serializeJsonLd()` ahead of `<script type="application/ld+json">` injection.
+ * @invariant Generate 128-bit Base64 nonces strictly via Web Crypto CSPRNG (`generateCspNonce`), attach per-request `'nonce-<value>' 'strict-dynamic'` CSP only on HTML document routes while skipping `/api/*`, `/covers/*`, `/og/*`, prefetches, and App Router RSC payloads (`shouldAttachDocumentCspNonce`), emit explicit `worker-src 'self' blob:` so `'strict-dynamic'` never blocks `public/sw.js` or `gutenberg.worker.ts`, emit `upgrade-insecure-requests` whenever `!isDev && isHttps`, never include `'unsafe-inline'` in `script-src`, gate `'unsafe-eval'` strictly behind `isDev`, and escape `<`, `>`, `&`, `\u2028`, `\u2029` inside `serializeJsonLd()` ahead of `<script type="application/ld+json">` injection.
  * @rationale Centralizing CSP construction and document-only nonce gating eliminates `'unsafe-inline'` script execution in production without mutating headers or fragmenting Edge CDN cache keys on stateless API, cover, and OpenGraph routes.
  * @adr ADR-022, ADR-073, ADR-080
  */
@@ -104,13 +104,14 @@ export function serializeJsonLd(data: unknown): string {
 export interface BuildCspOptions {
   isDev: boolean;
   nonce?: string | null;
+  isHttps?: boolean;
 }
 
 /**
  * Builds the canonical Bookarium Content-Security-Policy header value.
  * Never includes `'unsafe-inline'` in `script-src`; gates `'unsafe-eval'` strictly to `isDev`.
  */
-export function buildContentSecurityPolicy({ isDev, nonce }: BuildCspOptions): string {
+export function buildContentSecurityPolicy({ isDev, nonce, isHttps }: BuildCspOptions): string {
   const sanitizedNonce =
     typeof nonce === 'string' && /^[A-Za-z0-9+/=]{16,128}$/.test(nonce.trim())
       ? nonce.trim()
@@ -151,5 +152,6 @@ export function buildContentSecurityPolicy({ isDev, nonce }: BuildCspOptions): s
     "frame-ancestors 'none'",
     "form-action 'self'",
     "base-uri 'self'",
+    ...(!isDev && isHttps ? ['upgrade-insecure-requests'] : []),
   ].join('; ') + ';';
 }

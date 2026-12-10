@@ -1,7 +1,7 @@
 /**
  * @module scripts/verify-build
  * @scope 7-Gateway Closed-Loop Quality Engine orchestrating secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
- * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+ * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
  * @adr ADR-073, ADR-078, ADR-079, ADR-081
  */
@@ -226,6 +226,7 @@ function pass05SecretScanner() {
       const relPath = path.relative(rootDir, fullPath).replace(/\\/g, '/');
 
       if (stat.isDirectory()) {
+        if (relPath === '.husky/_') continue;
         scanDir(fullPath);
         continue;
       }
@@ -276,7 +277,7 @@ function pass05SecretScanner() {
         });
       }
 
-      if (/\.(ts|tsx|js|mjs|cjs|json|md|env|yml|yaml|sql|sh)$/.test(file)) {
+      if (/\.(?:[cm]?[tj]s|[tj]sx|json|md|env|ya?ml|sql|sh)$/.test(file) || relPath.startsWith('.husky/')) {
         if (fullPath !== __filename) {
           scannedFiles.push(fullPath);
         }
@@ -344,7 +345,7 @@ function pass05SecretScanner() {
       });
     }
     if (
-      /\.(ts|tsx|js|mjs|cjs|sql|yml|yaml|sh)$/.test(relPath) &&
+      (/\.(?:[cm]?[tj]s|[tj]sx|sql|ya?ml|sh)$/.test(relPath) || relPath.startsWith('.husky/')) &&
       zeroWidthCodeRegex.test(content)
     ) {
       violations.push({
@@ -370,22 +371,30 @@ function pass05SecretScanner() {
 
     // AST validation of process.env.* parity (.env.example + NEXT_PUBLIC_* secret ban)
     // and client-bundle privilege isolation (SUPABASE_SERVICE_ROLE_KEY)
+    const auditedRootConfigFiles = new Set([
+      'next.config.ts',
+      'vitest.config.mts',
+      'eslint.config.mjs',
+      'postcss.config.mjs',
+    ]);
     const isAuditedEnvFile =
-      relPath === 'next.config.ts' ||
+      auditedRootConfigFiles.has(relPath) ||
+      relPath === 'public/sw.js' ||
       relPath.startsWith('src/') ||
       (relPath.startsWith('scripts/') && !relPath.startsWith('scripts/eslint-rules/'));
     if (
       (isAuditedEnvFile || relPath.startsWith('src/')) &&
-      /\.(ts|tsx|js|jsx)$/.test(relPath) &&
+      /\.(?:[cm]?[tj]s|[tj]sx)$/.test(relPath) &&
       !relPath.includes('.test.') &&
       !relPath.includes('.spec.')
     ) {
+      const isClientTreeFile = relPath.startsWith('src/') || relPath === 'public/sw.js';
       const envBoundaryViolations = validateEnvAndPrivilegeBoundariesAst(content, {
         filePath: relPath,
         documentedEnvVars,
         runtimePlatformEnvVars,
         auditEnvVars: isAuditedEnvFile,
-        checkClientServiceRole: relPath.startsWith('src/'),
+        checkClientServiceRole: isClientTreeFile,
       });
       violations.push(...envBoundaryViolations);
     }
@@ -562,6 +571,33 @@ function pass075SecurityAndSastAudit() {
     logPass('Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 runtime high/critical CVEs verified.');
   }
 
+  const fullTreeHighAuditRes = runCommand(`${npmCmd} audit --audit-level=high`, false, 6000);
+  if (!fullTreeHighAuditRes.success) {
+    const fullHighOutput = formatCommandOutput(fullTreeHighAuditRes);
+    const isFullHighNetworkErr =
+      /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
+        fullHighOutput
+      );
+    if (isFullHighNetworkErr) {
+      if (process.env.CI === 'true') {
+        logFail(
+          'Full-tree npm audit (--audit-level=high) failed due to registry/network timeout in CI (fail-closed enforcement).'
+        );
+        console.error(fullHighOutput);
+        return false;
+      }
+      console.log(
+        `${colors.yellow}⚠ [WARN] npm registry temporarily unavailable for full-tree high/critical audit; skipping remote devDependencies check locally.${colors.reset}`
+      );
+    } else {
+      logFail('High or critical security vulnerability detected in full dependency tree (including devDependencies):');
+      console.error(fullHighOutput);
+      return false;
+    }
+  } else {
+    logPass('Pillar 1 (Full Tree High/Critical): 0 high/critical advisories across production and devDependencies.');
+  }
+
   const fullAuditRes = runCommand(`${npmCmd} audit --audit-level=moderate`, false, 6000);
   if (!fullAuditRes.success) {
     const fullOutput = formatCommandOutput(fullAuditRes);
@@ -589,7 +625,7 @@ function pass075SecurityAndSastAudit() {
       for (const entry of entries) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) scanRoutes(full);
-        else if (entry.name === 'route.ts' || entry.name === 'route.js') apiFiles.push(full);
+        else if (/^route\.(?:[cm]?[tj]s|[tj]sx)$/.test(entry.name)) apiFiles.push(full);
       }
     }
     scanRoutes(appRoutesDir);
@@ -652,7 +688,11 @@ function pass075SecurityAndSastAudit() {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         scanRedirects(full);
-      } else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.includes('.test.')) {
+      } else if (
+        /\.(?:[cm]?[tj]s|[tj]sx)$/.test(entry.name) &&
+        !entry.name.includes('.test.') &&
+        !entry.name.includes('.spec.')
+      ) {
         const code = fs.readFileSync(full, 'utf-8');
         const relFile = path.relative(rootDir, full);
         redirectViolations.push(...validateRedirectRoutesAst(code, relFile));
@@ -718,326 +758,13 @@ function pass075SecurityAndSastAudit() {
   const schemaPath = path.join(rootDir, 'supabase', 'schema.sql');
   if (fs.existsSync(schemaPath)) {
     const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
-    const rlsViolations = [];
-    const tableMatches = [...schemaSql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:public|supabase_migrations)\.[a-z0-9_]+)/gi)];
-    const dbTables = [...new Set(tableMatches.map((m) => m[1]))];
-
-    for (const tableName of dbTables) {
-      const escapedTable = tableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const rlsRegex = new RegExp(`ALTER\\s+TABLE\\s+${escapedTable}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, 'i');
-      if (!rlsRegex.test(schemaSql)) {
-        rlsViolations.push(`Table "${tableName}" is missing ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`);
-      }
-    }
-
-    // Rule 9 Idempotency Checks: CREATE TABLE IF NOT EXISTS, CREATE [UNIQUE] INDEX IF NOT EXISTS, DROP POLICY IF EXISTS, DROP TRIGGER IF EXISTS
-    const nonIdempotentTableMatches = [
-      ...schemaSql.matchAll(/CREATE\s+TABLE\s+(?!IF\s+NOT\s+EXISTS\b)([a-z0-9_.]+)/gi),
-    ];
-    for (const m of nonIdempotentTableMatches) {
-      rlsViolations.push(`Non-idempotent CREATE TABLE "${m[1]}" in supabase/schema.sql (must use CREATE TABLE IF NOT EXISTS).`);
-    }
-
-    const nonIdempotentIndexMatches = [
-      ...schemaSql.matchAll(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?!IF\s+NOT\s+EXISTS\b)([a-z0-9_]+)/gi),
-    ];
-    for (const m of nonIdempotentIndexMatches) {
-      rlsViolations.push(`Non-idempotent CREATE INDEX "${m[1]}" in supabase/schema.sql (must use IF NOT EXISTS).`);
-    }
-
-    const createPolicyMatches = [
-      ...schemaSql.matchAll(
-        /CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+public\.([a-z0-9_]+)([\s\S]*?);/gi
-      ),
-    ];
-    const policyRoleCmdMap = new Map();
-    for (const m of createPolicyMatches) {
-      const policyName = m[1];
-      const tblName = m[2];
-      const policyClause = m[3] || '';
-      const escapedPolicy = policyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const dropPolicyRegex = new RegExp(
-        `DROP\\s+POLICY\\s+IF\\s+EXISTS\\s+"${escapedPolicy}"\\s+ON\\s+public\\.${tblName}\\s*;`,
-        'i'
-      );
-      if (!dropPolicyRegex.test(schemaSql)) {
-        rlsViolations.push(
-          `Policy "${policyName}" on public.${tblName} is missing preceding DROP POLICY IF EXISTS "${policyName}" ON public.${tblName};`
-        );
-      }
-
-      // Supabase 0003_auth_rls_initplan guard: ensure auth.<fn>() and current_setting() are wrapped in (select ...)
-      if (/(?<!\(\s*select\s+)\b(?:auth\.[a-z0-9_]+|current_setting)\s*\(/i.test(policyClause)) {
-        rlsViolations.push(
-          `RLS Policy "${policyName}" on public.${tblName} invokes bare auth.<fn>() or current_setting() without an InitPlan scalar subquery wrapper — use "(select auth.uid())" (Supabase 0003_auth_rls_initplan).`
-        );
-      }
-
-      // Supabase 0006_multiple_permissive_policies guard: ensure at most 1 permissive policy per (table, clientRole, command)
-      if (!/\bAS\s+RESTRICTIVE\b/i.test(policyClause)) {
-        const forMatch = policyClause.match(/\bFOR\s+(SELECT|INSERT|UPDATE|DELETE|ALL)\b/i);
-        const rawCmd = forMatch ? forMatch[1].toUpperCase() : 'ALL';
-        const commands =
-          rawCmd === 'ALL' ? ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] : [rawCmd];
-
-        const headerBeforeExpr = policyClause.split(/\b(?:USING|WITH\s+CHECK)\b/i)[0] || '';
-        const toMatch = headerBeforeExpr.match(/\bTO\s+([a-z0-9_,\s]+)$/i);
-        const rawRoles = toMatch
-          ? toMatch[1]
-              .split(',')
-              .map((r) => r.trim().toLowerCase())
-              .filter(Boolean)
-          : ['public'];
-        const clientRoles = new Set();
-        for (const r of rawRoles) {
-          if (r === 'public') {
-            clientRoles.add('anon');
-            clientRoles.add('authenticated');
-          } else if (r === 'anon' || r === 'authenticated') {
-            clientRoles.add(r);
-          }
-        }
-
-        for (const role of clientRoles) {
-          for (const cmd of commands) {
-            const key = `${tblName}:${role}:${cmd}`;
-            const existing = policyRoleCmdMap.get(key);
-            if (existing && existing !== policyName) {
-              rlsViolations.push(
-                `Multiple permissive RLS policies on public.${tblName} for role "${role}" and action "${cmd}": "${existing}" and "${policyName}" (Supabase 0006_multiple_permissive_policies).`
-              );
-            } else {
-              policyRoleCmdMap.set(key, policyName);
-            }
-          }
-        }
-      }
-    }
-
-    const createTriggerMatches = [
-      ...schemaSql.matchAll(/CREATE\s+TRIGGER\s+([a-z0-9_]+)/gi),
-    ];
-    for (const m of createTriggerMatches) {
-      const trigName = m[1];
-      const dropTriggerRegex = new RegExp(`DROP\\s+TRIGGER\\s+IF\\s+EXISTS\\s+${trigName}\\b`, 'i');
-      if (!dropTriggerRegex.test(schemaSql)) {
-        rlsViolations.push(
-          `Trigger "${trigName}" in supabase/schema.sql is missing preceding DROP TRIGGER IF EXISTS ${trigName}.`
-        );
-      }
-    }
-
-    const fnBlocks = [...schemaSql.matchAll(/CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.([a-z0-9_]+)\s*\([\s\S]*?AS\s+\$\$/gi)];
-    for (const match of fnBlocks) {
-      const fnName = match[1];
-      const headerBlock = match[0];
-      const isSecurityDefiner = /SECURITY\s+DEFINER/i.test(headerBlock);
-      const isTriggerFunction = /RETURNS\s+TRIGGER\b/i.test(headerBlock);
-
-      if (isSecurityDefiner && !/SET\s+search_path\s*=\s*''/i.test(headerBlock)) {
-        rlsViolations.push(`SECURITY DEFINER function "public.${fnName}" must explicitly set "SET search_path = ''".`);
-      }
-
-      if (isSecurityDefiner || isTriggerFunction) {
-        const escapedFn = fnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const revokeRegex = new RegExp(
-          `REVOKE\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${escapedFn}\\s*\\([^)]*\\)\\s+FROM\\s+([^;]+);`,
-          'gi'
-        );
-        const revokedRoles = new Set();
-        let revMatch;
-        while ((revMatch = revokeRegex.exec(schemaSql)) !== null) {
-          for (const role of revMatch[1].split(',')) {
-            const cleanedRole = role.trim().toLowerCase();
-            if (cleanedRole) revokedRoles.add(cleanedRole);
-          }
-        }
-
-        if (isTriggerFunction) {
-          for (const requiredRole of ['public', 'anon', 'authenticated']) {
-            if (!revokedRoles.has(requiredRole)) {
-              rlsViolations.push(
-                `Trigger function "public.${fnName}()" must explicitly REVOKE EXECUTE FROM ${requiredRole === 'public' ? 'PUBLIC' : requiredRole} so it is never exposed via PostgREST RPC.`
-              );
-            }
-          }
-        } else if (isSecurityDefiner) {
-          const publicAnonReadOnlyRpcs = new Set([
-            'get_public_reading_habits',
-            'get_public_profile_by_username',
-          ]);
-          const requiredRevokeRoles = publicAnonReadOnlyRpcs.has(fnName)
-            ? ['public']
-            : ['public', 'anon'];
-          for (const requiredRole of requiredRevokeRoles) {
-            if (!revokedRoles.has(requiredRole)) {
-              rlsViolations.push(
-                `SECURITY DEFINER function "public.${fnName}" must explicitly REVOKE EXECUTE FROM ${requiredRole === 'public' ? 'PUBLIC' : requiredRole}.`
-              );
-            }
-          }
-        }
-      }
-    }
-
-    const permissiveWritePolicyRegex =
-      /CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+public\.(\w+)\s+FOR\s+(INSERT|UPDATE|DELETE|ALL)[^;]*?(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/gi;
-    let writeMatch;
-    while ((writeMatch = permissiveWritePolicyRegex.exec(schemaSql)) !== null) {
-      if (!/\bTO\s+service_role\b/i.test(writeMatch[0])) {
-        rlsViolations.push(
-          `Permissive write RLS policy "${writeMatch[1]}" on public.${writeMatch[2]} (${writeMatch[3]}) uses unrestricted (true) without TO service_role.`
-        );
-      }
-    }
-
-    // Rule 9 Account Deletion & Data Wipe Parity Audit:
-    // Every user-scoped table referencing auth.users(id) must enforce ON DELETE CASCADE
-    // and be explicitly purged in both public.delete_current_user() and useAuthStore.deleteAccount().
-    const deleteUserFnMatch = schemaSql.match(
-      /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.delete_current_user\s*\([\s\S]*?\$\$\s*;/i
-    );
-    const deleteUserFnBody = deleteUserFnMatch ? deleteUserFnMatch[0] : '';
+    const sqlMeta = { dbTables: [], userScopedTables: [] };
+    const rlsViolations = validateSqlSchemaSecurity(schemaSql, { outMeta: sqlMeta });
+    const { dbTables, userScopedTables } = sqlMeta;
     const authStorePath = path.join(rootDir, 'src', 'stores', 'useAuthStore.ts');
     const authStoreCode = fs.existsSync(authStorePath)
       ? fs.readFileSync(authStorePath, 'utf-8')
       : '';
-
-    const tableDefRegex =
-      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\r?\n\);/gi;
-    const userScopedTables = [];
-    let tblDefMatch;
-    while ((tblDefMatch = tableDefRegex.exec(schemaSql)) !== null) {
-      const tblName = tblDefMatch[1];
-      const tblBody = tblDefMatch[2];
-      const userFkMatches = [...tblBody.matchAll(/REFERENCES\s+auth\.users\s*\(\s*id\s*\)([^\r\n,]*)/gi)];
-      if (userFkMatches.length > 0) {
-        userScopedTables.push(tblName);
-        for (const fkMatch of userFkMatches) {
-          if (!/ON\s+DELETE\s+CASCADE/i.test(fkMatch[1] || '')) {
-            rlsViolations.push(
-              `Rule 9 Account Deletion Parity: Foreign key to auth.users(id) in "public.${tblName}" must specify ON DELETE CASCADE.`
-            );
-          }
-        }
-        const rpcDeleteRegex = new RegExp(`DELETE\\s+FROM\\s+public\\.${tblName}\\b`, 'i');
-        if (!rpcDeleteRegex.test(deleteUserFnBody)) {
-          rlsViolations.push(
-            `Rule 9 Account Deletion Parity: User-scoped table "public.${tblName}" is missing explicit DELETE FROM public.${tblName} in public.delete_current_user() (supabase/schema.sql).`
-          );
-        }
-      }
-    }
-
-    // Fellowship Participant Column-Lock & Ceiling Constraints Audit
-    if (!schemaSql.includes('public.enforce_fellowship_update_guard')) {
-      rlsViolations.push(
-        'Missing trigger function public.enforce_fellowship_update_guard() in supabase/schema.sql.'
-      );
-    }
-    if (!schemaSql.includes('trg_reader_circles_update_guard')) {
-      rlsViolations.push(
-        'Missing trigger trg_reader_circles_update_guard on public.reader_circles in supabase/schema.sql.'
-      );
-    }
-    if (!schemaSql.includes('trg_symposium_sessions_update_guard')) {
-      rlsViolations.push(
-        'Missing trigger trg_symposium_sessions_update_guard on public.symposium_sessions in supabase/schema.sql.'
-      );
-    }
-    if (!schemaSql.includes('public.cascade_delete_symposium_on_circle_removal')) {
-      rlsViolations.push(
-        'Missing trigger function public.cascade_delete_symposium_on_circle_removal() in supabase/schema.sql.'
-      );
-    }
-    if (!schemaSql.includes('trg_reader_circles_cascade_symposiums')) {
-      rlsViolations.push(
-        'Missing trigger trg_reader_circles_cascade_symposiums on public.reader_circles in supabase/schema.sql.'
-      );
-    }
-
-    if (!schemaSql.includes('public.enforce_profile_immutability')) {
-      rlsViolations.push(
-        'Missing trigger function public.enforce_profile_immutability() in supabase/schema.sql.'
-      );
-    }
-    if (!schemaSql.includes('trg_profiles_immutability_guard')) {
-      rlsViolations.push(
-        'Missing trigger trg_profiles_immutability_guard on public.profiles in supabase/schema.sql.'
-      );
-    }
-
-    if (!schemaSql.includes('public.enforce_user_row_quota')) {
-      rlsViolations.push(
-        'Missing trigger function public.enforce_user_row_quota() in supabase/schema.sql.'
-      );
-    }
-    const mandatoryQuotaTriggers = [
-      'trg_bookshelves_row_quota',
-      'trg_bookshelf_items_row_quota',
-      'trg_user_favorites_row_quota',
-      'trg_user_annotations_row_quota',
-      'trg_user_accolades_row_quota',
-      'trg_reading_progress_row_quota',
-      'trg_user_book_curation_row_quota',
-      'trg_reader_circles_row_quota',
-      'trg_symposium_sessions_row_quota',
-      'trg_reader_circles_invite_rate_limit',
-      'trg_user_accolades_pinned_limit',
-    ];
-    for (const triggerName of mandatoryQuotaTriggers) {
-      if (!schemaSql.includes(triggerName)) {
-        rlsViolations.push(
-          `Missing per-user storage quota or rate-limit trigger "${triggerName}" in supabase/schema.sql.`
-        );
-      }
-    }
-
-    const mandatoryCeilingConstraints = [
-      'chk_profiles_bio_length',
-      'chk_profiles_bio_book_id_positive',
-      'chk_profiles_bio_book_title_length',
-      'chk_profiles_bio_book_author_length',
-      'chk_profiles_preferences_bound',
-      'chk_profiles_username_format',
-      'chk_user_accolades_metadata_bound',
-      'chk_user_accolades_id_length',
-      'chk_reading_progress_bounds',
-      'chk_symposium_sessions_title_length',
-      'chk_symposium_sessions_chapter_bounds',
-      'chk_user_annotations_note_length',
-      'chk_user_annotations_selected_text_length',
-      'chk_user_annotations_position_bounds',
-      'chk_user_reading_habits_active_dates_bound',
-      'chk_user_reading_habits_bounds',
-    ];
-    for (const constraint of mandatoryCeilingConstraints) {
-      if (!schemaSql.includes(constraint)) {
-        rlsViolations.push(
-          `Missing payload/array ceiling constraint "${constraint}" in supabase/schema.sql.`
-        );
-      }
-    }
-    if (!/array_ndims\s*\(\s*active_dates\s*\)/i.test(schemaSql) || !/cardinality\s*\(\s*active_dates\s*\)/i.test(schemaSql)) {
-      rlsViolations.push(
-        'chk_user_reading_habits_active_dates_bound must enforce array_ndims(active_dates) <= 1 AND cardinality(active_dates) <= 5000 (H-3 2D array DoS guard).'
-      );
-    }
-    if (!schemaSql.includes('public.request_account_deletion_challenge') || !/deletion_requested_at/i.test(deleteUserFnBody)) {
-      rlsViolations.push(
-        'Account deletion must enforce server-side request_account_deletion_challenge() and deletion_requested_at binding inside public.delete_current_user() (M-7).'
-      );
-    }
-    if (!schemaSql.includes('public.get_public_profile_by_username')) {
-      rlsViolations.push(
-        'Missing indexed public profile lookup RPC public.get_public_profile_by_username(TEXT) in supabase/schema.sql (M-11).'
-      );
-    }
-    if (!/WHERE\s+id\s*=\s*NEW\.id\s+AND\s+user_id\s*=\s*NEW\.user_id/i.test(schemaSql)) {
-      rlsViolations.push(
-        'enforce_user_row_quota() must scope user_annotations existence check with AND user_id = NEW.user_id (INFO-3).'
-      );
-    }
 
     // Rule 9 Account Deletion & Local Store Teardown Parity (Babel AST verified across useAuthStore.ts)
     const storesDir = path.join(rootDir, 'src', 'stores');
@@ -3333,6 +3060,21 @@ async function probeCompiledNextServer(rootDirPath) {
           '/auth/callback?token_hash=sample_token&type=magiclink'
         ),
       },
+      {
+        spec: {
+          path: '/auth/verify?token_hash=sample_token&type=magiclink',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectNoStoreCache: true,
+          expectedReferrerPolicy: 'no-referrer',
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(
+          port,
+          '/auth/verify?token_hash=sample_token&type=magiclink'
+        ),
+      },
     ];
 
     const violations = [];
@@ -3487,6 +3229,527 @@ async function runAllGateways() {
   process.exit(0);
 }
 
+function stripSqlComments(sql) {
+  if (typeof sql !== 'string') return '';
+  let out = '';
+  let i = 0;
+  const len = sql.length;
+
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    // Single-quoted SQL string literal (supports '' escaping)
+    if (ch === "'") {
+      const start = i;
+      i += 1;
+      while (i < len) {
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out += sql.slice(start, i);
+      continue;
+    }
+
+    // Double-quoted SQL identifier (supports "" escaping)
+    if (ch === '"') {
+      const start = i;
+      i += 1;
+      while (i < len) {
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out += sql.slice(start, i);
+      continue;
+    }
+
+    // Dollar-quoted SQL body / literal ($tag$...$tag$)
+    if (ch === '$') {
+      const tagMatch = sql.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        const closeIdx = sql.indexOf(tag, i + tag.length);
+        if (closeIdx !== -1) {
+          out += sql.slice(i, closeIdx + tag.length);
+          i = closeIdx + tag.length;
+          continue;
+        }
+      }
+    }
+
+    // Single-line `--` comment
+    if (ch === '-' && next === '-') {
+      i += 2;
+      while (i < len && sql[i] !== '\n' && sql[i] !== '\r') {
+        i += 1;
+      }
+      continue;
+    }
+
+    // Nested `/* ... */` block comment
+    if (ch === '/' && next === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth += 1;
+          i += 2;
+        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      out += ' ';
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+function extractSqlFunctions(cleanSql) {
+  const functions = [];
+  if (typeof cleanSql !== 'string') return functions;
+  const fnRegex = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+public\.([a-z0-9_]+)\s*\(/gi;
+  let match;
+
+  while ((match = fnRegex.exec(cleanSql)) !== null) {
+    const fnName = match[1];
+    let i = match.index + match[0].length;
+    let parenDepth = 1;
+    const len = cleanSql.length;
+
+    while (i < len && parenDepth > 0) {
+      const ch = cleanSql[i];
+      if (ch === "'") {
+        i += 1;
+        while (i < len) {
+          if (cleanSql[i] === "'" && cleanSql[i + 1] === "'") i += 2;
+          else if (cleanSql[i] === "'") {
+            i += 1;
+            break;
+          } else i += 1;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        i += 1;
+        while (i < len) {
+          if (cleanSql[i] === '"' && cleanSql[i + 1] === '"') i += 2;
+          else if (cleanSql[i] === '"') {
+            i += 1;
+            break;
+          } else i += 1;
+        }
+        continue;
+      }
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')') parenDepth -= 1;
+      i += 1;
+    }
+
+    let attrClause = '';
+    while (i < len) {
+      const ch = cleanSql[i];
+      if (ch === ';') {
+        i += 1;
+        break;
+      }
+      if (ch === '$') {
+        const tagMatch = cleanSql.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+        if (tagMatch) {
+          const tag = tagMatch[0];
+          const closeIdx = cleanSql.indexOf(tag, i + tag.length);
+          if (closeIdx !== -1) {
+            attrClause += ' ';
+            i = closeIdx + tag.length;
+            continue;
+          }
+        }
+      }
+      if (ch === "'") {
+        const start = i;
+        i += 1;
+        while (i < len) {
+          if (cleanSql[i] === "'" && cleanSql[i + 1] === "'") i += 2;
+          else if (cleanSql[i] === "'") {
+            i += 1;
+            break;
+          } else i += 1;
+        }
+        // Skip single-quoted SQL function bodies (after `AS`) while preserving attribute clauses (`SET search_path = ''`)
+        if (/\bAS\s*$/i.test(attrClause)) {
+          attrClause += ' ';
+        } else {
+          attrClause += cleanSql.slice(start, i);
+        }
+        continue;
+      }
+      attrClause += ch;
+      i += 1;
+    }
+
+    functions.push({
+      name: fnName,
+      fullStatement: cleanSql.slice(match.index, i),
+      attributesClause: attrClause,
+    });
+  }
+
+  return functions;
+}
+
+function validateSqlSchemaSecurity(
+  schemaSql,
+  { checkProjectInvariants = true, outMeta = null } = {}
+) {
+  const cleanSql = stripSqlComments(schemaSql);
+  const rlsViolations = [];
+
+  const tableMatches = [
+    ...cleanSql.matchAll(
+      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:public|supabase_migrations)\.[a-z0-9_]+)/gi
+    ),
+  ];
+  const dbTables = [...new Set(tableMatches.map((m) => m[1]))];
+  if (outMeta) {
+    outMeta.dbTables = dbTables;
+    outMeta.userScopedTables = [];
+  }
+
+  for (const tableName of dbTables) {
+    const escapedTable = tableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rlsRegex = new RegExp(
+      `ALTER\\s+TABLE\\s+${escapedTable}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`,
+      'i'
+    );
+    if (!rlsRegex.test(cleanSql)) {
+      rlsViolations.push(`Table "${tableName}" is missing ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`);
+    }
+  }
+
+  const nonIdempotentTableMatches = [
+    ...cleanSql.matchAll(/CREATE\s+TABLE\s+(?!IF\s+NOT\s+EXISTS\b)([a-z0-9_.]+)/gi),
+  ];
+  for (const m of nonIdempotentTableMatches) {
+    rlsViolations.push(
+      `Non-idempotent CREATE TABLE "${m[1]}" in supabase/schema.sql (must use CREATE TABLE IF NOT EXISTS).`
+    );
+  }
+
+  const nonIdempotentIndexMatches = [
+    ...cleanSql.matchAll(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?!IF\s+NOT\s+EXISTS\b)([a-z0-9_]+)/gi),
+  ];
+  for (const m of nonIdempotentIndexMatches) {
+    rlsViolations.push(
+      `Non-idempotent CREATE INDEX "${m[1]}" in supabase/schema.sql (must use IF NOT EXISTS).`
+    );
+  }
+
+  const createPolicyMatches = [
+    ...cleanSql.matchAll(
+      /CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+public\.([a-z0-9_]+)([\s\S]*?);/gi
+    ),
+  ];
+  const policyRoleCmdMap = new Map();
+  for (const m of createPolicyMatches) {
+    const policyName = m[1];
+    const tblName = m[2];
+    const policyClause = m[3] || '';
+    const escapedPolicy = policyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const dropPolicyRegex = new RegExp(
+      `DROP\\s+POLICY\\s+IF\\s+EXISTS\\s+"${escapedPolicy}"\\s+ON\\s+public\\.${tblName}\\s*;`,
+      'i'
+    );
+    if (!dropPolicyRegex.test(cleanSql)) {
+      rlsViolations.push(
+        `Policy "${policyName}" on public.${tblName} is missing preceding DROP POLICY IF EXISTS "${policyName}" ON public.${tblName};`
+      );
+    }
+
+    if (/(?<!\(\s*select\s+)\b(?:auth\.[a-z0-9_]+|current_setting)\s*\(/i.test(policyClause)) {
+      rlsViolations.push(
+        `RLS Policy "${policyName}" on public.${tblName} invokes bare auth.<fn>() or current_setting() without an InitPlan scalar subquery wrapper — use "(select auth.uid())" (Supabase 0003_auth_rls_initplan).`
+      );
+    }
+
+    const forMatch = policyClause.match(/\bFOR\s+(SELECT|INSERT|UPDATE|DELETE|ALL)\b/i);
+    const rawCmd = forMatch ? forMatch[1].toUpperCase() : 'ALL';
+    const headerBeforeExpr = policyClause.split(/\b(?:USING|WITH\s+CHECK)\b/i)[0] || '';
+    const toMatch = headerBeforeExpr.match(/\bTO\s+([a-z0-9_,\s]+)$/i);
+    const rawRoles = toMatch
+      ? toMatch[1]
+          .split(',')
+          .map((r) => r.trim().toLowerCase())
+          .filter(Boolean)
+      : ['public'];
+
+    if (
+      rawCmd !== 'SELECT' &&
+      /(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/i.test(policyClause) &&
+      !(rawRoles.length === 1 && rawRoles[0] === 'service_role')
+    ) {
+      rlsViolations.push(
+        `Permissive write RLS policy "${policyName}" on public.${tblName} (${rawCmd}) uses unrestricted (true) without exclusive TO service_role.`
+      );
+    }
+
+    if (!/\bAS\s+RESTRICTIVE\b/i.test(policyClause)) {
+      const commands =
+        rawCmd === 'ALL' ? ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] : [rawCmd];
+      const clientRoles = new Set();
+      for (const r of rawRoles) {
+        if (r === 'public') {
+          clientRoles.add('anon');
+          clientRoles.add('authenticated');
+        } else if (r === 'anon' || r === 'authenticated') {
+          clientRoles.add(r);
+        }
+      }
+
+      for (const role of clientRoles) {
+        for (const cmd of commands) {
+          const key = `${tblName}:${role}:${cmd}`;
+          const existing = policyRoleCmdMap.get(key);
+          if (existing && existing !== policyName) {
+            rlsViolations.push(
+              `Multiple permissive RLS policies on public.${tblName} for role "${role}" and action "${cmd}": "${existing}" and "${policyName}" (Supabase 0006_multiple_permissive_policies).`
+            );
+          } else {
+            policyRoleCmdMap.set(key, policyName);
+          }
+        }
+      }
+    }
+  }
+
+  const createTriggerMatches = [...cleanSql.matchAll(/CREATE\s+TRIGGER\s+([a-z0-9_]+)/gi)];
+  for (const m of createTriggerMatches) {
+    const trigName = m[1];
+    const dropTriggerRegex = new RegExp(`DROP\\s+TRIGGER\\s+IF\\s+EXISTS\\s+${trigName}\\b`, 'i');
+    if (!dropTriggerRegex.test(cleanSql)) {
+      rlsViolations.push(
+        `Trigger "${trigName}" in supabase/schema.sql is missing preceding DROP TRIGGER IF EXISTS ${trigName}.`
+      );
+    }
+  }
+
+  const fnEntries = extractSqlFunctions(cleanSql);
+  for (const fnEntry of fnEntries) {
+    const fnName = fnEntry.name;
+    const attrBlock = fnEntry.attributesClause;
+    const isSecurityDefiner = /\bSECURITY\s+DEFINER\b/i.test(attrBlock);
+    const isTriggerFunction = /\bRETURNS\s+TRIGGER\b/i.test(attrBlock);
+
+    if (isSecurityDefiner && !/\bSET\s+search_path\s*=\s*''/i.test(attrBlock)) {
+      rlsViolations.push(
+        `SECURITY DEFINER function "public.${fnName}" must explicitly set "SET search_path = ''".`
+      );
+    }
+
+    if (isSecurityDefiner || isTriggerFunction) {
+      const escapedFn = fnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const revokeRegex = new RegExp(
+        `REVOKE\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${escapedFn}\\s*\\([^)]*\\)\\s+FROM\\s+([^;]+);`,
+        'gi'
+      );
+      const revokedRoles = new Set();
+      let revMatch;
+      while ((revMatch = revokeRegex.exec(cleanSql)) !== null) {
+        for (const role of revMatch[1].split(',')) {
+          const cleanedRole = role.trim().toLowerCase();
+          if (cleanedRole) revokedRoles.add(cleanedRole);
+        }
+      }
+
+      if (isTriggerFunction) {
+        for (const requiredRole of ['public', 'anon', 'authenticated']) {
+          if (!revokedRoles.has(requiredRole)) {
+            rlsViolations.push(
+              `Trigger function "public.${fnName}()" must explicitly REVOKE EXECUTE FROM ${requiredRole === 'public' ? 'PUBLIC' : requiredRole} so it is never exposed via PostgREST RPC.`
+            );
+          }
+        }
+      } else if (isSecurityDefiner) {
+        const publicAnonReadOnlyRpcs = new Set([
+          'get_public_reading_habits',
+          'get_public_profile_by_username',
+        ]);
+        const requiredRevokeRoles = publicAnonReadOnlyRpcs.has(fnName)
+          ? ['public']
+          : ['public', 'anon'];
+        for (const requiredRole of requiredRevokeRoles) {
+          if (!revokedRoles.has(requiredRole)) {
+            rlsViolations.push(
+              `SECURITY DEFINER function "public.${fnName}" must explicitly REVOKE EXECUTE FROM ${requiredRole === 'public' ? 'PUBLIC' : requiredRole}.`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const deleteFnEntry = fnEntries.find((f) => f.name === 'delete_current_user');
+  const deleteUserFnBody = deleteFnEntry ? deleteFnEntry.fullStatement : '';
+  const tableDefRegex =
+    /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\r?\n\);/gi;
+  let tblDefMatch;
+  while ((tblDefMatch = tableDefRegex.exec(cleanSql)) !== null) {
+    const tblName = tblDefMatch[1];
+    const tblBody = tblDefMatch[2];
+    const userFkMatches = [...tblBody.matchAll(/REFERENCES\s+auth\.users\s*\(\s*id\s*\)([^\r\n,]*)/gi)];
+    if (userFkMatches.length > 0) {
+      if (outMeta) {
+        outMeta.userScopedTables.push(tblName);
+      }
+      for (const fkMatch of userFkMatches) {
+        if (!/ON\s+DELETE\s+CASCADE/i.test(fkMatch[1] || '')) {
+          rlsViolations.push(
+            `Rule 9 Account Deletion Parity: Foreign key to auth.users(id) in "public.${tblName}" must specify ON DELETE CASCADE.`
+          );
+        }
+      }
+      if (checkProjectInvariants || deleteUserFnBody) {
+        const rpcDeleteRegex = new RegExp(`DELETE\\s+FROM\\s+public\\.${tblName}\\b`, 'i');
+        if (!rpcDeleteRegex.test(deleteUserFnBody)) {
+          rlsViolations.push(
+            `Rule 9 Account Deletion Parity: User-scoped table "public.${tblName}" is missing explicit DELETE FROM public.${tblName} in public.delete_current_user() (supabase/schema.sql).`
+          );
+        }
+      }
+    }
+  }
+
+  if (checkProjectInvariants) {
+    if (!cleanSql.includes('public.enforce_fellowship_update_guard')) {
+      rlsViolations.push(
+        'Missing trigger function public.enforce_fellowship_update_guard() in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('trg_reader_circles_update_guard')) {
+      rlsViolations.push(
+        'Missing trigger trg_reader_circles_update_guard on public.reader_circles in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('trg_symposium_sessions_update_guard')) {
+      rlsViolations.push(
+        'Missing trigger trg_symposium_sessions_update_guard on public.symposium_sessions in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('public.cascade_delete_symposium_on_circle_removal')) {
+      rlsViolations.push(
+        'Missing trigger function public.cascade_delete_symposium_on_circle_removal() in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('trg_reader_circles_cascade_symposiums')) {
+      rlsViolations.push(
+        'Missing trigger trg_reader_circles_cascade_symposiums on public.reader_circles in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('public.enforce_profile_immutability')) {
+      rlsViolations.push(
+        'Missing trigger function public.enforce_profile_immutability() in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('trg_profiles_immutability_guard')) {
+      rlsViolations.push(
+        'Missing trigger trg_profiles_immutability_guard on public.profiles in supabase/schema.sql.'
+      );
+    }
+    if (!cleanSql.includes('public.enforce_user_row_quota')) {
+      rlsViolations.push(
+        'Missing trigger function public.enforce_user_row_quota() in supabase/schema.sql.'
+      );
+    }
+    const mandatoryQuotaTriggers = [
+      'trg_bookshelves_row_quota',
+      'trg_bookshelf_items_row_quota',
+      'trg_user_favorites_row_quota',
+      'trg_user_annotations_row_quota',
+      'trg_user_accolades_row_quota',
+      'trg_reading_progress_row_quota',
+      'trg_user_book_curation_row_quota',
+      'trg_reader_circles_row_quota',
+      'trg_symposium_sessions_row_quota',
+      'trg_reader_circles_invite_rate_limit',
+      'trg_user_accolades_pinned_limit',
+    ];
+    for (const triggerName of mandatoryQuotaTriggers) {
+      if (!cleanSql.includes(triggerName)) {
+        rlsViolations.push(
+          `Missing per-user storage quota or rate-limit trigger "${triggerName}" in supabase/schema.sql.`
+        );
+      }
+    }
+    const mandatoryCeilingConstraints = [
+      'chk_profiles_bio_length',
+      'chk_profiles_bio_book_id_positive',
+      'chk_profiles_bio_book_title_length',
+      'chk_profiles_bio_book_author_length',
+      'chk_profiles_preferences_bound',
+      'chk_profiles_username_format',
+      'chk_user_accolades_metadata_bound',
+      'chk_user_accolades_id_length',
+      'chk_reading_progress_bounds',
+      'chk_symposium_sessions_title_length',
+      'chk_symposium_sessions_chapter_bounds',
+      'chk_user_annotations_note_length',
+      'chk_user_annotations_selected_text_length',
+      'chk_user_annotations_position_bounds',
+      'chk_user_reading_habits_active_dates_bound',
+      'chk_user_reading_habits_bounds',
+    ];
+    for (const constraint of mandatoryCeilingConstraints) {
+      if (!cleanSql.includes(constraint)) {
+        rlsViolations.push(
+          `Missing payload/array ceiling constraint "${constraint}" in supabase/schema.sql.`
+        );
+      }
+    }
+    if (!/array_ndims\s*\(\s*active_dates\s*\)/i.test(cleanSql) || !/cardinality\s*\(\s*active_dates\s*\)/i.test(cleanSql)) {
+      rlsViolations.push(
+        'chk_user_reading_habits_active_dates_bound must enforce array_ndims(active_dates) <= 1 AND cardinality(active_dates) <= 5000 (H-3 2D array DoS guard).'
+      );
+    }
+    if (!cleanSql.includes('public.request_account_deletion_challenge') || !/deletion_requested_at/i.test(deleteUserFnBody)) {
+      rlsViolations.push(
+        'Account deletion must enforce server-side request_account_deletion_challenge() and deletion_requested_at binding inside public.delete_current_user() (M-7).'
+      );
+    }
+    if (!cleanSql.includes('public.get_public_profile_by_username')) {
+      rlsViolations.push(
+        'Missing indexed public profile lookup RPC public.get_public_profile_by_username(TEXT) in supabase/schema.sql (M-11).'
+      );
+    }
+    if (!/WHERE\s+id\s*=\s*NEW\.id\s+AND\s+user_id\s*=\s*NEW\.user_id/i.test(cleanSql)) {
+      rlsViolations.push(
+        'enforce_user_row_quota() must scope user_annotations existence check with AND user_id = NEW.user_id (INFO-3).'
+      );
+    }
+  }
+
+  return rlsViolations;
+}
+
 if (require.main === module) {
   runAllGateways();
 }
@@ -3495,5 +3758,8 @@ module.exports = {
   pass05SecretScanner,
   pass075SecurityAndSastAudit,
   pass5AdrValidation,
+  stripSqlComments,
+  extractSqlFunctions,
+  validateSqlSchemaSecurity,
   runAllGateways,
 };

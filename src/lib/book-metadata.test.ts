@@ -12,6 +12,7 @@ import {
   findBestBookInPools,
   deduplicateRichestBooksById,
   resolveBestAuthorListFromPools,
+  evaluateLocalBookCopyright,
   featuredHeroToCatalogBook,
   formatReaderDocumentTitle,
   truncateTextAtWordBoundary,
@@ -626,6 +627,62 @@ describe('src/lib/book-metadata', () => {
           requireLifespans: true,
         })
       ).toEqual([{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }]);
+    });
+
+    it('evaluates evaluateLocalBookCopyright across US, non-US authors/translators, copyright flags, and server deferral', () => {
+      expect(
+        evaluateLocalBookCopyright({
+          bookId: 9001,
+          clientCountry: 'US',
+          copyright: false,
+        })
+      ).toBe('allowed');
+
+      expect(() =>
+        evaluateLocalBookCopyright({
+          bookId: 9002,
+          clientCountry: 'US',
+          copyright: true,
+        })
+      ).toThrow(/451|copyright|Protected/i);
+
+      try {
+        evaluateLocalBookCopyright({
+          bookId: 9003,
+          clientCountry: 'DE',
+          primaryCandidates: [[{ name: 'Virgil', birth_year: -70, death_year: -19 }]],
+          translatorCandidates: [[{ name: 'Modern Translator', birth_year: 1935, death_year: 2001 }]],
+        });
+        expect.unreachable('Expected LegalRestrictionError');
+      } catch (err: unknown) {
+        expect(err).toMatchObject({
+          status: 451,
+          isLegalRestriction: true,
+          details: expect.objectContaining({
+            country: 'DE',
+            restrictingAuthor: 'Modern Translator (translator)',
+            restrictingDeathYear: 2001,
+          }),
+        });
+      }
+
+      expect(
+        evaluateLocalBookCopyright({
+          bookId: 9004,
+          clientCountry: 'DE',
+          primaryCandidates: [[{ name: 'Anonymous' }]],
+          allowWithoutLifespans: false,
+        })
+      ).toBe('needs_server_verification');
+
+      expect(
+        evaluateLocalBookCopyright({
+          bookId: 9004,
+          clientCountry: 'DE',
+          primaryCandidates: [[{ name: 'Anonymous' }]],
+          allowWithoutLifespans: true,
+        })
+      ).toBe('allowed');
     });
   });
 });

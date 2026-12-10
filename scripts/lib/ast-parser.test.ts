@@ -1364,6 +1364,28 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(byName.get('SUPABASE_SERVICE_ROLE_KEY')).toEqual(['scripts/sync-catalog.js']);
   });
 
+  it('discovers declared .env.example and NODE_ENV consumers across root config files and public/sw.js', () => {
+    const { rootDir, srcDir } = createTempProject({
+      '.env.example': 'NEXT_PUBLIC_SITE_URL=https://bookarium.vercel.app\nDEV_COUNTRY=US\n',
+      'vitest.config.mts': `
+        export default { define: { country: process.env.DEV_COUNTRY } };
+      `,
+      'eslint.config.mjs': `
+        export const mode = process.env.NODE_ENV;
+      `,
+      'public/sw.js': `
+        const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || '';
+      `,
+    });
+
+    const entries = astParser.extractEnvironmentDependencyCatalog(rootDir, srcDir);
+    const byName = new Map(entries.map((e) => [e.name, e.consumers]));
+
+    expect(byName.get('DEV_COUNTRY')).toEqual(['vitest.config.mts']);
+    expect(byName.get('NODE_ENV')).toEqual(['eslint.config.mjs']);
+    expect(byName.get('NEXT_PUBLIC_SITE_URL')).toEqual(['public/sw.js']);
+  });
+
   it('discovers R2 and Supabase service-role code consumers on the live repository via extractEnvironmentDependencyCatalog', () => {
     const repoRoot = path.resolve(__dirname, '../..');
     const repoSrc = path.join(repoRoot, 'src');

@@ -1642,6 +1642,60 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(explicitOverrideRes.filteredBatch).toHaveLength(5);
       expect(explicitOverrideRes.filteredBatch.find((b: { id: number }) => b.id === 902)?.copyright).toBe(true);
     });
+
+    it('rejects oversized RDF streams and overlong XML lines while killing spawned tar on bomb overflow', async () => {
+      expect(syncGutenbergCatalog.MAX_RDF_UNCOMPRESSED_BYTES).toBe(6 * 1024 * 1024 * 1024);
+      expect(syncGutenbergCatalog.MAX_RDF_LINE_BYTES).toBe(2 * 1024 * 1024);
+
+      await expect(
+        parseRdfCatalogSignalsStream(
+          Readable.from([Buffer.from('<pgterms:ebook rdf:about="ebooks/1">\n</pgterms:ebook>\n'.repeat(5))]),
+          null,
+          { maxUncompressedBytes: 40 }
+        )
+      ).rejects.toThrow(/exceeded maximum uncompressed size/i);
+
+      await expect(
+        parseRdfCatalogSignalsStream(Readable.from([Buffer.from('x'.repeat(120))]), null, {
+          maxLineBytes: 50,
+        })
+      ).rejects.toThrow(/exceeded maximum line length/i);
+
+      const bombTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-rdf-bomb-'));
+      try {
+        const fakeRdfPath = path.join(bombTmp, 'rdf-files.tar.bz2');
+        fs.writeFileSync(fakeRdfPath, Buffer.from([0x42, 0x5a, 0x68, 0x39]));
+        let killed = false;
+        const fakeTarSpawn = vi.fn(() => {
+          const child = new EventEmitter() as EventEmitter & {
+            stdout: PassThrough;
+            stderr: PassThrough;
+            kill: ReturnType<typeof vi.fn>;
+          };
+          child.stdout = new PassThrough();
+          child.stderr = new PassThrough();
+          child.kill = vi.fn(() => {
+            killed = true;
+            child.stdout.end();
+            child.emit('close', null);
+          });
+          queueMicrotask(() => {
+            child.stdout.write('<pgterms:ebook rdf:about="ebooks/1">\n' + 'a'.repeat(200) + '\n');
+          });
+          return child;
+        });
+
+        await expect(
+          syncGutenbergCatalog.parseRdfArchiveFile(fakeRdfPath, {
+            spawnFn: fakeTarSpawn,
+            maxUncompressedBytes: 64,
+          })
+        ).rejects.toThrow(/exceeded maximum uncompressed size/i);
+        expect(killed).toBe(true);
+      } finally {
+        fs.rmSync(bombTmp, { recursive: true, force: true });
+      }
+    });
   });
 });
 

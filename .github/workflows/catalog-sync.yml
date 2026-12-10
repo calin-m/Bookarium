@@ -92,10 +92,11 @@ jobs:
       - name: Restore Catalog Snapshot Cache
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release download catalog-cache -p "gutenberg-catalog-cache.json.gz" --clobber || echo "No prior catalog-cache release asset found; starting cold-start sync."
-          gh release download catalog-cache -p "gutenberg-catalog-cache.json.gz.sha256" --clobber || echo "No prior snapshot .sha256 sidecar found; continuing with gzip validation until next publish."
+          gh release download catalog-cache --repo "${GITHUB_REPOSITORY}" -p "gutenberg-catalog-cache.json.gz" --clobber || echo "No prior catalog-cache release asset found; starting cold-start sync."
+          gh release download catalog-cache --repo "${GITHUB_REPOSITORY}" -p "gutenberg-catalog-cache.json.gz.sha256" --clobber || echo "No prior snapshot .sha256 sidecar found; continuing with gzip validation until next publish."
 
       - name: Run Gutenberg Catalog Sync
         id: catalog_sync
@@ -242,24 +243,31 @@ jobs:
             echo "No R2 fallback format report generated; skipping post-R2 reconciliation."
             exit 0
           fi
-          node scripts/sync-gutenberg-catalog.js --reconcile-formats=r2-format-report.json --cache-file=gutenberg-catalog-cache.json.gz
+          RECONCILE_ARGS=(
+            "--reconcile-formats=r2-format-report.json"
+            "--cache-file=gutenberg-catalog-cache.json.gz"
+          )
+          if [ -f "gutenberg-catalog-cache.json.gz" ]; then
+            RECONCILE_ARGS+=("--require-checksum")
+          fi
+          node scripts/sync-gutenberg-catalog.js "${RECONCILE_ARGS[@]}"
 
       - name: Stage Updated Catalog Snapshot Artifact
         id: prepare_snapshot
-        if: always() && steps.catalog_sync.outcome == 'success'
+        if: always() && !cancelled() && steps.catalog_sync.outcome == 'success' && github.ref == 'refs/heads/master'
         env:
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_LIMIT: ${{ github.event.inputs.limit }}
         run: |
           set -euo pipefail
-          if [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
+          if [ "${GITHUB_REF:-}" = "refs/heads/master" ] && [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
             echo "publish_snapshot=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish_snapshot=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Verified Catalog Snapshot Artifact
-        if: always() && steps.prepare_snapshot.outputs.publish_snapshot == 'true'
+        if: always() && !cancelled() && steps.prepare_snapshot.outputs.publish_snapshot == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: catalog-snapshot
@@ -337,7 +345,7 @@ jobs:
           node scripts/sync-featured-quotes.js "${QUOTE_ARGS[@]}"
 
       - name: Purge Vercel Edge Cache
-        if: always() && github.event.inputs.dry_run != 'true' && (steps.catalog_sync.outcome == 'success' || steps.trans_sync.outcome == 'success' || steps.quotes_sync.outcome == 'success')
+        if: always() && !cancelled() && github.event.inputs.dry_run != 'true' && (steps.catalog_sync.outcome == 'success' || steps.trans_sync.outcome == 'success' || steps.quotes_sync.outcome == 'success')
         env:
           VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -367,20 +375,21 @@ jobs:
           fi
 
       - name: Verify Downstream Step Outcomes
-        if: always() && (steps.r2_sync.outcome == 'failure' || steps.trans_sync.outcome == 'failure' || steps.quotes_sync.outcome == 'failure')
+        if: always() && !cancelled() && (steps.r2_sync.outcome == 'failure' || steps.reconcile_formats.outcome == 'failure' || steps.trans_sync.outcome == 'failure' || steps.quotes_sync.outcome == 'failure')
         env:
           STEP_R2_OUTCOME: ${{ steps.r2_sync.outcome }}
+          STEP_RECONCILE_OUTCOME: ${{ steps.reconcile_formats.outcome }}
           STEP_TRANS_OUTCOME: ${{ steps.trans_sync.outcome }}
           STEP_QUOTES_OUTCOME: ${{ steps.quotes_sync.outcome }}
         run: |
           set -euo pipefail
-          echo "::error::One or more fault-isolated downstream steps failed (r2_sync=${STEP_R2_OUTCOME}, trans_sync=${STEP_TRANS_OUTCOME}, quotes_sync=${STEP_QUOTES_OUTCOME}). Upstream catalog snapshot & Edge cache purge were still completed safely." >&2
+          echo "::error::One or more fault-isolated downstream steps failed (r2_sync=${STEP_R2_OUTCOME}, reconcile_formats=${STEP_RECONCILE_OUTCOME}, trans_sync=${STEP_TRANS_OUTCOME}, quotes_sync=${STEP_QUOTES_OUTCOME}). Upstream catalog snapshot & Edge cache purge were still completed safely." >&2
           exit 1
 
   publish-cache:
     name: Publish Verified Catalog Snapshot Cache
     needs: sync
-    if: always() && needs.sync.outputs.publish_snapshot == 'true'
+    if: always() && !cancelled() && needs.sync.result != 'cancelled' && needs.sync.outputs.publish_snapshot == 'true' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -398,6 +407,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/master" ]; then
+            echo "Error: catalog-cache release publish may only run from refs/heads/master (got '${GITHUB_REF:-}')." >&2
+            exit 1
+          fi
           sha256sum -c gutenberg-catalog-cache.json.gz.sha256
           if gh release view catalog-cache --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload catalog-cache gutenberg-catalog-cache.json.gz gutenberg-catalog-cache.json.gz.sha256 --repo "${GITHUB_REPOSITORY}" --clobber

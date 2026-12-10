@@ -1042,4 +1042,51 @@ describe('AuthModal Component', () => {
       vi.useRealTimers();
     }
   });
+
+  it('enforces 8-character password minimum on sign_up while keeping sign_in tolerant of legacy 6-character passwords', async () => {
+    const signUpError = vi.fn();
+    (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => ({
+      user: null,
+      isAuthModalOpen: true,
+      authModalView: 'sign_up' as const,
+      error: null,
+      closeAuthModal: vi.fn(),
+      setAuthModalView: vi.fn(),
+      setError: signUpError,
+      signUpWithPassword: mockSignUpWithPassword,
+    }));
+
+    const { rerender } = render(<AuthModal />);
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute('minLength', '8');
+    expect(screen.getByLabelText(/Confirm Password/i)).toHaveAttribute('minLength', '8');
+
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'new@bookarium.org' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: '1234567' } });
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), { target: { value: '1234567' } });
+    fireEvent.submit(screen.getByLabelText(/Email/i).closest('form')!);
+    expect(signUpError).toHaveBeenCalledWith('Password must be at least 8 characters long.');
+    expect(mockSignUpWithPassword).not.toHaveBeenCalled();
+
+    mockSignInWithPassword.mockResolvedValueOnce({ error: null });
+    (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => ({
+      user: null,
+      isAuthModalOpen: true,
+      authModalView: 'sign_in' as const,
+      error: null,
+      closeAuthModal: vi.fn(),
+      setAuthModalView: vi.fn(),
+      setError: vi.fn(),
+      signInWithPassword: mockSignInWithPassword,
+    }));
+
+    rerender(<AuthModal />);
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute('minLength', '6');
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'legacy@bookarium.org' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'legac6' } });
+    await act(async () => {
+      fireEvent.submit(screen.getByLabelText(/Email/i).closest('form')!);
+      await Promise.resolve();
+    });
+    expect(mockSignInWithPassword).toHaveBeenCalledWith('legacy@bookarium.org', 'legac6');
+  });
 });

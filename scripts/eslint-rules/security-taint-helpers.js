@@ -1,9 +1,9 @@
 /**
  * @module scripts/eslint-rules/security-taint-helpers
  * @scope Shared AST node matchers, sanitizer allowlists (`UNIVERSAL_SANITIZER_FUNCTIONS` including `parsePositiveBookId` and `parseBookAssetFileId`), request/CLI taint source detectors, and intra-procedural taint evaluators for `scripts/eslint-rules/bookarium-security.js`.
- * @invariant Keep all sanitizer allowlists, direct taint sources (`detectDirectTaintSource`), sink evaluators (`getNodeSanitizedSinks`, `isSanitizedNode`, `evaluateNodeTaint`), and early-return validator extractors (`extractUrlValidatorGuardedVars`, `blockAlwaysReturnsOrThrows`) synchronized so IDE linting and Pass 0.75 share identical security boundaries.
+ * @invariant Keep all sanitizer allowlists, direct taint sources (`detectDirectTaintSource`), sink evaluators (`getNodeSanitizedSinks`, `isSanitizedNode`, `evaluateNodeTaint`), global/alias fetch & recursive pattern helpers (`isFetchCall`, `extractPatternBindingNames`), and polarity-sound validator extractors (`extractUrlValidatorGuardedVars`, `blockAlwaysReturnsOrThrows`) synchronized so IDE linting and Pass 0.75 share identical security boundaries.
  * @rationale Separating pure AST/taint primitives from the 9 ESLint rule definitions in `bookarium-security.js` improves readability and allows direct unit testing of taint propagation and route-param sanitizer recognition.
- * @adr ADR-080, ADR-082, ADR-084
+ * @adr ADR-073, ADR-080, ADR-082, ADR-084
  */
 
 const SERVER_ONLY_IMPORT_PATTERNS = [
@@ -136,10 +136,7 @@ function isTestOrMockFile(filename) {
 }
 
 function isApiRouteFile(filename) {
-  return (
-    /\/src\/app\/.*\/route\.ts$/.test(filename) ||
-    /^src\/app\/.*\/route\.ts$/.test(filename)
-  );
+  return /(?:^|\/)src\/app\/.*\/route\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(filename);
 }
 
 function hasUseClientDirective(programNode) {
@@ -198,27 +195,45 @@ function isProcessEnvObject(node) {
   );
 }
 
+function unwrapTsExpression(node) {
+  let cur = node;
+  while (
+    cur &&
+    (cur.type === 'TSAsExpression' ||
+      cur.type === 'TSTypeAssertion' ||
+      cur.type === 'TSNonNullExpression' ||
+      cur.type === 'TSInstantiationExpression' ||
+      cur.type === 'ParenthesizedExpression')
+  ) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
 function getCalleeName(callNode) {
   if (!callNode || !callNode.callee) return { objectName: null, methodName: null, fullName: '' };
-  const callee = callNode.callee;
+  const callee = unwrapTsExpression(callNode.callee);
+  if (!callee) return { objectName: null, methodName: null, fullName: '' };
   if (callee.type === 'Identifier') {
     return { objectName: null, methodName: callee.name, fullName: callee.name };
   }
-  if (callee.type === 'MemberExpression') {
+  if (callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression') {
     const prop = getPropertyName(callee);
-    if (callee.object && callee.object.type === 'Identifier') {
+    const calleeObj = unwrapTsExpression(callee.object);
+    if (calleeObj && calleeObj.type === 'Identifier') {
       return {
-        objectName: callee.object.name,
+        objectName: calleeObj.name,
         methodName: prop,
-        fullName: prop ? `${callee.object.name}.${prop}` : callee.object.name,
+        fullName: prop ? `${calleeObj.name}.${prop}` : calleeObj.name,
       };
     }
-    if (callee.object && callee.object.type === 'MemberExpression') {
-      const innerProp = getPropertyName(callee.object);
-      const rootId =
-        callee.object.object && callee.object.object.type === 'Identifier'
-          ? callee.object.object.name
-          : null;
+    if (
+      calleeObj &&
+      (calleeObj.type === 'MemberExpression' || calleeObj.type === 'OptionalMemberExpression')
+    ) {
+      const innerProp = getPropertyName(calleeObj);
+      const innerObj = unwrapTsExpression(calleeObj.object);
+      const rootId = innerObj && innerObj.type === 'Identifier' ? innerObj.name : null;
       return {
         objectName: innerProp,
         methodName: prop,
@@ -228,6 +243,80 @@ function getCalleeName(callNode) {
     return { objectName: null, methodName: prop, fullName: prop || '' };
   }
   return { objectName: null, methodName: null, fullName: '' };
+}
+
+function isFetchCall(callNode, fetchAliases = null) {
+  if (
+    !callNode ||
+    (callNode.type !== 'CallExpression' && callNode.type !== 'OptionalCallExpression')
+  ) {
+    return false;
+  }
+  const callee = unwrapTsExpression(callNode.callee);
+  if (!callee) return false;
+  if (callee.type === 'Identifier') {
+    return callee.name === 'fetch' || Boolean(fetchAliases && fetchAliases.has(callee.name));
+  }
+  if (callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression') {
+    const prop = getPropertyName(callee);
+    const obj = unwrapTsExpression(callee.object);
+    return (
+      prop === 'fetch' &&
+      Boolean(
+        obj &&
+          obj.type === 'Identifier' &&
+          (obj.name === 'globalThis' ||
+            obj.name === 'window' ||
+            obj.name === 'self' ||
+            obj.name === 'global')
+      )
+    );
+  }
+  return false;
+}
+
+function extractPatternBindingNames(patternNode, opts = {}) {
+  const exclude = opts && opts.excludeNames ? new Set(opts.excludeNames) : null;
+  const out = [];
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'Identifier') {
+      if (!exclude || !exclude.has(node.name)) {
+        out.push(node.name);
+      }
+      return;
+    }
+    if (node.type === 'RestElement') {
+      walk(node.argument);
+      return;
+    }
+    if (node.type === 'AssignmentPattern') {
+      walk(node.left);
+      return;
+    }
+    if (node.type === 'ArrayPattern') {
+      for (const el of node.elements || []) {
+        if (el) walk(el);
+      }
+      return;
+    }
+    if (node.type === 'ObjectPattern') {
+      for (const prop of node.properties || []) {
+        if (!prop) continue;
+        if (prop.type === 'RestElement') {
+          walk(prop.argument);
+        } else if (prop.value) {
+          walk(prop.value);
+        } else if (prop.key && prop.key.type === 'Identifier') {
+          if (!exclude || !exclude.has(prop.key.name)) {
+            out.push(prop.key.name);
+          }
+        }
+      }
+    }
+  }
+  walk(patternNode);
+  return out;
 }
 
 /**
@@ -255,21 +344,30 @@ function detectDirectTaintSource(node) {
   if (node.type === 'CallExpression') {
     const { objectName, methodName, fullName } = getCalleeName(node);
 
-    // searchParams.get(...) / useSearchParams().get(...) / req.nextUrl.searchParams.get(...) / new URL(...).searchParams.get(...)
+    // searchParams.get/getAll(...) / useSearchParams().get/getAll(...) / req.nextUrl.searchParams.get/getAll(...)
+    const unwrappedCalleeObj =
+      node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression'
+        ? unwrapTsExpression(
+            node.callee.object && node.callee.object.type === 'AwaitExpression'
+              ? node.callee.object.argument
+              : node.callee.object
+          )
+        : null;
+
     if (
-      methodName === 'get' &&
+      (methodName === 'get' || methodName === 'getAll') &&
       (objectName === 'searchParams' ||
-        fullName.endsWith('.searchParams.get') ||
-        (node.callee.type === 'MemberExpression' &&
-          node.callee.object &&
-          node.callee.object.type === 'MemberExpression' &&
-          getPropertyName(node.callee.object) === 'searchParams') ||
-        (node.callee.type === 'MemberExpression' &&
-          node.callee.object &&
-          node.callee.object.type === 'CallExpression' &&
-          getCalleeName(node.callee.object).methodName === 'useSearchParams'))
+        fullName.endsWith(`.searchParams.${methodName}`) ||
+        (unwrappedCalleeObj &&
+          (unwrappedCalleeObj.type === 'MemberExpression' ||
+            unwrappedCalleeObj.type === 'OptionalMemberExpression') &&
+          getPropertyName(unwrappedCalleeObj) === 'searchParams') ||
+        (unwrappedCalleeObj &&
+          (unwrappedCalleeObj.type === 'CallExpression' ||
+            unwrappedCalleeObj.type === 'OptionalCallExpression') &&
+          getCalleeName(unwrappedCalleeObj).methodName === 'useSearchParams'))
     ) {
-      return 'URL searchParams.get()';
+      return `URL searchParams.${methodName}()`;
     }
 
     // headers.get(...) / req.headers.get(...) / (await headers()).get(...)
@@ -280,10 +378,10 @@ function detectDirectTaintSource(node) {
         objectName === 'requestHeaders' ||
         fullName === 'req.headers.get' ||
         fullName === 'request.headers.get' ||
-        (node.callee.type === 'MemberExpression' &&
-          node.callee.object &&
-          node.callee.object.type === 'CallExpression' &&
-          getCalleeName(node.callee.object).methodName === 'headers'))
+        (unwrappedCalleeObj &&
+          (unwrappedCalleeObj.type === 'CallExpression' ||
+            unwrappedCalleeObj.type === 'OptionalCallExpression') &&
+          getCalleeName(unwrappedCalleeObj).methodName === 'headers'))
     ) {
       // Note: response.headers.get(...) is an upstream HTTP response header, only treat req/request/headers() or location header as tainted
       const arg0 = node.arguments && node.arguments[0];
@@ -297,31 +395,45 @@ function detectDirectTaintSource(node) {
       return 'request headers.get()';
     }
 
-    // cookies.get(...) / req.cookies.get(...) / cookieStore.get(...)
+    // cookies.get/getAll(...) / req.cookies.get/getAll(...) / cookieStore.get/getAll(...) / (await cookies()).get/getAll(...)
     if (
-      methodName === 'get' &&
+      (methodName === 'get' || methodName === 'getAll') &&
       (objectName === 'cookies' ||
         objectName === 'cookieStore' ||
-        fullName === 'req.cookies.get' ||
-        fullName === 'request.cookies.get' ||
-        (node.callee.type === 'MemberExpression' &&
-          node.callee.object &&
-          node.callee.object.type === 'CallExpression' &&
-          getCalleeName(node.callee.object).methodName === 'cookies'))
+        fullName === `req.cookies.${methodName}` ||
+        fullName === `request.cookies.${methodName}` ||
+        (unwrappedCalleeObj &&
+          (unwrappedCalleeObj.type === 'CallExpression' ||
+            unwrappedCalleeObj.type === 'OptionalCallExpression') &&
+          getCalleeName(unwrappedCalleeObj).methodName === 'cookies'))
     ) {
-      return 'request cookies.get()';
+      return `request cookies.${methodName}()`;
+    }
+
+    // formData.get/getAll(...) / (await req.formData()).get/getAll(...)
+    if (
+      (methodName === 'get' || methodName === 'getAll') &&
+      (objectName === 'formData' ||
+        objectName === 'fd' ||
+        fullName.endsWith(`.formData.${methodName}`) ||
+        (unwrappedCalleeObj &&
+          (unwrappedCalleeObj.type === 'CallExpression' ||
+            unwrappedCalleeObj.type === 'OptionalCallExpression') &&
+          getCalleeName(unwrappedCalleeObj).methodName === 'formData'))
+    ) {
+      return `user-submitted formData.${methodName}()`;
     }
 
     // CLI arguments (`process.argv.slice(...)`)
     if (
       methodName === 'slice' &&
-      node.callee.type === 'MemberExpression' &&
-      node.callee.object &&
-      node.callee.object.type === 'MemberExpression' &&
-      node.callee.object.object &&
-      node.callee.object.object.type === 'Identifier' &&
-      node.callee.object.object.name === 'process' &&
-      getPropertyName(node.callee.object) === 'argv'
+      unwrappedCalleeObj &&
+      (unwrappedCalleeObj.type === 'MemberExpression' ||
+        unwrappedCalleeObj.type === 'OptionalMemberExpression') &&
+      unwrappedCalleeObj.object &&
+      unwrappedCalleeObj.object.type === 'Identifier' &&
+      unwrappedCalleeObj.object.name === 'process' &&
+      getPropertyName(unwrappedCalleeObj) === 'argv'
     ) {
       return 'CLI process.argv';
     }
@@ -335,24 +447,45 @@ function detectDirectTaintSource(node) {
     }
   }
 
-  if (node.type === 'MemberExpression') {
+  if (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') {
     const prop = getPropertyName(node);
-    const objName =
-      node.object && node.object.type === 'Identifier' ? node.object.name : null;
+    const obj = unwrapTsExpression(node.object);
+    const objName = obj && obj.type === 'Identifier' ? obj.name : null;
 
     // req.url / request.url
     if ((objName === 'req' || objName === 'request') && (prop === 'url' || prop === 'nextUrl')) {
       return `request.${prop}`;
     }
 
-    // CLI arguments (`process.argv[N]`)
+    // window.location.{href,search,hash,pathname} (excluding origin/protocol/host/hostname/port)
     if (
-      node.object &&
-      node.object.type === 'MemberExpression' &&
-      node.object.object &&
-      node.object.object.type === 'Identifier' &&
-      node.object.object.name === 'process' &&
-      getPropertyName(node.object) === 'argv'
+      prop &&
+      (prop === 'href' || prop === 'search' || prop === 'hash' || prop === 'pathname') &&
+      obj &&
+      (obj.type === 'MemberExpression' || obj.type === 'OptionalMemberExpression') &&
+      getPropertyName(obj) === 'location'
+    ) {
+      const locRoot = unwrapTsExpression(obj.object);
+      if (
+        locRoot &&
+        locRoot.type === 'Identifier' &&
+        (locRoot.name === 'window' || locRoot.name === 'globalThis' || locRoot.name === 'self')
+      ) {
+        return `window.location.${prop}`;
+      }
+    }
+
+    // Bare CLI arguments (`process.argv` or `process.argv[N]`)
+    if (objName === 'process' && prop === 'argv') {
+      return 'CLI process.argv';
+    }
+    if (
+      obj &&
+      (obj.type === 'MemberExpression' || obj.type === 'OptionalMemberExpression') &&
+      obj.object &&
+      obj.object.type === 'Identifier' &&
+      obj.object.name === 'process' &&
+      getPropertyName(obj) === 'argv'
     ) {
       return 'CLI process.argv';
     }
@@ -367,9 +500,9 @@ function detectDirectTaintSource(node) {
       return `request params.${prop}`;
     }
     if (
-      node.object &&
-      node.object.type === 'MemberExpression' &&
-      getPropertyName(node.object) === 'params' &&
+      obj &&
+      (obj.type === 'MemberExpression' || obj.type === 'OptionalMemberExpression') &&
+      getPropertyName(obj) === 'params' &&
       prop
     ) {
       return `request params.${prop}`;
@@ -445,7 +578,7 @@ function getNodeSanitizedSinks(node, sanitizedVarMap = null, taintedVarMap = nul
       return getNodeSanitizedSinks(node.callee.object, sanitizedVarMap, taintedVarMap);
     }
     if (methodName === 'sanitizeLocalDevUrl') {
-      return new Set(['fetch', 'navigation']);
+      return new Set(['fetch', 'navigation', 'local-dev-url']);
     }
     if (methodName && FETCH_SANITIZER_FUNCTIONS.has(methodName)) {
       return new Set(['fetch', 'navigation']);
@@ -458,7 +591,7 @@ function getNodeSanitizedSinks(node, sanitizedVarMap = null, taintedVarMap = nul
     }
   }
 
-  // new URL(pathArg, baseArg)
+  // new URL(pathArg, baseArg) or new Request(urlArg, initArg)
   if (
     node.type === 'NewExpression' &&
     node.callee &&
@@ -479,6 +612,17 @@ function getNodeSanitizedSinks(node, sanitizedVarMap = null, taintedVarMap = nul
       const intersection = new Set([...pathSinks].filter((s) => baseSinks.has(s)));
       return intersection.size > 0 ? intersection : null;
     }
+  }
+  if (
+    node.type === 'NewExpression' &&
+    node.callee &&
+    node.callee.type === 'Identifier' &&
+    node.callee.name === 'Request'
+  ) {
+    const [urlArg] = node.arguments || [];
+    return urlArg
+      ? getNodeSanitizedSinks(urlArg, sanitizedVarMap, taintedVarMap)
+      : null;
   }
 
   // Member access on a strict numeric regex match `idParam.match(/^(\d{1,8})$/)?.[1]`
@@ -637,6 +781,10 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
           'normalize',
           'match',
           'toString',
+          'get',
+          'getAll',
+          'values',
+          'entries',
         ].includes(methodName) &&
         (node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression')
       ) {
@@ -679,11 +827,11 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
       return null;
     }
     case 'NewExpression': {
-      // new URL(pathArg, baseArg): tainted if either pathArg or baseArg is tainted
+      // new URL(pathArg, baseArg) / new Request(urlArg, initArg): tainted if arguments are tainted
       if (
         node.callee &&
         node.callee.type === 'Identifier' &&
-        node.callee.name === 'URL'
+        (node.callee.name === 'URL' || node.callee.name === 'Request')
       ) {
         for (const arg of node.arguments || []) {
           const taint = evaluateNodeTaint(arg, taintedVars, sanitizedVars, targetSink);
@@ -714,25 +862,36 @@ function evaluateNodeTaint(node, taintedVars, sanitizedVars, targetSink = '*') {
 
 /**
  * Extracts identifier names and their allowed sinks guarded by allowlisted URL guards
- * (`isAllowedR2EndpointUrl`) or numeric guards (`isInteger`, `isFinite`) inside an `IfStatement` test.
+ * (`isAllowedR2EndpointUrl`) or numeric guards (`isInteger`, `isFinite`) inside an `IfStatement` test
+ * using polarity-sound logical decomposition (`&&` under `true`, `||` under `false` via De Morgan's Law).
  */
 function extractUrlValidatorGuardedVars(testNode) {
   const positiveGuarded = [];
   const negativeGuarded = [];
 
-  function visit(n, negated = false) {
-    if (!n) return;
-    if (n.type === 'UnaryExpression' && n.operator === '!') {
-      visit(n.argument, !negated);
+  function collectMustHoldTrue(node, polarity, out) {
+    const cur = unwrapTsExpression(node);
+    if (!cur) return;
+
+    if (cur.type === 'UnaryExpression' && cur.operator === '!') {
+      collectMustHoldTrue(cur.argument, !polarity, out);
       return;
     }
-    if (n.type === 'LogicalExpression') {
-      visit(n.left, negated);
-      visit(n.right, negated);
+
+    if (cur.type === 'LogicalExpression') {
+      if ((polarity && cur.operator === '&&') || (!polarity && cur.operator === '||')) {
+        collectMustHoldTrue(cur.left, polarity, out);
+        collectMustHoldTrue(cur.right, polarity, out);
+      }
+      // Stop on (true, '||'), (false, '&&'), or '??' because neither branch must hold unconditionally
       return;
     }
-    if (n.type === 'CallExpression') {
-      const { methodName } = getCalleeName(n);
+
+    if (
+      polarity &&
+      (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression')
+    ) {
+      const { methodName } = getCalleeName(cur);
       const isUrlAllowlistGuard = URL_ALLOWLIST_GUARD_FUNCTIONS.has(methodName);
       const isFilterAllowlistGuard = FILTER_ALLOWLIST_GUARD_FUNCTIONS.has(methodName);
       if (
@@ -741,24 +900,22 @@ function extractUrlValidatorGuardedVars(testNode) {
         methodName === 'isInteger' ||
         methodName === 'isFinite'
       ) {
-        const arg0 = n.arguments && n.arguments[0];
+        const rawArg0 = cur.arguments && cur.arguments[0];
+        const arg0 = unwrapTsExpression(rawArg0);
         if (arg0 && arg0.type === 'Identifier') {
           const sinks = isUrlAllowlistGuard
             ? new Set(['fetch', 'navigation'])
             : isFilterAllowlistGuard
               ? new Set(['filter', 'db', 'query'])
               : new Set(['*']);
-          if (negated) {
-            negativeGuarded.push({ name: arg0.name, sinks });
-          } else {
-            positiveGuarded.push({ name: arg0.name, sinks });
-          }
+          out.push({ name: arg0.name, sinks });
         }
       }
     }
   }
 
-  visit(testNode, false);
+  collectMustHoldTrue(testNode, true, positiveGuarded);
+  collectMustHoldTrue(testNode, false, negativeGuarded);
   return { positiveGuarded, negativeGuarded };
 }
 
@@ -781,7 +938,10 @@ module.exports = {
   UNIVERSAL_SANITIZER_FUNCTIONS,
   DB_WRITE_METHODS,
   FS_ACCESS_METHODS,
+  unwrapTsExpression,
   isShellExecCall,
+  isFetchCall,
+  extractPatternBindingNames,
   normalizeFilename,
   isTestOrMockFile,
   isApiRouteFile,

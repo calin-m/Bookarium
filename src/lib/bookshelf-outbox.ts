@@ -1,7 +1,7 @@
 /**
  * @module src/lib/bookshelf-outbox
  * @scope Offline bookshelf outbox queue types, legacy payload sanitization, PostgREST action dispatchers, and per-user sync controllers.
- * @invariant Strip retired bibliographic snapshot columns (`book_title`, `book_authors`, `cover_url`) via `sanitizeBookshelfOutboxAction` before PostgREST `.upsert()`, flush mutations coalesced per `userId` via `outboxFlushController` and `flushTypedOutbox` (scoping `DELETE_BOOK` by optional `user_id` when present while preserving legacy queued items), and invalidate passive mount cooldowns on local writes (`invalidateBookshelfSyncCooldown`, `markBookshelfOutboxDirty`).
+ * @invariant Sanitize every persisted outbox action payload through an explicit per-action column allowlist via `sanitizeBookshelfOutboxAction` before PostgREST `.upsert()`, project explicit allowlisted columns in `OUTBOX_DISPATCHERS.UPSERT_CURATION`, flush mutations coalesced per `userId` via `outboxFlushController` and `flushTypedOutbox` (scoping `DELETE_BOOK` by optional `user_id` when present while preserving legacy queued items), and invalidate passive mount cooldowns on local writes (`invalidateBookshelfSyncCooldown`, `markBookshelfOutboxDirty`).
  * @rationale Isolating the relational outbox mechanics from multi-table cloud reconciliation keeps returning offline PWAs compatible with slim normalized schemas without bloating `bookshelf-cloud-sync.ts`.
  * @adr ADR-005, ADR-069, ADR-071, ADR-080, ADR-087
  */
@@ -112,32 +112,55 @@ type OutboxDispatcher = (
  * Strips retired bibliographic snapshot fields (`book_title`, `book_authors`, `cover_url`)
  * from persisted offline outbox mutations so returning PWAs never fail with `PGRST204`.
  */
+const ALLOWED_OUTBOX_PAYLOAD_KEYS: Record<OutboxAction['type'], readonly string[]> = {
+  INSERT_BOOK: ['bookshelf_id', 'user_id', 'book_id'],
+  DELETE_BOOK: ['bookshelf_id', 'book_id', 'user_id'],
+  UPSERT_FAVORITE: ['user_id', 'book_id'],
+  DELETE_FAVORITE: ['user_id', 'book_id'],
+  UPSERT_CURATION: ['user_id', 'book_id', 'rating', 'reading_status', 'updated_at'],
+  DELETE_CURATION: ['user_id', 'book_id'],
+  MOVE_BOOK: ['user_id', 'book_id', 'bookshelf_id'],
+  UPDATE_SHELF: ['shelf_id', 'user_id', 'name', 'is_public'],
+};
+
 export function sanitizeBookshelfOutboxAction(action: OutboxAction): OutboxAction {
-  if (action.type === 'INSERT_BOOK') {
-    const p = action.payload as Record<string, unknown>;
-    if ('book_title' in p || 'book_authors' in p || 'cover_url' in p) {
-      return {
-        ...action,
-        payload: {
-          bookshelf_id: String(p.bookshelf_id),
-          user_id: String(p.user_id),
-          book_id: Number(p.book_id),
-        },
-      };
-    }
-  } else if (action.type === 'UPSERT_FAVORITE') {
-    const p = action.payload as Record<string, unknown>;
-    if ('book_title' in p || 'book_authors' in p || 'cover_url' in p) {
-      return {
-        ...action,
-        payload: {
-          user_id: String(p.user_id),
-          book_id: Number(p.book_id),
-        },
-      };
-    }
+  const allowedKeys = ALLOWED_OUTBOX_PAYLOAD_KEYS[action.type];
+  const raw = action.payload as Record<string, unknown>;
+  const hasDisallowedKey = Object.keys(raw).some((key) => !allowedKeys.includes(key));
+  if (!hasDisallowedKey) {
+    return action;
   }
-  return action;
+
+  if (action.type === 'INSERT_BOOK') {
+    return {
+      ...action,
+      payload: {
+        bookshelf_id: String(raw.bookshelf_id),
+        user_id: String(raw.user_id),
+        book_id: Number(raw.book_id),
+      },
+    };
+  }
+  if (action.type === 'UPSERT_FAVORITE') {
+    return {
+      ...action,
+      payload: {
+        user_id: String(raw.user_id),
+        book_id: Number(raw.book_id),
+      },
+    };
+  }
+
+  const sanitizedPayload = Object.fromEntries(
+    allowedKeys
+      .filter((key) => Object.hasOwn(raw, key) && raw[key] !== undefined)
+      .map((key) => [key, raw[key]])
+  );
+
+  return {
+    ...action,
+    payload: sanitizedPayload,
+  } as OutboxAction;
 }
 
 const OUTBOX_DISPATCHERS: Record<OutboxAction['type'], OutboxDispatcher> = {
@@ -190,12 +213,23 @@ const OUTBOX_DISPATCHERS: Record<OutboxAction['type'], OutboxDispatcher> = {
           onConflict: 'user_id,book_id',
         }
       ),
-  UPSERT_CURATION: (sb, p) =>
-    sb
-      .from('user_book_curation')
-      .upsert(p as Database['public']['Tables']['user_book_curation']['Insert'], {
-        onConflict: 'user_id,book_id',
-      }),
+  UPSERT_CURATION: (sb, p) => {
+    const row: Database['public']['Tables']['user_book_curation']['Insert'] = {
+      user_id: String(p.user_id),
+      book_id: Number(p.book_id),
+      ...(p.rating !== undefined ? { rating: p.rating as number | null } : {}),
+      ...(p.reading_status !== undefined
+        ? {
+            reading_status:
+              p.reading_status as Database['public']['Tables']['user_book_curation']['Insert']['reading_status'],
+          }
+        : {}),
+      ...(p.updated_at !== undefined ? { updated_at: String(p.updated_at) } : {}),
+    };
+    return sb.from('user_book_curation').upsert(row, {
+      onConflict: 'user_id,book_id',
+    });
+  },
   DELETE_CURATION: (sb, p) =>
     sb
       .from('user_book_curation')

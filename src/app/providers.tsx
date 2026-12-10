@@ -3,7 +3,7 @@
 /**
  * @module src/app/providers
  * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while flushing `syncAllStoresWithCloud` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), and consume one-time `auth_notice` / `auth_error` URL params via `window.history.replaceState`.
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), and consume one-time `auth_notice` / `auth_error` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions.
  * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
@@ -12,7 +12,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
-import { useAuthStore } from '@/stores/useAuthStore';
+import {
+  useAuthStore,
+  hasActiveLocalStoreCleanup,
+  waitForActiveLocalStoreCleanup,
+} from '@/stores/useAuthStore';
 import { initializeJurisdiction } from '@/stores/useJurisdictionStore';
 import { initializeTheme, type AppTheme } from '@/stores/useThemeStore';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
@@ -104,35 +108,47 @@ export function Providers({
 
     if (!authNotice && !authError) return;
 
+    const hasSignedInUser = Boolean(useAuthStore.getState().user?.id);
+
     if (authNotice === 'email_verified') {
-      openAuthModal('sign_in');
-      setStatusMessage(
-        'Email verified! Please sign in to access your bookshelf on this device.'
-      );
+      if (!hasSignedInUser) {
+        openAuthModal('sign_in');
+        setStatusMessage(
+          'Email verified! Please sign in to access your bookshelf on this device.'
+        );
+      }
       params.delete('auth_notice');
     } else if (authNotice === 'recovery_cross_device') {
-      openAuthModal('forgot_password');
-      setError(
-        'This password reset link must be opened in the same browser where you requested it. Please request a new reset link on this device.'
-      );
+      if (!hasSignedInUser) {
+        openAuthModal('forgot_password');
+        setError(
+          'This password reset link must be opened in the same browser where you requested it. Please request a new reset link on this device.'
+        );
+      }
       params.delete('auth_notice');
     } else if (authNotice === 'deletion_cross_device') {
-      openAuthModal('sign_in');
-      setError(
-        'This account deletion link must be opened in the same browser where you requested it. Please sign in on this browser and submit a new deletion request from Account Security.'
-      );
+      if (!hasSignedInUser) {
+        openAuthModal('sign_in');
+        setError(
+          'This account deletion link must be opened in the same browser where you requested it. Please sign in on this browser and submit a new deletion request from Account Security.'
+        );
+      }
       params.delete('auth_notice');
     } else if (authError === 'verification_failed') {
-      openAuthModal('sign_in');
-      setError(
-        'This verification link has expired or was already used. Please sign in or request a new link.'
-      );
+      if (!hasSignedInUser) {
+        openAuthModal('sign_in');
+        setError(
+          'This verification link has expired or was already used. Please sign in or request a new link.'
+        );
+      }
       params.delete('auth_error');
     } else if (authError === 'oauth_failed') {
-      openAuthModal('sign_in');
-      setError(
-        'Google sign-in was cancelled or could not be completed. Please try again or sign in with email.'
-      );
+      if (!hasSignedInUser) {
+        openAuthModal('sign_in');
+        setError(
+          'Google sign-in was cancelled or could not be completed. Please try again or sign in with email.'
+        );
+      }
       params.delete('auth_error');
     }
 
@@ -143,6 +159,22 @@ export function Providers({
 
   useEffect(() => {
     if (!isLoading && user?.id) {
+      if (
+        typeof hasActiveLocalStoreCleanup === 'function' &&
+        hasActiveLocalStoreCleanup() &&
+        typeof waitForActiveLocalStoreCleanup === 'function'
+      ) {
+        let cancelled = false;
+        void waitForActiveLocalStoreCleanup().then(() => {
+          if (cancelled || useAuthStore.getState().user?.id !== user.id) return;
+          lastSyncTimeRef.current = Date.now();
+          void reconcileClientSessionOrigin?.();
+          syncAllStoresWithCloud(user.id, { authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS });
+        });
+        return () => {
+          cancelled = true;
+        };
+      }
       lastSyncTimeRef.current = Date.now();
       void reconcileClientSessionOrigin?.();
       syncAllStoresWithCloud(user.id, { authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS });

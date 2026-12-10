@@ -111,7 +111,9 @@ describe('annotation-cloud-sync', () => {
       id: 'ann-up-42',
       book_id: 84,
       selected_text: 'Beware; for I am fearless, and therefore powerful.',
-    });
+      spoofed_role: 'admin',
+      user_id: 'attacker-id',
+    } as unknown as Parameters<typeof ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION>[2]);
     expect(upsertMock).toHaveBeenCalledWith(
       {
         id: 'ann-up-42',

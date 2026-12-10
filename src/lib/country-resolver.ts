@@ -2,7 +2,7 @@
  * @module src/lib/country-resolver
  * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`, `resolveCountryFromHeaderAndCookieStore`) mapping Edge Geo-IP headers, proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
  * @invariant Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
- * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [non-Vercel only] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`).
+ * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
  * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` and sharing SSR header/cookie precedence prevents HTTP 451 copyright circumvention while allowing zero-network local jurisdiction testing.
  * @adr ADR-036, ADR-042, ADR-086
  */
@@ -199,11 +199,11 @@ export function resolveClientCountryWithSource(
     }
   }
 
-  // --- Tier 3: Platform Edge IP Country Headers (Vercel, Cloudflare [non-Vercel], Next.js Edge geo) ---
-  // On Vercel (`VERCEL=1`), clients can supply arbitrary `cf-ipcountry` headers; ignore it so
-  // spoofed Cloudflare headers cannot poison CDN caches or bypass territorial copyright gates.
+  // --- Tier 3: Platform Edge IP Country Headers (Vercel, Cloudflare [opt-in non-Vercel], Next.js Edge geo) ---
+  // On Vercel (`VERCEL=1`) or without explicit `TRUST_CLOUDFLARE_HEADERS=true` opt-in, ignore `cf-ipcountry`
+  // so spoofed client headers cannot poison CDN caches or bypass territorial copyright gates.
   const cfCountry =
-    process.env.VERCEL !== '1'
+    process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
       ? request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2)
       : undefined;
   const edgeCountry =
@@ -279,9 +279,15 @@ export function resolveClientCountry(
   return resolveClientCountryWithSource(request, searchParams, options).country;
 }
 
+export function resolveVaryCountryHeader(): string {
+  return process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
+    ? 'x-vercel-ip-country, cf-ipcountry, Accept-Encoding'
+    : 'x-vercel-ip-country, Accept-Encoding';
+}
+
 /**
  * Resolves the SSR country from Next.js `headers()` and `cookies()` stores
- * in `x-vercel-ip-country` -> non-Vercel `cf-ipcountry` -> `x-bookarium-country` -> `GEO_COOKIE_NAME` -> `'US'` order.
+ * in `x-vercel-ip-country` -> trusted non-Vercel `cf-ipcountry` -> `x-bookarium-country` -> `GEO_COOKIE_NAME` -> `'US'` order.
  */
 export function resolveCountryFromHeaderAndCookieStore(
   headerStore: Pick<Headers, 'get'>,
@@ -289,7 +295,9 @@ export function resolveCountryFromHeaderAndCookieStore(
 ): string {
   const edgeHeaderCountry =
     headerStore.get('x-vercel-ip-country') ||
-    (process.env.VERCEL !== '1' ? headerStore.get('cf-ipcountry') : null) ||
+    (process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
+      ? headerStore.get('cf-ipcountry')
+      : null) ||
     headerStore.get('x-bookarium-country');
   if (edgeHeaderCountry) {
     return normalizeCountryCode(edgeHeaderCountry);

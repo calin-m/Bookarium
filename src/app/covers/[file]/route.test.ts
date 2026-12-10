@@ -101,4 +101,13 @@ describe('GET /covers/[file] crawler-accessible R2 JPEG cover handler', () => {
     expect(resUnconfigured.status).toBe(404);
     expect(resUnconfigured.headers.get('Cache-Control')).toBe('no-store, max-age=0');
   });
+
+  it('fails closed with 503 no-store if an unexpected exception occurs during cover resolution', async () => {
+    const res = await GET(
+      new NextRequest('http://localhost:3000/covers/1342.jpg'),
+      { params: Promise.reject(new Error('Params channel closed')) }
+    );
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+  });
 });

@@ -1,8 +1,8 @@
 # Architecture Matrix & Living Technical Reference — Bookarium
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-09`  
-> **Topology Health**: `341` Modules Analyzed • `1616` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-10`  
+> **Topology Health**: `341` Modules Analyzed • `1622` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -17,7 +17,7 @@ flowchart TD
     User["👤 Reader / Scholar"]
 
     subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
-        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • ServiceWorkerRegister • v7 • Vercel Telemetry)"]
+        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • ServiceWorkerRegister • v8 • Vercel Telemetry)"]
         CatalogViews["📚 Catalog, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /bookshelf • /favorites • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Copyright)"]

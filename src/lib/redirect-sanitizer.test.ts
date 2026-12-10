@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   sanitizeRedirectPath,
   isRecoveryRedirectPath,
@@ -64,6 +64,26 @@ describe('resolveCanonicalAuthOrigin', () => {
     expect(resolveCanonicalAuthOrigin('not-a-valid-url', 'https://bookarium.vercel.app')).toBe(
       'https://bookarium.vercel.app'
     );
+  });
+
+  it('rejects loopback currentOrigin on Vercel or configured production builds while allowing local unconfigured probes', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '1');
+    expect(
+      resolveCanonicalAuthOrigin('http://localhost:3000', 'https://bookarium.app')
+    ).toBe('https://bookarium.app');
+
+    vi.stubEnv('VERCEL', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://bookarium.app');
+    expect(
+      resolveCanonicalAuthOrigin('http://127.0.0.1:3000', 'https://bookarium.app')
+    ).toBe('https://bookarium.app');
+
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    expect(
+      resolveCanonicalAuthOrigin('http://127.0.0.1:3000', 'https://bookarium.app')
+    ).toBe('http://127.0.0.1:3000');
+    vi.unstubAllEnvs();
   });
 });
 

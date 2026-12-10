@@ -429,14 +429,17 @@ export function toBase64Url(input: string): string {
  */
 export function fromBase64Url(encoded: string): string | null {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(encoded)) return null;
+  if (encoded.length % 4 === 1) return null;
   try {
     const padded = encoded
       .replace(/-/g, '+')
       .replace(/_/g, '/')
       .padEnd(Math.ceil(encoded.length / 4) * 4, '=');
-    return typeof Buffer !== 'undefined'
-      ? Buffer.from(padded, 'base64').toString('utf-8')
-      : atob(padded);
+    const decoded =
+      typeof Buffer !== 'undefined'
+        ? Buffer.from(padded, 'base64').toString('utf-8')
+        : atob(padded);
+    return toBase64Url(decoded) === encoded ? decoded : null;
   } catch {
     return null;
   }

@@ -3,6 +3,7 @@ import zlib from 'node:zlib';
 import {
   getR2Config,
   isR2Configured,
+  isAllowedR2EndpointUrl,
   isHtmlPayload,
   signR2GetRequest,
   signR2HeadRequest,
@@ -625,5 +626,34 @@ describe('r2-client', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('enforces isAllowedR2EndpointUrl SSRF allowlist and rejects non-JPEG cover payloads', async () => {
+    expect(
+      isAllowedR2EndpointUrl(
+        'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/bookarium-assets/covers/1342.jpg'
+      )
+    ).toBe(true);
+    expect(
+      isAllowedR2EndpointUrl('http://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/b')
+    ).toBe(false);
+    expect(isAllowedR2EndpointUrl('https://evil.example.com/covers/1342.jpg')).toBe(false);
+    expect(
+      isAllowedR2EndpointUrl(
+        'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com:8443/b'
+      )
+    ).toBe(false);
+
+    vi.stubEnv('R2_ACCOUNT_ID', validEnv.R2_ACCOUNT_ID);
+    vi.stubEnv('R2_BUCKET_NAME', validEnv.R2_BUCKET_NAME);
+    vi.stubEnv('R2_ACCESS_KEY_ID', validEnv.R2_ACCESS_KEY_ID);
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', validEnv.R2_SECRET_ACCESS_KEY);
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      })
+    );
+    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
   });
 });

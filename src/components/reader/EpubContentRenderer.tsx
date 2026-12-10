@@ -3,12 +3,12 @@
 /**
  * @module src/components/reader/EpubContentRenderer
  * @scope Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
- * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; and resolve `#fragment` anchor clicks via `scrollIntoView`.
+ * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
  * @rationale Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
  * @adr ADR-018, ADR-089
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import type { FellowAnnotation } from '@/stores/useAnnotationStore';
 import { getReaderTheme } from '@/config/reader-themes';
@@ -93,6 +93,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   onSelectAnnotation,
   priorityAnnotationId,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const domProseText = useMemo(() => collectDomProseText(nodes), [nodes]);
   const speechHighlightClass = getReaderTheme(theme).speechHighlight;
   const isDarkTheme = theme === 'dark';
@@ -283,7 +284,8 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
 
     for (const [k, v] of Object.entries(node.attrs)) {
       if (k === 'data-archive-path') continue;
-      if (k === 'colspan') props.colSpan = Number(v) || undefined;
+      if (k === 'id') props.id = v.startsWith('epub-') ? v : `epub-${v}`;
+      else if (k === 'colspan') props.colSpan = Number(v) || undefined;
       else if (k === 'rowspan') props.rowSpan = Number(v) || undefined;
       else if (k === 'viewbox') props.viewBox = v;
       else if (k === 'stroke-width') props.strokeWidth = v;
@@ -316,11 +318,16 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     }
 
     if (tag === 'a' && typeof node.attrs.href === 'string' && node.attrs.href.startsWith('#')) {
-      const targetId = node.attrs.href.slice(1);
+      const rawTargetId = node.attrs.href.slice(1);
+      const targetId = rawTargetId.startsWith('epub-') ? rawTargetId : `epub-${rawTargetId}`;
+      props.href = `#${targetId}`;
       props.onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
         e.preventDefault();
         if (typeof document !== 'undefined') {
-          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          const targetEl = document.getElementById(targetId);
+          if (targetEl && containerRef.current?.contains(targetEl)) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         }
       };
     }
@@ -334,7 +341,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   };
 
   return (
-    <div data-testid="epub-content-renderer" className="epub-rich-prose">
+    <div ref={containerRef} data-testid="epub-content-renderer" className="epub-rich-prose">
       {nodes.map((node, idx) => renderNode(node, `epub-node-${idx}`))}
     </div>
   );

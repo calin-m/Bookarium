@@ -69,7 +69,7 @@ describe('GET /api/books route handler', () => {
     expect(json.clientCountry).toBe('US');
     expect(json.jurisdictionRule).toBe('US_PUBLIC_DOMAIN');
     expect(res.headers.get('Vary')).toBe(
-      'x-vercel-ip-country, x-bookarium-country, Accept-Encoding'
+      'x-vercel-ip-country, Accept-Encoding'
     );
   });
 
@@ -86,6 +86,7 @@ describe('GET /api/books route handler', () => {
     expect(gbJson.jurisdictionRule).toBe('LIFE_70');
     expect(gbJson.source).toBe('cache');
 
+    vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
     const mxReq = new NextRequest('http://localhost:3000/api/books?ids=1342,64317', {
       headers: {
         'cf-ipcountry': 'MX',
@@ -99,6 +100,7 @@ describe('GET /api/books route handler', () => {
     expect(mxJson.totalFiltered).toBeGreaterThanOrEqual(1);
     expect(mxJson.results).toHaveLength(1);
     expect(mxJson.results[0].id).toBe(1342);
+    vi.unstubAllEnvs();
 
     vi.stubEnv('NODE_ENV', 'development');
     const devOverrideReq = new NextRequest(
@@ -309,7 +311,7 @@ describe('GET /api/books route handler', () => {
       'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800'
     );
     expect(quoteIdsFilteredRes.headers.get('Vary')).toBe(
-      'x-vercel-ip-country, x-bookarium-country, Accept-Encoding'
+      'x-vercel-ip-country, Accept-Encoding'
     );
 
     isHealthySpy.mockRestore();

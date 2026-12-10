@@ -3,7 +3,7 @@
 /**
  * @module src/components/account/AccountPasswordFormCard
  * @scope Account Security password update, initial password setup (OAuth accounts), high-entropy password generator, and Turnstile-gated reset email card.
- * @invariant Require single-use Cloudflare Turnstile token verification (`requiresPasswordTurnstile = Boolean(turnstileSiteKey && !isRecoveryMode && hasPasswordIdentity)`) before submitting password updates, reset Turnstile widgets cleanly in `finally` blocks on both reset requests and password submissions, and keep offline hints/disabled states enforced when `isOffline` is true.
+ * @invariant Enforce `MIN_PASSWORD_LENGTH` (`8` chars) hints, render progressive Supabase reauthentication nonce verification inputs when `needsReauthNonce` is active, require single-use Cloudflare Turnstile token verification (`requiresPasswordTurnstile = Boolean(turnstileSiteKey && !isRecoveryMode && hasPasswordIdentity)`) before submitting password updates, reset Turnstile widgets cleanly in `finally` blocks on both reset requests and password submissions, and keep offline hints/disabled states enforced when `isOffline` is true.
  * @rationale Isolating Turnstile token lifecycle and password confirmation state from `AccountSecuritySection` prevents bot-protection regressions during security UI refactors.
  * @adr ADR-005, ADR-072, ADR-086
  */
@@ -19,7 +19,7 @@ import {
   type TurnstileWidgetHandle,
 } from '@/components/auth/TurnstileWidget';
 import { TurnstileChallengePanel } from '@/components/auth/TurnstileChallengePanel';
-import type { PasswordStrength } from '@/lib/password';
+import { MIN_PASSWORD_LENGTH, type PasswordStrength } from '@/lib/password';
 
 export interface AccountPasswordFormCardProps {
   currentPassword?: string;
@@ -30,6 +30,11 @@ export interface AccountPasswordFormCardProps {
   isUpdatingPassword: boolean;
   passwordSuccess: boolean;
   passwordError: string | null;
+  needsReauthNonce?: boolean;
+  reauthNonce?: string;
+  isSendingReauthCode?: boolean;
+  onReauthNonceChange?: (val: string) => void;
+  onRequestPasswordReauthentication?: () => void | Promise<void>;
   strength: { score: number; label: string; color: string };
   isRecoveryMode?: boolean;
   hasPasswordIdentity?: boolean;
@@ -57,6 +62,11 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
   isUpdatingPassword,
   passwordSuccess,
   passwordError,
+  needsReauthNonce = false,
+  reauthNonce = '',
+  isSendingReauthCode = false,
+  onReauthNonceChange,
+  onRequestPasswordReauthentication,
   strength,
   isRecoveryMode = false,
   hasPasswordIdentity = true,
@@ -137,7 +147,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
           {hasPasswordIdentity ? 'Update Account Password' : 'Set Account Password'}
         </h3>
         <span className="text-[11px] font-mono text-muted-foreground whitespace-nowrap">
-          Minimum 6 characters
+          Minimum {MIN_PASSWORD_LENGTH} characters
         </span>
       </div>
 
@@ -257,7 +267,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
                 type={showPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => onNewPasswordChange(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                 className="text-base sm:text-xs font-mono pr-9"
                 required
               />
@@ -321,6 +331,39 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
             }}
             onError={setPasswordTurnstileError}
           />
+        )}
+
+        {needsReauthNonce && (
+          <div className="space-y-1.5 rounded-xl border border-primary/30 bg-primary/5 p-3 animate-in fade-in duration-150">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="reauth-nonce"
+                className="text-xs font-mono text-foreground font-bold whitespace-nowrap"
+              >
+                Security Verification Code
+              </label>
+              {onRequestPasswordReauthentication && (
+                <button
+                  type="button"
+                  onClick={() => void onRequestPasswordReauthentication()}
+                  disabled={isOffline || isSendingReauthCode}
+                  className="text-[11px] font-mono text-primary hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  {isSendingReauthCode ? 'Sending code...' : 'Resend code'}
+                </button>
+              )}
+            </div>
+            <Input
+              id="reauth-nonce"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={reauthNonce}
+              onChange={(e) => onReauthNonceChange?.(e.target.value)}
+              placeholder="Enter 6-digit email verification code"
+              className="text-base sm:text-xs font-mono"
+            />
+          </div>
         )}
 
         {passwordError && (

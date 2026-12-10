@@ -134,5 +134,10 @@ describe('export-rich-formats client cross-converter', () => {
     expect(unzipped['OEBPS/images/img-2.gif']).toBeDefined();
     expect(unzipped['OEBPS/images/img-3.webp']).toBeDefined();
     expect(unzipped['OEBPS/images/img-4.jpg']).toBeDefined();
+
+    const roundTripHtml = await buildRichHtmlFromArchive(epubOut.bytes, 'epub', metadata);
+    expect(roundTripHtml.content).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';" />`
+    );
   });
 });

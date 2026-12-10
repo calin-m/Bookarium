@@ -19,6 +19,7 @@ const {
   mockSignOut,
   mockGetUser,
   mockResetPasswordForEmail,
+  mockReauthenticate,
   mockUpdateUser,
   mockRpc,
 } = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ const {
   mockSignOut: vi.fn(),
   mockGetUser: vi.fn(),
   mockResetPasswordForEmail: vi.fn(),
+  mockReauthenticate: vi.fn(),
   mockUpdateUser: vi.fn(),
   mockRpc: vi.fn(),
 }));
@@ -51,6 +53,7 @@ vi.mock('@/lib/supabase/client', () => ({
       signOut: mockSignOut,
       getUser: mockGetUser,
       resetPasswordForEmail: mockResetPasswordForEmail,
+      reauthenticate: mockReauthenticate,
       updateUser: mockUpdateUser,
     },
     rpc: mockRpc,
@@ -254,5 +257,34 @@ describe('auth-credentials-actions', () => {
     mockUpdateUser.mockRejectedValueOnce(new Error('Timeout during update'));
     const updThrow = await state.updatePassword('new-strong-password-99');
     expect(updThrow.error?.message).toBe('Timeout during update');
+  });
+
+  it('supports requestPasswordReauthentication, reauthNonce forwarding, and prepareStoreForAuthenticatedUser barriers', async () => {
+    mockReauthenticate.mockResolvedValueOnce({ error: null });
+    expect(await state.requestPasswordReauthentication()).toEqual({ error: null });
+    expect(mockReauthenticate).toHaveBeenCalledTimes(1);
+
+    mockUpdateUser.mockResolvedValueOnce({ data: { user: state.user }, error: null });
+    await state.updatePassword('NewStrongPass123!', undefined, undefined, ' 482910 ');
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      password: 'NewStrongPass123!',
+      nonce: '482910',
+    });
+
+    const prepareSpy = vi.fn().mockResolvedValue(undefined);
+    const wrappedActions = createAuthCredentialsActions(set, get, {
+      prepareStoreForAuthenticatedUser: prepareSpy,
+    });
+    const nextUser = { id: 'u-next-2', email: 'next@bookarium.org' } as User;
+    mockSignInWithPassword.mockResolvedValueOnce({ data: { user: nextUser }, error: null });
+    await wrappedActions.signInWithPassword('next@bookarium.org', 'ValidPass123!');
+    expect(prepareSpy).toHaveBeenCalledWith('u-next-2');
+
+    mockSignUp.mockResolvedValueOnce({
+      data: { user: nextUser, session: { access_token: 'tok' } },
+      error: null,
+    });
+    await wrappedActions.signUpWithPassword('next@bookarium.org', 'ValidPass123!');
+    expect(prepareSpy).toHaveBeenCalledTimes(2);
   });
 });

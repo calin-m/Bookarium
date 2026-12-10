@@ -2,7 +2,7 @@
  * @module src/lib/redirect-sanitizer
  * @scope Open-redirect validator, canonical auth/share origin resolver, recovery/deletion callback classifiers, recovery query scrubber, and `/read/<id>` book share URL builder.
  * @invariant Force relative redirects through `sanitizeRedirectPath` (single leading `/`, rejecting control chars `[\u0000-\u001f\u007f]`, backslashes `\`, protocol-relative `//`, and WHATWG URL origin escapes), detect `recovery` / `confirm-deletion` routes cleanly via `isRecoveryRedirectPath` / `isConfirmDeletionRedirectPath`, and strip `recovery` params after consumption.
- * @invariant Normalize ephemeral Vercel preview hosts (`bookarium-*.vercel.app`) to canonical `SITE_CONFIG.SITE_URL` inside `resolveCanonicalAuthOrigin` / `resolveCanonicalShareOrigin` while preserving `localhost` / `127.0.0.1` for local dev.
+ * @invariant Normalize ephemeral Vercel preview hosts (`bookarium-*.vercel.app`) to canonical `SITE_CONFIG.SITE_URL` inside `resolveCanonicalAuthOrigin` / `resolveCanonicalShareOrigin` while allowing `localhost` / `127.0.0.1` only outside Vercel when running in non-production environments or with an unconfigured/local site URL.
  * @rationale Prevents Open Redirect (`CWE-601`) including WHATWG tab/CR/LF stripping (`/%09/evil.com`) and stops Vercel Deployment Protection URLs from leaking into OAuth confirmation emails or public OpenGraph share links.
  * @adr ADR-022, ADR-035, ADR-072, ADR-080
  */
@@ -97,6 +97,13 @@ export function stripRecoveryFromRedirectPath(path: string | null): string {
  * - Preserves `http://localhost:*` and `http://127.0.0.1:*` for local development.
  * - Normalizes any non-local origin to `configuredSiteUrl` (defaults to `SITE_CONFIG.SITE_URL`).
  */
+function isLoopbackOriginUrl(parsed: URL): boolean {
+  return (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+  );
+}
+
 export function resolveCanonicalAuthOrigin(
   currentOrigin?: string,
   configuredSiteUrl: string = SITE_CONFIG.SITE_URL
@@ -106,12 +113,22 @@ export function resolveCanonicalAuthOrigin(
     return canonicalFallback;
   }
 
+  let fallbackIsLoopback = false;
+  try {
+    fallbackIsLoopback = isLoopbackOriginUrl(new URL(canonicalFallback));
+  } catch {
+    fallbackIsLoopback = false;
+  }
+
+  const allowLoopbackOrigin =
+    process.env.VERCEL !== '1' &&
+    (process.env.NODE_ENV !== 'production' ||
+      fallbackIsLoopback ||
+      !process.env.NEXT_PUBLIC_SITE_URL?.trim());
+
   try {
     const parsed = new URL(currentOrigin);
-    if (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-    ) {
+    if (allowLoopbackOrigin && isLoopbackOriginUrl(parsed)) {
       return parsed.origin;
     }
   } catch {

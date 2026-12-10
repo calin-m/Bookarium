@@ -520,5 +520,14 @@ Copyright 1927 by New Century Publishing House, all rights reserved throughout a
     expect(thirdActPassage.quoteExcerpt).not.toBe(chapterTwoPassage.quoteExcerpt);
     expect(thirdActPassage.quoteExcerpt).toContain('When midnight settled over the deck');
   });
+
+  it('handles adversarial 5,000-char unclosed quote sequences in linear time without ReDoS stall', () => {
+    const adversarial = `"${'“”'.repeat(2500)}`;
+    const startedAt = performance.now();
+    const passages = extractDynamicBookPassages(adversarial, { id: 9999, title: 'ReDoS Check' });
+    const elapsedMs = performance.now() - startedAt;
+    expect(Array.isArray(passages)).toBe(true);
+    expect(elapsedMs).toBeLessThan(200);
+  });
 });
 

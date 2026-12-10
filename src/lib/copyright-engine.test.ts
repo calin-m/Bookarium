@@ -581,6 +581,26 @@ describe('copyright-engine', () => {
       expect(getJurisdictionTermYears('US_PUBLIC_DOMAIN')).toBe(70);
     });
   });
+
+  it('constructs canonical LegalRestrictionError with HTTP 451 metadata', async () => {
+    const { LegalRestrictionError } = await import('./copyright-engine');
+    const customErr = new LegalRestrictionError({
+      country: 'DE',
+      rule: 'LIFE_70',
+      restrictingAuthor: 'Restricted Author',
+      restrictingDeathYear: 1990,
+      publicDomainYear: 2061,
+      reason: 'Custom jurisdiction notice.',
+    });
+    expect(customErr).toBeInstanceOf(Error);
+    expect(customErr.name).toBe('LegalRestrictionError');
+    expect(customErr.status).toBe(451);
+    expect(customErr.isLegalRestriction).toBe(true);
+    expect(customErr.message).toBe('Custom jurisdiction notice.');
+
+    const defaultErr = new LegalRestrictionError({ country: 'FR', rule: 'LIFE_70' });
+    expect(defaultErr.message).toContain('protected by copyright');
+  });
 });
 
 

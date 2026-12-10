@@ -321,5 +321,32 @@ describe('scripts/scan-r2-content', () => {
         matchedCount: 0,
       })
     ).toBe(true);
+
+    const escapedReport = scanR2Content.formatR2ScanReport(
+      {
+        dryRun: true,
+        terms: ['bad|term`<script>'],
+        caseSensitive: false,
+        targetedIdsCount: 0,
+        prefix: 'books/`<img src=x>',
+        queuedCount: 0,
+        discoveredCount: 0,
+        scannedObjects: 0,
+        readableObjects: 0,
+        notFoundCount: 0,
+        infraFailureCount: 0,
+        matchedCount: 0,
+        totalHitCount: 0,
+        listApiCalls: 0,
+        getApiCalls: 0,
+        bytesDownloaded: 0,
+        elapsedSeconds: 0.1,
+        matches: [],
+        errors: [],
+      },
+      {}
+    );
+    expect(escapedReport).toContain('bad\\|term\\`\\<script\\>');
+    expect(escapedReport).toContain('books/\\`\\<img src=x\\>');
   });
 });

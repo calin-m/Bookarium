@@ -7,9 +7,9 @@
  * and CI/Pre-Commit pipelines (`npm run lint`, `npm run security:audit`, `npm run verify`).
  *
  * @module scripts/eslint-rules/bookarium-security
- * @scope Unified 9-rule Babel/ESLint SAST plugin enforcing SSRF guards, open-redirect sanitization, API rate limiting & security header parity, cookie flags, client/server isolation, query safety, secret env boundaries, copyright gates, zero tautological tests, and XSS/tabnabbing/`CWE-116` double-escaping sinks.
- * @invariant Keep all 9 rules synchronized cleanly across both IDE ESLint plugin listeners (`rules`) and the standalone zero-IDE Babel AST auditor (`runStandaloneAstSecurityAudit`) scanning `src/`, `scripts/`, `public/sw.js`, and `next.config.ts` (reporting parse failures explicitly), including Node HTTP client (`https.get`/`http.get`) checks, `{ shell: false }` enforcement in `scripts/`, `CWE-116` chained XML/HTML entity `.replace()` double-escaping/double-unescaping detection, and `process.argv` CLI taint into shell/URL/redirect sinks.
- * @invariant Track intra-procedural taint flows across sanitized helper boundaries (`FETCH_SANITIZER_FUNCTIONS`, `REDIRECT_SANITIZER_FUNCTIONS`, `DB_AND_QUERY_SANITIZER_FUNCTIONS`) without reporting false positives on allowlisted wrappers, CLI `--cache-file` flags, or static single-slash client routes.
+ * @scope Unified 9-rule Babel/ESLint SAST plugin enforcing SSRF guards, open-redirect sanitization, API rate limiting & per-handler security header parity, cookie flags, client/server isolation, query safety, secret env boundaries, copyright gates, zero tautological tests, and XSS/tabnabbing/`CWE-116` double-escaping sinks.
+ * @invariant Keep all 9 rules synchronized cleanly across both IDE ESLint plugin listeners (`rules`) and the standalone zero-IDE Babel AST auditor (`runStandaloneAstSecurityAudit`) scanning `src/`, `scripts/`, `public/sw.js`, and root JS/TS config files (`next.config.ts`, `vitest.config.mts`, `eslint.config.mjs`, `postcss.config.mjs`) across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` (reporting parse failures explicitly), including Node HTTP client (`https.get`/`http.get`) and global alias/`OptionalCallExpression` `fetch` checks, strict `{ shell: false }` enforcement & non-`false` `shell:` ban in `scripts/`, `'local-dev-url'` narrow `spawn` arg checks, `setHTMLUnsafe`/`parseHTMLUnsafe` & `DOMParser.parseFromString` allowlisting, `permanentRedirect`/`Location` header & JSX `href`/`src`/`action`/`formAction` sinks, per-handler HOF/specifier API route header & rate-limiter auditing, client/response `{ ...process.env }` guards (without breaking CLI `scripts/`), `CWE-116` chained XML/HTML entity `.replace()` detection, and `process.argv` CLI taint into shell/URL/redirect sinks.
+ * @invariant Track intra-procedural taint flows across sanitized helper boundaries (`FETCH_SANITIZER_FUNCTIONS`, `REDIRECT_SANITIZER_FUNCTIONS`, `DB_AND_QUERY_SANITIZER_FUNCTIONS`), compound assignments, stale-sanitization evictions, and De Morgan guard checks without reporting false positives on allowlisted wrappers, CLI `--cache-file` flags, or static single-slash client routes.
  * @rationale Sharing one AST rule suite across IDE linting and CI Pass 0.75 guarantees developers catch request-taint, client/server boundary leaks, response header/cookie omissions, entity double-escaping, and weak assertions in real time before commit.
  * @adr ADR-067, ADR-073, ADR-080, ADR-082, ADR-083, ADR-084
  */
@@ -22,7 +22,10 @@ const {
   SECRET_NEXT_PUBLIC_PATTERN,
   DB_WRITE_METHODS,
   FS_ACCESS_METHODS,
+  unwrapTsExpression,
   isShellExecCall,
+  isFetchCall,
+  extractPatternBindingNames,
   normalizeFilename,
   isTestOrMockFile,
   isApiRouteFile,
@@ -37,6 +40,127 @@ const {
   extractUrlValidatorGuardedVars,
   blockAlwaysReturnsOrThrows,
 } = require('./security-taint-helpers');
+
+function isGlobalObjectIdentifier(node) {
+  return (
+    node &&
+    node.type === 'Identifier' &&
+    (node.name === 'globalThis' ||
+      node.name === 'window' ||
+      node.name === 'self' ||
+      node.name === 'global')
+  );
+}
+
+function isFetchReferenceExpr(exprNode, fetchAliases = null) {
+  const cur = unwrapTsExpression(exprNode);
+  if (!cur) return false;
+  if (cur.type === 'Identifier') {
+    return cur.name === 'fetch' || Boolean(fetchAliases && fetchAliases.has(cur.name));
+  }
+  if (cur.type === 'MemberExpression' || cur.type === 'OptionalMemberExpression') {
+    return getPropertyName(cur) === 'fetch' && isGlobalObjectIdentifier(unwrapTsExpression(cur.object));
+  }
+  return false;
+}
+
+function extractStaticUrlString(exprNode) {
+  const cur = unwrapTsExpression(exprNode);
+  if (!cur) return '';
+  if ((cur.type === 'Literal' || cur.type === 'StringLiteral') && typeof cur.value === 'string') {
+    return cur.value;
+  }
+  if (cur.type === 'TemplateLiteral' && cur.quasis && cur.quasis[0] && cur.quasis[0].value) {
+    return String(cur.quasis[0].value.cooked ?? cur.quasis[0].value.raw ?? '');
+  }
+  if (cur.type === 'BinaryExpression' && cur.operator === '+') {
+    return `${extractStaticUrlString(cur.left)}${extractStaticUrlString(cur.right)}`;
+  }
+  return '';
+}
+
+function containsProcessEnvObject(exprNode, visited = new Set(), depth = 0) {
+  if (!exprNode || typeof exprNode !== 'object' || depth > 8 || visited.has(exprNode)) {
+    return false;
+  }
+  visited.add(exprNode);
+  if (isProcessEnvObject(exprNode)) return true;
+  if (
+    exprNode.type === 'FunctionDeclaration' ||
+    exprNode.type === 'FunctionExpression' ||
+    exprNode.type === 'ArrowFunctionExpression'
+  ) {
+    return false;
+  }
+  for (const [k, v] of Object.entries(exprNode)) {
+    if (k === 'parent' || k === 'loc' || k === 'range' || k === 'tokens' || k === 'comments') {
+      continue;
+    }
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        if (item && typeof item === 'object' && containsProcessEnvObject(item, visited, depth + 1)) {
+          return true;
+        }
+      }
+    } else if (v && typeof v === 'object') {
+      if (containsProcessEnvObject(v, visited, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+function isSafeClientNavigationTarget(argNode) {
+  const unwrapped = unwrapTsExpression(argNode);
+  if (!unwrapped) return false;
+  if (unwrapped.type === 'TemplateLiteral') {
+    const q0 =
+      unwrapped.quasis && unwrapped.quasis[0] && unwrapped.quasis[0].value
+        ? String(unwrapped.quasis[0].value.cooked ?? unwrapped.quasis[0].value.raw ?? '')
+        : '';
+    if (/^\/[^\/\\]/.test(q0) || q0.startsWith('#')) {
+      return true;
+    }
+    if (q0 === '' && unwrapped.expressions && unwrapped.expressions[0]) {
+      const e0 = unwrapTsExpression(unwrapped.expressions[0]);
+      const firstObj =
+        e0 &&
+        (e0.type === 'MemberExpression' || e0.type === 'OptionalMemberExpression') &&
+        e0.object &&
+        e0.object.type === 'Identifier'
+          ? e0.object.name
+          : getCalleeName({ callee: e0 }).objectName;
+      if (firstObj === 'ROUTES') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function extractLocationHeaderValueExpr(exprNode) {
+  const cur = unwrapTsExpression(exprNode);
+  if (!cur) return [];
+  const results = [];
+  if (cur.type === 'ObjectExpression') {
+    for (const prop of cur.properties || []) {
+      if (!prop || prop.type === 'SpreadElement' || !prop.key) continue;
+      const keyName =
+        prop.key.type === 'Identifier'
+          ? prop.key.name
+          : (prop.key.type === 'Literal' || prop.key.type === 'StringLiteral') &&
+              typeof prop.key.value === 'string'
+            ? prop.key.value
+            : '';
+      if (/^location$/i.test(keyName) && prop.value) {
+        results.push(prop.value);
+      }
+    }
+  } else if (cur.type === 'NewExpression' && cur.callee && cur.callee.type === 'Identifier' && cur.callee.name === 'Headers') {
+    const init = cur.arguments && cur.arguments[0];
+    if (init) results.push(...extractLocationHeaderValueExpr(init));
+  }
+  return results;
+}
 
 // ============================================================================
 // RULE DEFINITIONS
@@ -60,61 +184,100 @@ const rules = {
       const filename = normalizeFilename(context);
       if (isTestOrMockFile(filename)) return {};
 
+      const fetchAliases = new Set();
+
+      const isLoopbackHttpUrl = (raw) =>
+        /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(raw);
+
+      function checkFetchOrHttpTarget(urlArg, isNodeHttpCall) {
+        if (!urlArg) return;
+        const unwrappedUrlArg = unwrapTsExpression(urlArg) || urlArg;
+
+        // Flag unencrypted http:// literals in production fetch or Node http/https calls
+        if (
+          (unwrappedUrlArg.type === 'Literal' || unwrappedUrlArg.type === 'StringLiteral') &&
+          typeof unwrappedUrlArg.value === 'string' &&
+          unwrappedUrlArg.value.startsWith('http://') &&
+          !(isNodeHttpCall && isLoopbackHttpUrl(unwrappedUrlArg.value))
+        ) {
+          context.report({
+            node: urlArg,
+            message:
+              'Unencrypted http:// URL in fetch() is forbidden. Use HTTPS or root-relative paths.',
+          });
+          return;
+        }
+
+        if (
+          unwrappedUrlArg.type === 'TemplateLiteral' &&
+          unwrappedUrlArg.quasis &&
+          unwrappedUrlArg.quasis[0] &&
+          unwrappedUrlArg.quasis[0].value &&
+          String(unwrappedUrlArg.quasis[0].value.raw || '').startsWith('http://') &&
+          !(isNodeHttpCall && isLoopbackHttpUrl(String(unwrappedUrlArg.quasis[0].value.raw || '')))
+        ) {
+          context.report({
+            node: urlArg,
+            message:
+              'Unencrypted http:// template URL in fetch() is forbidden. Use HTTPS or root-relative paths.',
+          });
+          return;
+        }
+
+        // Flag direct inline request/CLI taint source passed straight into fetch(...) or https.get(...)
+        const directTaint = detectDirectTaintSource(urlArg);
+        if (directTaint) {
+          context.report({
+            node: urlArg,
+            message: `Unsafe fetch() call with direct untrusted input from ${directTaint}. Validate URL via isAllowedR2EndpointUrl() first.`,
+          });
+        }
+      }
+
+      function handleCall(node) {
+        const { objectName, methodName } = getCalleeName(node);
+        const isFetch = isFetchCall(node, fetchAliases);
+        const isNodeHttpCall =
+          (objectName === 'http' || objectName === 'https' || objectName === 'client') &&
+          (methodName === 'get' || methodName === 'request');
+        if (!isFetch && !isNodeHttpCall) return;
+        const urlArg = node.arguments && node.arguments[0];
+        checkFetchOrHttpTarget(urlArg, isNodeHttpCall);
+      }
+
       return {
-        CallExpression(node) {
+        VariableDeclarator(node) {
+          if (node.id && node.id.type === 'Identifier' && node.init) {
+            if (isFetchReferenceExpr(node.init, fetchAliases)) {
+              fetchAliases.add(node.id.name);
+            } else {
+              fetchAliases.delete(node.id.name);
+            }
+          }
+        },
+        AssignmentExpression(node) {
+          if (node.left && node.left.type === 'Identifier') {
+            if (node.operator === '=' && isFetchReferenceExpr(node.right, fetchAliases)) {
+              fetchAliases.add(node.left.name);
+            } else {
+              fetchAliases.delete(node.left.name);
+            }
+          }
+        },
+        CallExpression: handleCall,
+        OptionalCallExpression: handleCall,
+        NewExpression(node) {
           const { objectName, methodName } = getCalleeName(node);
-          const isFetch =
-            (objectName === null && methodName === 'fetch') ||
-            ((objectName === 'globalThis' || objectName === 'window') && methodName === 'fetch');
-          const isNodeHttpCall =
-            (objectName === 'http' || objectName === 'https' || objectName === 'client') &&
-            (methodName === 'get' || methodName === 'request');
-          if (!isFetch && !isNodeHttpCall) return;
-
-          const urlArg = node.arguments && node.arguments[0];
-          if (!urlArg) return;
-
-          const isLoopbackHttpUrl = (raw) =>
-            /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(raw);
-
-          // Flag unencrypted http:// literals in production fetch or Node http/https calls
           if (
-            (urlArg.type === 'Literal' || urlArg.type === 'StringLiteral') &&
-            typeof urlArg.value === 'string' &&
-            urlArg.value.startsWith('http://') &&
-            !(isNodeHttpCall && isLoopbackHttpUrl(urlArg.value))
+            methodName === 'Request' &&
+            (objectName === null ||
+              objectName === 'globalThis' ||
+              objectName === 'window' ||
+              objectName === 'self' ||
+              objectName === 'global')
           ) {
-            context.report({
-              node: urlArg,
-              message:
-                'Unencrypted http:// URL in fetch() is forbidden. Use HTTPS or root-relative paths.',
-            });
-            return;
-          }
-
-          if (
-            urlArg.type === 'TemplateLiteral' &&
-            urlArg.quasis &&
-            urlArg.quasis[0] &&
-            urlArg.quasis[0].value &&
-            String(urlArg.quasis[0].value.raw || '').startsWith('http://') &&
-            !(isNodeHttpCall && isLoopbackHttpUrl(String(urlArg.quasis[0].value.raw || '')))
-          ) {
-            context.report({
-              node: urlArg,
-              message:
-                'Unencrypted http:// template URL in fetch() is forbidden. Use HTTPS or root-relative paths.',
-            });
-            return;
-          }
-
-          // Flag direct inline request/CLI taint source passed straight into fetch(...) or https.get(...)
-          const directTaint = detectDirectTaintSource(urlArg);
-          if (directTaint) {
-            context.report({
-              node: urlArg,
-              message: `Unsafe fetch() call with direct untrusted input from ${directTaint}. Validate URL via isAllowedR2EndpointUrl() first.`,
-            });
+            const urlArg = node.arguments && node.arguments[0];
+            checkFetchOrHttpTarget(urlArg, false);
           }
         },
       };
@@ -139,69 +302,136 @@ const rules = {
       const filename = normalizeFilename(context);
       if (isTestOrMockFile(filename)) return {};
 
-      const sanitizedIdentifiersMap = new Map();
+      const scopeStack = [];
+      const currentScope = () => scopeStack[scopeStack.length - 1] || null;
 
-      function checkInitSanitized(idNode, initNode) {
-        if (!idNode || idNode.type !== 'Identifier' || !initNode) return;
+      function enterRedirectScope(fnNode) {
+        const parent = currentScope();
+        const sanitizedIdentifiersMap = new Map(parent ? parent : undefined);
+        if (fnNode && Array.isArray(fnNode.params)) {
+          for (const param of fnNode.params) {
+            for (const name of extractPatternBindingNames(param)) {
+              sanitizedIdentifiersMap.delete(name);
+            }
+          }
+        }
+        scopeStack.push(sanitizedIdentifiersMap);
+      }
+
+      function exitRedirectScope() {
+        scopeStack.pop();
+      }
+
+      function isStaticSafeRedirectString(str) {
+        return (str.startsWith('/') && !str.startsWith('//')) || str.startsWith('https://');
+      }
+
+      function checkInitSanitized(idNode, initNode, operator = '=') {
+        const sanitizedIdentifiersMap = currentScope();
+        if (!sanitizedIdentifiersMap || !idNode) return;
+
+        if (!initNode || operator !== '=') {
+          for (const name of extractPatternBindingNames(idNode)) {
+            sanitizedIdentifiersMap.delete(name);
+          }
+          return;
+        }
+
+        if (idNode.type !== 'Identifier') {
+          for (const name of extractPatternBindingNames(idNode)) {
+            sanitizedIdentifiersMap.delete(name);
+          }
+          return;
+        }
+
+        const unwrappedInit = unwrapTsExpression(initNode);
+        if (
+          unwrappedInit &&
+          (unwrappedInit.type === 'Literal' || unwrappedInit.type === 'StringLiteral') &&
+          typeof unwrappedInit.value === 'string'
+        ) {
+          if (isStaticSafeRedirectString(unwrappedInit.value)) {
+            sanitizedIdentifiersMap.set(idNode.name, new Set(['redirect']));
+          } else {
+            sanitizedIdentifiersMap.delete(idNode.name);
+          }
+          return;
+        }
+        if (
+          unwrappedInit &&
+          unwrappedInit.type === 'TemplateLiteral' &&
+          (!unwrappedInit.expressions || unwrappedInit.expressions.length === 0)
+        ) {
+          const rawStr =
+            unwrappedInit.quasis && unwrappedInit.quasis[0] && unwrappedInit.quasis[0].value
+              ? String(unwrappedInit.quasis[0].value.cooked ?? unwrappedInit.quasis[0].value.raw ?? '')
+              : '';
+          if (isStaticSafeRedirectString(rawStr)) {
+            sanitizedIdentifiersMap.set(idNode.name, new Set(['redirect']));
+          } else {
+            sanitizedIdentifiersMap.delete(idNode.name);
+          }
+          return;
+        }
+
         const sinks = getNodeSanitizedSinks(initNode, sanitizedIdentifiersMap);
         if (sinks && (sinks.has('*') || sinks.has('redirect') || sinks.has('navigation'))) {
           sanitizedIdentifiersMap.set(idNode.name, sinks);
           return;
         }
         if (
-          initNode.type === 'Literal' ||
-          initNode.type === 'StringLiteral'
+          unwrappedInit &&
+          unwrappedInit.type === 'NewExpression' &&
+          unwrappedInit.callee &&
+          unwrappedInit.callee.type === 'Identifier' &&
+          unwrappedInit.callee.name === 'URL'
         ) {
-          if (
-            typeof initNode.value === 'string' &&
-            initNode.value.startsWith('/') &&
-            !initNode.value.startsWith('//')
-          ) {
-            sanitizedIdentifiersMap.set(idNode.name, new Set(['redirect']));
-          }
-        }
-        if (
-          initNode.type === 'NewExpression' &&
-          initNode.callee &&
-          initNode.callee.type === 'Identifier' &&
-          initNode.callee.name === 'URL'
-        ) {
-          const [pathArg, originArg] = initNode.arguments || [];
+          const [pathArg, originArg] = unwrappedInit.arguments || [];
           if (
             isSafeRedirectPart(pathArg) &&
             (!originArg || isSafeRedirectPart(originArg))
           ) {
             sanitizedIdentifiersMap.set(idNode.name, new Set(['redirect']));
+            return;
           }
         }
+        sanitizedIdentifiersMap.delete(idNode.name);
       }
 
       function isSafeRedirectPart(argNode) {
-        if (!argNode) return false;
+        const sanitizedIdentifiersMap = currentScope();
+        const unwrapped = unwrapTsExpression(argNode);
+        if (!unwrapped) return false;
         if (
-          (argNode.type === 'Literal' || argNode.type === 'StringLiteral') &&
-          typeof argNode.value === 'string'
+          (unwrapped.type === 'Literal' || unwrapped.type === 'StringLiteral') &&
+          typeof unwrapped.value === 'string'
         ) {
-          // Internal relative path (single leading slash) or explicit HTTPS static constant
-          return (
-            (argNode.value.startsWith('/') && !argNode.value.startsWith('//')) ||
-            argNode.value.startsWith('https://')
-          );
+          return isStaticSafeRedirectString(unwrapped.value);
+        }
+        if (
+          unwrapped.type === 'TemplateLiteral' &&
+          (!unwrapped.expressions || unwrapped.expressions.length === 0)
+        ) {
+          const rawStr =
+            unwrapped.quasis && unwrapped.quasis[0] && unwrapped.quasis[0].value
+              ? String(unwrapped.quasis[0].value.cooked ?? unwrapped.quasis[0].value.raw ?? '')
+              : '';
+          return isStaticSafeRedirectString(rawStr);
         }
         if (isSanitizedNode(argNode, 'redirect', sanitizedIdentifiersMap)) return true;
-        if (argNode.type === 'Identifier') {
-          const sinks = sanitizedIdentifiersMap.get(argNode.name);
+        if (unwrapped.type === 'Identifier' && sanitizedIdentifiersMap) {
+          const sinks = sanitizedIdentifiersMap.get(unwrapped.name);
           if (sinks && (sinks.has('*') || sinks.has('redirect') || sinks.has('navigation'))) {
             return true;
           }
         }
         if (
-          argNode.type === 'NewExpression' &&
-          argNode.callee &&
-          argNode.callee.type === 'Identifier' &&
-          argNode.callee.name === 'URL'
+          unwrapped.type === 'NewExpression' &&
+          unwrapped.callee &&
+          unwrapped.callee.type === 'Identifier' &&
+          unwrapped.callee.name === 'URL'
         ) {
-          const [pathArg, originArg] = argNode.arguments || [];
+          const [pathArg, originArg] = unwrapped.arguments || [];
           return (
             isSafeRedirectPart(pathArg) &&
             (!originArg || isSafeRedirectPart(originArg))
@@ -210,29 +440,106 @@ const rules = {
         return false;
       }
 
+      function checkResponseInitLocationHeaders(initArg) {
+        const cur = unwrapTsExpression(initArg);
+        if (!cur || cur.type !== 'ObjectExpression') return;
+        for (const prop of cur.properties || []) {
+          if (!prop || prop.type === 'SpreadElement' || !prop.key) continue;
+          const keyName = prop.key.name || prop.key.value;
+          if (keyName === 'headers' && prop.value) {
+            for (const locVal of extractLocationHeaderValueExpr(prop.value)) {
+              if (!isSafeRedirectPart(locVal)) {
+                context.report({
+                  node: locVal,
+                  message:
+                    'Unvalidated Location redirect header. Route redirect paths through sanitizeRedirectPath() and origins through resolveCanonicalAuthOrigin() or buildAuthRedirectUrl().',
+                });
+              }
+            }
+          }
+        }
+      }
+
       return {
+        Program: enterRedirectScope,
+        'Program:exit': exitRedirectScope,
+        FunctionDeclaration: enterRedirectScope,
+        'FunctionDeclaration:exit': exitRedirectScope,
+        FunctionExpression: enterRedirectScope,
+        'FunctionExpression:exit': exitRedirectScope,
+        ArrowFunctionExpression: enterRedirectScope,
+        'ArrowFunctionExpression:exit': exitRedirectScope,
         VariableDeclarator(node) {
-          checkInitSanitized(node.id, node.init);
+          checkInitSanitized(node.id, node.init, '=');
         },
         AssignmentExpression(node) {
-          checkInitSanitized(node.left, node.right);
+          checkInitSanitized(node.left, node.right, node.operator);
+        },
+        NewExpression(node) {
+          const { objectName, methodName } = getCalleeName(node);
+          if (objectName === null && methodName === 'Headers') {
+            for (const locVal of extractLocationHeaderValueExpr(node.arguments && node.arguments[0])) {
+              if (!isSafeRedirectPart(locVal)) {
+                context.report({
+                  node: locVal,
+                  message:
+                    'Unvalidated Location redirect header. Route redirect paths through sanitizeRedirectPath() and origins through resolveCanonicalAuthOrigin() or buildAuthRedirectUrl().',
+                });
+              }
+            }
+          }
+          if (objectName === null && (methodName === 'Response' || methodName === 'NextResponse')) {
+            checkResponseInitLocationHeaders(node.arguments && node.arguments[1]);
+          }
         },
         CallExpression(node) {
           const { objectName, methodName } = getCalleeName(node);
           const isRedirectCall =
             ((objectName === 'NextResponse' || objectName === 'Response') &&
               methodName === 'redirect') ||
-            (objectName === null && methodName === 'redirect');
+            (objectName === null &&
+              (methodName === 'redirect' || methodName === 'permanentRedirect'));
 
-          if (!isRedirectCall) return;
+          if (isRedirectCall) {
+            const targetArg = node.arguments && node.arguments[0];
+            if (!targetArg || !isSafeRedirectPart(targetArg)) {
+              context.report({
+                node: targetArg || node,
+                message:
+                  'Unvalidated redirect target. Route redirect paths through sanitizeRedirectPath() and origins through resolveCanonicalAuthOrigin() or buildAuthRedirectUrl().',
+              });
+            }
+            return;
+          }
 
-          const targetArg = node.arguments && node.arguments[0];
-          if (!targetArg || !isSafeRedirectPart(targetArg)) {
-            context.report({
-              node: targetArg || node,
-              message:
-                'Unvalidated redirect target. Route redirect paths through sanitizeRedirectPath() and origins through resolveCanonicalAuthOrigin() or buildAuthRedirectUrl().',
-            });
+          if (
+            (methodName === 'set' || methodName === 'append') &&
+            (objectName === 'headers' || String(objectName || '').toLowerCase().endsWith('headers'))
+          ) {
+            const hdrKey = node.arguments && node.arguments[0];
+            const hdrVal = node.arguments && node.arguments[1];
+            if (
+              hdrKey &&
+              (hdrKey.type === 'Literal' || hdrKey.type === 'StringLiteral') &&
+              typeof hdrKey.value === 'string' &&
+              /^location$/i.test(hdrKey.value.trim()) &&
+              hdrVal &&
+              !isSafeRedirectPart(hdrVal)
+            ) {
+              context.report({
+                node: hdrVal,
+                message:
+                  'Unvalidated Location redirect header. Route redirect paths through sanitizeRedirectPath() and origins through resolveCanonicalAuthOrigin() or buildAuthRedirectUrl().',
+              });
+            }
+            return;
+          }
+
+          if (
+            (objectName === 'NextResponse' || objectName === 'Response') &&
+            methodName === 'json'
+          ) {
+            checkResponseInitLocationHeaders(node.arguments && node.arguments[1]);
           }
         },
       };
@@ -281,6 +588,18 @@ const rules = {
         },
         CallExpression(node) {
           if (!isClientFile) return;
+          const { objectName, methodName } = getCalleeName(node);
+          if (objectName === 'Object' && methodName === 'assign') {
+            for (const arg of node.arguments || []) {
+              if (isProcessEnvObject(arg)) {
+                context.report({
+                  node: arg,
+                  message:
+                    'Shallow cloning process.env in client code is forbidden. Access process.env.NEXT_PUBLIC_* directly.',
+                });
+              }
+            }
+          }
           if (
             node.callee &&
             (node.callee.type === 'Import' ||
@@ -296,6 +615,16 @@ const rules = {
             }
           }
         },
+        SpreadElement(node) {
+          if (!isClientFile) return;
+          if (isProcessEnvObject(node.argument)) {
+            context.report({
+              node,
+              message:
+                'Spreading process.env in client code is forbidden. Access process.env.NEXT_PUBLIC_* directly.',
+            });
+          }
+        },
         ImportExpression(node) {
           if (!isClientFile) return;
           const arg0 = node.source;
@@ -306,6 +635,14 @@ const rules = {
           ) {
             checkImportSource(arg0, arg0.value);
           }
+        },
+        AssignmentExpression(node) {
+          if (!isClientFile || !node.right || !isProcessEnvObject(node.right)) return;
+          context.report({
+            node: node.right,
+            message:
+              'Aliasing process.env to a variable in client code is forbidden. Access process.env.NEXT_PUBLIC_* directly.',
+          });
         },
         MemberExpression(node) {
           if (!isClientFile) return;
@@ -590,15 +927,24 @@ const rules = {
                       prop &&
                       (prop.type === 'Property' || prop.type === 'ObjectProperty') &&
                       prop.key &&
-                      (prop.key.name || prop.key.value) === 'shell' &&
-                      prop.value &&
-                      (prop.value.type === 'BooleanLiteral' || prop.value.type === 'Literal') &&
-                      prop.value.value === true
+                      (prop.key.name || prop.key.value) === 'shell'
                     ) {
-                      context.report({
-                        node: prop,
-                        message: `Passing { shell: true } to "${methodName}()" in scripts/ is forbidden (Command Injection risk). Use array arguments with shell: false.`,
-                      });
+                      const isStrictFalse =
+                        prop.value &&
+                        (prop.value.type === 'BooleanLiteral' || prop.value.type === 'Literal') &&
+                        prop.value.value === false;
+                      if (!isStrictFalse) {
+                        const isStrictTrue =
+                          prop.value &&
+                          (prop.value.type === 'BooleanLiteral' || prop.value.type === 'Literal') &&
+                          prop.value.value === true;
+                        context.report({
+                          node: prop,
+                          message: isStrictTrue
+                            ? `Passing { shell: true } to "${methodName}()" in scripts/ is forbidden (Command Injection risk). Use array arguments with { shell: false }.`
+                            : `Passing non-false "shell" option to "${methodName}()" in scripts/ is forbidden (Command Injection risk). Use array arguments with { shell: false } explicitly.`,
+                        });
+                      }
                     }
                   }
                 }
@@ -658,6 +1004,10 @@ const rules = {
       if (isTestOrMockFile(filename)) return {};
 
       const visitedReplaceChains = new WeakSet();
+      const domParserVars = new Set();
+      const isAllowedDomParserFile =
+        filename === 'src/lib/epub/epub-reader.ts' ||
+        filename.endsWith('/src/lib/epub/epub-reader.ts');
       const OTHER_UNESCAPE_ENTITIES = new Set(['&lt;', '&gt;', '&quot;', '&apos;', '&#39;', '&#039;', '&#x27;']);
       const RAW_ESCAPE_TO_ENTITY = new Map([
         ['<', '&lt;'],
@@ -898,6 +1248,22 @@ const rules = {
             }
           }
         },
+        VariableDeclarator(node) {
+          if (node.id && node.id.type === 'Identifier' && node.init) {
+            const initUnwrapped = unwrapTsExpression(node.init);
+            if (
+              initUnwrapped &&
+              initUnwrapped.type === 'NewExpression' &&
+              initUnwrapped.callee &&
+              initUnwrapped.callee.type === 'Identifier' &&
+              initUnwrapped.callee.name === 'DOMParser'
+            ) {
+              domParserVars.add(node.id.name);
+            } else {
+              domParserVars.delete(node.id.name);
+            }
+          }
+        },
         CallExpression(node) {
           const { objectName, methodName } = getCalleeName(node);
           if (
@@ -912,13 +1278,63 @@ const rules = {
           }
           if (
             methodName === 'insertAdjacentHTML' ||
-            methodName === 'createContextualFragment'
+            methodName === 'createContextualFragment' ||
+            methodName === 'setHTMLUnsafe' ||
+            methodName === 'parseHTMLUnsafe'
           ) {
             context.report({
               node,
               message: `Unsafe HTML parsing sink ".${methodName}()" is forbidden.`,
             });
             return;
+          }
+          if (methodName === 'parseFromString') {
+            const calleeObj =
+              node.callee &&
+              (node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression')
+                ? unwrapTsExpression(node.callee.object)
+                : null;
+            const isInlineDomParser =
+              calleeObj &&
+              calleeObj.type === 'NewExpression' &&
+              calleeObj.callee &&
+              calleeObj.callee.type === 'Identifier' &&
+              calleeObj.callee.name === 'DOMParser';
+            if (isInlineDomParser || (objectName && domParserVars.has(objectName))) {
+              const mimeCandidates = extractExprLeadingStrings(node.arguments && node.arguments[1]);
+              if (mimeCandidates.some((m) => typeof m === 'string' && m.trim().toLowerCase() === 'image/svg+xml')) {
+                context.report({
+                  node,
+                  message:
+                    'DOMParser.parseFromString(..., "image/svg+xml") executes SVG script vectors and is strictly forbidden.',
+                });
+                return;
+              }
+              if (!isAllowedDomParserFile) {
+                context.report({
+                  node,
+                  message:
+                    'Unsafe HTML/XML parsing sink "DOMParser.parseFromString()" is restricted to src/lib/epub/epub-reader.ts.',
+                });
+                return;
+              }
+              if (
+                mimeCandidates.length === 0 ||
+                mimeCandidates.some(
+                  (m) =>
+                    !['text/html', 'application/xml', 'application/xhtml+xml'].includes(
+                      String(m || '').trim().toLowerCase()
+                    )
+                )
+              ) {
+                context.report({
+                  node,
+                  message:
+                    'DOMParser.parseFromString() inside src/lib/epub/epub-reader.ts must pass static HTML/XML MIME types only.',
+                });
+                return;
+              }
+            }
           }
           if (
             methodName === 'setAttribute' &&
@@ -1102,28 +1518,22 @@ const rules = {
         const parentScope = currentScope();
         const taintedVars = new Map(parentScope ? parentScope.taintedVars : undefined);
         const sanitizedVars = new Map(parentScope ? parentScope.sanitizedVars : undefined);
+        const fetchAliases = new Set(parentScope ? parentScope.fetchAliases : undefined);
 
         // Shadow any inherited module/outer variable that matches this function's own parameters
         if (fnNode && Array.isArray(fnNode.params)) {
           for (const param of fnNode.params) {
-            if (param.type === 'Identifier') {
-              taintedVars.delete(param.name);
-              sanitizedVars.delete(param.name);
-            } else if (param.type === 'AssignmentPattern' && param.left && param.left.type === 'Identifier') {
-              taintedVars.delete(param.left.name);
-              sanitizedVars.delete(param.left.name);
-            } else if (param.type === 'ObjectPattern') {
+            for (const name of extractPatternBindingNames(param)) {
+              taintedVars.delete(name);
+              sanitizedVars.delete(name);
+              fetchAliases.delete(name);
+            }
+            if (param.type === 'ObjectPattern') {
               for (const prop of param.properties || []) {
                 const keyName = prop.key && prop.key.name;
-                if (keyName === 'params') {
-                  if (prop.value && prop.value.type === 'Identifier') {
-                    taintedVars.set(prop.value.name, 'request params');
-                  } else if (prop.value && prop.value.type === 'ObjectPattern') {
-                    for (const nested of prop.value.properties || []) {
-                      if (nested.value && nested.value.type === 'Identifier') {
-                        taintedVars.set(nested.value.name, 'request params');
-                      }
-                    }
+                if (keyName === 'params' && prop.value) {
+                  for (const paramBinding of extractPatternBindingNames(prop.value)) {
+                    taintedVars.set(paramBinding, 'request params');
                   }
                 }
               }
@@ -1131,64 +1541,93 @@ const rules = {
           }
         }
 
-        scopeStack.push({ taintedVars, sanitizedVars });
+        scopeStack.push({ taintedVars, sanitizedVars, fetchAliases });
       }
 
       function exitFunctionScope() {
         scopeStack.pop();
       }
 
-      function recordBindingFromInit(idNode, initNode) {
+      function recordBindingFromInit(idNode, initNode, operator = '=') {
         const scope = currentScope();
-        if (!scope || !idNode || !initNode) return;
+        if (!scope || !idNode) return;
 
-        const sinks = getNodeSanitizedSinks(initNode, scope.sanitizedVars, scope.taintedVars);
-        if (sinks && idNode.type === 'Identifier') {
-          scope.sanitizedVars.set(idNode.name, sinks);
-          if (sinks.has('*')) {
-            scope.taintedVars.delete(idNode.name);
-            return;
+        // Uninitialized declarations (`let x;`) shadow outer tainted/sanitized state cleanly
+        if (!initNode) {
+          for (const boundName of extractPatternBindingNames(idNode)) {
+            scope.taintedVars.delete(boundName);
+            scope.sanitizedVars.delete(boundName);
+            scope.fetchAliases.delete(boundName);
           }
+          return;
         }
 
-        // `const { searchParams } = new URL(request.url)` or `request.nextUrl`
-        if (idNode.type === 'ObjectPattern') {
-          const initTaint = evaluateNodeTaint(
+        // Compound assignments (`+=`, `||=`, `??=`, `&&=`): propagate RHS taint, keep LHS taint, evict stale sanitization
+        if (operator !== '=') {
+          const rhsTaint = evaluateNodeTaint(
             initNode,
             scope.taintedVars,
             scope.sanitizedVars,
             'UNKNOWN'
           );
-          for (const prop of idNode.properties || []) {
-            const targetId =
-              prop.value && prop.value.type === 'Identifier'
-                ? prop.value.name
-                : prop.key && prop.key.type === 'Identifier'
-                  ? prop.key.name
-                  : null;
-            if (!targetId) continue;
-            if (targetId === 'searchParams') {
-              // searchParams object itself is handled when `.get(...)` is called
-              continue;
-            }
-            if (initTaint) {
-              scope.taintedVars.set(targetId, initTaint);
+          for (const boundName of extractPatternBindingNames(idNode)) {
+            scope.sanitizedVars.delete(boundName);
+            scope.fetchAliases.delete(boundName);
+            if (rhsTaint) {
+              scope.taintedVars.set(boundName, rhsTaint);
             }
           }
           return;
         }
 
         if (idNode.type === 'Identifier') {
+          if (isFetchReferenceExpr(initNode, scope.fetchAliases)) {
+            scope.fetchAliases.add(idNode.name);
+          } else {
+            scope.fetchAliases.delete(idNode.name);
+          }
+
+          const sinks = getNodeSanitizedSinks(initNode, scope.sanitizedVars, scope.taintedVars);
           const taintSource = evaluateNodeTaint(
             initNode,
             scope.taintedVars,
             scope.sanitizedVars,
             'UNKNOWN'
           );
+          if (sinks) {
+            scope.sanitizedVars.set(idNode.name, sinks);
+            if (sinks.has('*')) {
+              scope.taintedVars.delete(idNode.name);
+            } else if (taintSource) {
+              scope.taintedVars.set(idNode.name, taintSource);
+            } else {
+              scope.taintedVars.delete(idNode.name);
+            }
+            return;
+          }
+
+          scope.sanitizedVars.delete(idNode.name);
           if (taintSource) {
             scope.taintedVars.set(idNode.name, taintSource);
-          } else if (!sinks) {
+          } else {
             scope.taintedVars.delete(idNode.name);
+          }
+          return;
+        }
+
+        const initTaint = evaluateNodeTaint(
+          initNode,
+          scope.taintedVars,
+          scope.sanitizedVars,
+          'UNKNOWN'
+        );
+        for (const targetId of extractPatternBindingNames(idNode, { excludeNames: ['searchParams'] })) {
+          scope.sanitizedVars.delete(targetId);
+          scope.fetchAliases.delete(targetId);
+          if (initTaint) {
+            scope.taintedVars.set(targetId, initTaint);
+          } else {
+            scope.taintedVars.delete(targetId);
           }
         }
       }
@@ -1255,7 +1694,39 @@ const rules = {
             }
           }
 
-          recordBindingFromInit(node.left, node.right);
+          recordBindingFromInit(node.left, node.right, node.operator);
+        },
+
+        JSXAttribute(node) {
+          const scope = currentScope();
+          if (!scope || !node.name || node.name.type !== 'JSXIdentifier') return;
+          const attrName = node.name.name;
+          if (
+            attrName !== 'href' &&
+            attrName !== 'action' &&
+            attrName !== 'formAction' &&
+            attrName !== 'src'
+          ) {
+            return;
+          }
+          if (!node.value || node.value.type !== 'JSXExpressionContainer' || !node.value.expression) {
+            return;
+          }
+          if (isSafeClientNavigationTarget(node.value.expression)) {
+            return;
+          }
+          const taint = evaluateNodeTaint(
+            node.value.expression,
+            scope.taintedVars,
+            scope.sanitizedVars,
+            'navigation'
+          );
+          if (taint) {
+            context.report({
+              node: node.value.expression,
+              message: `Tainted data from ${taint} reaches JSX "${attrName}" sink without sanitization.`,
+            });
+          }
         },
 
         IfStatement(node) {
@@ -1338,12 +1809,8 @@ const rules = {
           const isNodeHttpCall =
             (objectName === 'http' || objectName === 'https' || objectName === 'client') &&
             (methodName === 'get' || methodName === 'request');
-          if (
-            (objectName === null && methodName === 'fetch') ||
-            ((objectName === 'globalThis' || objectName === 'window') &&
-              methodName === 'fetch') ||
-            isNodeHttpCall
-          ) {
+          const isFetchSinkCall = isFetchCall(node, scope.fetchAliases);
+          if (isFetchSinkCall || isNodeHttpCall) {
             const taint = evaluateNodeTaint(
               arg0,
               scope.taintedVars,
@@ -1359,11 +1826,12 @@ const rules = {
             return;
           }
 
-          // 2. SINK: NextResponse.redirect / Response.redirect / redirect
+          // 2. SINK: NextResponse.redirect / Response.redirect / redirect / permanentRedirect / Location headers
           if (
             ((objectName === 'NextResponse' || objectName === 'Response') &&
               methodName === 'redirect') ||
-            (objectName === null && methodName === 'redirect')
+            (objectName === null &&
+              (methodName === 'redirect' || methodName === 'permanentRedirect'))
           ) {
             const taint = evaluateNodeTaint(
               arg0,
@@ -1374,10 +1842,78 @@ const rules = {
             if (taint) {
               context.report({
                 node: arg0,
-                message: `Tainted data from ${taint} reaches redirect() sink without sanitization (Open Redirect risk). Use sanitizeRedirectPath() and resolveCanonicalAuthOrigin().`,
+                message: `Tainted data from ${taint} reaches ${methodName}() sink without sanitization (Open Redirect risk). Use sanitizeRedirectPath() and resolveCanonicalAuthOrigin().`,
               });
             }
             return;
+          }
+
+          if (
+            (methodName === 'set' || methodName === 'append') &&
+            (objectName === 'headers' || String(objectName || '').toLowerCase().endsWith('headers')) &&
+            arg0 &&
+            (arg0.type === 'Literal' || arg0.type === 'StringLiteral') &&
+            typeof arg0.value === 'string' &&
+            /^location$/i.test(arg0.value.trim()) &&
+            arg1
+          ) {
+            const locTaint = evaluateNodeTaint(
+              arg1,
+              scope.taintedVars,
+              scope.sanitizedVars,
+              'redirect'
+            );
+            if (locTaint) {
+              context.report({
+                node: arg1,
+                message: `Tainted data from ${locTaint} reaches Location redirect header without sanitization (Open Redirect risk). Use sanitizeRedirectPath() and resolveCanonicalAuthOrigin().`,
+              });
+            }
+            return;
+          }
+
+          if (
+            (objectName === 'NextResponse' || objectName === 'Response') &&
+            methodName === 'json' &&
+            arg1 &&
+            arg1.type === 'ObjectExpression'
+          ) {
+            for (const prop of arg1.properties || []) {
+              if (!prop || prop.type === 'SpreadElement' || !prop.key) continue;
+              if ((prop.key.name || prop.key.value) === 'headers' && prop.value) {
+                for (const locVal of extractLocationHeaderValueExpr(prop.value)) {
+                  const locTaint = evaluateNodeTaint(
+                    locVal,
+                    scope.taintedVars,
+                    scope.sanitizedVars,
+                    'redirect'
+                  );
+                  if (locTaint) {
+                    context.report({
+                      node: locVal,
+                      message: `Tainted data from ${locTaint} reaches Location redirect header without sanitization (Open Redirect risk).`,
+                    });
+                  }
+                }
+              }
+            }
+          }
+
+          // 2b. SINK: DOMParser.parseFromString(taintedHtml, ...)
+          if (methodName === 'parseFromString' && arg0) {
+            const parseTaint = evaluateNodeTaint(
+              arg0,
+              scope.taintedVars,
+              scope.sanitizedVars,
+              'dom'
+            );
+            if (parseTaint) {
+              context.report({
+                node: arg0,
+                message: `Tainted data from ${parseTaint} reaches DOMParser.parseFromString() sink without sanitization.`,
+              });
+              return;
+            }
           }
 
           // 3. SINK: Database writes (.insert, .upsert, .update, .rpc)
@@ -1424,8 +1960,14 @@ const rules = {
                       p.value.value === false
                   )
               );
-            const sinkKind = isDirectNoShellSpawn ? 'navigation' : 'shell';
-            for (const arg of node.arguments || []) {
+            const callArgs = node.arguments || [];
+            for (let idx = 0; idx < callArgs.length; idx += 1) {
+              const arg = callArgs[idx];
+              const sinkKind = isDirectNoShellSpawn
+                ? idx === 0
+                  ? 'shell'
+                  : 'local-dev-url'
+                : 'shell';
               const taint = evaluateNodeTaint(
                 arg,
                 scope.taintedVars,
@@ -1486,37 +2028,7 @@ const rules = {
             (methodName === 'push' || methodName === 'replace') &&
             arg0
           ) {
-            let safeClientPrefix = false;
-            let unwrapped = arg0;
-            while (
-              unwrapped &&
-              (unwrapped.type === 'TSAsExpression' ||
-                unwrapped.type === 'TSTypeAssertion' ||
-                unwrapped.type === 'TSNonNullExpression' ||
-                unwrapped.type === 'ParenthesizedExpression')
-            ) {
-              unwrapped = unwrapped.expression;
-            }
-            if (unwrapped && unwrapped.type === 'TemplateLiteral') {
-              const q0 = unwrapped.quasis && unwrapped.quasis[0] && unwrapped.quasis[0].value
-                ? String(unwrapped.quasis[0].value.cooked ?? unwrapped.quasis[0].value.raw ?? '')
-                : '';
-              if (/^\/[^\/\\]/.test(q0)) {
-                safeClientPrefix = true;
-              } else if (q0 === '' && unwrapped.expressions && unwrapped.expressions[0]) {
-                const firstExprInfo = getCalleeName({ callee: unwrapped.expressions[0] });
-                const firstObj =
-                  unwrapped.expressions[0].type === 'MemberExpression' &&
-                  unwrapped.expressions[0].object &&
-                  unwrapped.expressions[0].object.type === 'Identifier'
-                    ? unwrapped.expressions[0].object.name
-                    : firstExprInfo.objectName;
-                if (firstObj === 'ROUTES') {
-                  safeClientPrefix = true;
-                }
-              }
-            }
-            if (!safeClientPrefix) {
+            if (!isSafeClientNavigationTarget(arg0)) {
               const taint = evaluateNodeTaint(
                 arg0,
                 scope.taintedVars,
@@ -1590,17 +2102,37 @@ const rules = {
           }
         },
 
+        OptionalCallExpression(node) {
+          const scope = currentScope();
+          if (!scope) return;
+          if (isFetchCall(node, scope.fetchAliases)) {
+            const arg0 = node.arguments && node.arguments[0];
+            const taint = evaluateNodeTaint(
+              arg0,
+              scope.taintedVars,
+              scope.sanitizedVars,
+              'fetch'
+            );
+            if (taint) {
+              context.report({
+                node: arg0,
+                message: `Tainted data from ${taint} reaches fetch() sink without sanitization (SSRF risk). Validate with isAllowedR2EndpointUrl() or numeric/origin sanitization first.`,
+              });
+            }
+          }
+        },
         NewExpression(node) {
           const scope = currentScope();
           if (!scope) return;
           const { objectName, methodName } = getCalleeName(node);
+          const arg0 = node.arguments && node.arguments[0];
+          const arg1 = node.arguments && node.arguments[1];
           if (
             methodName === 'RegExp' &&
             (objectName === null ||
               objectName === 'globalThis' ||
               objectName === 'window')
           ) {
-            const arg0 = node.arguments && node.arguments[0];
             const taint = evaluateNodeTaint(
               arg0,
               scope.taintedVars,
@@ -1612,6 +2144,66 @@ const rules = {
                 node: arg0,
                 message: `Tainted data from ${taint} reaches dynamic new RegExp() constructor without sanitization (ReDoS CWE-1333 risk).`,
               });
+            }
+          } else if (
+            methodName === 'Request' &&
+            (objectName === null ||
+              objectName === 'globalThis' ||
+              objectName === 'window' ||
+              objectName === 'self' ||
+              objectName === 'global')
+          ) {
+            const taint = evaluateNodeTaint(
+              arg0,
+              scope.taintedVars,
+              scope.sanitizedVars,
+              'fetch'
+            );
+            if (taint) {
+              context.report({
+                node: arg0,
+                message: `Tainted data from ${taint} reaches new Request() sink without sanitization (SSRF risk). Validate with isAllowedR2EndpointUrl() or numeric/origin sanitization first.`,
+              });
+            }
+          } else if (objectName === null && methodName === 'Headers' && arg0) {
+            for (const locVal of extractLocationHeaderValueExpr(arg0)) {
+              const locTaint = evaluateNodeTaint(
+                locVal,
+                scope.taintedVars,
+                scope.sanitizedVars,
+                'redirect'
+              );
+              if (locTaint) {
+                context.report({
+                  node: locVal,
+                  message: `Tainted data from ${locTaint} reaches Location redirect header without sanitization (Open Redirect risk).`,
+                });
+              }
+            }
+          } else if (
+            objectName === null &&
+            (methodName === 'Response' || methodName === 'NextResponse') &&
+            arg1 &&
+            arg1.type === 'ObjectExpression'
+          ) {
+            for (const prop of arg1.properties || []) {
+              if (!prop || prop.type === 'SpreadElement' || !prop.key) continue;
+              if ((prop.key.name || prop.key.value) === 'headers' && prop.value) {
+                for (const locVal of extractLocationHeaderValueExpr(prop.value)) {
+                  const locTaint = evaluateNodeTaint(
+                    locVal,
+                    scope.taintedVars,
+                    scope.sanitizedVars,
+                    'redirect'
+                  );
+                  if (locTaint) {
+                    context.report({
+                      node: locVal,
+                      message: `Tainted data from ${locTaint} reaches Location redirect header without sanitization (Open Redirect risk).`,
+                    });
+                  }
+                }
+              }
             }
           }
         },
@@ -1641,66 +2233,183 @@ const rules = {
       if (isTestOrMockFile(filename)) return {};
 
       const isPublicApiRoute = isApiRouteFile(filename);
-      const httpHandlerNodes = new Map();
-      const handlerStack = [];
-      const helperHasHeaders = new Set();
-      let hasFileApiSecurityHeaders = false;
-      const handlerStats = new Map();
+      const HTTP_EXPORT_METHODS = new Set([
+        'GET',
+        'POST',
+        'PUT',
+        'DELETE',
+        'PATCH',
+        'HEAD',
+        'OPTIONS',
+      ]);
+      const fnStack = [];
+      const fnStatsMap = new WeakMap();
+      const namedDecls = new Map();
+      const headerConstNames = new Set();
+      const exportedHandlers = [];
 
-      function enterPossibleHandler(node) {
-        if (httpHandlerNodes.has(node)) {
-          handlerStack.push(node);
+      function getOrCreateFnStats(fnNode) {
+        let stats = fnStatsMap.get(fnNode);
+        if (!stats) {
+          stats = {
+            hasDirectRateLimiter: false,
+            hasDirectHeaders: false,
+            calledIdentifiers: new Set(),
+          };
+          fnStatsMap.set(fnNode, stats);
+        }
+        return stats;
+      }
+
+      function exprBuildsApiHeaders(exprNode, visited = new Set(), depth = 0) {
+        if (!exprNode || typeof exprNode !== 'object' || depth > 8 || visited.has(exprNode)) {
+          return false;
+        }
+        visited.add(exprNode);
+        const cur = unwrapTsExpression(exprNode);
+        if (!cur) return false;
+        if (cur.type === 'Identifier') {
+          return headerConstNames.has(cur.name);
+        }
+        if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
+          const { methodName } = getCalleeName(cur);
+          if (
+            methodName === 'buildApiSecurityHeaders' ||
+            methodName === 'createNoStoreErrorResponse' ||
+            methodName === 'createRateLimitErrorResponse'
+          ) {
+            return true;
+          }
+        }
+        if (
+          cur.type === 'FunctionDeclaration' ||
+          cur.type === 'FunctionExpression' ||
+          cur.type === 'ArrowFunctionExpression'
+        ) {
+          return false;
+        }
+        for (const [k, v] of Object.entries(cur)) {
+          if (k === 'parent' || k === 'loc' || k === 'range' || k === 'tokens' || k === 'comments') {
+            continue;
+          }
+          if (Array.isArray(v)) {
+            for (const item of v) {
+              if (item && typeof item === 'object' && exprBuildsApiHeaders(item, visited, depth + 1)) {
+                return true;
+              }
+            }
+          } else if (v && typeof v === 'object') {
+            if (exprBuildsApiHeaders(v, visited, depth + 1)) return true;
+          }
+        }
+        return false;
+      }
+
+      function enterAnyFunction(node) {
+        getOrCreateFnStats(node);
+        fnStack.push(node);
+      }
+
+      function exitAnyFunction(node) {
+        if (fnStack.length > 0 && fnStack[fnStack.length - 1] === node) {
+          fnStack.pop();
         }
       }
-      function exitPossibleHandler(node) {
-        if (handlerStack.length > 0 && handlerStack[handlerStack.length - 1] === node) {
-          handlerStack.pop();
+
+      function resolveHandlerCandidates(exprNode, visitedNames = new Set()) {
+        const cur = unwrapTsExpression(exprNode);
+        if (!cur) return [];
+        if (
+          cur.type === 'FunctionDeclaration' ||
+          cur.type === 'FunctionExpression' ||
+          cur.type === 'ArrowFunctionExpression'
+        ) {
+          return [cur];
         }
+        if (cur.type === 'Identifier') {
+          if (visitedNames.has(cur.name) || !namedDecls.has(cur.name)) return [];
+          visitedNames.add(cur.name);
+          return resolveHandlerCandidates(namedDecls.get(cur.name), visitedNames);
+        }
+        if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
+          const out = [...resolveHandlerCandidates(cur.callee, visitedNames)];
+          for (const arg of cur.arguments || []) {
+            out.push(...resolveHandlerCandidates(arg, visitedNames));
+          }
+          return out;
+        }
+        return [];
       }
 
       return {
+        FunctionDeclaration(node) {
+          if (node.id && node.id.type === 'Identifier') {
+            namedDecls.set(node.id.name, node);
+          }
+          enterAnyFunction(node);
+        },
+        'FunctionDeclaration:exit': exitAnyFunction,
+        FunctionExpression: enterAnyFunction,
+        'FunctionExpression:exit': exitAnyFunction,
+        ArrowFunctionExpression: enterAnyFunction,
+        'ArrowFunctionExpression:exit': exitAnyFunction,
+
+        VariableDeclarator(node) {
+          if (node.id && node.id.type === 'Identifier' && node.init) {
+            namedDecls.set(node.id.name, node.init);
+            if (exprBuildsApiHeaders(node.init)) {
+              headerConstNames.add(node.id.name);
+            }
+          }
+        },
+
         ExportNamedDeclaration(node) {
-          if (!isPublicApiRoute || !node.declaration) return;
-          if (
-            node.declaration.type === 'FunctionDeclaration' &&
-            node.declaration.id &&
-            ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(
-              node.declaration.id.name
-            )
-          ) {
-            httpHandlerNodes.set(node.declaration, node.declaration.id.name);
-            handlerStats.set(node.declaration, {
-              name: node.declaration.id.name,
-              hasRateLimiterCheck: false,
-              hasApiSecurityHeaders: false,
-            });
-          } else if (node.declaration.type === 'VariableDeclaration') {
-            for (const decl of node.declaration.declarations || []) {
-              if (
-                decl &&
-                decl.id &&
-                decl.id.type === 'Identifier' &&
-                ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(decl.id.name) &&
-                decl.init &&
-                (decl.init.type === 'ArrowFunctionExpression' ||
-                  decl.init.type === 'FunctionExpression')
-              ) {
-                httpHandlerNodes.set(decl.init, decl.id.name);
-                handlerStats.set(decl.init, {
-                  name: decl.id.name,
-                  hasRateLimiterCheck: false,
-                  hasApiSecurityHeaders: false,
+          if (!isPublicApiRoute) return;
+          if (node.declaration) {
+            if (
+              node.declaration.type === 'FunctionDeclaration' &&
+              node.declaration.id &&
+              HTTP_EXPORT_METHODS.has(node.declaration.id.name)
+            ) {
+              exportedHandlers.push({
+                name: node.declaration.id.name,
+                reportNode: node.declaration,
+                targetExpr: node.declaration,
+              });
+            } else if (node.declaration.type === 'VariableDeclaration') {
+              for (const decl of node.declaration.declarations || []) {
+                if (
+                  decl &&
+                  decl.id &&
+                  decl.id.type === 'Identifier' &&
+                  HTTP_EXPORT_METHODS.has(decl.id.name) &&
+                  decl.init
+                ) {
+                  exportedHandlers.push({
+                    name: decl.id.name,
+                    reportNode: decl.init,
+                    targetExpr: decl.init,
+                  });
+                }
+              }
+            }
+          } else if (Array.isArray(node.specifiers) && !node.source) {
+            for (const spec of node.specifiers) {
+              if (!spec || spec.type !== 'ExportSpecifier' || !spec.exported) continue;
+              const exportedName =
+                spec.exported.type === 'Identifier'
+                  ? spec.exported.name
+                  : spec.exported.value;
+              if (exportedName && HTTP_EXPORT_METHODS.has(exportedName) && spec.local) {
+                exportedHandlers.push({
+                  name: exportedName,
+                  reportNode: spec,
+                  targetExpr: spec.local,
                 });
               }
             }
           }
         },
-        FunctionDeclaration: enterPossibleHandler,
-        'FunctionDeclaration:exit': exitPossibleHandler,
-        FunctionExpression: enterPossibleHandler,
-        'FunctionExpression:exit': exitPossibleHandler,
-        ArrowFunctionExpression: enterPossibleHandler,
-        'ArrowFunctionExpression:exit': exitPossibleHandler,
 
         MemberExpression(node) {
           if (!isProcessEnvObject(node.object)) return;
@@ -1725,32 +2434,66 @@ const rules = {
           }
         },
 
+        SpreadElement(node) {
+          if (!isPublicApiRoute) return;
+          const activeFn = fnStack.length > 0 ? fnStack[fnStack.length - 1] : null;
+          if (!activeFn || !node.argument || node.argument.type !== 'Identifier') return;
+          if (headerConstNames.has(node.argument.name)) {
+            getOrCreateFnStats(activeFn).hasDirectHeaders = true;
+          }
+        },
+
+        NewExpression(node) {
+          const { objectName, methodName } = getCalleeName(node);
+          if (
+            objectName === null &&
+            (methodName === 'Response' || methodName === 'NextResponse')
+          ) {
+            const bodyArg = node.arguments && node.arguments[0];
+            if (bodyArg && containsProcessEnvObject(bodyArg)) {
+              context.report({
+                node: bodyArg,
+                message:
+                  'Exposing raw process.env in an HTTP response body is strictly forbidden.',
+              });
+            }
+          }
+        },
+
         CallExpression(node) {
           const { objectName, methodName } = getCalleeName(node);
 
-          // Track RateLimiter.check() & buildApiSecurityHeaders() per exported HTTP handler
-          const activeHandler = handlerStack.length > 0 ? handlerStack[handlerStack.length - 1] : null;
-          const activeStats = activeHandler ? handlerStats.get(activeHandler) : null;
-          if (
-            isPublicApiRoute &&
-            methodName === 'check' &&
-            objectName &&
-            objectName.toLowerCase().includes('ratelimiter')
-          ) {
-            if (activeStats) {
-              activeStats.hasRateLimiterCheck = true;
+          // Track RateLimiter.check() & buildApiSecurityHeaders() per enclosing function + helper refs
+          const activeFn = fnStack.length > 0 ? fnStack[fnStack.length - 1] : null;
+          const activeStats = activeFn ? getOrCreateFnStats(activeFn) : null;
+          if (isPublicApiRoute && activeStats) {
+            if (
+              methodName === 'check' &&
+              objectName &&
+              objectName.toLowerCase().includes('ratelimiter')
+            ) {
+              activeStats.hasDirectRateLimiter = true;
             }
-          }
-          if (
-            isPublicApiRoute &&
-            (methodName === 'buildApiSecurityHeaders' ||
+            if (
+              methodName === 'buildApiSecurityHeaders' ||
               methodName === 'createNoStoreErrorResponse' ||
-              methodName === 'createRateLimitErrorResponse' ||
-              helperHasHeaders.has(methodName))
-          ) {
-            hasFileApiSecurityHeaders = true;
-            if (activeStats) {
-              activeStats.hasApiSecurityHeaders = true;
+              methodName === 'createRateLimitErrorResponse'
+            ) {
+              activeStats.hasDirectHeaders = true;
+            }
+            if (node.callee && node.callee.type === 'Identifier') {
+              activeStats.calledIdentifiers.add(node.callee.name);
+            }
+            for (const arg of node.arguments || []) {
+              const unwrappedArg = unwrapTsExpression(arg);
+              if (unwrappedArg && unwrappedArg.type === 'Identifier') {
+                activeStats.calledIdentifiers.add(unwrappedArg.name);
+                if (headerConstNames.has(unwrappedArg.name)) {
+                  activeStats.hasDirectHeaders = true;
+                }
+              } else if (exprBuildsApiHeaders(arg)) {
+                activeStats.hasDirectHeaders = true;
+              }
             }
           }
 
@@ -1845,17 +2588,20 @@ const rules = {
             }
           }
 
-          // Project Rule 5b: Never serialize `process.env` into NextResponse.json() or Response()
+          // Project Rule 5b: Never serialize `process.env` into NextResponse.json(), Response.json(), or JSON.stringify()
           if (
-            (objectName === 'NextResponse' && methodName === 'json') ||
-            (objectName === 'Response' && methodName === 'json')
+            ((objectName === 'NextResponse' || objectName === 'Response') &&
+              methodName === 'json') ||
+            (objectName === 'JSON' && methodName === 'stringify')
           ) {
             const bodyArg = node.arguments && node.arguments[0];
-            if (bodyArg && isProcessEnvObject(bodyArg)) {
+            if (bodyArg && containsProcessEnvObject(bodyArg)) {
               context.report({
                 node: bodyArg,
                 message:
-                  'Exposing raw process.env in an HTTP JSON response is strictly forbidden.',
+                  objectName === 'JSON'
+                    ? 'Exposing raw process.env via JSON.stringify() is strictly forbidden.'
+                    : 'Exposing raw process.env in an HTTP JSON response is strictly forbidden.',
               });
             }
           }
@@ -1863,17 +2609,40 @@ const rules = {
 
         'Program:exit'() {
           if (!isPublicApiRoute) return;
-          for (const [handlerNode, stats] of handlerStats.entries()) {
-            if (!stats.hasRateLimiterCheck) {
+          for (const handler of exportedHandlers) {
+            const queue = [...resolveHandlerCandidates(handler.targetExpr)];
+            const visitedFns = new Set();
+            let hasRateLimiterCheck = false;
+            let hasApiSecurityHeaders = false;
+
+            while (queue.length > 0) {
+              const fnNode = queue.shift();
+              if (!fnNode || visitedFns.has(fnNode)) continue;
+              visitedFns.add(fnNode);
+              const stats = fnStatsMap.get(fnNode);
+              if (!stats) continue;
+              if (stats.hasDirectRateLimiter) hasRateLimiterCheck = true;
+              if (stats.hasDirectHeaders) hasApiSecurityHeaders = true;
+              for (const refName of stats.calledIdentifiers) {
+                if (headerConstNames.has(refName)) {
+                  hasApiSecurityHeaders = true;
+                }
+                if (namedDecls.has(refName)) {
+                  queue.push(...resolveHandlerCandidates(namedDecls.get(refName)));
+                }
+              }
+            }
+
+            if (!hasRateLimiterCheck) {
               context.report({
-                node: handlerNode,
-                message: `Public API route handler "${stats.name}" must enforce rate limiting via RateLimiter.check() before processing requests.`,
+                node: handler.reportNode,
+                message: `Public API route handler "${handler.name}" must enforce rate limiting via RateLimiter.check() before processing requests.`,
               });
             }
-            if (!stats.hasApiSecurityHeaders && !hasFileApiSecurityHeaders) {
+            if (!hasApiSecurityHeaders) {
               context.report({
-                node: handlerNode,
-                message: `Public API route handler "${stats.name}" must enforce buildApiSecurityHeaders() (X-Content-Type-Options & Cross-Origin-Resource-Policy).`,
+                node: handler.reportNode,
+                message: `Public API route handler "${handler.name}" must enforce buildApiSecurityHeaders() (X-Content-Type-Options & Cross-Origin-Resource-Policy).`,
               });
             }
           }
@@ -2132,7 +2901,7 @@ const rules = {
           checkStringForRetiredGutendexUrl(node, combinedRaw);
         },
         CallExpression(node) {
-          const { objectName, methodName } = getCalleeName(node);
+          const { methodName } = getCalleeName(node);
 
           // CodeQL CWE-20 (js/incomplete-url-substring-sanitization): forbid bare hostname .includes('...gutenberg...')
           if (methodName === 'includes' && node.arguments && node.arguments.length === 1) {
@@ -2295,22 +3064,11 @@ const rules = {
           }
 
           // Check direct fetch('https://www.gutenberg.org/...') bypassing mirror rotation
-          const isFetch =
-            (objectName === null && methodName === 'fetch') ||
-            ((objectName === 'globalThis' || objectName === 'window') && methodName === 'fetch');
-          if (isFetch) {
-            const urlArg = node.arguments && node.arguments[0];
+          function checkPgFetchCall(fetchCallNode) {
+            if (!isFetchCall(fetchCallNode)) return;
+            const urlArg = fetchCallNode.arguments && fetchCallNode.arguments[0];
             if (!urlArg) return;
-            const rawUrl =
-              (urlArg.type === 'Literal' || urlArg.type === 'StringLiteral') &&
-              typeof urlArg.value === 'string'
-                ? urlArg.value
-                : urlArg.type === 'TemplateLiteral' &&
-                    urlArg.quasis &&
-                    urlArg.quasis[0] &&
-                    urlArg.quasis[0].value
-                  ? String(urlArg.quasis[0].value.raw || '')
-                  : '';
+            const rawUrl = extractStaticUrlString(urlArg);
 
             if (!isTestFile && /^https?:\/\/(?:www\.)?gutenberg\.org\b/i.test(rawUrl)) {
               context.report({
@@ -2329,6 +3087,31 @@ const rules = {
                   : 'Project Gutenberg policy violation (Rule 2/4): HTTP fetch() to Project Gutenberg / PGLAF mirrors in scripts/ is forbidden. Use rsync (gutenberg-rsync.js across ftp.ibiblio.org <-> aleph.gutenberg.org) or Cloudflare R2 (sync-featured-quotes.js).',
               });
             }
+          }
+          checkPgFetchCall(node);
+        },
+        OptionalCallExpression(node) {
+          if (!isFetchCall(node)) return;
+          const urlArg = node.arguments && node.arguments[0];
+          if (!urlArg) return;
+          const rawUrl = extractStaticUrlString(urlArg);
+
+          if (!isTestFile && /^https?:\/\/(?:www\.)?gutenberg\.org\b/i.test(rawUrl)) {
+            context.report({
+              node: urlArg,
+              message:
+                'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
+            });
+          } else if (
+            !isTestFile &&
+            /^https?:\/\/(?:aleph\.gutenberg\.org|aleph\.pglaf\.org|gutenberg\.pglaf\.org|gutenberg\.readingroo\.ms)\b/i.test(rawUrl)
+          ) {
+            context.report({
+              node: urlArg,
+              message: isRuntimeSrcFile
+                ? 'Project Gutenberg policy violation (ADR-084): runtime fetch() to Project Gutenberg mirrors in src/ is forbidden. Serve books and covers strictly from Cloudflare R2 via /api/books/content.'
+                : 'Project Gutenberg policy violation (Rule 2/4): HTTP fetch() to Project Gutenberg / PGLAF mirrors in scripts/ is forbidden. Use rsync (gutenberg-rsync.js across ftp.ibiblio.org <-> aleph.gutenberg.org) or Cloudflare R2 (sync-featured-quotes.js).',
+            });
           }
         },
       };
@@ -2357,7 +3140,7 @@ function runStandaloneAstSecurityAudit(rootDir) {
         if (entry !== 'node_modules' && entry !== '.next') {
           collectFiles(fullPath, list);
         }
-      } else if (/\.(ts|tsx|js|mjs)$/.test(entry) && !entry.endsWith('.d.ts')) {
+      } else if (/\.(?:[cm]?[tj]s|[tj]sx)$/.test(entry) && !entry.endsWith('.d.ts')) {
         list.push(fullPath);
       }
     }
@@ -2365,7 +3148,13 @@ function runStandaloneAstSecurityAudit(rootDir) {
   }
 
   const scriptsDir = path.join(rootDir, 'scripts');
-  const rootTargets = ['next.config.ts', path.join('public', 'sw.js')]
+  const rootTargets = [
+    'next.config.ts',
+    'vitest.config.mts',
+    'eslint.config.mjs',
+    'postcss.config.mjs',
+    path.join('public', 'sw.js'),
+  ]
     .map((rel) => path.join(rootDir, rel))
     .filter((abs) => fs.existsSync(abs));
   const files = [...collectFiles(srcDir), ...collectFiles(scriptsDir), ...rootTargets];

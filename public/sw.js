@@ -5,14 +5,15 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to normalized `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write only same-origin `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080
  */
 
-const CACHE_NAME = 'bookarium-app-shell-v7';
+const CACHE_NAME = 'bookarium-app-shell-v8';
 const MAX_MESSAGE_PRECACHE_URLS = 100;
 const MAX_DYNAMIC_CACHE_ENTRIES = 50;
+const MAX_EXTRACTED_HTML_ASSETS = 40;
 
 const SW_PRECACHE_HEADERS = {
   'x-bookarium-sw-precache': '1',
@@ -67,6 +68,14 @@ const STATIC_PRECACHE = [
 ];
 
 const STATIC_PRECACHE_SET = new Set(STATIC_PRECACHE);
+
+function isCacheableSameOriginResponse(response) {
+  if (!response || response.status !== 200 || response.type !== 'basic') {
+    return false;
+  }
+  const cacheControl = (response.headers?.get?.('cache-control') || '').toLowerCase();
+  return !cacheControl.includes('no-store') && !cacheControl.includes('private');
+}
 
 function isProtectedStaticCacheUrl(rawUrl) {
   try {
@@ -135,17 +144,23 @@ function extractStaticAssetUrlsFromHtml(htmlText) {
   if (!htmlText || typeof htmlText !== 'string') return [];
   const discovered = new Set();
 
-  const directMatches = htmlText.match(/\/_next\/static\/[^"'\s<>\\]+\.(?:js|css|woff2)/g) || [];
-  for (const raw of directMatches) {
-    const safeUrl = sanitizeStaticAssetUrl(raw);
+  const directAttrMatches = htmlText.matchAll(
+    /(?:src|href)=["'](\/_next\/static\/[^"'\s<>\\]+\.(?:js|css|woff2))["']/g
+  );
+  for (const match of directAttrMatches) {
+    if (discovered.size >= MAX_EXTRACTED_HTML_ASSETS) break;
+    const safeUrl = sanitizeStaticAssetUrl(match[1]);
     if (safeUrl) {
       discovered.add(safeUrl);
     }
   }
 
-  const flightChunkMatches = htmlText.match(/static\/chunks\/[^"'\s<>\\]+\.(?:js|css)/g) || [];
-  for (const raw of flightChunkMatches) {
-    const safeUrl = sanitizeStaticAssetUrl(`/_next/${raw}`);
+  const flightChunkMatches = htmlText.matchAll(
+    /(?:"|')(static\/chunks\/[^"'\s<>\\]+\.(?:js|css))(?:"|')/g
+  );
+  for (const match of flightChunkMatches) {
+    if (discovered.size >= MAX_EXTRACTED_HTML_ASSETS) break;
+    const safeUrl = sanitizeStaticAssetUrl(`/_next/${match[1]}`);
     if (safeUrl) {
       discovered.add(safeUrl);
     }
@@ -170,7 +185,7 @@ async function warmStaticAssetsFromHtmlResponse(cache, response) {
         const existingAsset = await cache.match(assetUrl);
         if (!existingAsset) {
           const assetResp = await fetchPrecacheAsset(assetUrl);
-          if (assetResp && assetResp.status === 200) {
+          if (isCacheableSameOriginResponse(assetResp)) {
             await cache.put(assetUrl, assetResp);
           }
         }
@@ -191,7 +206,7 @@ self.addEventListener('install', (event) => {
         await Promise.allSettled(
           STATIC_PRECACHE.map(async (rawUrl) => {
             const response = await fetchPrecacheAsset(rawUrl);
-            if (response && response.status === 200) {
+            if (isCacheableSameOriginResponse(response)) {
               await cache.put(rawUrl, response);
             }
           })
@@ -254,7 +269,7 @@ self.addEventListener('message', (event) => {
             const existing = await cache.match(rawUrl);
             if (!existing) {
               const response = await fetchPrecacheAsset(rawUrl);
-              if (response && response.status === 200) {
+              if (isCacheableSameOriginResponse(response)) {
                 await putDynamicCacheEntry(cache, rawUrl, response.clone());
                 await warmStaticAssetsFromHtmlResponse(cache, response);
               }
@@ -321,7 +336,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.status === 200) {
+          if (isCacheableSameOriginResponse(response)) {
             const copy = response.clone();
             const warmCopy = response.clone();
             trackCacheBackgroundTask(
@@ -381,11 +396,17 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           return fetch(request)
             .then((response) => {
-              if (response && response.status === 200) {
+              if (isCacheableSameOriginResponse(response)) {
                 const copy = response.clone();
+                const isProtectedImmutableAsset =
+                  url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/');
                 trackCacheBackgroundTask(
                   event,
-                  caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+                  caches.open(CACHE_NAME).then((cache) =>
+                    isProtectedImmutableAsset
+                      ? cache.put(request, copy)
+                      : putDynamicCacheEntry(cache, request, copy)
+                  )
                 );
               }
               return response;
@@ -403,7 +424,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        if (isCacheableSameOriginResponse(networkResponse)) {
           const copy = networkResponse.clone();
           trackCacheBackgroundTask(
             event,

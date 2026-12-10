@@ -4,7 +4,7 @@
  * @module
  * @scope Headless Account Security controller managing current-password verified updates,
  *        email verification resends, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
- * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), require `currentPassword` validation on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
+ * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
  * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount and avoid updating unmounted state via `isMountedRef`.
  * @rationale Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
  * @adr ADR-005, ADR-072, ADR-073
@@ -15,11 +15,21 @@ import type { User } from '@supabase/supabase-js';
 import {
   generateStrongPassword as generatePasswordUtil,
   evaluatePasswordStrength,
+  MIN_PASSWORD_LENGTH,
 } from '@/lib/password';
 import { useCooldownTimer } from '@/hooks/useCooldownTimer';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useAccountSessionsManager } from './useAccountSessionsManager';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
+
+function isReauthenticationRequiredError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = typeof error.code === 'string' ? error.code.toLowerCase() : '';
+  const msg = typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  return code === 'reauthentication_needed' || msg.includes('reauthentication');
+}
 
 export interface UseAccountSecurityActionsParams {
   user: User | null;
@@ -29,8 +39,10 @@ export interface UseAccountSecurityActionsParams {
   updatePassword: (
     newPassword: string,
     currentPassword?: string,
-    captchaToken?: string
+    captchaToken?: string,
+    reauthNonce?: string
   ) => Promise<{ error: Error | null }>;
+  requestPasswordReauthentication?: () => Promise<{ error: Error | null }>;
   resetPasswordForEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
   requestAccountDeletion: (captchaToken?: string) => Promise<{ error: Error | null }>;
   resendVerificationEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
@@ -56,6 +68,7 @@ export function useAccountSecurityActions({
   onClearRecoveryParam,
   clearPasswordRecovery,
   updatePassword,
+  requestPasswordReauthentication,
   resetPasswordForEmail,
   requestAccountDeletion,
   resendVerificationEmail,
@@ -175,6 +188,9 @@ export function useAccountSecurityActions({
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [needsReauthNonce, setNeedsReauthNonce] = useState(false);
+  const [reauthNonce, setReauthNonce] = useState('');
+  const [isSendingReauthCode, setIsSendingReauthCode] = useState(false);
   const [isSendingResetEmail, setIsSendingResetEmail] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [resetEmailError, setResetEmailError] = useState<string | null>(null);
@@ -233,8 +249,8 @@ export function useAccountSecurityActions({
       return;
     }
 
-    if (newPassword.length < 6) {
-      setPasswordError('Password must be at least 6 characters long.');
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      setPasswordError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
       return;
     }
 
@@ -250,6 +266,11 @@ export function useAccountSecurityActions({
       return;
     }
 
+    if (needsReauthNonce && !reauthNonce.trim()) {
+      setPasswordError('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+
     setIsUpdatingPassword(true);
     setPasswordError(null);
     setPasswordSuccess(false);
@@ -257,8 +278,12 @@ export function useAccountSecurityActions({
     try {
       const validToken =
         typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
-      const { error } =
-        isRecoveryMode || !hasPasswordIdentity
+      const cleanNonce = needsReauthNonce && reauthNonce.trim() ? reauthNonce.trim() : undefined;
+      const { error } = cleanNonce
+        ? isRecoveryMode || !hasPasswordIdentity
+          ? await updatePassword(newPassword, undefined, undefined, cleanNonce)
+          : await updatePassword(newPassword, currentPassword, validToken, cleanNonce)
+        : isRecoveryMode || !hasPasswordIdentity
           ? await updatePassword(newPassword)
           : validToken
             ? await updatePassword(newPassword, currentPassword, validToken)
@@ -266,12 +291,44 @@ export function useAccountSecurityActions({
 
       if (!isMountedRef.current) return;
       if (error) {
-        setPasswordError(error.message);
+        if (isReauthenticationRequiredError(error as { code?: string; message?: string })) {
+          setNeedsReauthNonce(true);
+          if (requestPasswordReauthentication) {
+            setIsSendingReauthCode(true);
+            try {
+              const reauthRes = await requestPasswordReauthentication();
+              if (!isMountedRef.current) return;
+              if (reauthRes?.error) {
+                setPasswordError(reauthRes.error.message);
+              } else {
+                setPasswordError(
+                  'Security verification required. Enter the 6-digit verification code sent to your email and submit again.'
+                );
+              }
+            } catch {
+              if (isMountedRef.current) {
+                setPasswordError(
+                  'Unable to send security verification code right now. Please try again.'
+                );
+              }
+            } finally {
+              if (isMountedRef.current) {
+                setIsSendingReauthCode(false);
+              }
+            }
+          } else {
+            setPasswordError(error.message);
+          }
+        } else {
+          setPasswordError(error.message);
+        }
       } else {
         setPasswordSuccess(true);
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
+        setNeedsReauthNonce(false);
+        setReauthNonce('');
         onClearRecoveryParam();
         clearPasswordRecovery?.();
         if (passwordSuccessTimerRef.current !== null) {
@@ -291,6 +348,32 @@ export function useAccountSecurityActions({
     } finally {
       if (isMountedRef.current) {
         setIsUpdatingPassword(false);
+      }
+    }
+  };
+
+  const handleRequestPasswordReauthentication = async () => {
+    if (!user || !requestPasswordReauthentication || isSendingReauthCode) return;
+    setIsSendingReauthCode(true);
+    setPasswordError(null);
+    try {
+      const { error } = await requestPasswordReauthentication();
+      if (!isMountedRef.current) return;
+      if (error) {
+        setPasswordError(error.message);
+      } else {
+        setNeedsReauthNonce(true);
+        setPasswordError(
+          'A fresh 6-digit verification code has been sent to your email.'
+        );
+      }
+    } catch {
+      if (isMountedRef.current) {
+        setPasswordError('Unable to resend security verification code right now.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsSendingReauthCode(false);
       }
     }
   };
@@ -421,6 +504,11 @@ export function useAccountSecurityActions({
     isUpdatingPassword,
     passwordSuccess,
     passwordError,
+    needsReauthNonce,
+    reauthNonce,
+    setReauthNonce,
+    isSendingReauthCode,
+    handleRequestPasswordReauthentication,
     strength,
     generateStrongPassword,
     handleUpdatePassword,

@@ -284,9 +284,18 @@ describe('useOfflineBooks hook', () => {
       ],
     });
 
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockImplementation(() => Promise.resolve(new Response('Book text...', { status: 200 })));
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation((input: any) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.includes('type=cover') || url.includes('.cover.') || url.includes('.jpg') || url.includes('.jpeg')) {
+        return Promise.resolve(
+          new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
+            status: 200,
+            headers: { 'Content-Type': 'image/jpeg' },
+          })
+        );
+      }
+      return Promise.resolve(new Response('Book text...', { status: 200 }));
+    });
 
     const { result } = renderHook(() => useOfflineBooks());
 
@@ -575,9 +584,18 @@ describe('useOfflineBooks hook', () => {
       recentBooks: [],
     });
 
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockImplementation(() => Promise.resolve(new Response('Book text...', { status: 200 })));
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation((input: any) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.includes('type=cover') || url.includes('.cover.') || url.includes('.jpg') || url.includes('.jpeg')) {
+        return Promise.resolve(
+          new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
+            status: 200,
+            headers: { 'Content-Type': 'image/jpeg' },
+          })
+        );
+      }
+      return Promise.resolve(new Response('Book text...', { status: 200 }));
+    });
 
     const { result } = renderHook(() => useOfflineBooks());
 
@@ -929,5 +947,47 @@ describe('useOfflineBooks hook', () => {
     );
     expect(offlineRemoveCallsAfterFull.length).toBeGreaterThanOrEqual(1);
     removeListenerSpy.mockRestore();
+  });
+
+  it('drops invalid SVG cover payloads and persists optional translators when downloading offline', async () => {
+    const { saveOfflineBook, getOfflineBookIds } = await import('@/lib/offline-storage');
+    vi.mocked(saveOfflineBook).mockClear();
+    vi.mocked(getOfflineBookIds).mockResolvedValue([]);
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation((input: any) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.includes('type=cover')) {
+        return Promise.resolve(
+          new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>', {
+            status: 200,
+            headers: { 'Content-Type': 'image/jpeg' },
+          })
+        );
+      }
+      return Promise.resolve(new Response('Translated offline text...', { status: 200 }));
+    });
+
+    const { result } = renderHook(() => useOfflineBooks());
+    await act(async () => {
+      await result.current.downloadBook({
+        ...mockBooks[0],
+        id: 2600,
+        title: 'War and Peace',
+        translators: [{ name: 'Maude, Aylmer', birth_year: 1858, death_year: 1938 }],
+      });
+    });
+
+    expect(saveOfflineBook).toHaveBeenCalledWith(
+      2600,
+      'War and Peace',
+      'Translated offline text...',
+      expect.any(Array),
+      undefined,
+      expect.objectContaining({
+        contentFormat: 'txt',
+        translators: [{ name: 'Maude, Aylmer', birth_year: 1858, death_year: 1938 }],
+      })
+    );
+    fetchSpy.mockRestore();
   });
 });

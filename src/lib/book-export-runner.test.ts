@@ -42,14 +42,12 @@ describe('src/lib/book-export-runner', () => {
   });
 
   it('detects cover MIME signatures, builds metadata, linked abort signals, and triggers Blob downloads', () => {
-    expect(detectCoverMimeType(null, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe(
+    expect(detectCoverMimeType(null, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(
       'image/png'
     );
     expect(detectCoverMimeType(null, new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
-    expect(detectCoverMimeType('image/png; charset=utf-8', new Uint8Array([1, 2, 3, 4]))).toBe(
-      'image/png'
-    );
-    expect(detectCoverMimeType('image/jpg', new Uint8Array([1, 2, 3, 4]))).toBe('image/jpeg');
+    expect(detectCoverMimeType('image/png; charset=utf-8', new Uint8Array([1, 2, 3, 4]))).toBeNull();
+    expect(detectCoverMimeType('image/jpg', new Uint8Array([1, 2, 3, 4]))).toBeNull();
     expect(detectCoverMimeType('text/html', new Uint8Array([1, 2, 3, 4]))).toBeNull();
 
     const meta = buildExportMetadataFromBook(mockBooks[0]);
@@ -197,5 +195,45 @@ describe('src/lib/book-export-runner', () => {
     expect(linked.signal?.aborted).toBe(true);
     expect(addListenerSpy).not.toHaveBeenCalled();
     linked.cleanup();
+  });
+
+  it('enforces local copyright restriction checks for protected authors and translators before offline or cached export', async () => {
+    const protectedTranslatorBook: CatalogBook = {
+      ...mockBooks[0],
+      id: 88101,
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+      translators: [{ name: 'Modern Translator', birth_year: 1930, death_year: 1995 }],
+    };
+
+    await expect(
+      executeBookExport({
+        book: protectedTranslatorBook,
+        extension: '.epub',
+        activeTheme: 'light',
+        clientCountry: 'DE',
+        isOffline: true,
+        isNetworkOffline: true,
+        queryClient: undefined,
+        isAborted: () => false,
+      })
+    ).rejects.toMatchObject({ status: 451, isLegalRestriction: true });
+
+    const usResult = await (async () => {
+      vi.mocked(offlineStorage.getOfflineBook).mockResolvedValueOnce('Offline pride text');
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ok');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      return executeBookExport({
+        book: protectedTranslatorBook,
+        extension: '.txt',
+        activeTheme: 'light',
+        clientCountry: 'US',
+        isOffline: true,
+        isNetworkOffline: true,
+        queryClient: undefined,
+        isAborted: () => false,
+      });
+    })();
+    expect(usResult).toBe(true);
   });
 });

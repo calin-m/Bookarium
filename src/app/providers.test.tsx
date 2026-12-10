@@ -431,5 +431,24 @@ describe('Providers component', () => {
 
     expect(screen.getByTestId('csp-nonce-value')).toHaveTextContent('MTIzNDU2Nzg5MDEyMzQ1Ng==');
   });
+
+  it('does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=', () => {
+    window.location.search = '?auth_notice=email_verified';
+    const openSpy = vi.fn();
+    useAuthStore.setState({
+      user: { id: 'signed-in-u1', email: 'u1@example.com' } as unknown as NonNullable<
+        ReturnType<typeof useAuthStore.getState>['user']
+      >,
+      openAuthModal: openSpy,
+    });
+
+    render(
+      <Providers>
+        <div>Signed In App</div>
+      </Providers>
+    );
+
+    expect(openSpy).not.toHaveBeenCalled();
+  });
 });
 

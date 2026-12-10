@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES`), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
@@ -89,6 +89,19 @@ export function isR2Configured(env: Record<string, string | undefined> = process
   return getR2Config(env) !== null;
 }
 
+export function isAllowedR2EndpointUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+      return false;
+    }
+    return /^[a-z0-9]{16,64}\.r2\.cloudflarestorage\.com$/.test(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function encodeRfc3986Segment(value: string): string {
   return encodeURIComponent(value).replace(
     /[!'()*]/g,
@@ -151,8 +164,13 @@ function signR2MethodRequest(
     `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, ` +
     `SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
+  const targetUrl = new URL(canonicalUri, `https://${host}`).toString();
+  if (!isAllowedR2EndpointUrl(targetUrl)) {
+    throw new Error('Invalid R2 endpoint URL.');
+  }
+
   return {
-    url: new URL(canonicalUri, `https://${host}`).toString(),
+    url: targetUrl,
     headers: {
       'x-amz-date': amzDate,
       'x-amz-content-sha256': EMPTY_PAYLOAD_SHA256,
@@ -309,6 +327,10 @@ async function executeSignedR2Request(options: {
       method === 'HEAD'
         ? signR2HeadRequest(config, objectKey)
         : signR2GetRequest(config, objectKey);
+    if (!isAllowedR2EndpointUrl(url)) {
+      cleanup();
+      return { status: 'error' };
+    }
     const response = await fetch(url, {
       method,
       headers,
@@ -427,6 +449,11 @@ export async function fetchR2CoverBytes(
 
   const snippet = new TextDecoder('utf-8').decode(new Uint8Array(result.bytes, 0, Math.min(256, result.bytes.byteLength)));
   if (isHtmlPayload(result.contentType, snippet)) {
+    return { status: 'error' };
+  }
+
+  const view = new Uint8Array(result.bytes);
+  if (view.byteLength < 3 || view[0] !== 0xff || view[1] !== 0xd8 || view[2] !== 0xff) {
     return { status: 'error' };
   }
 

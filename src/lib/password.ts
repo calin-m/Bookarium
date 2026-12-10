@@ -4,10 +4,12 @@
  *
  * @module src/lib/password
  * @scope Client-safe password generation (`generateStrongPassword`) and heuristic strength scoring (`evaluatePasswordStrength`) shared across registration and account security forms.
- * @invariant Use Web Crypto `window.crypto.getRandomValues` whenever available in browser contexts and score empty or sub-6-character passwords deterministically at `score: 0` without blocking form submission logic.
+ * @invariant Use Web Crypto `window.crypto.getRandomValues` whenever available in browser contexts, enforce `MIN_PASSWORD_LENGTH = 8` across sign-up and account password updates, and score empty or sub-`MIN_PASSWORD_LENGTH` passwords deterministically at `score: 0` without blocking sign-in with legacy credentials.
  * @rationale Centralizing CSPRNG password generation and complexity feedback keeps AuthModal and AccountSecuritySection aligned without adding third-party zxcvbn bundle weight.
  * @adr ADR-005
  */
+
+export const MIN_PASSWORD_LENGTH = 8;
 
 export interface PasswordStrength {
   score: 0 | 1 | 2 | 3;
@@ -44,7 +46,7 @@ export function evaluatePasswordStrength(password: string): PasswordStrength {
   if (!password) {
     return { score: 0, label: '', color: 'bg-transparent' };
   }
-  if (password.length < 6) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     return { score: 0, label: 'Too short', color: 'bg-muted' };
   }
 

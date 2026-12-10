@@ -4,7 +4,7 @@
  *
  * @module src/lib/rate-limiter
  * @scope Route-mode-scoped sliding-window rate limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) anchored on `globalThis`.
- * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity, MRU retention for active keys, and periodic `pruneStaleRecords` eviction to prevent unbounded memory growth.
+ * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity, MRU retention for active keys, and throttled `pruneStaleRecords` eviction (`>= 10_000ms` at capacity before O(1) oldest-key fallback) to prevent unbounded memory growth.
  * @invariant Keep `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `booksApiRateLimiter`, `profileCardRateLimiter`, and `authCallbackRateLimiter` buckets isolated so cover, card, contextless probe, or auth-callback bursts never starve verified reader text requests.
  * @rationale Zero-dependency `globalThis` persistence preserves quota tracking across hot reloads and warm serverless invocations without requiring external Redis infrastructure.
  * @adr ADR-016, ADR-022, ADR-033, ADR-080
@@ -50,7 +50,10 @@ export class InMemoryRateLimiter {
     let record = this.records.get(key);
     if (!record) {
       if (this.records.size >= this.maxKeys) {
-        this.pruneStaleRecords(now);
+        if (now - this.lastCleanup >= 10_000) {
+          this.lastCleanup = now;
+          this.pruneStaleRecords(now);
+        }
         if (this.records.size >= this.maxKeys) {
           const oldestKey = this.records.keys().next().value;
           if (oldestKey !== undefined) {

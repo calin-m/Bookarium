@@ -129,6 +129,20 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(updateSessionSpy).not.toHaveBeenCalled();
     expect(profileCardRes.cookies.get(GEO_COOKIE_NAME)).toBeUndefined();
     expect(profileCardRes.headers.get('set-cookie')).toBeNull();
+    expect(profileCardRes.headers.get('x-bookarium-country')).toBeNull();
+
+    const coverRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/covers/1342.jpg', {
+        headers: { 'x-vercel-ip-country': 'FR' },
+      })
+    );
+    expect(coverRes.headers.get('x-bookarium-country')).toBeNull();
+
+    const verifyRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/auth/verify?token_hash=sample&type=magiclink')
+    );
+    expect(verifyRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(verifyRes.headers.get('Referrer-Policy')).toBe('no-referrer');
   });
 
   it('forwards valid ?s= share token into x-bookarium-share-token header and ignores malformed tokens', async () => {
@@ -327,6 +341,7 @@ describe('Root Proxy (Next.js 16)', () => {
       `script-src 'self' 'nonce-${generatedNonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
     );
     expect(res.headers.get('content-security-policy')).toContain("worker-src 'self' blob:;");
+    expect(res.headers.get('content-security-policy')).toContain('upgrade-insecure-requests;');
     vi.unstubAllEnvs();
   });
 

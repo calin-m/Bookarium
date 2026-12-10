@@ -1,7 +1,7 @@
 /**
  * @module src/lib/profile-card-export
  * @scope Client 1200x630 Scholar Sanctuary Canvas card renderer, human-readable share copy formatter, and handle-salted visual-only `?s=<token>` integrity codec.
- * @invariant Bind `?s=<token>` FNV-1a signatures strictly to the normalized lowercase handle via `'bookarium-profile-card-v1'` and encode ONLY visual display flags (`theme`, `includeStats`) — never embedding client-supplied bio text or reading counts inside URL tokens.
+ * @invariant Bind `?s=` FNV-1a signatures strictly to the normalized lowercase handle via `'bookarium-profile-card-v1'`, enforce unpadded canonical Base64URL syntax without surrounding whitespace inside `decodeProfileCardShareToken`, and encode ONLY visual display flags (`theme`, `includeStats`) — never embedding client-supplied bio text or reading counts inside URL tokens.
  * @rationale Keeping profile card share URLs free of serialized user claims allows stateless server `/api/profiles/card` renders to verify visibility toggles and live scholar metadata directly against public Supabase rows (ADR-033).
  * @adr ADR-033, ADR-080
  */
@@ -155,11 +155,11 @@ export function decodeProfileCardShareToken(
   username: string,
   token: string | null | undefined
 ): DecodedProfileCardToken | null {
-  if (!token || typeof token !== 'string') return null;
+  if (!token || typeof token !== 'string' || token !== token.trim()) return null;
   const normalizedHandle = username.trim().toLowerCase();
   if (!normalizedHandle) return null;
 
-  const decoded = fromBase64Url(token.trim());
+  const decoded = fromBase64Url(token);
   if (!decoded) return null;
 
   const parts = decoded.split('.');

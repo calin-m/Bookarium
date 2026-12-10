@@ -1,7 +1,7 @@
 /**
  * @module src/lib/annotation-cloud-sync
  * @scope Personal `user_annotations` cloud synchronization, outbox queueing/flushing, RFC 4122 UUID generation, and facade re-exports for `fellow-marginalia-sync`.
- * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
+ * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, project explicit allowlisted columns in `ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION`, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
  * @rationale Isolating personal annotation outbox/sync mechanics and fellow marginalia orchestration keeps `useAnnotationStore.ts` concise while preserving all existing public imports and spy boundaries.
  * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-071, ADR-080
  */
@@ -140,11 +140,22 @@ export const ANNOTATION_OUTBOX_DISPATCHERS: Record<
 > = {
   DELETE_ANNOTATION: (sb, userId, p) =>
     sb.from('user_annotations').delete().eq('id', String(p.id)).eq('user_id', userId),
-  UPSERT_ANNOTATION: (sb, userId, p) =>
-    sb.from('user_annotations').upsert(
-      { ...p, user_id: userId } as Database['public']['Tables']['user_annotations']['Insert'],
-      { onConflict: 'id' }
-    ),
+  UPSERT_ANNOTATION: (sb, userId, p) => {
+    const raw = p as Partial<Database['public']['Tables']['user_annotations']['Insert']>;
+    const row = {
+      user_id: userId,
+      ...(raw.id !== undefined ? { id: raw.id } : {}),
+      ...(raw.book_id !== undefined ? { book_id: raw.book_id } : {}),
+      ...(raw.chapter_index !== undefined ? { chapter_index: raw.chapter_index } : {}),
+      ...(raw.chapter_page !== undefined ? { chapter_page: raw.chapter_page } : {}),
+      ...(raw.selected_text !== undefined ? { selected_text: raw.selected_text } : {}),
+      ...(raw.color !== undefined ? { color: raw.color } : {}),
+      ...(raw.note !== undefined ? { note: raw.note } : {}),
+      ...(raw.created_at !== undefined ? { created_at: raw.created_at } : {}),
+      ...(raw.updated_at !== undefined ? { updated_at: raw.updated_at } : {}),
+    } as Database['public']['Tables']['user_annotations']['Insert'];
+    return sb.from('user_annotations').upsert(row, { onConflict: 'id' });
+  },
 };
 
 export function toAnnotationDbRow(a: Annotation, userId: string) {

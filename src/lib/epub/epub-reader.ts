@@ -1,17 +1,19 @@
 /**
  * @module src/lib/epub/epub-reader
  * @scope Client-side bounded ZIP unpacker and DOMParser AST sanitizer (`parseRichArchive`, `paginateRichChapterBlocks`, `buildPaginatedRichChapters`) converting `.epub` and `-h.zip` packages into pure React-renderable `EpubNode` trees and aligned `ChapterSection[]` pagination slices.
- * @invariant Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, and `..`/absolute ZIP path rejection; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
- * @rationale Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread eliminates XSS sinks, CSP `blob:` font/fetch violations, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
+ * @invariant Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, `MAX_ARCHIVE_SPINE_ITEMS` (`500`), Windows drive-letter/`..`/absolute/duplicate ZIP path rejection, ZIP STORE size integrity, pre-extraction `filter` size bounds, decoded HTML cumulative size ceilings, raster magic-byte validation (`detectRasterImageMimeType`), strict HTML/SVG/MathML namespace nesting, SVG `fill`/`stroke` `url(...)` rejection, and `epub-`-prefixed fragment IDs; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
+ * @rationale Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread eliminates XSS sinks, namespace-confusion `<title>`/vector injection, ZIP bomb exhaustion, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
  * @adr ADR-017, ADR-089
  */
 
 import type { ChapterSection } from '@/lib/gutenberg/types';
 import { getCharsPerPage } from '@/lib/gutenberg/pagination';
+import { detectRasterImageMimeType } from '@/lib/utils';
 
 export const MAX_ARCHIVE_COMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MiB
 export const MAX_ARCHIVE_UNPACKED_BYTES = 64 * 1024 * 1024; // 64 MiB
 export const MAX_ARCHIVE_ENTRY_COUNT = 2500;
+export const MAX_ARCHIVE_SPINE_ITEMS = 500;
 
 export interface EpubTextNode {
   type: 'text';
@@ -256,7 +258,7 @@ const BLOCK_LEVEL_TAGS = new Set([
 function normalizeArchivePath(rawPath: string): string | null {
   if (!rawPath || rawPath.includes('\0')) return null;
   const cleaned = rawPath.replace(/\\/g, '/').trim();
-  if (!cleaned || cleaned.startsWith('/')) return null;
+  if (!cleaned || cleaned.startsWith('/') || /^[a-zA-Z]:/.test(cleaned)) return null;
   const parts = cleaned.split('/').filter((seg) => seg.length > 0 && seg !== '.');
   const resolved: string[] = [];
   for (const part of parts) {
@@ -324,6 +326,7 @@ export async function unzipBoundedArchive(
 
   let entryCount = 0;
   let totalUnpackedBytes = 0;
+  const seenFilterPaths = new Set<string>();
 
   const rawEntries = unzipSync(bytes, {
     filter: (file) => {
@@ -331,12 +334,48 @@ export async function unzipBoundedArchive(
       if (entryCount > MAX_ARCHIVE_ENTRY_COUNT) {
         throw new Error('Archive exceeds maximum ZIP entry count limit.');
       }
-      totalUnpackedBytes += file.originalSize || 0;
+      if (file.name.endsWith('/') || file.name.startsWith('__MACOSX/')) {
+        return false;
+      }
+      const safePath = normalizeArchivePath(file.name);
+      if (!safePath) {
+        throw new Error(`Unsafe ZIP entry path rejected: ${file.name}`);
+      }
+      const lowerKey = safePath.toLowerCase();
+      if (seenFilterPaths.has(lowerKey)) {
+        throw new Error(`Duplicate ZIP entry path rejected: ${file.name}`);
+      }
+      seenFilterPaths.add(lowerKey);
+
+      if (
+        typeof file.compression === 'number' &&
+        file.compression !== 0 &&
+        file.compression !== 8
+      ) {
+        throw new Error(
+          `Unsupported ZIP compression method (${file.compression}) for entry: ${file.name}`
+        );
+      }
+      if (
+        (typeof file.originalSize === 'number' && (!Number.isFinite(file.originalSize) || file.originalSize < 0)) ||
+        (typeof file.size === 'number' && (!Number.isFinite(file.size) || file.size < 0))
+      ) {
+        throw new Error(`Invalid negative or non-finite ZIP size metadata: ${file.name}`);
+      }
+      if (
+        file.compression === 0 &&
+        typeof file.size === 'number' &&
+        typeof file.originalSize === 'number' &&
+        file.size !== file.originalSize
+      ) {
+        throw new Error(`Corrupt ZIP STORE entry size mismatch: ${file.name}`);
+      }
+
+      const declaredBytes = Math.max(file.originalSize || 0, file.size || 0);
+      totalUnpackedBytes += declaredBytes;
       if (totalUnpackedBytes > MAX_ARCHIVE_UNPACKED_BYTES) {
         throw new Error('Archive exceeds maximum unpacked size ceiling (64 MiB).');
       }
-      if (file.name.endsWith('/')) return false;
-      if (file.name.startsWith('__MACOSX/')) return false;
       return true;
     },
   });
@@ -413,10 +452,13 @@ function resolveSafeRasterImageSrc(
   const found = lookupFileCaseInsensitive(ctx.entries, resolvedPath);
   if (!found) return null;
 
+  const detectedMime = detectRasterImageMimeType(found.bytes);
+  if (!detectedMime) return null;
+
   if (ctx.collectInlineImages && ctx.inlineImages) {
     ctx.inlineImages[found.path] = {
       path: found.path,
-      mimeType: mime,
+      mimeType: detectedMime,
       bytes: found.bytes,
     };
   }
@@ -426,7 +468,7 @@ function resolveSafeRasterImageSrc(
     if (!url && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       const copy = new Uint8Array(found.bytes.byteLength);
       copy.set(found.bytes);
-      url = URL.createObjectURL(new Blob([copy], { type: mime }));
+      url = URL.createObjectURL(new Blob([copy], { type: detectedMime }));
       ctx.blobUrlMap.set(found.path, url);
     }
     if (url) {
@@ -454,10 +496,21 @@ function isInlineEquationElement(el: Element, widthAttr?: string, heightAttr?: s
   return false;
 }
 
+function normalizeSafeEpubFragmentId(rawId: string): string | null {
+  const trimmed = rawId.trim();
+  if (!/^[a-zA-Z][\w:-]{0,80}$/.test(trimmed)) {
+    return null;
+  }
+  return trimmed.startsWith('epub-') ? trimmed : `epub-${trimmed}`;
+}
+
+type DomSanitizeNamespace = 'html' | 'svg' | 'math';
+
 function sanitizeDomNode(
   domNode: Node,
   ctx: SanitizeContext,
-  inNonProse: boolean
+  inNonProse: boolean,
+  namespace: DomSanitizeNamespace = 'html'
 ): EpubNode[] {
   if (domNode.nodeType === 3) {
     const rawText = domNode.textContent || '';
@@ -475,15 +528,33 @@ function sanitizeDomNode(
     return [];
   }
 
-  const isHtml = ALLOWED_HTML_TAGS.has(tag);
-  const isMath = ALLOWED_MATHML_TAGS.has(tag);
-  const isSvg = ALLOWED_SVG_TAGS.has(tag);
+  // Drop <title> outside <svg> so HTML/MathML metadata never leaks or alters DOM semantics
+  if (tag === 'title' && namespace !== 'svg') {
+    return [];
+  }
 
-  if (!isHtml && !isMath && !isSvg) {
-    // Unwrap unknown containers (e.g. <article>, <header>, <font>) cleanly
+  let activeNamespace: DomSanitizeNamespace | null = null;
+  if (namespace === 'svg') {
+    if (ALLOWED_SVG_TAGS.has(tag)) {
+      activeNamespace = 'svg';
+    }
+  } else if (namespace === 'math') {
+    if (ALLOWED_MATHML_TAGS.has(tag)) {
+      activeNamespace = 'math';
+    }
+  } else if (tag === 'svg' && ALLOWED_SVG_TAGS.has(tag)) {
+    activeNamespace = 'svg';
+  } else if (tag === 'math' && ALLOWED_MATHML_TAGS.has(tag)) {
+    activeNamespace = 'math';
+  } else if (ALLOWED_HTML_TAGS.has(tag)) {
+    activeNamespace = 'html';
+  }
+
+  if (!activeNamespace) {
+    // Unwrap unknown containers (e.g. <article>, <header>, <font>) cleanly inside current namespace
     const unwrapped: EpubNode[] = [];
     for (const child of Array.from(el.childNodes)) {
-      unwrapped.push(...sanitizeDomNode(child, ctx, inNonProse));
+      unwrapped.push(...sanitizeDomNode(child, ctx, inNonProse, namespace));
     }
     return unwrapped;
   }
@@ -496,14 +567,36 @@ function sanitizeDomNode(
     const attrVal = attr.value.trim();
     if (!attrVal || attrName.startsWith('on') || attrName === 'style') continue;
 
-    if (isSvg) {
+    if (activeNamespace === 'svg') {
+      if (attrName === 'xmlns') {
+        if (tag === 'svg' && attrVal === 'http://www.w3.org/2000/svg') {
+          attrs.xmlns = attrVal;
+        }
+        continue;
+      }
+      if (attrName === 'fill' || attrName === 'stroke') {
+        if (
+          /^(?:none|currentcolor|transparent|#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d.,%\s/]+\)|[a-z]{3,24})$/i.test(
+            attrVal
+          )
+        ) {
+          attrs[attr.name] = attrVal;
+        }
+        continue;
+      }
       if (ALLOWED_SVG_ATTRS.has(attrName)) {
         attrs[attr.name] = attrVal;
       }
       continue;
     }
 
-    if (isMath) {
+    if (activeNamespace === 'math') {
+      if (attrName === 'xmlns') {
+        if (tag === 'math' && attrVal === 'http://www.w3.org/1998/Math/MathML') {
+          attrs.xmlns = attrVal;
+        }
+        continue;
+      }
       if (ALLOWED_MATH_ATTRS.has(attrName)) {
         attrs[attr.name] = attrVal;
       }
@@ -512,7 +605,10 @@ function sanitizeDomNode(
 
     if (tag === 'a' && attrName === 'href') {
       if (attrVal.startsWith('#') && attrVal.length > 1) {
-        attrs.href = attrVal;
+        const prefixedId = normalizeSafeEpubFragmentId(attrVal.slice(1));
+        if (prefixedId) {
+          attrs.href = `#${prefixedId}`;
+        }
       }
       continue;
     }
@@ -532,8 +628,11 @@ function sanitizeDomNode(
       continue;
     }
 
-    if (attrName === 'id' && /^[a-zA-Z][\w:-]{0,80}$/.test(attrVal)) {
-      attrs.id = attrVal;
+    if (attrName === 'id') {
+      const prefixedId = normalizeSafeEpubFragmentId(attrVal);
+      if (prefixedId) {
+        attrs.id = prefixedId;
+      }
       continue;
     }
 
@@ -549,7 +648,7 @@ function sanitizeDomNode(
   const children: EpubNode[] = [];
   if (tag !== 'img' && tag !== 'br' && tag !== 'hr') {
     for (const child of Array.from(el.childNodes)) {
-      children.push(...sanitizeDomNode(child, ctx, nextNonProse));
+      children.push(...sanitizeDomNode(child, ctx, nextNonProse, activeNamespace));
     }
   }
 
@@ -731,17 +830,31 @@ function parseEpubPackage(entries: Record<string, Uint8Array>): {
   }
 
   const spinePaths: string[] = [];
+  const seenSpinePaths = new Set<string>();
   for (const itemref of Array.from(opfDoc.querySelectorAll('spine > itemref'))) {
+    if (spinePaths.length >= MAX_ARCHIVE_SPINE_ITEMS) break;
     const idref = itemref.getAttribute('idref') || '';
     const entry = manifestMap.get(idref);
-    if (entry && entry.path !== navPath && /\.(?:xhtml|html|htm)$/i.test(entry.path)) {
+    if (
+      entry &&
+      entry.path !== navPath &&
+      /\.(?:xhtml|html|htm)$/i.test(entry.path) &&
+      !seenSpinePaths.has(entry.path)
+    ) {
+      seenSpinePaths.add(entry.path);
       spinePaths.push(entry.path);
     }
   }
 
   if (spinePaths.length === 0) {
     for (const entry of manifestMap.values()) {
-      if (/\.(?:xhtml|html|htm)$/i.test(entry.path) && entry.path !== navPath) {
+      if (spinePaths.length >= MAX_ARCHIVE_SPINE_ITEMS) break;
+      if (
+        /\.(?:xhtml|html|htm)$/i.test(entry.path) &&
+        entry.path !== navPath &&
+        !seenSpinePaths.has(entry.path)
+      ) {
+        seenSpinePaths.add(entry.path);
         spinePaths.push(entry.path);
       }
     }
@@ -812,15 +925,21 @@ export async function parseRichArchive(
     } else {
       docPaths = Object.keys(entries)
         .filter((k) => /\.(?:xhtml|html|htm)$/i.test(k))
-        .sort();
+        .sort()
+        .slice(0, MAX_ARCHIVE_SPINE_ITEMS);
     }
 
     const chapters: ParsedRichChapter[] = [];
     let chapterIdx = 0;
+    let totalDecodedHtmlBytes = 0;
 
     for (const docPath of docPaths) {
       const found = lookupFileCaseInsensitive(entries, docPath);
       if (!found) continue;
+      totalDecodedHtmlBytes += found.bytes.byteLength;
+      if (totalDecodedHtmlBytes > MAX_ARCHIVE_UNPACKED_BYTES) {
+        throw new Error('Archive exceeds maximum parsed HTML size ceiling (64 MiB).');
+      }
       const htmlStr = decodeUtf8(found.bytes);
       const doc = parseXmlOrHtml(htmlStr, 'html');
       if (!doc || !doc.body) continue;

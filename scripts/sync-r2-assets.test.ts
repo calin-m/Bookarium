@@ -1544,5 +1544,107 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
     });
+
+    it('enforces rsync option-injection guards, WSL -- prefix, stat.size caps, and Markdown escaping', async () => {
+      expect(syncR2Assets.MAX_RSYNC_TEXT_WIRE_BYTES).toBe(32 * 1024 * 1024);
+
+      await expect(
+        syncR2Assets.runRsyncCommand({
+          manifestFile: '--chmod=ugo=rwX',
+          cwd: os.tmpdir(),
+          spawnFn: vi.fn(),
+        })
+      ).rejects.toThrow(/option-injection guard/i);
+
+      await expect(
+        syncR2Assets.runRsyncCommand({
+          manifestFile: 'manifest.txt',
+          remoteSource: 'evil.example::gutenberg-epub',
+          cwd: os.tmpdir(),
+          spawnFn: vi.fn(),
+        })
+      ).rejects.toThrow(/Unsupported rsync host/i);
+
+      const capturedWsl: Array<{ cmd: string; args: string[] }> = [];
+      await syncR2Assets.runRsyncCommand({
+        useWsl: true,
+        manifestFile: 'manifest.txt',
+        remoteSource: syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE,
+        maxSizeBytes: syncR2Assets.MAX_R2_COVER_BYTES,
+        cwd: os.tmpdir(),
+        spawnFn: vi.fn((cmd: string, args: string[]) => {
+          capturedWsl.push({ cmd, args });
+          const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          queueMicrotask(() => proc.emit('close', 0));
+          return proc;
+        }),
+      });
+      expect(capturedWsl[0].cmd).toBe('wsl');
+      expect(capturedWsl[0].args.slice(0, 2)).toEqual(['--', 'rsync']);
+      expect(capturedWsl[0].args).toContain(`--max-size=${syncR2Assets.MAX_R2_COVER_BYTES}`);
+      expect(capturedWsl[0].args.slice(-3)).toEqual(['--', syncR2Assets.RSYNC_IBIBLIO_EPUB_SOURCE, '.']);
+
+      const readFileSpy = vi.fn();
+      const oversizedStatus = syncR2Assets.readVerifiedLocalBatchFileStatus(
+        '/tmp/batch',
+        '/tmp/batch/1/huge.txt',
+        {
+          existsSync: () => true,
+          lstatSync: () => ({
+            isSymbolicLink: () => false,
+            isFile: () => true,
+            size: syncR2Assets.MAX_R2_BOOK_BYTES + 1024,
+          }),
+          realpathSync: (p: string) => p,
+          readFileSync: readFileSpy,
+        },
+        syncR2Assets.MAX_R2_BOOK_BYTES
+      );
+      expect(oversizedStatus).toEqual({
+        status: 'oversized',
+        size: syncR2Assets.MAX_R2_BOOK_BYTES + 1024,
+      });
+      expect(readFileSpy).not.toHaveBeenCalled();
+
+      const report = syncR2Assets.formatR2RunReport(
+        {
+          eligibleBookCount: 1,
+          existingTextsBefore: 0,
+          textsUploaded: 0,
+          knownMissingTextsCount: 0,
+          textsDeleted: 0,
+          existingCoversBefore: 0,
+          coversUploaded: 0,
+          knownMissingCoversCount: 0,
+          coversDeleted: 0,
+          failedCount: 0,
+          r2ApiCalls: 1,
+          elapsedSeconds: 1.2,
+          engine: 'rsync|test',
+          catalogSource: 'snapshot`<img src=x>',
+          rsyncHostOrder: ['ftp.ibiblio.org', 'aleph.gutenberg.org'],
+          rsyncHostsUsed: ['ftp.ibiblio.org'],
+          activeFormatsLabel: 'txt<script>',
+          changedBooks: [
+            {
+              id: 1,
+              title: 'Safe Title',
+              downloadCount: 10,
+              textOutcome: '✅|inj',
+              coverOutcome: 'ok<bad>',
+              note: 'note|cell',
+            },
+          ],
+        },
+        { dryRun: true }
+      );
+      expect(report).toContain('ftp.ibiblio.org -> aleph.gutenberg.org');
+      expect(report).toContain('snapshot\\`\\<img src=x\\>');
+      expect(report).toContain('rsync\\|test');
+      expect(report).toContain('txt\\<script\\>');
+      expect(report).toContain('✅\\|inj');
+    });
   });
 });

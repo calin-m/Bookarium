@@ -14,6 +14,7 @@ const {
   resolveTransferEngine,
   isRsyncTransportError,
   isAllowedRsyncFeedFile,
+  assertSafeRsyncOperand,
   resolveFeedRsyncRemoteSpec,
   parseRsyncListEntry,
   parseRsyncSpeedToBytesPerSec,
@@ -145,6 +146,7 @@ describe('scripts/lib/gutenberg-rsync', () => {
     expect(calls[0]).toEqual({
       cmd: 'wsl',
       args: [
+        '--',
         'rsync',
         '-tz',
         '--no-links',
@@ -155,6 +157,7 @@ describe('scripts/lib/gutenberg-rsync', () => {
         '--progress',
         '--contimeout=15',
         '--timeout=60',
+        '--',
         'ftp.ibiblio.org::gutenberg-epub/feeds/pg_catalog.csv.gz',
         '.',
       ],
@@ -227,6 +230,7 @@ describe('scripts/lib/gutenberg-rsync', () => {
       '--timeout=90',
       '--list-only',
       '--no-motd',
+      '--',
       'ftp.ibiblio.org::gutenberg-epub/feeds/pg_catalog.csv.gz',
     ]);
     expect(probeOk).toMatchObject({
@@ -280,5 +284,33 @@ describe('scripts/lib/gutenberg-rsync', () => {
         spawnFn: throttleSpawn,
       })
     ).rejects.toThrow(/throttled at .* KB\/s/);
+
+    // Enforces --max-size=<int> cleanly and rejects leading-dash operands / invalid maxSizeBytes
+    expect(() => assertSafeRsyncOperand('--chmod=ugo=rwX', 'operand')).toThrow(
+      /option-injection guard/i
+    );
+    await expect(
+      runRsyncFileDownload({
+        fileName: 'pg_catalog.csv.gz',
+        destDir: '/tmp/bookarium-feed',
+        host: 'ftp.ibiblio.org',
+        maxSizeBytes: -5,
+        spawnFn: vi.fn(),
+      })
+    ).rejects.toThrow(/Invalid maxSizeBytes/i);
+
+    const boundedCalls: Array<string[]> = [];
+    await runRsyncFileDownload({
+      fileName: 'pg_catalog.csv.gz',
+      destDir: '/tmp/bookarium-feed',
+      host: 'ftp.ibiblio.org',
+      maxSizeBytes: 2097152,
+      spawnFn: (_cmd: string, args: string[]) => {
+        boundedCalls.push(args);
+        return createMockChildProcess(0);
+      },
+    });
+    expect(boundedCalls[0]).toContain('--max-size=2097152');
+    expect(boundedCalls[0]).toContain('--');
   });
 });

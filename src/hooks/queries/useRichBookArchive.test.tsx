@@ -178,4 +178,32 @@ describe('useRichBookArchive', () => {
     expect(badId.result.current.fetchStatus).toBe('idle');
     expect(disabled.result.current.fetchStatus).toBe('idle');
   });
+
+  it('blocks locally cached offline archiveBlob with HTTP 451 when author or translator is protected in jurisdiction', async () => {
+    const restrictedZip = zipSync({
+      'book.html': strToU8('<html><body><h1>Chapter 1</h1><p>Protected prose.</p></body></html>'),
+    });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    vi.mocked(offlineStorage.getOfflineBookRecord).mockResolvedValueOnce({
+      bookId: 4010,
+      title: 'Protected Archive Translation',
+      text: '',
+      downloadedAt: new Date().toISOString(),
+      byteSize: restrictedZip.byteLength,
+      contentFormat: 'html_zip',
+      archiveBlob: { arrayBuffer: async () => restrictedZip.buffer.slice(0), size: restrictedZip.byteLength } as Blob,
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+      translators: [{ name: 'Modern Translator', birth_year: 1930, death_year: 1995 }],
+    });
+
+    useJurisdictionStore.setState({ country: 'DE', overrideCountry: null });
+    const blockedHook = renderHook(() => useRichBookArchive(4010, 'html_zip'), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(blockedHook.result.current.isError).toBe(true));
+    expect(blockedHook.result.current.error).toMatchObject({ status: 451, isLegalRestriction: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+  });
 });

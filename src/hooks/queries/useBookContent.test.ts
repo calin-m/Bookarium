@@ -513,6 +513,26 @@ describe('useBookContent hook', () => {
       useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
     });
   });
+
+  it('enforces HTTP 451 on offline books when a translator died within the regional copyright term', async () => {
+    const { LegalRestrictionError } = await import('./useBookContent');
+    const { useJurisdictionStore } = await import('@/stores/useJurisdictionStore');
+    const { getOfflineBookRecord } = await import('@/lib/offline-storage');
+
+    useJurisdictionStore.setState({ country: 'DE', overrideCountry: null });
+    vi.mocked(getOfflineBookRecord).mockResolvedValueOnce({
+      bookId: 9101,
+      title: 'Ancient Classic Modern Translation',
+      text: 'Translated offline text',
+      downloadedAt: new Date().toISOString(),
+      byteSize: 256,
+      authors: [{ name: 'Homer', birth_year: -800, death_year: -750 }],
+      translators: [{ name: 'Contemporary Translator', birth_year: 1935, death_year: 2005 }],
+    });
+
+    await expect(fetchBookContent(undefined, 9101)).rejects.toThrow(LegalRestrictionError);
+    useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+  });
 });
 
 

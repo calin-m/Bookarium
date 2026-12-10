@@ -101,8 +101,9 @@ describe('profile-card-export', () => {
 
     // Replay across different scholar handle fails signature check
     expect(decodeProfileCardShareToken('charlotte_bronte', token)).toBeNull();
-    // Tampered / invalid handle / malformed inputs rejected
+    // Tampered / invalid handle / whitespace-padded / malformed inputs rejected
     expect(decodeProfileCardShareToken('jane_austen', `${token.slice(0, -1)}X`)).toBeNull();
+    expect(decodeProfileCardShareToken('jane_austen', ` ${token} `)).toBeNull();
     expect(decodeProfileCardShareToken('', token)).toBeNull();
     expect(decodeProfileCardShareToken('jane_austen', null)).toBeNull();
 

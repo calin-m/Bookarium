@@ -137,6 +137,11 @@ export interface AccountSecuritySectionProps {
   isUpdatingPassword: boolean;
   passwordSuccess: boolean;
   passwordError: string | null;
+  needsReauthNonce?: boolean;
+  reauthNonce?: string;
+  isSendingReauthCode?: boolean;
+  onReauthNonceChange?: (val: string) => void;
+  onRequestPasswordReauthentication?: () => void | Promise<void>;
   strength: { score: number; label: string; color: string };
   isRecoveryMode?: boolean;
   isSendingResetEmail?: boolean;
@@ -189,6 +194,11 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
   isUpdatingPassword,
   passwordSuccess,
   passwordError,
+  needsReauthNonce = false,
+  reauthNonce = '',
+  isSendingReauthCode = false,
+  onReauthNonceChange,
+  onRequestPasswordReauthentication,
   strength,
   isRecoveryMode = false,
   isSendingResetEmail = false,
@@ -333,6 +343,11 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
           isUpdatingPassword={isUpdatingPassword}
           passwordSuccess={passwordSuccess}
           passwordError={passwordError}
+          needsReauthNonce={needsReauthNonce}
+          reauthNonce={reauthNonce}
+          isSendingReauthCode={isSendingReauthCode}
+          onReauthNonceChange={onReauthNonceChange}
+          onRequestPasswordReauthentication={onRequestPasswordReauthentication}
           strength={strength}
           isRecoveryMode={isRecoveryMode}
           hasPasswordIdentity={hasPasswordIdentity}

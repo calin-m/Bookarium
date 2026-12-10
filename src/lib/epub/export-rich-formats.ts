@@ -1,7 +1,7 @@
 /**
  * @module src/lib/epub/export-rich-formats
  * @scope Client-side cross-format converter (`buildRichHtmlFromArchive`, `buildEpubFromHtmlZipArchive`) transforming sanitized `.epub` and `.html.zip` archives into standalone themed `.html` documents or spec-compliant EPUB 3 `.epub` packages with zero server involvement.
- * @invariant Reuse `parseRichArchive` (`epub-reader.ts`) strictly under `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`) and `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), escape every text node and attribute via single-pass `escapeXmlText`, restrict inline `data:` images to validated raster MIME types (`image/jpeg|png|gif|webp`) encoded in chunked Base64, store EPUB `mimetype` uncompressed (`level: 0`), emit zero inline `<script>` tags, and include the Bookarium closing attribution colophon.
+ * @invariant Reuse `parseRichArchive` (`epub-reader.ts`) strictly under `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`) and `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), escape every text node and attribute via single-pass `escapeXmlText`, restrict inline `data:` images to validated raster MIME types (`image/jpeg|png|gif|webp`) encoded in chunked Base64, emit an explicit sandbox `<meta http-equiv="Content-Security-Policy" ... />` (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';`) on `.html` output, store EPUB `mimetype` uncompressed (`level: 0`), emit zero inline `<script>` tags, and include the Bookarium closing attribution colophon.
  * @rationale Converting between `.epub` and `.html.zip` directly in-browser via `fflate` and sanitized AST serialization preserves diagrams, MathML equations, SVG vector art, and tables without inflating R2 storage or server compute.
  * @adr ADR-017, ADR-081, ADR-082, ADR-089
  */
@@ -171,6 +171,7 @@ export async function buildRichHtmlFromArchive(
 <html lang="${escapeXmlText(colophonMeta.language)}">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeXmlText(colophonMeta.title)} — ${escapeXmlText(colophonMeta.authorsLabel)}</title>
   <style>

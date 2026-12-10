@@ -1,7 +1,7 @@
 /**
  * @module scripts/sync-r2-assets
  * @scope Automated Cloudflare R2 delta synchronization and backfill engine managing `books/<id>.txt.gz`, multi-format fallback archives (`books/<id>.epub`, `books/<id>.html.zip`), `covers/<id>.jpg`, and missing-asset/oversized cooldown state `_meta/r2-sync-state.json.gz` via zero-dependency AWS Signature V4 S3 calls and targeted multi-host `rsync --files-from` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` + Windows `wsl-rsync`) with zero bulk HTTPS mirror scraping.
- * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`) and automatically promote `aleph.gutenberg.org` under `--rsync-host=auto` via `--list-only --no-motd` `pg_catalog.csv.gz` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`) whenever strictly newer, honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating both Pass 1/2 `.txt` probes (bypassed on `--force`/`--recheck-missing`) and Pass 3 rich fallback independently on RDF `pg_formats` + `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`), sub-chunking Pass 3 at `RICH_FALLBACK_BATCH_SIZE` (`25`), skipping empty Pass 1 `manifest.txt` handshakes, streaming `rsync --progress` telemetry into `cli-progress.js` heartbeats + per-book stdout status lines, and reporting accurate `Readable Catalog` + `Catalog Metadata Cache` + per-format deletion telemetry alongside `content_format = 'none'` reconciliation on oversized `.txt`-only misses while capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
+ * @invariant Unconditionally enforce `copyright !== true` (`Rule 2/4`) on all R2 uploads and fail closed on manual `--ids=` runs whenever catalog metadata (snapshot or Supabase) is missing or an ID is absent from verified `eligibleBooks` (`skippedUnverifiedIds`, never synthesizing `{ copyright: false }`), enforce `MIN_ACTIVE_CATALOG_FOR_PRUNE` before pruning withdrawn IDs across all `BOOK_OBJECT_KEY_REGEX` extensions (`.txt.gz`, `.epub`, `.html.zip`, bounded by `DEFAULT_MAX_PRUNE_PER_RUN` unless `--force-prune`), fail fast via `assertValidR2ConfigIfPresent` on partial or malformed `R2_*` configs while exiting `0` cleanly when all `R2_*` variables are unset, prevent transient `_meta/r2-sync-state.json.gz` read errors or `rsync` transport faults from wiping/poisoning 90-day missing cooldowns (union-merging remote state before writes and flushing state cleanly in `try ... finally` alongside mid-batch `isOverBudget` checks), rotate failing `rsync` batches across `RSYNC_HOSTS` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`) via `resolveRsyncHostOrder` (`--rsync-host=auto|aleph|ibiblio`) and automatically promote `aleph.gutenberg.org` under `--rsync-host=auto` via `--list-only --no-motd` `pg_catalog.csv.gz` freshness probing (`probeRsyncFeedMetadata` / `rankFeedHostsByFreshness`) whenever strictly newer, validate `manifestFile`/`remoteSource` operands + emit `--` end-of-options and `--max-size=` transfer bounds (`MAX_R2_COVER_BYTES` on covers-only Pass 1, `MAX_RSYNC_TEXT_WIRE_BYTES` on text passes, `MAX_R2_ARCHIVE_BYTES` on Pass 3) paired with pre-read `stat.size` checks (`readVerifiedLocalBatchFileStatus`) and Markdown table escaping in `$GITHUB_STEP_SUMMARY`, honor `--formats`, `--auto-fallback` / `--no-auto-fallback`, `--format-report-out`, and `!hasTxtInR2` anti-bloat guards while gating both Pass 1/2 `.txt` probes (bypassed on `--force`/`--recheck-missing`) and Pass 3 rich fallback independently on RDF `pg_formats` + `unrecoverableTexts` (90-day cooldown bypassed by `--force`/`--recheck-missing`), sub-chunking Pass 3 at `RICH_FALLBACK_BATCH_SIZE` (`25`), skipping empty Pass 1 `manifest.txt` handshakes, streaming `rsync --progress` telemetry into `cli-progress.js` heartbeats + per-book stdout status lines, and reporting accurate `Readable Catalog` + `Catalog Metadata Cache` + per-format deletion telemetry alongside `content_format = 'none'` reconciliation on oversized `.txt`-only misses while capping rich fallback archives at `MAX_R2_ARCHIVE_BYTES` with `isValidZipBuffer` (`PK\x03\x04` magic-byte) verification, request canonical `pg<id>.txt` (dropping retired `pg<id>.txt.utf8`) in `::gutenberg-epub` manifests and normalize legacy non-UTF-8 text payloads via `normalizeTextBufferToUtf8` (`windows-1252` -> UTF-8, re-enforcing `MAX_R2_BOOK_BYTES`) before gzipping, require native or WSL `rsync` cleanly inside `resolveTransferEngine` (zero HTTPS mirror scraping fallback), parallelize `putR2Object` writes via `DEFAULT_R2_PUT_CONCURRENCY` (`8`), emit conditional purge tags (`--purge-tags-file`) strictly for deleted or `--force`-overwritten assets, fail non-zero via `shouldFailR2SyncRun` on total or `>= 50%` infrastructure failures, decode `ListObjectsV2` XML entities in a single pass via `XML_ENTITY_MAP` (`CWE-116` safe), validate R2 endpoints strictly via `isAllowedR2EndpointUrl` with `redirect: 'manual'` and bounded payload limits (`MAX_R2_BOOK_BYTES`, `MAX_R2_ARCHIVE_BYTES`, `MAX_R2_COVER_BYTES`), and invoke `rsync`/`wsl` strictly with `{ shell: false }`.
  * @rationale Scanning private R2 prefixes with `ListObjectsV2` consumes ~157 Class A operations across ~78,000 books without requiring SQL indexes, sharing zero-dependency SigV4 transport helpers in `scripts/lib/r2-sigv4.js`, targeted `rsync --files-from` with automatic multi-host failover (`ftp.ibiblio.org` fastest primary to `aleph.gutenberg.org` failover, or `--rsync-host=aleph` when pinned) requesting canonical `pg<id>.txt` and normalizing legacy `ISO-8859-1`/`Windows-1252` fallback texts to UTF-8 complies strictly with Project Gutenberg Robot Access & Mirroring policies without bulk HTTP requests or browser mojibake, state read-fail guards + union merges prevent concurrent `catalog-sync`/`r2-sync` cooldown corruption, and prioritizing `PRIORITY_HERO_BOOK_IDS` followed by `download_count DESC` accelerates Quote Pool and classic asset readiness.
  * @adr ADR-083, ADR-084, ADR-085, ADR-089
  */
@@ -61,6 +61,7 @@ const {
 
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 const MAX_R2_STATE_BYTES = 8 * 1024 * 1024;
+const MAX_RSYNC_TEXT_WIRE_BYTES = 32 * 1024 * 1024;
 const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
 const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true });
 const WINDOWS_1252_DECODER = new TextDecoder('windows-1252', { fatal: false });
@@ -138,27 +139,50 @@ async function scanR2BookInventory(r2Config, options = {}) {
   };
 }
 
-function readVerifiedLocalBatchFile(batchDir, targetPath, fsImpl = fs) {
+function readVerifiedLocalBatchFileStatus(batchDir, targetPath, fsImpl = fs, maxBytes = null) {
   if (!targetPath || !fsImpl.existsSync(targetPath)) {
-    return null;
+    return { status: 'missing' };
   }
   if (typeof fsImpl.lstatSync === 'function') {
     const stat = fsImpl.lstatSync(targetPath);
     if (!stat || (typeof stat.isSymbolicLink === 'function' && stat.isSymbolicLink())) {
-      return null;
+      return { status: 'missing' };
     }
     if (typeof stat.isFile === 'function' && !stat.isFile()) {
-      return null;
+      return { status: 'missing' };
+    }
+    if (
+      typeof maxBytes === 'number' &&
+      maxBytes > 0 &&
+      typeof stat.size === 'number' &&
+      stat.size > maxBytes
+    ) {
+      return { status: 'oversized', size: stat.size };
     }
   }
   if (typeof fsImpl.realpathSync === 'function') {
     const realBase = fsImpl.realpathSync(batchDir);
     const realTarget = fsImpl.realpathSync(targetPath);
     if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${path.sep}`)) {
-      return null;
+      return { status: 'missing' };
     }
   }
-  return fsImpl.readFileSync(targetPath);
+  const buffer = fsImpl.readFileSync(targetPath);
+  if (
+    typeof maxBytes === 'number' &&
+    maxBytes > 0 &&
+    buffer &&
+    typeof buffer.byteLength === 'number' &&
+    buffer.byteLength > maxBytes
+  ) {
+    return { status: 'oversized', size: buffer.byteLength };
+  }
+  return { status: 'ok', buffer };
+}
+
+function readVerifiedLocalBatchFile(batchDir, targetPath, fsImpl = fs) {
+  const res = readVerifiedLocalBatchFileStatus(batchDir, targetPath, fsImpl, null);
+  return res.status === 'ok' ? res.buffer : null;
 }
 const DEFAULT_MISSING_RECHECK_DAYS = 90;
 const RSYNC_BATCH_SIZE = 200;
@@ -995,15 +1019,46 @@ function hasEligiblePgRichFallback(item) {
   return true;
 }
 
+function assertSafeRsyncOperand(value, label = 'rsync operand') {
+  const str = String(value || '').trim();
+  if (!str || str.startsWith('-') || /[\r\n\0]/.test(str)) {
+    throw new Error(`Unsafe ${label} rejected (option-injection guard).`);
+  }
+  return str;
+}
+
 function runRsyncCommand({
   useWsl = false,
   manifestFile = 'manifest.txt',
   remoteSource = RSYNC_EPUB_SOURCE,
+  maxSizeBytes = null,
   cwd,
   spawnFn = spawn,
   onProgress = null,
 }) {
   return new Promise((resolve, reject) => {
+    let cleanManifestFile;
+    let cleanRemoteSource;
+    try {
+      cleanManifestFile = assertSafeRsyncOperand(manifestFile, 'manifestFile');
+      cleanRemoteSource = assertSafeRsyncOperand(remoteSource, 'remoteSource');
+      if (!/^[A-Za-z0-9.-]+::[A-Za-z0-9._/-]+$/.test(cleanRemoteSource)) {
+        throw new Error(`Invalid rsync remoteSource format: ${remoteSource}`);
+      }
+      const sepIdx = cleanRemoteSource.indexOf('::');
+      const sourceHost = cleanRemoteSource.slice(0, sepIdx).toLowerCase();
+      const sourceModule = cleanRemoteSource.slice(sepIdx + 2);
+      if (!Object.values(RSYNC_HOSTS).includes(sourceHost)) {
+        throw new Error(`Unsupported rsync host "${sourceHost}" in remoteSource.`);
+      }
+      if (sourceModule !== 'gutenberg-epub' && sourceModule !== 'gutenberg') {
+        throw new Error(`Unsupported rsync module "${sourceModule}" in remoteSource.`);
+      }
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
     const enableProgress = typeof onProgress === 'function';
     const rsyncArgs = [
       '-tz',
@@ -1013,14 +1068,18 @@ function runRsyncCommand({
       '--no-perms',
       '--ignore-missing-args',
       ...(enableProgress ? ['--no-motd', '--progress'] : []),
+      ...(Number.isInteger(maxSizeBytes) && maxSizeBytes > 0
+        ? [`--max-size=${maxSizeBytes}`]
+        : []),
       '--contimeout=20',
       '--timeout=45',
-      `--files-from=${manifestFile}`,
-      remoteSource,
+      `--files-from=${cleanManifestFile}`,
+      '--',
+      cleanRemoteSource,
       '.',
     ];
     const cmd = useWsl ? 'wsl' : 'rsync';
-    const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
+    const args = useWsl ? ['--', 'rsync', ...rsyncArgs] : rsyncArgs;
 
     let stderr = '';
     let stdoutTail = '';
@@ -1234,16 +1293,16 @@ function formatR2RunReport(summary, context = {}) {
     (Array.isArray(summary.rsyncHostsUsed) && summary.rsyncHostsUsed.length > 0);
   const rsyncHostOrderLabel =
     Array.isArray(summary.rsyncHostOrder) && summary.rsyncHostOrder.length > 0
-      ? summary.rsyncHostOrder.join(' -> ')
-      : summary.rsyncHost || 'auto';
+      ? summary.rsyncHostOrder.map((h) => escapeMarkdownCell(h)).join(' -> ')
+      : escapeMarkdownCell(summary.rsyncHost || 'auto');
   const rsyncHostsUsedLabel =
     Array.isArray(summary.rsyncHostsUsed) && summary.rsyncHostsUsed.length > 0
-      ? summary.rsyncHostsUsed.join(', ')
+      ? summary.rsyncHostsUsed.map((h) => escapeMarkdownCell(h)).join(', ')
       : 'none';
   const catalogCacheLabel =
     summary.catalogSource === 'supabase'
-      ? `\`${summary.catalogSource}\` (live DB fallback)`
-      : `\`${summary.catalogSource}\` (local snapshot cache)`;
+      ? `\`${escapeMarkdownCell(summary.catalogSource)}\` (live DB fallback)`
+      : `\`${escapeMarkdownCell(summary.catalogSource)}\` (local snapshot cache)`;
 
   lines.push(
     '### Bucket Coverage',
@@ -1266,13 +1325,13 @@ function formatR2RunReport(summary, context = {}) {
     '| Metric | Value |',
     '| :--- | :--- |',
     `| Mode | \`${context.dryRun ? 'DRY-RUN' : 'LIVE'}\` |`,
-    `| Transfer Engine | \`${summary.engine}\` |`,
+    `| Transfer Engine | \`${escapeMarkdownCell(summary.engine)}\` |`,
     ...(showRsyncHostRow
       ? [`| rsync Host Order / Used | \`${rsyncHostOrderLabel}\` / \`${rsyncHostsUsedLabel}\` |`]
       : []),
     `| Catalog Metadata Cache | ${catalogCacheLabel} |`,
     ...(summary.activeFormatsLabel
-      ? [`| Active Formats | \`${summary.activeFormatsLabel}\` |`]
+      ? [`| Active Formats | \`${escapeMarkdownCell(summary.activeFormatsLabel)}\` |`]
       : []),
     ...(noReadablePgFormatCount > 0
       ? [`| No Readable Format in PG RDF | \`${noReadablePgFormatCount.toLocaleString()}\` volume(s) (\`pg_formats = []\`) |`]
@@ -1306,7 +1365,7 @@ function formatR2RunReport(summary, context = {}) {
     );
     displayed.forEach((entry, idx) => {
       lines.push(
-        `| ${idx + 1} | ${entry.id} | ${escapeMarkdownCell(entry.title)} | ${(entry.downloadCount || 0).toLocaleString()} | ${entry.textOutcome || '—'} | ${entry.coverOutcome || '—'} | ${escapeMarkdownCell(entry.note || '')} |`
+        `| ${idx + 1} | ${entry.id} | ${escapeMarkdownCell(entry.title)} | ${(entry.downloadCount || 0).toLocaleString()} | ${escapeMarkdownCell(entry.textOutcome || '—')} | ${escapeMarkdownCell(entry.coverOutcome || '—')} | ${escapeMarkdownCell(entry.note || '')} |`
       );
     });
     if (changed.length > displayed.length) {
@@ -1686,6 +1745,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
           remoteSources,
           cwd,
           failoverTag,
+          maxSizeBytes = null,
         }) => {
           const progress = createCliProgressReporter({
             enabled: true,
@@ -1700,6 +1760,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 useWsl,
                 manifestFile,
                 remoteSources,
+                maxSizeBytes,
                 cwd,
                 spawnFn,
                 onProgress: ({ file, percent, speedLabel, eta }) => {
@@ -1747,10 +1808,12 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
             const missingMainTexts = [];
             if (epubManifestLines.length > 0) {
               fsImpl.writeFileSync(path.join(batchDir, 'manifest.txt'), `${epubManifestLines.join('\n')}\n`, 'utf8');
+              const batchRequestsAnyText = batch.some((item) => item.needsText);
               epubRes = await runBatchRsyncWithProgress({
                 label: `Batch ${batchNum}/${totalBatches} rsync (epub/txt/cover)`,
                 manifestFile: 'manifest.txt',
                 remoteSources: epubRemoteSources,
+                maxSizeBytes: batchRequestsAnyText ? MAX_RSYNC_TEXT_WIRE_BYTES : MAX_R2_COVER_BYTES,
                 cwd: batchDir,
                 failoverTag: `Batch ${batchNum}/${totalBatches} · epub`,
               });
@@ -1767,8 +1830,17 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 const idKey = String(item.id);
                 if (item.needsCover) {
                   const localCover = path.join(batchDir, idKey, `pg${item.id}.cover.medium.jpg`);
-                  const rawCover = readVerifiedLocalBatchFile(batchDir, localCover, fsImpl);
-                  if (rawCover) {
+                  const coverRead = readVerifiedLocalBatchFileStatus(
+                    batchDir,
+                    localCover,
+                    fsImpl,
+                    MAX_R2_COVER_BYTES
+                  );
+                  const rawCover = coverRead.status === 'ok' ? coverRead.buffer : null;
+                  if (coverRead.status === 'oversized') {
+                    anyEpubFileFound = true;
+                    missingCoverIdxs.add(idx);
+                  } else if (rawCover) {
                     anyEpubFileFound = true;
                     if (
                       rawCover.byteLength > 0 &&
@@ -1802,8 +1874,17 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
 
                 if (item.needsText) {
                   const plainTxt = path.join(batchDir, idKey, `pg${item.id}.txt`);
-                  const rawTxt = readVerifiedLocalBatchFile(batchDir, plainTxt, fsImpl);
-                  if (rawTxt) {
+                  const txtRead = readVerifiedLocalBatchFileStatus(
+                    batchDir,
+                    plainTxt,
+                    fsImpl,
+                    MAX_R2_BOOK_BYTES
+                  );
+                  if (txtRead.status === 'oversized') {
+                    anyEpubFileFound = true;
+                    missingMainTexts.push(item);
+                  } else if (txtRead.status === 'ok') {
+                    const rawTxt = txtRead.buffer;
                     anyEpubFileFound = true;
                     if (rawTxt.byteLength > 0 && rawTxt.byteLength <= MAX_R2_BOOK_BYTES) {
                       const { buffer: normalizedTxt, transcodedFrom } = normalizeTextBufferToUtf8(rawTxt);
@@ -1918,6 +1999,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 label: `Batch ${batchNum}/${totalBatches} rsync (main txt fallback)`,
                 manifestFile: 'manifest-main.txt',
                 remoteSources: mainRemoteSources,
+                maxSizeBytes: MAX_RSYNC_TEXT_WIRE_BYTES,
                 cwd: batchDir,
                 failoverTag: `Batch ${batchNum}/${totalBatches} · main`,
               });
@@ -1940,8 +2022,22 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                 ];
                 let rawTxt = null;
                 for (const candidatePath of candidatePaths) {
-                  rawTxt = readVerifiedLocalBatchFile(batchDir, candidatePath, fsImpl);
-                  if (rawTxt) break;
+                  const txtRead = readVerifiedLocalBatchFileStatus(
+                    batchDir,
+                    candidatePath,
+                    fsImpl,
+                    MAX_R2_BOOK_BYTES
+                  );
+                  if (txtRead.status === 'ok') {
+                    rawTxt = txtRead.buffer;
+                    break;
+                  }
+                  if (txtRead.status === 'oversized') {
+                    anyMainFileFound = true;
+                    oversizedMainIdxs.add(j);
+                    rawTxt = null;
+                    break;
+                  }
                 }
                 if (rawTxt) {
                   anyMainFileFound = true;
@@ -1971,7 +2067,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   } else {
                     oversizedMainIdxs.add(j);
                   }
-                } else {
+                } else if (!oversizedMainIdxs.has(j)) {
                   missingMainIdxs.add(j);
                 }
               }
@@ -2079,6 +2175,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     label: `Pass 3 rich rsync (${chunkNum}/${totalRichChunks})`,
                     manifestFile: 'manifest-rich.txt',
                     remoteSources: epubRemoteSources,
+                    maxSizeBytes: MAX_R2_ARCHIVE_BYTES,
                     cwd: richChunkDir,
                     failoverTag: `Batch ${batchNum}/${totalBatches} · rich ${chunkNum}/${totalRichChunks}`,
                   });
@@ -2110,7 +2207,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     let selectedArchive = null;
                     for (const cand of candidateFiles) {
                       const localPath = path.join(richChunkDir, idKey, cand.rel);
-                      const rawArchive = readVerifiedLocalBatchFile(richChunkDir, localPath, fsImpl);
+                      const archiveRead = readVerifiedLocalBatchFileStatus(
+                        richChunkDir,
+                        localPath,
+                        fsImpl,
+                        MAX_R2_ARCHIVE_BYTES
+                      );
+                      const rawArchive = archiveRead.status === 'ok' ? archiveRead.buffer : null;
                       if (
                         rawArchive &&
                         rawArchive.byteLength > 0 &&
@@ -2346,6 +2449,8 @@ module.exports = {
   MAX_R2_ARCHIVE_BYTES,
   MAX_R2_COVER_BYTES,
   MAX_R2_STATE_BYTES,
+  MAX_RSYNC_TEXT_WIRE_BYTES,
+  MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES,
   DEFAULT_MISSING_RECHECK_DAYS,
   RSYNC_BATCH_SIZE,
   RICH_FALLBACK_BATCH_SIZE,
@@ -2405,4 +2510,7 @@ module.exports = {
   formatR2ConsoleSummary,
   appendR2StepSummary,
   runR2AssetSync,
+  assertSafeRsyncOperand,
+  readVerifiedLocalBatchFile,
+  readVerifiedLocalBatchFileStatus,
 };

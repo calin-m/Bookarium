@@ -11,8 +11,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "coverage/**",
-    "public/**",
-    "*.d.ts"
+    "public/icons/**",
+    "**/*.d.ts"
   ]),
   {
     plugins: {
@@ -42,7 +42,7 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: ["scripts/**/*.js"],
+    files: ["scripts/**/*.js", "scripts/**/*.cjs"],
     rules: {
       "@typescript-eslint/no-require-imports": "off"
     }

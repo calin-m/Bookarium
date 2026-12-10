@@ -15,7 +15,11 @@ import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { PasswordStrengthMeter } from '@/components/ui/PasswordStrengthMeter';
-import { generateStrongPassword as generatePasswordUtil, evaluatePasswordStrength } from '@/lib/password';
+import {
+  generateStrongPassword as generatePasswordUtil,
+  evaluatePasswordStrength,
+  MIN_PASSWORD_LENGTH,
+} from '@/lib/password';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
 import { motion, AnimatePresence } from 'framer-motion';
 import { motionTokens } from '@/components/motion/motion-config';
@@ -263,6 +267,10 @@ export const AuthModal: React.FC = () => {
           await syncWithCloud(signedInUser.id);
         }
       } else if (authModalView === 'sign_up') {
+        if (password.length < MIN_PASSWORD_LENGTH) {
+          setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+          return;
+        }
         if (password !== confirmPassword) {
           setError('Passwords do not match.');
           return;
@@ -607,7 +615,7 @@ export const AuthModal: React.FC = () => {
                     autoComplete={authModalView === 'sign_up' ? 'new-password' : 'current-password'}
                     className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
                     required
-                    minLength={6}
+                    minLength={authModalView === 'sign_up' ? MIN_PASSWORD_LENGTH : 6}
                   />
                   <button
                     type="button"
@@ -637,7 +645,7 @@ export const AuthModal: React.FC = () => {
                         autoComplete="new-password"
                         className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
                         required
-                        minLength={6}
+                        minLength={MIN_PASSWORD_LENGTH}
                       />
                     </div>
                   </div>

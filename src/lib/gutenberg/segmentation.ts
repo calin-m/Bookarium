@@ -1,10 +1,10 @@
 /**
  * @module
  * @scope Project Gutenberg structural chapter parser (`parseGutenbergChapters`), duplicate heading suppression (`stripDuplicateLeadingChapterHeading`), and surface display formatting (`formatReaderDisplayContent`).
- * @invariant Preserve Project Gutenberg `preBody` (`1.E.1` opening header) and `postBody` (`Colophon & License` closing notice) with `preserveVerbatimTypography: true` (preventing `--` or `_` mutations inside legal text) — keeping `preBody` prominently at the start of Section `0` (`Title & Preamble` on segmented books and `Complete Volume` on single-section books without shifting `chapterIndex: 0`) and `postBody` in `Colophon & License` — while suppressing front-matter TOC false chapter splits.
+ * @invariant Preserve Project Gutenberg `preBody` (`1.E.1` opening header) and `postBody` (`Colophon & License` closing notice) with `preserveVerbatimTypography: true` (preventing `--` or `_` mutations inside legal text) — keeping `preBody` prominently at the start of Section `0` (`Title & Preamble` on segmented books and `Complete Volume` on single-section books without shifting `chapterIndex: 0`) and `postBody` in `Colophon & License` — while suppressing front-matter TOC false chapter splits via linear non-backtracking heading/TOC regexes.
  * @invariant Keep `chapter.content` unmodified while stripping duplicate top headings inside `stripDuplicateLeadingChapterHeading` so virtual page boundaries and canonical text offsets never shift.
- * @rationale Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping prevents redundant stacked chapter banners without invalidating saved page coordinates or annotations.
- * @adr ADR-017, ADR-028, ADR-069
+ * @rationale Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping and non-overlapping blank-line regex anchors prevent redundant stacked chapter banners and ReDoS backtracking without invalidating saved page coordinates or annotations.
+ * @adr ADR-017, ADR-028, ADR-069, ADR-089
  */
 
 import { GUTENBERG_PARSER_CONFIG, type ChapterSection } from './types';
@@ -19,7 +19,7 @@ const DIVISION_KEYWORD_PATTERN =
 const START_MARKER_REGEX = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
 const END_MARKER_REGEX = /\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\*]*\*\*\*/i;
 const TOC_MARKER_REGEX = /(?:^|\n\n)(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b/i;
-const TOC_HEADING_REGEX = /(?:^|\n\n)\s*(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b\.?/i;
+const TOC_HEADING_REGEX = /(?:^\s*|\n[ \t]*\n[ \t]*)(?:CONTENTS|TABLE OF CONTENTS|INDEX)\b\.?/i;
 const KEYWORD_ID_REGEX = new RegExp(
   `^${DIVISION_KEYWORD_PATTERN}\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`,
   'i'
@@ -34,7 +34,7 @@ const PREFIX_TITLE_REGEX = new RegExp(
   `^(${DIVISION_KEYWORD_PATTERN})\\s+(${SPELLED_NUMBER_PATTERN}|[IVXLCDM\\d]+)`,
   'i'
 );
-const FALLBACK_HEADING_PATTERN = `(?:^[ \\t\\n]*|\\n[ \\t]*\\n)[ \\t]*(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`;
+const FALLBACK_HEADING_PATTERN = `(?:^[ \\t\\n]*|\\n[ \\t]*\\n[ \\t]*)(?:(?:${DIVISION_KEYWORD_PATTERN}\\s+${SPELLED_NUMBER_PATTERN}\\b[^\\n]*)|(?:(?:STAVE|Stave|LETTER|Letter|ADVENTURE|Adventure|VOLUME|Volume|EPISODE|Episode|FIT|Fit)\\s+(?:[IVXLCDM]{1,8}|\\d{1,4})\\b[^\\n]*))`;
 const ANTHOLOGY_EXCLUDED_REGEX =
   /^(?:THE\s+PROJECT\s+GUTENBERG|PROJECT\s+GUTENBERG|GUTENBERG|BIBLIOGRAPHY|SELECTED\s+BIBLIOGRAPHY|OTHER\s+TRANSLATIONS|RECOMMENDED\s+READING|ORIGINAL\s+TEXT|TRANSLATED\s+BY|EDITED\s+BY|PUBLISHED\s+BY|ILLUSTRATIONS|CONTENTS|TABLE\s+OF\s+CONTENTS|INDEX|PAGE|PART\s+OF|LETTER\s+(?:[IVXLCDM]+|\d+))\b/i;
 const BODY_SUBTITLE_EXCLUDED_REGEX =
@@ -206,7 +206,7 @@ export function parseGutenbergChapters(
   // 1. Explicit CHAPTER / BOOK / ACT / SCENE / CANTO / PART / STORY / TALE / SECTION + Roman/Arabic number/title
   // 2. Special literary sections (ETYMOLOGY, EXTRACTS, PREFACE, PROLOGUE, EPILOGUE, INTRODUCTION, etc.)
   // 3. Standalone or dotted Roman numerals optionally followed by a single-line subtitle (e.g. "\n\n  IV  \n\n" or "\n\n  I.\n  Introduction\n\n" as in The Time Machine, The Great Gatsby, Dorian Gray, etc.)
-  const headingRegex = /(?:^[ \t\n]*|\n[ \t]*\n)[ \t]*(?:(?:(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section)\s+([IVXLCDM\d]+[^\n]*))|(?:(?:ETYMOLOGY|EXTRACTS|PREFACE|PROLOGUE|EPILOGUE|INTRODUCTION)\b[^\n]*)|(?:([IVXLCDM]{1,8})\.?(?:(?=\n[ \t]*\n)|\n[ \t]*([A-Za-z][^\n]{1,60})(?=\n[ \t]*\n))))/g;
+  const headingRegex = /(?:^[ \t\n]*|\n[ \t]*\n[ \t]*)(?:(?:(?:CHAPTER|Chapter|BOOK|Book|ACT|Act|SCENE|Scene|CANTO|Canto|PART|Part|STORY|Story|TALE|Tale|SECTION|Section)\s+([IVXLCDM\d]+[^\n]*))|(?:(?:ETYMOLOGY|EXTRACTS|PREFACE|PROLOGUE|EPILOGUE|INTRODUCTION)\b[^\n]*)|(?:([IVXLCDM]{1,8})\.?(?:(?=\n[ \t]*\n)|\n[ \t]*([A-Za-z][^\n]{1,60})(?=\n[ \t]*\n))))/g;
   const tocMatch = TOC_MARKER_REGEX.exec(mainBody);
 
   const rawMatches: { index: number; title: string; displayTitle?: string; bodyLength: number }[] = [];
@@ -419,7 +419,7 @@ export function parseGutenbergChapters(
 
         for (const title of tocItems) {
           const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-          const regex = new RegExp(`(?:^|\\n\\n)\\s*(${escaped})(?:[^\n]{0,80})(?=\\n|$)`, 'i');
+          const regex = new RegExp(`(?:^\\s*|\\n[ \\t]*\\n[ \\t]*)(${escaped})(?:[^\n]{0,80})(?=\\n|$)`, 'i');
           const headingMatch = regex.exec(searchSlice);
           if (headingMatch) {
             tocMatches.push({

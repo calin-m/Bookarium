@@ -151,6 +151,9 @@ export function useReaderBookIdentity({
       title: offlineRecord.title,
       authors: normalizedAuthors,
       authorDetails: offlineRecord.authors || [],
+      ...(offlineRecord.translators && offlineRecord.translators.length > 0
+        ? { translators: offlineRecord.translators }
+        : {}),
       subjects: [],
       languages: ['en'],
       coverUrl: null,

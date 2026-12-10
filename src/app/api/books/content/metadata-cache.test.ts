@@ -4,6 +4,8 @@ import {
   clearBookMetadataCache,
   clearBookContentCache,
   resolveBookMetadata,
+  resolveBookMetadataStatus,
+  consumeBookMetadataStatus,
   setBookMetadataCache,
   getBookMetadataCache,
   getCachedBookContent,
@@ -326,6 +328,41 @@ describe('metadata-cache', () => {
       expect(sanitized?.translators).toEqual([
         { name: 'Maude, Louise', birth_year: null, death_year: null },
       ]);
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+      clientSpy.mockRestore();
+    }
+  });
+
+  it('distinguishes confirmed not_found (negative-cached) from transient unavailable Supabase failures via resolveBookMetadataStatus', async () => {
+    const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+
+    const mockMaybeSingle = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { message: 'DB error' } })
+      .mockResolvedValueOnce({ data: null, error: null });
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            abortSignal: vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
+          }),
+        }),
+      }),
+    } as never);
+
+    try {
+      expect(await resolveBookMetadata(987654)).toBeNull();
+      expect(consumeBookMetadataStatus(987654)).toBe('unavailable');
+
+      expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });
+      expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(2);
     } finally {
       process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;

@@ -1093,7 +1093,7 @@ describe('DownloadDrawer component', () => {
     try {
       const storage = await import('@/lib/offline-storage');
       vi.mocked(storage.getOfflineBookCover).mockResolvedValueOnce(
-        new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpg' })
+        new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpg' })
       );
 
       render(<DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={onCloseMock} />);
@@ -1101,7 +1101,7 @@ describe('DownloadDrawer component', () => {
         'Storage quota exceeded (100 MiB).'
       );
 
-      // Run 1 uses cached header-detected image/jpg cover cleanly
+      // Run 1 uses cached magic-byte-verified image/jpeg cover cleanly
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /Web HTML \(\.html\)/i }));
       });

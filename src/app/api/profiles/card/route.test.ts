@@ -62,7 +62,7 @@ describe('GET /api/profiles/card', () => {
       new NextRequest('http://localhost:3000/api/profiles/card?username=offline_scholar')
     );
 
-    for (const res of [missingHandleRes, privateRes, unavailableRes]) {
+    for (const res of [missingHandleRes, privateRes]) {
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toContain('image/png');
       expect(res.headers.get('Cache-Control')).toBe(
@@ -71,6 +71,12 @@ describe('GET /api/profiles/card', () => {
       expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
       expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     }
+
+    expect(unavailableRes.status).toBe(200);
+    expect(unavailableRes.headers.get('Content-Type')).toContain('image/png');
+    expect(unavailableRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(unavailableRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    expect(unavailableRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
 
     const emitted = createElementSpy.mock.calls.flatMap((args) => args.slice(2));
     expect(emitted).toContain('BOOKARIUM • SCHOLAR SANCTUARY');

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/reading-card-export
  * @scope Client-side `1200x630` HTML5 Canvas reading card exporter, book-bound FNV-1a `?s=` share token codec (`encodeReadingCardShareToken`, `decodeReadingCardShareToken`, `buildReadingCardShareUrl`), and literary share copy builder.
- * @invariant Bind every `?s=` share token signature (`computeShareTokenSignature`) to the target `bookId` via `computeSaltedShareSignature` so forged or mismatched tokens reject cleanly during `decodeReadingCardShareToken`, render Canvas bookplates using neutral `ARCHIVE #<bookId>` badges (avoiding unlinked Project Gutenberg trademark stamps on standalone quote PNGs per `1.E.5`) and `SITE_CONFIG.SITE_HOST` in the footer, and emit canonical relative/origin-validated URLs via `buildReadingCardShareUrl`.
+ * @invariant Bind every `?s=` share token signature (`computeShareTokenSignature`) to the target `bookId` via `computeSaltedShareSignature` and enforce canonical unpadded Base64URL syntax without whitespace, quantized 5% `progress` buckets, and `1.1` section bounds when `incCode === '1'` during `decodeReadingCardShareToken`, render Canvas bookplates using neutral `ARCHIVE #<bookId>` badges (avoiding unlinked Project Gutenberg trademark stamps on standalone quote PNGs per `1.E.5`) and `SITE_CONFIG.SITE_HOST` in the footer, and emit canonical relative/origin-validated URLs via `buildReadingCardShareUrl`.
  * @rationale Signing visual-only `?s=` reading card tokens to `bookId` prevents arbitrary OpenGraph spoofing across volumes while keeping share previews 100% stateless and cacheable.
  * @adr ADR-080
  */
@@ -232,8 +232,8 @@ export function decodeReadingCardShareToken(
   bookId: string | number,
   token: string | null | undefined
 ): DecodedReadingCardToken | null {
-  if (!token || typeof token !== 'string') return null;
-  const decoded = fromBase64Url(token.trim());
+  if (!token || typeof token !== 'string' || token !== token.trim()) return null;
+  const decoded = fromBase64Url(token);
   if (!decoded) return null;
 
   const parts = decoded.split('.');
@@ -266,12 +266,11 @@ export function decodeReadingCardShareToken(
     !Number.isFinite(progress) ||
     progress < 0 ||
     progress > 100 ||
+    (incCode === '1' && progress % 5 !== 0) ||
     !Number.isFinite(currentSection) ||
-    currentSection < 1 ||
-    currentSection > 9999 ||
+    currentSection !== 1 ||
     !Number.isFinite(totalSections) ||
-    totalSections < currentSection ||
-    totalSections > 9999
+    totalSections !== 1
   ) {
     return null;
   }

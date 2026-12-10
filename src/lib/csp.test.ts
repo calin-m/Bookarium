@@ -70,8 +70,15 @@ describe('src/lib/csp', () => {
     expect(prodCsp).toContain("frame-ancestors 'none';");
     expect(prodCsp).toContain("form-action 'self';");
     expect(prodCsp).toContain("base-uri 'self';");
+    expect(prodCsp).not.toContain('upgrade-insecure-requests;');
     expect(prodCsp).not.toContain("'unsafe-eval'");
     expect(prodCsp).not.toContain('http://localhost:*');
+
+    const httpsProdCsp = buildContentSecurityPolicy({ isDev: false, nonce, isHttps: true });
+    expect(httpsProdCsp).toContain('upgrade-insecure-requests;');
+    expect(buildContentSecurityPolicy({ isDev: true, isHttps: true })).not.toContain(
+      'upgrade-insecure-requests;'
+    );
   });
 
   it('gates unsafe-eval and loopback connect-src strictly to development and ignores malformed nonces', () => {

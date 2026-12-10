@@ -3,7 +3,7 @@
  * @scope Read-only Edge/serverless catalog gateway serving paginated searches, ID lookups, and the 2-spread rotating quote pool (`?pool=quotes`).
  * @invariant Enforce strict parameter allowlisting (`ALLOWED_CATALOG_QUERY_KEYS`, dev-only `?country=`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses.
  * @invariant Fail closed with HTTP `504` on PostgreSQL statement timeouts (`57014`) and HTTP `503` with `Cache-Control: no-store, max-age=0` on transient Supabase outages or `pool=quotes` unavailability; never return static fixture fallback on live DB errors.
- * @invariant Differentiate CDN caching by query mode (`no-store, max-age=0` untagged for `result.source === 'cache'`; `s-maxage=43200` + `Vary: Accept-Encoding` + `Vercel-Cache-Tag: quotes` for `?pool=quotes`; `s-maxage=604800` + `Vary: Accept-Encoding` strictly for `include_restricted_metadata=true`; `s-maxage=86400` + `Vary: x-vercel-ip-country, x-bookarium-country, Accept-Encoding` for country-filtered pages including plain `?ids=...&has_quotes=true`).
+ * @invariant Differentiate CDN caching by query mode (`no-store, max-age=0` untagged for `result.source === 'cache'`; `s-maxage=43200` + `Vary: Accept-Encoding` + `Vercel-Cache-Tag: quotes` for `?pool=quotes`; `s-maxage=604800` + `Vary: Accept-Encoding` strictly for `include_restricted_metadata=true`; `s-maxage=86400` + `Vary: resolveVaryCountryHeader()` for country-filtered pages including plain `?ids=...&has_quotes=true`) while normalizing country-agnostic `?pool=quotes` and `include_restricted_metadata=true` metadata (`clientCountry: 'GLOBAL'`, `jurisdictionRule: 'US_PUBLIC_DOMAIN'`).
  * @rationale Prevents Vercel Edge CDN cache poisoning during DB outages, stops query-cache busting abuse, and shields the 78k-row database via global CDN offloading.
  * @adr ADR-022, ADR-037, ADR-080
  */
@@ -18,6 +18,7 @@ import {
   createNoStoreErrorResponse,
 } from '@/lib/api-utils';
 import { getJurisdictionRule } from '@/lib/copyright-engine';
+import { resolveVaryCountryHeader } from '@/lib/country-resolver';
 import { parseCatalogQuery } from '@/lib/catalog/query-parser';
 import { searchCuratedCatalogFallback } from '@/lib/catalog/curated-fallback';
 import {
@@ -122,6 +123,14 @@ export async function GET(request: NextRequest) {
     const isQuotePool = queryOptions.pool === 'quotes';
     const isJurisdictionIndependentLookup = Boolean(queryOptions.includeRestrictedMetadata);
 
+    if ((isQuotePool || isJurisdictionIndependentLookup) && result.source !== 'cache') {
+      result = {
+        ...result,
+        clientCountry: 'GLOBAL',
+        jurisdictionRule: getJurisdictionRule('US'),
+      };
+    }
+
     const cacheControl =
       result.source === 'cache'
         ? 'no-store, max-age=0'
@@ -134,7 +143,7 @@ export async function GET(request: NextRequest) {
     const varyHeader =
       isQuotePool || isJurisdictionIndependentLookup
         ? 'Accept-Encoding'
-        : 'x-vercel-ip-country, x-bookarium-country, Accept-Encoding';
+        : resolveVaryCountryHeader();
 
     const responseHeaders: Record<string, string> = {
       'Cache-Control': cacheControl,

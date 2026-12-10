@@ -3,6 +3,9 @@ import {
   cn,
   buildR2BookFormats,
   extractBookFormats,
+  resolveBookCoverUrl,
+  detectRasterImageMimeType,
+  isValidRasterImageBlob,
   sanitizeBookFormatUrl,
   formatDownloadCount,
   calculateReadingTime,
@@ -317,6 +320,63 @@ describe('lib/utils', () => {
       expect(noneExtracted.epub).toBeUndefined();
       expect(noneExtracted.html).toBeUndefined();
       expect(noneExtracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
+    });
+
+    it('detects authentic raster magic bytes, rejects spoofed blobs, and hardens resolveBookCoverUrl', async () => {
+      expect(detectRasterImageMimeType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+      expect(
+        detectRasterImageMimeType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      ).toBe('image/png');
+      expect(
+        detectRasterImageMimeType(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))
+      ).toBe('image/gif');
+      expect(
+        detectRasterImageMimeType(
+          new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50])
+        )
+      ).toBe('image/webp');
+      expect(detectRasterImageMimeType(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
+
+      expect(
+        await isValidRasterImageBlob(
+          new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' })
+        )
+      ).toBe(true);
+      expect(
+        await isValidRasterImageBlob(
+          new Blob(['<svg><script>alert(1)</script></svg>'], { type: 'image/jpeg' })
+        )
+      ).toBe(false);
+      expect(
+        await isValidRasterImageBlob(
+          new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/svg+xml' })
+        )
+      ).toBe(false);
+
+      expect(resolveBookCoverUrl(1342, 'data:image/svg+xml,<svg/>')).toBe(
+        '/api/books/content?id=1342&type=cover'
+      );
+      expect(resolveBookCoverUrl(1342, 'javascript:alert(1)')).toBe(
+        '/api/books/content?id=1342&type=cover'
+      );
+      expect(resolveBookCoverUrl(1342, 'http://cdn.example.com/c.jpg')).toBe(
+        '/api/books/content?id=1342&type=cover'
+      );
+      expect(resolveBookCoverUrl(1342, '//evil.example/c.jpg')).toBe(
+        '/api/books/content?id=1342&type=cover'
+      );
+      expect(resolveBookCoverUrl(1342, '/\\evil.example/c.jpg')).toBe(
+        '/api/books/content?id=1342&type=cover'
+      );
+      expect(resolveBookCoverUrl(1342, 'data:image/png;base64,iVBORw0KGgo=')).toBe(
+        'data:image/png;base64,iVBORw0KGgo='
+      );
+      expect(resolveBookCoverUrl(1342, 'blob:https://bookarium.app/abc')).toBe(
+        'blob:https://bookarium.app/abc'
+      );
+      expect(resolveBookCoverUrl(1342, 'https://cdn.example.com/cover.jpg')).toBe(
+        'https://cdn.example.com/cover.jpg'
+      );
     });
   });
 });

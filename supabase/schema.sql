@@ -108,6 +108,26 @@ GRANT SELECT (
   updated_at
 ) ON public.profiles TO anon, authenticated;
 
+-- Lock profile row lifecycle to SECURITY DEFINER RPCs (handle_new_user / delete_current_user)
+-- and restrict authenticated updates strictly to mutable scholar profile/preference columns.
+REVOKE INSERT, UPDATE, DELETE ON public.profiles FROM anon, authenticated;
+GRANT UPDATE (
+  display_name,
+  username,
+  bio,
+  bio_book_id,
+  bio_book_title,
+  bio_book_author,
+  is_public,
+  show_streak,
+  show_challenge,
+  show_bookshelves,
+  show_saved_books,
+  show_custom_shelves,
+  preferences,
+  updated_at
+) ON public.profiles TO authenticated;
+
 -- Owner-Scoped Profile Hydration RPC (returns full profile row including private preferences JSONB)
 CREATE OR REPLACE FUNCTION public.get_own_profile()
 RETURNS SETOF public.profiles
@@ -219,11 +239,8 @@ REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM PUBL
 REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM anon;
 GRANT EXECUTE ON FUNCTION public.request_account_deletion_challenge() TO authenticated;
 
+-- Profile row creation and deletion are owned exclusively by handle_new_user() and delete_current_user().
 DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
-CREATE POLICY "Users can insert their own profile"
-  ON public.profiles FOR INSERT
-  TO authenticated
-  WITH CHECK ((select auth.uid()) = id);
 
 DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
 CREATE POLICY "Users can update their own profile"
@@ -233,10 +250,6 @@ CREATE POLICY "Users can update their own profile"
   WITH CHECK ((select auth.uid()) = id);
 
 DROP POLICY IF EXISTS "Users can delete their own profile" ON public.profiles;
-CREATE POLICY "Users can delete their own profile"
-  ON public.profiles FOR DELETE
-  TO authenticated
-  USING ((select auth.uid()) = id);
 
 -- ============================================================================
 -- 2. Bookshelves Table (Master 'General' + Custom Shelves)
@@ -1164,6 +1177,10 @@ CREATE POLICY "Scholars can send reader circle invitations"
     (select auth.uid()) = requester_id
     AND requester_id <> recipient_id
     AND status = 'pending'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = recipient_id AND p.is_public = true
+    )
   );
 
 DROP POLICY IF EXISTS "Participants can update their reader circle status" ON public.reader_circles;
@@ -1359,13 +1376,6 @@ BEGIN
             AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
               OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
         )
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'pending'
-            AND rc.requester_id = v_caller
-            AND rc.recipient_id = p.id
-            AND p.updated_at <= rc.created_at + INTERVAL '5 minutes'
-        )
       THEN p.username
       ELSE NULL
     END AS username,
@@ -1393,7 +1403,30 @@ BEGIN
       THEN p.display_name
       ELSE NULL
     END AS display_name,
-    COALESCE(p.is_public, false) AS is_public
+    CASE
+      WHEN p.id = v_caller
+        OR p.is_public = true
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'accepted'
+            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
+              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'pending'
+            AND rc.recipient_id = v_caller
+            AND rc.requester_id = p.id
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.symposium_sessions ss
+          WHERE ss.status IN ('active', 'completed')
+            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
+              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
+        )
+      THEN COALESCE(p.is_public, false)
+      ELSE false
+    END AS is_public
   FROM public.profiles p
   WHERE p.id = ANY(v_ids)
     AND (
@@ -1458,9 +1491,18 @@ BEGIN
   WHERE requester_id = v_caller
     AND created_at < NOW() - INTERVAL '24 hours';
 
+  SELECT p.id, p.username, p.display_name
+    INTO v_target_id, v_target_username, v_target_display_name
+  FROM public.profiles p
+  WHERE lower(trim(p.username)) = v_clean
+  LIMIT 1;
+
+  -- Unify per-target rate-limit key with enforce_invite_rate_limit() ('uid:' || target_id) when resolved
   SELECT
     COUNT(*),
-    COUNT(*) FILTER (WHERE target_username_norm = v_clean)
+    COUNT(*) FILTER (
+      WHERE target_username_norm = CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END
+    )
     INTO v_recent_attempts, v_target_attempts
   FROM public.invite_rate_limit_events
   WHERE requester_id = v_caller
@@ -1473,13 +1515,7 @@ BEGIN
 
   -- Record every valid-format attempt (including 'not_found') so DELETE on reader_circles cannot reset throttle
   INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
-  VALUES (v_caller, v_clean);
-
-  SELECT p.id, p.username, p.display_name
-    INTO v_target_id, v_target_username, v_target_display_name
-  FROM public.profiles p
-  WHERE lower(trim(p.username)) = v_clean
-  LIMIT 1;
+  VALUES (v_caller, CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END);
 
   IF v_target_id IS NULL THEN
     RETURN QUERY SELECT 'not_found'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
@@ -1636,6 +1672,9 @@ BEGIN
     END IF;
     IF OLD.status = 'completed' AND NEW.status <> 'completed' THEN
       RAISE EXCEPTION 'Completed symposium sessions cannot be downgraded.';
+    END IF;
+    IF OLD.status = 'active' AND NEW.status = 'completed' AND (NEW.host_progress < 100 OR NEW.fellow_progress < 100) THEN
+      RAISE EXCEPTION 'Symposium completion requires both participants to reach 100%% progress.';
     END IF;
 
     -- Host-scoped permissions
@@ -1816,15 +1855,21 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_accolades_id_length') THEN
     ALTER TABLE public.user_accolades ADD CONSTRAINT chk_user_accolades_id_length CHECK (char_length(accolade_id) BETWEEN 1 AND 80) NOT VALID;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_reading_progress_bounds') THEN
-    ALTER TABLE public.reading_progress ADD CONSTRAINT chk_reading_progress_bounds CHECK (progress_percent >= 0 AND progress_percent <= 100 AND current_chapter_index >= 0 AND scroll_offset >= 0) NOT VALID;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_reading_progress_bounds'
+      AND conrelid = 'public.reading_progress'::regclass
+      AND pg_get_constraintdef(oid) LIKE '%10000000%'
+  ) THEN
+    ALTER TABLE public.reading_progress DROP CONSTRAINT IF EXISTS chk_reading_progress_bounds;
+    ALTER TABLE public.reading_progress ADD CONSTRAINT chk_reading_progress_bounds CHECK (progress_percent >= 0 AND progress_percent <= 100 AND current_chapter_index >= 0 AND current_chapter_index <= 100000 AND scroll_offset >= 0 AND scroll_offset <= 10000000 AND scroll_offset <> 'NaN'::numeric) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_reading_habits_bounds') THEN
     ALTER TABLE public.user_reading_habits ADD CONSTRAINT chk_user_reading_habits_bounds CHECK (annual_goal >= 0 AND annual_goal <= 10000 AND completed_books_count >= 0 AND total_reading_seconds >= 0 AND total_listening_seconds >= 0) NOT VALID;
   END IF;
 END $$;
 
--- Profile Immutability Guard: Locks primary key and account creation timestamp on UPDATE
+-- Profile Immutability Guard: Locks primary key, server challenge timestamp & creation timestamp on INSERT/UPDATE
 CREATE OR REPLACE FUNCTION public.enforce_profile_immutability()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1833,6 +1878,12 @@ SET search_path = ''
 AS $$
 BEGIN
   IF pg_trigger_depth() > 1 OR auth.uid() IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.deletion_requested_at := NULL;
+    NEW.created_at := NOW();
     RETURN NEW;
   END IF;
 
@@ -1855,7 +1906,7 @@ REVOKE EXECUTE ON FUNCTION public.enforce_profile_immutability() FROM authentica
 
 DROP TRIGGER IF EXISTS trg_profiles_immutability_guard ON public.profiles;
 CREATE TRIGGER trg_profiles_immutability_guard
-  BEFORE UPDATE ON public.profiles
+  BEFORE INSERT OR UPDATE ON public.profiles
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_profile_immutability();
 

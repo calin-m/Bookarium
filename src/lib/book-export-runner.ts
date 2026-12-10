@@ -1,7 +1,7 @@
 /**
  * @module src/lib/book-export-runner
  * @scope Client-side book export orchestration resolving IndexedDB, React Query, or same-origin R2 payloads and executing plain-text, HTML, EPUB, and EPUB<->HTML cross-conversion downloads with cancellation safety.
- * @invariant Read cached offline text, `archiveBlob`, and cover blobs from IndexedDB (`offline-storage.ts`) ahead of same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` fetches, validate cover MIME signatures and size (`MAX_EXPORT_COVER_BYTES`, `COVER_FETCH_TIMEOUT_MS`), abort cleanly via `isAborted()` before triggering Blob downloads, and defer `URL.revokeObjectURL` after `link.click()`.
+ * @invariant Read cached offline text, `archiveBlob`, and cover blobs from IndexedDB (`offline-storage.ts`) ahead of same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` fetches, evaluate `evaluateLocalBookCopyright` across author and translator lifespans ahead of exporting local or streamed volumes, validate cover JPEG/PNG magic-byte signatures and size (`MAX_EXPORT_COVER_BYTES`, `COVER_FETCH_TIMEOUT_MS`), abort cleanly via `isAborted()` before triggering Blob downloads, and defer `URL.revokeObjectURL` after `link.click()`.
  * @rationale Decoupling pure export resolution and Blob dispatch from `DownloadDrawer.tsx` removes 350+ lines of imperative I/O from the React modal while keeping it directly unit-testable without store or UI framework coupling.
  * @adr ADR-020, ADR-069, ADR-082, ADR-084, ADR-089
  */
@@ -9,6 +9,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { CatalogBook } from '@/types/book.types';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
+import { evaluateLocalBookCopyright } from '@/lib/book-metadata';
+import { detectRasterImageMimeType } from '@/lib/utils';
 import {
   getOfflineBook,
   getOfflineBookCover,
@@ -33,24 +35,13 @@ export const EXPORT_SUCCESS_LABELS: Record<BookExportExtension, string> = {
 };
 
 export function detectCoverMimeType(
-  contentTypeHeader: string | null,
+  _contentTypeHeader: string | null,
   bytes: Uint8Array
 ): 'image/jpeg' | 'image/png' | null {
-  if (
-    bytes.length >= 4 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  ) {
-    return 'image/png';
+  const detected = detectRasterImageMimeType(bytes);
+  if (detected === 'image/png' || detected === 'image/jpeg') {
+    return detected;
   }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  const normalized = (contentTypeHeader ?? '').split(';')[0].trim().toLowerCase();
-  if (normalized === 'image/png') return 'image/png';
-  if (normalized === 'image/jpeg' || normalized === 'image/jpg') return 'image/jpeg';
   return null;
 }
 
@@ -286,6 +277,7 @@ export interface ExecuteBookExportParams {
   book: CatalogBook;
   extension: BookExportExtension;
   activeTheme: ExportThemePreference;
+  clientCountry?: string;
   isOffline: boolean;
   isNetworkOffline: boolean;
   queryClient: QueryClient | undefined;
@@ -301,6 +293,7 @@ export async function executeBookExport({
   book,
   extension,
   activeTheme,
+  clientCountry = 'US',
   isOffline,
   isNetworkOffline,
   queryClient,
@@ -308,6 +301,27 @@ export async function executeBookExport({
   isAborted,
 }: ExecuteBookExportParams): Promise<boolean> {
   const targetBookId = book.id;
+  let allowLocalCache = true;
+  let offlineRecord: Awaited<ReturnType<typeof getOfflineBookRecord>> | null = null;
+  if (clientCountry !== 'US' || book.copyright === true) {
+    try {
+      offlineRecord =
+        typeof getOfflineBookRecord === 'function' ? await getOfflineBookRecord(targetBookId) : null;
+    } catch {
+      offlineRecord = null;
+    }
+    const verdict = evaluateLocalBookCopyright({
+      bookId: targetBookId,
+      clientCountry,
+      primaryCandidates: [offlineRecord?.authors, book.authors],
+      translatorCandidates: [offlineRecord?.translators, book.translators],
+      copyright: book.copyright,
+      allowWithoutLifespans: isNetworkOffline,
+    });
+    allowLocalCache = verdict === 'allowed';
+  }
+  const effectiveOfflineShortcut = allowLocalCache ? isOffline : false;
+  const effectiveQueryClient = allowLocalCache ? queryClient : undefined;
   const contentFormat = book.content_format ?? 'txt';
   const exportMetadata = buildExportMetadataFromBook(book);
   let downloadPayload: { parts: BlobPart[]; mimeType: string; filename: string } | null = null;
@@ -316,7 +330,7 @@ export async function executeBookExport({
     const bytes = await resolveArchiveBytesForExport(
       targetBookId,
       'epub',
-      isOffline,
+      effectiveOfflineShortcut,
       isNetworkOffline,
       signal
     );
@@ -329,7 +343,7 @@ export async function executeBookExport({
     const bytes = await resolveArchiveBytesForExport(
       targetBookId,
       'epub',
-      isOffline,
+      effectiveOfflineShortcut,
       isNetworkOffline,
       signal
     );
@@ -347,7 +361,7 @@ export async function executeBookExport({
     const bytes = await resolveArchiveBytesForExport(
       targetBookId,
       'html_zip',
-      isOffline,
+      effectiveOfflineShortcut,
       isNetworkOffline,
       signal
     );
@@ -360,7 +374,7 @@ export async function executeBookExport({
     const bytes = await resolveArchiveBytesForExport(
       targetBookId,
       'html_zip',
-      isOffline,
+      effectiveOfflineShortcut,
       isNetworkOffline,
       signal
     );
@@ -374,7 +388,13 @@ export async function executeBookExport({
     };
   } else {
     const [text, coverAsset] = await Promise.all([
-      resolvePlainTextForExport(targetBookId, isOffline, isNetworkOffline, queryClient, signal),
+      resolvePlainTextForExport(
+        targetBookId,
+        effectiveOfflineShortcut,
+        isNetworkOffline,
+        effectiveQueryClient,
+        signal
+      ),
       extension === '.txt'
         ? Promise.resolve<ExportCoverAsset | null>(null)
         : resolveCoverAssetForExport(targetBookId, isNetworkOffline, signal),

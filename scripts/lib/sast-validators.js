@@ -7,9 +7,9 @@
  *
  * @module scripts/lib/sast-validators
  * @scope Stateless Babel AST header, CSP builder (`validateCspBuilderAst`), R2 SigV4 client (`validateR2ClientSecurityAst`), compiled Next routes manifest, npm lockfile/lifecycle/license SCA, GitHub Actions YAML security, Service Worker, env/privilege boundary, API route, redirect, public-domain filter, 4-layer Rule 9 auth-store/guest-wipe parity, circular `SECURITY.md` parity, dynamic legal/privacy/deletion disclosure parity, and live HTTP response validators.
- * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives with `worker-src 'self' blob:`, zero production `'unsafe-inline'` in `script-src`, and no ungated `unsafe-eval` across both `next.config.ts` and `src/lib/csp.ts` via `validateCspBuilderAst`), private Cloudflare R2 host allowlisting + `redirect: 'manual'` + zero PG host fallback via `validateR2ClientSecurityAst`, immutable 40-char commit-SHA `uses:` pinning and zero-checkout `gh` `--repo`/`GH_REPO` scoping (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response & per-request CSP nonce contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity` (`/auth/`, `/api/`, `/covers/`, `/og/` isolation), `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst` (per-method rate-limit checks), `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
+ * @invariant Enforce `REQUIRED_SECURITY_HEADERS` (`X-Frame-Options: DENY`, `nosniff`, `same-origin` COOP, conditional `!isDev` HSTS, CSP directives with `worker-src 'self' blob:`, zero production `'unsafe-inline'` in `script-src`, and non-inverted `isDev`-gated `'unsafe-eval'` across both `next.config.ts` and `src/lib/csp.ts` via `validateCspBuilderAst`), private Cloudflare R2 host allowlisting + `redirect: 'manual'` + `isGlobalFetchCall` + zero PG host fallback via `validateR2ClientSecurityAst`, immutable 40-char commit-SHA `uses:` pinning, read-only top-level permissions, `write-all` ban, full-span `${{ ... }}` untrusted context & comment-resilient `run:` scanning, per-job zero-checkout `gh` `--repo`/`GH_REPO` scoping, `!cancelled()` gating alongside `always()`, `refs/heads/master` cache-publish protection, `release.yml` verification vs. write-job isolation, and Dependabot `cooldown` enforcement (`validateGitHubWorkflowSecurity`), banned `BANNED_LIFECYCLE_HOOKS` (including `'dependencies'`), mandatory HTTPS/SHA-512 SRI for non-bundled lockfile entries, & `BANNED_PACKAGE_LICENSES` (`GPL`/`AGPL`), `validateLiveHttpSecurityResponse` runtime response & per-request CSP nonce contracts, `auditSecurityDocumentationParity` (`SECURITY.md` marker/ESLint-rule/SAST-export/RLS-count/rsync `expectedBytes` + `.sha256` feed-integrity checks), `auditLegalDocumentationParity` (`privacy/page.tsx`, `copyright/page.tsx`, and `AccountDeleteModal.tsx` sync/cookie/cache/TTL and PGLAF non-affiliation parity), and fail-closed Babel AST validation across `validateServiceWorkerSecurity` (`/auth/`, `/api/`, `/covers/`, `/og/` isolation), `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst` (per-method rate-limit checks, HOF/specifier exports, & control-flow-dominating `isAllowedR2EndpointUrl` guards), `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, `validateProxyAndAuthHardeningAst` (rejecting hardcoded falsy `secure` attributes), and `validateRule9AuthStoreParityAst` (`deleteAccount()` RPC error capture, non-store cache resets, and device-local `clearGuestDeviceData()`) without executing external shells.
  * @rationale Isolating pure validators away from top-level CLI runners allows direct unit testing against intentionally vulnerable fixtures while keeping `Pass 0.75` and `Pass 7` fast and deterministic.
- * @adr ADR-073, ADR-080, ADR-081, ADR-082, ADR-084
+ * @adr ADR-073, ADR-080, ADR-081, ADR-082, ADR-084, ADR-089
  */
 
 const fs = require('fs');
@@ -38,6 +38,7 @@ const BANNED_LIFECYCLE_HOOKS = [
   'preuninstall',
   'uninstall',
   'postuninstall',
+  'dependencies',
 ];
 
 const ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES = new Set(['node_modules/fsevents']);
@@ -545,6 +546,9 @@ function auditProductionSecurityHeaderMap(headerMap, prefixLabel, options = {}) 
   if (scriptSrc.includes("'unsafe-inline'")) {
     violations.push(`${prefixLabel} production CSP script-src must not contain 'unsafe-inline'.`);
   }
+  if (headerMap.has('x-powered-by')) {
+    violations.push(`${prefixLabel} must not expose "X-Powered-By" framework header.`);
+  }
 
   return violations;
 }
@@ -638,6 +642,37 @@ function validatePackageLockAndLifecycle(lockData, pkgData) {
     }
   }
 
+  const isWorkspaceDeclare =
+    Boolean(pkgData.workspaces) &&
+    (!Array.isArray(pkgData.workspaces) || pkgData.workspaces.length > 0);
+
+  function hasVerifiedBundledAncestor(pkgKey, pkgMeta) {
+    if (!pkgMeta || (pkgMeta.inBundle !== true && pkgMeta.bundled !== true)) {
+      return false;
+    }
+    let curKey = pkgKey;
+    const seen = new Set([curKey]);
+    while (true) {
+      const nestedMarkerIdx = curKey.lastIndexOf('/node_modules/');
+      if (nestedMarkerIdx <= 0) return false;
+      const parentKey = curKey.slice(0, nestedMarkerIdx);
+      if (seen.has(parentKey)) return false;
+      seen.add(parentKey);
+      const parentMeta = packagesMap[parentKey];
+      if (!parentMeta || typeof parentMeta !== 'object') return false;
+      if (parentMeta.inBundle === true || parentMeta.bundled === true) {
+        curKey = parentKey;
+        continue;
+      }
+      return (
+        Boolean(parentMeta.resolved) &&
+        String(parentMeta.resolved).startsWith('https://registry.npmjs.org/') &&
+        Boolean(parentMeta.integrity) &&
+        String(parentMeta.integrity).startsWith('sha512-')
+      );
+    }
+  }
+
   for (const [pkgKey, pkgMeta] of Object.entries(packagesMap)) {
     if (pkgKey === '' || !pkgMeta || typeof pkgMeta !== 'object') continue;
     if (
@@ -654,10 +689,12 @@ function validatePackageLockAndLifecycle(lockData, pkgData) {
         `Package "${pkgKey}" uses denied copyleft license "${deniedLicense}" (denied policy: GPL/AGPL).`
       );
     }
-    if (pkgMeta.resolved) {
-      if (!String(pkgMeta.resolved).startsWith('https://registry.npmjs.org/')) {
+    const isExemptWorkspaceLink = pkgMeta.link === true && isWorkspaceDeclare;
+    const isExemptBundledChild = hasVerifiedBundledAncestor(pkgKey, pkgMeta);
+    if (!isExemptWorkspaceLink && !isExemptBundledChild) {
+      if (!pkgMeta.resolved || !String(pkgMeta.resolved).startsWith('https://registry.npmjs.org/')) {
         lockViolations.push(
-          `Package "${pkgKey}" resolves from untrusted or non-HTTPS registry: ${pkgMeta.resolved}`
+          `Package "${pkgKey}" ${pkgMeta.resolved ? `resolves from untrusted or non-HTTPS registry: ${pkgMeta.resolved}` : 'is missing a registry "resolved" URL.'}`
         );
       }
       if (!pkgMeta.integrity || !String(pkgMeta.integrity).startsWith('sha512-')) {
@@ -719,17 +756,66 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
       }
     }
 
-    const hasCheckout = /\buses\s*:\s*actions\/checkout@/i.test(wfContent);
-    if (!hasCheckout) {
-      const ghContextCmdMatch = wfContent.match(/\bgh\s+(release|issue|pr|run|workflow|cache)\b/i);
-      if (
-        ghContextCmdMatch &&
-        !/\bGH_REPO\s*:/.test(wfContent) &&
-        !/(?:^|\s)(?:--repo|-R)(?:\s|=)/m.test(wfContent)
-      ) {
-        workflowViolations.push(
-          `${relWf}: Zero-checkout workflow runs "gh ${ghContextCmdMatch[1]}" without "GH_REPO:" or "--repo"/"-R" (fails outside a .git workspace).`
-        );
+    const lines = wfContent.split(/\r?\n/);
+    const jobsStartIdx = lines.findIndex((l) => /^jobs\s*:/i.test(l));
+    const topLevelSection =
+      jobsStartIdx >= 0 ? lines.slice(0, jobsStartIdx).join('\n') : wfContent;
+    const topLevelHasGhRepo = /\bGH_REPO\s*:/.test(topLevelSection);
+    const workflowJobs = new Map();
+    if (jobsStartIdx >= 0) {
+      let currentJobName = null;
+      let currentJobLines = [];
+      for (let i = jobsStartIdx + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim() && !line.trim().startsWith('#') && !/^\s/.test(line)) {
+          break;
+        }
+        const jobHeaderMatch = line.match(/^  ([A-Za-z0-9_-]+)\s*:/);
+        if (jobHeaderMatch) {
+          if (currentJobName) {
+            workflowJobs.set(currentJobName, currentJobLines.join('\n'));
+          }
+          currentJobName = jobHeaderMatch[1];
+          currentJobLines = [line];
+        } else if (currentJobName) {
+          currentJobLines.push(line);
+        }
+      }
+      if (currentJobName) {
+        workflowJobs.set(currentJobName, currentJobLines.join('\n'));
+      }
+    }
+
+    if (workflowJobs.size > 0) {
+      for (const [jobName, jobBlock] of workflowJobs.entries()) {
+        const jobHasCheckout = /\buses\s*:\s*actions\/checkout@/i.test(jobBlock);
+        if (!jobHasCheckout) {
+          const ghContextCmdMatch = jobBlock.match(/\bgh\s+(release|issue|pr|run|workflow|cache)\b/i);
+          if (
+            ghContextCmdMatch &&
+            !topLevelHasGhRepo &&
+            !/\bGH_REPO\s*:/.test(jobBlock) &&
+            !/(?:^|\s)(?:--repo|-R)(?:\s|=)/m.test(jobBlock)
+          ) {
+            workflowViolations.push(
+              `${relWf}: Zero-checkout workflow runs "gh ${ghContextCmdMatch[1]}" without "GH_REPO:" or "--repo"/"-R" (job "${jobName}" fails outside a .git workspace).`
+            );
+          }
+        }
+      }
+    } else {
+      const hasCheckout = /\buses\s*:\s*actions\/checkout@/i.test(wfContent);
+      if (!hasCheckout) {
+        const ghContextCmdMatch = wfContent.match(/\bgh\s+(release|issue|pr|run|workflow|cache)\b/i);
+        if (
+          ghContextCmdMatch &&
+          !/\bGH_REPO\s*:/.test(wfContent) &&
+          !/(?:^|\s)(?:--repo|-R)(?:\s|=)/m.test(wfContent)
+        ) {
+          workflowViolations.push(
+            `${relWf}: Zero-checkout workflow runs "gh ${ghContextCmdMatch[1]}" without "GH_REPO:" or "--repo"/"-R" (fails outside a .git workspace).`
+          );
+        }
       }
     }
 
@@ -744,7 +830,6 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
       }
     }
 
-    const lines = wfContent.split(/\r?\n/);
     // Enforce `persist-credentials: false` on every `actions/checkout@` step
     for (let i = 0; i < lines.length; i++) {
       const checkoutMatch = lines[i].match(/^(\s*)(?:-\s*)?uses:\s*actions\/checkout@/i);
@@ -770,38 +855,144 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
       }
     }
 
+    if (/\bpermissions\s*:\s*write-all\b/i.test(wfContent)) {
+      workflowViolations.push(
+        `${relWf}: Broad "permissions: write-all" is forbidden. Declare least-privilege read/write scopes explicitly.`
+      );
+    }
+    const topLevelPermLines = [];
+    const wfLinesForPerm = wfContent.split(/\r?\n/);
+    for (let pi = 0; pi < wfLinesForPerm.length; pi++) {
+      const pLine = wfLinesForPerm[pi];
+      if (/^jobs\s*:/i.test(pLine)) break;
+      const topPermMatch = pLine.match(/^permissions\s*:(.*)$/i);
+      if (topPermMatch) {
+        if (topPermMatch[1].trim()) {
+          topLevelPermLines.push(topPermMatch[1].trim());
+        }
+        for (let pj = pi + 1; pj < wfLinesForPerm.length; pj++) {
+          const nextP = wfLinesForPerm[pj];
+          if (!nextP.trim() || nextP.trim().startsWith('#')) continue;
+          if (!/^\s/.test(nextP)) break;
+          topLevelPermLines.push(nextP.replace(/#.*$/, '').trim());
+        }
+        break;
+      }
+    }
+    const topLevelPermBlock = topLevelPermLines.join('\n');
+    const topHasAnyWrite = /(?:^|[\s{,])(?:[a-z-]+)\s*:\s*write\b|\bwrite-all\b/im.test(
+      topLevelPermBlock
+    );
+    const topHasContentsWrite = /(?:^|[\s{,])contents\s*:\s*write\b/im.test(topLevelPermBlock);
+    if (topHasAnyWrite) {
+      workflowViolations.push(
+        `${relWf}: Top-level permissions must remain read-only (grant write permissions strictly to the isolated job).`
+      );
+    }
+
     let inRunBlock = false;
     let runIndent = 0;
-    const untrustedContextPattern =
-      /\$\{\{\s*(?:inputs\.|steps\.[A-Za-z0-9_-]+\.outputs\.|github\.(?:event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit|workflow_run|review|release|pages|client_payload)|head_ref|ref_name))\b/i;
+    let runBufferLines = [];
+    const untrustedExprInnerPattern =
+      /(?:^|[^A-Za-z0-9_.])(?:inputs\.|steps\.[A-Za-z0-9_-]+\.outputs\.|needs\.[A-Za-z0-9_-]+\.outputs\.|github\.(?:ref\b|head_ref\b|ref_name\b|event\.(?:inputs|issue|pull_request|comment|discussion|commits|head_commit|workflow_run|review|release|pages|client_payload|label|sender)\b))/i;
+
+    function flushRunBuffer(isBlockScalar) {
+      if (runBufferLines.length === 0) return;
+      const combinedRun = runBufferLines.map((entry) => entry.text).join('\n');
+      const kindLabel = isBlockScalar ? 'script block' : 'command';
+      for (const exprMatch of combinedRun.matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
+        const inner = exprMatch[1] || '';
+        if (untrustedExprInnerPattern.test(inner)) {
+          const offsetBefore = combinedRun.slice(0, exprMatch.index).split('\n').length - 1;
+          const reportLine = runBufferLines[Math.min(offsetBefore, runBufferLines.length - 1)].lineNum;
+          workflowViolations.push(
+            `${relWf}:${reportLine}: Direct untrusted GitHub context expression inside "run:" ${kindLabel} (Shell Injection risk). Bind to "env:" first.`
+          );
+        }
+      }
+      runBufferLines = [];
+    }
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const runMatch = line.match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
+      const runMatch = line.match(/^(\s*)(-\s+)?run:\s*(.*)$/);
       if (runMatch) {
-        const inlineRun = runMatch[2].trim();
-        if (/^[|>][+-]?\d*$/.test(inlineRun)) {
+        flushRunBuffer(inRunBlock);
+        const inlineRun = runMatch[3].trim();
+        if (/^[|>](?:[+-]?\d*|\d+[+-]?)(?:\s+#.*)?$/.test(inlineRun)) {
           inRunBlock = true;
-          runIndent = runMatch[1].length;
+          runIndent = runMatch[1].length + (runMatch[2] ? runMatch[2].length : 0);
           continue;
         }
         inRunBlock = false;
-        if (untrustedContextPattern.test(inlineRun)) {
-          workflowViolations.push(
-            `${relWf}:${i + 1}: Direct untrusted GitHub context expression inside "run:" command (Shell Injection risk). Bind to "env:" first.`
-          );
-        }
+        runBufferLines = [{ lineNum: i + 1, text: inlineRun }];
+        flushRunBuffer(false);
       } else if (inRunBlock) {
         const currentIndentMatch = line.match(/^(\s*)\S/);
         if (currentIndentMatch && currentIndentMatch[1].length <= runIndent) {
           inRunBlock = false;
-        } else if (untrustedContextPattern.test(line)) {
+          flushRunBuffer(true);
+          i -= 1;
+          continue;
+        }
+        runBufferLines.push({ lineNum: i + 1, text: line });
+      }
+    }
+    flushRunBuffer(inRunBlock);
+
+    // Reject bare `always()` conditions without `!cancelled()` so aborted workflows cannot still execute post/publish steps
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*(?:-\s*)?if\s*:/.test(line) && /\balways\s*\(\s*\)/.test(line) && !/\bcancelled\s*\(\s*\)/.test(line)) {
+        workflowViolations.push(
+          `${relWf}:${i + 1}: Bare "always()" in if: without "!cancelled()" allows cancelled runs to execute cleanup/publish steps.`
+        );
+      }
+    }
+
+    // Require --require-checksum and refs/heads/master gating when catalog-sync consumes/publishes catalog-cache
+    if (wfEntry === 'catalog-sync.yml') {
+      if (wfContent.includes('--reconcile-formats=') && !wfContent.includes('--require-checksum')) {
+        workflowViolations.push(
+          `${relWf}: Restored catalog snapshot consumption must enforce --require-checksum.`
+        );
+      }
+      const publishCacheBlock = workflowJobs.get('publish-cache');
+      if (publishCacheBlock && !publishCacheBlock.includes('refs/heads/master')) {
+        workflowViolations.push(
+          `${relWf}: publish-cache job must restrict catalog-cache updates strictly to refs/heads/master.`
+        );
+      }
+    }
+
+    // Ensure release.yml never runs `npm run verify` inside a job with contents: write permissions
+    if (wfEntry === 'release.yml' && workflowJobs.size > 0) {
+      for (const [jobName, jobBlock] of workflowJobs.entries()) {
+        if (
+          /\bnpm\s+run\s+verify\b/.test(jobBlock) &&
+          (topHasContentsWrite || /\bcontents\s*:\s*write\b/.test(jobBlock))
+        ) {
           workflowViolations.push(
-            `${relWf}:${i + 1}: Direct untrusted GitHub context expression inside "run:" script block (Shell Injection risk). Bind to "env:" first.`
+            `${relWf}: Verification job "${jobName}" running "npm run verify" must not execute with contents: write permissions.`
           );
         }
       }
     }
+  }
+
+  // Validate Dependabot cooldown policy when dependabot.yml exists beside workflows/
+  const dependabotPath = path.join(path.dirname(workflowsDir), 'dependabot.yml');
+  if (fs.existsSync(dependabotPath)) {
+    const relDependabot = path.relative(rootDir, dependabotPath).replace(/\\/g, '/');
+    const depContent = fs.readFileSync(dependabotPath, 'utf-8');
+    const ecosystemBlocks = depContent.split(/^\s*-\s+package-ecosystem\s*:/m).slice(1);
+    ecosystemBlocks.forEach((block, idx) => {
+      if (!/^\s*cooldown\s*:/m.test(block) || !/^\s*default-days\s*:\s*[1-9]\d*/m.test(block)) {
+        workflowViolations.push(
+          `${relDependabot}: package-ecosystem entry #${idx + 1} must configure cooldown.default-days >= 1.`
+        );
+      }
+    });
   }
 
   return workflowViolations;
@@ -1496,8 +1687,41 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
   const optionsObjectsByVar = new Map();
   const httpHandlers = [];
   const moduleFns = collectModuleFunctionsMap(ast);
+  const namedExprInits = new Map();
 
-  // Track rate limiters imported from @/lib/rate-limiter or matching *RateLimiter*
+  function isGlobalFetchCall(objectName, methodName) {
+    return (
+      methodName === 'fetch' &&
+      (objectName === null ||
+        objectName === 'globalThis' ||
+        objectName === 'window' ||
+        objectName === 'self' ||
+        objectName === 'global')
+    );
+  }
+
+  function resolveApiExportHandlers(expr, visitedIds = new Set()) {
+    const cur = unwrapTsExpressions(expr);
+    if (!cur) return [];
+    if (isAstFunctionNode(cur)) return [cur];
+    if (cur.type === 'Identifier') {
+      if (visitedIds.has(cur.name)) return [];
+      visitedIds.add(cur.name);
+      if (moduleFns.has(cur.name)) return [moduleFns.get(cur.name)];
+      if (namedExprInits.has(cur.name)) return resolveApiExportHandlers(namedExprInits.get(cur.name), visitedIds);
+      return [];
+    }
+    if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
+      const out = [...resolveApiExportHandlers(cur.callee, visitedIds)];
+      for (const arg of cur.arguments || []) {
+        out.push(...resolveApiExportHandlers(arg, visitedIds));
+      }
+      return out;
+    }
+    return [];
+  }
+
+  // Track rate limiters imported from @/lib/rate-limiter or matching *RateLimiter* and module bindings
   visitAstNodes(ast, (node) => {
     if (node.type === 'ImportDeclaration') {
       const importSource = getAstStringLiteralValue(node.source) || '';
@@ -1513,6 +1737,9 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
     if (node.type === 'VariableDeclarator' && node.id && node.id.type === 'Identifier') {
       const varName = node.id.name;
       const init = unwrapTsExpressions(node.init);
+      if (init) {
+        namedExprInits.set(varName, init);
+      }
       if (init && init.type === 'ObjectExpression') {
         optionsObjectsByVar.set(varName, init);
       }
@@ -1524,36 +1751,40 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
           rateLimiterNames.add(varName);
         }
       }
+      if (init && (init.type === 'CallExpression' || init.type === 'OptionalCallExpression')) {
+        const { methodName } = getCallCalleeParts(init);
+        if (methodName === 'parseInt' || methodName === 'Number') {
+          safeSanitizedIds.add(varName);
+        }
+      }
     }
-    if (node.type === 'ExportNamedDeclaration' && node.declaration) {
-      const decl = node.declaration;
+  });
+
+  visitAstNodes(ast, (node) => {
+    if (node.type === 'ExportNamedDeclaration') {
       const httpMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']);
-      if (decl.type === 'FunctionDeclaration' && decl.id && httpMethods.has(decl.id.name)) {
-        httpHandlers.push({ name: decl.id.name, node: decl });
-      } else if (decl.type === 'VariableDeclaration') {
-        for (const d of decl.declarations || []) {
-          if (d.id && d.id.type === 'Identifier' && httpMethods.has(d.id.name)) {
-            const init = unwrapTsExpressions(d.init);
-            if (isAstFunctionNode(init)) httpHandlers.push({ name: d.id.name, node: init });
+      if (node.declaration) {
+        const decl = node.declaration;
+        if (decl.type === 'FunctionDeclaration' && decl.id && httpMethods.has(decl.id.name)) {
+          httpHandlers.push({ name: decl.id.name, node: decl });
+        } else if (decl.type === 'VariableDeclaration') {
+          for (const d of decl.declarations || []) {
+            if (d.id && d.id.type === 'Identifier' && httpMethods.has(d.id.name) && d.init) {
+              for (const fnNode of resolveApiExportHandlers(d.init)) {
+                httpHandlers.push({ name: d.id.name, node: fnNode });
+              }
+            }
           }
         }
-      }
-    }
-    if (node.type === 'VariableDeclarator' && node.id && node.id.type === 'Identifier' && node.init) {
-      const initUnwrapped = unwrapTsExpressions(node.init);
-      if (initUnwrapped && initUnwrapped.type === 'CallExpression') {
-        const { methodName } = getCallCalleeParts(initUnwrapped);
-        if (methodName === 'parseInt' || methodName === 'Number') {
-          safeSanitizedIds.add(node.id.name);
-        }
-      }
-    }
-    if (node.type === 'CallExpression') {
-      const { methodName } = getCallCalleeParts(node);
-      if (methodName === 'isAllowedR2EndpointUrl') {
-        for (const arg of node.arguments || []) {
-          for (const idName of collectExprIdentifierNames(arg)) {
-            safeSanitizedIds.add(idName);
+      } else if (Array.isArray(node.specifiers) && !node.source) {
+        for (const spec of node.specifiers) {
+          if (!spec || spec.type !== 'ExportSpecifier' || !spec.exported) continue;
+          const exportedName =
+            spec.exported.type === 'Identifier' ? spec.exported.name : spec.exported.value;
+          if (exportedName && httpMethods.has(exportedName) && spec.local) {
+            for (const fnNode of resolveApiExportHandlers(spec.local)) {
+              httpHandlers.push({ name: exportedName, node: fnNode });
+            }
           }
         }
       }
@@ -1633,26 +1864,82 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
   let hasManualRedirectViolation = false;
   let hasIsAllowedR2EndpointCall = false;
   let hasGutenbergUpstreamHostLiteral = false;
-  const isContentProxyRoute = normalizedRoute.endsWith('api/books/content/route.ts');
+  const isContentProxyRoute = /(?:^|\/)src\/app\/api\/books\/content\/route\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(
+    normalizedRoute
+  ) || normalizedRoute.endsWith('api/books/content/route.ts');
 
-  const isTaintedFetchTargetExpr = (expr) => {
+  function extractDominatingR2GuardedIds(testNode, desiredPolarity) {
+    const out = [];
+    function visitGuard(n, pol) {
+      const cur = unwrapTsExpressions(n);
+      if (!cur) return;
+      if (cur.type === 'UnaryExpression' && cur.operator === '!') {
+        visitGuard(cur.argument, !pol);
+        return;
+      }
+      if (cur.type === 'LogicalExpression') {
+        if ((pol && cur.operator === '&&') || (!pol && cur.operator === '||')) {
+          visitGuard(cur.left, pol);
+          visitGuard(cur.right, pol);
+        }
+        return;
+      }
+      if (pol && (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression')) {
+        const { methodName } = getCallCalleeParts(cur);
+        if (methodName === 'isAllowedR2EndpointUrl') {
+          const arg0 = unwrapTsExpressions(cur.arguments && cur.arguments[0]);
+          if (arg0 && arg0.type === 'Identifier') {
+            out.push(arg0.name);
+          }
+        }
+      }
+    }
+    visitGuard(testNode, desiredPolarity);
+    return out;
+  }
+
+  function stmtAlwaysExits(stmt) {
+    if (!stmt) return false;
+    if (stmt.type === 'ReturnStatement' || stmt.type === 'ThrowStatement') return true;
+    if (stmt.type === 'BlockStatement' && Array.isArray(stmt.body)) {
+      return stmt.body.some((s) => stmtAlwaysExits(s));
+    }
+    return false;
+  }
+
+  function collectMutatedIdentifiers(node) {
+    const mutated = new Set();
+    visitAstNodes(node, (sub) => {
+      if (sub.type === 'AssignmentExpression' && sub.left && sub.left.type === 'Identifier') {
+        mutated.add(sub.left.name);
+      }
+    });
+    return mutated;
+  }
+
+  const isTaintedFetchTargetExpr = (expr, guardedR2Ids = new Set()) => {
     const unwrapped = unwrapTsExpressions(expr);
     if (!unwrapped) return false;
     if (unwrapped.type === 'Identifier') {
-      if ((unwrapped.name === 'urlParam' || unwrapped.name === 'rawUrl') && !safeSanitizedIds.has(unwrapped.name)) {
-        return true;
+      if (guardedR2Ids.has(unwrapped.name) || safeSanitizedIds.has(unwrapped.name)) {
+        return false;
       }
-      return directTaintedIds.has(unwrapped.name) && !safeSanitizedIds.has(unwrapped.name);
+      return (
+        unwrapped.name === 'urlParam' ||
+        unwrapped.name === 'rawUrl' ||
+        directTaintedIds.has(unwrapped.name)
+      );
     }
     if (unwrapped.type === 'MemberExpression') {
       const ids = collectExprIdentifierNames(unwrapped);
       return ids.includes('req') || ids.includes('request');
     }
-    if (unwrapped.type === 'CallExpression') {
+    if (unwrapped.type === 'CallExpression' || unwrapped.type === 'OptionalCallExpression') {
       const { objectName, methodName } = getCallCalleeParts(unwrapped);
       if (
-        methodName === 'get' &&
-        (objectName === 'searchParams' || collectExprIdentifierNames(unwrapped.callee).includes('searchParams'))
+        (methodName === 'get' || methodName === 'getAll') &&
+        (objectName === 'searchParams' ||
+          collectExprIdentifierNames(unwrapped.callee).includes('searchParams'))
       ) {
         return true;
       }
@@ -1665,16 +1952,20 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
           ids.includes('req') ||
           ids.includes('request') ||
           ids.includes('searchParams') ||
-          ids.some((id) => directTaintedIds.has(id) && !safeSanitizedIds.has(id))
+          ids.some(
+            (id) =>
+              !guardedR2Ids.has(id) && !safeSanitizedIds.has(id) && directTaintedIds.has(id)
+          )
         );
       });
     }
     return false;
   };
 
-  for (const fnNode of targetInspectionNodes) {
-    visitAstNodes(fnNode, (node) => {
-      if (node.type === 'CallExpression') {
+  function inspectExprWithGuards(exprNode, guardedR2Ids) {
+    if (!exprNode) return;
+    visitAstNodes(exprNode, (node) => {
+      if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
         const { objectNode, objectName, methodName } = getCallCalleeParts(node);
         if (methodName === 'check') {
           const objIds = collectExprIdentifierNames(objectNode);
@@ -1688,10 +1979,14 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
         if (methodName === 'isAllowedR2EndpointUrl') {
           hasIsAllowedR2EndpointCall = true;
         }
-        if (methodName === 'fetch' && objectName === null && Array.isArray(node.arguments) && node.arguments.length >= 1) {
+        if (
+          isGlobalFetchCall(objectName, methodName) &&
+          Array.isArray(node.arguments) &&
+          node.arguments.length >= 1
+        ) {
           hasDirectFetchCall = true;
           const targetArg = node.arguments[0];
-          if (isTaintedFetchTargetExpr(targetArg)) {
+          if (isTaintedFetchTargetExpr(targetArg, guardedR2Ids)) {
             hasTaintedFetch = true;
           }
           if (isContentProxyRoute) {
@@ -1732,6 +2027,122 @@ function validateApiRoutesSecurityAst(code, relRoute = '') {
         }
       }
     });
+  }
+
+  function scanNodeWithGuards(node, guardedR2Ids) {
+    if (!node) return;
+    if (Array.isArray(node)) {
+      const current = new Set(guardedR2Ids);
+      for (const stmt of node) {
+        scanStmtWithGuards(stmt, current);
+      }
+      return;
+    }
+    if (node.type === 'Program' || node.type === 'BlockStatement') {
+      scanNodeWithGuards(node.body || [], guardedR2Ids);
+      return;
+    }
+    if (isAstFunctionNode(node) && node.body) {
+      if (node.body.type === 'BlockStatement') {
+        scanNodeWithGuards(node.body, guardedR2Ids);
+      } else {
+        inspectExprWithGuards(node.body, guardedR2Ids);
+      }
+      return;
+    }
+    inspectExprWithGuards(node, guardedR2Ids);
+  }
+
+  function scanStmtWithGuards(stmt, currentGuarded) {
+    if (!stmt || typeof stmt !== 'object') return;
+    if (stmt.type === 'BlockStatement') {
+      const inner = new Set(currentGuarded);
+      for (const s of stmt.body || []) {
+        scanStmtWithGuards(s, inner);
+      }
+      for (const m of collectMutatedIdentifiers(stmt)) {
+        currentGuarded.delete(m);
+      }
+      return;
+    }
+    if (stmt.type === 'IfStatement') {
+      inspectExprWithGuards(stmt.test, currentGuarded);
+      const posIds = extractDominatingR2GuardedIds(stmt.test, true);
+      const negIds = extractDominatingR2GuardedIds(stmt.test, false);
+
+      const consGuarded = new Set(currentGuarded);
+      for (const id of posIds) consGuarded.add(id);
+      scanStmtWithGuards(stmt.consequent, consGuarded);
+      const consExits = stmtAlwaysExits(stmt.consequent);
+
+      const altGuarded = new Set(currentGuarded);
+      for (const id of negIds) altGuarded.add(id);
+      if (stmt.alternate) {
+        scanStmtWithGuards(stmt.alternate, altGuarded);
+      }
+      const altExits = stmt.alternate ? stmtAlwaysExits(stmt.alternate) : false;
+
+      if (!consExits) {
+        for (const m of collectMutatedIdentifiers(stmt.consequent)) {
+          currentGuarded.delete(m);
+        }
+      }
+      if (stmt.alternate && !altExits) {
+        for (const m of collectMutatedIdentifiers(stmt.alternate)) {
+          currentGuarded.delete(m);
+        }
+      }
+      if (consExits && !altExits) {
+        for (const id of negIds) currentGuarded.add(id);
+      } else if (!consExits && altExits) {
+        for (const id of posIds) currentGuarded.add(id);
+      }
+      return;
+    }
+    if (stmt.type === 'TryStatement') {
+      const tryGuarded = new Set(currentGuarded);
+      if (stmt.block) scanStmtWithGuards(stmt.block, tryGuarded);
+      if (stmt.handler && stmt.handler.body) {
+        scanStmtWithGuards(stmt.handler.body, new Set(currentGuarded));
+      }
+      if (stmt.finalizer) {
+        scanStmtWithGuards(stmt.finalizer, new Set(currentGuarded));
+      }
+      for (const m of collectMutatedIdentifiers(stmt)) {
+        currentGuarded.delete(m);
+      }
+      return;
+    }
+    if (stmt.type === 'VariableDeclaration') {
+      for (const decl of stmt.declarations || []) {
+        if (decl.init) inspectExprWithGuards(decl.init, currentGuarded);
+        if (decl.id && decl.id.type === 'Identifier') {
+          const isNumericSafe =
+            decl.init &&
+            (unwrapTsExpressions(decl.init)?.type === 'CallExpression') &&
+            ['parseInt', 'Number'].includes(getCallCalleeParts(unwrapTsExpressions(decl.init)).methodName);
+          if (!isNumericSafe) {
+            currentGuarded.delete(decl.id.name);
+          }
+        }
+      }
+      return;
+    }
+    if (stmt.type === 'ExpressionStatement') {
+      inspectExprWithGuards(stmt.expression, currentGuarded);
+      for (const m of collectMutatedIdentifiers(stmt.expression)) {
+        currentGuarded.delete(m);
+      }
+      return;
+    }
+    inspectExprWithGuards(stmt, currentGuarded);
+    for (const m of collectMutatedIdentifiers(stmt)) {
+      currentGuarded.delete(m);
+    }
+  }
+
+  for (const fnNode of targetInspectionNodes) {
+    scanNodeWithGuards(fnNode, new Set());
   }
 
   if (hasTaintedFetch) {
@@ -2272,6 +2683,17 @@ function validateLiveHttpSecurityResponse(probeSpec, responseSnapshot) {
       })
     );
   }
+  if (headerMap.has('x-powered-by')) {
+    violations.push(`Live probe ${label}: must not expose "X-Powered-By" framework header.`);
+  }
+  if (spec.expectedReferrerPolicy) {
+    const actualReferrer = String(headerMap.get('referrer-policy') || '');
+    if (actualReferrer !== spec.expectedReferrerPolicy) {
+      violations.push(
+        `Live probe ${label}: Referrer-Policy must be "${spec.expectedReferrerPolicy}" (got "${actualReferrer || 'missing'}").`
+      );
+    }
+  }
 
   if (spec.expectCspNonce) {
     const csp = String(headerMap.get('content-security-policy') || '');
@@ -2726,19 +3148,18 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
     } else {
       let hasCfIpCountry = false;
       let hasVercelGate = false;
+      let hasTrustCloudflareGate = false;
       visitAstNodes(ast, (node) => {
         if (getAstStringLiteralValue(node) === 'cf-ipcountry') hasCfIpCountry = true;
-        if (
-          node.type === 'MemberExpression' &&
-          isProcessEnvMemberExpr(node.object) &&
-          getMemberPropertyName(node) === 'VERCEL'
-        ) {
-          hasVercelGate = true;
+        if (node.type === 'MemberExpression' && isProcessEnvMemberExpr(node.object)) {
+          const propName = getMemberPropertyName(node);
+          if (propName === 'VERCEL') hasVercelGate = true;
+          if (propName === 'TRUST_CLOUDFLARE_HEADERS') hasTrustCloudflareGate = true;
         }
       });
-      if (hasCfIpCountry && !hasVercelGate) {
+      if (hasCfIpCountry && (!hasVercelGate || !hasTrustCloudflareGate)) {
         violations.push(
-          'src/lib/country-resolver.ts must gate "cf-ipcountry" reads behind process.env.VERCEL !== "1".'
+          'src/lib/country-resolver.ts must gate "cf-ipcountry" reads behind process.env.VERCEL !== "1" and TRUST_CLOUDFLARE_HEADERS === "true".'
         );
       }
     }
@@ -2755,22 +3176,36 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
       );
     } else {
       let hasVercelForwardedFor = false;
+      let hasCfConnectingIp = false;
+      let hasXRealIp = false;
       let hasVercelGate = false;
+      let hasTrustCloudflareGate = false;
+      let hasTrustXRealIpGate = false;
       visitAstNodes(ast, (node) => {
-        if (getAstStringLiteralValue(node) === 'x-vercel-forwarded-for') {
-          hasVercelForwardedFor = true;
-        }
-        if (
-          node.type === 'MemberExpression' &&
-          isProcessEnvMemberExpr(node.object) &&
-          getMemberPropertyName(node) === 'VERCEL'
-        ) {
-          hasVercelGate = true;
+        const strVal = getAstStringLiteralValue(node);
+        if (strVal === 'x-vercel-forwarded-for') hasVercelForwardedFor = true;
+        if (strVal === 'cf-connecting-ip') hasCfConnectingIp = true;
+        if (strVal === 'x-real-ip') hasXRealIp = true;
+        if (node.type === 'MemberExpression' && isProcessEnvMemberExpr(node.object)) {
+          const propName = getMemberPropertyName(node);
+          if (propName === 'VERCEL') hasVercelGate = true;
+          if (propName === 'TRUST_CLOUDFLARE_HEADERS') hasTrustCloudflareGate = true;
+          if (propName === 'TRUST_X_REAL_IP') hasTrustXRealIpGate = true;
         }
       });
       if (hasVercelForwardedFor && !hasVercelGate) {
         violations.push(
           'src/lib/api-utils.ts must gate "x-vercel-forwarded-for" reads behind process.env.VERCEL === "1".'
+        );
+      }
+      if (hasCfConnectingIp && (!hasVercelGate || !hasTrustCloudflareGate)) {
+        violations.push(
+          'src/lib/api-utils.ts must gate "cf-connecting-ip" reads behind process.env.VERCEL !== "1" and TRUST_CLOUDFLARE_HEADERS === "true".'
+        );
+      }
+      if (hasXRealIp && (!hasVercelGate || !hasTrustXRealIpGate)) {
+        violations.push(
+          'src/lib/api-utils.ts must gate "x-real-ip" reads behind process.env.VERCEL !== "1" and TRUST_X_REAL_IP === "true".'
         );
       }
     }
@@ -2790,16 +3225,36 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
       violations.push(`Failed to parse ${label} AST: ${error ? error.message : 'Unknown error'}`);
       continue;
     }
-    let hasSecureOption = false;
+    let hasValidSecureOption = false;
+    let hasFalsySecureOption = false;
     visitAstNodes(ast, (node) => {
       if (
         node.type === 'ObjectProperty' &&
         getAstPropertyName(node.key, Boolean(node.computed)) === 'secure'
       ) {
-        hasSecureOption = true;
+        const val = unwrapTsExpressions(node.value);
+        const isHardcodedFalsy =
+          !val ||
+          (val.type === 'BooleanLiteral' && val.value === false) ||
+          (val.type === 'NumericLiteral' && val.value === 0) ||
+          (val.type === 'StringLiteral' && val.value === '') ||
+          (val.type === 'Literal' && (val.value === false || val.value === 0 || val.value === '' || val.value === null)) ||
+          val.type === 'NullLiteral' ||
+          (val.type === 'Identifier' && val.name === 'undefined') ||
+          (val.type === 'UnaryExpression' &&
+            val.operator === '!' &&
+            val.argument &&
+            ((val.argument.type === 'BooleanLiteral' && val.argument.value === true) ||
+              (val.argument.type === 'NumericLiteral' && val.argument.value === 1) ||
+              (val.argument.type === 'Literal' && Boolean(val.argument.value))));
+        if (isHardcodedFalsy) {
+          hasFalsySecureOption = true;
+        } else {
+          hasValidSecureOption = true;
+        }
       }
     });
-    if (!hasSecureOption) {
+    if (hasFalsySecureOption || !hasValidSecureOption) {
       violations.push(`${label} must propagate protocol-aware "secure" cookie attributes.`);
     }
   }
@@ -2965,7 +3420,8 @@ function validateCspBuilderAst(cspCode) {
             parent.type === 'ConditionalExpression' &&
             parent.test &&
             parent.test.type === 'Identifier' &&
-            parent.test.name === 'isDev';
+            parent.test.name === 'isDev' &&
+            unwrapTsExpressions(parent.consequent) === node;
           if (!isDevGatedTernary && !inDevGatedDirectCond) {
             hasUngatedUnsafeEval = true;
           }
@@ -3101,9 +3557,16 @@ function validateR2ClientSecurityAst(r2ClientCode) {
       }
     }
 
-    if (node.type === 'CallExpression') {
+    if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
       const { objectName, methodName } = getCallCalleeParts(node);
-      if (methodName === 'fetch' && objectName === null) {
+      if (
+        methodName === 'fetch' &&
+        (objectName === null ||
+          objectName === 'globalThis' ||
+          objectName === 'window' ||
+          objectName === 'self' ||
+          objectName === 'global')
+      ) {
         const opts = unwrapTsExpressions(node.arguments && node.arguments[1]);
         let hasManualRedirect = false;
         if (opts && opts.type === 'ObjectExpression') {

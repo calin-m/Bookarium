@@ -1169,6 +1169,44 @@ describe('GET /api/books/content', () => {
       );
       expect(cardCrashRes.status).toBe(503);
       expect(cardCrashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+
+      // S-L3: Unsupported type fails 400 BEFORE consuming rate-limit budget, and 25 verified hits exhaust unverified allowance too
+      const checkSpy = vi.spyOn(bookContentRateLimiter, 'check');
+      const unsupportedTypeRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=pdf')
+      );
+      expect(unsupportedTypeRes.status).toBe(400);
+      expect(checkSpy).not.toHaveBeenCalled();
+      checkSpy.mockRestore();
+
+      const { bookContentUnverifiedRateLimiter } = await import('@/lib/rate-limiter');
+      bookContentRateLimiter.reset();
+      bookContentUnverifiedRateLimiter.reset();
+      vi.spyOn(assetRenders, 'enforceBookAssetJurisdictionGate').mockResolvedValue({
+        allowed: true,
+        metadata: null,
+      });
+      const { setCachedBookContent } = await import('./metadata-cache');
+      setCachedBookContent(1342, 'Cached full text', 'r2');
+      for (let i = 0; i < 25; i++) {
+        const vRes = await GET(
+          new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+            headers: {
+              'x-vercel-forwarded-for': '203.0.113.88',
+              'sec-fetch-site': 'same-origin',
+              'sec-fetch-mode': 'cors',
+              'sec-fetch-dest': 'empty',
+            },
+          })
+        );
+        expect(vRes.status).toBe(200);
+      }
+      const unverifiedAfterVerifiedCap = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'x-vercel-forwarded-for': '203.0.113.88' },
+        })
+      );
+      expect(unverifiedAfterVerifiedCap.status).toBe(429);
     });
   });
 });

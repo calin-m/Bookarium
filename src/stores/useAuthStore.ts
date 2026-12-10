@@ -1,9 +1,9 @@
 /**
  * @module src/stores/useAuthStore
  * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification, session revocation RPCs, fresh `amr` account-deletion re-auth, atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
- * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections BEFORE setting `user: null` while preserving IndexedDB `offline_books` and pruning HTML/RSC (`/`, `/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries from `bookarium-app-shell-*` Cache Storage; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
- * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, and sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`).
- * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session actions (`request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active cleanup awaits so stale sign-outs never clobber rapid sign-ins, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
+ * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and pruning HTML/RSC (`/`, `/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries from `bookarium-app-shell-*` Cache Storage; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
+ * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
+ * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -272,10 +272,12 @@ export interface AuthState {
     show_custom_shelves?: boolean;
   }) => Promise<{ error: Error | null }>;
   resetPasswordForEmail: (email: string, captchaToken?: string) => Promise<{ error: AuthError | null }>;
+  requestPasswordReauthentication: () => Promise<{ error: AuthError | null }>;
   updatePassword: (
     newPassword: string,
     currentPassword?: string,
-    captchaToken?: string
+    captchaToken?: string,
+    reauthNonce?: string
   ) => Promise<{ error: AuthError | null }>;
   requestAccountDeletion: (captchaToken?: string) => Promise<{ error: AuthError | null }>;
   deleteAccount: () => Promise<{ error: Error | null }>;
@@ -292,18 +294,92 @@ const SIGNED_OUT_AUTH_STATE = {
   statusMessage: null,
 } as const;
 
+const SESSIONS_BROADCAST_CHANNEL = 'bookarium-sessions-sync';
+const DEVICE_WIPE_BROADCAST_TYPE = 'device-wipe';
+const authTabSenderId =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `tab-${Math.random().toString(36).slice(2)}`;
+
+let moduleLastKnownUserId: string | null = null;
+let activeCrossAccountCleanupPromise: Promise<void> | null = null;
 let activeSessionResetToken: object | null = null;
 let activeSessionResetPromise: Promise<void> | null = null;
 let activeLocalCleanupState: {
   promise: Promise<void>;
   includesWipe: boolean;
   upgradeToWipe: boolean;
+  hadAuthenticatedUser: boolean;
 } | null = null;
+
+function broadcastDeviceWipe(userId: string | null): void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return;
+  }
+  try {
+    const channel = new BroadcastChannel(SESSIONS_BROADCAST_CHANNEL);
+    channel.postMessage({
+      type: DEVICE_WIPE_BROADCAST_TYPE,
+      userId,
+      senderId: authTabSenderId,
+    });
+    channel.close();
+  } catch {
+    // Non-blocking fallback when BroadcastChannel is restricted
+  }
+}
+
+export function hasActiveLocalStoreCleanup(): boolean {
+  return Boolean(
+    activeLocalCleanupState || activeSessionResetPromise || activeCrossAccountCleanupPromise
+  );
+}
+
+export async function waitForActiveLocalStoreCleanup(): Promise<void> {
+  while (
+    activeLocalCleanupState ||
+    activeSessionResetPromise ||
+    activeCrossAccountCleanupPromise
+  ) {
+    const pending: Array<Promise<void>> = [];
+    if (activeLocalCleanupState) pending.push(activeLocalCleanupState.promise);
+    if (activeSessionResetPromise) pending.push(activeSessionResetPromise);
+    if (activeCrossAccountCleanupPromise) pending.push(activeCrossAccountCleanupPromise);
+    await Promise.allSettled(pending);
+  }
+}
+
+export async function prepareStoreForAuthenticatedUser(
+  nextUserId: string | null | undefined
+): Promise<void> {
+  const currentUserId = useAuthStore.getState().user?.id ?? moduleLastKnownUserId;
+  if (currentUserId && nextUserId && currentUserId !== nextUserId) {
+    profileSyncController.invalidateCooldown(currentUserId);
+    moduleLastKnownUserId = nextUserId;
+    if (!activeCrossAccountCleanupPromise) {
+      activeCrossAccountCleanupPromise = clearLocalUserStores({
+        wipeDeviceStorage: false,
+        hadAuthenticatedUser: true,
+      }).finally(() => {
+        activeCrossAccountCleanupPromise = null;
+      });
+    }
+    await activeCrossAccountCleanupPromise;
+    useAuthStore.setState({ profile: null });
+    return;
+  }
+  if (nextUserId) {
+    moduleLastKnownUserId = nextUserId;
+  }
+  await waitForActiveLocalStoreCleanup();
+}
 
 async function resetClientAuthState(
   set: (partial: Partial<AuthState>) => void,
-  options: { userId?: string | null; wipeDeviceStorage: boolean }
+  options: { userId?: string | null; wipeDeviceStorage: boolean; broadcastWipe?: boolean }
 ): Promise<void> {
+  const wasAuthenticated = Boolean(options.userId ?? moduleLastKnownUserId);
+  moduleLastKnownUserId = null;
   lastSessionCheckAtMs = 0;
   lastClientIpSyncAtMs = 0;
   profileSyncController.invalidateCooldown(options.userId ?? undefined);
@@ -314,7 +390,10 @@ async function resetClientAuthState(
 
   if (options.wipeDeviceStorage) {
     set({ ...SIGNED_OUT_AUTH_STATE, isLoading: false });
-    await clearLocalUserStores({ wipeDeviceStorage: true });
+    await clearLocalUserStores({ wipeDeviceStorage: true, hadAuthenticatedUser: wasAuthenticated });
+    if (options.broadcastWipe !== false) {
+      broadcastDeviceWipe(options.userId ?? null);
+    }
     return;
   }
 
@@ -326,7 +405,10 @@ async function resetClientAuthState(
   activeSessionResetToken = resetToken;
   activeSessionResetPromise = (async () => {
     try {
-      await clearLocalUserStores({ wipeDeviceStorage: false });
+      await clearLocalUserStores({
+        wipeDeviceStorage: false,
+        hadAuthenticatedUser: wasAuthenticated,
+      });
       set({ ...SIGNED_OUT_AUTH_STATE, isLoading: false });
     } finally {
       if (activeSessionResetToken === resetToken) {
@@ -397,7 +479,10 @@ async function clearServiceWorkerAppShellCaches(wipeAll: boolean): Promise<void>
   }
 }
 
-async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promise<void> {
+async function runSingleLocalStoreCleanupPass(
+  wipeDeviceStorage: boolean,
+  hadAuthenticatedUser = false
+): Promise<void> {
   const localCleanupTasks: Array<() => Promise<unknown>> = [
     async () => {
       const { cancelPendingPreferencesCloudSync } = await import('@/lib/preferences-sync');
@@ -483,10 +568,21 @@ async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promi
   } else {
     localCleanupTasks.push(
       async () => {
-        // Clear LWW sync timestamp on sign-out so a subsequent account signing in on the same
-        // shared browser never has its cloud profile preferences overwritten by the previous user.
+        // Clear LWW sync timestamp, saved custom presets, and device narration voice on sign-out
+        // so a subsequent account signing in on the same shared browser starts clean.
         const { usePreferencesStore } = await import('@/stores/usePreferencesStore');
-        usePreferencesStore.getState().setPreferencesUpdatedAt(null);
+        const preferencesStore = usePreferencesStore.getState();
+        preferencesStore.setPreferencesUpdatedAt(null);
+        preferencesStore.setCustomDefaults(null);
+        preferencesStore.setSpeechVoiceURI(null);
+      },
+      async () => {
+        if (hadAuthenticatedUser) {
+          const { useThemeStore } = await import('@/stores/useThemeStore');
+          const { useReaderStore } = await import('@/stores/useReaderStore');
+          useThemeStore.getState().setTheme('light');
+          useReaderStore.setState({ theme: 'light' });
+        }
       },
       async () => {
         await clearServiceWorkerAppShellCaches(false);
@@ -503,10 +599,16 @@ async function runSingleLocalStoreCleanupPass(wipeDeviceStorage: boolean): Promi
   }
 }
 
-async function clearLocalUserStores(options: { wipeDeviceStorage: boolean }): Promise<void> {
+async function clearLocalUserStores(options: {
+  wipeDeviceStorage: boolean;
+  hadAuthenticatedUser?: boolean;
+}): Promise<void> {
   markPendingUserStoreCleanup(options.wipeDeviceStorage);
 
   if (activeLocalCleanupState) {
+    if (options.hadAuthenticatedUser) {
+      activeLocalCleanupState.hadAuthenticatedUser = true;
+    }
     if (options.wipeDeviceStorage && !activeLocalCleanupState.includesWipe) {
       activeLocalCleanupState.upgradeToWipe = true;
     }
@@ -518,16 +620,17 @@ async function clearLocalUserStores(options: { wipeDeviceStorage: boolean }): Pr
     promise: Promise.resolve(),
     includesWipe: options.wipeDeviceStorage,
     upgradeToWipe: false,
+    hadAuthenticatedUser: Boolean(options.hadAuthenticatedUser),
   };
   activeLocalCleanupState = state;
 
   state.promise = (async () => {
     try {
-      await runSingleLocalStoreCleanupPass(options.wipeDeviceStorage);
+      await runSingleLocalStoreCleanupPass(options.wipeDeviceStorage, state.hadAuthenticatedUser);
       while (state.upgradeToWipe) {
         state.upgradeToWipe = false;
         state.includesWipe = true;
-        await runSingleLocalStoreCleanupPass(true);
+        await runSingleLocalStoreCleanupPass(true, state.hadAuthenticatedUser);
       }
     } finally {
       if (activeLocalCleanupState === state) {
@@ -559,27 +662,27 @@ export const useAuthStore = create<AuthState>()(
       set({ isLoading: false });
     }
 
-    let lastKnownUserId: string | null = get().user?.id ?? null;
-    let activeCleanupPromise: Promise<void> | null = null;
+    moduleLastKnownUserId = get().user?.id ?? null;
     let authTransitionSeq = 0;
 
     const cleanPreviousUserStoresIfSwitched = async (nextUser: User | null): Promise<void> => {
       const nextUserId = nextUser?.id ?? null;
-      const currentCachedId = get().user?.id ?? lastKnownUserId;
+      const currentCachedId = get().user?.id ?? moduleLastKnownUserId;
       if (currentCachedId && currentCachedId !== nextUserId) {
         profileSyncController.invalidateCooldown(currentCachedId);
-        lastKnownUserId = nextUserId;
-        if (!activeCleanupPromise) {
-          activeCleanupPromise = clearLocalUserStores({ wipeDeviceStorage: false }).finally(() => {
-            activeCleanupPromise = null;
+        moduleLastKnownUserId = nextUserId;
+        if (!activeCrossAccountCleanupPromise) {
+          activeCrossAccountCleanupPromise = clearLocalUserStores({
+            wipeDeviceStorage: false,
+            hadAuthenticatedUser: true,
+          }).finally(() => {
+            activeCrossAccountCleanupPromise = null;
           });
         }
-        await activeCleanupPromise;
+        await activeCrossAccountCleanupPromise;
       } else {
-        lastKnownUserId = nextUserId;
-        if (activeCleanupPromise) {
-          await activeCleanupPromise;
-        }
+        moduleLastKnownUserId = nextUserId;
+        await waitForActiveLocalStoreCleanup();
       }
     };
 
@@ -591,14 +694,16 @@ export const useAuthStore = create<AuthState>()(
         try {
           const pendingCleanupMode = readPendingUserStoreCleanup();
           if (pendingCleanupMode !== null) {
+            const cleanupUserWasAuthenticated = Boolean(get().user?.id ?? moduleLastKnownUserId);
             await clearLocalUserStores({
               wipeDeviceStorage: pendingCleanupMode === 'wipe',
+              hadAuthenticatedUser: cleanupUserWasAuthenticated,
             });
             if (pendingCleanupMode === 'wipe') {
               set({ ...SIGNED_OUT_AUTH_STATE, isLoading: false });
-              lastKnownUserId = null;
+              moduleLastKnownUserId = null;
             } else if (!get().user) {
-              lastKnownUserId = null;
+              moduleLastKnownUserId = null;
             }
           }
           let sessionUser: User | null = null;
@@ -690,7 +795,7 @@ export const useAuthStore = create<AuthState>()(
       }
       const transitionSeq = ++authTransitionSeq;
       const user = session?.user ?? null;
-      const currentCachedId = get().user?.id ?? lastKnownUserId;
+      const currentCachedId = get().user?.id ?? moduleLastKnownUserId;
       const needsStoreCleanup = Boolean(currentCachedId && currentCachedId !== (user?.id ?? null));
 
       if (event === 'SIGNED_OUT') {
@@ -723,8 +828,8 @@ export const useAuthStore = create<AuthState>()(
         return;
       }
 
-      if (activeCleanupPromise) {
-        lastKnownUserId = user?.id ?? null;
+      if (activeCrossAccountCleanupPromise || activeLocalCleanupState) {
+        moduleLastKnownUserId = user?.id ?? null;
         set((state) => ({
           user: null,
           isLoading: Boolean(user),
@@ -735,7 +840,7 @@ export const useAuthStore = create<AuthState>()(
                 ? false
                 : state.isPasswordRecovery,
         }));
-        void activeCleanupPromise.then(() => {
+        void waitForActiveLocalStoreCleanup().then(() => {
           if (transitionSeq !== authTransitionSeq) return;
           set({ user, isLoading: false });
           if (user) {
@@ -747,7 +852,7 @@ export const useAuthStore = create<AuthState>()(
         return;
       }
 
-      lastKnownUserId = user?.id ?? null;
+      moduleLastKnownUserId = user?.id ?? null;
       set((state) => ({
         user,
         isLoading: false,
@@ -774,8 +879,40 @@ export const useAuthStore = create<AuthState>()(
       }
     });
 
+    let deviceWipeChannel: BroadcastChannel | null = null;
+    const handleDeviceWipeMessage = (event: MessageEvent) => {
+      const payload = event?.data as
+        | { type?: unknown; userId?: unknown; senderId?: unknown }
+        | undefined;
+      if (payload?.type !== DEVICE_WIPE_BROADCAST_TYPE) return;
+      if (payload.senderId === authTabSenderId) return;
+      moduleLastKnownUserId = null;
+      void resetClientAuthState(set, {
+        userId: typeof payload.userId === 'string' ? payload.userId : null,
+        wipeDeviceStorage: true,
+        broadcastWipe: false,
+      });
+    };
+
+    if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+      try {
+        deviceWipeChannel = new BroadcastChannel(SESSIONS_BROADCAST_CHANNEL);
+        deviceWipeChannel.addEventListener('message', handleDeviceWipeMessage);
+      } catch {
+        deviceWipeChannel = null;
+      }
+    }
+
     return () => {
       subscription.unsubscribe();
+      if (deviceWipeChannel) {
+        try {
+          deviceWipeChannel.removeEventListener('message', handleDeviceWipeMessage);
+          deviceWipeChannel.close();
+        } catch {
+          // Non-blocking cleanup
+        }
+      }
     };
   },
 
@@ -975,7 +1112,7 @@ export const useAuthStore = create<AuthState>()(
     set({ statusMessage });
   },
 
-  ...createAuthCredentialsActions(set, get),
+  ...createAuthCredentialsActions(set, get, { prepareStoreForAuthenticatedUser }),
   ...createAuthProfileActions(set, get, profileSyncController),
 
   signOut: async (scope = 'local') => {

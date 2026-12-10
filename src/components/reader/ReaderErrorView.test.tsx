@@ -161,6 +161,33 @@ describe('ReaderErrorView Component', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('reader-format-download-link')).not.toBeInTheDocument();
   });
+
+  it('renders HTTP 451 legal restriction view ahead of EPUB/HTML archive notice when both are present', () => {
+    const activeTheme = getReaderTheme('light');
+    render(
+      <ReaderErrorView
+        activeTheme={activeTheme}
+        bookId={4010}
+        bookTitle="Restricted Archive Work"
+        bookAuthor="Modern Translator"
+        contentFormat="epub"
+        error={
+          new LegalRestrictionError({
+            country: 'DE',
+            rule: 'LIFE_70',
+            restrictingAuthor: 'Modern Translator',
+            restrictingDeathYear: 1995,
+            publicDomainYear: 2066,
+            reason: 'Protected under Life + 70 in DE.',
+          })
+        }
+      />
+    );
+
+    expect(screen.getByTestId('reader-legal-restriction-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-format-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reader-format-download-link')).not.toBeInTheDocument();
+  });
 });
 
 

@@ -31,6 +31,7 @@ import {
   normalizeAuthorWithLifespans,
   resolveBestAuthorListFromPools,
 } from '@/lib/book-metadata';
+import { isValidRasterImageBlob } from '@/lib/utils';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
@@ -186,6 +187,28 @@ function normalizeOfflineAuthors(book: CatalogBook | Book): Author[] {
     }) ?? rawList;
 
   return resolved.map(normalizeAuthorWithLifespans);
+}
+
+function normalizeOfflineTranslators(book: CatalogBook | Book): Author[] {
+  const candidates: Array<ReadonlyArray<Author> | undefined> = [book.translators];
+  if (typeof window !== 'undefined') {
+    try {
+      const shelfState = useBookshelfStore.getState();
+      for (const pool of [shelfState.savedBooks, shelfState.favoriteBooks, shelfState.recentBooks]) {
+        const match = Array.isArray(pool) ? pool.find((item) => item?.id === book.id) : undefined;
+        if (match?.translators?.length) {
+          candidates.push(match.translators);
+        }
+      }
+    } catch {}
+  }
+
+  for (const list of candidates) {
+    if (Array.isArray(list) && list.length > 0) {
+      return list.map(normalizeAuthorWithLifespans);
+    }
+  }
+  return [];
 }
 
 function areIdArraysEqual(a: number[], b: number[]): boolean {
@@ -454,6 +477,7 @@ export function useOfflineBooks() {
             ? offlineStorageLimitMb * 1024 * 1024
             : null;
         const normalizedAuthors = normalizeOfflineAuthors(book);
+        const normalizedTranslators = normalizeOfflineTranslators(book);
 
         if (contentFormat === 'epub' || contentFormat === 'html_zip') {
           const archiveRes = await fetch(
@@ -467,7 +491,10 @@ export function useOfflineBooks() {
           try {
             const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
             if (imgRes.ok) {
-              coverBlob = await imgRes.blob();
+              const candidateBlob = await imgRes.blob();
+              if (await isValidRasterImageBlob(candidateBlob)) {
+                coverBlob = candidateBlob;
+              }
             }
           } catch {
             // Non-blocking cover image pre-fetch failure
@@ -477,6 +504,7 @@ export function useOfflineBooks() {
             maxStorageBytes,
             contentFormat,
             archiveBlob,
+            ...(normalizedTranslators.length > 0 ? { translators: normalizedTranslators } : {}),
           });
           // Pre-warm EPUB/HTML reader chunks so saved archive books open offline cleanly
           void Promise.allSettled([
@@ -498,7 +526,10 @@ export function useOfflineBooks() {
           try {
             const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
             if (imgRes.ok) {
-              coverBlob = await imgRes.blob();
+              const candidateBlob = await imgRes.blob();
+              if (await isValidRasterImageBlob(candidateBlob)) {
+                coverBlob = candidateBlob;
+              }
             }
           } catch {
             // Non-blocking cover image pre-fetch failure
@@ -513,6 +544,7 @@ export function useOfflineBooks() {
             {
               ...(maxStorageBytes != null ? { maxStorageBytes } : {}),
               contentFormat: 'txt',
+              ...(normalizedTranslators.length > 0 ? { translators: normalizedTranslators } : {}),
             }
           );
         }
@@ -528,7 +560,10 @@ export function useOfflineBooks() {
                     id: book.id,
                     title: book.title,
                     authors: normalizedAuthors,
-                    translators: book.translators || [],
+                    translators:
+                      normalizedTranslators.length > 0
+                        ? normalizedTranslators
+                        : book.translators || [],
                     subjects: book.subjects || [],
                     bookshelves: [],
                     languages: book.languages || ['en'],

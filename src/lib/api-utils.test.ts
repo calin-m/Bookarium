@@ -33,8 +33,12 @@ describe('api-utils', () => {
       headers.set('x-forwarded-for', '203.0.113.195, 70.41.3.18');
       headers.set('x-real-ip', '198.51.100.99');
 
-      // Outside Vercel, x-vercel-forwarded-for is ignored as untrusted/spoofable
+      // Outside Vercel with unconfigured TRUST_X_REAL_IP, both headers are ignored and rightmost XFF wins
       vi.stubEnv('VERCEL', '');
+      expect(getClientIp({ headers })).toBe('70.41.3.18');
+
+      // With explicit opt-in TRUST_X_REAL_IP outside Vercel, x-real-ip wins
+      vi.stubEnv('TRUST_X_REAL_IP', 'true');
       expect(getClientIp({ headers })).toBe('198.51.100.99');
 
       // On Vercel, x-vercel-forwarded-for is trusted and rightmost hop wins
@@ -42,22 +46,31 @@ describe('api-utils', () => {
       expect(getClientIp({ headers })).toBe('198.51.100.1');
     });
 
-    it('prioritizes cf-connecting-ip when vercel header is missing', () => {
+    it('trusts cf-connecting-ip only outside Vercel when TRUST_CLOUDFLARE_HEADERS=true', () => {
       const headers = new Headers();
       headers.set('cf-connecting-ip', '198.51.100.2');
       headers.set('x-forwarded-for', '203.0.113.195, 70.41.3.18');
 
-      const ip = getClientIp({ headers });
-      expect(ip).toBe('198.51.100.2');
+      vi.stubEnv('VERCEL', '');
+      expect(getClientIp({ headers })).toBe('70.41.3.18');
+
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
+      expect(getClientIp({ headers })).toBe('198.51.100.2');
     });
 
-    it('prioritizes x-real-ip when cloud provider headers are missing', () => {
+    it('trusts x-real-ip only outside Vercel when TRUST_X_REAL_IP=true', () => {
       const headers = new Headers();
       headers.set('x-real-ip', '198.51.100.42');
       headers.set('x-forwarded-for', '203.0.113.195, 70.41.3.18');
 
-      const ip = getClientIp({ headers });
-      expect(ip).toBe('198.51.100.42');
+      vi.stubEnv('VERCEL', '');
+      expect(getClientIp({ headers })).toBe('70.41.3.18');
+
+      vi.stubEnv('TRUST_X_REAL_IP', 'true');
+      expect(getClientIp({ headers })).toBe('198.51.100.42');
+
+      vi.stubEnv('VERCEL', '1');
+      expect(getClientIp({ headers })).toBe('70.41.3.18');
     });
 
     it('extracts rightmost edge client IP from x-forwarded-for to prevent client spoofing', () => {
@@ -428,7 +441,8 @@ describe('api-utils', () => {
       );
       expect(normalizeRateLimitIp('::ffff:198.51.100.9')).toBe('198.51.100.9');
       expect(normalizeRateLimitIp('2001:db8::198.51.100.1')).toBe('2001:0db8:0000:0000::/64');
-      expect(normalizeRateLimitIp('x'.repeat(120)).length).toBeLessThanOrEqual(64);
+      expect(normalizeRateLimitIp('x'.repeat(120))).toBe('unknown');
+      expect(normalizeRateLimitIp('not-an-ip-string')).toBe('unknown');
       vi.stubEnv('VERCEL', '1');
       expect(
         getRateLimitClientKey({

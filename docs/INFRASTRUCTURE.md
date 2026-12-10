@@ -54,7 +54,7 @@ flowchart TD
     end
 
     subgraph UserDevicePlane ["5. User Device, Offline PWA & Reader ($0 / Zero API Keys)"]
-        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v7) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books: .txt + archiveBlob, 100 MiB default • 7-Store Outbox)"]
+        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v8) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books: .txt + archiveBlob, 100 MiB default • 7-Store Outbox)"]
         EndUser(["👤 Reader / End User\n($0 • Zero Keys • Zero Account Required)"])
     end
 
@@ -175,14 +175,14 @@ Every rule below maps directly to real platform ceilings. Violating these constr
 - **Preserve tiered `Cache-Control`, tight `Vary`, `Vercel-Cache-Tag`, and fail-closed `no-store`**:
   - `GET /api/books?pool=quotes`: `s-maxage=43200` (`12h`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: quotes`.
   - `GET /api/books?include_restricted_metadata=true`: `s-maxage=604800` (`7d`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: catalog,quotes` (or `catalog` when `has_quotes` is unset).
-  - `GET /api/books` (standard jurisdiction-filtered catalog & `?ids=...&has_quotes=true`): `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, x-bookarium-country, Accept-Encoding`, `Vercel-Cache-Tag: catalog` (`catalog,quotes` when `hasQuotes`).
-  - `GET /api/books/content` plain text, `type=epub|html_zip` archives, & `type=card`: `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, Accept-Encoding`, `Vercel-Cache-Tag: book-content` on plain text & binary archives (`type=card` and errors untagged).
+  - `GET /api/books` (standard jurisdiction-filtered catalog & `?ids=...&has_quotes=true`): `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, Accept-Encoding` (+ `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`), `Vercel-Cache-Tag: catalog` (`catalog,quotes` when `hasQuotes`).
+  - `GET /api/books/content` plain text, `type=epub|html_zip` archives, & `type=card`: `s-maxage=86400` (`24h`), `Vary: x-vercel-ip-country, Accept-Encoding` (+ `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`), `Vercel-Cache-Tag: book-content` on plain text & binary archives (`type=card` and errors untagged).
   - `GET /api/books/content?type=cover` & `GET /covers/[file]`: `s-maxage=2592000` (`30d`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: covers` (crawler-allowed `/covers/<id>.jpg` preserves `guardContentAssetRequest` Fetch Metadata hotlink isolation).
-  - `GET /og/books/[file]`: `s-maxage=86400` (`24h`), `CORP: cross-origin`, `Vary: x-vercel-ip-country, Accept-Encoding` (crawler-allowed stateless `1200×630` fallback OpenGraph image).
+  - `GET /og/books/[file]`: `s-maxage=86400` (`24h`), `CORP: cross-origin`, `Vary: x-vercel-ip-country, Accept-Encoding` (+ `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`; crawler-allowed stateless `1200×630` fallback OpenGraph image).
   - `GET /api/profiles/card`: `s-maxage=86400` (`24h` Edge CDN; `max-age=86400` `24h` confirmed public / `max-age=3600` `1h` neutral fallback, backed by `300s` `createOptionalDataCache` in `profile-layout-utils.ts`), `CORP: cross-origin`, `Vary: Accept-Encoding` (stateless `1200×630` Scholar Sanctuary OpenGraph card).
   - `GET /sitemap.xml` (`24h` ISR `revalidate = 86400` across top `5,000` sitemap IDs) & `GET /read/[id]` (`force-dynamic` SSR backed by `24h` `createOptionalDataCache` `unstable_cache` across `fetchBookData` and `headR2CoverExists` R2 cover probe without caching transient errors).
-  - `GET /api/books/translations`: `s-maxage=604800` (`7d`), `Vary: x-vercel-ip-country, Accept-Encoding`, `Vercel-Cache-Tag: translations`, `maxDuration = 15`.
-  - Jurisdictional `HTTP 451` legal blocks (`/api/books/content` & `/og/books/[file]`): explicitly cached per country (`Cache-Control: public, s-maxage=86400`, `Vary: x-vercel-ip-country, Accept-Encoding`, untagged).
+  - `GET /api/books/translations`: `s-maxage=604800` (`7d`), `Vary: x-vercel-ip-country, Accept-Encoding` (+ `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`), `Vercel-Cache-Tag: translations`, `maxDuration = 15`.
+  - Jurisdictional `HTTP 451` legal blocks (`/api/books/content` & `/og/books/[file]`): explicitly cached per country (`Cache-Control: public, s-maxage=86400`, `Vary: x-vercel-ip-country, Accept-Encoding` + opt-in `cf-ipcountry`, untagged).
   - Transient/validation/rate-limit error responses (`400`, `403`, `404`, `429`, `500`, `502`, `503`, `504`) and local `source: 'cache'` fallback responses MUST emit `Cache-Control: no-store, max-age=0` (`createNoStoreErrorResponse`) so Edge PoPs never cache outage payloads (except automated CMS/PHP scanner probe `404` responses in `src/proxy.ts` via `isScannerProbePathname`, which intentionally emit `Cache-Control: public, s-maxage=86400` to shield the origin).
 - **Keep post-sync tag invalidation intact**: Run `scripts/purge-vercel-cache.js` cleanly (`exit 0` skip when `VERCEL_*` secrets are absent) whenever live Supabase catalog/quote/translation writes finish or `r2-sync.yml`/`catalog-sync.yml` emits conditional `covers`/`book-content` purge tags (on deletions or `--force` overwrites).
 

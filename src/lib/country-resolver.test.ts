@@ -135,14 +135,19 @@ describe('country-resolver', () => {
       expect(resolveClientCountry(req)).toBe('GB');
     });
 
-    it('supports cf-ipcountry header if x-vercel-ip-country is absent', () => {
+    it('ignores spoofed cf-ipcountry by default and honors it only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel', () => {
       const req = new NextRequest('https://bookarium.vercel.app/catalog', {
         headers: {
           'cf-ipcountry': 'DE',
           cookie: `${GEO_COOKIE_NAME}=US`,
         },
       });
+      expect(resolveClientCountry(req)).toBe('US');
+
+      vi.stubEnv('VERCEL', '');
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
       expect(resolveClientCountry(req)).toBe('DE');
+      vi.unstubAllEnvs();
     });
 
     it('supports downstream x-bookarium-country header', () => {
@@ -207,8 +212,17 @@ describe('country-resolver', () => {
         )
       ).toBe('FR');
 
-      // cf-ipcountry honored outside Vercel
+      // Unconfigured cf-ipcountry ignored even outside Vercel
       vi.stubEnv('VERCEL', '');
+      expect(
+        resolveCountryFromHeaderAndCookieStore(
+          new Headers({ 'cf-ipcountry': 'ca' }),
+          getCookie('fr')
+        )
+      ).toBe('FR');
+
+      // cf-ipcountry honored outside Vercel only with TRUST_CLOUDFLARE_HEADERS=true
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
       expect(
         resolveCountryFromHeaderAndCookieStore(
           new Headers({ 'cf-ipcountry': 'ca' }),

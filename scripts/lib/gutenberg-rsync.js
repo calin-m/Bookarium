@@ -3,9 +3,9 @@
  *
  * @module scripts/lib/gutenberg-rsync
  * @scope Shared zero-dependency Project Gutenberg `rsync` host ordering (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), `--list-only` feed freshness probing, `--progress` telemetry parsing, transport-error detection, and throttled single-archive feed downloads across `sync-r2-assets.js` and `sync-gutenberg-catalog.js`.
- * @invariant Strictly permit only official Project Gutenberg `rsync` hosts (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), prioritize fast/current `ftp.ibiblio.org` -> `aleph.gutenberg.org` under `--rsync-host=auto` (ranking strictly newer server `mtime` first via `--list-only --no-motd` `probeRsyncFeedMetadata` + `rankFeedHostsByFreshness` across both catalog feeds and R2 asset transfers), reject legacy `--source=https` requests, invoke `rsync` / `wsl` strictly with `{ shell: false }`, share `--progress` output parsing (`parseRsyncProgressLine`) across catalog and R2 pipelines, and enforce `{ '--no-motd', '--progress' }` + sustained `< 64 KB/s` throttle abort + exit `0` verification on single-file feed transfers.
- * @rationale Centralizes Project Gutenberg Robot Access & Mirroring Policy `rsync` failover logic without third-party dependencies, retires HTTPS feed scraping and timed-out `rsync.ibiblio.org` in favor of live official `ftp.ibiblio.org` primary -> `aleph.gutenberg.org` failover, aligns Step 1 catalog feeds and Step 2 R2 delta sync onto the freshest mirror via `--list-only`, and mirrors live speed/ETA progress into `scripts/lib/cli-progress.js`.
- * @adr ADR-080, ADR-083, ADR-084
+ * @invariant Strictly permit only official Project Gutenberg `rsync` hosts (`ftp.ibiblio.org` <-> `aleph.gutenberg.org`), prioritize fast/current `ftp.ibiblio.org` -> `aleph.gutenberg.org` under `--rsync-host=auto` (ranking strictly newer server `mtime` first via `--list-only --no-motd` `probeRsyncFeedMetadata` + `rankFeedHostsByFreshness` across both catalog feeds and R2 asset transfers), validate operands via `assertSafeRsyncOperand` and emit `--` end-of-options guards before remote/local operands (and `['--', 'rsync', ...]` under `useWsl`), support optional integer `--max-size=` transfer bounds in `runRsyncFileDownload`, reject legacy `--source=https` requests, invoke `rsync` / `wsl` strictly with `{ shell: false }`, share `--progress` output parsing (`parseRsyncProgressLine`) across catalog and R2 pipelines, and enforce `{ '--no-motd', '--progress' }` + sustained `< 64 KB/s` throttle abort + exit `0` verification on single-file feed transfers.
+ * @rationale Centralizes Project Gutenberg Robot Access & Mirroring Policy `rsync` failover logic without third-party dependencies, hardens child-process argv boundaries against leading-dash option injection (`CWE-88`), retires HTTPS feed scraping and timed-out `rsync.ibiblio.org` in favor of live official `ftp.ibiblio.org` primary -> `aleph.gutenberg.org` failover, aligns Step 1 catalog feeds and Step 2 R2 delta sync onto the freshest mirror via `--list-only`, and mirrors live speed/ETA progress into `scripts/lib/cli-progress.js`.
+ * @adr ADR-080, ADR-083, ADR-084, ADR-089
  */
 
 const { spawn, spawnSync } = require('child_process');
@@ -106,9 +106,17 @@ function isAllowedRsyncFeedFile(fileName) {
   return ALLOWED_RSYNC_FEED_FILES.has(String(fileName || '').trim());
 }
 
+function assertSafeRsyncOperand(operand, label = 'rsync operand') {
+  const value = String(operand || '').trim();
+  if (!value || value.startsWith('-') || /[\r\n\0]/.test(value)) {
+    throw new Error(`Unsafe ${label} rejected (option-injection guard).`);
+  }
+  return value;
+}
+
 function resolveFeedRsyncRemoteSpec(host, fileName, moduleName = 'gutenberg-epub') {
-  const cleanHost = String(host || '').trim().toLowerCase();
-  const cleanFile = String(fileName || '').trim();
+  const cleanHost = assertSafeRsyncOperand(String(host || '').trim().toLowerCase(), 'rsync host');
+  const cleanFile = assertSafeRsyncOperand(String(fileName || '').trim(), 'rsync feed file');
   if (!ALLOWED_RSYNC_HOST_SET.has(cleanHost)) {
     throw new Error(`Unsupported rsync host "${host}" for catalog feed download.`);
   }
@@ -226,10 +234,11 @@ function probeRsyncFeedMetadata({
       `--timeout=${cleanTimeout}`,
       '--list-only',
       '--no-motd',
+      '--',
       remoteSpec,
     ];
     const cmd = useWsl ? 'wsl' : 'rsync';
-    const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
+    const args = useWsl ? ['--', 'rsync', ...rsyncArgs] : rsyncArgs;
 
     let stdout = '';
     let stderr = '';
@@ -322,6 +331,7 @@ function runRsyncFileDownload({
   useWsl = false,
   contimeoutSeconds = DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
   timeoutSeconds = DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
+  maxSizeBytes = null,
   expectedBytes = 0,
   allowThrottleAbort = false,
   throttleWarmupMs = DEFAULT_FEED_THROTTLE_WARMUP_MS,
@@ -334,6 +344,13 @@ function runRsyncFileDownload({
     let remoteSpec;
     try {
       remoteSpec = resolveFeedRsyncRemoteSpec(host, fileName);
+      if (
+        maxSizeBytes !== null &&
+        maxSizeBytes !== undefined &&
+        (!Number.isSafeInteger(maxSizeBytes) || maxSizeBytes <= 0)
+      ) {
+        throw new Error(`Invalid maxSizeBytes "${maxSizeBytes}" for rsync transfer.`);
+      }
     } catch (err) {
       reject(err);
       return;
@@ -356,13 +373,17 @@ function runRsyncFileDownload({
       '--partial',
       '--no-motd',
       '--progress',
+      ...(Number.isSafeInteger(maxSizeBytes) && maxSizeBytes > 0
+        ? [`--max-size=${maxSizeBytes}`]
+        : []),
       `--contimeout=${cleanContimeout}`,
       `--timeout=${cleanTimeout}`,
+      '--',
       remoteSpec,
       '.',
     ];
     const cmd = useWsl ? 'wsl' : 'rsync';
-    const args = useWsl ? ['rsync', ...rsyncArgs] : rsyncArgs;
+    const args = useWsl ? ['--', 'rsync', ...rsyncArgs] : rsyncArgs;
 
     let stderr = '';
     let stdoutTail = '';
@@ -481,6 +502,7 @@ module.exports = {
   resolveTransferEngine,
   isRsyncTransportError,
   isAllowedRsyncFeedFile,
+  assertSafeRsyncOperand,
   resolveFeedRsyncRemoteSpec,
   parseRsyncListEntry,
   parseRsyncSpeedToBytesPerSec,

@@ -401,7 +401,7 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
         export async function GET(request: Request) {
           const { searchParams, origin } = new URL(request.url);
           const urlParam = searchParams.get('url') || '';
-          if (urlParam && !isAllowedR2EndpointUrl(urlParam)) {
+          if (!urlParam || !isAllowedR2EndpointUrl(urlParam)) {
             return NextResponse.json({ error: 'Invalid' }, { status: 400 });
           }
           await fetch(urlParam);
@@ -847,10 +847,157 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       );
       expect(insecureCookieViolations.some((v: { message: string }) => v.message.includes('secure: false'))).toBe(true);
     });
+
+    it('closes Track C evasion paths across taint reassignment, compound ops, De Morgan guards, expanded sinks, and per-handler exports', () => {
+      // [S-H5] Stale sanitization eviction, compound assignment & literal redirect order
+      const staleTaintViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function GET(req: Request) {
+          const { searchParams } = new URL(req.url);
+          const raw = searchParams.get('u') || '';
+          let u = sanitizeRedirectPath(raw);
+          u = raw;
+          redirect(u);
+
+          let compounded = raw;
+          compounded += '/safe';
+          await fetch(compounded);
+        }`,
+        'src/app/api/taint/route.ts'
+      );
+      expect(staleTaintViolations.length).toBeGreaterThanOrEqual(2);
+
+      const badLiteralRedirects = runRuleOnCode(
+        'no-unvalidated-redirect',
+        `export async function GET() {
+          const badProtocolRelative = '//evil.com';
+          permanentRedirect(badProtocolRelative);
+          let target = '/ok';
+          target = 'javascript:alert(1)';
+          return NextResponse.redirect(target);
+        }`,
+        'src/app/api/redirect/route.ts'
+      );
+      expect(badLiteralRedirects).toHaveLength(2);
+
+      // [S-H6] Polarity-unsound disjunction & truthy guard short-circuit must stay tainted
+      const unsoundGuardViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function GET(req: Request) {
+          const raw = new URL(req.url).searchParams.get('u') || '';
+          let flag = true;
+          if (isAllowedR2EndpointUrl(raw) || flag) {
+            await fetch(raw);
+          }
+          if (raw && !isAllowedR2EndpointUrl(raw)) {
+            return NextResponse.json({ error: 'bad' });
+          }
+          await fetch(raw);
+        }`,
+        'src/app/api/guard/route.ts'
+      );
+      expect(unsoundGuardViolations).toHaveLength(2);
+
+      // [S-M13] FormData, Request, Location headers, DOMParser, setHTMLUnsafe, JSX href, { ...process.env }, shell opt, per-handler headers
+      const expandedSinkViolations = runRuleOnCode(
+        'no-tainted-request-sink',
+        `export async function POST(req: Request) {
+          const form = await req.formData();
+          const f = globalThis.fetch;
+          await f(new Request(form.get('u') as string));
+          const [, [nestedUrl]] = await req.json();
+          const res = new Response(null);
+          res.headers.set('Location', nestedUrl);
+          const parser = new DOMParser();
+          parser.parseFromString(form.get('html') as string, 'text/html');
+          return <a href={window.location.search}>Next</a>;
+        }`,
+        'src/app/api/sinks/route.tsx'
+      );
+      expect(expandedSinkViolations.length).toBeGreaterThanOrEqual(4);
+
+      const domViolations = runRuleOnCode(
+        'no-unsafe-dom-injection',
+        `el.setHTMLUnsafe(raw);
+         new DOMParser().parseFromString(raw, 'text/html');`,
+        'src/components/UnsafeDom.tsx'
+      );
+      expect(domViolations).toHaveLength(2);
+
+      const svgParserInEpub = runRuleOnCode(
+        'no-unsafe-dom-injection',
+        `const parser = new DOMParser(); parser.parseFromString(src, 'image/svg+xml');`,
+        'src/lib/epub/epub-reader.ts'
+      );
+      expect(svgParserInEpub).toHaveLength(1);
+
+      const xmlParserInEpub = runRuleOnCode(
+        'no-unsafe-dom-injection',
+        `const parser = new DOMParser(); parser.parseFromString(src, mode === 'xml' ? 'application/xml' : 'text/html');`,
+        'src/lib/epub/epub-reader.ts'
+      );
+      expect(xmlParserInEpub).toHaveLength(0);
+
+      const clientEnvSpreadViolations = runRuleOnCode(
+        'no-client-server-boundary-violation',
+        `'use client';
+        export const leaked = { ...process.env };`,
+        'src/components/EnvLeak.tsx'
+      );
+      expect(clientEnvSpreadViolations).toHaveLength(1);
+
+      const scriptEnvSpreadAllowed = runRuleOnCode(
+        'no-secret-env-or-public-route-leak',
+        `const env = { ...process.env, NODE_ENV: 'production' };
+         export const run = () => env;`,
+        'scripts/sync-cli.js'
+      );
+      expect(scriptEnvSpreadAllowed).toHaveLength(0);
+
+      const nonFalseShellViolations = runRuleOnCode(
+        'no-dangerous-execution',
+        `const { spawn } = require('child_process');
+         spawn('node', ['--version'], { shell: '/bin/sh' });`,
+        'scripts/bad-shell.js'
+      );
+      expect(nonFalseShellViolations.some((v) => v.message.includes('non-false "shell"'))).toBe(true);
+
+      const redirectInSpawnRejected = runRuleOnCode(
+        'no-tainted-request-sink',
+        `const target = sanitizeRedirectPath(process.argv[2]);
+         spawn('open', [target], { shell: false });`,
+        'scripts/spawn-bypass.js'
+      );
+      expect(redirectInSpawnRejected).toHaveLength(1);
+
+      const perHandlerHeaderGap = runRuleOnCode(
+        'no-secret-env-or-public-route-leak',
+        `export async function GET() {
+          RateLimiter.check();
+          return NextResponse.json({ ok: true }, { headers: buildApiSecurityHeaders() });
+        }
+        async function handlePost() {
+          RateLimiter.check();
+          return NextResponse.json({ created: true });
+        }
+        export { handlePost as POST };`,
+        'src/app/api/mixed/route.js'
+      );
+      expect(perHandlerHeaderGap).toHaveLength(1);
+      expect(perHandlerHeaderGap[0].message).toContain('"POST"');
+      expect(perHandlerHeaderGap[0].message).toContain('buildApiSecurityHeaders()');
+
+      const concatPgFetch = runRuleOnCode(
+        'enforce-gutenberg-and-copyright-policy',
+        `globalThis?.fetch?.('https://www.' + 'gutenberg.org/files/1/1-0.txt');`,
+        'src/lib/bad-fetch.ts'
+      );
+      expect(concatPgFetch).toHaveLength(1);
+    });
   });
 
   describe('Full Codebase Standalone AST Security Audit', () => {
-    it('verifies zero AST, parse, or taint violations across src/, scripts/, public/sw.js, and next.config.ts', () => {
+    it('verifies zero AST, parse, or taint violations across src/, scripts/, public/sw.js, and root JS/TS config files', () => {
       const rootDir = path.resolve(__dirname, '../..');
       const violations = bookariumSecurity.runStandaloneAstSecurityAudit(rootDir);
       expect(violations).toEqual([]);

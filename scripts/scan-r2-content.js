@@ -1,9 +1,9 @@
 /**
  * @module scripts/scan-r2-content
  * @scope Zero-dependency read-only Cloudflare R2 content integrity scanner listing `books/<id>.txt.gz` objects via AWS SigV4 `ListObjectsV2` (or targeted `--ids`) and scanning gunzipped payloads for unwanted or injected terms (`asiafilm` default) without touching Vercel, Supabase, or Project Gutenberg mirrors.
- * @invariant Enforce `assertValidR2ConfigIfPresent` (clean `exit 0` skip when all 4 `R2_*` vars are unset, fail-fast on partial or malformed configs), lock key scope to `ALLOWED_SCAN_PREFIXES` (`books/`), match terms strictly via literal `String.prototype.indexOf` (`CWE-1333` ReDoS-safe, never `new RegExp()` on CLI input), cap concurrent `GetObject` streams (`MAX_SCAN_CONCURRENCY = 64`), enforce `MAX_R2_BOOK_BYTES` (`15 MB`) bounded gzip reads via `scripts/lib/r2-sigv4.js`, suppress progress chatter cleanly under `--json` while driving TTY/CI heartbeat + live match alerts + `MAX_INLINE_SCAN_ERRORS`-capped error logs via `scripts/lib/cli-progress.js`, and sanitize output snippets in `$GITHUB_STEP_SUMMARY`.
+ * @invariant Enforce `assertValidR2ConfigIfPresent` (clean `exit 0` skip when all 4 `R2_*` vars are unset, fail-fast on partial or malformed configs), lock key scope to `ALLOWED_SCAN_PREFIXES` (`books/`), match terms strictly via literal `String.prototype.indexOf` (`CWE-1333` ReDoS-safe, never `new RegExp()` on CLI input), cap concurrent `GetObject` streams (`MAX_SCAN_CONCURRENCY = 64`), enforce `MAX_R2_BOOK_BYTES` (`15 MB`) bounded gzip reads via `scripts/lib/r2-sigv4.js`, suppress progress chatter cleanly under `--json` while driving TTY/CI heartbeat + live match alerts + `MAX_INLINE_SCAN_ERRORS`-capped error logs via `scripts/lib/cli-progress.js`, and escape matched snippets, keys, `--terms`, and `--prefix` (`escapeMarkdownCell`) inside `$GITHUB_STEP_SUMMARY`.
  * @rationale Scanning directly against private Cloudflare R2 via zero-dependency Node 24 built-ins eliminates `npm ci` workflow overhead, incurs zero R2 egress, consumes `< 0.8%` of the monthly Class B free quota across 78k books (`0` under `--dry-run`), isolates audit runs completely from production Next.js and PostgreSQL compute, and gives operators real-time discovery/scan progress and instant hit feedback without dumping 78k lines.
- * @adr ADR-083, ADR-085
+ * @adr ADR-083, ADR-085, ADR-089
  */
 
 const fs = require('fs');
@@ -267,8 +267,8 @@ function formatR2ScanReport(summary, options = {}) {
   const lines = [
     `## 🔍 Cloudflare R2 Content Integrity Scan${summary.dryRun ? ' (DRY RUN)' : ''}`,
     '',
-    `- **Search Terms**: \`${summary.terms.join(', ')}\` (${summary.caseSensitive ? 'case-sensitive' : 'case-insensitive'})`,
-    `- **Prefix / Scope**: ${summary.targetedIdsCount > 0 ? `${summary.targetedIdsCount} targeted ID(s)` : `\`${summary.prefix}\``}`,
+    `- **Search Terms**: \`${escapeMarkdownCell(summary.terms.join(', '))}\` (${summary.caseSensitive ? 'case-sensitive' : 'case-insensitive'})`,
+    `- **Prefix / Scope**: ${summary.targetedIdsCount > 0 ? `${summary.targetedIdsCount} targeted ID(s)` : `\`${escapeMarkdownCell(summary.prefix)}\``}`,
     `- **Queued Objects**: **${summary.queuedCount.toLocaleString()}** (Discovered: ${summary.discoveredCount.toLocaleString()})`,
     `- **Scanned Objects**: **${summary.scannedObjects.toLocaleString()}** (${summary.readableObjects.toLocaleString()} readable · ${summary.notFoundCount.toLocaleString()} not found · ${summary.infraFailureCount.toLocaleString()} read errors)`,
     `- **Matches Found**: **${summary.matchedCount.toLocaleString()}** book(s) (${summary.totalHitCount.toLocaleString()} total term hit(s))`,

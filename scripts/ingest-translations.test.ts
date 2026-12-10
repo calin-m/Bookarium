@@ -264,7 +264,7 @@ describe('scripts/ingest-translations Engine', () => {
       expect(result.size).toBe(2);
     });
 
-    it('gracefully falls back to candidates when database query fails', async () => {
+    it('fails closed by default on database query errors and allows explicit throwOnError: false opt-out', async () => {
       const mockSupabase = {
         from: () => ({
           select: () => ({
@@ -274,7 +274,13 @@ describe('scripts/ingest-translations Engine', () => {
       };
 
       const candidates = [100, 200];
-      const result = await filterValidCatalogBookIds(mockSupabase, candidates);
+      await expect(filterValidCatalogBookIds(mockSupabase, candidates)).rejects.toThrow(
+        /Foreign-key catalog pre-check failed: Network error/
+      );
+
+      const result = await filterValidCatalogBookIds(mockSupabase, candidates, {
+        throwOnError: false,
+      });
       expect(Array.from(result)).toEqual([100, 200]);
     });
   });

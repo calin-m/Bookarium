@@ -10,7 +10,7 @@ import {
   extractPendingProfileEntry,
   isInvalidPasswordCredentialsError,
   DEFINITIVE_AUTH_ERROR_CODES,
-  NON_WRITABLE_PROFILE_COLUMNS,
+  WRITABLE_PROFILE_COLUMNS,
 } from './auth-payload-utils';
 
 describe('auth-payload-utils', () => {
@@ -121,23 +121,47 @@ describe('auth-payload-utils', () => {
     });
   });
 
-  it('sanitizes profile update payloads and enforces account-scoped pending entries', () => {
-    expect(NON_WRITABLE_PROFILE_COLUMNS.has('preferred_theme')).toBe(true);
-    expect(NON_WRITABLE_PROFILE_COLUMNS.has('font_size')).toBe(true);
-    expect(NON_WRITABLE_PROFILE_COLUMNS.has('deletion_requested_at')).toBe(true);
+  it('sanitizes profile update payloads via explicit 14-column allowlist and enforces account-scoped pending entries', () => {
+    expect(WRITABLE_PROFILE_COLUMNS.size).toBe(14);
+    expect(WRITABLE_PROFILE_COLUMNS.has('display_name')).toBe(true);
+    expect(WRITABLE_PROFILE_COLUMNS.has('username')).toBe(true);
+    expect(WRITABLE_PROFILE_COLUMNS.has('preferences')).toBe(true);
+    expect(WRITABLE_PROFILE_COLUMNS.has('updated_at')).toBe(true);
+    expect(WRITABLE_PROFILE_COLUMNS.has('id')).toBe(false);
+    expect(WRITABLE_PROFILE_COLUMNS.has('created_at')).toBe(false);
+    expect(WRITABLE_PROFILE_COLUMNS.has('preferred_theme')).toBe(false);
+    expect(WRITABLE_PROFILE_COLUMNS.has('font_size')).toBe(false);
+    expect(WRITABLE_PROFILE_COLUMNS.has('deletion_requested_at')).toBe(false);
+    expect(WRITABLE_PROFILE_COLUMNS.has('future_admin_flag')).toBe(false);
 
     expect(sanitizeProfileUpdatePayload(null)).toBeNull();
     expect(
+      sanitizeProfileUpdatePayload(['not', 'an', 'object'] as unknown as Record<string, unknown>)
+    ).toBeNull();
+    expect(
       sanitizeProfileUpdatePayload({
+        id: 'spoofed-id',
+        created_at: '2020-01-01T00:00:00Z',
         preferred_theme: 'dark',
         font_size: 20,
         deletion_requested_at: '2026-01-01T00:00:00Z',
+        future_server_column: true,
         updated_at: '2026-01-01T00:00:00Z',
       })
     ).toBeNull();
 
+    const protoPolluted = JSON.parse(
+      '{"display_name":"Jane Austen","__proto__":{"polluted":true},"constructor":"evil","is_admin":true,"updated_at":"2026-01-01T00:00:00Z"}'
+    );
+    expect(sanitizeProfileUpdatePayload(protoPolluted)).toEqual({
+      display_name: 'Jane Austen',
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+
     expect(
       sanitizeProfileUpdatePayload({
+        id: 'spoofed-id',
+        created_at: '2020-01-01T00:00:00Z',
         display_name: 'Jane Austen',
         preferred_theme: 'dark',
         font_size: undefined,

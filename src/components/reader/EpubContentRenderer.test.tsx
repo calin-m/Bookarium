@@ -98,15 +98,22 @@ describe('EpubContentRenderer', () => {
     expect(screen.getByTestId('speech-highlight')).toHaveTextContent('Second sentence.');
   });
 
-  it('renders block and inlineEquation images without leaking data-archive-path, maps SVG/table attrs, and scrolls fragment links', () => {
+  it('renders block and inlineEquation images without leaking data-archive-path, maps SVG/table attrs, and scrolls fragment links strictly inside container', () => {
     const scrollIntoViewMock = vi.fn();
-    const targetAnchorEl = document.createElement('div');
-    targetAnchorEl.id = 'sec-target';
-    targetAnchorEl.scrollIntoView = scrollIntoViewMock;
-    document.body.appendChild(targetAnchorEl);
+    const externalScrollSpy = vi.fn();
+    const externalEl = document.createElement('div');
+    externalEl.id = 'epub-external-only';
+    externalEl.scrollIntoView = externalScrollSpy;
+    document.body.appendChild(externalEl);
 
     try {
       const richNodes: EpubNode[] = [
+        {
+          type: 'element',
+          tag: 'div',
+          attrs: { id: 'sec-target' },
+          children: [{ type: 'text', text: 'Internal section destination' }],
+        },
         {
           type: 'element',
           tag: 'p',
@@ -131,6 +138,12 @@ describe('EpubContentRenderer', () => {
               tag: 'a',
               attrs: { href: '#sec-target' },
               children: [{ type: 'text', text: 'Jump to target' }],
+            },
+            {
+              type: 'element',
+              tag: 'a',
+              attrs: { href: '#external-only' },
+              children: [{ type: 'text', text: 'Jump outside' }],
             },
             { type: 'element', tag: 'br', attrs: {}, children: [] },
           ],
@@ -211,10 +224,17 @@ describe('EpubContentRenderer', () => {
       expect(tableCell).toHaveAttribute('colspan', '2');
       expect(screen.getByRole('table', { name: 'Summary table' })).toBeInTheDocument();
 
+      const internalTarget = document.getElementById('epub-sec-target');
+      expect(internalTarget).not.toBeNull();
+      internalTarget!.scrollIntoView = scrollIntoViewMock;
+
       fireEvent.click(screen.getByText('Jump to target'));
       expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+      fireEvent.click(screen.getByText('Jump outside'));
+      expect(externalScrollSpy).not.toHaveBeenCalled();
     } finally {
-      document.body.removeChild(targetAnchorEl);
+      document.body.removeChild(externalEl);
     }
   });
 

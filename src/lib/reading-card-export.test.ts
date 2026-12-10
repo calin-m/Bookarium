@@ -10,6 +10,7 @@ import {
   buildSocialShareUrls,
   encodeReadingCardShareToken,
   decodeReadingCardShareToken,
+  computeShareTokenSignature,
   buildReadingCardShareUrl,
 } from './reading-card-export';
 
@@ -288,11 +289,28 @@ describe('reading-card-export', () => {
         totalSections: 1,
       });
 
-      // Strict numeric validation rejects non-canonical leading-zero or trailing-garbage tokens
+      // Strict numeric validation rejects non-canonical leading-zero, trailing-garbage, unquantized %, or non-1.1 sections
       const rawNonCanonical = Buffer.from('s.1.042.1.1.00000000').toString('base64url');
       expect(decodeReadingCardShareToken(1342, rawNonCanonical)).toBeNull();
       const rawTrailingAlpha = Buffer.from('s.1.42abc.1.1.00000000').toString('base64url');
       expect(decodeReadingCardShareToken(1342, rawTrailingAlpha)).toBeNull();
+      expect(decodeReadingCardShareToken(1342, ` ${tokenSepia} `)).toBeNull();
+      const unquantizedPayload = 'l.1.42.1.1';
+      const unquantizedSig = computeShareTokenSignature(1342, unquantizedPayload);
+      expect(
+        decodeReadingCardShareToken(
+          1342,
+          Buffer.from(`${unquantizedPayload}.${unquantizedSig}`).toString('base64url')
+        )
+      ).toBeNull();
+      const extraSectionPayload = 'l.1.50.2.5';
+      const extraSectionSig = computeShareTokenSignature(1342, extraSectionPayload);
+      expect(
+        decodeReadingCardShareToken(
+          1342,
+          Buffer.from(`${extraSectionPayload}.${extraSectionSig}`).toString('base64url')
+        )
+      ).toBeNull();
 
       // Light theme roundtrip & buildReadingCardShareUrl
       const shareUrl = buildReadingCardShareUrl('https://bookarium.vercel.app/', {

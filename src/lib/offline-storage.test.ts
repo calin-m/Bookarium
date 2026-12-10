@@ -28,6 +28,18 @@ interface MockCoverCacheRecord {
   byteSize: number;
 }
 
+function makeTestJpegBlob(sizeOrLabel: string | number): Blob {
+  const bytes =
+    typeof sizeOrLabel === 'number'
+      ? new Uint8Array(Math.max(4, sizeOrLabel))
+      : new Uint8Array(Math.max(8, sizeOrLabel.length + 4));
+  bytes[0] = 0xff;
+  bytes[1] = 0xd8;
+  bytes[2] = 0xff;
+  bytes[3] = 0xe0;
+  return new Blob([bytes], { type: 'image/jpeg' });
+}
+
 describe('offline-storage (IndexedDB engine)', () => {
   const store = new Map<number, OfflineBookRecord>();
   const coverCacheStore = new Map<number, MockCoverCacheRecord>();
@@ -789,7 +801,7 @@ describe('offline-storage (IndexedDB engine)', () => {
     });
 
     it('persists and retrieves coverBlobs with patch and self-healing support', async () => {
-      const mockBlob = new Blob(['fake-image-bytes'], { type: 'image/jpeg' });
+      const mockBlob = makeTestJpegBlob('fake-image-bytes');
 
       // 1. Save with coverBlob
       await saveOfflineBook(401, 'Cover Book', 'Some text', undefined, mockBlob);
@@ -812,7 +824,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       expect(await getOfflineBookCover(402)).toBeNull();
 
       // 4. Patch cover on existing book
-      const patchedBlob = new Blob(['patched-bytes'], { type: 'image/jpeg' });
+      const patchedBlob = makeTestJpegBlob('patched-bytes');
       await patchOfflineBookCover(402, patchedBlob);
       expect(store.get(402)?.coverBlob).toBe(patchedBlob);
 
@@ -826,7 +838,10 @@ describe('offline-storage (IndexedDB engine)', () => {
 
       // 7. fetchAndPatchOfflineCover fetches and patches existing book via internal proxy
       const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
-        new Response(new Blob(['network-patched-cover']), { status: 200 })
+        new Response(makeTestJpegBlob('network-patched-cover'), {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        })
       );
       await fetchAndPatchOfflineCover(402);
       expect(fetchSpy).toHaveBeenCalledWith('/api/books/content?id=402&type=cover', {
@@ -843,7 +858,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
       try {
-        const cachedBlob = new Blob(['browsed-cover'], { type: 'image/jpeg' });
+        const cachedBlob = makeTestJpegBlob('browsed-cover');
         await saveCachedCoverBlob(777, cachedBlob);
         expect(coverCacheStore.get(777)?.blob).toBe(cachedBlob);
         expect(getMemoryCachedCoverUrl(777)).toMatch(/^blob:cover-/);
@@ -871,7 +886,7 @@ describe('offline-storage (IndexedDB engine)', () => {
             byteSize: 8,
           });
         }
-        await saveCachedCoverBlob(9999, new Blob(['newest-cover'], { type: 'image/jpeg' }));
+        await saveCachedCoverBlob(9999, makeTestJpegBlob('newest-cover'));
         expect(coverCacheStore.size).toBeLessThanOrEqual(MAX_CACHED_COVERS);
         expect(coverCacheStore.has(9999)).toBe(true);
         expect(coverCacheStore.has(1001)).toBe(false);
@@ -885,7 +900,7 @@ describe('offline-storage (IndexedDB engine)', () => {
         const fetchSpy = vi
           .spyOn(global, 'fetch')
           .mockResolvedValueOnce(
-            new Response(new Blob(['warmed-jpeg'], { type: 'image/jpeg' }), {
+            new Response(makeTestJpegBlob('warmed-jpeg'), {
               status: 200,
               headers: { 'Content-Type': 'image/jpeg' },
             })
@@ -1008,7 +1023,7 @@ describe('offline-storage (IndexedDB engine)', () => {
         await saveCachedCoverBlob(999, new Blob([]));
 
         // Saving a valid cover triggers FIFO/LRU eviction down to MAX_CACHED_COVERS
-        await saveCachedCoverBlob(99_999, new Blob(['latest-cover-payload'], { type: 'image/jpeg' }));
+        await saveCachedCoverBlob(99_999, makeTestJpegBlob('latest-cover-payload'));
         expect(coverCacheStore.has(10_001)).toBe(false);
         expect(coverCacheStore.has(10_002)).toBe(false);
         expect(coverCacheStore.has(99_999)).toBe(true);
@@ -1019,7 +1034,7 @@ describe('offline-storage (IndexedDB engine)', () => {
           'Changed Cover Volume',
           'Chapter I text body.',
           [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
-          new Blob(['small'], { type: 'image/jpeg' })
+          makeTestJpegBlob(10)
         );
         const firstMetas = await getAllOfflineBookMetas();
         const firstUrl = firstMetas.find((b) => b.id === 88_888)?.formats['image/jpeg'];
@@ -1031,7 +1046,7 @@ describe('offline-storage (IndexedDB engine)', () => {
 
         // Mutating stored coverBlob size forces revoke + recreate
         const rec = store.get(88_888)!;
-        store.set(88_888, { ...rec, coverBlob: new Blob(['much-larger-cover-blob'], { type: 'image/jpeg' }) });
+        store.set(88_888, { ...rec, coverBlob: makeTestJpegBlob(32) });
         const updatedMetas = await getAllOfflineBookMetas();
         expect(revokeUrlSpy).toHaveBeenCalledWith(firstUrl);
         expect(updatedMetas.find((b) => b.id === 88_888)?.formats['image/jpeg']).not.toBe(firstUrl);
@@ -1144,8 +1159,8 @@ describe('offline-storage (IndexedDB engine)', () => {
         await saveOfflineBook(8102, 'Batch Book B', 'Goodbye world');
 
         // Re-patching a cover replaces previous cover size cleanly without double-counting
-        const cover1 = new Blob(['a'.repeat(50)], { type: 'image/jpeg' });
-        const cover2 = new Blob(['b'.repeat(80)], { type: 'image/jpeg' });
+        const cover1 = makeTestJpegBlob(50);
+        const cover2 = makeTestJpegBlob(80);
         await patchOfflineBookCover(8101, cover1);
         const sizeAfterFirst = store.get(8101)?.byteSize ?? 0;
         await patchOfflineBookCover(8101, cover2);
@@ -1257,6 +1272,30 @@ describe('offline-storage (IndexedDB engine)', () => {
         await removeOfflineBook(5001);
         expect(getMemoryCachedCoverUrl(5001)).toBeNull();
         expect(revokeUrlSpy).toHaveBeenCalledWith(pinnedUrl);
+
+        // Rejects SVG/HTML payloads disguised as image/jpeg across cover cache & book persistence while preserving optional translators
+        const spoofedSvgBlob = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], {
+          type: 'image/jpeg',
+        });
+        await saveCachedCoverBlob(6101, spoofedSvgBlob);
+        expect(coverCacheStore.has(6101)).toBe(false);
+
+        await saveOfflineBook(
+          6102,
+          'Translator Preserved Edition',
+          'Full offline prose.',
+          [{ name: 'Classic Author', birth_year: 1800, death_year: 1860 }],
+          spoofedSvgBlob,
+          { translators: [{ name: 'Modern Translator', birth_year: 1930, death_year: 1995 }] }
+        );
+        expect(store.get(6102)?.coverBlob).toBeUndefined();
+        expect(store.get(6102)?.translators).toEqual([
+          { name: 'Modern Translator', birth_year: 1930, death_year: 1995 },
+        ]);
+        const offlineMetas = await getAllOfflineBookMetas();
+        expect(offlineMetas.find((b) => b.id === 6102)?.translators).toEqual([
+          { name: 'Modern Translator', birth_year: 1930, death_year: 1995 },
+        ]);
       } finally {
         await clearAllOfflineBooks();
         createUrlSpy.mockRestore();

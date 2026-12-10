@@ -2,11 +2,12 @@
  * @module
  * @scope Canonical bibliographic identity normalization, placeholder guard predicates (`isPlaceholderAuthor`,
  *        `isPlaceholderTitle`), canonical SERP title/excerpt formatters (`formatReaderDocumentTitle`,
- *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), and centralized multi-pool book & author-lifespan resolution utilities.
+ *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), multi-pool book & author-lifespan resolution utilities,
+ *        and local copyright evaluation (`evaluateLocalBookCopyright`).
  * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
- * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), and prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`.
- * @rationale Consistent placeholder detection across Reader, Bookshelf, Cloud Sync, and IndexedDB is foundational to preventing both metadata loss and false non-US `HTTP 451` copyright blocks.
- * @adr ADR-016, ADR-070, ADR-074
+ * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
+ * @rationale Consistent placeholder detection and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent both metadata loss and jurisdiction-bypass regressions without layer violations.
+ * @adr ADR-016, ADR-070, ADR-074, ADR-089
  */
 
 import type {
@@ -19,7 +20,11 @@ import type {
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { SITE_CONFIG } from '@/config/site-config';
 import { buildR2CoverUrl, formatAuthorNames, formatPrimarySubject } from '@/lib/utils';
-import { parseLifespansFromName } from '@/lib/copyright-engine';
+import {
+  isBookPublicDomainInJurisdiction,
+  LegalRestrictionError,
+  parseLifespansFromName,
+} from '@/lib/copyright-engine';
 
 export interface ResolvedBookIdentity {
   id: number;
@@ -373,6 +378,117 @@ export function resolveBestAuthorListFromPools(params: {
   }
 
   return undefined;
+}
+
+export interface EvaluateLocalBookCopyrightParams {
+  bookId: number;
+  clientCountry: string;
+  primaryCandidates?: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined>;
+  translatorCandidates?: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined>;
+  bookPools?: ReadonlyArray<
+    ReadonlyArray<Pick<Book, 'id'> & { authors: (Author | string)[]; translators?: Author[] }>
+  >;
+  positionAuthors?: ReadonlyArray<string>;
+  copyright?: boolean | null;
+  allowWithoutLifespans?: boolean;
+}
+
+export type LocalCopyrightVerdict = 'allowed' | 'needs_server_verification';
+
+function resolveTranslatorListFromPools(
+  bookId: number,
+  translatorCandidates: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined>,
+  bookPools: ReadonlyArray<ReadonlyArray<Pick<Book, 'id'> & { translators?: Author[] }>>
+): Author[] | undefined {
+  const poolMatches: Author[][] = [];
+  for (const pool of bookPools) {
+    if (!Array.isArray(pool)) continue;
+    const match = pool.find((item) => item?.id === bookId);
+    if (match && Array.isArray(match.translators) && match.translators.length > 0) {
+      poolMatches.push(match.translators);
+    }
+  }
+
+  for (const candidate of [...translatorCandidates, ...poolMatches]) {
+    if (!Array.isArray(candidate) || candidate.length === 0) continue;
+    const normalized = candidate
+      .map(normalizeAuthorWithLifespans)
+      .filter((entry) => Boolean(entry.name && !isPlaceholderAuthor(entry.name)));
+    if (normalized.some((entry) => entry.death_year != null || entry.birth_year != null)) {
+      return normalized;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Evaluates whether a locally cached or exported book is cleared in `clientCountry`.
+ * Throws `LegalRestrictionError` (`HTTP 451`) when known author or translator lifespans
+ * (or an explicit `copyright === true` flag) fail the regional statutory term.
+ * Returns `'needs_server_verification'` when non-US lifespan dates are unavailable and
+ * `allowWithoutLifespans` is `false`.
+ */
+export function evaluateLocalBookCopyright(
+  params: EvaluateLocalBookCopyrightParams
+): LocalCopyrightVerdict {
+  const {
+    bookId,
+    clientCountry,
+    primaryCandidates = [],
+    translatorCandidates = [],
+    bookPools = [],
+    positionAuthors,
+    copyright,
+    allowWithoutLifespans = false,
+  } = params;
+
+  if (clientCountry === 'US' && copyright !== true) {
+    return 'allowed';
+  }
+
+  const resolvedAuthors = resolveBestAuthorListFromPools({
+    bookId,
+    primaryCandidates,
+    bookPools,
+    positionAuthors,
+    includeFeaturedFallback: true,
+    requireLifespans: true,
+  });
+  const resolvedTranslators = resolveTranslatorListFromPools(
+    bookId,
+    translatorCandidates,
+    bookPools
+  );
+
+  const hasLifespanEvidence =
+    (resolvedAuthors && resolvedAuthors.length > 0) ||
+    (resolvedTranslators && resolvedTranslators.length > 0) ||
+    copyright === true;
+
+  if (hasLifespanEvidence) {
+    const evaluation = isBookPublicDomainInJurisdiction(
+      {
+        copyright: copyright ?? false,
+        authors: resolvedAuthors ?? [],
+        ...(resolvedTranslators ? { translators: resolvedTranslators } : {}),
+      },
+      clientCountry
+    );
+    if (!evaluation.isAllowed) {
+      throw new LegalRestrictionError({
+        country: clientCountry,
+        rule: evaluation.rule,
+        restrictingAuthor: evaluation.restrictingAuthor,
+        restrictingDeathYear: evaluation.restrictingDeathYear,
+        publicDomainYear: evaluation.publicDomainYear,
+        reason: evaluation.reason,
+      });
+    }
+    return 'allowed';
+  }
+
+  return allowWithoutLifespans ? 'allowed' : 'needs_server_verification';
 }
 
 /**

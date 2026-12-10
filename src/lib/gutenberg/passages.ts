@@ -1,10 +1,10 @@
 /**
  * @module
  * @scope Dynamic literary passage and dialogue extractor (`extractDynamicBookPassages`) filtering raw Gutenberg texts into clean spreads.
- * @invariant Bound scan windows via `PASSAGE_SCAN_BYTES` (or `900 KB` when `maxPassages > 5`), exclude preamble/license/Distributed Proofreading/ASCII dividers/copyright colophons, and enforce `MIN_PASSAGE_LETTERS` (`25`) + `MIN_ALPHABETIC_DENSITY` (`50%`).
+ * @invariant Bound scan windows via `PASSAGE_SCAN_BYTES` (or `900 KB` when `maxPassages > 5`) with non-backtracking linear quote character classes (`/["'“][^"'“”]{15,}["'”]/g`), exclude preamble/license/Distributed Proofreading/ASCII dividers/copyright colophons, and enforce `MIN_PASSAGE_LETTERS` (`25`) + `MIN_ALPHABETIC_DENSITY` (`50%`).
  * @invariant Truncate long quotes inside `safeCleanQuote` strictly at sentence endings or whole-word whitespace boundaries without mid-word clipping.
- * @rationale Bounded scanning keeps extraction instantaneous in browser modals and CLI quote ingestion alike while blocking proofreader banners and separator art from appearing as literary excerpts.
- * @adr ADR-074
+ * @rationale Bounded linear-time scanning keeps extraction instantaneous in browser modals and CLI quote ingestion alike while blocking ReDoS backtracking, proofreader banners, and separator art from appearing as literary excerpts.
+ * @adr ADR-074, ADR-089
  */
 
 import { GUTENBERG_PARSER_CONFIG, type ChapterSection, type DynamicBookPassage } from './types';
@@ -101,7 +101,7 @@ export function extractDynamicBookPassages(
 
   const findQuotesInParagraphs = (paras: string[]): string[] => {
     return paras.filter((p) => {
-      const quoteMatches = p.match(/["'“][^"'”]{15,}["'”]/g);
+      const quoteMatches = p.match(/["'“][^"'“”]{15,}["'”]/g);
       if (!quoteMatches) return false;
       return quoteMatches.some((q) => {
         const letters = q.match(/[\p{L}]/gu) || [];

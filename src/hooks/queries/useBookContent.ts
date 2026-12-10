@@ -2,10 +2,10 @@
  * @module
  * @scope Reader text fetcher and React Query hook (`useBookContent`) resolving IndexedDB offline storage,
  *        same-origin `/api/books/content?id=<bookId>` R2 streams, and typed `LegalRestrictionError` (`HTTP 451`) failures.
- * @invariant Configure `networkMode: 'always'` so locally persisted IndexedDB books resolve instantaneously when offline, and resolve authoritative local author lifespans before serving offline volumes in non-US jurisdictions while online.
- * @invariant Never dispatch legacy `?url=` proxy queries without a positive integer `bookId`, never retry `LegalRestrictionError` (`HTTP 451`) or requests while `!navigator.onLine`, align React Query `staleTime` and `gcTime` on `BOOK_CONTENT_CACHE_TTL_MS` (`60m`), and fall back to local IndexedDB text on network timeouts (`BOOK_CONTENT_TIMEOUT_MS`).
+ * @invariant Configure `networkMode: 'always'` so locally persisted IndexedDB books resolve instantaneously when offline, and resolve authoritative local author & translator lifespans via `verifyLocalBookCopyrightAccess` (`evaluateLocalBookCopyright`) before serving offline volumes in non-US jurisdictions while online or offline.
+ * @invariant Never dispatch legacy `?url=` proxy queries without a positive integer `bookId`, never retry `LegalRestrictionError` (`HTTP 451`) or requests while `!navigator.onLine`, align React Query `staleTime` and `gcTime` on `BOOK_CONTENT_CACHE_TTL_MS` (`60m`), and fall back to verified local IndexedDB text on network timeouts (`BOOK_CONTENT_TIMEOUT_MS`).
  * @rationale Default React Query `online` mode pauses queries when the browser reports offline, breaking IndexedDB offline reading; `networkMode: 'always'` preserves local-first reading while enforcing territorial clearance and zero Project Gutenberg fallback.
- * @adr ADR-020, ADR-036, ADR-070, ADR-082, ADR-084, ADR-086
+ * @adr ADR-020, ADR-036, ADR-070, ADR-082, ADR-084, ADR-086, ADR-089
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -13,45 +13,51 @@ import { sampleBookText } from '@/mocks/handlers';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import { getOfflineBook, getOfflineBookRecord } from '@/lib/offline-storage';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
-import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
-import { resolveBestAuthorListFromPools } from '@/lib/book-metadata';
+import {
+  LegalRestrictionError,
+  type LegalRestrictionDetails,
+} from '@/lib/copyright-engine';
+import {
+  evaluateLocalBookCopyright,
+  type LocalCopyrightVerdict,
+} from '@/lib/book-metadata';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import type { Author, Book } from '@/types/book.types';
 
+export { LegalRestrictionError, type LegalRestrictionDetails };
+
 export const BOOK_CONTENT_TIMEOUT_MS = 8000;
 export const BOOK_CONTENT_CACHE_TTL_MS = 60 * 60 * 1000;
 
-export interface LegalRestrictionDetails {
-  country: string;
-  rule: string;
-  restrictingAuthor?: string;
-  restrictingDeathYear?: number;
-  publicDomainYear?: number;
-  reason?: string;
-}
+export function verifyLocalBookCopyrightAccess(params: {
+  bookId: number;
+  clientCountry: string;
+  recordAuthors?: (Author | string)[];
+  recordTranslators?: (Author | string)[];
+  isBrowser?: boolean;
+  allowWithoutLifespans: boolean;
+  copyright?: boolean | null;
+}): LocalCopyrightVerdict {
+  const {
+    bookId,
+    clientCountry,
+    recordAuthors,
+    recordTranslators,
+    isBrowser = false,
+    allowWithoutLifespans,
+    copyright,
+  } = params;
 
-export class LegalRestrictionError extends Error {
-  public readonly isLegalRestriction = true;
-  public readonly status = 451;
-  public readonly details: LegalRestrictionDetails;
-
-  constructor(details: LegalRestrictionDetails) {
-    super(details.reason || 'This title is protected by copyright in your jurisdiction.');
-    this.name = 'LegalRestrictionError';
-    this.details = details;
-  }
-}
-
-function resolveAuthoritativeLocalAuthors(
-  bookId: number,
-  recordAuthors?: (Author | string)[],
-  isBrowser?: boolean
-): (Author | string)[] | undefined {
   let primaryCandidates: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined> = [
     recordAuthors,
   ];
-  let bookPools: ReadonlyArray<ReadonlyArray<Pick<Book, 'id'> & { authors: (Author | string)[] }>> = [];
+  let translatorCandidates: ReadonlyArray<ReadonlyArray<Author | string> | null | undefined> = [
+    recordTranslators,
+  ];
+  let bookPools: ReadonlyArray<
+    ReadonlyArray<Pick<Book, 'id'> & { authors: (Author | string)[]; translators?: Author[] }>
+  > = [];
   let positionAuthors: ReadonlyArray<string> | undefined;
 
   if (isBrowser) {
@@ -63,6 +69,7 @@ function resolveAuthoritativeLocalAuthors(
         (currentBook as Book).authorDetails,
         currentBook.authors,
       ];
+      translatorCandidates = [recordTranslators, currentBook.translators];
     }
     const shelfState = useBookshelfStore.getState();
     bookPools = [
@@ -73,13 +80,15 @@ function resolveAuthoritativeLocalAuthors(
     positionAuthors = readerState.readingPositions[bookId]?.bookAuthors;
   }
 
-  return resolveBestAuthorListFromPools({
+  return evaluateLocalBookCopyright({
     bookId,
+    clientCountry,
     primaryCandidates,
+    translatorCandidates,
     bookPools,
     positionAuthors,
-    includeFeaturedFallback: true,
-    requireLifespans: true,
+    copyright,
+    allowWithoutLifespans,
   });
 }
 
@@ -94,27 +103,15 @@ async function resolveLocalOfflineBookContent(
     const offlineText = record ? record.text : await getOfflineBook(bookId);
 
     if (offlineText && offlineText.trim().length > 0) {
-      if (clientCountry === 'US') {
-        return offlineText;
-      }
-
-      const authors = resolveAuthoritativeLocalAuthors(bookId, record?.authors, isBrowser);
-      if (authors && authors.length > 0) {
-        const evaluation = isBookPublicDomainInJurisdiction({ authors }, clientCountry);
-        if (!evaluation.isAllowed) {
-          throw new LegalRestrictionError({
-            country: clientCountry,
-            rule: evaluation.rule,
-            restrictingAuthor: evaluation.restrictingAuthor,
-            restrictingDeathYear: evaluation.restrictingDeathYear,
-            publicDomainYear: evaluation.publicDomainYear,
-            reason: evaluation.reason,
-          });
-        }
-        return offlineText;
-      }
-
-      if (allowWithoutLifespans) {
+      const verdict = verifyLocalBookCopyrightAccess({
+        bookId,
+        clientCountry,
+        recordAuthors: record?.authors,
+        recordTranslators: record?.translators,
+        isBrowser,
+        allowWithoutLifespans,
+      });
+      if (verdict === 'allowed') {
         return offlineText;
       }
     }

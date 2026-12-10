@@ -136,6 +136,31 @@ describe('InMemoryRateLimiter', () => {
     expect(boundedLimiter.check('client-a').success).toBe(true);
   });
 
+  it('throttles capacity-triggered stale scans to O(1) eviction within 10s intervals and sweeps after 10s', () => {
+    vi.useFakeTimers();
+    const fastLimiter = new InMemoryRateLimiter({
+      windowMs: 1_000,
+      maxRequests: 2,
+      maxKeys: 2,
+    });
+    const pruneSpy = vi.spyOn(
+      fastLimiter as unknown as { pruneStaleRecords: (now: number) => void },
+      'pruneStaleRecords'
+    );
+
+    fastLimiter.check('k1');
+    fastLimiter.check('k2');
+    // Within 10s of construction, overflow uses O(1) eviction without scanning the map
+    fastLimiter.check('k3');
+    expect(pruneSpy).not.toHaveBeenCalled();
+
+    // Past 10s, capacity overflow triggers one stale sweep
+    vi.advanceTimersByTime(10_500);
+    fastLimiter.check('k4');
+    expect(pruneSpy).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('retains recently active throttled keys at the MRU tail ahead of idle keys under maxKeys pressure', () => {
     const mruLimiter = new InMemoryRateLimiter({
       windowMs: 60_000,

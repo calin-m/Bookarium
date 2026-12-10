@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-payload-utils
  * @scope Pure auth payload sanitization, username validation, Supabase error classification, and persisted session-slice projection helpers for `useAuthStore`.
- * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` before writing to `localStorage`, drop retired/server-managed `profiles` columns (`preferred_theme`, `font_size`, `deletion_requested_at`) via `sanitizeProfileUpdatePayload`, and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
+ * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` before writing to `localStorage`, enforce the explicit 14-column `WRITABLE_PROFILE_COLUMNS` allowlist (`sanitizeProfileUpdatePayload`, rejecting arrays/non-objects and dropping immutable, retired, or unknown columns), and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
  * @invariant Classify Supabase Auth HTTP `400`/`401`/`403` and `DEFINITIVE_AUTH_ERROR_CODES` strictly via `isDefinitiveAuthInvalidError` so transient offline aborts never trigger false client sign-outs.
  * @rationale Keeping pure serialization and error-classification helpers free of Supabase SDK side effects allows exhaustive unit testing and clean module composition inside `useAuthStore`, `auth-profile-sync`, and `auth-credentials-actions`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
@@ -138,19 +138,30 @@ export interface PendingProfileUpdateEntry {
   patch: Partial<Profile>;
 }
 
-export const NON_WRITABLE_PROFILE_COLUMNS = new Set([
-  'preferred_theme',
-  'font_size',
-  'deletion_requested_at',
+export const WRITABLE_PROFILE_COLUMNS = new Set([
+  'display_name',
+  'username',
+  'bio',
+  'bio_book_id',
+  'bio_book_title',
+  'bio_book_author',
+  'is_public',
+  'show_streak',
+  'show_challenge',
+  'show_bookshelves',
+  'show_saved_books',
+  'show_custom_shelves',
+  'preferences',
+  'updated_at',
 ]);
 
 export function sanitizeProfileUpdatePayload(
   raw: Record<string, unknown> | null | undefined
 ): Partial<Profile> | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!NON_WRITABLE_PROFILE_COLUMNS.has(key) && value !== undefined) {
+    if (WRITABLE_PROFILE_COLUMNS.has(key) && value !== undefined) {
       cleaned[key] = value;
     }
   }

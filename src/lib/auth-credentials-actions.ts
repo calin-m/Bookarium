@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-credentials-actions
  * @scope Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, and other-device sign-out actions for `useAuthStore`.
- * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
+ * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
  * @rationale Separating stateless credential & identity flows from `useAuthStore` keeps Rule-9 account deletion, session revocation (`revokeSession`), guest device wiping, and store teardown isolated and auditable in `useAuthStore.ts`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086
  */
@@ -39,8 +39,13 @@ export type AuthCredentialsActions = Pick<
   | 'signOutOtherDevices'
   | 'listActiveSessions'
   | 'resetPasswordForEmail'
+  | 'requestPasswordReauthentication'
   | 'updatePassword'
 >;
+
+export interface AuthCredentialsDependencies {
+  prepareStoreForAuthenticatedUser?: (nextUserId: string | null | undefined) => Promise<void>;
+}
 
 function toAuthError(err: unknown, fallbackMessage: string): AuthError {
   if (
@@ -61,8 +66,10 @@ function toAuthError(err: unknown, fallbackMessage: string): AuthError {
  */
 export function createAuthCredentialsActions(
   set: AuthStoreSet,
-  get: AuthStoreGet
+  get: AuthStoreGet,
+  deps?: AuthCredentialsDependencies
 ): AuthCredentialsActions {
+  const prepareStoreForUser = deps?.prepareStoreForAuthenticatedUser;
   return {
     signInWithPassword: async (email, password, captchaToken) => {
       set({ error: null, statusMessage: null });
@@ -77,6 +84,7 @@ export function createAuthCredentialsActions(
           set({ error: error.message });
           return { error };
         }
+        await prepareStoreForUser?.(data.user?.id ?? null);
         set((state) => ({
           user: data.user,
           isAuthModalOpen: false,
@@ -119,6 +127,7 @@ export function createAuthCredentialsActions(
 
         const hasSession = !!data.session;
         if (hasSession) {
+          await prepareStoreForUser?.(data.user?.id ?? null);
           set((state) => ({
             user: data.user,
             isAuthModalOpen: false,
@@ -437,11 +446,40 @@ export function createAuthCredentialsActions(
       }
     },
 
-    updatePassword: async (newPassword, currentPassword, captchaToken) => {
+    requestPasswordReauthentication: async () => {
+      set({ error: null });
+      try {
+        const supabase = createClient();
+        const reauthFn = supabase.auth.reauthenticate;
+        if (typeof reauthFn !== 'function') {
+          const unavailableError = {
+            message: 'Security verification code delivery is unavailable right now.',
+          } as AuthError;
+          set({ error: unavailableError.message });
+          return { error: unavailableError };
+        }
+        const { error } = await reauthFn.call(supabase.auth);
+        if (error) {
+          set({ error: error.message });
+          return { error };
+        }
+        return { error: null };
+      } catch (err: unknown) {
+        const authError = toAuthError(
+          err,
+          'Unable to send a security verification code right now.'
+        );
+        set({ error: authError.message });
+        return { error: authError };
+      }
+    },
+
+    updatePassword: async (newPassword, currentPassword, captchaToken, reauthNonce) => {
       set({ error: null });
       try {
         const supabase = createClient();
         const wasPasswordRecovery = get().isPasswordRecovery;
+        const cleanNonce = reauthNonce?.trim() || undefined;
 
         if (currentPassword !== undefined) {
           const email = get().user?.email;
@@ -476,6 +514,7 @@ export function createAuthCredentialsActions(
 
         const { data, error } = await supabase.auth.updateUser({
           password: newPassword,
+          ...(cleanNonce ? { nonce: cleanNonce } : {}),
         });
         if (error) {
           set({ error: error.message });

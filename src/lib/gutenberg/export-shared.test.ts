@@ -188,8 +188,17 @@ describe('export-shared', () => {
         false
       );
       expect(
-        isValidExportCoverAsset({ bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' })
+        isValidExportCoverAsset({
+          bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+          mimeType: 'image/png',
+        })
       ).toBe(true);
+      expect(
+        isValidExportCoverAsset({
+          bytes: new Uint8Array([0x3c, 0x73, 0x76, 0x67]),
+          mimeType: 'image/png',
+        })
+      ).toBe(false);
 
       const prepared = prepareBookExportDocument('Chapter body.', {
         id: 2701,
@@ -199,9 +208,11 @@ describe('export-shared', () => {
       });
       const titlePage = renderBookTitlePageXhtml(prepared, {
         editionLabel: 'Archive Edition',
-        coverSrc: 'cover.jpg',
+        coverSrc: 'cover.jpg" onerror="alert(1)',
         wrapperTag: 'header',
       });
+      expect(titlePage).toContain('cover.jpg&quot; onerror=&quot;alert(1)');
+      expect(titlePage).not.toContain('" onerror="alert(1)');
       expect(titlePage).toContain('<header class="title-page">');
       expect(titlePage).toContain('Moby-Dick &lt;Illustrated&gt;');
       expect(titlePage).toContain('Translated by Translator One');

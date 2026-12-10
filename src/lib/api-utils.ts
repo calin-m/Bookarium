@@ -1,7 +1,7 @@
 /**
  * @module src/lib/api-utils
  * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` strictly on plain-text `/api/books/content`, normalize IPv6 addresses to `/64` prefixes for rate-limiting (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` strictly on plain-text `/api/books/content`, trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
  * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
@@ -125,8 +125,8 @@ export function createNoStoreErrorResponse(
 /**
  * Extracts the client IP address from proxy headers with anti-spoofing precedence:
  * 1. Vercel platform-set header ('x-vercel-forwarded-for') strictly when running on Vercel (`VERCEL=1`, rightmost comma token)
- * 2. Cloudflare header ('cf-connecting-ip') when not running on Vercel (prevents header spoofing on Vercel)
- * 3. Reverse-proxy real IP ('x-real-ip')
+ * 2. Opt-in Cloudflare header ('cf-connecting-ip') when not running on Vercel and TRUST_CLOUDFLARE_HEADERS=true
+ * 3. Opt-in reverse-proxy real IP ('x-real-ip') when not running on Vercel and TRUST_X_REAL_IP=true
  * 4. The rightmost (edge gateway appended) IP from 'x-forwarded-for'
  * 5. Safe fallback to '127.0.0.1'
  */
@@ -141,16 +141,18 @@ export function getClientIp(request: Request | { headers: Headers }): string {
     }
   }
 
-  if (process.env.VERCEL !== '1') {
+  if (process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true') {
     const cfIp = request.headers.get('cf-connecting-ip');
     if (cfIp && cfIp.trim()) {
       return cfIp.trim();
     }
   }
 
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp && realIp.trim()) {
-    return realIp.trim();
+  if (process.env.VERCEL !== '1' && process.env.TRUST_X_REAL_IP === 'true') {
+    const realIp = request.headers.get('x-real-ip');
+    if (realIp && realIp.trim()) {
+      return realIp.trim();
+    }
   }
 
   const forwardedFor = request.headers.get('x-forwarded-for');
@@ -278,7 +280,7 @@ export function normalizeRateLimitIp(ip: string): string {
     }
   }
 
-  return cleaned.toLowerCase().slice(0, 64);
+  return 'unknown';
 }
 
 /**

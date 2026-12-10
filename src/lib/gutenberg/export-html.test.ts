@@ -78,8 +78,7 @@ describe('export-html', () => {
 
     // > 0x8000 bytes exercises multi-chunk Base64 conversion without call-stack overflow
     const largePngBytes = new Uint8Array(40_000).fill(0xab);
-    largePngBytes[0] = 0x89;
-    largePngBytes[1] = 0x50;
+    largePngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
     const pngCover: ExportCoverAsset = {
       bytes: largePngBytes,
       mimeType: 'image/png',
@@ -100,6 +99,19 @@ describe('export-html', () => {
 
     const resEmpty = buildBookHtmlDocument(SAMPLE_RAW_BOOK, { id: 12, title: 'No Cover' }, emptyCover);
     expect(resEmpty.content).not.toContain('data:image/');
+    expect(resEmpty.content).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';" />`
+    );
+
+    // > 0x8000 bytes PNG needs real 8-byte PNG signature
+    const largePngBytes = new Uint8Array(40_000).fill(0xab);
+    largePngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const pngCover: ExportCoverAsset = {
+      bytes: largePngBytes,
+      mimeType: 'image/png',
+    };
+    const pngHtml = buildBookHtmlDocument(SAMPLE_RAW_BOOK, { id: 11, title: 'Large PNG' }, pngCover);
+    expect(pngHtml.content).toContain('src="data:image/png;base64,');
 
     const resInvalidMime = buildBookHtmlDocument(
       SAMPLE_RAW_BOOK,

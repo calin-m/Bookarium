@@ -9,10 +9,10 @@
  *
  * @module scripts/ingest-translations
  * @scope Wikidata SPARQL (`P2034` / `P407`) FRBR work-clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
- * @invariant Enforce all anti-collision clustering defenses (`isOmnibusOrAnthology`, surname compatibility, significant keyword matching, singleton pruning), enforce bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout cleanly triggering `Defense 3` snapshot fallback, validate `book_id` public-domain catalog presence (`copyright !== true` via `filterValidCatalogBookIds` and `WHERE b.copyright = false` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
- * @invariant Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent, and append `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
- * @rationale Strict anthology rejection, socket-bounded Wikidata queries, catalog FK pre-validation, bisected batch retries, and public-domain `copyright !== true` filtering eliminate stalled CI runners, silent upsert drops, spurious cross-author translation links, and copyrighted volume associations.
- * @adr ADR-010, ADR-038, ADR-080, ADR-085, ADR-087
+ * @invariant Enforce all anti-collision clustering defenses (`isOmnibusOrAnthology`, surname compatibility, significant keyword matching, singleton pruning), enforce bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout cleanly triggering `Defense 3` snapshot fallback, validate `book_id` public-domain catalog presence (`copyright !== true` via `filterValidCatalogBookIds` — throwing fail-closed by default unless callers explicitly supply `{ throwOnError: false }` — and `WHERE b.copyright = false` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
+ * @invariant Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent, validate CLI flags strictly, and append Markdown-escaped `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
+ * @rationale Strict anthology rejection, socket-bounded Wikidata queries, fail-closed catalog FK pre-validation, bisected batch retries, and public-domain `copyright !== true` filtering eliminate stalled CI runners, silent upsert drops, spurious cross-author translation links, and copyrighted volume associations.
+ * @adr ADR-010, ADR-038, ADR-080, ADR-085, ADR-087, ADR-089
  * 
  * Usage:
  *   node scripts/ingest-translations.js --dry-run
@@ -29,6 +29,7 @@ const {
   loadEnv,
   resolveSiteOriginFallback,
   formatBookariumUserAgent,
+  escapeMarkdownCell,
   appendStepSummary,
 } = require('./lib/cli-common');
 
@@ -321,7 +322,7 @@ async function filterValidCatalogBookIds(supabase, candidateIds = [], options = 
   const retries = Number.isInteger(options.retries) && options.retries > 0 ? options.retries : 1;
   const baseDelayMs =
     typeof options.baseDelayMs === 'number' && options.baseDelayMs >= 0 ? options.baseDelayMs : 0;
-  const throwOnError = Boolean(options.throwOnError);
+  const throwOnError = options.throwOnError !== false;
   const sleepFn = options.sleepFn || ((ms) => new Promise((r) => setTimeout(r, ms)));
 
   for (let i = 0; i < uniqueIds.length; i += chunkSize) {
@@ -485,9 +486,16 @@ async function main() {
   const isDryRun = args.includes('--dry-run');
   const shouldUpdateExisting = args.includes('--update-existing');
   const limitArg = args.find((a) => a.startsWith('--limit='));
-  const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : null;
+  const limit = limitArg ? parseInt(limitArg.slice('--limit='.length), 10) : null;
+  if (limitArg && (!Number.isInteger(limit) || limit <= 0)) {
+    throw new Error(`Invalid --limit value "${limitArg}": must be a positive integer.`);
+  }
   const outputArg = args.find((a) => a.startsWith('--output='));
-  const outputPath = outputArg ? outputArg.split('=')[1] : null;
+  const rawOutputPath = outputArg ? outputArg.slice('--output='.length).trim() : null;
+  if (rawOutputPath !== null && (!rawOutputPath || /[\r\n\0]/.test(rawOutputPath))) {
+    throw new Error('Invalid --output path supplied.');
+  }
+  const outputPath = rawOutputPath;
 
   if (isHelp) {
     console.log(`
@@ -672,8 +680,8 @@ function appendTranslationsStepSummary(summaryData, options = {}) {
   const rows = [
     '| Metric | Value |',
     '| :--- | :--- |',
-    `| Mode | \`${summaryData.mode || 'LIVE'}\` (${summaryData.strategy || 'IDEMPOTENT MERGE'}) |`,
-    `| Data Source | \`${summaryData.dataSource || 'Wikidata SPARQL'}\` |`,
+    `| Mode | \`${escapeMarkdownCell(summaryData.mode || 'LIVE')}\` (${escapeMarkdownCell(summaryData.strategy || 'IDEMPOTENT MERGE')}) |`,
+    `| Data Source | \`${escapeMarkdownCell(summaryData.dataSource || 'Wikidata SPARQL')}\` |`,
     `| Canonical Works | \`${(summaryData.canonicalWorks || 0).toLocaleString()}\` |`,
     `| Singletons Pruned (Def 6) | \`${(summaryData.singletonsPruned || 0).toLocaleString()}\` |`,
     `| Multi-Edition Translation Rows | \`${(summaryData.multiEditionRows || 0).toLocaleString()}\` |`,

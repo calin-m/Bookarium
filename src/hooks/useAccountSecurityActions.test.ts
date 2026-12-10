@@ -113,15 +113,15 @@ describe('useAccountSecurityActions', () => {
       { initialProps: { isRecoveryMode: false } }
     );
 
-    // 1. Short password rejection (< 6 chars)
+    // 1. Short password rejection (< 8 chars)
     act(() => {
-      result.current.setNewPassword('12345');
-      result.current.setConfirmPassword('12345');
+      result.current.setNewPassword('1234567');
+      result.current.setConfirmPassword('1234567');
     });
     await act(async () => {
       await result.current.handleUpdatePassword({ preventDefault: vi.fn() } as unknown as React.FormEvent);
     });
-    expect(result.current.passwordError).toBe('Password must be at least 6 characters long.');
+    expect(result.current.passwordError).toBe('Password must be at least 8 characters long.');
 
     // 2. Missing currentPassword when not in recovery mode
     act(() => {
@@ -1055,6 +1055,63 @@ describe('useAccountSecurityActions', () => {
     } finally {
       clearTimeoutSpy.mockRestore();
     }
+  });
+
+  it('triggers progressive Supabase reauthenticate flow and forwards nonce on reauthentication_needed errors', async () => {
+    const updatePassword = vi
+      .fn()
+      .mockResolvedValueOnce({
+        error: Object.assign(new Error('Reauthentication needed'), {
+          code: 'reauthentication_needed',
+        }),
+      })
+      .mockResolvedValueOnce({ error: null });
+    const requestPasswordReauthentication = vi.fn().mockResolvedValue({ error: null });
+
+    const { result } = renderHook(() =>
+      useAccountSecurityActions({
+        user: mockUser,
+        isRecoveryMode: false,
+        onClearRecoveryParam: vi.fn(),
+        updatePassword,
+        requestPasswordReauthentication,
+        resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+        requestAccountDeletion: vi.fn().mockResolvedValue({ error: null }),
+        resendVerificationEmail: vi.fn().mockResolvedValue({ error: null }),
+      })
+    );
+
+    act(() => {
+      result.current.setCurrentPassword('CurrentPass123!');
+      result.current.setNewPassword('UpdatedStrongPass123!');
+      result.current.setConfirmPassword('UpdatedStrongPass123!');
+    });
+
+    await act(async () => {
+      await result.current.handleUpdatePassword({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+    });
+
+    expect(result.current.needsReauthNonce).toBe(true);
+    expect(requestPasswordReauthentication).toHaveBeenCalledTimes(1);
+    expect(result.current.passwordError).toContain('6-digit verification code');
+
+    act(() => {
+      result.current.setReauthNonce('654321');
+    });
+
+    await act(async () => {
+      await result.current.handleUpdatePassword({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+    });
+
+    expect(updatePassword).toHaveBeenLastCalledWith(
+      'UpdatedStrongPass123!',
+      'CurrentPass123!',
+      undefined,
+      '654321'
+    );
+    expect(result.current.passwordSuccess).toBe(true);
+    expect(result.current.needsReauthNonce).toBe(false);
+    expect(result.current.reauthNonce).toBe('');
   });
 });
 

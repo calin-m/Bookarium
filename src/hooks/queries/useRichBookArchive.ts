@@ -16,11 +16,48 @@ import { parseRichArchive, type ParsedRichArchive } from '@/lib/epub/epub-reader
 import {
   BOOK_CONTENT_CACHE_TTL_MS,
   LegalRestrictionError,
+  verifyLocalBookCopyrightAccess,
   type LegalRestrictionDetails,
 } from '@/hooks/queries/useBookContent';
 import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 
 export type RichArchiveFormat = 'epub' | 'html_zip';
+
+async function resolveLocalArchiveBlob(
+  bookId: number,
+  format: RichArchiveFormat,
+  clientCountry: string,
+  allowWithoutLifespans: boolean
+): Promise<ParsedRichArchive | null> {
+  const isBrowser = typeof window !== 'undefined';
+  try {
+    const offlineRecord =
+      typeof getOfflineBookRecord === 'function' ? await getOfflineBookRecord(bookId) : null;
+    if (offlineRecord?.archiveBlob && offlineRecord.archiveBlob.size > 0) {
+      const verdict = verifyLocalBookCopyrightAccess({
+        bookId,
+        clientCountry,
+        recordAuthors: offlineRecord.authors,
+        recordTranslators: offlineRecord.translators,
+        isBrowser,
+        allowWithoutLifespans,
+      });
+      if (verdict !== 'allowed') {
+        return null;
+      }
+      const localFormat: RichArchiveFormat =
+        offlineRecord.contentFormat === 'html_zip' ? 'html_zip' : format;
+      const localBytes = new Uint8Array(await offlineRecord.archiveBlob.arrayBuffer());
+      return await parseRichArchive(localBytes, localFormat, { createBlobUrls: true });
+    }
+  } catch (err: unknown) {
+    if (err instanceof LegalRestrictionError) {
+      throw err;
+    }
+    // Non-blocking fallback to network stream
+  }
+  return null;
+}
 
 async function fetchAndParseRichArchive(
   bookId: number,
@@ -31,44 +68,55 @@ async function fetchAndParseRichArchive(
     throw new Error('A valid numeric bookId is required to open this archive.');
   }
 
-  // 1. Check local IndexedDB binary archiveBlob first via Blob.arrayBuffer()
-  try {
-    const offlineRecord =
-      typeof getOfflineBookRecord === 'function' ? await getOfflineBookRecord(bookId) : null;
-    if (offlineRecord?.archiveBlob && offlineRecord.archiveBlob.size > 0) {
-      const localFormat: RichArchiveFormat =
-        offlineRecord.contentFormat === 'html_zip' ? 'html_zip' : format;
-      const localBytes = new Uint8Array(await offlineRecord.archiveBlob.arrayBuffer());
-      return await parseRichArchive(localBytes, localFormat, { createBlobUrls: true });
-    }
-  } catch {
-    // Non-blocking fallback to network stream
+  const isBrowser = typeof window !== 'undefined';
+  const isOfflineBrowser = isBrowser && typeof navigator !== 'undefined' && !navigator.onLine;
+
+  // 1. Check local IndexedDB binary archiveBlob first via Blob.arrayBuffer() with local copyright check
+  const localArchive = await resolveLocalArchiveBlob(
+    bookId,
+    format,
+    clientCountry,
+    isOfflineBrowser
+  );
+  if (localArchive) {
+    return localArchive;
   }
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (isOfflineBrowser) {
     throw new Error('Connect to the internet to read this archive edition.');
   }
 
-  const res = await fetch(
-    `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${format}`
-  );
+  try {
+    const res = await fetch(
+      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${format}`
+    );
 
-  if (!res.ok) {
-    if (res.status === 451) {
-      let details: LegalRestrictionDetails = { country: clientCountry, rule: 'LIFE_70' };
-      try {
-        details = (await res.json()) as LegalRestrictionDetails;
-      } catch {
-        // Use default details
+    if (!res.ok) {
+      if (res.status === 451) {
+        let details: LegalRestrictionDetails = { country: clientCountry, rule: 'LIFE_70' };
+        try {
+          details = (await res.json()) as LegalRestrictionDetails;
+        } catch {
+          // Use default details
+        }
+        throw new LegalRestrictionError(details);
       }
-      throw new LegalRestrictionError(details);
+      throw new Error(`Failed to fetch archive edition (${res.statusText || res.status}).`);
     }
-    throw new Error(`Failed to fetch archive edition (${res.statusText || res.status}).`);
-  }
 
-  const arrayBuffer = await res.arrayBuffer();
-  const bytes = new Uint8Array(arrayBuffer);
-  return await parseRichArchive(bytes, format, { createBlobUrls: true });
+    const arrayBuffer = await res.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
+    return await parseRichArchive(bytes, format, { createBlobUrls: true });
+  } catch (err: unknown) {
+    if (err instanceof LegalRestrictionError) {
+      throw err;
+    }
+    const fallbackArchive = await resolveLocalArchiveBlob(bookId, format, clientCountry, true);
+    if (fallbackArchive) {
+      return fallbackArchive;
+    }
+    throw err;
+  }
 }
 
 export function useRichBookArchive(

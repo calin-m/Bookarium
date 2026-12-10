@@ -1,15 +1,15 @@
 /**
  * @module src/lib/gutenberg/export-shared
  * @scope Shared client-side book export pipeline converting raw Gutenberg plain text and `CatalogBook` metadata into well-formed XHTML chapter sections, shared title/chapter header markup, Bookarium closing edition pages, and canonical filenames (`buildExportFilename`, `escapeXmlText`, `prepareBookExportDocument`, `renderGutenbergSectionBodyToXhtml`, `renderExportChapterHeaderXhtml`, `renderBookTitlePageXhtml`, `isValidExportCoverAsset`, `renderBookariumColophonXhtml`).
- * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer), and track `hasLicenseSection` accurately so exports without an embedded license section never claim one is shown above.
- * @rationale Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
- * @adr ADR-017, ADR-081, ADR-082
+ * @invariant Keep `parseGutenbergChapters` calls opted into `{ preserveItalicMarkers: true }` strictly inside this export pipeline without altering ReaderSurface pagination offsets, escape all untrusted book/author metadata and `renderBookTitlePageXhtml` `coverSrc` via single-pass `XML_ESCAPE_MAP` (`CWE-116` safe), enforce magic-byte JPEG/PNG validation in `isValidExportCoverAsset` (`detectRasterImageMimeType`), emit strictly XML-well-formed XHTML fragments (`&#39;`, `<hr />`, `<br />`), escape Project Gutenberg license sections strictly verbatim (`verbatim: true` without `_italic_` -> `<em>` conversion), preserve `Title & Preamble` (`1.E.1`) and closing `Colophon & License` sections ahead of the conversion-only Bookarium attribution page (including the PGLAF non-affiliation disclaimer), and track `hasLicenseSection` accurately so exports without an embedded license section never claim one is shown above.
+ * @rationale Sharing one XHTML serializer and metadata resolver across both standalone `.html` downloads and `.epub` chapter archives eliminates typography drift, protects EPUB XML strictness, rejects forged non-raster cover payloads, and preserves 100% Project Gutenberg Section `1.E.6` license compliance without touching the runtime Web Reader or plain-text downloads.
+ * @adr ADR-017, ADR-081, ADR-082, ADR-089
  */
 
 import type { Author } from '@/types/book.types';
 import { SITE_CONFIG } from '@/config/site-config';
 import { buildBookShareUrl } from '@/lib/redirect-sanitizer';
-import { formatAuthorNames } from '@/lib/utils';
+import { detectRasterImageMimeType, formatAuthorNames } from '@/lib/utils';
 import type { ChapterSection } from './types';
 import { splitGutenbergItalicSegments } from './reflow';
 import { parseGutenbergChapters, stripDuplicateLeadingChapterHeading } from './segmentation';
@@ -461,12 +461,16 @@ export function renderBookariumColophonXhtml(
 export function isValidExportCoverAsset(
   coverAsset?: ExportCoverAsset | null
 ): coverAsset is ExportCoverAsset {
-  return Boolean(
-    coverAsset &&
-      coverAsset.bytes &&
-      coverAsset.bytes.length > 0 &&
-      (coverAsset.mimeType === 'image/jpeg' || coverAsset.mimeType === 'image/png')
-  );
+  if (
+    !coverAsset ||
+    !coverAsset.bytes ||
+    coverAsset.bytes.length === 0 ||
+    (coverAsset.mimeType !== 'image/jpeg' && coverAsset.mimeType !== 'image/png')
+  ) {
+    return false;
+  }
+  const detectedMime = detectRasterImageMimeType(coverAsset.bytes);
+  return detectedMime === coverAsset.mimeType;
 }
 
 /**
@@ -497,7 +501,7 @@ export function renderBookTitlePageXhtml(
 ): string {
   const tag = options.wrapperTag ?? 'div';
   const coverMarkup = options.coverSrc
-    ? `\n  <div class="cover-art-wrap">\n    <img src="${options.coverSrc}" alt="Cover of ${escapeXmlText(prepared.title)}" class="cover-art" />\n  </div>`
+    ? `\n  <div class="cover-art-wrap">\n    <img src="${escapeXmlText(options.coverSrc)}" alt="Cover of ${escapeXmlText(prepared.title)}" class="cover-art" />\n  </div>`
     : '';
   const translatorMarkup = prepared.translatorsLabel
     ? `\n  <p class="edition-author">Translated by ${escapeXmlText(prepared.translatorsLabel)}</p>`

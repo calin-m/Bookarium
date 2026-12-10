@@ -1,8 +1,8 @@
 /**
  * @module src/app/api/books/content/route
  * @scope Multi-purpose book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), R2-backed cover JPEGs (`type=cover`), and stateless `1200x630` OpenGraph reading cards (`type=card`).
- * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`), enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting `type=card` and headerless crawlers/Node probes), enforce mode-scoped and context-scoped rate limiters (`bookContentRateLimiter` for verified browser text/archive requests, `bookContentUnverifiedRateLimiter` for contextless plain-text/archive probes, `bookCoverRateLimiter`, `bookCardRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
- * @invariant Canonicalize invalid `type=card` `?s=` share tokens via Edge-cached `307` redirects (`CORP: cross-origin`) before DB/Satori work, enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text, `type=epub|html_zip`, and `type=card` requests, fail closed with `503` for non-US requests when metadata is unavailable, and bypass `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `type=card` (`200` PNGs and `307` canonical redirects).
+ * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`) and unsupported `type` values (`SUPPORTED_CONTENT_TYPES`) ahead of rate limiting, enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting `type=card` and headerless crawlers/Node probes), enforce mode-scoped and non-additive context-scoped rate limiters (checking `bookContentRateLimiter` first for all plain-text/archive requests plus `bookContentUnverifiedRateLimiter` when unverified, alongside `bookCoverRateLimiter` and `bookCardRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), emit `Vary: resolveVaryCountryHeader()` on jurisdiction-filtered streams, reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
+ * @invariant Canonicalize invalid `type=card` `?s=` share tokens via Edge-cached `307` redirects (`CORP: cross-origin`) before DB/Satori work, enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text, `type=epub|html_zip`, and `type=card` requests, fail closed with `503` on transient configured DB outages across both US and international callers (`404` on confirmed missing rows) while bypassing `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `type=card` (`200` PNGs and `307` canonical redirects).
  * @invariant Serve `type=cover`, plain text, and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches`, cache resolved text in `bookContentLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
  * @rationale Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, ensuring 100% ToS compliance while routing online text directly from private Cloudflare R2 (`bookContentLruCache` -> R2) with zero redundant Supabase `books.content` queries and full IndexedDB offline reading.
  * @adr ADR-016, ADR-022, ADR-039, ADR-080, ADR-082, ADR-084, ADR-087, ADR-089
@@ -29,6 +29,7 @@ import {
   parsePositiveBookId,
 } from '@/lib/api-utils';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
+import { resolveVaryCountryHeader } from '@/lib/country-resolver';
 import {
   fetchR2BookText,
   fetchR2BookArchiveStream,
@@ -64,34 +65,44 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const typeParam = (searchParams.get('type') || '').trim();
 
-  const activeRateLimiter =
-    typeParam === 'card'
-      ? bookCardRateLimiter
-      : typeParam === 'cover'
-      ? bookCoverRateLimiter
-      : hasVerifiedSameOriginRequestContext(request)
-      ? bookContentRateLimiter
-      : bookContentUnverifiedRateLimiter;
+  if (
+    hasUnexpectedQueryParams(
+      searchParams,
+      ALLOWED_CONTENT_QUERY_KEYS,
+      DEV_ONLY_CONTENT_QUERY_KEYS
+    )
+  ) {
+    return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
+  }
 
-  const rateLimit = activeRateLimiter.check(clientIp);
-  if (!rateLimit.success) {
-    return createRateLimitErrorResponse(rateLimit);
+  if (!SUPPORTED_CONTENT_TYPES.has(typeParam)) {
+    return createNoStoreErrorResponse('Unsupported content "type" parameter.', 400);
+  }
+
+  if (typeParam === 'card') {
+    const rateLimit = bookCardRateLimiter.check(clientIp);
+    if (!rateLimit.success) {
+      return createRateLimitErrorResponse(rateLimit);
+    }
+  } else if (typeParam === 'cover') {
+    const rateLimit = bookCoverRateLimiter.check(clientIp);
+    if (!rateLimit.success) {
+      return createRateLimitErrorResponse(rateLimit);
+    }
+  } else {
+    const contentRateLimit = bookContentRateLimiter.check(clientIp);
+    if (!contentRateLimit.success) {
+      return createRateLimitErrorResponse(contentRateLimit);
+    }
+    if (!hasVerifiedSameOriginRequestContext(request)) {
+      const unverifiedRateLimit = bookContentUnverifiedRateLimiter.check(clientIp);
+      if (!unverifiedRateLimit.success) {
+        return createRateLimitErrorResponse(unverifiedRateLimit);
+      }
+    }
   }
 
   try {
-    if (
-      hasUnexpectedQueryParams(
-        searchParams,
-        ALLOWED_CONTENT_QUERY_KEYS,
-        DEV_ONLY_CONTENT_QUERY_KEYS
-      )
-    ) {
-      return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
-    }
-
-    if (!SUPPORTED_CONTENT_TYPES.has(typeParam)) {
-      return createNoStoreErrorResponse('Unsupported content "type" parameter.', 400);
-    }
 
     if (searchParams.has('s') && typeParam !== 'card') {
       return createNoStoreErrorResponse('Share token "s" is only permitted with type=card.', 400);
@@ -183,7 +194,7 @@ export async function GET(request: NextRequest) {
         'Content-Disposition': `attachment; filename="bookarium-${bookId}.${ext}"`,
         'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'",
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-        Vary: 'x-vercel-ip-country, Accept-Encoding',
+        Vary: resolveVaryCountryHeader(),
         'Vercel-Cache-Tag': 'book-content',
         'X-Bookarium-Source': 'r2',
         ...buildApiSecurityHeaders('same-origin'),
@@ -206,7 +217,7 @@ export async function GET(request: NextRequest) {
       const responseHeaders: Record<string, string> = {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-        'Vary': 'x-vercel-ip-country, Accept-Encoding',
+        'Vary': resolveVaryCountryHeader(),
         'Vercel-Cache-Tag': 'book-content',
         ...buildApiSecurityHeaders('same-origin'),
       };
@@ -270,7 +281,7 @@ export async function GET(request: NextRequest) {
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-        'Vary': 'x-vercel-ip-country, Accept-Encoding',
+        'Vary': resolveVaryCountryHeader(),
         'Vercel-Cache-Tag': 'book-content',
         'X-Bookarium-Source': 'r2',
         ...buildApiSecurityHeaders('same-origin'),

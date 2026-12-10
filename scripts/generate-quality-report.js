@@ -497,8 +497,8 @@ let mdContent = `# Quality Audit & Test Suite Catalog Report
 
 | Gateway | Check | Status | Details |
 |---|---|---|---|
-| **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, undocumented \`process.env.*\` vars, or transitive client->server leaks |
-| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\` & \`scripts/\` |
+| **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, Trojan Source / zero-width chars across \`.mts\`/\`.cts\`/\`.jsx\` & committed \`.husky/\` hooks, undocumented \`process.env.*\` vars across \`src/\`, \`scripts/\`, \`public/sw.js\`, & root JS/TS configs, or transitive client->server leaks |
+| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree \`npm audit --audit-level=high\` + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (\`validateSqlSchemaSecurity\`) + \`.husky/pre-commit\` Static Verification + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\`, \`scripts/**/*.{js,cjs}\`, \`public/sw.js\`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`tsc --noEmit\`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across \`src/hooks/queries\` & \`src/app/api\` |
 | **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ${isCoverageThresholdMet ? '✅ Passed' : '❌ Failed'} | **${totalSuitesCount}/${totalSuitesCount} test suites passed** (${totalTestCount} tests); V8 floors: Lines $\\ge$ ${coverageThresholds.lines}%, Statements $\\ge$ ${coverageThresholds.statements}%, Functions $\\ge$ ${coverageThresholds.functions}%, Branches $\\ge$ ${coverageThresholds.branches}% |

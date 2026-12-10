@@ -25,33 +25,37 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ file: string }> }
 ) {
-  const blockedAssetResponse = guardContentAssetRequest(request);
-  if (blockedAssetResponse) {
-    return blockedAssetResponse;
-  }
+  try {
+    const blockedAssetResponse = guardContentAssetRequest(request);
+    if (blockedAssetResponse) {
+      return blockedAssetResponse;
+    }
 
-  const clientIp = getRateLimitClientKey(request);
-  const rateLimit = bookCoverRateLimiter.check(clientIp);
-  if (!rateLimit.success) {
-    return createRateLimitErrorResponse(rateLimit);
-  }
+    const clientIp = getRateLimitClientKey(request);
+    const rateLimit = bookCoverRateLimiter.check(clientIp);
+    if (!rateLimit.success) {
+      return createRateLimitErrorResponse(rateLimit);
+    }
 
-  const { searchParams } = new URL(request.url);
-  if (
-    hasUnexpectedQueryParams(
-      searchParams,
-      ALLOWED_COVER_QUERY_KEYS,
-      DEV_ONLY_COVER_QUERY_KEYS
-    )
-  ) {
-    return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
-  }
+    const { searchParams } = new URL(request.url);
+    if (
+      hasUnexpectedQueryParams(
+        searchParams,
+        ALLOWED_COVER_QUERY_KEYS,
+        DEV_ONLY_COVER_QUERY_KEYS
+      )
+    ) {
+      return createNoStoreErrorResponse('Unsupported or disallowed query parameter.', 400);
+    }
 
-  const { file } = await params;
-  const bookId = parseBookAssetFileId(file, 'jpg');
-  if (!bookId) {
-    return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
-  }
+    const { file } = await params;
+    const bookId = parseBookAssetFileId(file, 'jpg');
+    if (!bookId) {
+      return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
+    }
 
-  return fetchR2CoverAssetResponse(bookId);
+    return await fetchR2CoverAssetResponse(bookId);
+  } catch {
+    return createNoStoreErrorResponse('Cover asset temporarily unavailable.', 503);
+  }
 }
