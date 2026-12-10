@@ -192,4 +192,26 @@ describe('sync-primitives', () => {
 
     expect(outbox.map((a) => a.id)).toEqual(['transient-rls']);
   });
+
+  it('invokes onDirtyCapped and resets user cooldown when maxDirtyRetries is exhausted', async () => {
+    const controller = createUserSyncController();
+    let calls = 0;
+
+    const firstTask = vi.fn(async () => {
+      calls++;
+      controller.markDirty('user-cap');
+    });
+
+    await controller.run('user-cap', { minSyncIntervalMs: 0 }, firstTask);
+    // 1 initial run + 4 dirty trailing runs = MAX_DIRTY_RERUNS (5) before cap interrupts
+    expect(calls).toBe(5);
+
+    // Since MAX_DIRTY_RERUNS exhausted and onDirtyCapped cleared lastSyncByUser, immediate passive retry is NOT cooldown-suppressed
+    const immediateRetry = vi.fn(async () => {
+      calls++;
+    });
+    await controller.run('user-cap', { minSyncIntervalMs: 60_000 }, immediateRetry);
+    expect(immediateRetry).toHaveBeenCalledTimes(1);
+    expect(calls).toBe(6);
+  });
 });

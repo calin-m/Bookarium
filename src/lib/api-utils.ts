@@ -15,13 +15,16 @@ export const MAX_BOOK_ID = 10_000_000;
  */
 export function parsePositiveBookId(
   rawId: string | null | undefined,
-  maxId: number = MAX_BOOK_ID
+  maxId: number = MAX_BOOK_ID,
+  options?: { allowWhitespace?: boolean }
 ): number | null {
-  const trimmed = typeof rawId === 'string' ? rawId.trim() : '';
-  if (!/^\d{1,8}$/.test(trimmed)) {
+  const allowWhitespace = options?.allowWhitespace ?? true;
+  const candidate =
+    typeof rawId === 'string' ? (allowWhitespace ? rawId.trim() : rawId) : '';
+  if (!/^\d{1,8}$/.test(candidate)) {
     return null;
   }
-  const parsed = Number.parseInt(trimmed, 10);
+  const parsed = Number.parseInt(candidate, 10);
   if (!Number.isInteger(parsed) || parsed <= 0 || parsed > maxId) {
     return null;
   }
@@ -29,18 +32,24 @@ export function parsePositiveBookId(
 }
 
 /**
- * Parses a `<bookId>.jpg` or `<bookId>.png` route asset filename segment into a bounded ID.
+ * Parses a strict `<bookId>.jpg` or `<bookId>.png` route asset filename segment into a bounded ID
+ * without permitting leading, trailing, or inner whitespace.
  */
 export function parseBookAssetFileId(
   fileParam: string | null | undefined,
   extension: 'jpg' | 'png'
 ): number | null {
-  const raw = typeof fileParam === 'string' ? fileParam.trim() : '';
-  const suffix = `.${extension}`;
-  if (!raw.toLowerCase().endsWith(suffix)) {
+  if (typeof fileParam !== 'string') {
     return null;
   }
-  return parsePositiveBookId(raw.slice(0, -suffix.length));
+  const match =
+    extension === 'jpg'
+      ? /^(\d{1,8})\.jpg$/i.exec(fileParam)
+      : /^(\d{1,8})\.png$/i.exec(fileParam);
+  if (!match) {
+    return null;
+  }
+  return parsePositiveBookId(match[1], MAX_BOOK_ID, { allowWhitespace: false });
 }
 
 export interface RateLimitInfo {

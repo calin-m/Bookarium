@@ -547,10 +547,6 @@ export function reconcileCloudPreferencesWithLocal(
     return;
   }
 
-  if (hadThemeDrift) {
-    schedulePreferencesCloudSync(0);
-  }
-
   // Non-writing read fallback for any pre-migration profile row that still carries legacy keys
   const legacyProfile = profile as unknown as {
     preferred_theme?: unknown;
@@ -558,6 +554,7 @@ export function reconcileCloudPreferencesWithLocal(
   };
   if (!localUpdatedAt) {
     if (
+      !hadThemeDrift &&
       isValidTheme(globalTheme) &&
       globalTheme !== 'light' &&
       (legacyProfile.preferred_theme === undefined || legacyProfile.preferred_theme === 'light')
@@ -567,7 +564,7 @@ export function reconcileCloudPreferencesWithLocal(
       return;
     }
     const partialLegacy: Partial<ScholarPreferencesSnapshot> = {};
-    if (isValidTheme(legacyProfile.preferred_theme)) {
+    if (!hadThemeDrift && isValidTheme(legacyProfile.preferred_theme)) {
       partialLegacy.theme = legacyProfile.preferred_theme;
     }
     if (typeof legacyProfile.font_size === 'number' && !Number.isNaN(legacyProfile.font_size)) {
@@ -575,9 +572,12 @@ export function reconcileCloudPreferencesWithLocal(
     }
     if (Object.keys(partialLegacy).length > 0) {
       applyPreferencesSnapshot(partialLegacy, { syncCloud: false });
-      if (profile.updated_at) {
+      if (!hadThemeDrift && profile.updated_at) {
         usePreferencesStore.getState().setPreferencesUpdatedAt(profile.updated_at);
       }
+    }
+    if (hadThemeDrift) {
+      schedulePreferencesCloudSync(0);
     }
   } else {
     // Seed structured preferences to cloud for the first time

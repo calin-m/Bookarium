@@ -4423,8 +4423,8 @@ function extractRuntimeSpecConstants(rootDirPath) {
     path.join(rootDirPath, 'src', 'lib', 'copyright-engine.ts'),
     ['JURISDICTION_BASELINE_COUNTS']
   );
-  const translationsRouteDecl = collectDeclaredAstValues(
-    path.join(rootDirPath, 'src', 'app', 'api', 'books', 'translations', 'route.ts'),
+  const apiUtilsDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'lib', 'api-utils.ts'),
     ['MAX_BOOK_ID']
   );
   const timerParams = extractHookParamDefaults(
@@ -4578,7 +4578,11 @@ function extractRuntimeSpecConstants(rootDirPath) {
       maxMimeTypeLength: queryParserDecl.scalars.get('MAX_MIME_TYPE_LENGTH') ?? 64,
       minEraYear: queryParserDecl.scalars.get('MIN_ERA_YEAR') ?? -4000,
       maxEraYear: queryParserDecl.scalars.get('MAX_ERA_YEAR') ?? 3000,
-      maxTranslationBookId: translationsRouteDecl.scalars.get('MAX_BOOK_ID') ?? 10000000,
+      maxTranslationBookId: resolveTrackedScalar(
+        'api-utils.ts:MAX_BOOK_ID',
+        apiUtilsDecl.scalars.get('MAX_BOOK_ID'),
+        10000000
+      ),
       catalogCacheTtlMs: supabaseProviderDecl.scalars.get('CATALOG_CACHE_TTL_MS') ?? 300000,
       maxCatalogCacheEntries: supabaseProviderDecl.scalars.get('MAX_CATALOG_CACHE_ENTRIES') ?? 64,
       quotePoolCacheTtlMs: supabaseProviderDecl.scalars.get('QUOTE_POOL_CACHE_TTL_MS') ?? 43200000,

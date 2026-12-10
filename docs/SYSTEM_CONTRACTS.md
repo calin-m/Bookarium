@@ -302,7 +302,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx))
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content`
-- **Test Contract**: [`src/lib/book-export-runner.test.ts`](../src/lib/book-export-runner.test.ts) (4 tests)
+- **Test Contract**: [`src/lib/book-export-runner.test.ts`](../src/lib/book-export-runner.test.ts) (5 tests)
 
 #### [`src/lib/book-metadata.ts`](../src/lib/book-metadata.ts) *(Tier-3 Protected)*
 
@@ -451,7 +451,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-037](DECISIONS.md), [ADR-038](DECISIONS.md), [ADR-043](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts))
 - **Cross-Boundary Coupling**: DB Tables: `public.book_translations`, `public.books`
-- **Test Contract**: [`src/lib/catalog/supabase-provider.test.ts`](../src/lib/catalog/supabase-provider.test.ts) (45 tests)
+- **Test Contract**: [`src/lib/catalog/supabase-provider.test.ts`](../src/lib/catalog/supabase-provider.test.ts) (46 tests)
 
 #### [`src/lib/catalog/supabase-query-builder.ts`](../src/lib/catalog/supabase-query-builder.ts) *(Tier-1 Protected)*
 
@@ -568,13 +568,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Privacy-safe scholar identity resolution, `public.get_fellow_profiles()` hydration, coalesced `reader_circles` / `symposium_sessions` synchronization (`executeFetchFellowshipData`, `fellowshipSyncController` via `createUserSyncController`), debounced symposium progress uploads (`executeSyncSymposiumProgress`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS`), and write-only pre-sign-out flushing (`executeFlushPendingSymposiumProgress`).
 - **Behavioral Invariants (`@invariant`)**:
   - Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
-  - Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing safely when offline or session-unverified).
+  - Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing when offline or transiently failing while aborting without re-populating `pendingSymposiumProgress` if `verifyActiveCloudSession` triggers sign-out teardown / account switch).
 - **Design Rationale (`@rationale`)**:
   - Keeping `public.profiles` as the single source of truth alongside coalesced RPC hydration and PostgREST filter validation eliminates profile cascade triggers while protecting companion progress across debounced page turns and voluntary sign-out.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-059](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/profile/ScholarIdentityLink.tsx`](../src/components/profile/ScholarIdentityLink.tsx), [`src/stores/useFellowshipStore.ts`](../src/stores/useFellowshipStore.ts))
 - **Cross-Boundary Coupling**: DB Tables: `public.profiles`, `public.reader_circles`, `public.symposium_sessions` · RPCs: `public.get_fellow_profiles()`
-- **Test Contract**: [`src/lib/fellowship-cloud-sync.test.ts`](../src/lib/fellowship-cloud-sync.test.ts) (6 tests)
+- **Test Contract**: [`src/lib/fellowship-cloud-sync.test.ts`](../src/lib/fellowship-cloud-sync.test.ts) (7 tests)
 
 #### [`src/lib/gutenberg-parser.ts`](../src/lib/gutenberg-parser.ts) *(Tier-4 Protected)*
 
@@ -730,13 +730,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Behavioral Invariants (`@invariant`)**:
   - Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors`.
   - Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, propagate `contentFormat` across `getAllOfflineBooks()` and `getAllOfflineBookMetas()`, and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
-  - Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+  - Lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
 - **Design Rationale (`@rationale`)**:
   - Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 10 runtime, 0 type-only ([`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/hooks/queries/useBookContent.ts`](../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useRichBookArchive.ts`](../src/hooks/queries/useRichBookArchive.ts), [`src/hooks/reader/useReaderBookIdentity.ts`](../src/hooks/reader/useReaderBookIdentity.ts), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content` · Signals: emits `CustomEvent:bookarium:offline-updated` · Storage/Cookies: `BookariumOfflineDB`
-- **Test Contract**: [`src/lib/offline-storage.test.ts`](../src/lib/offline-storage.test.ts) (24 tests)
+- **Test Contract**: [`src/lib/offline-storage.test.ts`](../src/lib/offline-storage.test.ts) (25 tests)
 
 #### [`src/lib/og-card-renderer.ts`](../src/lib/og-card-renderer.ts) *(Tier-3 Protected)*
 
@@ -773,7 +773,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-071](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/preferences-sync.test.ts`](../src/lib/preferences-sync.test.ts) (11 tests)
+- **Test Contract**: [`src/lib/preferences-sync.test.ts`](../src/lib/preferences-sync.test.ts) (12 tests)
 
 #### [`src/lib/profile-card-export.ts`](../src/lib/profile-card-export.ts) *(Tier-2 Protected)*
 
@@ -1040,13 +1040,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`), bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
+  - Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`) while notifying `onDirtyCapped` / invalidating passive cooldown whenever the cap interrupts pending work, bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
 - **Design Rationale (`@rationale`)**:
   - Consolidating the 7 identical store sync cooldown/in-flight controllers and 2 outbox flushers eliminates duplicated state machines, closes cross-account/concurrency gaps in `useAnnotationStore.flushOutbox`, and decouples sibling stores from importing `useAuthStore.ts` purely for coalescing primitives.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: 8 runtime, 0 type-only ([`src/lib/annotation-cloud-sync.ts`](../src/lib/annotation-cloud-sync.ts), [`src/lib/auth-profile-sync.ts`](../src/lib/auth-profile-sync.ts), [`src/lib/bookshelf-outbox.ts`](../src/lib/bookshelf-outbox.ts), [`src/lib/fellowship-cloud-sync.ts`](../src/lib/fellowship-cloud-sync.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/sync-primitives.test.ts`](../src/lib/sync-primitives.test.ts) (6 tests)
+- **Test Contract**: [`src/lib/sync-primitives.test.ts`](../src/lib/sync-primitives.test.ts) (7 tests)
 
 #### [`src/lib/sync-utils.ts`](../src/lib/sync-utils.ts) *(Tier-1 Protected)*
 
@@ -1153,13 +1153,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
 - **Behavioral Invariants (`@invariant`)**:
   - Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
-  - Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and roll back optimistic circle/symposium mutations via `fellowshipStateEpoch`-guarded rollbacks on DB write or transport failures (preventing stale rollbacks after `clearFellowshipState()` while retaining local fallback only when keyless/unconfigured), hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
+  - Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and apply surgical entity-scoped `fellowshipStateEpoch`-guarded functional rollbacks on DB write or transport failures (preserving concurrent slice mutations and tracking `circleDeleted` so partial `removeFellow` failures never resurrect an already-deleted circle while blocking stale rollbacks after `clearFellowshipState()`), hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
 - **Design Rationale (`@rationale`)**:
   - Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
 - **Governing Decisions (`@adr`)**: [ADR-055](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../src/components/account/symposium/FellowshipInvitationsSubTab.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.profiles`, `public.reader_circles`, `public.symposium_sessions` · RPCs: `public.get_public_profile_by_username()`, `public.invite_scholar_by_username()` · Storage/Cookies: `bookarium-fellowship-storage`
-- **Test Contract**: [`src/stores/useFellowshipStore.test.ts`](../src/stores/useFellowshipStore.test.ts) (21 tests)
+- **Test Contract**: [`src/stores/useFellowshipStore.test.ts`](../src/stores/useFellowshipStore.test.ts) (22 tests)
 
 #### [`src/stores/useHabitsStore.ts`](../src/stores/useHabitsStore.ts) *(Tier-2 Protected)*
 
@@ -1267,7 +1267,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-004](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-043](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/EditorialQuoteSection.tsx`](../src/components/presentation/EditorialQuoteSection.tsx), [`src/components/presentation/HeroFeaturedBook3D.tsx`](../src/components/presentation/HeroFeaturedBook3D.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.books` · API Calls: `/api/books` · Storage/Cookies: `bookarium-extracted-passages-v1`, `bookarium-quote-enriched-books-v1`
-- **Test Contract**: [`src/hooks/queries/useBooks.test.ts`](../src/hooks/queries/useBooks.test.ts) (26 tests)
+- **Test Contract**: [`src/hooks/queries/useBooks.test.ts`](../src/hooks/queries/useBooks.test.ts) (27 tests)
 
 #### [`src/hooks/queries/useRichBookArchive.ts`](../src/hooks/queries/useRichBookArchive.ts) *(Tier-3 Protected)*
 
@@ -1395,13 +1395,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Headless active-device session manager handling initial Security-tab loading, cross-tab `BroadcastChannel('bookarium-sessions-sync')` + `bookarium:auth-token-refreshed` synchronization, sequence-guarded session refreshes, and local/other/global/single-session revocation.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `isMountedRef` so stale responses cannot overwrite newer state, suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
+  - Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
 - **Design Rationale (`@rationale`)**:
   - Separating session lifecycle orchestration from password, identity, and deletion controls keeps both `useAccountSecurityActions` and `useAccountSessionsManager` focused, readable, and independently testable.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/hooks/useAccountSecurityActions.ts`](../src/hooks/useAccountSecurityActions.ts))
 - **Cross-Boundary Coupling**: Signals: emits `BroadcastChannel:bookarium-sessions-sync`; listens `BroadcastChannel:bookarium-sessions-sync`, `CustomEvent:bookarium:auth-token-refreshed`
-- **Test Contract**: [`src/hooks/useAccountSessionsManager.test.ts`](../src/hooks/useAccountSessionsManager.test.ts) (2 tests)
+- **Test Contract**: [`src/hooks/useAccountSessionsManager.test.ts`](../src/hooks/useAccountSessionsManager.test.ts) (3 tests)
 
 #### [`src/hooks/useBookCopyright.ts`](../src/hooks/useBookCopyright.ts) *(Tier-3 Protected)*
 
@@ -1469,13 +1469,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Accessible modal/drawer focus containment and keyboard dismissal hook (`useDialogFocusTrap`).
 - **Behavioral Invariants (`@invariant`)**:
-  - When `isOpen` becomes true, optionally move focus to the first enabled tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
+  - When `isOpen` becomes true, optionally move focus to the first enabled, non-inert, non-`aria-hidden` tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
 - **Design Rationale (`@rationale`)**:
   - Enforces WCAG 2.2 AA dialog focus management cleanly without re-binding keyboard listeners across parent re-renders.
 - **Governing Decisions (`@adr`)**: [ADR-058](DECISIONS.md)
 - **AST Blast Radius**: 7 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/bookshelf/BookshelfMobileModal.tsx`](../src/components/presentation/bookshelf/BookshelfMobileModal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useDialogFocusTrap.test.ts`](../src/hooks/useDialogFocusTrap.test.ts) (3 tests)
+- **Test Contract**: [`src/hooks/useDialogFocusTrap.test.ts`](../src/hooks/useDialogFocusTrap.test.ts) (4 tests)
 
 #### [`src/hooks/useHasMounted.ts`](../src/hooks/useHasMounted.ts) *(Tier-3 Protected)*
 
@@ -1517,14 +1517,14 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Client hook orchestrating IndexedDB offline book downloads (`.txt` prose and binary `.epub`/`.html.zip` `archiveBlob` bundles), device-local `offlineStorageLimitMb` quota checks (`offlineError` / `clearOfflineError`), background idle cover backfill, Rule-9 cache teardown (`registerOfflineCacheResetListener`), shared module-level external store synchronization, and lazy drawer pre-warming (`preloadReaderDrawers`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets unmounted module-level snapshots cleanly.
-  - Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`), and a once-per-session idle `getAllOfflineBooks()` cover backfill; pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
+  - Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets module-level snapshots cleanly while detaching `window` listeners only when `storeSubscribers.size === 0`.
+  - Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill; pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
 - **Design Rationale (`@rationale`)**:
   - Consolidating subscriptions into one reference-counted module store eliminates N× IndexedDB full-blob scans, duplicate `window` listeners, and Frame-1 pill/shelf flicker across view switches while preserving stale-epoch rejection and Rule-9 device-storage teardown.
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content` · Signals: emits `CustomEvent:bookarium:offline-downloading`; listens `CustomEvent:bookarium:offline-downloading`, `CustomEvent:bookarium:offline-updated`
-- **Test Contract**: [`src/hooks/useOfflineBooks.test.ts`](../src/hooks/useOfflineBooks.test.ts) (20 tests)
+- **Test Contract**: [`src/hooks/useOfflineBooks.test.ts`](../src/hooks/useOfflineBooks.test.ts) (21 tests)
 
 #### [`src/hooks/useOfflineCatalogFallback.ts`](../src/hooks/useOfflineCatalogFallback.ts) *(Tier-2 Protected)*
 
@@ -1543,13 +1543,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Local-first book cover image resolution (`coverObjectUrlCache` -> IndexedDB `offline_books`/`cover_cache` -> same-origin `/api/books/content?type=cover`) and background cache warming.
 - **Behavioral Invariants (`@invariant`)**:
   - Resolve synchronous `getMemoryCachedCoverUrl` hits first, inspect IndexedDB (`getOfflineBookCover`) before releasing online requests, and delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/api/books/content?id=<bookId>&type=cover` without client-side mirror hotlinking.
-  - Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), transition directly to `imageError: true` on cover load failure so cards render their dark typographic fallback cover, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
+  - Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), self-heal failed/revoked `blob:` cover URLs via `getOfflineBookCover(bookId)` or non-blob `buildR2CoverUrl(bookId)` fallback before collapsing to `imageError: true`, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
 - **Design Rationale (`@rationale`)**:
   - Routing all online cover reads through the same-origin R2-backed endpoint eliminates external Gutenberg `<img>` hotlinking, fixes empty `cover_url: null` synced `BookmarkCard` gaps, tightens CSP `img-src` to `'self' data: blob:`, and makes missing R2 covers visibly fall back to typographic card artwork.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookmarkCard.tsx`](../src/components/presentation/BookmarkCard.tsx), [`src/components/presentation/bookshelf/ShelfBookCoverPreview.tsx`](../src/components/presentation/bookshelf/ShelfBookCoverPreview.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useOfflineCoverImage.test.ts`](../src/hooks/useOfflineCoverImage.test.ts) (6 tests)
+- **Test Contract**: [`src/hooks/useOfflineCoverImage.test.ts`](../src/hooks/useOfflineCoverImage.test.ts) (7 tests)
 
 #### [`src/hooks/useOfflineToggleConfirm.ts`](../src/hooks/useOfflineToggleConfirm.ts) *(Tier-4 Protected)*
 
@@ -1717,13 +1717,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema builder for `/read/[id]`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+  - Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction (`SERVER_METADATA_TTL_MS`), gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
 - **Design Rationale (`@rationale`)**:
   - Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
-- **Test Contract**: [`src/app/read/[id]/reader-layout-utils.test.ts`](../src/app/read/[id]/reader-layout-utils.test.ts) (22 tests)
+- **Test Contract**: [`src/app/read/[id]/reader-layout-utils.test.ts`](../src/app/read/[id]/reader-layout-utils.test.ts) (23 tests)
 
 #### [`src/app/robots.ts`](../src/app/robots.ts) *(Tier-3 Protected)*
 
@@ -1955,7 +1955,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-012](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-058](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx), [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (60 tests)
+- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (61 tests)
 
 #### [`src/components/reader/EpubContentRenderer.tsx`](../src/components/reader/EpubContentRenderer.tsx) *(Tier-2 Protected)*
 

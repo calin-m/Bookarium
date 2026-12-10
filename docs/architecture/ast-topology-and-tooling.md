@@ -1,7 +1,7 @@
 # Testing Pipeline, Repository Topology, AST Call Graph & Node Tooling — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-09`  
+> **Last Synchronized**: `2026-12-10`  
 > **Topology Health**: `341` Modules Analyzed • `1616` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
@@ -84,11 +84,11 @@ flowchart TD
 
 | Architectural Layer | Target File Scope | Co-Located Suites | Verified Assertions | Hermetic & Security Testing Strategy |
 | :--- | :--- | :--- | :--- | :--- |
-| **App Router Pages, Layouts & API Routes** | `src/app/**/*.test.{ts,tsx}` | `37` | `327` | NextRequest/NextResponse edge route verification, fail-closed R2/DB outage testing, SSR metadata, and full-page user journeys. |
-| **React 19 UI & Presentation Components** | `src/components/**/*.test.{ts,tsx}` | `151` | `1298` | `@testing-library/react` + `userEvent` accessible role assertions (`getByRole`), WCAG 2.2 focus trapping, confirmation modals, and viewport interaction parity. |
-| **Zustand Persistent State Stores** | `src/stores/*.test.ts` | `10` | `275` | Local storage hydration, optimistic outbox mutations, tombstone filtering, LWW conflict resolution, per-user in-flight coalescing (`coalesceInFlightByUser`), pre-sync active JWT session verification (`verifyActiveCloudSession`), batched multi-book `reading_progress` upserts, and local user/preference store & session teardown (preserving `useJurisdictionStore`). |
-| **Custom Hooks & TanStack Queries** | `src/hooks/**/*.test.{ts,tsx}` | `51` | `423` | `renderHook` with `QueryClientProvider` + MSW v3 network interception, IndexedDB offline-first reads, Web Speech TTS, and reading ledger hydration. |
-| **Domain Engines, Security Primitives & Gutenberg AST** | `src/lib/**/*.test.ts` | `71` | `744` | Pure computational & security verification (multi-jurisdictional copyright, R2 SigV4 endpoint & SSRF guards, open-redirect sanitizer, rate limiter, Gutenberg AST segmentation/reflow/pagination, interval annotator). |
+| **App Router Pages, Layouts & API Routes** | `src/app/**/*.test.{ts,tsx}` | `37` | `328` | NextRequest/NextResponse edge route verification, fail-closed R2/DB outage testing, SSR metadata, and full-page user journeys. |
+| **React 19 UI & Presentation Components** | `src/components/**/*.test.{ts,tsx}` | `151` | `1299` | `@testing-library/react` + `userEvent` accessible role assertions (`getByRole`), WCAG 2.2 focus trapping, confirmation modals, and viewport interaction parity. |
+| **Zustand Persistent State Stores** | `src/stores/*.test.ts` | `10` | `276` | Local storage hydration, optimistic outbox mutations, tombstone filtering, LWW conflict resolution, per-user in-flight coalescing (`coalesceInFlightByUser`), pre-sync active JWT session verification (`verifyActiveCloudSession`), batched multi-book `reading_progress` upserts, and local user/preference store & session teardown (preserving `useJurisdictionStore`). |
+| **Custom Hooks & TanStack Queries** | `src/hooks/**/*.test.{ts,tsx}` | `51` | `430` | `renderHook` with `QueryClientProvider` + MSW v3 network interception, IndexedDB offline-first reads, Web Speech TTS, and reading ledger hydration. |
+| **Domain Engines, Security Primitives & Gutenberg AST** | `src/lib/**/*.test.ts` | `71` | `750` | Pure computational & security verification (multi-jurisdictional copyright, R2 SigV4 endpoint & SSRF guards, open-redirect sanitizer, rate limiter, Gutenberg AST segmentation/reflow/pagination, interval annotator). |
 | **Configuration, Anthologies & Design Tokens** | `src/config/*.test.ts` | `14` | `69` | Schema integrity, curated 27-masterwork anthology lifespan validation, 12-hour sliding-cache hero/editorial boundary guards (`FEATURED_HERO_ID_SET`, `toFallbackHeroWithRawBook`), and theme/accolade token invariants. |
 | **Background Web Worker & Edge Reverse Proxy** | `src/workers/*.test.ts` & `src/proxy.test.ts` | `2` | `20` | Off-thread Web Worker message lifecycle (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`) and Edge Geo-IP / cookie / Supabase session refresh proxy tests. |
 | **Hermetic Network Mocks & Test Interception** | `src/mocks/*.test.ts` | `1` | `5` | Fail-closed MSW v3 frame/request handler unit contracts (`handleUnhandledMswFrame`, `assertUnhandledMswFrameAllowed`, `handleUnhandledMswRequest`), internal route fixtures, and Supabase 503 safety-net verification (`src/mocks/handlers.test.ts`). |
@@ -126,7 +126,7 @@ flowchart TD
 | **[`docs/DECISIONS.md`](../DECISIONS.md)** | Append-Only Governance Ledger | `_Append-Only Ledger_ (Validated in Pass 5)` | Sequential Architectural Decision Records (ADR-001 through ADR-089) documenting context, trade-offs, and consequences. |
 | **[`docs/GUTENBERG_PARSER.md`](../GUTENBERG_PARSER.md)** | 100% AST-Generated | `scripts/generate-parser-docs.js` | Technical reference for Gutenberg plain-text segmentation, paragraph reflow, virtual pagination, passage extraction, standalone HTML5/EPUB 3 export pipelines, and rich `.epub`/`.html.zip` archive sanitization & cross-conversion (`src/lib/epub/`). |
 | **[`docs/SYSTEM_CONTRACTS.md`](../SYSTEM_CONTRACTS.md)** | 100% AST-Generated | `scripts/generate-contracts-docs.js` | Code-level `@scope`, `@invariant`, `@rationale`, and `@adr` behavioral contracts, AST blast radius, cross-boundary touchpoints, and priority contract queue across all `src/` and `scripts/` modules. |
-| **[`docs/QUALITY_AUDIT_REPORT.md`](../QUALITY_AUDIT_REPORT.md)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Human-readable 7-Gateway audit summary, V8 coverage metrics, and collapsible catalog of all 354 test suites and 3,389 tests. |
+| **[`docs/QUALITY_AUDIT_REPORT.md`](../QUALITY_AUDIT_REPORT.md)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Human-readable 7-Gateway audit summary, V8 coverage metrics, and collapsible catalog of all 354 test suites and 3,405 tests. |
 | **[`docs/quality-audit-results.json`](../quality-audit-results.json)** | 100% Telemetry-Generated | `scripts/generate-quality-report.js` | Machine-readable JSON telemetry of all 7 gateway passes, coverage percentages, ESLint/Knip counts, and suite totals. |
 | **[`ROADMAP.md`](../../ROADMAP.md)** | 100% AST-Generated | `scripts/generate-roadmap.js` | Zero-drift product roadmap verifying feature completion directly against source files and AST patterns across Milestones 0–11. |
 | **[`CHANGELOG.md`](../../CHANGELOG.md)** | 100% Script-Generated | `scripts/generate-changelog.js` | Chronological Keep a Changelog 1.0.0 & SemVer release ledger across all application versions. |

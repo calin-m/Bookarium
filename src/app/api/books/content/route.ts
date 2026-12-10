@@ -18,6 +18,7 @@ import {
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
 import {
+  MAX_BOOK_ID,
   getRateLimitClientKey,
   createRateLimitErrorResponse,
   buildApiSecurityHeaders,
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest) {
       return createNoStoreErrorResponse('Missing "id" parameter.', 400);
     }
 
-    const bookId = parsePositiveBookId(idParam);
+    const bookId = parsePositiveBookId(idParam, MAX_BOOK_ID, { allowWhitespace: false });
     if (!bookId) {
       return createNoStoreErrorResponse('Missing or invalid Project Gutenberg book ID.', 400);
     }
@@ -131,7 +132,7 @@ export async function GET(request: NextRequest) {
     // Stateless On-the-Fly OpenGraph Social Reading Card (1200x630 PNG)
     // ==========================================================================
     if (typeParam === 'card') {
-      return renderBookCardAssetResponse({
+      return await renderBookCardAssetResponse({
         bookId,
         metadata: resolvedMetadata,
         shareToken: searchParams.get('s'),
@@ -142,7 +143,7 @@ export async function GET(request: NextRequest) {
     // Binary Cover Image Streaming (Strict Private Cloudflare R2 Storage)
     // ==========================================================================
     if (typeParam === 'cover') {
-      return fetchR2CoverAssetResponse(bookId, () => ({
+      return await fetchR2CoverAssetResponse(bookId, () => ({
         'Content-Type': 'image/jpeg',
         'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000',
         Vary: 'Accept-Encoding',

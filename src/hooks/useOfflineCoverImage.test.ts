@@ -208,4 +208,48 @@ describe('useOfflineCoverImage', () => {
 
     revokeObjectURLSpy.mockRestore();
   });
+
+  it('self-heals errored blob cover URLs from IndexedDB and falls back to same-origin R2 only while online', async () => {
+    const staleBlobUrl = 'blob:stale-evicted-cover';
+    const freshBlob = new Blob(['jpg'], { type: 'image/jpeg' });
+    const freshBlobUrl = 'blob:fresh-rehydrated-cover';
+
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue(freshBlobUrl);
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.mocked(getMemoryCachedCoverUrl).mockReturnValue(staleBlobUrl);
+    vi.mocked(getOfflineBookCover).mockResolvedValueOnce(freshBlob);
+
+    try {
+      const { result, unmount } = renderHook(() => useOfflineCoverImage(84, false, null));
+      await waitFor(() => {
+        expect(result.current.activeCoverUrl).toBe(staleBlobUrl);
+      });
+
+      // First blob error rehydrates from IndexedDB cleanly via URL.createObjectURL
+      await act(async () => {
+        await result.current.handleImageError();
+      });
+      await waitFor(() => {
+        expect(result.current.activeCoverUrl).toBe(freshBlobUrl);
+        expect(result.current.imageError).toBe(false);
+      });
+
+      // Second error falls back to same-origin R2 URL when online; subsequent remote failure marks imageError=true
+      await act(async () => {
+        await result.current.handleImageError();
+      });
+      expect(result.current.activeCoverUrl).toBe('/api/books/content?id=84&type=cover');
+      expect(result.current.imageError).toBe(false);
+
+      await act(async () => {
+        await result.current.handleImageError();
+      });
+      expect(result.current.imageError).toBe(true);
+      unmount();
+    } finally {
+      vi.mocked(getMemoryCachedCoverUrl).mockReturnValue(null);
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
+  });
 });

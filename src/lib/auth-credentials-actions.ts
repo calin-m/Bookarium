@@ -47,11 +47,12 @@ function toAuthError(err: unknown, fallbackMessage: string): AuthError {
     typeof err === 'object' &&
     err !== null &&
     'message' in err &&
-    typeof (err as { message?: unknown }).message === 'string'
+    typeof (err as { message?: unknown }).message === 'string' &&
+    (err as { message: string }).message.trim().length > 0
   ) {
     return err as AuthError;
   }
-  return { message: err instanceof Error ? err.message : fallbackMessage } as AuthError;
+  return { message: fallbackMessage } as AuthError;
 }
 
 /**

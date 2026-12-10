@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { useDialogFocusTrap } from './useDialogFocusTrap';
+import { useDialogFocusTrap, getTabbableElementsInContainer } from './useDialogFocusTrap';
 
 interface HarnessProps {
   isOpen: boolean;
@@ -144,5 +144,31 @@ describe('useDialogFocusTrap', () => {
     const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
     window.dispatchEvent(tabEvent);
     expect(tabEvent.defaultPrevented).toBe(true);
+  });
+
+  it('excludes tabbable elements nested inside [inert] or [aria-hidden="true"] ancestors', () => {
+    const container = document.createElement('div');
+    const inertWrapper = document.createElement('div');
+    inertWrapper.setAttribute('inert', '');
+    const inertBtn = document.createElement('button');
+    inertBtn.textContent = 'Inert Action';
+    inertWrapper.appendChild(inertBtn);
+
+    const hiddenWrapper = document.createElement('div');
+    hiddenWrapper.setAttribute('aria-hidden', 'true');
+    const hiddenBtn = document.createElement('button');
+    hiddenBtn.textContent = 'Hidden Action';
+    hiddenWrapper.appendChild(hiddenBtn);
+
+    const activeBtn = document.createElement('button');
+    activeBtn.textContent = 'Active Action';
+
+    container.appendChild(inertWrapper);
+    container.appendChild(hiddenWrapper);
+    container.appendChild(activeBtn);
+    document.body.appendChild(container);
+
+    expect(getTabbableElementsInContainer(container)).toEqual([activeBtn]);
+    document.body.removeChild(container);
   });
 });

@@ -93,7 +93,21 @@ function isAbortOrTimeoutFailure(err: unknown): boolean {
   if (isStatementTimeoutError(err)) return true;
   if (!err || typeof err !== 'object') return false;
   const name = (err as { name?: unknown }).name;
-  return name === 'AbortError' || name === 'TimeoutError';
+  if (name === 'AbortError' || name === 'TimeoutError') {
+    return true;
+  }
+  const message =
+    typeof (err as { message?: unknown }).message === 'string'
+      ? (err as { message: string }).message
+      : '';
+  const hint =
+    typeof (err as { hint?: unknown }).hint === 'string'
+      ? (err as { hint: string }).hint
+      : '';
+  return (
+    /^(?:AbortError|TimeoutError)\b|aborted due to timeout/i.test(message) ||
+    /request was aborted/i.test(hint)
+  );
 }
 
 interface CatalogQueryCacheEntry {
@@ -726,14 +740,20 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             language: string;
             is_original: boolean;
           }[];
-          const seenEditionBookIds = new Set<number>();
-          const editions: typeof rawEditions = [];
+          const dedupedEditions = new Map<number, (typeof rawEditions)[number]>();
           for (const ed of rawEditions) {
-            if (!seenEditionBookIds.has(ed.book_id)) {
-              seenEditionBookIds.add(ed.book_id);
-              editions.push(ed);
+            const existing = dedupedEditions.get(ed.book_id);
+            if (!existing) {
+              dedupedEditions.set(ed.book_id, {
+                book_id: ed.book_id,
+                language: ed.language,
+                is_original: Boolean(ed.is_original),
+              });
+            } else if (ed.is_original && !existing.is_original) {
+              existing.is_original = true;
             }
           }
+          const editions = Array.from(dedupedEditions.values());
           const editionBookIds = editions.map((e) => e.book_id);
 
           // 3. Fetch title, download_count, copyright, content_format, and creator lifespans for discovered books

@@ -886,4 +886,48 @@ describe('useOfflineBooks hook', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('retains window listeners across partial unmounts and resetOfflineBooksCache, detaching only on 0 subscribers', async () => {
+    const storageModule = await import('@/lib/offline-storage');
+    const removeListenerSpy = vi.spyOn(window, 'removeEventListener');
+    vi.mocked(storageModule.getOfflineBookIds).mockResolvedValue([11]);
+    vi.mocked(storageModule.getAllOfflineBookMetas).mockResolvedValue([mockBooks[0]]);
+
+    const { result: primary, unmount: unmountPrimary } = renderHook(() => useOfflineBooks());
+    const { unmount: unmountSecondary } = renderHook(() => useOfflineBooks());
+    await waitFor(() => expect(primary.current.isLoaded).toBe(true));
+
+    // Unmounting secondary subscriber leaves primary active without detaching window listener
+    unmountSecondary();
+    const offlineRemoveCallsAfterPartial = removeListenerSpy.mock.calls.filter(
+      ([ev]) => ev === 'bookarium:offline-updated'
+    );
+    expect(offlineRemoveCallsAfterPartial).toHaveLength(0);
+
+    // Calling resetOfflineBooksCache while primary remains mounted preserves listener delivery
+    act(() => {
+      resetOfflineBooksCache();
+    });
+
+    vi.mocked(storageModule.getOfflineBookIds).mockResolvedValue([11, 2701]);
+    vi.mocked(storageModule.getAllOfflineBookMetas).mockResolvedValue([
+      mockBooks[0],
+      { ...mockBooks[0], id: 2701, title: 'Moby-Dick' },
+    ]);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('bookarium:offline-updated'));
+    });
+
+    await waitFor(() => {
+      expect(primary.current.offlineBookIds).toEqual([11, 2701]);
+    });
+
+    // Unmounting last subscriber cleanly detaches window listener
+    unmountPrimary();
+    const offlineRemoveCallsAfterFull = removeListenerSpy.mock.calls.filter(
+      ([ev]) => ev === 'bookarium:offline-updated'
+    );
+    expect(offlineRemoveCallsAfterFull.length).toBeGreaterThanOrEqual(1);
+    removeListenerSpy.mockRestore();
+  });
 });

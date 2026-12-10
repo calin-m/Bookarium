@@ -1218,6 +1218,51 @@ describe('offline-storage (IndexedDB engine)', () => {
         revokeUrlSpy.mockRestore();
       }
     });
+
+    it('pins offline book covers against transient LRU eviction and promotes reads on getMemoryCachedCoverUrl', async () => {
+      let seq = 0;
+      const createUrlSpy = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockImplementation(() => `blob:pin-test-${++seq}`);
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+      try {
+        const pinnedBlob = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' });
+        await saveOfflineBook(
+          5001,
+          'Pinned Classic',
+          'Full text.',
+          [{ name: 'Author, Classic', birth_year: 1800, death_year: 1870 }],
+          pinnedBlob
+        );
+        const pinnedUrl = getMemoryCachedCoverUrl(5001);
+        expect(pinnedUrl).toBeTruthy();
+
+        // Populate transient catalog covers exceeding MAX_CACHED_COVERS while warming cover 6001
+        const transientBlob = new Blob(['x'], { type: 'image/jpeg' });
+        getOrCreateMemoryCoverUrl(6000, transientBlob);
+        getOrCreateMemoryCoverUrl(6001, transientBlob);
+        expect(getMemoryCachedCoverUrl(6000)).toBeTruthy(); // promote 6000 ahead of 6001
+        for (let i = 2; i < MAX_CACHED_COVERS + 3; i++) {
+          getOrCreateMemoryCoverUrl(6000 + i, transientBlob);
+        }
+
+        // Pinned offline cover 5001 must survive transient eviction and never be revoked
+        expect(getMemoryCachedCoverUrl(5001)).toBe(pinnedUrl);
+        expect(revokeUrlSpy).not.toHaveBeenCalledWith(pinnedUrl);
+        // Transient MRU promotion kept 6000 while evicting older unaccessed 6001
+        expect(getMemoryCachedCoverUrl(6001)).toBeNull();
+
+        // Removing the offline book unpins and revokes 5001 cleanly
+        await removeOfflineBook(5001);
+        expect(getMemoryCachedCoverUrl(5001)).toBeNull();
+        expect(revokeUrlSpy).toHaveBeenCalledWith(pinnedUrl);
+      } finally {
+        await clearAllOfflineBooks();
+        createUrlSpy.mockRestore();
+        revokeUrlSpy.mockRestore();
+      }
+    });
   });
 });
 

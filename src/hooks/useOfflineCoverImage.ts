@@ -2,13 +2,13 @@
  * @module src/hooks/useOfflineCoverImage
  * @scope Local-first book cover image resolution (`coverObjectUrlCache` -> IndexedDB `offline_books`/`cover_cache` -> same-origin `/api/books/content?type=cover`) and background cache warming.
  * @invariant Resolve synchronous `getMemoryCachedCoverUrl` hits first, inspect IndexedDB (`getOfflineBookCover`) before releasing online requests, and delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/api/books/content?id=<bookId>&type=cover` without client-side mirror hotlinking.
- * @invariant Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), transition directly to `imageError: true` on cover load failure so cards render their dark typographic fallback cover, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
+ * @invariant Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), self-heal failed/revoked `blob:` cover URLs via `getOfflineBookCover(bookId)` or non-blob `buildR2CoverUrl(bookId)` fallback before collapsing to `imageError: true`, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
  * @rationale Routing all online cover reads through the same-origin R2-backed endpoint eliminates external Gutenberg `<img>` hotlinking, fixes empty `cover_url: null` synced `BookmarkCard` gaps, tightens CSP `img-src` to `'self' data: blob:`, and makes missing R2 covers visibly fall back to typographic card artwork.
  * @adr ADR-070, ADR-080, ADR-082, ADR-087
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { resolveBookCoverUrl } from '@/lib/utils';
+import { buildR2CoverUrl, resolveBookCoverUrl } from '@/lib/utils';
 import {
   getOfflineBookCover,
   getMemoryCachedCoverUrl,
@@ -65,6 +65,9 @@ export function useOfflineCoverImage(
     isOwned: boolean;
   }>({ key: '', url: null, isOwned: false });
   const [offlineLookupTriedKey, setOfflineLookupTriedKey] = useState<string | null>(null);
+  const [blobRecoveryTriedKey, setBlobRecoveryTriedKey] = useState<string | null>(null);
+  const [forceRemoteFallbackKey, setForceRemoteFallbackKey] = useState<string | null>(null);
+  const isRemoteFallbackForced = forceRemoteFallbackKey === sourceKey;
 
   useEffect(() => {
     if (
@@ -115,18 +118,24 @@ export function useOfflineCoverImage(
   const imageError = errorState.key === sourceKey ? errorState.error : false;
   const matchedLocalUrl =
     localLookupState.key === sourceKey ? localLookupState.url : null;
-  const offlineCoverUrl =
-    (offlineState && offlineState.bookId === bookId ? offlineState.url : null) ||
-    memoryCachedUrl ||
-    matchedLocalUrl;
+  const offlineCoverUrl = isRemoteFallbackForced
+    ? null
+    : (offlineState && offlineState.bookId === bookId ? offlineState.url : null) ||
+      memoryCachedUrl ||
+      matchedLocalUrl;
 
   const isCheckingLocalCache =
+    !isRemoteFallbackForced &&
     !offlineCoverUrl &&
     !isBlobPrimaryUrl &&
     canCheckIndexedDb &&
     localLookupState.key !== sourceKey;
 
-  const onlineCoverUrl = !isCheckingLocalCache ? resolvedRemoteUrl : null;
+  const onlineCoverUrl = isCheckingLocalCache
+    ? null
+    : isRemoteFallbackForced
+      ? buildR2CoverUrl(bookId)
+      : resolvedRemoteUrl;
   const activeCoverUrl = offlineCoverUrl || onlineCoverUrl;
 
   useEffect(() => {
@@ -160,6 +169,35 @@ export function useOfflineCoverImage(
   }, [activeCoverUrl, bookId]);
 
   const handleImageError = useCallback(async () => {
+    const isBlobActive = Boolean(activeCoverUrl && activeCoverUrl.startsWith('blob:'));
+    if (isBlobActive && blobRecoveryTriedKey !== sourceKey) {
+      setBlobRecoveryTriedKey(sourceKey);
+      if (typeof getOfflineBookCover === 'function') {
+        try {
+          const blob = await getOfflineBookCover(bookId);
+          if (
+            blob &&
+            typeof URL !== 'undefined' &&
+            typeof URL.createObjectURL === 'function'
+          ) {
+            const blobUrl = URL.createObjectURL(blob);
+            setOfflineState({ bookId, url: blobUrl, isOwned: true });
+            return;
+          }
+        } catch {
+          // Non-blocking fallback to same-origin R2 cover when online
+        }
+      }
+    }
+
+    if (isBlobActive && !isOffline) {
+      const remoteFallback = buildR2CoverUrl(bookId);
+      if (remoteFallback && remoteFallback !== activeCoverUrl) {
+        setForceRemoteFallbackKey(sourceKey);
+        return;
+      }
+    }
+
     if (
       !offlineCoverUrl &&
       isOffline &&
@@ -187,7 +225,15 @@ export function useOfflineCoverImage(
       key: sourceKey,
       error: true,
     });
-  }, [bookId, isOffline, offlineCoverUrl, offlineLookupTriedKey, sourceKey]);
+  }, [
+    activeCoverUrl,
+    blobRecoveryTriedKey,
+    bookId,
+    isOffline,
+    offlineCoverUrl,
+    offlineLookupTriedKey,
+    sourceKey,
+  ]);
 
   return {
     imageError,

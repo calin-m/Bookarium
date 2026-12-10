@@ -140,4 +140,43 @@ describe('useAccountSessionsManager', () => {
       expect(listActiveSessions.mock.calls.length).toBeGreaterThan(callCountBeforeRevoke);
     });
   });
+
+  it('ignores slow sessions responses from a previous userId even when staying on the security tab', async () => {
+    let resolveUser1!: (val: { sessions: ActiveUserSession[]; error: null }) => void;
+    const listActiveSessions = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ sessions: ActiveUserSession[]; error: null }>((resolve) => {
+            resolveUser1 = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ sessions: [otherSession], error: null });
+
+    const { result, rerender } = renderHook(
+      ({ userId }) =>
+        useAccountSessionsManager({
+          userId,
+          activeTab: 'security',
+          isOffline: false,
+          isPreviewMode: false,
+          listActiveSessions,
+        }),
+      { initialProps: { userId: 'user-1' } }
+    );
+
+    await waitFor(() => expect(listActiveSessions).toHaveBeenCalledTimes(1));
+
+    // Switch user while staying on 'security' before user-1 resolves
+    rerender({ userId: 'user-2' });
+    await waitFor(() => {
+      expect(result.current.sessions).toEqual([otherSession]);
+    });
+
+    // Late resolution for user-1 must not overwrite user-2's session list
+    await act(async () => {
+      resolveUser1({ sessions: [currentSession], error: null });
+    });
+    expect(result.current.sessions).toEqual([otherSession]);
+  });
 });

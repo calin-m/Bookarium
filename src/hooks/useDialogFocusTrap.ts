@@ -3,7 +3,7 @@
 /**
  * @module src/hooks/useDialogFocusTrap
  * @scope Accessible modal/drawer focus containment and keyboard dismissal hook (`useDialogFocusTrap`).
- * @invariant When `isOpen` becomes true, optionally move focus to the first enabled tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
+ * @invariant When `isOpen` becomes true, optionally move focus to the first enabled, non-inert, non-`aria-hidden` tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
  * @rationale Enforces WCAG 2.2 AA dialog focus management cleanly without re-binding keyboard listeners across parent re-renders.
  * @adr ADR-058
  */
@@ -12,6 +12,17 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 const TABBABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function getTabbableElementsInContainer(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
+    (el) =>
+      !el.hasAttribute('disabled') &&
+      el.getAttribute('aria-hidden') !== 'true' &&
+      (typeof el.closest !== 'function' ||
+        (!el.closest('[inert]') && !el.closest('[aria-hidden="true"]')))
+  );
+}
 
 export interface UseDialogFocusTrapOptions {
   /** Whether the modal or drawer is currently open. */
@@ -48,12 +59,8 @@ export function useDialogFocusTrap({
       previousFocusRef.current = document.activeElement as HTMLElement | null;
     }
 
-    const getTabbableElements = (): HTMLElement[] => {
-      if (!containerRef.current) return [];
-      return Array.from(containerRef.current.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
-        (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
-      );
-    };
+    const getTabbableElements = (): HTMLElement[] =>
+      getTabbableElementsInContainer(containerRef.current);
 
     const timer = autoFocus
       ? setTimeout(() => {

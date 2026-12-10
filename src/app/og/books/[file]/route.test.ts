@@ -103,5 +103,25 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
     expect(res503.status).toBe(503);
     expect(res503.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     expect(res503.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+
+    // M-9: Whitespace-padded filename fails closed with 400
+    const badSpaceFile = await GET(
+      new NextRequest('http://localhost:3000/og/books/%201342.png%20'),
+      { params: Promise.resolve({ file: ' 1342.png ' }) }
+    );
+    expect(badSpaceFile.status).toBe(400);
+
+    // M-7: Async rejection inside awaited renderBookCardAssetResponse fails closed with 503 no-store
+    const assetRenders = await import('@/app/api/books/content/asset-renders');
+    vi.spyOn(assetRenders, 'renderBookCardAssetResponse').mockRejectedValueOnce(
+      new Error('OG image render crash')
+    );
+    const renderCrashRes = await GET(
+      new NextRequest('http://localhost:3000/og/books/1342.png'),
+      { params: Promise.resolve({ file: '1342.png' }) }
+    );
+    expect(renderCrashRes.status).toBe(503);
+    expect(renderCrashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(renderCrashRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
   });
 });

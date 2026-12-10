@@ -148,8 +148,18 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
   const urlPage = searchParams.get('page');
   const urlAnnotationId = searchParams.get('annotationId');
   const [activeAnnotationTargetId, setActiveAnnotationTargetId] = useState<string | null>(null);
+  const [dismissedUrlAnnotationId, setDismissedUrlAnnotationId] = useState<string | null>(null);
   const [bookmarkJumpNonce, setBookmarkJumpNonce] = useState(0);
-  const targetAnnotationId = activeAnnotationTargetId || urlAnnotationId;
+  const targetAnnotationId =
+    activeAnnotationTargetId ||
+    (urlAnnotationId && urlAnnotationId !== dismissedUrlAnnotationId ? urlAnnotationId : null);
+
+  const dismissAnnotationTarget = useCallback(() => {
+    setActiveAnnotationTargetId(null);
+    if (urlAnnotationId) {
+      setDismissedUrlAnnotationId(urlAnnotationId);
+    }
+  }, [urlAnnotationId]);
 
   // Hydrated Global Reader Store (Guarded with useHasMounted for zero SSR hydration mismatch)
   const { tier: performanceTier } = usePerformanceTier();
@@ -582,16 +592,48 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     handleToggleDrawer('search');
   }, [handleToggleDrawer]);
 
+  const handlePrevPageWithTargetDismiss = useCallback(() => {
+    dismissAnnotationTarget();
+    handlePrevPage();
+  }, [dismissAnnotationTarget, handlePrevPage]);
+
+  const handleNextPageWithTargetDismiss = useCallback(() => {
+    dismissAnnotationTarget();
+    handleNextPage();
+  }, [dismissAnnotationTarget, handleNextPage]);
+
+  const handleSelectChapterWithTargetDismiss = useCallback(
+    (index: number) => {
+      dismissAnnotationTarget();
+      handleSelectChapter(index);
+    },
+    [dismissAnnotationTarget, handleSelectChapter]
+  );
+
+  const handlePageJumpWithTargetDismiss = useCallback(
+    (targetPage: number) => {
+      dismissAnnotationTarget();
+      handlePageJump(targetPage);
+    },
+    [dismissAnnotationTarget, handlePageJump]
+  );
+
+  const handleRestartWithTargetDismiss = useCallback(() => {
+    dismissAnnotationTarget();
+    handleRestart();
+  }, [dismissAnnotationTarget, handleRestart]);
+
   useReaderKeyboardShortcuts({
     onToggleSearch: handleToggleSearchShortcut,
-    onNextPage: handleNextPage,
-    onPrevPage: handlePrevPage,
+    onNextPage: handleNextPageWithTargetDismiss,
+    onPrevPage: handlePrevPageWithTargetDismiss,
   });
 
   const handleSelectSearchMatch = useCallback((chapterIndex: number, page: number) => {
+    dismissAnnotationTarget();
     jumpTo(chapterIndex, page);
     closeDrawer();
-  }, [closeDrawer, jumpTo]);
+  }, [dismissAnnotationTarget, closeDrawer, jumpTo]);
 
   const isPrevDisabled = activeChapterIndex === 0 && currentChapterPage === 1;
   const isNextDisabled =
@@ -707,11 +749,11 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
     onVoiceChange: handleSpeechVoiceChange,
     onPageComplete: () => {
       if (speechAutoPageAdvance && readingMode === 'paginated' && !isNextDisabled) {
-        handleNextPage();
+        handleNextPageWithTargetDismiss();
       }
     },
-    onNextPage: handleNextPage,
-    onPreviousPage: handlePrevPage,
+    onNextPage: handleNextPageWithTargetDismiss,
+    onPreviousPage: handlePrevPageWithTargetDismiss,
   });
 
   const resolveCurrentSpeechStartIndex = useCallback((): number => {
@@ -1012,7 +1054,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         theme={theme}
         onThemeChange={handleImmediateThemeChange}
         resumeNotice={resumeNotice}
-        onRestart={handleRestart}
+        onRestart={handleRestartWithTargetDismiss}
         onDismissResume={dismissResumeNotice}
         translations={translations}
         isTranslationsLoading={isTranslationsLoading}
@@ -1072,8 +1114,8 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         }
         bookSubjects={loadingSubjects}
         openingHook={loadingOpeningHook}
-        onPreviousPage={handlePrevPage}
-        onNextPage={handleNextPage}
+        onPreviousPage={handlePrevPageWithTargetDismiss}
+        onNextPage={handleNextPageWithTargetDismiss}
         onFontSizeChange={handleFontSizeChange}
         onTapSurface={handleTapReaderSurface}
         isSpeechOpen={isSpeechOpen}
@@ -1101,16 +1143,16 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
         chapterTitle={activeChapter?.displayTitle || activeChapter?.title || 'Volume'}
         chapterPage={currentChapterPage}
         chapterPageCount={activeChapterPageCount}
-        onPrevPage={handlePrevPage}
-        onNextPage={handleNextPage}
-        onPageJump={handlePageJump}
+        onPrevPage={handlePrevPageWithTargetDismiss}
+        onNextPage={handleNextPageWithTargetDismiss}
+        onPageJump={handlePageJumpWithTargetDismiss}
         isPrevDisabled={isPrevDisabled}
         isNextDisabled={isNextDisabled}
         readingMode={readingMode}
         theme={theme}
         currentChapterIndex={activeChapterIndex}
         totalChapters={chaptersWithPagination.length || 1}
-        onSelectChapter={handleSelectChapter}
+        onSelectChapter={handleSelectChapterWithTargetDismiss}
         onToggleToc={() => handleToggleDrawer('toc')}
         onToggleControls={() => handleToggleDrawer('controls')}
         onToggleSearch={() => handleToggleDrawer('search')}
@@ -1172,7 +1214,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
           onClose={closeDrawer}
           chapters={chaptersWithPagination}
           activeChapterIndex={activeChapterIndex}
-          onSelectChapter={handleSelectChapter}
+          onSelectChapter={handleSelectChapterWithTargetDismiss}
           bookTitle={bookTitle}
           theme={theme}
         />
@@ -1262,7 +1304,7 @@ function BookReaderContent({ initialBook = null }: BookReaderClientProps) {
           isViewingPinnedBookmarkPage={isViewingPinnedBookmarkPage}
           onJumpToBookmark={() => {
             if (!resolvedPinnedBookmark) return;
-            setActiveAnnotationTargetId(null);
+            dismissAnnotationTarget();
             jumpTo(resolvedPinnedBookmark.chapterIndex, resolvedPinnedBookmark.chapterPage);
             setBookmarkJumpNonce((n) => n + 1);
             closeDrawer();

@@ -1803,6 +1803,105 @@ describe('useFellowshipStore', () => {
       await leavePromise;
       expect(useFellowshipStore.getState().symposiums).toEqual([]);
     });
+
+    it('uses surgical entity rollbacks on failure and does not resurrect a deleted circle when symposium cancellation fails', async () => {
+      useAuthStore.setState({ user: { id: 'u-surg' } as any });
+
+      const circleTarget = {
+        id: 'c-surg-1',
+        requester_id: 'fellow-1',
+        requester_username: 'fellow_one',
+        requester_display_name: 'Fellow One',
+        recipient_id: 'u-surg',
+        recipient_username: 'host_surg',
+        recipient_display_name: 'Host Surg',
+        status: 'pending' as const,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      const circleOther = {
+        ...circleTarget,
+        id: 'c-surg-other',
+        requester_id: 'fellow-2',
+        status: 'accepted' as const,
+      };
+      const symLinked = {
+        id: 's-surg-1',
+        book_id: 1342,
+        book_title: 'Pride and Prejudice',
+        host_id: 'fellow-1',
+        host_username: 'fellow_one',
+        host_display_name: 'Fellow One',
+        fellow_id: 'u-surg',
+        fellow_username: 'host_surg',
+        fellow_display_name: 'Host Surg',
+        status: 'active' as const,
+        host_chapter: 1,
+        host_progress: 10,
+        fellow_chapter: 1,
+        fellow_progress: 10,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      const symConcurrent = {
+        ...symLinked,
+        id: 's-surg-concurrent',
+        book_id: 2701,
+        book_title: 'Moby-Dick',
+        host_id: 'fellow-99',
+      };
+
+      // 1. Concurrent addition during failed respondToCircleInvite is preserved
+      let resolveCircleUpdate: ((v: { error: { message: string } }) => void) | undefined;
+      mockFrom.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockImplementation(
+            () =>
+              new Promise<{ error: { message: string } }>((resolve) => {
+                resolveCircleUpdate = resolve;
+              })
+          ),
+        }),
+      });
+      useFellowshipStore.setState({ circles: [circleTarget], symposiums: [] });
+      const acceptPromise = useFellowshipStore.getState().respondToCircleInvite('c-surg-1', 'accept');
+      await vi.waitFor(() => expect(resolveCircleUpdate).toBeTypeOf('function'));
+      useFellowshipStore.setState((s) => ({ circles: [...s.circles, circleOther] }));
+      resolveCircleUpdate!({ error: { message: 'Circle update denied' } });
+      await acceptPromise;
+      expect(useFellowshipStore.getState().circles.map((c) => [c.id, c.status])).toEqual([
+        ['c-surg-1', 'pending'],
+        ['c-surg-other', 'accepted'],
+      ]);
+
+      // 2. removeFellow: circle delete succeeds on server, but linked symposium cancellation fails -> circle stays removed while symposium rolls back
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'reader_circles') {
+          return {
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }
+        return {
+          delete: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({ error: { message: 'Symposium cleanup denied' } }),
+          }),
+        };
+      });
+      useFellowshipStore.setState({
+        circles: [circleTarget, circleOther],
+        symposiums: [symLinked, symConcurrent],
+      });
+      const removeResult = await useFellowshipStore.getState().removeFellow('c-surg-1');
+      expect(removeResult.error?.message).toBe('Symposium cleanup denied');
+      expect(useFellowshipStore.getState().circles.map((c) => c.id)).toEqual(['c-surg-other']);
+      const restoredSymIds = useFellowshipStore.getState().symposiums.map((s) => s.id);
+      expect(restoredSymIds).toHaveLength(2);
+      expect(restoredSymIds).toEqual(
+        expect.arrayContaining(['s-surg-1', 's-surg-concurrent'])
+      );
+    });
   });
 });
 

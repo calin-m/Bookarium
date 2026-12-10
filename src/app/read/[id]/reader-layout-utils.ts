@@ -1,7 +1,7 @@
 /**
  * @module src/app/read/[id]/reader-layout-utils
  * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema builder for `/read/[id]`.
- * @invariant Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+ * @invariant Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction (`SERVER_METADATA_TTL_MS`), gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
  * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
  * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087
  */
@@ -75,10 +75,41 @@ export function clearConfirmedNotFoundCache(): void {
   confirmedNotFoundIds.clear();
 }
 
+export function hasFreshServerMetadata(bookId: number, now = Date.now()): boolean {
+  const cached = serverMetadataCache.get(bookId);
+  if (!cached) {
+    serverMetadataExpiresAt.delete(bookId);
+    return false;
+  }
+  const expiresAt = serverMetadataExpiresAt.get(bookId);
+  if (typeof expiresAt === 'number' && now > expiresAt) {
+    serverMetadataCache.delete(bookId);
+    serverMetadataExpiresAt.delete(bookId);
+    return false;
+  }
+  return true;
+}
+
 export function setServerMetadataCache(bookId: number, book: CatalogBook): void {
   confirmedNotFoundIds.delete(bookId);
+  if (!serverMetadataCache.has(bookId) && serverMetadataCache.size >= MAX_SERVER_METADATA_CACHE_ENTRIES) {
+    const oldestKey = serverMetadataCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      serverMetadataExpiresAt.delete(oldestKey);
+    }
+  }
   serverMetadataLru.set(bookId, book);
   serverMetadataExpiresAt.set(bookId, Date.now() + SERVER_METADATA_TTL_MS);
+  if (serverMetadataExpiresAt.size > MAX_SERVER_METADATA_CACHE_ENTRIES) {
+    for (const key of Array.from(serverMetadataExpiresAt.keys())) {
+      if (!serverMetadataCache.has(key)) {
+        serverMetadataExpiresAt.delete(key);
+      }
+      if (serverMetadataExpiresAt.size <= MAX_SERVER_METADATA_CACHE_ENTRIES) {
+        break;
+      }
+    }
+  }
 }
 
 export function clearServerMetadataCache(): void {
@@ -412,7 +443,7 @@ export const resolveReaderRequestBook = cache(
   async (bookId: number): Promise<ReaderRequestBookContext> => {
     const isClientTransition = await isClientSideNavigation();
     const bookData =
-      !isClientTransition || serverMetadataCache.has(bookId)
+      !isClientTransition || hasFreshServerMetadata(bookId)
         ? await fetchBookData(bookId)
         : null;
     const isConfirmedMissing =

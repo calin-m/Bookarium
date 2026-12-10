@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useCallback, useEffect } from 'react';
+import { useMemo, useCallback, useEffect, useRef } from 'react';
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';
 import type { ChapterSection } from '@/lib/gutenberg-parser';
 import type { PinnedBookmarkCoordinate, ReadingCoordinate, ReaderAdjacentPagePreview } from './useReaderSession';
@@ -37,8 +37,8 @@ export interface UseReaderSurfaceAnnotationsParams {
 
 /**
  * Coordinates Focus Reader surface annotation filtering under the shared monotonic Spoiler Shield
- * (including adjacent 3D curl sheet previews), URL annotation deep-linking, pinned bookmark reflow
- * coordinates, and unified personal + fellow drawer jump handlers.
+ * (including adjacent 3D curl sheet previews), one-shot URL annotation deep-linking (`appliedUrlAnnotationIdRef`),
+ * pinned bookmark reflow coordinates, and unified personal + fellow drawer jump handlers.
  */
 export function useReaderSurfaceAnnotations({
   bookAnnotations,
@@ -58,19 +58,32 @@ export function useReaderSurfaceAnnotations({
   closeDrawer,
   setActiveAnnotationTargetId,
 }: UseReaderSurfaceAnnotationsParams) {
-  // Handle URL annotation navigation once chapters are populated
+  const appliedUrlAnnotationIdRef = useRef<string | null>(null);
+  const jumpToRef = useRef(jumpTo);
   useEffect(() => {
-    if (!urlAnnotationId || chaptersWithPagination.length === 0) return;
+    jumpToRef.current = jumpTo;
+  }, [jumpTo]);
+
+  // Handle URL annotation navigation once per urlAnnotationId once chapters are populated
+  useEffect(() => {
+    if (!urlAnnotationId) {
+      appliedUrlAnnotationIdRef.current = null;
+      return;
+    }
+    if (appliedUrlAnnotationIdRef.current === urlAnnotationId || chaptersWithPagination.length === 0) {
+      return;
+    }
     const ann = allAnnotations.find((a) => a.id === urlAnnotationId);
     if (!ann) return;
 
+    appliedUrlAnnotationIdRef.current = urlAnnotationId;
     const targetPage = resolveReflowedAnnotationPage(
       ann.chapterIndex,
       ann.chapterPage,
       ann.selectedText
     );
-    jumpTo(ann.chapterIndex, targetPage);
-  }, [urlAnnotationId, chaptersWithPagination.length, allAnnotations, resolveReflowedAnnotationPage, jumpTo]);
+    jumpToRef.current(ann.chapterIndex, targetPage);
+  }, [urlAnnotationId, chaptersWithPagination.length, allAnnotations, resolveReflowedAnnotationPage]);
 
   const resolveAnnotationsForCoordinate = useCallback(
     (targetChapterIndex: number, targetChapterPage: number): AnyAnnotation[] => {

@@ -509,15 +509,24 @@ describe('api-utils', () => {
       expect(parsePositiveBookId(String(MAX_BOOK_ID + 1))).toBeNull();
     });
 
-    it('extracts bounded book IDs from asset filenames with exact extension matching', () => {
+    it('extracts bounded book IDs from asset filenames with exact extension matching and rejects whitespace', () => {
       expect(parseBookAssetFileId('1342.jpg', 'jpg')).toBe(1342);
-      expect(parseBookAssetFileId(' 2701.JPG ', 'jpg')).toBe(2701);
+      expect(parseBookAssetFileId('2701.JPG', 'jpg')).toBe(2701);
       expect(parseBookAssetFileId('84.png', 'png')).toBe(84);
 
+      expect(parseBookAssetFileId(' 2701.JPG ', 'jpg')).toBeNull();
+      expect(parseBookAssetFileId(' 2701.jpg', 'jpg')).toBeNull();
+      expect(parseBookAssetFileId('2701.jpg ', 'jpg')).toBeNull();
       expect(parseBookAssetFileId('1342.png', 'jpg')).toBeNull();
       expect(parseBookAssetFileId('abc.jpg', 'jpg')).toBeNull();
       expect(parseBookAssetFileId('0.jpg', 'jpg')).toBeNull();
       expect(parseBookAssetFileId('../1342.jpg', 'jpg')).toBeNull();
+
+      // parsePositiveBookId preserves default whitespace trimming unless explicitly strict
+      expect(parsePositiveBookId(' 42 ')).toBe(42);
+      expect(parsePositiveBookId(' 42 ', undefined, { allowWhitespace: false })).toBeNull();
+      expect(parsePositiveBookId('42 ', undefined, { allowWhitespace: false })).toBeNull();
+      expect(parsePositiveBookId('42', undefined, { allowWhitespace: false })).toBe(42);
     });
   });
 });

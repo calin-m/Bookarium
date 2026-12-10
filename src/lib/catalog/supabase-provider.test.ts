@@ -2063,6 +2063,84 @@ describe('SupabaseCatalogProvider', () => {
       expect(poolRes.results[0].formats['application/epub+zip']).toBeDefined();
       expect(poolRes.results[0].formats['text/plain; charset=utf-8']).toBeUndefined();
     });
+
+    it('treats plain PostgREST abort/timeout objects as fail-fast 504s and OR-merges is_original across duplicate work_ids', async () => {
+      // H-6: Plain PostgREST error objects carrying AbortError / timeout hints in getBookTranslations fail fast as 504
+      const workTimeoutClient = {
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({
+              data: null,
+              error: { message: 'AbortError: The operation was aborted due to timeout' },
+            }),
+          })),
+        })),
+      };
+      await expect(
+        new SupabaseCatalogProvider(workTimeoutClient as never).getBookTranslations(1342, 'US')
+      ).rejects.toMatchObject({ name: 'CatalogProviderError', statusCode: 504 });
+
+      const transTimeoutClient = {
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({
+              data: null,
+              error: { hint: 'DOMException: The request was aborted.' },
+            }),
+          })),
+        })),
+      };
+      await expect(
+        new SupabaseCatalogProvider(transTimeoutClient as never).getBookTranslations(1342, 'US')
+      ).rejects.toMatchObject({ name: 'CatalogProviderError', statusCode: 504 });
+
+      // L-5: Deduplicating repeated book_id across multiple work_ids preserves isOriginal=true when any link sets it
+      const orMergeClient = {
+        from: vi.fn((table: string) => {
+          if (table === 'book_translations') {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({
+                  data: [{ work_id: 'Q1' }, { work_id: 'Q2' }],
+                  error: null,
+                }),
+                in: vi.fn().mockResolvedValue({
+                  data: [
+                    { book_id: 1342, language: 'en', is_original: false },
+                    { book_id: 1342, language: 'en', is_original: true },
+                  ],
+                  error: null,
+                }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              in: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: 1342,
+                    title: 'Pride and Prejudice',
+                    download_count: 5000,
+                    copyright: false,
+                    content_format: 'txt',
+                    authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                    translators: [],
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }),
+      };
+      const merged = await new SupabaseCatalogProvider(orMergeClient as never).getBookTranslations(
+        1342,
+        'US'
+      );
+      expect(merged).toHaveLength(1);
+      expect(merged[0].isOriginal).toBe(true);
+    });
   });
 });
 

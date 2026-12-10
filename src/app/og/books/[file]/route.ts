@@ -64,7 +64,7 @@ export async function GET(
       return gate.response;
     }
 
-    return renderBookCardAssetResponse({
+    return await renderBookCardAssetResponse({
       bookId,
       metadata: gate.metadata,
       shareToken: searchParams.get('s'),

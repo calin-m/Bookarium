@@ -11,7 +11,7 @@ import { StarRating } from '@/components/ui/StarRating';
 import { ReadingStatusSelector } from '@/components/bookshelf/ReadingStatusSelector';
 import { useBookshelfStore, useBookRating, useReadingStatus } from '@/stores/useBookshelfStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
-import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
+import { getTabbableElementsInContainer, useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { evaluateContentAdvisory } from '@/lib/content-advisory';
 import { prefersReducedMotion } from '@/lib/scroll-utils';
@@ -250,6 +250,25 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     containerRef: dialogRef,
     onClose: handleClose,
   });
+
+  // Once the 2-rAF opening sequence removes `inert` from active book faces,
+  // move focus inside the dialog if focus is still outside (or on an inactive face).
+  useEffect(() => {
+    if (!isOpen || !book || !isCoverOpen || isClosing || !dialogRef.current) return;
+    const dialogEl = dialogRef.current;
+    const activeEl =
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    const hasValidActiveFocus =
+      Boolean(activeEl && dialogEl.contains(activeEl)) &&
+      (typeof activeEl?.closest !== 'function' ||
+        (!activeEl.closest('[inert]') && !activeEl.closest('[aria-hidden="true"]')));
+    if (hasValidActiveFocus) return;
+
+    const tabbables = getTabbableElementsInContainer(dialogEl);
+    if (tabbables.length > 0) {
+      tabbables[0].focus({ preventScroll: true });
+    }
+  }, [isOpen, book, isCoverOpen, isClosing]);
 
   // Keyboard navigation: ArrowRight to shuffle passages
   useEffect(() => {

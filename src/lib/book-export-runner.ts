@@ -84,12 +84,13 @@ export function createLinkedAbortSignal(
     return { signal: active[0], cleanup: () => {} };
   }
   const combined = new AbortController();
+  const preAborted = active.find((s) => s.aborted);
+  if (preAborted) {
+    combined.abort(preAborted.reason);
+    return { signal: combined.signal, cleanup: () => {} };
+  }
   const handlers: Array<{ source: AbortSignal; fn: () => void }> = [];
   for (const source of active) {
-    if (source.aborted) {
-      combined.abort(source.reason);
-      return { signal: combined.signal, cleanup: () => {} };
-    }
     const fn = () => combined.abort(source.reason);
     source.addEventListener('abort', fn, { once: true });
     handlers.push({ source, fn });

@@ -6,7 +6,7 @@
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors`.
  * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, propagate `contentFormat` across `getAllOfflineBooks()` and `getAllOfflineBookMetas()`, and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
- * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl`) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @invariant Lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
@@ -38,6 +38,7 @@ interface CoverCacheRecord {
 }
 
 const coverObjectUrlCache = new Map<number, { size: number; url: string }>();
+const pinnedOfflineCoverIds = new Set<number>();
 const inFlightCoverWarms = new Set<number>();
 const warmedCoverIds = new Set<number>();
 const coverWarmQueue: number[] = [];
@@ -45,16 +46,30 @@ let activeCoverWarmCount = 0;
 let coverWarmCooldownUntil = 0;
 
 /**
- * Synchronously resolves an already-hydrated in-memory cover object URL for a book ID.
+ * Synchronously resolves an already-hydrated in-memory cover object URL for a book ID,
+ * promoting active hits to MRU tail so rendered artwork stays warm during LRU eviction.
  */
 export function getMemoryCachedCoverUrl(bookId: number): string | null {
-  return coverObjectUrlCache.get(bookId)?.url || null;
+  const existing = coverObjectUrlCache.get(bookId);
+  if (!existing) {
+    return null;
+  }
+  coverObjectUrlCache.delete(bookId);
+  coverObjectUrlCache.set(bookId, existing);
+  return existing.url;
 }
 
 /**
  * Registers (or reuses) a cached object URL for a cover blob in the shared in-memory lookup map.
  */
-export function getOrCreateMemoryCoverUrl(bookId: number, blob: Blob): string | null {
+export function getOrCreateMemoryCoverUrl(
+  bookId: number,
+  blob: Blob,
+  options?: { pin?: boolean }
+): string | null {
+  if (options?.pin) {
+    pinnedOfflineCoverIds.add(bookId);
+  }
   if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || !blob) {
     return null;
   }
@@ -68,13 +83,23 @@ export function getOrCreateMemoryCoverUrl(bookId: number, blob: Blob): string | 
     revokeCachedCoverObjectUrl(bookId);
   }
   while (coverObjectUrlCache.size >= MAX_CACHED_COVERS) {
-    const oldestKey = coverObjectUrlCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    revokeCachedCoverObjectUrl(oldestKey);
+    let keyToEvict: number | undefined;
+    for (const candidateKey of coverObjectUrlCache.keys()) {
+      if (!pinnedOfflineCoverIds.has(candidateKey)) {
+        keyToEvict = candidateKey;
+        break;
+      }
+    }
+    if (keyToEvict === undefined) break;
+    revokeCachedCoverObjectUrl(keyToEvict);
   }
-  const url = URL.createObjectURL(blob);
-  coverObjectUrlCache.set(bookId, { size: blob.size, url });
-  return url;
+  try {
+    const url = URL.createObjectURL(blob);
+    coverObjectUrlCache.set(bookId, { size: blob.size, url });
+    return url;
+  } catch {
+    return null;
+  }
 }
 
 function revokeCachedCoverObjectUrl(bookId: number): void {
@@ -92,6 +117,7 @@ function revokeCachedCoverObjectUrl(bookId: number): void {
 }
 
 function revokeAllCachedCoverObjectUrls(): void {
+  pinnedOfflineCoverIds.clear();
   for (const bookId of Array.from(coverObjectUrlCache.keys())) {
     revokeCachedCoverObjectUrl(bookId);
   }
@@ -344,6 +370,9 @@ export async function saveOfflineBook(
 
   try {
     await putRecord(db);
+    if (coverBlob) {
+      getOrCreateMemoryCoverUrl(bookId, coverBlob, { pin: true });
+    }
     notifyOfflineStorageChanged();
   } catch (error: unknown) {
     // If QuotaExceededError, try emergency eviction of 20MB and retry once
@@ -742,6 +771,7 @@ export async function isBookOffline(bookId: number): Promise<boolean> {
  * Removes an offline book record from IndexedDB.
  */
 export async function removeOfflineBook(bookId: number): Promise<void> {
+  pinnedOfflineCoverIds.delete(bookId);
   revokeCachedCoverObjectUrl(bookId);
   try {
     const db = await openDB();
@@ -902,7 +932,7 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
     const r2Formats = buildR2BookFormats(rec.bookId, effectiveFormat);
     let coverUrl = buildR2CoverUrl(rec.bookId) || '';
     if (rec.coverBlob) {
-      const memoryCoverUrl = getOrCreateMemoryCoverUrl(rec.bookId, rec.coverBlob);
+      const memoryCoverUrl = getOrCreateMemoryCoverUrl(rec.bookId, rec.coverBlob, { pin: true });
       if (memoryCoverUrl) {
         coverUrl = memoryCoverUrl;
       }

@@ -420,8 +420,8 @@ function HomeContent() {
   useEffect(() => {
     if (pendingSortScrollLockRef.current === null || isDisplayLoading) return;
     const targetY = pendingSortScrollLockRef.current;
-    pendingSortScrollLockRef.current = null;
     const rafId = requestAnimationFrame(() => {
+      pendingSortScrollLockRef.current = null;
       if (typeof window !== 'undefined' && Math.abs((window.scrollY || 0) - targetY) > 2) {
         window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
       }

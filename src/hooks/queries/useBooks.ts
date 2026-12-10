@@ -406,66 +406,67 @@ export async function fetchFeaturedQuotesMap(
     externalSignal
   );
 
-  // 1. Primary: Query the 7-day Edge-cached /api/books?ids=...&has_quotes=true endpoint (s-maxage=604800)
   try {
-    const res = await fetch(
-      `/api/books?ids=${remainingIds.join(',')}&has_quotes=true&include_restricted_metadata=true`,
-      { headers: { Accept: 'application/json' }, signal: controller.signal }
-    );
-    if (res.ok) {
-      const json = (await res.json()) as { results?: unknown; source?: string };
-      if (Array.isArray(json?.results)) {
-        for (const item of json.results) {
-          if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
-            const b = item as CatalogBook;
-            if (b.copyright === true) continue;
-            const validPassages = filterValidBookPassages(b.quotes);
-            if (validPassages.length > 0) {
-              quotesMap[b.id] = validPassages;
+    // 1. Primary: Query the 7-day Edge-cached /api/books?ids=...&has_quotes=true endpoint (s-maxage=604800)
+    try {
+      const res = await fetch(
+        `/api/books?ids=${remainingIds.join(',')}&has_quotes=true&include_restricted_metadata=true`,
+        { headers: { Accept: 'application/json' }, signal: controller.signal }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { results?: unknown; source?: string };
+        if (Array.isArray(json?.results)) {
+          for (const item of json.results) {
+            if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
+              const b = item as CatalogBook;
+              if (b.copyright === true) continue;
+              const validPassages = filterValidBookPassages(b.quotes);
+              if (validPassages.length > 0) {
+                quotesMap[b.id] = validPassages;
+              }
             }
           }
-        }
-        if (
-          json.source === 'supabase' ||
-          remainingIds.every((id) => (quotesMap[id]?.length ?? 0) > 0)
-        ) {
-          return quotesMap;
+          if (
+            json.source === 'supabase' ||
+            remainingIds.every((id) => (quotesMap[id]?.length ?? 0) > 0)
+          ) {
+            return quotesMap;
+          }
         }
       }
+    } catch {
+      // Edge API unavailable or network glitch; gracefully fall through to direct Supabase client
     }
-  } catch {
-    // Edge API unavailable or network glitch; gracefully fall through to direct Supabase client
-  }
 
-  if (controller.signal.aborted) {
-    cleanupAbort();
-    return quotesMap;
-  }
-
-  // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from('books')
-      .select('id, quotes, copyright')
-      .in('id', remainingIds);
-
-    if (error || !Array.isArray(data)) {
+    if (controller.signal.aborted) {
       return quotesMap;
     }
 
-    for (const row of data) {
-      if (row && typeof row.id === 'number') {
-        if ((row as { copyright?: boolean | null }).copyright === true) continue;
-        const validPassages = filterValidBookPassages(row.quotes);
-        if (validPassages.length > 0) {
-          quotesMap[row.id] = validPassages;
+    // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from('books')
+        .select('id, quotes, copyright')
+        .in('id', remainingIds);
+
+      if (error || !Array.isArray(data)) {
+        return quotesMap;
+      }
+
+      for (const row of data) {
+        if (row && typeof row.id === 'number') {
+          if ((row as { copyright?: boolean | null }).copyright === true) continue;
+          const validPassages = filterValidBookPassages(row.quotes);
+          if (validPassages.length > 0) {
+            quotesMap[row.id] = validPassages;
+          }
         }
       }
+      return quotesMap;
+    } catch {
+      return quotesMap;
     }
-    return quotesMap;
-  } catch {
-    return quotesMap;
   } finally {
     cleanupAbort();
   }
@@ -560,148 +561,149 @@ export async function fetchQuoteEnrichedBooks(
     externalSignal
   );
 
-  // 1. Primary: Query the Edge-cached /api/books?pool=quotes endpoint (s-maxage=43200)
   try {
-    const res = await fetch(`/api/books?pool=quotes&limit=${boundedLimit}`, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (res.ok) {
-      const json = (await res.json()) as { results?: unknown };
-      if (Array.isArray(json?.results) && json.results.length > 0) {
-        const books: CatalogBook[] = [];
-        for (const item of json.results) {
-          if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
-            const b = item as CatalogBook;
-            if (b.copyright === true) continue;
-            const validPassages = filterValidBookPassages(b.quotes);
-            if (validPassages.length > 0) {
-              books.push({
-                ...b,
-                quotes: validPassages.slice(0, 2),
-              });
+    // 1. Primary: Query the Edge-cached /api/books?pool=quotes endpoint (s-maxage=43200)
+    try {
+      const res = await fetch(`/api/books?pool=quotes&limit=${boundedLimit}`, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { results?: unknown };
+        if (Array.isArray(json?.results) && json.results.length > 0) {
+          const books: CatalogBook[] = [];
+          for (const item of json.results) {
+            if (item && typeof item === 'object' && typeof (item as CatalogBook).id === 'number') {
+              const b = item as CatalogBook;
+              if (b.copyright === true) continue;
+              const validPassages = filterValidBookPassages(b.quotes);
+              if (validPassages.length > 0) {
+                books.push({
+                  ...b,
+                  quotes: validPassages.slice(0, 2),
+                });
+              }
             }
           }
-        }
-        const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
-        if (sortedBooks.length > 0) {
-          writeCachedQuoteEnrichedBooks(sortedBooks);
-          return sortedBooks;
-        }
-      }
-    }
-  } catch {
-    // Edge API unavailable or network glitch; gracefully fall through to client Supabase fallback
-  }
-
-  if (controller.signal.aborted) {
-    cleanupAbort();
-    return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
-  }
-
-  // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
-  try {
-    const supabase = createClient();
-    const candidateIdSet = new Set<number>([
-      ...FEATURED_HERO_BOOKS.map((b) => b.id),
-      ...LITERARY_QUOTES.map((q) => q.bookId),
-    ]);
-    const idScanSpecs = [
-      { col: 'download_count', scanLimit: 500 },
-      { col: 'id', scanLimit: 64 },
-    ] as const;
-
-    const scanResults = await Promise.all(
-      idScanSpecs.map(async (spec) => {
-        const idSelect = supabase.from('books').select('id');
-        if (idSelect && typeof idSelect.order === 'function') {
-          const ordered = idSelect.order(spec.col, { ascending: false });
-          if (ordered && typeof ordered.limit === 'function') {
-            return ordered.limit(spec.scanLimit);
-          }
-        }
-        return { data: null };
-      })
-    );
-
-    for (const res of scanResults) {
-      if (Array.isArray(res?.data)) {
-        for (const row of res.data) {
-          if (row && typeof row.id === 'number') {
-            candidateIdSet.add(row.id);
+          const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
+          if (sortedBooks.length > 0) {
+            writeCachedQuoteEnrichedBooks(sortedBooks);
+            return sortedBooks;
           }
         }
       }
+    } catch {
+      // Edge API unavailable or network glitch; gracefully fall through to client Supabase fallback
     }
 
-    const selectedCandidateIds = selectRotatingQuotePoolCandidateIds(
-      Array.from(candidateIdSet),
-      boundedLimit
-    );
-
-    const baseSelect = supabase
-      .from('books')
-      .select(QUOTE_POOL_COLUMNS);
-    const scopedSelect =
-      baseSelect && typeof baseSelect.in === 'function'
-        ? baseSelect.in('id', selectedCandidateIds)
-        : baseSelect;
-
-    const { data, error } = await scopedSelect
-      .eq('content_format', 'txt')
-      .neq('quotes', '[]')
-      .order('download_count', { ascending: false })
-      .limit(boundedLimit);
-
-    if (error || !Array.isArray(data)) {
+    if (controller.signal.aborted) {
       return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
     }
 
-    const books: CatalogBook[] = [];
-    for (const row of data) {
-      if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
-      if (
-        row.copyright === true ||
-        (row.content_format && row.content_format !== 'txt')
-      ) {
-        continue;
-      }
-      const rowWithQuotes = row as { quotes?: unknown; quote0?: unknown; quote1?: unknown };
-      const rawQuotes = Array.isArray(rowWithQuotes.quotes)
-        ? rowWithQuotes.quotes
-        : [rowWithQuotes.quote0, rowWithQuotes.quote1].filter(Boolean);
-      const validPassages = filterValidBookPassages(rawQuotes);
-      if (validPassages.length === 0) continue;
+    // 2. Secondary: Direct client Supabase fallback if Edge API is unreachable
+    try {
+      const supabase = createClient();
+      const candidateIdSet = new Set<number>([
+        ...FEATURED_HERO_BOOKS.map((b) => b.id),
+        ...LITERARY_QUOTES.map((q) => q.bookId),
+      ]);
+      const idScanSpecs = [
+        { col: 'download_count', scanLimit: 500 },
+        { col: 'id', scanLimit: 64 },
+      ] as const;
 
-      books.push({
-        id: row.id,
-        title: row.title,
-        authors: Array.isArray(row.authors)
-          ? (row.authors as unknown as CatalogBook['authors'])
-          : [],
-        translators: Array.isArray(row.translators)
-          ? (row.translators as unknown as CatalogBook['translators'])
-          : [],
-        subjects: Array.isArray(row.subjects) ? row.subjects : [],
-        bookshelves: Array.isArray((row as { bookshelves?: string[] }).bookshelves)
-          ? ((row as { bookshelves: string[] }).bookshelves)
-          : [],
-        languages: Array.isArray(row.languages) ? row.languages : ['en'],
-        copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
-        media_type: 'Text',
-        content_format: 'txt',
-        formats: {},
-        download_count: typeof row.download_count === 'number' ? row.download_count : 0,
-        quotes: validPassages.slice(0, 2),
-      });
+      const scanResults = await Promise.all(
+        idScanSpecs.map(async (spec) => {
+          const idSelect = supabase.from('books').select('id');
+          if (idSelect && typeof idSelect.order === 'function') {
+            const ordered = idSelect.order(spec.col, { ascending: false });
+            if (ordered && typeof ordered.limit === 'function') {
+              return ordered.limit(spec.scanLimit);
+            }
+          }
+          return { data: null };
+        })
+      );
+
+      for (const res of scanResults) {
+        if (Array.isArray(res?.data)) {
+          for (const row of res.data) {
+            if (row && typeof row.id === 'number') {
+              candidateIdSet.add(row.id);
+            }
+          }
+        }
+      }
+
+      const selectedCandidateIds = selectRotatingQuotePoolCandidateIds(
+        Array.from(candidateIdSet),
+        boundedLimit
+      );
+
+      const baseSelect = supabase
+        .from('books')
+        .select(QUOTE_POOL_COLUMNS);
+      const scopedSelect =
+        baseSelect && typeof baseSelect.in === 'function'
+          ? baseSelect.in('id', selectedCandidateIds)
+          : baseSelect;
+
+      const { data, error } = await scopedSelect
+        .eq('content_format', 'txt')
+        .neq('quotes', '[]')
+        .order('download_count', { ascending: false })
+        .limit(boundedLimit);
+
+      if (error || !Array.isArray(data)) {
+        return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
+      }
+
+      const books: CatalogBook[] = [];
+      for (const row of data) {
+        if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
+        if (
+          row.copyright === true ||
+          (row.content_format && row.content_format !== 'txt')
+        ) {
+          continue;
+        }
+        const rowWithQuotes = row as { quotes?: unknown; quote0?: unknown; quote1?: unknown };
+        const rawQuotes = Array.isArray(rowWithQuotes.quotes)
+          ? rowWithQuotes.quotes
+          : [rowWithQuotes.quote0, rowWithQuotes.quote1].filter(Boolean);
+        const validPassages = filterValidBookPassages(rawQuotes);
+        if (validPassages.length === 0) continue;
+
+        books.push({
+          id: row.id,
+          title: row.title,
+          authors: Array.isArray(row.authors)
+            ? (row.authors as unknown as CatalogBook['authors'])
+            : [],
+          translators: Array.isArray(row.translators)
+            ? (row.translators as unknown as CatalogBook['translators'])
+            : [],
+          subjects: Array.isArray(row.subjects) ? row.subjects : [],
+          bookshelves: Array.isArray((row as { bookshelves?: string[] }).bookshelves)
+            ? ((row as { bookshelves: string[] }).bookshelves)
+            : [],
+          languages: Array.isArray(row.languages) ? row.languages : ['en'],
+          copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
+          media_type: 'Text',
+          content_format: 'txt',
+          formats: {},
+          download_count: typeof row.download_count === 'number' ? row.download_count : 0,
+          quotes: validPassages.slice(0, 2),
+        });
+      }
+      const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
+      if (sortedBooks.length > 0) {
+        writeCachedQuoteEnrichedBooks(sortedBooks);
+      }
+      return sortedBooks;
+    } catch {
+      return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
     }
-    const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
-    if (sortedBooks.length > 0) {
-      writeCachedQuoteEnrichedBooks(sortedBooks);
-    }
-    return sortedBooks;
-  } catch {
-    return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
   } finally {
     cleanupAbort();
   }

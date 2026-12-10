@@ -2628,6 +2628,47 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       }
     }
   });
+
+  it('allows flipping away from a ?annotationId= target without snapping back to the annotation page', async () => {
+    const ann = await useAnnotationStore.getState().addAnnotation({
+      bookId: 1342,
+      bookTitle: 'Pride and Prejudice',
+      bookAuthor: 'Jane Austen',
+      chapterIndex: 1,
+      chapterPage: 1,
+      selectedText: 'universally acknowledged',
+      color: 'yellow',
+    });
+
+    mockSearchParams = new URLSearchParams(`chapter=1&page=1&annotationId=${ann.id}`);
+    render(<BookReaderPage />);
+
+    await waitFor(() => {
+      expect(document.querySelector(`[data-annotation-id="${ann.id}"]`)).toBeInTheDocument();
+    });
+
+    // Flip forward to Chapter 2; page must remain on Chapter 2 even when store/URL target stays unchanged
+    fireEvent.click(screen.getByLabelText('Next Page'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+    });
+
+    // Subsequent unrelated annotation store activity must not snap the reader back to Chapter 1
+    await act(async () => {
+      await useAnnotationStore.getState().addAnnotation({
+        bookId: 1342,
+        bookTitle: 'Pride and Prejudice',
+        bookAuthor: 'Jane Austen',
+        chapterIndex: 2,
+        chapterPage: 1,
+        selectedText: 'intended to visit him',
+        color: 'amber',
+      });
+    });
+
+    expect(screen.getByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+  });
 });
 
 

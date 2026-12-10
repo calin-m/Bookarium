@@ -2,7 +2,7 @@
  * @module src/stores/useFellowshipStore
  * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
  * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), and write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, clearing timers/cooldowns cleanly (`invalidateFellowshipAndAnnotationCooldowns`, `resetFellowshipSyncState`) across mutations and sign-out resets.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and roll back optimistic circle/symposium mutations via `fellowshipStateEpoch`-guarded rollbacks on DB write or transport failures (preventing stale rollbacks after `clearFellowshipState()` while retaining local fallback only when keyless/unconfigured), hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and apply surgical entity-scoped `fellowshipStateEpoch`-guarded functional rollbacks on DB write or transport failures (preserving concurrent slice mutations and tracking `circleDeleted` so partial `removeFellow` failures never resurrect an already-deleted circle while blocking stale rollbacks after `clearFellowshipState()`), hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
  * @rationale Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -422,7 +422,17 @@ export const useFellowshipStore = create<FellowshipState>()(
 
         const authUserId = useAuthStore.getState().user?.id;
         const mutationEpoch = fellowshipStateEpoch;
-        const previousCircles = get().circles;
+        const previousCircle = get().circles.find((c) => c.id === circleId);
+        const rollbackCircleAccept = () => {
+          if (fellowshipStateEpoch !== mutationEpoch || !previousCircle) return;
+          set((s) => ({
+            circles: s.circles.map((c) =>
+              c.id === circleId
+                ? { ...c, status: previousCircle.status, updated_at: previousCircle.updated_at }
+                : c
+            ),
+          }));
+        };
         const now = new Date().toISOString();
         set((s) => ({
           circles: s.circles.map((c) =>
@@ -443,15 +453,11 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to accept Reader Circle invitation.'
             );
             if (writeError) {
-              if (fellowshipStateEpoch === mutationEpoch) {
-                set({ circles: previousCircles });
-              }
+              rollbackCircleAccept();
               return { error: writeError };
             }
           } catch (err) {
-            if (fellowshipStateEpoch === mutationEpoch) {
-              set({ circles: previousCircles });
-            }
+            rollbackCircleAccept();
             return {
               error:
                 err instanceof Error
@@ -465,10 +471,8 @@ export const useFellowshipStore = create<FellowshipState>()(
 
       removeFellow: async (circleId) => {
         const mutationEpoch = fellowshipStateEpoch;
-        const previousCircles = get().circles;
-        const previousSymposiums = get().symposiums;
-        const previousPendingSymposiumProgress = get().pendingSymposiumProgress;
-        const target = previousCircles.find((c) => c.id === circleId);
+        const snapshot = get();
+        const target = snapshot.circles.find((c) => c.id === circleId);
         const authUserId = useAuthStore.getState().user?.id;
         const fellowId =
           target && authUserId
@@ -476,13 +480,41 @@ export const useFellowshipStore = create<FellowshipState>()(
               ? target.recipient_id
               : target.requester_id
             : null;
+        const removedSymposiums = fellowId
+          ? snapshot.symposiums.filter(
+              (sym) => sym.host_id === fellowId || sym.fellow_id === fellowId
+            )
+          : [];
+        const removedSymIds = new Set(removedSymposiums.map((sym) => sym.id));
+        const removedPendingEntries = Object.entries(snapshot.pendingSymposiumProgress).filter(
+          ([id]) => removedSymIds.has(id)
+        );
+        let circleDeleted = false;
 
         const rollbackOptimisticRemoval = () => {
           if (fellowshipStateEpoch !== mutationEpoch) return;
-          set({
-            circles: previousCircles,
-            symposiums: previousSymposiums,
-            pendingSymposiumProgress: previousPendingSymposiumProgress,
+          set((s) => {
+            const existingSymIds = new Set(s.symposiums.map((sym) => sym.id));
+            const restoredSymposiums = removedSymposiums.filter(
+              (sym) => !existingSymIds.has(sym.id)
+            );
+            const nextPending = { ...s.pendingSymposiumProgress };
+            for (const [id, entry] of removedPendingEntries) {
+              if (!nextPending[id]) {
+                nextPending[id] = entry;
+              }
+            }
+            return {
+              circles:
+                !circleDeleted && target && !s.circles.some((c) => c.id === target.id)
+                  ? [...s.circles, target]
+                  : s.circles,
+              symposiums:
+                restoredSymposiums.length > 0
+                  ? [...s.symposiums, ...restoredSymposiums]
+                  : s.symposiums,
+              pendingSymposiumProgress: nextPending,
+            };
           });
         };
 
@@ -518,6 +550,7 @@ export const useFellowshipStore = create<FellowshipState>()(
               rollbackOptimisticRemoval();
               return { error: circleErr };
             }
+            circleDeleted = true;
             if (isSafePostgrestFilterId(authUserId) && isSafePostgrestFilterId(fellowId)) {
               const symRes = await supabase
                 .from('symposium_sessions')
@@ -695,7 +728,21 @@ export const useFellowshipStore = create<FellowshipState>()(
 
         const authUserId = useAuthStore.getState().user?.id;
         const mutationEpoch = fellowshipStateEpoch;
-        const previousSymposiums = get().symposiums;
+        const previousSymposium = get().symposiums.find((sym) => sym.id === sessionId);
+        const rollbackSymposiumAccept = () => {
+          if (fellowshipStateEpoch !== mutationEpoch || !previousSymposium) return;
+          set((s) => ({
+            symposiums: s.symposiums.map((sym) =>
+              sym.id === sessionId
+                ? {
+                    ...sym,
+                    status: previousSymposium.status,
+                    updated_at: previousSymposium.updated_at,
+                  }
+                : sym
+            ),
+          }));
+        };
         const now = new Date().toISOString();
         set((s) => ({
           symposiums: s.symposiums.map((sym) =>
@@ -716,15 +763,11 @@ export const useFellowshipStore = create<FellowshipState>()(
               'Failed to accept symposium invitation.'
             );
             if (writeError) {
-              if (fellowshipStateEpoch === mutationEpoch) {
-                set({ symposiums: previousSymposiums });
-              }
+              rollbackSymposiumAccept();
               return { error: writeError };
             }
           } catch (err) {
-            if (fellowshipStateEpoch === mutationEpoch) {
-              set({ symposiums: previousSymposiums });
-            }
+            rollbackSymposiumAccept();
             return {
               error:
                 err instanceof Error
@@ -738,9 +781,9 @@ export const useFellowshipStore = create<FellowshipState>()(
 
       leaveSymposium: async (sessionId) => {
         const mutationEpoch = fellowshipStateEpoch;
-        const previousSymposiums = get().symposiums;
-        const previousPendingSymposiumProgress = get().pendingSymposiumProgress;
-        const target = previousSymposiums.find((sym) => sym.id === sessionId);
+        const snapshot = get();
+        const target = snapshot.symposiums.find((sym) => sym.id === sessionId);
+        const previousPending = snapshot.pendingSymposiumProgress[sessionId];
         const authUserId = useAuthStore.getState().user?.id;
         const fellowId =
           target && authUserId
@@ -751,10 +794,16 @@ export const useFellowshipStore = create<FellowshipState>()(
 
         const rollbackLeave = () => {
           if (fellowshipStateEpoch !== mutationEpoch) return;
-          set({
-            symposiums: previousSymposiums,
-            pendingSymposiumProgress: previousPendingSymposiumProgress,
-          });
+          set((s) => ({
+            symposiums:
+              target && !s.symposiums.some((sym) => sym.id === target.id)
+                ? [...s.symposiums, target]
+                : s.symposiums,
+            pendingSymposiumProgress:
+              previousPending && !s.pendingSymposiumProgress[sessionId]
+                ? { ...s.pendingSymposiumProgress, [sessionId]: previousPending }
+                : s.pendingSymposiumProgress,
+          }));
         };
 
         set((s) => {

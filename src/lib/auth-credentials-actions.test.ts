@@ -247,6 +247,10 @@ describe('auth-credentials-actions', () => {
     const unlinkThrow = await state.unlinkOAuthIdentity('github');
     expect(unlinkThrow.error?.message).toBe('Unable to disconnect GitHub right now.');
 
+    mockUnlinkIdentity.mockRejectedValueOnce({ message: '   ' });
+    const unlinkBlankErr = await state.unlinkOAuthIdentity('github');
+    expect(unlinkBlankErr.error?.message).toBe('Unable to disconnect GitHub right now.');
+
     mockUpdateUser.mockRejectedValueOnce(new Error('Timeout during update'));
     const updThrow = await state.updatePassword('new-strong-password-99');
     expect(updThrow.error?.message).toBe('Timeout during update');

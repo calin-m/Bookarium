@@ -1716,6 +1716,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.caches.maxExtractedPassages).toBe(100);
     expect(liveSpec.caches.extractedPassagesTtlDays).toBe(30);
     expect(liveSpec.caches.bookContentCacheTtlMin).toBe(60);
+    expect(liveSpec.queryLimits.maxTranslationBookId).toBe(10000000);
     expect(liveSpec.missingRuntimeConstants).toEqual([]);
     expect(liveSpec.stores).toEqual({
       maxPinnedAccolades: 3,

@@ -105,6 +105,9 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
     if (!isOpen) {
       abortInFlightExport();
     }
+    return () => {
+      abortInFlightExport();
+    };
   }, [isOpen, activeBookId, abortInFlightExport]);
 
   if (!book) return null;

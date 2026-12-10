@@ -593,6 +593,70 @@ describe('reader-layout-utils', () => {
         clearServerMetadataCache();
       }
     });
+
+    it('bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions', async () => {
+      vi.useFakeTimers();
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              abortSignal: vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle }),
+            }),
+          }),
+        }),
+      } as never);
+
+      try {
+        clearServerMetadataCache();
+        for (let i = 1; i <= MAX_SERVER_METADATA_CACHE_ENTRIES + 5; i++) {
+          setServerMetadataCache(i, {
+            id: i,
+            title: `Volume ${i}`,
+            authors: [{ name: 'Author, Test', birth_year: 1800, death_year: 1870 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: {},
+            download_count: 10,
+          });
+        }
+        expect(serverMetadataCache.size).toBe(MAX_SERVER_METADATA_CACHE_ENTRIES);
+        expect(serverMetadataCache.has(1)).toBe(false);
+
+        const targetId = MAX_SERVER_METADATA_CACHE_ENTRIES + 5;
+        vi.mocked(headers).mockResolvedValue(new Headers({ 'next-router-state-tree': '1' }));
+
+        // Fresh isolate entry resolves without touching Supabase
+        const freshCtx = await resolveReaderRequestBook(targetId);
+        expect(freshCtx.isClientTransition).toBe(true);
+        expect(freshCtx.bookData?.id).toBe(targetId);
+        expect(mockMaybeSingle).not.toHaveBeenCalled();
+
+        // Advance past SERVER_METADATA_TTL_MS -> resolveReaderRequestBook skips live DB query on client transition
+        vi.advanceTimersByTime(SERVER_METADATA_TTL_MS + 1);
+        const expiredCtx = await resolveReaderRequestBook(targetId);
+        expect(expiredCtx.isClientTransition).toBe(true);
+        expect(expiredCtx.bookData).toBeNull();
+        expect(mockMaybeSingle).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        vi.mocked(headers).mockResolvedValue(new Headers());
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+        clientSpy.mockRestore();
+        clearServerMetadataCache();
+      }
+    });
   });
 });
 

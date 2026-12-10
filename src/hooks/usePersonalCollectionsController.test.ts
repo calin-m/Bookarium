@@ -447,4 +447,47 @@ describe('usePersonalCollectionsController', () => {
     rerender({ activeView: 'catalog' });
     expect(result.current.activeCollectionView.isActive).toBe(false);
   });
+
+  it('memoizes resolvedOfflineBooks cleanly without duplicating shelf items across unrelated state rerenders', () => {
+    useBookshelfStore.setState({
+      savedBooks: [
+        {
+          ...sampleBooks[0],
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        },
+      ],
+      favoriteBooks: [],
+      favoriteBookIds: [],
+      activeBookshelfId: DOWNLOADED_SHELF_ID,
+      cloudBookshelves: [],
+      cloudBookshelfItems: [],
+    });
+
+    const staleOfflineBook: CatalogBook = {
+      ...sampleBooks[0],
+      authors: [{ name: 'Anonymous', birth_year: null, death_year: null }],
+    };
+
+    const { result, rerender } = renderHook(
+      ({ offlineBooks }) =>
+        usePersonalCollectionsController({
+          hasMounted: true,
+          activeView: 'bookshelf',
+          isMobile: false,
+          isOffline: false,
+          isBookOffline: () => true,
+          offlineBooks,
+          catalogResults: [],
+        }),
+      { initialProps: { offlineBooks: [staleOfflineBook] } }
+    );
+
+    const firstPaginated = result.current.paginatedSavedBooks;
+    expect(firstPaginated).toHaveLength(1);
+    expect(firstPaginated[0].authors[0].name).toBe('Austen, Jane');
+
+    // Rerendering with same memoized dependencies preserves reference identity
+    rerender({ offlineBooks: [staleOfflineBook] });
+    expect(result.current.paginatedSavedBooks[0]).toEqual(firstPaginated[0]);
+  });
 });

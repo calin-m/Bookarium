@@ -330,25 +330,31 @@ describe('Home page integration', () => {
     expect(useBookshelfStore.getState().savedBooks.map((b) => b.id)).toEqual([mockBooks[0].id]);
 
     // Now test Downloaded smart shelf
+    mockOfflineBooks = [mockBooks[0]];
     mockIsBookOffline.mockImplementation((id: number) => id === mockBooks[0].id);
-    act(() => {
-      useBookshelfStore.setState({ activeBookshelfId: '__downloaded__' });
-    });
+    try {
+      act(() => {
+        useBookshelfStore.setState({ activeBookshelfId: '__downloaded__' });
+      });
 
-    // Top clear button should reflect Downloaded shelf
-    const clearDownloadedBtn = screen.getByRole('button', { name: /Clear Downloaded Shelf/i });
-    expect(clearDownloadedBtn).toBeInTheDocument();
+      // Top clear button should reflect Downloaded shelf
+      const clearDownloadedBtn = screen.getByRole('button', { name: /Clear Downloaded Shelf/i });
+      expect(clearDownloadedBtn).toBeInTheDocument();
 
-    fireEvent.click(clearDownloadedBtn);
-    expect(screen.getByText('Clear Downloaded Books')).toBeInTheDocument();
-    expect(screen.getByText(/Are you sure you want to clear your downloaded shelf\?/i)).toBeInTheDocument();
+      fireEvent.click(clearDownloadedBtn);
+      expect(screen.getByText('Clear Downloaded Books')).toBeInTheDocument();
+      expect(screen.getByText(/Are you sure you want to clear your downloaded shelf\?/i)).toBeInTheDocument();
 
-    const confirmDownloadsBtn = screen.getByRole('button', { name: /Yes, Clear Downloads/i });
-    await act(async () => {
-      fireEvent.click(confirmDownloadsBtn);
-    });
+      const confirmDownloadsBtn = screen.getByRole('button', { name: /Yes, Clear Downloads/i });
+      await act(async () => {
+        fireEvent.click(confirmDownloadsBtn);
+      });
 
-    expect(mockRemoveAll).toHaveBeenCalled();
+      expect(mockRemoveAll).toHaveBeenCalled();
+    } finally {
+      mockOfflineBooks = [];
+      mockIsBookOffline.mockReturnValue(false);
+    }
   });
 
   it('should open download hub and close it', () => {
@@ -1764,6 +1770,30 @@ describe('Home page integration', () => {
 
     // Should not trigger scroll jumps during sort toggle
     expect(scrollToSpy).not.toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+
+    // M-5: Scroll lock ref clears inside requestAnimationFrame callback, restoring scroll even if browser jumped pre-rAF
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    try {
+      scrollToSpy.mockClear();
+      Object.defineProperty(window, 'scrollY', { value: 650, writable: true, configurable: true });
+      fireEvent.click(sortToggleBtn);
+
+      // Simulate viewport drift to top=100 while rAF is still queued (before callback runs)
+      Object.defineProperty(window, 'scrollY', { value: 100, writable: true, configurable: true });
+      expect(rafCallbacks.length).toBeGreaterThanOrEqual(1);
+      act(() => {
+        for (const cb of rafCallbacks.splice(0)) {
+          cb(performance.now());
+        }
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 650, behavior: 'instant' });
+    } finally {
+      rafSpy.mockRestore();
+    }
   });
 
   it('eliminates standalone BackToTop button in favor of the universal bottom capsule dock', () => {

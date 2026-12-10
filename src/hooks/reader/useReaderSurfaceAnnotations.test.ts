@@ -178,4 +178,61 @@ describe('useReaderSurfaceAnnotations', () => {
     expect(jumpTo).toHaveBeenLastCalledWith(1, 2);
     expect(closeDrawer).toHaveBeenCalledTimes(1);
   });
+
+  it('applies urlAnnotationId once without snapping back when jumpTo identity updates on page flips', () => {
+    const ann1 = makeOwnAnnotation({ id: 'ann-once', chapterIndex: 0, chapterPage: 1 });
+    const ann2 = makeOwnAnnotation({ id: 'ann-second', chapterIndex: 1, chapterPage: 1 });
+    const initialJumpTo = vi.fn();
+    const flippedJumpTo = vi.fn();
+    const setActiveAnnotationTargetId = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ jumpTo, urlAnnotationId, currentChapterPage }) =>
+        useReaderSurfaceAnnotations({
+          bookAnnotations: [ann1, ann2],
+          bookFellowAnnotations: [],
+          spoilerShieldEnabled: true,
+          activeChapterIndex: 0,
+          currentChapterPage,
+          furthestReadPosition: { chapterIndex: 0, chapterPage: 1 },
+          prevPagePreview: null,
+          nextPagePreview: null,
+          pinnedBookmark: null,
+          chaptersWithPagination: CHAPTERS,
+          resolveReflowedAnnotationPage: vi.fn((_, page) => page),
+          urlAnnotationId,
+          allAnnotations: [ann1, ann2],
+          jumpTo,
+          closeDrawer: vi.fn(),
+          setActiveAnnotationTargetId,
+        }),
+      {
+        initialProps: {
+          jumpTo: initialJumpTo,
+          urlAnnotationId: 'ann-once' as string | null,
+          currentChapterPage: 1,
+        },
+      }
+    );
+
+    expect(initialJumpTo).toHaveBeenCalledTimes(1);
+    expect(initialJumpTo).toHaveBeenCalledWith(0, 1);
+
+    // Simulating a page flip: currentChapterPage advances and useReaderSession produces a new jumpTo callback
+    rerender({
+      jumpTo: flippedJumpTo,
+      urlAnnotationId: 'ann-once',
+      currentChapterPage: 2,
+    });
+    expect(flippedJumpTo).not.toHaveBeenCalled();
+
+    // Navigating to a brand-new annotationId still jumps once for that new target
+    rerender({
+      jumpTo: flippedJumpTo,
+      urlAnnotationId: 'ann-second',
+      currentChapterPage: 2,
+    });
+    expect(flippedJumpTo).toHaveBeenCalledTimes(1);
+    expect(flippedJumpTo).toHaveBeenCalledWith(1, 1);
+  });
 });

@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
 
     // Short-circuit invalid/malformed handles immediately without querying Supabase or re-rasterizing
     if (!hasValidHandle) {
-      return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
+      return await renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
     }
 
     // Canonicalize malformed ?s= tokens ahead of Supabase I/O so both public and private handles
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     // Strict ADR-033 anti-enumeration: private, missing, malformed, and unavailable handles collapse
     // uniformly to an identical cached neutral Bookarium card with zero account details leaked.
     if (resolution.status !== 'public') {
-      return renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
+      return await renderNeutralScholarCardResponse(NEUTRAL_CARD_HEADERS);
     }
 
     return await renderPublicScholarCardResponse({

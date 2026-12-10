@@ -1179,6 +1179,24 @@ describe('DownloadDrawer component', () => {
 
       await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
       expect(createObjectUrlMock).not.toHaveBeenCalled();
+
+      // Switching to a different book while keeping drawer open also aborts in-flight export
+      capturedSignal = undefined;
+      fetchSpy.mockClear();
+      rerender(<DownloadDrawer book={mockBooks[0]} isOpen={true} onClose={vi.fn()} />);
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: /Download Pride and Prejudice as plain text \(\.txt\)/i,
+        })
+      );
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      const book1Signal = capturedSignal as AbortSignal | undefined;
+      expect(book1Signal?.aborted).toBe(false);
+
+      const otherBook = { ...mockBooks[0], id: 2701, title: 'Moby-Dick' };
+      rerender(<DownloadDrawer book={otherBook} isOpen={true} onClose={vi.fn()} />);
+      await waitFor(() => expect(book1Signal?.aborted).toBe(true));
+      expect(createObjectUrlMock).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(URL, 'createObjectURL', {
         configurable: true,

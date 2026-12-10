@@ -104,10 +104,9 @@ export function usePersonalCollectionsController({
     [cloudBookshelves, activeBookshelfId]
   );
 
-  const resolvedOfflineBooks = mergeDownloadedShelfBooks(
-    savedBooks,
-    offlineBooks,
-    isBookOffline
+  const resolvedOfflineBooks = useMemo(
+    () => mergeDownloadedShelfBooks(savedBooks, offlineBooks, isBookOffline),
+    [savedBooks, offlineBooks, isBookOffline]
   );
 
   const currentShelfBooks = useMemo(() => {

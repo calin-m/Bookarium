@@ -248,5 +248,67 @@ describe('fellowship-cloud-sync', () => {
       clientSpy.mockRestore();
     }
   });
+
+  it('aborts DB writes and catch-block state mutations if active user changes mid-flight during executeFlushPendingSymposiumProgress', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const updateSpy = vi.fn().mockRejectedValue(new Error('Should not execute'));
+    const previousUser = useAuthStore.getState().user;
+
+    useAuthStore.setState({ user: { id: 'u-original' } as User });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      auth: {
+        getSession: vi.fn().mockImplementation(async () => {
+          // Simulate sign-out / account switch while getSession awaits
+          useAuthStore.setState({ user: { id: 'u-switched' } as User });
+          return {
+            data: {
+              session: {
+                access_token: 'tok-orig',
+                user: { id: 'u-original' },
+              },
+            },
+            error: null,
+          };
+        }),
+      },
+      from: vi.fn().mockReturnValue({ update: updateSpy }),
+    } as never);
+
+    let setCalls = 0;
+    let symState: FellowshipSyncSlice = {
+      circles: [],
+      symposiums: [],
+      isLoading: false,
+      error: null,
+      flushPendingSymposiumProgress: async () => {},
+      pendingSymposiumProgress: {
+        'sym-inflight': {
+          chapterIndex: 2,
+          progressPct: 30,
+          status: 'active',
+          isHost: true,
+          updatedAt: '2026-12-02T10:00:00Z',
+        },
+      },
+    };
+
+    try {
+      await executeFlushPendingSymposiumProgress(
+        'u-original',
+        () => symState,
+        (partial) => {
+          setCalls++;
+          const patch = typeof partial === 'function' ? partial(symState) : partial;
+          symState = { ...symState, ...patch };
+        }
+      );
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(setCalls).toBe(0);
+    } finally {
+      useAuthStore.setState({ user: previousUser });
+      clientSpy.mockRestore();
+    }
+  });
 });
 

@@ -3,7 +3,7 @@
 /**
  * @module src/hooks/useAccountSessionsManager
  * @scope Headless active-device session manager handling initial Security-tab loading, cross-tab `BroadcastChannel('bookarium-sessions-sync')` + `bookarium:auth-token-refreshed` synchronization, sequence-guarded session refreshes, and local/other/global/single-session revocation.
- * @invariant Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `isMountedRef` so stale responses cannot overwrite newer state, suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
+ * @invariant Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
  * @rationale Separating session lifecycle orchestration from password, identity, and deletion controls keeps both `useAccountSecurityActions` and `useAccountSessionsManager` focused, readable, and independently testable.
  * @adr ADR-005, ADR-072, ADR-073
  */
@@ -97,6 +97,13 @@ export function useAccountSessionsManager({
   }
 
   const sessionsRequestIdRef = useRef(0);
+  const latestUserIdRef = useRef(currentUserId);
+  useEffect(() => {
+    if (latestUserIdRef.current !== currentUserId) {
+      latestUserIdRef.current = currentUserId;
+      sessionsRequestIdRef.current += 1;
+    }
+  }, [currentUserId]);
 
   const reloadActiveSessions = useCallback(
     async (preserveError = false, isCancelled?: () => boolean) => {
@@ -113,7 +120,12 @@ export function useAccountSessionsManager({
 
       const requestId = ++sessionsRequestIdRef.current;
       const isStale = () =>
-        Boolean(isCancelled?.() || !isMountedRef.current || requestId !== sessionsRequestIdRef.current);
+        Boolean(
+          isCancelled?.() ||
+            !isMountedRef.current ||
+            latestUserIdRef.current !== currentUserId ||
+            requestId !== sessionsRequestIdRef.current
+        );
 
       setIsLoadingSessions(true);
       if (!preserveError) {

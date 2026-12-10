@@ -9,6 +9,18 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.153',
+    date: '2026-12-10',
+    title: 'Functional Regression Remediation — Reader Deep-Link Guard, Cover Recovery, Surgical Fellowship Rollbacks & Async Route Catching',
+    sections: {
+      Fixed: [
+        '**Reader Navigation, Offline Cover Resilience & Personal Collections (`useReaderSurfaceAnnotations`, `BookReaderClient`, `ReaderSurface`, `useOfflineBooks`, `offline-storage`, `useOfflineCoverImage`, `usePersonalCollectionsController`)**: Added one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` guards and `dismissAnnotationTarget` handlers on page flips so `?annotationId=` links never snap readers back mid-chapter; removed stray `layoutScrollCacheKey` from `ReaderSurface` initial snapshot state; preserved `useOfflineBooks` window listeners when `resetOfflineBooksCache()` runs with mounted subscribers; added `pinnedOfflineCoverIds`, MRU promotion, and defensive `URL.createObjectURL` guards alongside `useOfflineCoverImage` IndexedDB-then-R2 self-healing; and restored `useMemo` on `resolvedOfflineBooks` (`ADR-058`, `ADR-069`, `ADR-070`, `ADR-089`).',
+        '**Fellowship Surgical Rollbacks, Auth Session Isolation, Modals & Export Signals (`useFellowshipStore`, `fellowship-cloud-sync`, `preferences-sync`, `auth-credentials-actions`, `sync-primitives`, `useAccountSessionsManager`, `DownloadDrawer`, `useDialogFocusTrap`, `BookPreviewModal`, `useBooks`, `book-export-runner`, `page`)**: Replaced whole-slice fellowship rollbacks with surgical entity-scoped updates preserving concurrent state and completed `removeFellow` deletions; re-checked active `user?.id` after session/catch awaits and bumped `sessionsRequestIdRef` on `userId` changes; healed legacy `preferences-sync` theme drift before single upload; required non-empty trimmed errors, reset `lastSyncByUser` via `onDirtyCapped`, excluded `[inert]`/`[aria-hidden]` ancestors in `getTabbableElementsInContainer` with spread focus transfer, extended timeout cleanup across `useBooks` fallbacks, cleaned up `DownloadDrawer` `activeBookId` exports, and cleared scroll locks inside `rAF` (`ADR-080`, `ADR-081`, `ADR-086`).',
+        '**Server Metadata Isolation, Provider Timeout/Dedupe & Edge Route Error Catching (`reader-layout-utils`, `supabase-provider`, `og/books/[file]/route`, `api/books/content/route`, `api/profiles/card/route`, `api-utils`, `ast-parser`)**: Gated client RSC metadata resolution behind `hasFreshServerMetadata()` with bounded expiry eviction in `reader-layout-utils`; matched PostgREST plain-object abort/timeout errors as HTTP `504` and OR-merged `is_original` across multi-`work_id` translations in `supabase-provider`; awaited async OG/scholar card render returns inside top-level `try/catch` (`503 no-store`); restored strict whitespace rejection on `parseBookAssetFileId` and `/api/books/content`; and updated `ast-parser` to track `MAX_BOOK_ID` from `src/lib/api-utils.ts` (`ADR-080`, `ADR-086`, `ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.152',
     date: '2026-12-09',
     title: 'Track 4 Code Quality Hardening — Structural Modularization, Domain/Edge Resilience & Governance Tooling',

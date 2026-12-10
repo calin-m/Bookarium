@@ -186,4 +186,16 @@ describe('src/lib/book-export-runner', () => {
     });
     expect(aborted).toBe(false);
   });
+
+  it('short-circuits createLinkedAbortSignal synchronously when any input signal is already aborted', () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const freshController = new AbortController();
+    const addListenerSpy = vi.spyOn(freshController.signal, 'addEventListener');
+
+    const linked = createLinkedAbortSignal([preAborted.signal, freshController.signal]);
+    expect(linked.signal?.aborted).toBe(true);
+    expect(addListenerSpy).not.toHaveBeenCalled();
+    linked.cleanup();
+  });
 });

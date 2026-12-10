@@ -15,6 +15,7 @@ import {
   writeCachedQuoteEnrichedBooks,
   clearCachedQuotePool,
   QUOTE_ENRICHED_BOOKS_CACHE_KEY,
+  QUOTE_FETCH_TIMEOUT_MS,
   QUOTE_POOL_SETTLE_TIMEOUT_MS,
   CatalogRequestError,
   shouldRetryCatalogQuery,
@@ -1234,6 +1235,87 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
       configSpy.mockRestore();
       clearCachedQuotePool();
       vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps timeout timer alive through Supabase fallback when primary /api/books fails and skips fallback once aborted', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    let resolveFallback!: (val: { data: unknown[]; error: null }) => void;
+    let notifyFallbackEntered!: () => void;
+    const fallbackEntered = new Promise<void>((resolve) => {
+      notifyFallbackEntered = resolve;
+    });
+
+    const fromSpy = vi.fn(() => ({
+      select: vi.fn((cols: string) =>
+        cols === 'id'
+          ? {
+              order: vi.fn(() => ({
+                limit: vi.fn().mockResolvedValue({ data: [{ id: 1400 }], error: null }),
+              })),
+            }
+          : {
+              in: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  neq: vi.fn(() => ({
+                    order: vi.fn(() => ({
+                      limit: vi.fn(() => {
+                        notifyFallbackEntered();
+                        return new Promise<{ data: unknown[]; error: null }>((resolve) => {
+                          resolveFallback = resolve;
+                        });
+                      }),
+                    })),
+                  })),
+                })),
+              })),
+            }
+      ),
+    }));
+    const clientSpy = vi
+      .spyOn(supabaseClientModule, 'createClient')
+      .mockReturnValue({ from: fromSpy } as never);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 })
+    );
+
+    try {
+      clearCachedQuotePool();
+      const pendingPromise = fetchQuoteEnrichedBooks(12);
+      await fallbackEntered;
+
+      const timerEntryIndex = setTimeoutSpy.mock.calls.findIndex(
+        ([, delay]) => delay === QUOTE_FETCH_TIMEOUT_MS
+      );
+      expect(timerEntryIndex).toBeGreaterThanOrEqual(0);
+      const quoteTimerId = setTimeoutSpy.mock.results[timerEntryIndex]?.value as ReturnType<
+        typeof globalThis.setTimeout
+      >;
+
+      // Primary /api/books failed and Supabase fallback is active: specific timeout handle must still be live
+      expect(clearTimeoutSpy).not.toHaveBeenCalledWith(quoteTimerId);
+
+      resolveFallback({ data: [], error: null });
+      await pendingPromise;
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(quoteTimerId);
+
+      // Mid-flight external abort during primary fetch skips secondary Supabase fallback cleanly
+      const midFlightController = new AbortController();
+      fromSpy.mockClear();
+      fetchSpy.mockImplementationOnce(async () => {
+        midFlightController.abort();
+        throw new DOMException('Aborted', 'AbortError');
+      });
+      await fetchQuoteEnrichedBooks(12, midFlightController.signal);
+      expect(fromSpy).not.toHaveBeenCalled();
+    } finally {
+      configSpy.mockRestore();
+      clientSpy.mockRestore();
+      clearCachedQuotePool();
       vi.restoreAllMocks();
     }
   });

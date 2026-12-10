@@ -174,5 +174,17 @@ describe('GET /api/profiles/card', () => {
     expect(res503.status).toBe(503);
     expect(res503.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     expect(res503.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+
+    // M-7: Async rejection inside awaited card render helper also fails closed with 503 no-store
+    const cardRenderMod = await import('./profile-card-render');
+    vi.spyOn(cardRenderMod, 'renderNeutralScholarCardResponse').mockRejectedValueOnce(
+      new Error('Neutral card encoder failure')
+    );
+    const neutralCrashRes = await GET(
+      new NextRequest('http://localhost:3000/api/profiles/card')
+    );
+    expect(neutralCrashRes.status).toBe(503);
+    expect(neutralCrashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(neutralCrashRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
   });
 });

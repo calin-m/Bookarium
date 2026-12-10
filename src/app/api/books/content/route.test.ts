@@ -1153,6 +1153,22 @@ describe('GET /api/books/content', () => {
       const crashRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
       expect(crashRes.status).toBe(503);
       expect(crashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+
+      // M-9: Reject whitespace-padded ?id= query parameters with 400
+      const paddedIdRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=%201342%20&type=cover')
+      );
+      expect(paddedIdRes.status).toBe(400);
+
+      // M-7: Async rejection inside awaited renderBookCardAssetResponse is caught by top-level GET 503 handler
+      vi.spyOn(assetRenders, 'renderBookCardAssetResponse').mockRejectedValueOnce(
+        new Error('Satori card render crash')
+      );
+      const cardCrashRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card')
+      );
+      expect(cardCrashRes.status).toBe(503);
+      expect(cardCrashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     });
   });
 });

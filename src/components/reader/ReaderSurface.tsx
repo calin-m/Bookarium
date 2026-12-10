@@ -791,7 +791,6 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     annotations: effectiveAnnotations,
     highlightedSentence,
     highlightedSentenceOffsetRatio,
-    layoutScrollCacheKey,
     bookmarkRow,
     isLoading,
     isError,

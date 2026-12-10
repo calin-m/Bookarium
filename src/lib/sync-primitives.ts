@@ -1,7 +1,7 @@
 /**
  * @module src/lib/sync-primitives
  * @scope Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
- * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`), bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
+ * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`) while notifying `onDirtyCapped` / invalidating passive cooldown whenever the cap interrupts pending work, bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
  * @rationale Consolidating the 7 identical store sync cooldown/in-flight controllers and 2 outbox flushers eliminates duplicated state machines, closes cross-account/concurrency gaps in `useAnnotationStore.flushOutbox`, and decouples sibling stores from importing `useAuthStore.ts` purely for coalescing primitives.
  * @adr ADR-005, ADR-069, ADR-080, ADR-086
  */
@@ -18,19 +18,21 @@ function isPermanentPostgrestError(err: unknown): boolean {
 /**
  * Coalesces concurrent async operations keyed by `userId` into a single active promise.
  * When `dirtyRerunUsers` contains `userId` (set when a local mutation arrives mid-flight),
- * executes up to `MAX_DIRTY_RERUNS` trailing passes after the active run settles instead of dropping writes.
+ * executes up to `MAX_DIRTY_RERUNS` total passes (1 initial + up to `MAX_DIRTY_RERUNS - 1` trailing reruns).
  */
 export function coalesceInFlightByUser(
   inFlightMap: Map<string, Promise<void>>,
   userId: string,
   task: () => Promise<void>,
-  dirtyRerunUsers?: Set<string>
+  dirtyRerunUsers?: Set<string>,
+  onDirtyCapped?: (userId: string) => void
 ): Promise<void> {
   const existing = inFlightMap.get(userId);
   if (existing) {
     return existing;
   }
 
+  let exitedDirtyAtCap = false;
   const run = (async () => {
     let passes = 0;
     do {
@@ -38,11 +40,15 @@ export function coalesceInFlightByUser(
       await task();
       passes += 1;
     } while (dirtyRerunUsers?.has(userId) && passes < MAX_DIRTY_RERUNS);
+    exitedDirtyAtCap = passes >= MAX_DIRTY_RERUNS && Boolean(dirtyRerunUsers?.has(userId));
   })().finally(() => {
     if (inFlightMap.get(userId) === run) {
       inFlightMap.delete(userId);
     }
     dirtyRerunUsers?.delete(userId);
+    if (exitedDirtyAtCap) {
+      onDirtyCapped?.(userId);
+    }
   });
 
   inFlightMap.set(userId, run);
@@ -165,7 +171,9 @@ export function createUserSyncController(): UserSyncController {
       dirtyUsers.add(userId);
     }
 
-    return coalesceInFlightByUser(inFlight, userId, task, dirtyUsers);
+    return coalesceInFlightByUser(inFlight, userId, task, dirtyUsers, (cappedUserId) => {
+      lastSyncByUser.delete(cappedUserId);
+    });
   };
 
   const reset = (): void => {

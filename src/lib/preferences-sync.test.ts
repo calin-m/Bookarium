@@ -525,5 +525,55 @@ describe('preferences-sync', () => {
         vi.useRealTimers();
       }
     });
+
+    it('applies legacy cloud fields without clobbering healed theme drift and schedules only one consolidated upload', () => {
+      vi.useFakeTimers();
+      try {
+        const mockUpdateProfile = vi
+          .spyOn(useAuthStore.getState(), 'updateProfile')
+          .mockResolvedValue({ error: null });
+        useAuthStore.setState({
+          user: { id: 'u1' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
+        });
+
+        usePreferencesStore.getState().setPreferencesUpdatedAt(null);
+        useThemeStore.getState().setTheme('light');
+        useReaderStore.setState({ theme: 'dark', fontSize: 16 });
+
+        const legacyProfile = {
+          id: 'u1',
+          display_name: 'Scholar',
+          username: 'scholar',
+          bio: null,
+          is_public: false,
+          show_streak: true,
+          show_challenge: true,
+          show_bookshelves: true,
+          preferences: null,
+          preferred_theme: 'sepia',
+          font_size: 22,
+          created_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-12-01T00:00:00.000Z',
+        } as unknown as Profile;
+
+        reconcileCloudPreferencesWithLocal(legacyProfile);
+
+        // Non-theme legacy settings apply while healed globalTheme ('light') is preserved over legacy 'sepia'
+        expect(useThemeStore.getState().theme).toBe('light');
+        expect(useReaderStore.getState().theme).toBe('light');
+        expect(useReaderStore.getState().fontSize).toBe(22);
+
+        vi.runAllTimers();
+        expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
+        expect(mockUpdateProfile).toHaveBeenCalledWith({
+          preferences: expect.objectContaining({
+            active: expect.objectContaining({ theme: 'light', fontSize: 22 }),
+          }),
+        });
+      } finally {
+        cancelPendingPreferencesCloudSync();
+        vi.useRealTimers();
+      }
+    });
   });
 });

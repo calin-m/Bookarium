@@ -769,6 +769,12 @@ describe('BookPreviewModal component', () => {
     expect(openSpreadFace).toHaveAttribute('aria-hidden', 'false');
     expect(openSpreadFace.hasAttribute('inert')).toBe(false);
 
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(openSpreadFace.contains(document.activeElement)).toBe(true);
+
     // Scrollable descendant allows touchmove without preventDefault()
     const scrollableArea = document.createElement('div');
     scrollableArea.style.overflowY = 'auto';
