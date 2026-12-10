@@ -606,7 +606,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`fflate`** | `^0.8.4` | Production Runtime | Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`). |
 | **`framer-motion`** | `^15.0.1` | Production Runtime | AnimatePresence enter/exit springs across overlays, popovers, drawers, and ribbons (`Modal`, `BottomSheetDrawerShell`, `TextHighlightPopover`, `BookshelfMobileModal`, `SymposiumInviteModal`, `ReaderSpeechBar` `mode="wait"`, `AuthModal` `ContentCrossfade`), shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup (`compact` & default)/MotionReveal cascades. |
 | **`lucide-react`** | `^1.88.0` | Production Runtime | Accessible SVG icon primitives across reading workbench and UI dialogs. |
-| **`next`** | `^16.5.0` | Production Runtime | Next.js 16 App Router full-stack framework with React Server Components and Turbopack. |
+| **`next`** | `^16.5.1` | Production Runtime | Next.js 16 App Router full-stack framework with React Server Components and Turbopack. |
 | **`react`** | `^19.3.1` | Production Runtime | React 19 declarative component and rendering engine. |
 | **`react-dom`** | `^19.3.1` | Production Runtime | DOM renderer for React 19. |
 | **`tailwind-merge`** | `^3.7.3` | Production Runtime | Deterministic conflict resolution for Tailwind utility classes with custom shadow groups. |
@@ -625,7 +625,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`@vitest/ui`** | `^5.1.2` | Development & AST Tooling | Interactive graphical browser interface for Vitest execution. |
 | **`concurrently`** | `^10.1.0` | Development & AST Tooling | Parallel task orchestration for dev servers, watchers, and browser launchers. |
 | **`eslint`** | `^10.16.0` | Development & AST Tooling | Pluggable static analysis linter enforcing code quality and type safety. |
-| **`eslint-config-next`** | `^16.5.0` | Development & AST Tooling | Next.js 16 ESLint ruleset enforcing App Router, Core Web Vitals, and TypeScript standards. |
+| **`eslint-config-next`** | `^16.5.1` | Development & AST Tooling | Next.js 16 ESLint ruleset enforcing App Router, Core Web Vitals, and TypeScript standards. |
 | **`husky`** | `^9.1.7` | Development & AST Tooling | Git hooks orchestration gating pre-commit verification. |
 | **`jsdom`** | `^31.0.1` | Development & AST Tooling | Headless browser DOM environment for Node.js Vitest test execution. |
 | **`knip`** | `^6.53.0` | Development & AST Tooling | Static analysis auditor detecting unused dependencies, dead exports, and orphaned files. |

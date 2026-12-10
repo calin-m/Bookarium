@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.157] - 2026-12-10
+### *Lockstep Next.js 16.5.1 & ESLint Config Patch Maintenance (PR #47)*
+
+### Changed
+- Upgrade `next` and `eslint-config-next` in lockstep from `^16.5.0` to `^16.5.1` (`package.json`, `package-lock.json`, `README.md`, `docs/architecture/ast-topology-and-tooling.md`), resolving Dependabot PR `#47` while preserving scoped `minimatch` `overrides` (`^11.0.10`), all `8` cross-OS `@next/swc-*` and Linux optional binaries, and synchronized living documentation badges (`ADR-080`).
+
+
 ## [2.9.156] - 2026-12-10
 ### *Security Audit Track C Hardening — AST Taint Soundness, SAST Control-Flow Dominance, Hook/SQL Parity & Client Allowlists*
 

@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.157',
+    date: '2026-12-10',
+    title: 'Lockstep Next.js 16.5.1 & ESLint Config Patch Maintenance (PR #47)',
+    sections: {
+      Changed: [
+        'Upgrade `next` and `eslint-config-next` in lockstep from `^16.5.0` to `^16.5.1` (`package.json`, `package-lock.json`, `README.md`, `docs/architecture/ast-topology-and-tooling.md`), resolving Dependabot PR `#47` while preserving scoped `minimatch` `overrides` (`^11.0.10`), all `8` cross-OS `@next/swc-*` and Linux optional binaries, and synchronized living documentation badges (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.156',
     date: '2026-12-10',
     title: 'Security Audit Track C Hardening — AST Taint Soundness, SAST Control-Flow Dominance, Hook/SQL Parity & Client Allowlists',
