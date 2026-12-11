@@ -54,7 +54,7 @@ flowchart TD
     end
 
     subgraph UserDevicePlane ["5. User Device, Offline PWA & Reader ($0 / Zero API Keys)"]
-        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v8) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books: .txt + archiveBlob, 100 MiB default • 7-Store Outbox)"]
+        BrowserPWA["📱 Browser SPA, Service Worker (sw.js v8) & IndexedDB\n(Mode 0 Curated & Downloaded Offline Books: .txt + archiveBlob, 250 MiB default • 7-Store Outbox)"]
         EndUser(["👤 Reader / End User\n($0 • Zero Keys • Zero Account Required)"])
     end
 
@@ -163,7 +163,7 @@ All `11` automation pipelines (`.github/workflows/*.yml`, documented in full in 
 Every rule below maps directly to real platform ceilings. Violating these constraints risks **`3s` (`anon`) / `8s` (`authenticated`)** PostgreSQL timeouts, monthly Supabase egress exhaustion, Vercel origin/image billing spikes, R2 Class A/B overages, or Project Gutenberg ToS blocks.
 
 ### Guardrail 1 — Supabase `500 MB` Disk & Role-Scoped SQL `statement_timeout` (`anon: 3s` / `authenticated: 8s`) Invariants
-- **Never store full book texts in PostgreSQL (`public.books.content` retired under `ADR-087`)**: Route unabridged `.txt.gz` objects (`MAX_R2_BOOK_BYTES = 15 MB`) and fallback `.epub`/`.html.zip` archives (`MAX_R2_ARCHIVE_BYTES = 25 MiB`) strictly through private Cloudflare R2 (`src/lib/r2-client.ts`) and human-downloaded browser IndexedDB (`archiveBlob`, capped by device-local `offlineStorageLimitMb` at `100 MiB` default) without querying Supabase for book bodies on cold reads.
+- **Never store full book texts in PostgreSQL (`public.books.content` retired under `ADR-087`)**: Route unabridged `.txt.gz` objects (`MAX_R2_BOOK_BYTES = 15 MB`) and fallback `.epub`/`.html.zip` archives (`MAX_R2_ARCHIVE_BYTES = 25 MiB`) strictly through private Cloudflare R2 (`src/lib/r2-client.ts`) and human-downloaded browser IndexedDB (`archiveBlob`, capped by device-local `offlineStorageLimitMb` at `250 MiB` default) without querying Supabase for book bodies on cold reads.
 - **Keep `public.books.quotes` bounded**: `scripts/sync-featured-quotes.js` caps the JSONB spread pool at **Top `500` Popular + Rolling `64` Most Recent** (`<= 564` rows, `~2 MB` total) and prunes out-of-window surplus (`DEFAULT_MAX_PRUNE_PER_RUN = 2000`).
 - **Never emit compound SQL `ORDER BY download_count DESC, id ASC`**: Across `78,000+` rows (`77,500+` tied at `download_count = 0`), chaining `.order('id')` forces PostgreSQL past its role-scoped `statement_timeout` (`anon: 3s` / `authenticated: 8s`) (`src/lib/catalog/supabase-provider.ts`). Sort ties deterministically **in JavaScript memory**.
 - **Never pair `.neq('quotes', '[]')` with `download_count DESC` without PK bounds**: Either query via `books_pkey` chunks (`.in('id', chunk).neq('quotes', '[]')`) or use partial index `idx_books_with_quotes_popular` (`supabase/schema.sql`).

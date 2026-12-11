@@ -39,7 +39,6 @@ describe('ROUTES Configuration', () => {
   it('builds clean view path route correctly', () => {
     expect(ROUTES.VIEW('catalog')).toBe('/');
     expect(ROUTES.VIEW('bookshelf')).toBe('/bookshelf');
-    expect(ROUTES.VIEW('favorites')).toBe('/favorites');
     expect(ROUTES.VIEW('notebook')).toBe('/notebook');
     expect(ROUTES.VIEW('bookmarks')).toBe('/bookmarks');
   });

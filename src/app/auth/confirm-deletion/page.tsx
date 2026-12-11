@@ -3,7 +3,7 @@
 /**
  * @module src/app/auth/confirm-deletion/page
  * @scope Email-verified GDPR account deletion confirmation route enforcing fresh OTP JWT `amr` re-authentication ahead of irreversible erasure.
- * @invariant Require `verifyDeletionSession()` (fresh `<= 30 min` `'otp'`/`'magiclink'` JWT `amr` re-authentication) before unlocking `deleteAccount()`, offer a one-click re-request flow (`requestAccountDeletion`) when expired or unauthenticated, and never invoke partial client wipes if server erasure fails (`Rule 9`).
+ * @invariant Require `verifyDeletionSession()` (fresh `<= 30 min` `'otp'`/`'magiclink'` JWT `amr` re-authentication) before unlocking `deleteAccount()`, offer a one-click re-request flow (`requestAccountDeletion`) when expired or unauthenticated, enumerate every erased cloud, telemetry, offline IndexedDB, and local browser cache category in confirmation and success disclosures, and never invoke partial client wipes if server erasure fails (`Rule 9`).
  * @rationale Enforcing out-of-band email link re-authentication protects accounts against session hijacking and accidental permanent data erasure.
  * @adr ADR-005, ADR-072, ADR-080
  */
@@ -150,7 +150,7 @@ export default function ConfirmDeletionPage() {
             <div className="space-y-1">
               <h2 className="text-xl font-serif font-bold text-foreground">Account Permanently Deleted</h2>
               <p className="text-xs text-muted-foreground font-sans">
-                Your profile, bookshelves, favorites, reading progress, annotations, reading habits, accolades, and Reader Circle &amp; Symposium records have been permanently purged. Redirecting you home...
+                Your profile, bookshelves, favorites, reading progress, annotations, reading habits, accolades, and Reader Circle &amp; Symposium records have been permanently purged alongside deletion-challenge &amp; invite-throttle telemetry, offline downloads, cached covers, and local browser/app-shell caches. Redirecting you home...
               </p>
             </div>
           </div>
@@ -274,7 +274,7 @@ export default function ConfirmDeletionPage() {
                 <span>Final Warning: Permanent Data Loss</span>
               </div>
               <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                Executing deletion will permanently erase your account profile, custom bookshelves, favorites, ratings, reading progress, scholarly annotations, reading streaks, accolades, and Reader Circle &amp; Symposium connections across cloud and local storage. This action is irreversible.
+                Executing deletion will permanently erase your account profile, custom bookshelves, favorites, ratings, reading progress, scholarly annotations, reading streaks, accolades, and Reader Circle &amp; Symposium connections across cloud and local storage — alongside deletion-challenge &amp; invite-throttle telemetry, downloaded offline books/archives, cached covers, and local browser/app-shell/quote caches on this device. This action is irreversible.
               </p>
             </div>
 

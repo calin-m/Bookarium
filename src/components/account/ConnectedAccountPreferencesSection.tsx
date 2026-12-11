@@ -124,7 +124,8 @@ export const ConnectedAccountPreferencesSection: React.FC<
       customDefaults: s.customDefaults,
     }))
   );
-  const { offlineBookIds, storageQuota } = useOfflineBooks();
+  const { offlineBookIds, offlineBooksBytes, storageQuota, requestPersistentStorage } =
+    useOfflineBooks();
 
   const activePreferencesSnapshot = useMemo(
     () => ({
@@ -268,9 +269,15 @@ export const ConnectedAccountPreferencesSection: React.FC<
         schedulePreferencesCloudSync();
       }}
       offlineStorageLimitMb={offlineStorageLimitMb}
-      onOfflineStorageLimitChange={setOfflineStorageLimitMb}
-      offlineUsageBytes={storageQuota?.usageBytes ?? 0}
+      onOfflineStorageLimitChange={(limit) => {
+        setOfflineStorageLimitMb(limit);
+        void requestPersistentStorage();
+      }}
+      offlineUsageBytes={offlineBooksBytes}
       offlineBookCount={offlineBookIds.length}
+      browserUsageBytes={storageQuota?.usageBytes ?? null}
+      isStoragePersisted={storageQuota?.isPersisted ?? null}
+      onRequestPersistentStorage={requestPersistentStorage}
       hasCustomDefaults={Boolean(customDefaults)}
       isAtCustomDefaults={isAtCustomDefaults}
       isAtFactoryDefaults={isAtFactoryDefaults}

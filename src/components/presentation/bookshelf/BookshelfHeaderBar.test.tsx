@@ -26,10 +26,13 @@ describe('BookshelfHeaderBar', () => {
         user={null}
         cloudBookshelves={[]}
         cloudBookshelfItems={[]}
+        favoritesShelfId="__favorites__"
+        favoritesCount={4}
         downloadedShelfId="__downloaded__"
         downloadedCount={3}
         totalBooksCount={12}
         booksCount={5}
+        isViewingFavorites={false}
         isViewingDownloaded={false}
         effectiveShelfBooksCount={2}
         hasOnlyRestrictedBooks={true}
@@ -41,11 +44,14 @@ describe('BookshelfHeaderBar', () => {
       />
     );
 
-    expect(screen.getByText('(12 volumes)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'General' })).toHaveTextContent('General(12)');
     expect(screen.getByTestId('all-restricted-offline-notice')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'General' }));
     expect(onSelectShelf).toHaveBeenCalledWith(null);
+
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
+    expect(onSelectShelf).toHaveBeenCalledWith('__favorites__');
 
     fireEvent.click(screen.getByTestId('downloaded-shelf-pill'));
     expect(onSelectShelf).toHaveBeenCalledWith('__downloaded__');
@@ -63,10 +69,13 @@ describe('BookshelfHeaderBar', () => {
         cloudBookshelves={shelves}
         cloudBookshelfItems={items}
         activeBookshelfId="priv"
+        favoritesShelfId="__favorites__"
+        favoritesCount={0}
         downloadedShelfId="__downloaded__"
         downloadedCount={2}
         booksCount={4}
         activeShelf={shelves[1]}
+        isViewingFavorites={false}
         isViewingDownloaded={false}
         effectiveShelfBooksCount={1}
         hasOnlyRestrictedBooks={false}

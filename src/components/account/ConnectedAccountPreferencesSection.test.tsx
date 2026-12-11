@@ -61,5 +61,12 @@ describe('ConnectedAccountPreferencesSection', () => {
     fireEvent.click(stickyToggle);
     expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(false);
     expect(syncSpy).toHaveBeenCalled();
+
+    // Renders offline storage limit panel with default 250 MB and updates local store
+    expect(screen.getByTestId('offline-storage-limit-panel')).toHaveTextContent(
+      '0.0 MB / 250 MB (0 volumes)'
+    );
+    fireEvent.click(screen.getByTestId('offline-limit-preset-1024'));
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(1024);
   });
 });

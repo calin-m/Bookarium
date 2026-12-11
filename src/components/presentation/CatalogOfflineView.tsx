@@ -18,6 +18,7 @@ import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 
 export interface CatalogOfflineViewProps {
   onNavigateView: (view: CatalogView) => void;
+  onOpenFavorites?: () => void;
   savedCount?: number;
   favoriteCount?: number;
   bookmarksCount?: number;
@@ -26,13 +27,16 @@ export interface CatalogOfflineViewProps {
 
 export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
   onNavigateView,
+  onOpenFavorites,
   savedCount = 0,
   favoriteCount = 0,
   bookmarksCount = 0,
   annotationsCount = 0,
 }) => {
   const offlineSections: Array<{
-    id: CatalogView;
+    id: string;
+    view: CatalogView;
+    onSelect?: () => void;
     title: string;
     description: string;
     count: number;
@@ -41,6 +45,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
   }> = [
     {
       id: 'bookshelf',
+      view: 'bookshelf',
       title: 'Personal Bookshelf',
       description: 'Browse your shelved volumes, update reading statuses, and rate books offline.',
       count: savedCount,
@@ -49,6 +54,8 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
     },
     {
       id: 'favorites',
+      view: 'bookshelf',
+      onSelect: onOpenFavorites,
       title: 'Curated Favorites',
       description: 'Review and manage your favorite classics saved locally on this device.',
       count: favoriteCount,
@@ -57,6 +64,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
     },
     {
       id: 'bookmarks',
+      view: 'bookmarks',
       title: 'Reading Bookmarks',
       description: 'Check your active reading progress and chapter positions across volumes.',
       count: bookmarksCount,
@@ -65,6 +73,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
     },
     {
       id: 'notebook',
+      view: 'notebook',
       title: "Scholar's Notebook",
       description: 'Read, search, edit, or export your saved highlights and personal marginalia.',
       count: annotationsCount,
@@ -116,7 +125,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
               <button
                 key={section.id}
                 type="button"
-                onClick={() => onNavigateView(section.id)}
+                onClick={() => (section.onSelect ? section.onSelect() : onNavigateView(section.view))}
                 data-testid={`offline-nav-${section.id}`}
                 className="group text-left p-4 rounded-xl border border-border bg-muted/20 hover:bg-muted/50 hover:border-primary/40 transition-all flex items-start justify-between gap-3 cursor-pointer"
               >

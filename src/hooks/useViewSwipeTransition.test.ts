@@ -9,7 +9,7 @@ describe('useViewSwipeTransition', () => {
   });
 
   it('computes slide classes from initial direction, ordered triggers, and instant view resets', () => {
-    const order = ['catalog', 'bookshelf', 'favorites'] as const;
+    const order = ['catalog', 'bookshelf', 'notebook'] as const;
     const { result, rerender } = renderHook(
       ({
         dirParam,
@@ -33,14 +33,14 @@ describe('useViewSwipeTransition', () => {
 
     // Ordered transition forward -> animate-view-slide-left
     act(() => {
-      result.current.triggerOrderedTransition(order, 'catalog', 'favorites');
+      result.current.triggerOrderedTransition(order, 'catalog', 'notebook');
     });
     expect(result.current.swipeDirection).toBe('forward');
     expect(result.current.transitionClassName).toBe('animate-view-slide-left');
 
     // Ordered transition backward -> animate-view-slide-right
     act(() => {
-      result.current.triggerOrderedTransition(order, 'favorites', 'bookshelf');
+      result.current.triggerOrderedTransition(order, 'notebook', 'bookshelf');
     });
     expect(result.current.swipeDirection).toBe('backward');
     expect(result.current.transitionClassName).toBe('animate-view-slide-right');

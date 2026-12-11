@@ -13,10 +13,11 @@ describe('CollectionBottomDock', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders search, filter, direction toggle, and scroll-to-top buttons', () => {
+  it('renders Search, Filters, Direction, Layout Mode (5th), and Top buttons in mobile bottom dock order', () => {
     const handleSearchToggle = vi.fn();
     const handleOpenFilters = vi.fn();
     const handleDirectionToggle = vi.fn();
+    const handleLayoutModeToggle = vi.fn();
 
     render(
       <CollectionBottomDock
@@ -27,12 +28,15 @@ describe('CollectionBottomDock', () => {
         modeType="direction"
         sortDirection="desc"
         onDirectionToggle={handleDirectionToggle}
+        layoutMode="shelf"
+        onLayoutModeToggle={handleLayoutModeToggle}
       />
     );
 
     const searchBtn = screen.getByTestId('collection-dock-search-btn');
     const filtersBtn = screen.getByTestId('collection-dock-filters-btn');
     const directionBtn = screen.getByTestId('collection-dock-direction-btn');
+    const layoutBtn = screen.getByTestId('collection-dock-layout-mode-btn');
     const topBtn = screen.getByTestId('collection-dock-top-btn');
     const dock = screen.getByTestId('collection-bottom-dock');
 
@@ -43,7 +47,12 @@ describe('CollectionBottomDock', () => {
     expect(directionBtn).toHaveClass('group/dockdir');
     expect(directionBtn.querySelector('svg')).toHaveClass('pointer-events-none');
     expect(directionBtn).toHaveAttribute('aria-label', 'Sort ascending');
+    expect(layoutBtn).toHaveAttribute('aria-label', 'Switch to cover grid layout');
     expect(topBtn).toBeInTheDocument();
+
+    // Verify 5-button layout ordering places layout toggle strictly before top button
+    const capsuleButtons: Element[] = Array.from(dock.querySelectorAll('button'));
+    expect(capsuleButtons.indexOf(layoutBtn)).toBe(capsuleButtons.indexOf(topBtn) - 1);
 
     fireEvent.click(searchBtn);
     expect(handleSearchToggle).toHaveBeenCalledTimes(1);
@@ -53,6 +62,9 @@ describe('CollectionBottomDock', () => {
 
     fireEvent.click(directionBtn);
     expect(handleDirectionToggle).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(layoutBtn);
+    expect(handleLayoutModeToggle).toHaveBeenCalledTimes(1);
   });
 
   it('displays active filter count badge with invariant button geometry when activeFilterCount > 0', () => {

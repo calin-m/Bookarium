@@ -15,6 +15,7 @@
 
 import type { CatalogBook, ReadingStatus } from '@/types/book.types';
 import { createClient } from '@/lib/supabase/client';
+import { DOWNLOADED_SHELF_ID, FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 import {
   shouldVerifyCloudSession,
   verifyActiveCloudSession,
@@ -455,7 +456,8 @@ export function executeBookshelfCloudSync(
           currentDefaultShelf = dedupedShelves.find((s) => s.is_default) || dedupedShelves[0];
           const currentActive = get().activeBookshelfId;
           const shouldPreserveActive =
-            currentActive === '__downloaded__' ||
+            currentActive === DOWNLOADED_SHELF_ID ||
+            currentActive === FAVORITES_SHELF_ID ||
             Boolean(currentActive && dedupedShelves.some((s) => s.id === currentActive));
           nextState.activeBookshelfId = shouldPreserveActive ? currentActive : currentDefaultShelf.id;
 
@@ -535,7 +537,11 @@ export function executeBookshelfCloudSync(
           if (newDefault) {
             currentDefaultShelf = newDefault as Bookshelf;
             nextState.cloudBookshelves = [currentDefaultShelf];
-            nextState.activeBookshelfId = currentDefaultShelf.id;
+            const currentActive = get().activeBookshelfId;
+            nextState.activeBookshelfId =
+              currentActive === DOWNLOADED_SHELF_ID || currentActive === FAVORITES_SHELF_ID
+                ? currentActive
+                : currentDefaultShelf.id;
             nextState.cloudBookshelfItems = [];
 
             const { lastBookshelfSyncAt, deletedBookIds = {} } = get();

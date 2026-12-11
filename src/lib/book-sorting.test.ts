@@ -5,10 +5,9 @@ import {
   resolveBookshelfViewState,
   filterCustomShelfBooks,
   BOOKSHELF_SORT_OPTIONS,
-  FAVORITES_SORT_OPTIONS,
   BOOKSHELF_BASE_SORT_OPTIONS,
-  BOOKSHELF_DRAWER_SORT_OPTIONS,
-  FAVORITES_BASE_SORT_OPTIONS,
+  FAVORITES_SHELF_ID,
+  DOWNLOADED_SHELF_ID,
   resolveBookSortKey,
   decomposeBookSortKey,
   chunkBooksIntoShelfRows,
@@ -72,14 +71,13 @@ const mockBookWithoutAuthor: CatalogBook = {
 };
 
 describe('book-sorting utility', () => {
-  it('exposes defined sort option lists for Bookshelf and Favorites', () => {
+  it('exposes unified sort option lists for Bookshelf (including Popularity, without legacy Favorites)', () => {
     expect(BOOKSHELF_SORT_OPTIONS.length).toBeGreaterThan(0);
-    expect(FAVORITES_SORT_OPTIONS.length).toBeGreaterThan(0);
     expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === 'recent')).toBe(true);
+    expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === 'downloads_desc')).toBe(true);
+    expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === 'downloads_asc')).toBe(true);
     expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === 'downloaded')).toBe(true);
-    expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === 'favorites')).toBe(true);
-    expect(FAVORITES_SORT_OPTIONS.some((o) => o.value === 'downloads_desc')).toBe(true);
-    expect(FAVORITES_SORT_OPTIONS.some((o) => o.value === 'downloaded')).toBe(true);
+    expect(BOOKSHELF_SORT_OPTIONS.some((o) => o.value === ('favorites' as string))).toBe(false);
   });
 
   it('handles empty arrays, undefined inputs, and single-item arrays safely', () => {
@@ -202,19 +200,34 @@ describe('book-sorting utility', () => {
 
     const downloadedState = resolveBookshelfViewState({
       cloudBookshelves: shelves,
-      activeBookshelfId: '__downloaded__',
-      downloadedShelfId: '__downloaded__',
+      activeBookshelfId: DOWNLOADED_SHELF_ID,
+      downloadedShelfId: DOWNLOADED_SHELF_ID,
+      favoritesShelfId: FAVORITES_SHELF_ID,
     });
     expect(downloadedState.isViewingDownloaded).toBe(true);
+    expect(downloadedState.isViewingFavorites).toBe(false);
     expect(downloadedState.isViewingGeneral).toBe(false);
     expect(downloadedState.activeShelf?.id).toBe('shelf-general');
+
+    const favoritesState = resolveBookshelfViewState({
+      cloudBookshelves: shelves,
+      activeBookshelfId: FAVORITES_SHELF_ID,
+      downloadedShelfId: DOWNLOADED_SHELF_ID,
+      favoritesShelfId: FAVORITES_SHELF_ID,
+    });
+    expect(favoritesState.isViewingFavorites).toBe(true);
+    expect(favoritesState.isViewingDownloaded).toBe(false);
+    expect(favoritesState.isViewingGeneral).toBe(false);
+    expect(favoritesState.activeShelf?.id).toBe('shelf-general');
 
     const customState = resolveBookshelfViewState({
       cloudBookshelves: shelves,
       activeBookshelfId: 'shelf-gothic',
-      downloadedShelfId: '__downloaded__',
+      downloadedShelfId: DOWNLOADED_SHELF_ID,
+      favoritesShelfId: FAVORITES_SHELF_ID,
     });
     expect(customState.isViewingDownloaded).toBe(false);
+    expect(customState.isViewingFavorites).toBe(false);
     expect(customState.isViewingGeneral).toBe(false);
     expect(customState.activeShelf?.id).toBe('shelf-gothic');
 
@@ -230,28 +243,25 @@ describe('book-sorting utility', () => {
   });
 
   describe('base sort options and key resolution/decomposition', () => {
-    it('exposes de-duplicated base sort options without dual directional options', () => {
+    it('exposes unified de-duplicated base sort options for Bookshelf', () => {
       expect(BOOKSHELF_BASE_SORT_OPTIONS.map((o) => o.value)).toEqual([
         'recent',
         'title',
         'author',
         'progress',
-        'downloaded',
-        'favorites',
-      ]);
-      expect(BOOKSHELF_DRAWER_SORT_OPTIONS.map((o) => o.value)).toEqual([
-        'recent',
-        'title',
-        'author',
-        'progress',
-        'downloaded',
-      ]);
-      expect(FAVORITES_BASE_SORT_OPTIONS.map((o) => o.value)).toEqual([
-        'recent',
-        'title',
-        'author',
         'popularity',
         'downloaded',
+      ]);
+    });
+
+    it('falls back to Date Added ordering for unread (0%) or tied books under progress sort', () => {
+      const books = [mockBookA, mockBookB, mockBookC];
+      const progressMap = { 2: 50 }; // Book 1 and 3 are unread (0%)
+      expect(sortBooks(books, 'progress_desc', progressMap).map((b) => b.id)).toEqual([
+        2, 1, 3,
+      ]);
+      expect(sortBooks(books, 'progress_asc', progressMap).map((b) => b.id)).toEqual([
+        1, 3, 2,
       ]);
     });
 
@@ -265,8 +275,6 @@ describe('book-sorting utility', () => {
       expect(resolveBookSortKey('popularity', 'asc')).toBe('downloads_asc');
       expect(resolveBookSortKey('popularity', 'desc')).toBe('downloads_desc');
       expect(resolveBookSortKey('downloaded', 'asc')).toBe('downloaded');
-      expect(resolveBookSortKey('favorites', 'asc')).toBe('favorites');
-      expect(resolveBookSortKey('favorites', 'desc')).toBe('favorites');
       expect(resolveBookSortKey('recent', 'asc')).toBe('recent_asc');
       expect(resolveBookSortKey('recent', 'desc')).toBe('recent');
     });
@@ -284,11 +292,6 @@ describe('book-sorting utility', () => {
       });
       expect(decomposeBookSortKey('downloaded')).toEqual({
         baseField: 'downloaded',
-        direction: 'desc',
-        isDirectionDisabled: true,
-      });
-      expect(decomposeBookSortKey('favorites')).toEqual({
-        baseField: 'favorites',
         direction: 'desc',
         isDirectionDisabled: true,
       });

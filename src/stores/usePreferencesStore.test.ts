@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { usePreferencesStore, type ScholarPreferencesSnapshot } from './usePreferencesStore';
+import {
+  usePreferencesStore,
+  DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
+  OFFLINE_STORAGE_LIMIT_PRESETS,
+  formatOfflineStorageLimit,
+  formatOfflineStorageBytes,
+  type ScholarPreferencesSnapshot,
+} from './usePreferencesStore';
 
 describe('usePreferencesStore', () => {
   beforeEach(() => {
@@ -45,6 +52,15 @@ describe('usePreferencesStore', () => {
     expect(state.speechVoiceURI).toBeNull();
     expect(state.speechAutoPageAdvance).toBe(true);
     expect(state.speechHighlightEnabled).toBe(true);
+    expect(state.bookshelfViewMode).toBe('shelf');
+  });
+
+  it('updates bookshelfViewMode locally and resets it to shelf via resetAllPreferencesStore', () => {
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
+    usePreferencesStore.getState().setBookshelfViewMode('grid');
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
+    usePreferencesStore.getState().resetAllPreferencesStore();
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
   });
 
   it('updates speech preferences and resets them correctly', () => {
@@ -65,6 +81,15 @@ describe('usePreferencesStore', () => {
     expect(state.speechVoiceURI).toBeNull();
     expect(state.speechAutoPageAdvance).toBe(true);
     expect(state.speechHighlightEnabled).toBe(true);
+    expect(state.bookshelfViewMode).toBe('shelf');
+  });
+
+  it('updates bookshelfViewMode locally and resets it to shelf via resetAllPreferencesStore', () => {
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
+    usePreferencesStore.getState().setBookshelfViewMode('grid');
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
+    usePreferencesStore.getState().resetAllPreferencesStore();
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
   });
 
   it('stores customDefaults, preferencesUpdatedAt, and resets all store state via resetAllPreferencesStore', () => {
@@ -89,6 +114,7 @@ describe('usePreferencesStore', () => {
     usePreferencesStore.getState().setStickyScrollEnabled(false);
     usePreferencesStore.getState().setExitBookmarkReminderEnabled(false);
     usePreferencesStore.getState().setOfflineStorageLimitMb(500);
+    usePreferencesStore.getState().setBookshelfViewMode('grid');
 
     expect(usePreferencesStore.getState().customDefaults).toEqual(samplePreset);
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBe(
@@ -101,6 +127,31 @@ describe('usePreferencesStore', () => {
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(true);
     expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
-    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(100);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(250);
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
+  });
+
+  it('supports extended MB/GB/Browser Limit storage presets, legacy 50 MB compatibility, and formatting helpers', () => {
+    expect(DEFAULT_OFFLINE_STORAGE_LIMIT_MB).toBe(250);
+    expect(OFFLINE_STORAGE_LIMIT_PRESETS).toEqual([100, 250, 500, 1024, 2048, null]);
+
+    expect(formatOfflineStorageLimit(50)).toBe('50 MB');
+    expect(formatOfflineStorageLimit(250)).toBe('250 MB');
+    expect(formatOfflineStorageLimit(1024)).toBe('1 GB');
+    expect(formatOfflineStorageLimit(2048)).toBe('2 GB');
+    expect(formatOfflineStorageLimit(null)).toBe('Browser Limit');
+
+    expect(formatOfflineStorageBytes(0)).toBe('0.0 MB');
+    expect(formatOfflineStorageBytes(12 * 1024 * 1024)).toBe('12.0 MB');
+    expect(formatOfflineStorageBytes(1536 * 1024 * 1024)).toBe('1.50 GB');
+
+    usePreferencesStore.getState().setOfflineStorageLimitMb(1024);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(1024);
+    usePreferencesStore.getState().setOfflineStorageLimitMb(2048);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(2048);
+    usePreferencesStore.getState().setOfflineStorageLimitMb(50);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(50);
+    usePreferencesStore.getState().setOfflineStorageLimitMb(null);
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBeNull();
   });
 });

@@ -30,7 +30,7 @@ export interface BookPreviewModalProps {
   book: CatalogBook | null;
   originRect?: ElementRect | null;
   isOpen: boolean;
-  activeView?: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+  activeView?: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
   isOffline?: boolean;
   onWillClose?: () => void;
   onClose: () => void;
@@ -63,9 +63,9 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   const { country, evaluation, isRestricted } = useBookCopyright(book);
   const contentAdvisory = evaluateContentAdvisory(book?.subjects, book?.bookshelves);
 
-  // Personal curation toolbar is strictly restricted to personal collections (Bookshelf & Favorites)
+  // Personal curation toolbar is restricted to Bookshelf (including its virtual Favorites & Downloaded shelves)
   // and completely hidden in the main catalog view
-  const isCuratable = activeView === 'bookshelf' || activeView === 'favorites';
+  const isCuratable = activeView === 'bookshelf';
 
   const isPlainTextBook = !book?.content_format || book.content_format === 'txt';
   const hasInlineBookQuotes = Boolean(book?.quotes && book.quotes.length >= 3);

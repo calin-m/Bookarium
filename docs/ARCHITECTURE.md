@@ -1,8 +1,8 @@
 # Architecture Matrix & Living Technical Reference — Bookarium
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-10`  
-> **Topology Health**: `341` Modules Analyzed • `1622` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-11`  
+> **Topology Health**: `343` Modules Analyzed • `1642` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -18,11 +18,11 @@ flowchart TD
 
     subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
         AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • ServiceWorkerRegister • v8 • Vercel Telemetry)"]
-        CatalogViews["📚 Catalog, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /bookshelf • /favorites • /bookmarks • /notebook • /u/[username])"]
+        CatalogViews["📚 Catalog, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Copyright)"]
         Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 15-Key Prefs • 7-Store RLS Sync)"]
-        OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 100 MiB default • 300 covers)")]
+        OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 250 MiB default • 300 covers)")]
         TanStack["🔄 TanStack Query v5 Layer\n(useBooks • useBookContent • useRichBookArchive • useBookTranslations)"]
     end
 

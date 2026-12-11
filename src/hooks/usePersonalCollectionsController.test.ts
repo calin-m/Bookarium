@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePersonalCollectionsController } from './usePersonalCollectionsController';
-import { DOWNLOADED_SHELF_ID } from '@/components/presentation/BookshelfRack';
+import { DOWNLOADED_SHELF_ID, FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { useReaderStore } from '@/stores/useReaderStore';
 import type { CatalogBook } from '@/types/book.types';
 
 const sampleBooks: CatalogBook[] = [
@@ -44,9 +45,10 @@ describe('usePersonalCollectionsController', () => {
       cloudBookshelves: [],
       cloudBookshelfItems: [],
     });
+    useReaderStore.setState({ readingProgress: {} });
   });
 
-  it('filters, sorts, paginates, and clears bookshelf and favorites collections', async () => {
+  it('filters, sorts, paginates, and clears General and Favorites shelf collections', async () => {
     const removeAllOfflineBooks = vi.fn().mockResolvedValue(undefined);
 
     const { result, rerender } = renderHook(
@@ -58,18 +60,21 @@ describe('usePersonalCollectionsController', () => {
           isOffline: false,
           isBookOffline: (id) => id === 1342,
           offlineBooks: [sampleBooks[0]],
+          bookshelfViewMode: 'shelf',
           catalogResults: sampleBooks,
           removeAllOfflineBooks,
         }),
       {
         initialProps: {
-          activeView: 'bookshelf' as 'bookshelf' | 'favorites' | 'catalog',
+          activeView: 'bookshelf' as 'bookshelf' | 'notebook' | 'bookmarks' | 'catalog',
         },
       }
     );
 
     expect(result.current.isShelf).toBe(true);
+    expect(result.current.isViewingGeneral).toBe(true);
     expect(result.current.collectionCount).toBe(2);
+    expect(result.current.totalCollectionCount).toBe(4);
     expect(result.current.paginatedSavedBooks).toHaveLength(2);
 
     // Search filtering on bookshelf
@@ -90,17 +95,22 @@ describe('usePersonalCollectionsController', () => {
     });
     expect(result.current.shelfSortDir).toBe('desc');
 
-    // Switching view resets collection search query
-    rerender({ activeView: 'favorites' });
-    expect(result.current.isFavorites).toBe(true);
+    // Switching to another top-level view resets collection search query
+    rerender({ activeView: 'notebook' });
     expect(result.current.collectionSearchQuery).toBe('');
-    expect(result.current.paginatedFavoriteBooks.map((b) => b.id)).toEqual([
-      1342,
-    ]);
+    rerender({ activeView: 'bookshelf' });
+
+    // Switching active shelf to Favorites virtual shelf displays strict favorites and supports clearing
+    act(() => {
+      result.current.setActiveBookshelfId(FAVORITES_SHELF_ID);
+    });
+    expect(result.current.isViewingFavorites).toBe(true);
+    expect(result.current.collectionCount).toBe(1);
+    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342]);
 
     // Confirm clear favorites
     act(() => {
-      result.current.setConfirmClearType('favorites');
+      result.current.setConfirmClearType('shelf');
     });
     expect(result.current.clearModalCopy.title).toBe('Clear Favorite Books');
 
@@ -111,7 +121,7 @@ describe('usePersonalCollectionsController', () => {
     expect(useBookshelfStore.getState().favoriteBookIds).toEqual([]);
   });
 
-  it('excludes is_default shelves from bookshelfDrawerShelves and supports Favorites preset sorting in Bookshelf', () => {
+  it('excludes is_default shelves from bookshelfDrawerShelves and supports Favorites, Popularity, Progress, and Downloaded shelves', () => {
     useBookshelfStore.setState({
       savedBooks: sampleBooks,
       favoriteBooks: [sampleBooks[0]],
@@ -140,6 +150,7 @@ describe('usePersonalCollectionsController', () => {
         { bookshelf_id: 'custom-shelf', user_id: 'u1', book_id: 84, created_at: '' },
       ],
     });
+    useReaderStore.setState({ readingProgress: { 84: 45 } });
 
     const { result } = renderHook(() =>
       usePersonalCollectionsController({
@@ -149,85 +160,54 @@ describe('usePersonalCollectionsController', () => {
         isOffline: false,
         isBookOffline: (id) => id === 1342,
         offlineBooks: [sampleBooks[0]],
+        bookshelfViewMode: 'grid',
         catalogResults: sampleBooks,
       })
     );
 
-    // Leaked is_default shelf name ('Favorites') must NOT duplicate 'All Books'
+    // Leaked is_default shelf name ('Favorites') must NOT duplicate General;
+    // virtual Favorites and Downloaded shelves appear in canonical order.
     expect(result.current.bookshelfDrawerShelves.map((s) => s.label)).toEqual([
-      'All Books',
+      'General',
+      'Favorites',
       'Downloaded',
       'Interested In',
     ]);
     expect(result.current.shelfSortBy).toBe('recent');
-    expect(result.current.isShelfFavoritesActive).toBe(false);
-    expect(result.current.shelfFavoritesCount).toBe(1);
-    expect(result.current.toolbarShelfSortBase).toBe('recent');
-    expect(result.current.drawerShelfSortBase).toBe('recent');
     expect(result.current.bookshelfActiveFilterCount).toBe(0);
     expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342, 84]);
 
-    // 1. Desktop top-bar Favorites dropdown selection keeps direction locked on toolbar,
-    // while mapping drawer state cleanly to Favorites=ON + Date Added with Direction unlocked
+    // 1. Progress sort puts read book (#84: 45%) before unread (#1342: 0%)
     act(() => {
-      result.current.handleToolbarShelfSortChange('favorites');
+      result.current.handleToolbarShelfSortChange('progress');
     });
-    expect(result.current.shelfSortBy).toBe('favorites');
-    expect(result.current.toolbarShelfSortBase).toBe('favorites');
-    expect(result.current.isToolbarShelfDirDisabled).toBe(true);
-    expect(result.current.drawerShelfSortBase).toBe('recent');
-    expect(result.current.isDrawerShelfDirDisabled).toBe(false);
-    expect(result.current.isShelfFavoritesActive).toBe(true);
-    expect(result.current.bookshelfActiveFilterCount).toBe(1);
-    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342]);
-
-    // 2. Flipping Sort Direction in the drawer promotes 'favorites' into orthogonal shelfFavoritesOnly + 'recent_asc'
-    act(() => {
-      result.current.handleDrawerShelfDirectionChange('asc');
-    });
-    expect(result.current.shelfFavoritesOnly).toBe(true);
-    expect(result.current.shelfSortBy).toBe('recent_asc');
-    expect(result.current.toolbarShelfSortBase).toBe('recent');
-    expect(result.current.isToolbarShelfDirDisabled).toBe(false);
-    expect(result.current.bookshelfActiveFilterCount).toBe(2);
-
-    // Reset back to top-bar 'favorites' then combine in drawer with Title sorting
-    act(() => {
-      result.current.handleToolbarShelfSortChange('favorites');
-    });
-    act(() => {
-      result.current.handleDrawerShelfSortChange('title');
-    });
-    expect(result.current.shelfFavoritesOnly).toBe(true);
-    expect(result.current.shelfSortBy).toBe('title_asc');
-    expect(result.current.toolbarShelfSortBase).toBe('title');
-    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342]);
-
-    // 3. Toggling drawer Favorites switch off restores all books sorted alphabetically by Title
-    act(() => {
-      result.current.handleDrawerFavoritesToggle(false);
-    });
-    expect(result.current.isShelfFavoritesActive).toBe(false);
-    expect(result.current.shelfSortBy).toBe('title_asc');
+    expect(result.current.shelfSortBy).toBe('progress_desc');
     expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([84, 1342]);
 
-    // 4. Custom shelf ('Interested In', containing only Frankenstein #84) + Favorites + Downloaded sort empty states
+    // 2. Popularity sort orders by download_count descending by default (50000 -> 42000)
     act(() => {
-      result.current.handleDrawerFavoritesToggle(true);
-      result.current.handleDrawerSelectShelf('custom-shelf');
+      result.current.handleToolbarShelfSortChange('popularity');
     });
-    expect(result.current.shelfFavoritesCount).toBe(0);
-    expect(result.current.bookshelfActiveFilterCount).toBe(3);
-    expect(result.current.paginatedSavedBooks).toEqual([]);
-    expect(result.current.emptyStateCopy.title).toBe('No favorited volumes on this shelf');
+    expect(result.current.shelfSortBy).toBe('downloads_desc');
+    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342, 84]);
 
+    // 3. Favorites virtual shelf selection and empty-after-custom switch
     act(() => {
+      result.current.handleDrawerSelectShelf(FAVORITES_SHELF_ID);
+    });
+    expect(result.current.isViewingFavorites).toBe(true);
+    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342]);
+    expect(result.current.bookshelfActiveFilterCount).toBe(2);
+
+    // 4. Custom shelf ('Interested In', containing only Frankenstein #84) + Downloaded sort
+    act(() => {
+      result.current.handleDrawerSelectShelf('custom-shelf');
       result.current.handleDrawerShelfSortChange('downloaded');
     });
-    expect(result.current.isDrawerShelfDirDisabled).toBe(true);
-    expect(result.current.emptyStateCopy.title).toBe('No downloaded favorites on this shelf');
+    expect(result.current.isShelfDirDisabled).toBe(true);
+    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([]);
 
-    // 5. Downloaded virtual tab retains offline favorited volume (#1342) and clearShelfFavoritesFilter restores cleanly
+    // 5. Downloaded virtual shelf retains offline volume (#1342) and selecting 'all' returns to General
     act(() => {
       result.current.handleDrawerSelectShelf(DOWNLOADED_SHELF_ID);
     });
@@ -235,84 +215,56 @@ describe('usePersonalCollectionsController', () => {
     expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342]);
 
     act(() => {
-      result.current.clearShelfFavoritesFilter();
       result.current.handleDrawerSelectShelf('all');
       result.current.handleToolbarShelfSortChange('recent');
     });
-    expect(result.current.isShelfFavoritesActive).toBe(false);
+    expect(result.current.isViewingGeneral).toBe(true);
     expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([1342, 84]);
   });
 
-  it('handles toolbar direction promotion, favorites direction toggle, preset clear edges, page clamping, and downloaded favorites empty copy', () => {
+  it('handles grid vs shelf page sizing, page clamping, and Downloaded auto-fallback when offline cache empties', () => {
     const removeAllOfflineBooks = vi.fn().mockResolvedValue(undefined);
 
     const { result, rerender } = renderHook(
-      ({ activeView, offlineBookIds }) =>
+      ({ isMobile, bookshelfViewMode, offlineBookIds, isOfflineLoaded }) =>
         usePersonalCollectionsController({
           hasMounted: true,
-          activeView,
-          isMobile: false,
+          activeView: 'bookshelf',
+          isMobile,
           isOffline: false,
           isBookOffline: (id) => offlineBookIds.includes(id),
+          isOfflineLoaded,
           offlineBooks: [],
+          bookshelfViewMode,
           catalogResults: sampleBooks,
           removeAllOfflineBooks,
         }),
       {
         initialProps: {
-          activeView: 'bookshelf' as 'bookshelf' | 'favorites' | 'catalog',
-          offlineBookIds: [] as number[],
+          isMobile: false,
+          bookshelfViewMode: 'grid' as 'grid' | 'shelf',
+          offlineBookIds: [1342] as number[],
+          isOfflineLoaded: true,
         },
       }
     );
 
-    // Selecting Favorites preset on toolbar, then toggling global direction promotes to orthogonal recent_asc
-    act(() => {
-      result.current.handleToolbarShelfSortChange('favorites');
+    expect(result.current.bookshelfPageSize).toBe(24);
+    rerender({
+      isMobile: true,
+      bookshelfViewMode: 'grid',
+      offlineBookIds: [1342],
+      isOfflineLoaded: true,
     });
-    expect(result.current.shelfSortBy).toBe('favorites');
+    expect(result.current.bookshelfPageSize).toBe(12);
 
-    act(() => {
-      result.current.handleCollectionDirectionToggle();
+    rerender({
+      isMobile: false,
+      bookshelfViewMode: 'shelf',
+      offlineBookIds: [1342],
+      isOfflineLoaded: true,
     });
-    expect(result.current.shelfFavoritesOnly).toBe(true);
-    expect(result.current.shelfSortBy).toBe('recent_asc');
-
-    // Exiting toolbar Favorites-equivalent state (shelfFavoritesOnly + recent) clears shelfFavoritesOnly
-    act(() => {
-      result.current.handleDrawerShelfDirectionChange('desc');
-    });
-    expect(result.current.shelfSortBy).toBe('recent');
-
-    act(() => {
-      result.current.handleToolbarShelfSortChange('title');
-    });
-    expect(result.current.shelfFavoritesOnly).toBe(false);
-    expect(result.current.shelfSortBy).toBe('title_asc');
-
-    // Toggling drawer Favorites off or calling clearShelfFavoritesFilter resets preset 'favorites' to 'recent'
-    act(() => {
-      result.current.handleToolbarShelfSortChange('favorites');
-    });
-    act(() => {
-      result.current.handleDrawerFavoritesToggle(false);
-    });
-    expect(result.current.shelfSortBy).toBe('recent');
-
-    act(() => {
-      result.current.handleToolbarShelfSortChange('favorites');
-    });
-    act(() => {
-      result.current.clearShelfFavoritesFilter();
-    });
-    expect(result.current.shelfSortBy).toBe('recent');
-
-    // Downloaded shelf + Favorites with 0 offline books yields 'No downloaded favorites yet'
-    act(() => {
-      result.current.handleDrawerFavoritesToggle(true);
-      result.current.handleDrawerSelectShelf(DOWNLOADED_SHELF_ID);
-    });
-    expect(result.current.emptyStateCopy.title).toBe('No downloaded favorites yet');
+    expect(result.current.bookshelfPageSize).toBeGreaterThan(0);
 
     // Out-of-bounds shelfPage clamps back to totalShelfPages (1)
     act(() => {
@@ -320,17 +272,19 @@ describe('usePersonalCollectionsController', () => {
     });
     expect(result.current.shelfPage).toBe(1);
 
-    // Favorites view direction toggle + out-of-bounds favoritesPage clamping
-    rerender({ activeView: 'favorites', offlineBookIds: [] });
+    // Lifted Downloaded empty auto-fallback restores General when offline books empty after IDB hydration
     act(() => {
-      result.current.handleCollectionDirectionToggle();
+      result.current.setActiveBookshelfId(DOWNLOADED_SHELF_ID);
     });
-    expect(result.current.favoritesSortBy).toBe('recent_asc');
+    expect(useBookshelfStore.getState().activeBookshelfId).toBe(DOWNLOADED_SHELF_ID);
 
-    act(() => {
-      result.current.setFavoritesPage(4);
+    rerender({
+      isMobile: false,
+      bookshelfViewMode: 'shelf',
+      offlineBookIds: [],
+      isOfflineLoaded: true,
     });
-    expect(result.current.favoritesPage).toBe(1);
+    expect(useBookshelfStore.getState().activeBookshelfId).toBeNull();
   });
 
   it('prevents placeholder Volume #<id> savedBooks entries from overwriting authentic favorite or catalog titles', () => {
@@ -351,22 +305,24 @@ describe('usePersonalCollectionsController', () => {
       savedBooks: [corruptedSavedBook],
       favoriteBooks: [corruptedSavedBook],
       favoriteBookIds: [1342],
+      activeBookshelfId: FAVORITES_SHELF_ID,
     });
 
     const { result, unmount } = renderHook(() =>
       usePersonalCollectionsController({
         hasMounted: true,
-        activeView: 'favorites',
+        activeView: 'bookshelf',
         isMobile: false,
         isOffline: false,
         isBookOffline: () => false,
         offlineBooks: [],
+        bookshelfViewMode: 'grid',
         catalogResults: [authenticCatalogBook],
       })
     );
 
-    expect(result.current.paginatedFavoriteBooks).toHaveLength(1);
-    expect(result.current.paginatedFavoriteBooks[0].title).toBe('Pride and Prejudice');
+    expect(result.current.paginatedSavedBooks).toHaveLength(1);
+    expect(result.current.paginatedSavedBooks[0].title).toBe('Pride and Prejudice');
     unmount();
 
     // Also verify authentic favoriteBooks is never overwritten by a placeholder catalog/saved entry
@@ -375,24 +331,26 @@ describe('usePersonalCollectionsController', () => {
         savedBooks: [corruptedSavedBook],
         favoriteBooks: [authenticCatalogBook],
         favoriteBookIds: [1342],
+        activeBookshelfId: FAVORITES_SHELF_ID,
       });
     });
 
     const { result: secondResult } = renderHook(() =>
       usePersonalCollectionsController({
         hasMounted: true,
-        activeView: 'favorites',
+        activeView: 'bookshelf',
         isMobile: false,
         isOffline: false,
         isBookOffline: () => false,
         offlineBooks: [],
+        bookshelfViewMode: 'grid',
         catalogResults: [],
       })
     );
-    expect(secondResult.current.paginatedFavoriteBooks[0].title).toBe('Pride and Prejudice');
+    expect(secondResult.current.paginatedSavedBooks[0].title).toBe('Pride and Prejudice');
   });
 
-  it('exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across Bookshelf and Favorites', () => {
+  it('exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across General and Favorites shelves', () => {
     const { result, rerender } = renderHook(
       ({ activeView }) =>
         usePersonalCollectionsController({
@@ -402,9 +360,10 @@ describe('usePersonalCollectionsController', () => {
           isOffline: false,
           isBookOffline: (id) => id === 1342,
           offlineBooks: [sampleBooks[0]],
+          bookshelfViewMode: 'shelf',
           catalogResults: sampleBooks,
         }),
-      { initialProps: { activeView: 'bookshelf' as 'bookshelf' | 'favorites' | 'catalog' } }
+      { initialProps: { activeView: 'bookshelf' as 'bookshelf' | 'catalog' } }
     );
 
     expect(result.current.activeCollectionView.isActive).toBe(true);
@@ -429,20 +388,14 @@ describe('usePersonalCollectionsController', () => {
     });
     expect(result.current.shelfSortBy).toBe('recent');
 
-    rerender({ activeView: 'favorites' });
-    expect(result.current.activeCollectionView.drawerProps.title).toBe('Favorites Filters & Sort');
     act(() => {
-      result.current.activeCollectionView.toolbarProps.onSortChange('title');
+      result.current.setActiveBookshelfId(FAVORITES_SHELF_ID);
     });
-    expect(result.current.favoritesSortBy).toBe('title_asc');
+    expect(result.current.activeCollectionView.clearButtonText).toBe('Clear Favorites');
     act(() => {
-      result.current.activeCollectionView.drawerProps.onDirectionChange('desc');
+      result.current.activeCollectionView.toolbarProps.onSortChange('popularity');
     });
-    expect(result.current.favoritesSortBy).toBe('title_desc');
-    act(() => {
-      result.current.activeCollectionView.drawerProps.onResetAll();
-    });
-    expect(result.current.favoritesSortBy).toBe('recent');
+    expect(result.current.shelfSortBy).toBe('downloads_desc');
 
     rerender({ activeView: 'catalog' });
     expect(result.current.activeCollectionView.isActive).toBe(false);

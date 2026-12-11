@@ -258,22 +258,29 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
             <SegmentedControl<'grid' | 'shelf'>
               value={viewMode}
               onChange={onViewModeChange}
-              className="flex items-center bg-muted p-0.5 rounded-lg border border-border"
-              optionClassName="p-2 sm:p-1.5 rounded-md text-xs transition-all"
-              activeClassName="bg-card text-foreground shadow-xs"
+              toggleOnActiveClick={true}
+              className="flex items-center bg-muted rounded-lg border border-border overflow-hidden"
+              optionClassName="p-2.5 sm:p-2 rounded-md text-xs transition-all cursor-pointer"
+              activeClassName="bg-card text-foreground shadow-xs ring-2 ring-inset ring-muted"
               inactiveClassName="text-muted-foreground hover:text-foreground"
               options={[
                 {
                   value: 'grid',
                   icon: <LayoutGrid className="w-4 h-4 sm:w-3.5 sm:h-3.5" />,
                   ariaLabel: 'Grid view',
-                  title: 'Cover Grid View (2:3 Portrait Cards)',
+                  title:
+                    viewMode === 'grid'
+                      ? 'Cover Grid View active (click to switch to Spine Shelf View)'
+                      : 'Cover Grid View (2:3 Portrait Cards)',
                 },
                 {
                   value: 'shelf',
                   icon: <Library className="w-4 h-4 sm:w-3.5 sm:h-3.5" />,
                   ariaLabel: 'Shelf view',
-                  title: 'Spine Shelf View (Architectural Bookcase)',
+                  title:
+                    viewMode === 'shelf'
+                      ? 'Spine Shelf View active (click to switch to Cover Grid View)'
+                      : 'Spine Shelf View (Architectural Bookcase)',
                 },
               ]}
             />

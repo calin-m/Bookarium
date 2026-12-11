@@ -102,10 +102,55 @@ describe('BookshelfSpineHoverCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
     expect(onToggleFavorite).toHaveBeenCalledWith(sampleBook);
 
-    fireEvent.change(screen.getByLabelText('Move Pride and Prejudice to shelf'), {
-      target: { value: 'shelf-1' },
+    // Move-to-Shelf selector is hidden when book is not saved on General bookshelf
+    expect(screen.queryByLabelText('Move Pride and Prejudice to shelf')).not.toBeInTheDocument();
+
+    // When saved (even while viewing Favorites virtual shelf), Move-to-Shelf renders using safe non-virtual value
+    rerender(
+      <BookshelfSpineHoverCard
+        book={sampleBook}
+        fallbackAuthorName="Austen"
+        horizontalPositionClass="left-0 translate-x-0"
+        formatBadgeLabel="TXT"
+        progressPercent={42}
+        rating={4}
+        readingStatus="currently_reading"
+        country="US"
+        isRestricted={false}
+        ruleDescription="US Public Domain"
+        isOffline={false}
+        isDownloadingOffline={false}
+        isUnavailableOffline={false}
+        isNetworkOffline={false}
+        isSaved={true}
+        isFavorite={true}
+        hasSymposium={false}
+        hasActiveSymposium={false}
+        hasPendingSymposium={false}
+        hasPreviewActivated={false}
+        cloudBookshelves={sampleShelves}
+        cloudBookshelfItems={[]}
+        defaultShelfId="shelf-1"
+        currentActiveShelfId="__favorites__"
+        userId="u1"
+        onSetBookRating={onSetBookRating}
+        onBookClick={onBookClick}
+        onDownloadClick={onDownloadClick}
+        onInviteSymposiumClick={onInviteSymposiumClick}
+        onToggleOffline={onToggleOffline}
+        onToggleSave={onToggleSave}
+        onToggleFavorite={onToggleFavorite}
+        onRequestRemoval={onRequestRemoval}
+        onMoveBookToShelf={onMoveBookToShelf}
+      />
+    );
+
+    const shelfSelect = screen.getByLabelText('Move Pride and Prejudice to shelf') as HTMLSelectElement;
+    expect(shelfSelect.value).toBe('shelf-1');
+    fireEvent.change(shelfSelect, {
+      target: { value: 'shelf-2' },
     });
-    expect(onMoveBookToShelf).toHaveBeenCalledWith(1342, 'shelf-1', 'u1');
+    expect(onMoveBookToShelf).toHaveBeenCalledWith(1342, 'shelf-2', 'u1');
 
     // Saved/favorite removal flows & copyright restriction notice
     rerender(

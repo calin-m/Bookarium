@@ -80,7 +80,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/12-hour cache/i)).toBeInTheDocument();
     expect(screen.getByText(/100 books with a 30-day expiry/i)).toBeInTheDocument();
     expect(screen.getByText(/IndexedDB & Service Worker Cache Storage:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Offline Storage Limit preference \(100 MiB default\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Offline Storage Limit preference \(250 MiB default\)/i)).toBeInTheDocument();
     expect(screen.getByText(/cover_cache/i)).toBeInTheDocument();
     expect(screen.getByText(/bookarium-app-shell-v8/i)).toBeInTheDocument();
     expect(screen.getByText(/On-Device Web Speech API Narration:/i)).toBeInTheDocument();
@@ -147,6 +147,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/14 public tables/i)).toBeInTheDocument();
     expect(screen.getByText(/3\. Zero Soft Deletes/i)).toBeInTheDocument();
     expect(screen.getByText(/Guest Reader Dominion:/i)).toBeInTheDocument();
+    expect(screen.getByText(/on Bookshelf including Favorites/i)).toBeInTheDocument();
     expect(screen.getByText(/Clear Offline Downloads/i)).toBeInTheDocument();
     expect(screen.getByText(/Clear All Local Data/i)).toBeInTheDocument();
 

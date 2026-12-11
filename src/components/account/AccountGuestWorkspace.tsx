@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/account/AccountGuestWorkspace
- * @scope Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
- * @invariant Display the guest offline preferences and habits workspace when `isOffline` is true, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+ * @scope Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, online device-local offline storage limits (`OfflineStorageLimitCard`), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
+ * @invariant Display the guest offline preferences and habits workspace (`guest-offline-workspace`) strictly when `isOffline` is true, expose `<OfflineStorageLimitCard />` to online guests (`!isOffline`) above `guest-local-data-card`, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
  * @rationale Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
  * @adr ADR-069, ADR-072, ADR-086
  */
@@ -12,6 +12,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Sliders, Trash2, Trophy, User as UserIcon } from 'lucide-react';
 import type { AppTheme } from '@/stores/useThemeStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +22,7 @@ import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
 import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard';
 import { ConnectedAccountPreferencesSection } from '@/components/account/ConnectedAccountPreferencesSection';
+import { OfflineStorageLimitCard } from '@/components/account/OfflineStorageLimitCard';
 
 export interface AccountGuestWorkspaceProps {
   isOffline: boolean;
@@ -51,6 +54,10 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
   const [isGuestClearModalOpen, setIsGuestClearModalOpen] = useState(false);
   const [isClearingGuestData, setIsClearingGuestData] = useState(false);
   const [guestDataClearedNotice, setGuestDataClearedNotice] = useState(false);
+  const offlineStorageLimitMb = usePreferencesStore((s) => s.offlineStorageLimitMb);
+  const setOfflineStorageLimitMb = usePreferencesStore((s) => s.setOfflineStorageLimitMb);
+  const { offlineBookIds, offlineBooksBytes, storageQuota, requestPersistentStorage } =
+    useOfflineBooks();
 
   return (
     <div className="space-y-6">
@@ -139,6 +146,22 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
           </Link>
         </div>
       </div>
+
+      {!isOffline && (
+        <OfflineStorageLimitCard
+          className="max-w-xl mx-auto bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-xs space-y-4"
+          offlineStorageLimitMb={offlineStorageLimitMb}
+          onOfflineStorageLimitChange={(limit) => {
+            setOfflineStorageLimitMb(limit);
+            void requestPersistentStorage();
+          }}
+          offlineUsageBytes={offlineBooksBytes}
+          offlineBookCount={offlineBookIds.length}
+          browserUsageBytes={storageQuota?.usageBytes ?? null}
+          isStoragePersisted={storageQuota?.isPersisted ?? null}
+          onRequestPersistentStorage={requestPersistentStorage}
+        />
+      )}
 
       <div
         data-testid="guest-local-data-card"

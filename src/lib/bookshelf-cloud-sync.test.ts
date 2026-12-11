@@ -692,6 +692,11 @@ describe('bookshelf-cloud-sync', () => {
     expect(state.bookStatuses[1342]).toBe('finished');
     expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
 
+    state.activeBookshelfId = '__favorites__';
+    await executeBookshelfCloudSync('u1', get, set);
+    expect(state.activeBookshelfId).toBe('__favorites__');
+    state.activeBookshelfId = '__downloaded__';
+
     // Second pass: authoritative sync when lastBookshelfSyncAt & lastFavoritesSyncAt are set and queries succeed
     mockFrom.mockImplementation((table: string) => {
       if (table === 'bookshelves') {

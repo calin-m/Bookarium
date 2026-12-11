@@ -1,7 +1,7 @@
 /**
  * @module src/components/ui/SegmentedControl
  * @scope Generic typed segmented toggle button bar (`SegmentedControl`) shared across catalog toolbars, preferences, share modals, and reader controls.
- * @invariant Expose `role` (defaulting to `'group'` when `ariaLabel` is supplied) and optional `aria-pressed` selection state on every option `<button>`, delegating custom fuzzy equality via `isSelected` without owning hidden selection state.
+ * @invariant Expose `role` (defaulting to `'group'` when `ariaLabel` is supplied) and optional `aria-pressed` selection state on every option `<button>`, delegating custom fuzzy equality via `isSelected` without owning hidden selection state, and optionally flipping between the two options on active-segment click when `toggleOnActiveClick` is enabled for a binary pair (`options.length === 2`).
  * @rationale Centralizing pill-group accessibility attributes and selection class dispatch eliminates diverging button-group implementations across interactive surfaces.
  * @adr ADR-048, ADR-058
  */
@@ -55,6 +55,8 @@ export interface SegmentedControlProps<T extends string | number> {
   ariaLabel?: string;
   /** Whether to emit `aria-pressed={selected}` on each `<button>` (default: `true`). */
   emitAriaPressed?: boolean;
+  /** When true on a 2-option control, clicking the active option flips to the opposite option. */
+  toggleOnActiveClick?: boolean;
 }
 
 /**
@@ -75,6 +77,7 @@ export function SegmentedControl<T extends string | number>({
   role,
   ariaLabel,
   emitAriaPressed = true,
+  toggleOnActiveClick = false,
 }: SegmentedControlProps<T>): React.ReactElement {
   const resolvedRole = role ?? (ariaLabel ? 'group' : undefined);
 
@@ -92,11 +95,22 @@ export function SegmentedControl<T extends string | number>({
                 : option.inactiveClassName ?? inactiveClassName
             );
 
+        const handleOptionClick = () => {
+          if (toggleOnActiveClick && options.length === 2 && selected) {
+            const oppositeOption = options.find((candidate) => candidate !== option);
+            if (oppositeOption) {
+              onChange(oppositeOption.value);
+              return;
+            }
+          }
+          onChange(option.value);
+        };
+
         return (
           <button
             key={String(option.value)}
             type="button"
-            onClick={() => onChange(option.value)}
+            onClick={handleOptionClick}
             aria-label={option.ariaLabel}
             title={option.title}
             data-testid={option.testId}

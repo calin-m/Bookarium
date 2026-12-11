@@ -148,13 +148,19 @@ describe('HomeOverlays', () => {
     expect(screen.getByRole('searchbox', { name: 'Search catalog' })).toBeInTheDocument();
   });
 
-  it('renders collection overlays, bottom dock, clear modal, and remove offline modal when active', () => {
+  it('renders collection overlays, bottom dock (with layoutMode), clear modal, and remove offline modal when active', () => {
     const onConfirmRemoveOfflineBook = vi.fn();
     const onConfirmClearCollection = vi.fn();
+    const onLayoutModeToggle = vi.fn();
 
     render(
       <HomeOverlays
         {...baseProps}
+        collectionBottomDockProps={{
+          ...baseProps.collectionBottomDockProps,
+          layoutMode: 'grid',
+          onLayoutModeToggle,
+        }}
         activeView="bookshelf"
         isCollectionViewActive={true}
         totalCollectionCount={3}
@@ -170,6 +176,11 @@ describe('HomeOverlays', () => {
     expect(screen.getByRole('searchbox', { name: 'Search Bookshelf' })).toBeInTheDocument();
     expect(screen.getByText('Bookshelf Filters & Sort')).toBeInTheDocument();
     expect(screen.getByText('Clear Shelf')).toBeInTheDocument();
+
+    const layoutToggle = screen.getByTestId('collection-dock-layout-mode-btn');
+    expect(layoutToggle).toHaveAttribute('aria-label', 'Switch to bookshelf rack layout');
+    fireEvent.click(layoutToggle);
+    expect(onLayoutModeToggle).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear' }));
     expect(onConfirmClearCollection).toHaveBeenCalledTimes(1);

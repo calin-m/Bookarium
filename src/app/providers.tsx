@@ -3,7 +3,7 @@
 /**
  * @module src/app/providers
  * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), and consume one-time `auth_notice` / `auth_error` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions.
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
  * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
@@ -12,10 +12,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
+import { CheckCircle2, X } from 'lucide-react';
 import {
   useAuthStore,
   hasActiveLocalStoreCleanup,
   waitForActiveLocalStoreCleanup,
+  registerQueryClientClearer,
 } from '@/stores/useAuthStore';
 import { initializeJurisdiction } from '@/stores/useJurisdictionStore';
 import { initializeTheme, type AppTheme } from '@/stores/useThemeStore';
@@ -88,10 +90,18 @@ export function Providers({
   const isLoading = useAuthStore((s) => s.isLoading);
   const isAuthModalOpen = useAuthStore((s) => s.isAuthModalOpen);
   const [hasOpenedAuthModal, setHasOpenedAuthModal] = useState(isAuthModalOpen);
+  const [accountDeletedNoticeVisible, setAccountDeletedNoticeVisible] = useState(false);
   if (isAuthModalOpen && !hasOpenedAuthModal) {
     setHasOpenedAuthModal(true);
   }
   const lastSyncTimeRef = useRef<number>(0);
+  const showAccountDeletedBanner = accountDeletedNoticeVisible && !user?.id;
+
+  useEffect(() => {
+    return registerQueryClientClearer(() => {
+      queryClient.clear();
+    });
+  }, [queryClient]);
 
   useEffect(() => {
     const unsubscribe = initializeAuth();
@@ -105,10 +115,20 @@ export function Providers({
     const params = new URLSearchParams(window.location.search);
     const authNotice = params.get('auth_notice');
     const authError = params.get('auth_error');
+    const accountDeleted = params.get('account_deleted');
 
-    if (!authNotice && !authError) return;
+    if (!authNotice && !authError && accountDeleted !== 'true') return;
 
     const hasSignedInUser = Boolean(useAuthStore.getState().user?.id);
+
+    if (accountDeleted === 'true') {
+      if (!hasSignedInUser) {
+        queueMicrotask(() => {
+          setAccountDeletedNoticeVisible(true);
+        });
+      }
+      params.delete('account_deleted');
+    }
 
     if (authNotice === 'email_verified') {
       if (!hasSignedInUser) {
@@ -246,6 +266,29 @@ export function Providers({
           <MotionConfig reducedMotion="user">
             <ServiceWorkerRegister />
             <GlobalTitleTooltip />
+            {showAccountDeletedBanner && (
+              <div
+                role="status"
+                data-testid="account-deleted-notice"
+                className="fixed bottom-4 right-4 z-50 max-w-md bg-card border border-success/40 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
+              >
+                <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1 text-xs font-sans">
+                  <p className="font-semibold text-foreground">Account Permanently Deleted</p>
+                  <p className="text-muted-foreground leading-relaxed">
+                    Your cloud account data, offline volumes, and local browser caches on this device have been permanently erased.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAccountDeletedNoticeVisible(false)}
+                  aria-label="Dismiss account deleted notice"
+                  className="text-muted-foreground hover:text-foreground transition-colors p-1 -m-1 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
             {children}
             {hasOpenedAuthModal && <AuthModal />}
           </MotionConfig>

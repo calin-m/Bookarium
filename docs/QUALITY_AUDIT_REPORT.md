@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Thu, 10 Dec 2026 14:32:49 GMT  
+**Last Generated**: Fri, 11 Dec 2026 12:26:20 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 354 passed  
-**Total Verified Tests**: 3439 passed  
+**Total Test Suites**: 356 passed  
+**Total Verified Tests**: 3435 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **354/354 test suites passed** (3439 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **356/356 test suites passed** (3435 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 195 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.57%** (22852/23662) — *Target: $\ge$ 95%*
-- **Statements**: **95.32%** (24462/25663) — *Target: $\ge$ 95%*
-- **Functions**: **95.68%** (4566/4772) — *Target: $\ge$ 92%*
-- **Branches**: **87.94%** (23018/26172) — *Target: $\ge$ 85%*
+- **Lines**: **96.55%** (22928/23746) — *Target: $\ge$ 95%*
+- **Statements**: **95.29%** (24542/25754) — *Target: $\ge$ 95%*
+- **Functions**: **95.54%** (4589/4803) — *Target: $\ge$ 92%*
+- **Branches**: **87.93%** (23134/26307) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (354 Suites / 3439 Tests)
+## 🧪 Comprehensive Test Suite Catalog (356 Suites / 3435 Tests)
 
-### 🚀 App Routes & Pages (37 Suites · 331 Tests)
+### 🚀 App Routes & Pages (37 Suites · 332 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -369,12 +369,12 @@
 - ✔ `should handle search, topic, and language change interactions`
 - ✔ `should open advanced filter drawer and apply era and sort filters`
 - ✔ `should switch to bookshelf view and require confirmation to clear shelf`
-- ✔ `should switch to favorites view and require confirmation to clear favorites`
-- ✔ `disconnects catalog viewMode from favorites, keeping favorites in dedicated grid mode even when catalog is in shelf mode`
+- ✔ `should switch to Favorites virtual shelf inside Bookshelf and require confirmation to clear favorites`
+- ✔ `persists Bookshelf [Grid | Shelf] view mode in preferences and keeps Favorites pill visible in both modes`
 - ✔ `adapts top clear button and confirmation modal to the active custom shelf or downloaded shelf`
 - ✔ `should open download hub and close it`
 - ✔ `should open 3D book preview modal when book cover is clicked and close it on desktop`
-- ✔ `renders Bookshelf and Favorites when views are switched via Navbar and synchronizes document.title across all views`
+- ✔ `renders 4 top-level tabs and synchronizes document.title plus always-visible Favorites shelf across views`
 - ✔ `navigates to /account when swiping left on mobile while on Bookmarks view`
 - ✔ `swipes right on Catalog to wrap around to Account page with backward directional slide parameter`
 - ✔ `mounts with animate-view-slide-right when ?dir=backward is in URL and settles cleanly on animationEnd`
@@ -383,7 +383,7 @@
 - ✔ `triggers predictive prefetching when approaching batch end on sub-page 3 (size 8)`
 - ✔ `E2E Journey: full catalog search -> preview open -> reader launch -> shelf curation`
 - ✔ `should dynamically filter bookshelf books with smart multi-word search in arbitrary order`
-- ✔ `should dynamically filter favorites books and show empty search feedback`
+- ✔ `should dynamically filter Favorites virtual shelf books and show empty search feedback`
 - ✔ `should switch to Notebook view when Notebook tab in Navbar is clicked`
 - ✔ `switches to Bookmarks view and renders reading ledger when Bookmarks nav tab is clicked`
 - ✔ `smoothly scrolls to catalog-section and updates display mode when toggling between Cards and Bookshelves`
@@ -395,7 +395,7 @@
 - ✔ `ignores horizontal touch swipes on non-tactile desktop PCs (> 1366px, pointer: fine) while executing repeatable directional Navbar tab transitions and preserving inner .animate-page-turn containers`
 - ✔ `renders sort dropdown and bottom pagination on Bookshelf when books exceed 2-shelf capacity on desktop`
 - ✔ `sorts saved books on Bookshelf by title ascending and author descending`
-- ✔ `renders sort dropdown and bottom pagination on Favorites when exceeding 24 items`
+- ✔ `renders sort dropdown and bottom pagination on Favorites shelf in Grid mode when exceeding 24 items even with 0 General books`
 - ✔ `resets pagination page to 1 when collection search query changes`
 - ✔ `enforces overflow-x-clip on root and main containers and tightens catalog-section padding`
 - ✔ `handles HeroSearch onReadFeaturedBook, active filter chip removal, and custom shelf filtering`
@@ -405,7 +405,7 @@
 - ✔ `renders Reader view when served as offline App Shell fallback for /read/[id] route`
 - ✔ `filters bookshelf books to offline books when sorting by Downloaded`
 - ✔ `filters bookshelf books to offline books when active shelf is DOWNLOADED_SHELF_ID`
-- ✔ `filters favorites books to offline books when sorting by Downloaded and shows empty state when none are offline`
+- ✔ `filters Favorites shelf books to offline books when sorting by Downloaded and shows empty state when none are offline`
 - ✔ `shows empty state in Bookshelf when sorting by Downloaded and none are offline`
 - ✔ `resets catalog page and filters when clicking Bookarium brand logo in navbar`
 - ✔ `resets page to 1 and scrolls to top when clicking the already-active Catalog tab`
@@ -420,7 +420,7 @@
 - ✔ `allows searching the catalog mid-scroll via the floating capsule dock search button`
 - ✔ `updates catalog section heading dynamically across Recent, Popular, Oldest, and Search states`
 - ✔ `skips phantom empty trailing sub-pages when advancing from a partial catalog batch and auto-clamps deep-linked empty sub-pages`
-- ✔ `filters Bookshelf by favorited books via the top Sort dropdown and separate monochrome drawer switch while hiding leaked default shelves`
+- ✔ `keeps General strictly separate from Favorites, supports Favorites/Popularity/custom shelves in Filter Drawer, and hydrates /favorites deep links`
 
 </details>
 
@@ -446,7 +446,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/providers.test.tsx</code></b> (16 tests)</summary>
+<summary><b><code>src/app/providers.test.tsx</code></b> (17 tests)</summary>
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
@@ -464,6 +464,7 @@
 - ✔ `latches AuthModal mount on open, keeps exit-safe mount on close, and wraps children inside MotionConfig`
 - ✔ `propagates SSR cspNonce strictly in memory via useCspNonce()`
 - ✔ `does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=`
+- ✔ `displays and dismisses account-deleted confirmation banner for ?account_deleted=true and clears registered QueryClient on auth teardown`
 
 </details>
 
@@ -591,7 +592,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (45 Suites · 625 Tests)
+### 🎨 Catalog & Presentation (46 Suites · 611 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
@@ -667,15 +668,15 @@
 - ✔ `should render loading skeletons when isLoading is true and match pageSize`
 - ✔ `should render error state with retry button`
 - ✔ `should render empty state when no books exist`
-- ✔ `should render unified editorial empty state with Explore Catalog CTA for empty favorites view`
+- ✔ `should render unified editorial empty state with Explore Catalog CTA for empty favorites shelf`
 - ✔ `should render Clear Search without Explore Catalog on catalog empty search results`
 - ✔ `should render book cards and trigger pagination`
 - ✔ `should switch between editorial grid and bookshelf rack views with tactile page-turn transition`
 - ✔ `should forward onPreviewClick to BookCard`
 - ✔ `applies responsive active preview classes when activePreviewBookId matches`
 - ✔ `omits personal shelf management buttons in shelf view when in catalog mode`
-- ✔ `renders personal shelf management buttons without shelf-bar Sign In when activeView is bookshelf`
-- ✔ `forwards favoritesOnly empty state reset action to BookshelfRack when shelf has 0 favorited matches`
+- ✔ `renders bookshelf rack without duplicate header controls when activeView is bookshelf`
+- ✔ `forwards isViewingFavorites to BookshelfRack for empty Favorites shelf Heart prompt`
 - ✔ `applies tightened 2-column mobile grid gap classes to prevent grid blowout`
 - ✔ `applies responsive container and pagination bar spacing classes`
 - ✔ `keeps pagination controls accessible on empty pages beyond page 1 so users can navigate back`
@@ -814,13 +815,23 @@
 - ✔ `renders rating and reading status controls and handles interactions`
 - ✔ `calls onClose when clicking the backdrop or pressing Escape`
 - ✔ `hides personal curation section when activeView is catalog`
-- ✔ `shows personal curation section when activeView is favorites`
+- ✔ `shows personal curation section when activeView is bookshelf`
 - ✔ `renders regional copyright notice banner and disables read and offline actions for restricted books`
 - ✔ `disables offline toggle and shows loading state when isDownloadingOffline is true`
 - ✔ `disables Read Volume and Save for offline reading when network is offline and book is not cached, but keeps them enabled when cached`
 - ✔ `opens confirmation modals when removing from bookshelf or favorites and supports cancel and confirm`
 - ✔ `clears pending removal when switching to a different selected book ID`
 - ✔ `renders ShelfBookCoverPreview, format badge, and amber Symposium invite trigger`
+
+</details>
+
+<details>
+<summary><b><code>src/components/presentation/bookshelf/BookshelfShelfControls.test.tsx</code></b> (4 tests)</summary>
+
+- ✔ `renders guest General count, always-visible Favorites pill, conditional Downloaded pill in exact order, and omits Guest Mode`
+- ✔ `omits Downloaded pill when downloadedCount is 0 while keeping Favorites pill visible`
+- ✔ `renders signed-in custom shelves, private badge, Favorites pill without edit/delete controls, and handles CRUD modals`
+- ✔ `displays All Restricted status badge when every book on shelf is copyright-protected in visitor country`
 
 </details>
 
@@ -858,7 +869,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/BookshelfRack.test.tsx</code></b> (63 tests)</summary>
+<summary><b><code>src/components/presentation/BookshelfRack.test.tsx</code></b> (46 tests)</summary>
 
 - ✔ `renders shelf with books and invariant minimum shelf height to prevent layout shifts`
 - ✔ `renders empty message when no books are provided`
@@ -868,17 +879,11 @@
 - ✔ `opens mobile/tablet modal when book spine is clicked on mobile, portrait tablet (<1024px), or landscape tablet (touch >=1024px)`
 - ✔ `opens modal on desktop when a copyright-restricted book spine is clicked without navigating to reader`
 - ✔ `handles quick action download and bookmark clicks`
-- ✔ `omits redundant Guest Mode text and shelf-bar Sign In button when unauthenticated`
 - ✔ `displays rounded integer percentage for reading progress`
 - ✔ `displays 0% read for opened books on page 1`
-- ✔ `renders cloud shelves and allows switching active shelf`
-- ✔ `opens rename shelf modal and submits new shelf name`
-- ✔ `opens delete shelf modal and confirms custom shelf deletion`
-- ✔ `opens create shelf modal and submits a new custom shelf`
-- ✔ `displays private shelf indicator on shelf pills when is_public is false`
 - ✔ `renders unified empty shelf state without bottom rack padding and allows exploring catalog`
 - ✔ `calls onBrowseCatalog and opens AuthModal via iconless Sign In button in guest empty state`
-- ✔ `renders contextual empty copy and Show All Shelf Books CTA when favoritesOnly matches 0 books`
+- ✔ `short-circuits custom shelf filtering for Favorites virtual shelf and renders Heart empty copy when empty`
 - ✔ `allows moving a book between shelves when user has multiple shelves`
 - ✔ `triggers onBookClick when Read button is clicked on hover card`
 - ✔ `triggers onDownloadClick when Download button is clicked on hover card`
@@ -894,14 +899,11 @@
 - ✔ `omits batch Download Shelf Offline button in compliance with Project Gutenberg anti-scraping rules`
 - ✔ `renders individual offline download button on book spine and triggers toggle`
 - ✔ `does not render duplicate lower Clear Offline button when all books are offline, preserving single top header clear pattern`
-- ✔ `renders Edit and Delete buttons on custom shelves without batch Download Shelf Offline button`
 - ✔ `skips restricted books when clicking Download Shelf Offline and renders Clear Offline Shelf when all available are cached`
-- ✔ `renders All Restricted status notice when all books on shelf are protected in visitor jurisdiction`
 - ✔ `operates silently without rendering an intrusive visual syncing badge`
 - ✔ `omits personal shelf management controls when showShelfControls is false`
 - ✔ `does not render syncing indicator when showShelfControls is false even if isSyncing is true`
 - ✔ `displays catalog-appropriate empty state when showShelfControls is false and books array is empty`
-- ✔ `displays totalBooksCount in General shelf badge when provided`
 - ✔ `distributes books evenly across 2 shelves when books exceed shelf capacity`
 - ✔ `fills shelves sequentially up to physical capacity on Bookshelf page without artificial row clamping`
 - ✔ `preserves predetermined capacity and balanced distribution in Catalog mode (showShelfControls = false)`
@@ -909,18 +911,10 @@
 - ✔ `calculates deterministic shelf capacity capped to max-w-7xl (1280px) on wide viewports`
 - ✔ `calculates proportional capacity on tablet and mobile viewports`
 - ✔ `does not display batch Download Shelf Offline or duplicate lower Clear Offline button when shelf is partially cached offline`
-- ✔ `renders Downloaded shelf pill next to General when downloaded books exist and handles shelf switching`
-- ✔ `renders Downloaded shelf pill in guest mode when books are downloaded`
-- ✔ `does not render Downloaded shelf pill when no books are downloaded`
-- ✔ `automatically falls back from Downloaded shelf to default shelf when downloaded books become empty (signed-in)`
-- ✔ `automatically falls back from Downloaded shelf to null when downloaded books become empty (guest mode)`
 - ✔ `filters effective shelf books to offline books and shows Downloaded empty state in standalone Downloaded mode`
-- ✔ `resets active bookshelf to null when clicking General pill in guest mode while viewing Downloaded shelf`
 - ✔ `opens and confirms RemoveOfflineBookModal when toggling offline for a downloaded book`
 - ✔ `downloads book when toggling offline on a non-downloaded book`
-- ✔ `resets form state when closing Create New Bookshelf modal`
-- ✔ `renders shelves in a kinetic single-row horizontal strip with compact top padding`
-- ✔ `renders Downloaded pill at full merged count without intermediate flicker when IndexedDB metadata resolves slower than IDs`
+- ✔ `renders rack container with compact top padding without duplicating header strips`
 - ✔ `isolates Catalog shelf view (showShelfControls=false) from activeDownloaded shelf and custom shelf state`
 - ✔ `renders built-in recessed wall alcoves, clean timber sills without plaques, flush tracks, directional leaning, and lazy SymposiumInviteModal`
 
@@ -937,7 +931,7 @@
 <summary><b><code>src/components/presentation/CatalogOfflineView.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders offline notice and collection counts accurately`
-- ✔ `invokes onNavigateView when clicking personal collection cards`
+- ✔ `invokes onNavigateView and onOpenFavorites when clicking personal collection cards`
 
 </details>
 
@@ -952,7 +946,7 @@
 <details>
 <summary><b><code>src/components/presentation/CollectionBottomDock.test.tsx</code></b> (7 tests)</summary>
 
-- ✔ `renders search, filter, direction toggle, and scroll-to-top buttons`
+- ✔ `renders Search, Filters, Direction, Layout Mode (5th), and Top buttons in mobile bottom dock order`
 - ✔ `displays active filter count badge with invariant button geometry when activeFilterCount > 0`
 - ✔ `renders view mode toggle when modeType is view_mode`
 - ✔ `disables direction toggle when isDirectionDisabled is true`
@@ -979,7 +973,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/CollectionFilterDrawer.test.tsx</code></b> (17 tests)</summary>
+<summary><b><code>src/components/presentation/CollectionFilterDrawer.test.tsx</code></b> (16 tests)</summary>
 
 - ✔ `renders nothing when isOpen is false`
 - ✔ `renders title, badge count, and all filter sections when isOpen is true`
@@ -997,7 +991,6 @@
 - ✔ `renders outer drawer wrapper with overflow-hidden and contain:strict for GPU isolation`
 - ✔ `hides sort direction when isDirectionDisabled is true and renders when enabled`
 - ✔ `renders active shelf, sort, viewmode, and direction chips without checkmark icons while maintaining aria-checked`
-- ✔ `renders monochrome iconless Favorites switch only when onFavoritesOnlyChange is supplied and toggles it`
 
 </details>
 
@@ -1225,7 +1218,7 @@
 <summary><b><code>src/components/presentation/HomeOverlays.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders desktop preview wrapper (hidden lg:contents), mobile sheet (lg:hidden), and catalog search`
-- ✔ `renders collection overlays, bottom dock, clear modal, and remove offline modal when active`
+- ✔ `renders collection overlays, bottom dock (with layoutMode), clear modal, and remove offline modal when active`
 
 </details>
 
@@ -1272,9 +1265,9 @@
 - ✔ `triggers onViewChange with bookmarks when Bookmarks tab is clicked`
 - ✔ `applies active styling when activeView is bookmarks`
 - ✔ `should fill library icon when books are saved to bookshelf`
-- ✔ `should fill heart icon when books are favorited`
+- ✔ `keeps Bookshelf badge strictly at General savedCount when books are favorited`
 - ✔ `should trigger onViewChange callback when clicking tabs`
-- ✔ `applies active styling when activeView is favorites`
+- ✔ `applies active styling when activeView is bookshelf`
 - ✔ `should cycle through themes when clicking theme button and synchronize reader store and preferences timestamp`
 - ✔ `renders Sign In button for guests immediately without a pulsing skeleton placeholder`
 - ✔ `renders direct Account Link when user is authenticated`
@@ -1409,7 +1402,7 @@
 - ✔ `correctly displays Protected badge for truly copyright-restricted authors in foreign jurisdiction`
 - ✔ `sorts chronological quotes by Date Added Oldest and Newest`
 - ✔ `sorts chronological quotes alphabetically by title and author`
-- ✔ `sorts book groups in By-Book mode by Title, Author, and Most Quotes`
+- ✔ `defaults By-Book mode to Date Annotated (recent desc) and sorts by Title, Author, and Most Quotes`
 - ✔ `filters quotes to only downloaded books when sorting by Downloaded in chronological mode`
 - ✔ `renders Downloaded empty state and resets filters in volume and chronological modes`
 - ✔ `paginates chronological quotes with 12 items per page and scrolls to top on page change`
@@ -2006,7 +1999,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (37 Suites · 187 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (38 Suites · 189 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2257,6 +2250,14 @@
 - ✔ `resolves non-placeholder book titles and authors without falling back to Anonymous`
 - ✔ `renders empty state and passively syncs annotations online when local list is empty`
 - ✔ `searches highlights via multi-token matching, filters no-match queries, and emits clean selection payload`
+
+</details>
+
+<details>
+<summary><b><code>src/components/account/OfflineStorageLimitCard.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders extended MB/GB/Browser Limit presets, usage formatting, and emits selected preset`
+- ✔ `preserves legacy 50 MB selection, formats GB usage, shows cover-cache delta, and handles persistence badge/request`
 
 </details>
 
@@ -2740,7 +2741,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 376 Tests)
+### ⚡ Zustand State Stores & Sync Engines (24 Suites · 379 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (9 tests)</summary>
@@ -3190,15 +3191,18 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/usePreferencesStore.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/stores/usePreferencesStore.test.ts</code></b> (10 tests)</summary>
 
 - ✔ `initializes with stickyScrollEnabled = true by default`
 - ✔ `sets stickyScrollEnabled to specified boolean value`
 - ✔ `toggles stickyScrollEnabled back and forth`
 - ✔ `initializes with exitBookmarkReminderEnabled = true by default and allows toggling`
 - ✔ `initializes speech preferences with default values`
+- ✔ `updates bookshelfViewMode locally and resets it to shelf via resetAllPreferencesStore`
 - ✔ `updates speech preferences and resets them correctly`
+- ✔ `updates bookshelfViewMode locally and resets it to shelf via resetAllPreferencesStore`
 - ✔ `stores customDefaults, preferencesUpdatedAt, and resets all store state via resetAllPreferencesStore`
+- ✔ `supports extended MB/GB/Browser Limit storage presets, legacy 50 MB compatibility, and formatting helpers`
 
 </details>
 
@@ -3262,7 +3266,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (50 Suites · 570 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (50 Suites · 572 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3387,9 +3391,9 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/book-sorting.test.ts</code></b> (17 tests)</summary>
+<summary><b><code>src/lib/book-sorting.test.ts</code></b> (18 tests)</summary>
 
-- ✔ `exposes defined sort option lists for Bookshelf and Favorites`
+- ✔ `exposes unified sort option lists for Bookshelf (including Popularity, without legacy Favorites)`
 - ✔ `handles empty arrays, undefined inputs, and single-item arrays safely`
 - ✔ `handles undefined authors, undefined readingProgress, and missing download_count`
 - ✔ `does not mutate the original array (immutability check)`
@@ -3400,7 +3404,8 @@
 - ✔ `preserves order when sortBy is "recent", "downloaded", or unrecognized`
 - ✔ `merges and deduplicates downloaded shelf books across savedBooks and offlineBooks`
 - ✔ `resolves bookshelf view state across default, downloaded, and custom shelves`
-- ✔ `exposes de-duplicated base sort options without dual directional options`
+- ✔ `exposes unified de-duplicated base sort options for Bookshelf`
+- ✔ `falls back to Date Added ordering for unread (0%) or tied books under progress sort`
 - ✔ `resolves composite sort keys from base fields and directions correctly`
 - ✔ `decomposes composite sort keys into base fields, directions, and disabled states correctly`
 - ✔ `sorts by date added ascending (reversal) and popularity ascending`
@@ -3759,7 +3764,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/offline-storage.test.ts</code></b> (25 tests)</summary>
+<summary><b><code>src/lib/offline-storage.test.ts</code></b> (26 tests)</summary>
 
 - ✔ `saves book text to offline storage`
 - ✔ `retrieves offline book text correctly`
@@ -3786,6 +3791,7 @@
 - ✔ `invokes registered cache reset listeners on clearAllOfflineBooks, coalesces batched notifications, and avoids byteSize double-counting on cover re-patch`
 - ✔ `evicts oldest coverObjectUrlCache entries via FIFO-LRU with URL.revokeObjectURL and ignores HTML or >2MiB cover responses`
 - ✔ `pins offline book covers against transient LRU eviction and promotes reads on getMemoryCachedCoverUrl`
+- ✔ `supports cursor enumeration, GB limit formatting, persisted() fallback, and requestPersistentOfflineStorage()`
 
 </details>
 
@@ -4134,7 +4140,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (51 Suites · 434 Tests)
+### 🔄 Hooks & React Query (51 Suites · 435 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4697,7 +4703,7 @@
 - ✔ `permits deliberate swipes within 650ms and responsive flicks down to 40px`
 - ✔ `does nothing when disabled`
 - ✔ `supports custom config overrides`
-- ✔ `cycles across all 6 views in sequence`
+- ✔ `cycles across all 5 views in sequence`
 - ✔ `allows natural biomechanical thumb arcs conforming to 1.25 dominance ratio`
 - ✔ `invokes onSwipeDirection callback and updates lastSwipeDirection state`
 - ✔ `handleTouchCancel safely aborts active gesture without triggering navigation`
@@ -4725,7 +4731,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (22 tests)</summary>
+<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (23 tests)</summary>
 
 - ✔ `initializes and fetches offline book IDs and metadata on mount`
 - ✔ `downloads a single book and updates offline status`
@@ -4749,6 +4755,7 @@
 - ✔ `preloads reader drawers on downloadBook, uses O(1) isBookOffline Set lookup, and keeps clearOfflineError stable across rerenders`
 - ✔ `retains window listeners across partial unmounts and resetOfflineBooksCache, detaching only on 0 subscribers`
 - ✔ `drops invalid SVG cover payloads and persists optional translators when downloading offline`
+- ✔ `tracks exact offlineBooksBytes, refreshes isPersisted via requestPersistentStorage, and triggers persistence on download`
 
 </details>
 
@@ -4793,11 +4800,11 @@
 <details>
 <summary><b><code>src/hooks/usePersonalCollectionsController.test.ts</code></b> (6 tests)</summary>
 
-- ✔ `filters, sorts, paginates, and clears bookshelf and favorites collections`
-- ✔ `excludes is_default shelves from bookshelfDrawerShelves and supports Favorites preset sorting in Bookshelf`
-- ✔ `handles toolbar direction promotion, favorites direction toggle, preset clear edges, page clamping, and downloaded favorites empty copy`
+- ✔ `filters, sorts, paginates, and clears General and Favorites shelf collections`
+- ✔ `excludes is_default shelves from bookshelfDrawerShelves and supports Favorites, Popularity, Progress, and Downloaded shelves`
+- ✔ `handles grid vs shelf page sizing, page clamping, and Downloaded auto-fallback when offline cache empties`
 - ✔ `prevents placeholder Volume #<id> savedBooks entries from overwriting authentic favorite or catalog titles`
-- ✔ `exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across Bookshelf and Favorites`
+- ✔ `exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across General and Favorites shelves`
 - ✔ `memoizes resolvedOfflineBooks cleanly without duplicating shelf items across unrelated state rerenders`
 
 </details>
@@ -5134,7 +5141,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (47 Suites · 201 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (47 Suites · 202 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -5384,10 +5391,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/SegmentedControl.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/ui/SegmentedControl.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders accessible toggle group, emits selected values, and applies custom per-option styles`
 - ✔ `supports custom isSelected tolerance predicates and omitting aria-pressed when disabled`
+- ✔ `toggles between two options on active-segment click only when toggleOnActiveClick is true and options.length === 2`
 
 </details>
 
@@ -5599,12 +5607,12 @@
 <details>
 <summary><b><code>src/config/views.config.test.ts</code></b> (6 tests)</summary>
 
-- ✔ `contains all 5 primary navigation items`
+- ✔ `contains all 4 primary navigation items`
 - ✔ `has valid labels, titles, and icons for each nav item`
 - ✔ `assigns correct countKey for collections`
 - ✔ `has label and activeColor configuration for all views including account`
 - ✔ `correctly calculates catalog titles and subtitles`
-- ✔ `correctly formats bookshelf and favorites content`
+- ✔ `correctly formats bookshelf content`
 
 </details>
 

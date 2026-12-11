@@ -214,6 +214,7 @@ describe('preferences-sync', () => {
       // Reset all to factory defaults and clear custom preset
       resetAllPreferencesToFactoryDefaults({ clearCustomPreset: true, syncCloud: false });
       expect(getActivePreferencesSnapshot()).toEqual(FACTORY_PREFERENCES);
+      expect('bookshelfViewMode' in FACTORY_PREFERENCES).toBe(false);
       expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
       expect(usePreferencesStore.getState().customDefaults).toBeNull();

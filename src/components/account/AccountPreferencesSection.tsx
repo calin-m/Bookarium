@@ -13,7 +13,10 @@ import {
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
 import type { AppTheme } from '@/stores/useThemeStore';
-import type { OfflineStorageLimitPreset } from '@/stores/usePreferencesStore';
+import {
+  DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
+  type OfflineStorageLimitPreset,
+} from '@/stores/usePreferencesStore';
 import type {
   ReaderFontFamily,
   ReaderReadingMode,
@@ -23,6 +26,7 @@ import type {
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { AccountNarrationSubPanel } from './AccountNarrationSubPanel';
 import { AccountTypographySubPanel } from './AccountTypographySubPanel';
+import { OfflineStorageLimitCard } from './OfflineStorageLimitCard';
 
 export interface AccountPreferencesSectionProps {
   theme: AppTheme;
@@ -66,6 +70,9 @@ export interface AccountPreferencesSectionProps {
   onOfflineStorageLimitChange?: (limit: OfflineStorageLimitPreset) => void;
   offlineUsageBytes?: number;
   offlineBookCount?: number;
+  browserUsageBytes?: number | null;
+  isStoragePersisted?: boolean | null;
+  onRequestPersistentStorage?: () => Promise<boolean | null>;
 
   // Custom Default Preset & Factory Reset Controls
   hasCustomDefaults?: boolean;
@@ -108,10 +115,13 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
   speechHighlightEnabled,
   onSpeechHighlightEnabledChange,
   onResetSpeechPreferences,
-  offlineStorageLimitMb = 100,
+  offlineStorageLimitMb = DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
   onOfflineStorageLimitChange,
   offlineUsageBytes = 0,
   offlineBookCount = 0,
+  browserUsageBytes = null,
+  isStoragePersisted = null,
+  onRequestPersistentStorage,
   hasCustomDefaults = false,
   isAtCustomDefaults = false,
   isAtFactoryDefaults = false,
@@ -363,48 +373,15 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
 
       {/* Standalone Card: Device-Local Offline Cache Cap */}
       {onOfflineStorageLimitChange && (
-        <div
-          data-testid="offline-storage-limit-panel"
-          className="bg-card border border-border rounded-3xl p-5 sm:p-6 lg:p-8 shadow-xs space-y-4"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h4 className="text-sm font-serif font-bold text-foreground">
-                Offline Storage Limit (This Device)
-              </h4>
-              <p className="text-xs font-sans text-muted-foreground mt-0.5">
-                Caps how much IndexedDB space offline books and archives may occupy on this browser without affecting other devices.
-              </p>
-            </div>
-            <span className="text-xs font-mono text-muted-foreground shrink-0">
-              {(offlineUsageBytes / (1024 * 1024)).toFixed(1)} MB /{' '}
-              {offlineStorageLimitMb === null ? 'Browser Limit' : `${offlineStorageLimitMb} MB`} ({offlineBookCount}{' '}
-              {offlineBookCount === 1 ? 'volume' : 'volumes'})
-            </span>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {([50, 100, 250, 500, null] as OfflineStorageLimitPreset[]).map((preset) => {
-              const isSelected = offlineStorageLimitMb === preset;
-              const label = preset === null ? 'Browser Limit' : `${preset} MB`;
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  data-testid={`offline-limit-preset-${preset ?? 'unlimited'}`}
-                  onClick={() => onOfflineStorageLimitChange(preset)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/10 border-primary text-primary shadow-xs'
-                      : 'bg-muted/30 border-border hover:bg-muted text-muted-foreground'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <OfflineStorageLimitCard
+          offlineStorageLimitMb={offlineStorageLimitMb}
+          onOfflineStorageLimitChange={onOfflineStorageLimitChange}
+          offlineUsageBytes={offlineUsageBytes}
+          offlineBookCount={offlineBookCount}
+          browserUsageBytes={browserUsageBytes}
+          isStoragePersisted={isStoragePersisted}
+          onRequestPersistentStorage={onRequestPersistentStorage}
+        />
       )}
 
       <ConfirmActionModal

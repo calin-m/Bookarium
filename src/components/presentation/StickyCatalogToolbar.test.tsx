@@ -107,6 +107,11 @@ describe('StickyCatalogToolbar component', () => {
 
     fireEvent.click(screen.getByLabelText('Shelf view'));
     expect(handleViewModeChange).toHaveBeenCalledWith('shelf');
+
+    // Clicking the already-active Grid view button toggles straight to shelf as well
+    handleViewModeChange.mockClear();
+    fireEvent.click(screen.getByLabelText('Grid view'));
+    expect(handleViewModeChange).toHaveBeenCalledWith('shelf');
   });
 
   it('should handle pagination next button and direct page jump form', () => {

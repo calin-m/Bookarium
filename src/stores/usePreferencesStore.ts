@@ -1,8 +1,8 @@
 /**
  * @module src/stores/usePreferencesStore
- * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
- * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings, and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB`, and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
- * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
+ * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb` & `bookshelfViewMode`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
+ * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings, and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union) / `DEFAULT_BOOKSHELF_VIEW_MODE`, and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
+ * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` and `bookshelfViewMode` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
  * @rationale Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
  * @adr ADR-009, ADR-018, ADR-072, ADR-080, ADR-089
  */
@@ -19,9 +19,48 @@ import type {
   ReaderPageTransition,
 } from './useReaderStore';
 
-export type OfflineStorageLimitPreset = 50 | 100 | 250 | 500 | null;
+export type OfflineStorageLimitPreset = 50 | 100 | 250 | 500 | 1024 | 2048 | null;
 
-export const DEFAULT_OFFLINE_STORAGE_LIMIT_MB: OfflineStorageLimitPreset = 100;
+export const DEFAULT_OFFLINE_STORAGE_LIMIT_MB: OfflineStorageLimitPreset = 250;
+
+export const OFFLINE_STORAGE_LIMIT_PRESETS: readonly OfflineStorageLimitPreset[] = [
+  100,
+  250,
+  500,
+  1024,
+  2048,
+  null,
+] as const;
+
+/**
+ * Formats an `OfflineStorageLimitPreset` into a human-readable MB / GB / Browser Limit label.
+ */
+export function formatOfflineStorageLimit(limitMb: OfflineStorageLimitPreset): string {
+  if (limitMb === null) {
+    return 'Browser Limit';
+  }
+  if (limitMb >= 1024) {
+    const gb = limitMb / 1024;
+    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  }
+  return `${limitMb} MB`;
+}
+
+/**
+ * Formats a byte count into MB (`X.X MB`) or GB (`X.XX GB` when `>= 1024 MiB`).
+ */
+export function formatOfflineStorageBytes(bytes: number): string {
+  const safeBytes = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  const mib = safeBytes / (1024 * 1024);
+  if (mib >= 1024) {
+    return `${(safeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+  return `${mib.toFixed(1)} MB`;
+}
+
+export type BookshelfViewMode = 'shelf' | 'grid';
+
+export const DEFAULT_BOOKSHELF_VIEW_MODE: BookshelfViewMode = 'shelf';
 
 export interface ScholarPreferencesSnapshot {
   theme: AppTheme;
@@ -66,6 +105,10 @@ export interface PreferencesState {
   offlineStorageLimitMb: OfflineStorageLimitPreset;
   setOfflineStorageLimitMb: (limit: OfflineStorageLimitPreset) => void;
 
+  // Device-Local Bookshelf Presentation Mode ('shelf' spine rack | 'grid' book cards; never cloud-synced)
+  bookshelfViewMode: BookshelfViewMode;
+  setBookshelfViewMode: (mode: BookshelfViewMode) => void;
+
   // User Saved Custom Default Preset & Cloud Sync Timestamp
   customDefaults: ScholarPreferencesSnapshot | null;
   preferencesUpdatedAt: string | null;
@@ -105,6 +148,10 @@ export const usePreferencesStore = create<PreferencesState>()(
       setOfflineStorageLimitMb: (limit: OfflineStorageLimitPreset) =>
         set({ offlineStorageLimitMb: limit }),
 
+      bookshelfViewMode: DEFAULT_BOOKSHELF_VIEW_MODE,
+      setBookshelfViewMode: (mode: BookshelfViewMode) =>
+        set({ bookshelfViewMode: mode }),
+
       customDefaults: null,
       preferencesUpdatedAt: null,
       setCustomDefaults: (customDefaults) => set({ customDefaults }),
@@ -118,6 +165,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           speechAutoPageAdvance: true,
           speechHighlightEnabled: true,
           offlineStorageLimitMb: DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
+          bookshelfViewMode: DEFAULT_BOOKSHELF_VIEW_MODE,
           customDefaults: null,
           preferencesUpdatedAt: null,
         }),

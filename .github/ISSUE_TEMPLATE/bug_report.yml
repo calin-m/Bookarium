@@ -14,7 +14,7 @@ body:
     attributes:
       label: Bookarium Version / Release
       description: What version or release of Bookarium are you using?
-      placeholder: "e.g. v2.9.157, latest master, or your deployed URL"
+      placeholder: "e.g. v2.9.159, latest master, or your deployed URL"
     validations:
       required: true
 
@@ -48,8 +48,7 @@ body:
       options:
         - "Entire Website / General UI"
         - "Catalog Discovery & Hero"
-        - "Bookshelf (3D Rack & Filters)"
-        - "Favorites"
+        - "Bookshelf (Shelves, Favorites & Book Cards)"
         - "Commonplace Notebook"
         - "Bookmarks Ledger"
         - "Account Sanctuary (/account)"

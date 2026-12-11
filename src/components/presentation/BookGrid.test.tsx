@@ -43,12 +43,13 @@ describe('BookGrid component', () => {
     expect(screen.queryByRole('button', { name: /Explore Catalog/i })).not.toBeInTheDocument();
   });
 
-  it('should render unified editorial empty state with Explore Catalog CTA for empty favorites view', () => {
+  it('should render unified editorial empty state with Explore Catalog CTA for empty favorites shelf', () => {
     const handleBrowse = vi.fn();
     render(
       <BookGrid
         books={[]}
-        activeView="favorites"
+        activeView="bookshelf"
+        isViewingFavorites={true}
         emptyTitle="No Favorites Yet"
         emptyDescription="Click the heart icon on any classic book card to curate your favorite reading collection."
         onBrowseCatalog={handleBrowse}
@@ -127,11 +128,15 @@ describe('BookGrid component', () => {
     expect(screen.getByTestId(`shelf-book-${mockBooks[0].id}`)).toBeInTheDocument();
     expect(container.querySelector('#book-grid-content')).toHaveClass('animate-page-turn');
 
-    // Click back to grid
-    const gridBtn = screen.getByLabelText('Grid cover view');
-    fireEvent.click(gridBtn);
+    // Click active bookshelf rack button again to toggle back to grid
+    fireEvent.click(shelfBtn);
     expect(screen.getByTestId(`book-card-${mockBooks[0].id}`)).toBeInTheDocument();
     expect(container.querySelector('#book-grid-content')).toHaveClass('animate-page-turn');
+
+    // Toggle once more using active grid button
+    const gridBtn = screen.getByLabelText('Grid cover view');
+    fireEvent.click(gridBtn);
+    expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
   });
 
   it('should forward onPreviewClick to BookCard', () => {
@@ -166,34 +171,35 @@ describe('BookGrid component', () => {
     expect(screen.queryByRole('button', { name: /^Sign In$/i })).not.toBeInTheDocument();
   });
 
-  it('renders personal shelf management buttons without shelf-bar Sign In when activeView is bookshelf', async () => {
+  it('renders bookshelf rack without duplicate header controls when activeView is bookshelf', async () => {
     await act(async () => {
       render(<BookGrid books={mockBooks} viewMode="shelf" activeView="bookshelf" />);
     });
 
     expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
-    expect(screen.getByText('General')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Sign In$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /download all books on this shelf/i })).not.toBeInTheDocument();
   });
 
-  it('forwards favoritesOnly empty state reset action to BookshelfRack when shelf has 0 favorited matches', async () => {
-    const handleClearFavorites = vi.fn();
+  it('forwards isViewingFavorites to BookshelfRack for empty Favorites shelf Heart prompt', async () => {
+    const handleBrowse = vi.fn();
     await act(async () => {
       render(
         <BookGrid
           books={[]}
           viewMode="shelf"
           activeView="bookshelf"
-          favoritesOnly={true}
-          onClearFavoritesOnly={handleClearFavorites}
+          isViewingFavorites={true}
+          emptyTitle="No Favorites Yet"
+          emptyDescription="Tap the heart icon on any volume to add it to Favorites."
+          onBrowseCatalog={handleBrowse}
         />
       );
     });
 
-    expect(screen.getByText(/No favorited volumes on "General"/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Show All Shelf Books/i }));
-    expect(handleClearFavorites).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: /No Favorites Yet/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Explore Catalog/i }));
+    expect(handleBrowse).toHaveBeenCalledTimes(1);
   });
 
   it('applies tightened 2-column mobile grid gap classes to prevent grid blowout', () => {

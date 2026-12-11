@@ -1225,8 +1225,8 @@ describe('NotebookView component', () => {
       expect(quoteCards[1]).toHaveTextContent('Frankenstein quote');
     });
 
-    it('sorts book groups in By-Book mode by Title, Author, and Most Quotes', async () => {
-      // Book A: Jane Austen, Pride and Prejudice (1 quote)
+    it('defaults By-Book mode to Date Annotated (recent desc) and sorts by Title, Author, and Most Quotes', async () => {
+      // Book A: Jane Austen, Pride and Prejudice (1 quote, most recently annotated)
       await useAnnotationStore.getState().addAnnotation({
         bookId: 1342,
         bookTitle: 'Pride and Prejudice',
@@ -1237,7 +1237,7 @@ describe('NotebookView component', () => {
         color: 'yellow',
       });
 
-      // Book B: Mary Shelley, Frankenstein (2 quotes)
+      // Book B: Mary Shelley, Frankenstein (2 quotes, older annotation)
       await useAnnotationStore.getState().addAnnotation({
         bookId: 84,
         bookTitle: 'Frankenstein',
@@ -1257,12 +1257,12 @@ describe('NotebookView component', () => {
         color: 'mint',
       });
 
-      // Ensure distinct timestamps for Date Annotated testing
+      // Give Pride & Prejudice a newer timestamp than Frankenstein so default Date Annotated overrides A-Z
       useAnnotationStore.setState((state) => ({
         annotations: state.annotations.map((a) =>
           a.bookId === 1342
-            ? { ...a, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
-            : { ...a, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' }
+            ? { ...a, createdAt: '2026-01-03T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z' }
+            : { ...a, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
         ),
       }));
 
@@ -1270,16 +1270,19 @@ describe('NotebookView component', () => {
       const getBookHeadings = () =>
         screen.getAllByRole('heading', { level: 2 }).filter((h) => h.textContent !== 'Literary Notebook');
 
-      // In By-Book mode, default sort is Title A -> Z: Frankenstein first
-      let headings = getBookHeadings();
-      expect(headings[0]).toHaveTextContent('Frankenstein');
-      expect(headings[1]).toHaveTextContent('Pride and Prejudice');
-
       const sortSelect = screen.getByLabelText('Sort book groups');
       const directionBtn = screen.getByTestId('collection-sort-direction-btn');
 
-      // Sort Title Z -> A: Pride and Prejudice first
+      // In By-Book mode, default sort is Date Annotated (recent desc): Pride and Prejudice first
+      expect(sortSelect).toHaveValue('recent');
+      let headings = getBookHeadings();
+      expect(headings[0]).toHaveTextContent('Pride and Prejudice');
+      expect(headings[1]).toHaveTextContent('Frankenstein');
+
+      // Sort Title A -> Z then Z -> A
       fireEvent.change(sortSelect, { target: { value: 'title' } });
+      headings = getBookHeadings();
+      expect(headings[0]).toHaveTextContent('Frankenstein');
       fireEvent.click(directionBtn);
       headings = getBookHeadings();
       expect(headings[0]).toHaveTextContent('Pride and Prejudice');
@@ -1305,15 +1308,15 @@ describe('NotebookView component', () => {
       headings = getBookHeadings();
       expect(headings[0]).toHaveTextContent('Pride and Prejudice');
 
-      // Sort Date Annotated (Descending): Frankenstein was annotated later than Pride
+      // Sort Date Annotated (Descending): Pride and Prejudice was annotated later than Frankenstein
       fireEvent.change(sortSelect, { target: { value: 'recent' } });
       headings = getBookHeadings();
-      expect(headings[0]).toHaveTextContent('Frankenstein');
+      expect(headings[0]).toHaveTextContent('Pride and Prejudice');
 
-      // Sort Date Annotated (Ascending): Pride and Prejudice was annotated first
+      // Sort Date Annotated (Ascending): Frankenstein was annotated first
       fireEvent.click(directionBtn);
       headings = getBookHeadings();
-      expect(headings[0]).toHaveTextContent('Pride and Prejudice');
+      expect(headings[0]).toHaveTextContent('Frankenstein');
 
       // Sort Downloaded: only volumes cached offline appear
       mockNotebookOfflineIds = [1342];
@@ -1382,7 +1385,7 @@ describe('NotebookView component', () => {
 
       expect(screen.queryByText('No passages from downloaded volumes match your current filter.')).not.toBeInTheDocument();
       expect(screen.getAllByText('Pride and Prejudice').length).toBeGreaterThanOrEqual(1);
-      expect(volumeSortSelect).toHaveValue('title');
+      expect(volumeSortSelect).toHaveValue('recent');
 
       // Switch to Chronological mode and select 'downloaded' sort
       fireEvent.click(screen.getByTestId('notebook-view-mode-toggle'));
@@ -2330,7 +2333,7 @@ describe('NotebookView component', () => {
       const drawer = screen.getByTestId('collection-filter-drawer');
       expect(drawer).toBeInTheDocument();
 
-      fireEvent.click(within(drawer).getByTestId('filter-direction-desc-btn'));
+      fireEvent.click(within(drawer).getByTestId('filter-direction-asc-btn'));
       fireEvent.click(within(drawer).getByTestId('filter-viewmode-chrono-btn'));
       fireEvent.click(within(drawer).getByTestId('filter-direction-asc-btn'));
       fireEvent.click(within(drawer).getByTestId('filter-viewmode-book-btn'));

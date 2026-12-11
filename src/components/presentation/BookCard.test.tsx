@@ -162,7 +162,7 @@ describe('BookCard component', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 768 });
 
     try {
-      render(<BookCard book={book} onPreviewClick={handlePreview} activeView="favorites" />);
+      render(<BookCard book={book} onPreviewClick={handlePreview} activeView="bookshelf" />);
 
       const coverVisual = screen.getByLabelText(`Click to preview quotes for ${book.title}`);
       fireEvent.click(coverVisual);
@@ -298,7 +298,7 @@ describe('BookCard component', () => {
     useBookshelfStore.getState().toggleFavoriteBook(book);
     expect(useBookshelfStore.getState().isBookFavorite(book.id)).toBe(true);
 
-    render(<BookCard book={book} activeView="favorites" />);
+    render(<BookCard book={book} activeView="bookshelf" />);
 
     const removeBtn = screen.getByRole('button', { name: /Remove from favorites/i });
 
@@ -317,7 +317,7 @@ describe('BookCard component', () => {
     const book = mockBooks[0];
     useBookshelfStore.getState().toggleFavoriteBook(book);
 
-    render(<BookCard book={book} activeView="favorites" />);
+    render(<BookCard book={book} activeView="bookshelf" />);
 
     const removeBtn = screen.getByRole('button', { name: /Remove from favorites/i });
     fireEvent.click(removeBtn);
@@ -407,7 +407,7 @@ describe('BookCard component', () => {
     const { rerender } = render(
       <BookCard
         book={fitzgeraldBook}
-        activeView="favorites"
+        activeView="bookshelf"
         onPreviewClick={handlePreview}
       />
     );
@@ -436,7 +436,7 @@ describe('BookCard component', () => {
     rerender(
       <BookCard
         book={fitzgeraldBook}
-        activeView="favorites"
+        activeView="bookshelf"
         onPreviewClick={handlePreview}
       />
     );
@@ -602,7 +602,7 @@ describe('BookCard component', () => {
     const { rerender } = render(
       <BookCard
         book={book}
-        activeView="favorites"
+        activeView="bookshelf"
         onPreviewClick={onPreviewClick}
         onDownloadClick={onDownloadClick}
         onTopicClick={onTopicClick}
@@ -622,7 +622,7 @@ describe('BookCard component', () => {
     rerender(
       <BookCard
         book={book}
-        activeView="favorites"
+        activeView="bookshelf"
         onPreviewClick={onPreviewClick}
         onDownloadClick={onDownloadClick}
         onTopicClick={onTopicClick}
@@ -637,7 +637,7 @@ describe('BookCard component', () => {
     rerender(
       <BookCard
         book={book}
-        activeView="favorites"
+        activeView="bookshelf"
         onPreviewClick={onPreviewClick}
         onDownloadClick={onDownloadClick}
         onTopicClick={onTopicClick}
@@ -789,7 +789,7 @@ describe('BookCard component', () => {
     const book = mockBooks[0];
     const handlePreview = vi.fn();
 
-    render(<BookCard book={book} activeView="favorites" onPreviewClick={handlePreview} />);
+    render(<BookCard book={book} activeView="bookshelf" onPreviewClick={handlePreview} />);
 
     const copyIdBtn = screen.getByTestId(`book-card-copy-id-${book.id}`);
     expect(copyIdBtn).toHaveAttribute('aria-label', `Copy book ID #${book.id}`);
@@ -896,7 +896,7 @@ describe('BookCard component', () => {
       // Suppress when unavailable offline
       networkSpy.mockReturnValue({ isOnline: false, isOffline: true });
       await act(async () => {
-        rerender(<BookCard book={book} isOffline={false} activeView="favorites" />);
+        rerender(<BookCard book={book} isOffline={false} activeView="bookshelf" />);
       });
       expect(coverAura).toHaveClass('opacity-0');
       expect(metaSpill).toHaveClass('opacity-0');
@@ -904,7 +904,7 @@ describe('BookCard component', () => {
 
       networkSpy.mockReturnValue({ isOnline: true, isOffline: false });
       await act(async () => {
-        rerender(<BookCard book={{ ...book }} isOffline={false} activeView="favorites" />);
+        rerender(<BookCard book={{ ...book }} isOffline={false} activeView="bookshelf" />);
       });
       expect(coverAura).toHaveClass('opacity-100');
       expect(metaSpill).toHaveClass('opacity-100');
@@ -919,7 +919,7 @@ describe('BookCard component', () => {
               authors: [{ name: 'Christie, Agatha', birth_year: 1890, death_year: 1976 }],
             }}
             isOffline={true}
-            activeView="favorites"
+            activeView="bookshelf"
           />
         );
       });

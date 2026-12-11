@@ -11,6 +11,9 @@ export interface BookshelfHeaderBarProps {
   cloudBookshelves: Bookshelf[];
   cloudBookshelfItems: BookshelfItem[];
   activeBookshelfId?: string | null;
+  favoritesShelfId: string;
+  favoritesCount: number;
+  isViewingFavorites: boolean;
   downloadedShelfId: string;
   downloadedCount: number;
   totalBooksCount?: number;
@@ -27,14 +30,18 @@ export interface BookshelfHeaderBarProps {
 }
 
 /**
- * Multi-shelf pill strip, Downloaded virtual-shelf toggle, New Shelf trigger,
- * custom shelf Edit/Delete controls, and regional all-restricted banner for `BookshelfRack`.
+ * Multi-shelf pill strip (`General`, always-visible `Favorites`, conditional `Downloaded`,
+ * custom shelves), New Shelf trigger, custom shelf Edit/Delete controls, and regional
+ * all-restricted banner shared across Bookshelf Shelf and Card views.
  */
 export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
   user,
   cloudBookshelves,
   cloudBookshelfItems,
   activeBookshelfId,
+  favoritesShelfId,
+  favoritesCount,
+  isViewingFavorites,
   downloadedShelfId,
   downloadedCount,
   totalBooksCount,
@@ -70,6 +77,7 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
             {cloudBookshelves.map((shelf, index) => {
               const isActive =
                 !isViewingDownloaded &&
+                !isViewingFavorites &&
                 (activeBookshelfId === shelf.id || (!activeBookshelfId && Boolean(shelf.is_default)));
               const shelfDisplayName = shelf.is_default ? 'General' : shelf.name;
               const isGeneral = shelf.is_default || index === 0;
@@ -103,6 +111,22 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
                       </span>
                     )}
                   </button>
+                  {isGeneral && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectShelf(favoritesShelfId)}
+                      aria-label="Favorites"
+                      data-testid="favorites-shelf-pill"
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
+                        isViewingFavorites
+                          ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                          : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 sepia:text-rose-400 border-rose-500/30'
+                      }`}
+                    >
+                      <span>Favorites</span>
+                      <span className="ml-1.5 opacity-80 text-[10px]">({favoritesCount})</span>
+                    </button>
+                  )}
                   {isGeneral && downloadedCount > 0 && (
                     <button
                       type="button"
@@ -141,16 +165,30 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
               onClick={() => onSelectShelf(null)}
               aria-label="General"
               className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                !isViewingDownloaded
+                !isViewingDownloaded && !isViewingFavorites
                   ? 'bg-primary text-primary-foreground border-primary shadow-sm'
                   : 'bg-card hover:bg-muted text-muted-foreground hover:text-foreground border-border'
               }`}
             >
               <span>General</span>
+              <span className="ml-1.5 opacity-70 text-[10px]">
+                ({totalBooksCount ?? booksCount})
+              </span>
             </button>
-            <span className="text-xs font-mono text-muted-foreground shrink-0 whitespace-nowrap">
-              ({totalBooksCount ?? booksCount} volumes)
-            </span>
+            <button
+              type="button"
+              onClick={() => onSelectShelf(favoritesShelfId)}
+              aria-label="Favorites"
+              data-testid="favorites-shelf-pill"
+              className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
+                isViewingFavorites
+                  ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                  : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 sepia:text-rose-400 border-rose-500/30'
+              }`}
+            >
+              <span>Favorites</span>
+              <span className="ml-1.5 opacity-80 text-[10px]">({favoritesCount})</span>
+            </button>
             {downloadedCount > 0 && (
               <button
                 type="button"
@@ -172,10 +210,10 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
       </div>
 
       {/* Actions Cluster: Shelf Management (Edit/Delete) & Offline Downloads */}
-      {((user && activeShelf && !activeShelf.is_default && !isViewingDownloaded) ||
+      {((user && activeShelf && !activeShelf.is_default && !isViewingDownloaded && !isViewingFavorites) ||
         effectiveShelfBooksCount > 0) && (
         <div className="flex items-center gap-2 flex-wrap" data-testid="shelf-action-controls">
-          {user && activeShelf && !activeShelf.is_default && !isViewingDownloaded && (
+          {user && activeShelf && !activeShelf.is_default && !isViewingDownloaded && !isViewingFavorites && (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"

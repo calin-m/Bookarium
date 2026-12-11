@@ -164,12 +164,12 @@ describe('BookshelfMobileModal Component', () => {
     expect(screen.queryByText('My Rating')).not.toBeInTheDocument();
   });
 
-  it('shows personal curation section when activeView is favorites', () => {
+  it('shows personal curation section when activeView is bookshelf', () => {
     render(
       <BookshelfMobileModal
         selectedMobileBook={mockBook}
         onClose={vi.fn()}
-        activeView="favorites"
+        activeView="bookshelf"
       />
     );
 

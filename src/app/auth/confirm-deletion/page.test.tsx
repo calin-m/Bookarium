@@ -87,6 +87,7 @@ describe('ConfirmDeletionPage', () => {
     expect(screen.getByText('delete-me@bookarium.test')).toBeInTheDocument();
     expect(screen.getByText(/Final Warning: Permanent Data Loss/i)).toBeInTheDocument();
     expect(screen.getByText(/accolades, and Reader Circle & Symposium connections across cloud and local storage/i)).toBeInTheDocument();
+    expect(screen.getByText(/deletion-challenge & invite-throttle telemetry, downloaded offline books\/archives, cached covers/i)).toBeInTheDocument();
 
     const deleteBtn = screen.getByRole('button', { name: /Permanently Delete Account/i });
     fireEvent.click(deleteBtn);
@@ -94,7 +95,7 @@ describe('ConfirmDeletionPage', () => {
     await waitFor(() => {
       expect(mockDeleteAccount).toHaveBeenCalled();
       expect(screen.getByText('Account Permanently Deleted')).toBeInTheDocument();
-      expect(screen.getByText(/accolades, and Reader Circle & Symposium records have been permanently purged/i)).toBeInTheDocument();
+      expect(screen.getByText(/accolades, and Reader Circle & Symposium records have been permanently purged alongside deletion-challenge & invite-throttle telemetry, offline downloads, cached covers/i)).toBeInTheDocument();
     });
   });
 

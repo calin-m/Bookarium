@@ -66,7 +66,7 @@ export interface BookshelfMobileModalProps {
   currentActiveShelfId?: string;
   userId?: string;
   onMoveBookToShelf?: (bookId: number, targetShelfId: string, userId: string) => Promise<boolean | void>;
-  activeView?: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+  activeView?: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
   className?: string;
 }
 
@@ -126,7 +126,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
 
   const currentRating = selectedMobileBook ? bookRatings[selectedMobileBook.id] ?? null : null;
   const currentStatus = selectedMobileBook ? bookStatuses[selectedMobileBook.id] ?? null : null;
-  const isCuratable = activeView === undefined || activeView === 'bookshelf' || activeView === 'favorites';
+  const isCuratable = activeView === undefined || activeView === 'bookshelf';
 
   const { country, evaluation, isRestricted, ruleDescription, reason, publicDomainYear } = useBookCopyright(selectedMobileBook);
   const authUserId = useAuthStore((s) => s.user?.id);
@@ -531,7 +531,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
               )}
 
               {/* Move to Shelf selector for multi-shelf users */}
-              {cloudBookshelves.length > 1 && onMoveBookToShelf && (
+              {cloudBookshelves.length > 1 && onMoveBookToShelf && effectiveIsSaved && (
                 <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
                   <span className="text-xs font-mono text-muted-foreground">Shelf:</span>
                   <Select
@@ -539,7 +539,9 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                     value={
                       cloudBookshelfItems.find((i) => i.book_id === selectedMobileBook.id)?.bookshelf_id ||
                       defaultShelfId ||
-                      currentActiveShelfId ||
+                      (cloudBookshelves.some((s) => s.id === currentActiveShelfId)
+                        ? currentActiveShelfId
+                        : '') ||
                       ''
                     }
                     onChange={async (e) => {

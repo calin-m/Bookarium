@@ -4567,7 +4567,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   const defaultOfflineStorageLimitMb = resolveTrackedScalar(
     'usePreferencesStore.ts:DEFAULT_OFFLINE_STORAGE_LIMIT_MB',
     preferencesStoreDecl.scalars.get('DEFAULT_OFFLINE_STORAGE_LIMIT_MB'),
-    100
+    250
   );
   const r2RichFallbackBatchSize = resolveTrackedScalar(
     'sync-r2-assets.js:RICH_FALLBACK_BATCH_SIZE',

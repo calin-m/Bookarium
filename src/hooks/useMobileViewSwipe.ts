@@ -6,7 +6,6 @@ import type { ViewId } from '@/config/views.config';
 export const MOBILE_VIEW_ORDER: readonly ViewId[] = [
   'catalog',
   'bookshelf',
-  'favorites',
   'notebook',
   'bookmarks',
   'account',

@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Library } from 'lucide-react';
+import { BookOpen, Heart, Library } from 'lucide-react';
 import { resolveShelfRowLayout } from '@/config/spine-styles';
 
 const SymposiumInviteModal = dynamic(
@@ -18,24 +18,23 @@ import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
-import { isBookPublicDomainInJurisdiction, partitionBooksByJurisdiction } from '@/lib/copyright-engine';
+import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import {
-  mergeDownloadedShelfBooks,
+  DOWNLOADED_SHELF_ID,
+  FAVORITES_SHELF_ID,
   resolveBookshelfViewState,
   filterCustomShelfBooks,
   chunkBooksIntoShelfRows,
 } from '@/lib/book-sorting';
 import { Button } from '@/components/ui/Button';
 import { BookshelfSpine } from './bookshelf/BookshelfSpine';
-import { BookshelfHeaderBar } from './bookshelf/BookshelfHeaderBar';
 import { BookshelfMobileModal } from './bookshelf/BookshelfMobileModal';
-import { BookshelfManageModals } from './bookshelf/BookshelfManageModals';
 import { CollectionEmptyState, COLLECTION_EMPTY_ACTION_CLASS } from './CollectionEmptyState';
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { ROUTES } from '@/config/routes';
 
-export const DOWNLOADED_SHELF_ID = '__downloaded__';
+export { DOWNLOADED_SHELF_ID, FAVORITES_SHELF_ID };
 
 export interface BookshelfRackProps {
   books: CatalogBook[];
@@ -45,9 +44,9 @@ export interface BookshelfRackProps {
   searchQuery?: string;
   onClearSearch?: () => void;
   showShelfControls?: boolean;
-  totalBooksCount?: number;
-  favoritesOnly?: boolean;
-  onClearFavoritesOnly?: () => void;
+  isViewingFavorites?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 /**
@@ -65,8 +64,6 @@ export function calculateShelfCapacity(viewportWidth: number): number {
   return Math.max(6, Math.floor(availableWidth / 62));
 }
 
-const EMPTY_OFFLINE_BOOKS: CatalogBook[] = [];
-
 export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   books,
   onBookClick,
@@ -75,24 +72,19 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   searchQuery,
   onClearSearch,
   showShelfControls = true,
-  totalBooksCount,
-  favoritesOnly = false,
-  onClearFavoritesOnly,
+  isViewingFavorites: isViewingFavoritesProp,
+  emptyTitle,
+  emptyDescription,
 }) => {
   const router = useRouter();
   const {
     isSaved: checkIsSaved,
     isFavorite: checkIsFavorite,
-    savedBooks,
     toggleSaveBook: toggleSave,
     toggleFavoriteBook: toggleFavorite,
     cloudBookshelves,
     cloudBookshelfItems,
     activeBookshelfId,
-    setActiveBookshelfId,
-    createCloudBookshelf,
-    updateCloudBookshelf,
-    deleteCloudBookshelf,
     moveBookToShelf,
   } = useHydratedBookshelf();
   const user = useAuthStore((s) => s.user);
@@ -101,8 +93,6 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
   const readingProgress = useReaderStore((s) => s.readingProgress);
   const {
     isBookOffline,
-    offlineBooks = EMPTY_OFFLINE_BOOKS,
-    isLoaded: isOfflineLoaded,
     downloadBook,
     removeBook,
     downloadingBookId,
@@ -121,14 +111,6 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
     downloadBook,
   });
 
-  const [isCreatingShelf, setIsCreatingShelf] = useState(false);
-  const [newShelfName, setNewShelfName] = useState('');
-  const [newShelfIsPublic, setNewShelfIsPublic] = useState(true);
-  const [editingShelfId, setEditingShelfId] = useState<string | null>(null);
-  const [editingShelfName, setEditingShelfName] = useState('');
-  const [editingShelfIsPublic, setEditingShelfIsPublic] = useState(true);
-  const [deletingShelfId, setDeletingShelfId] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedMobileBook, setSelectedMobileBook] = useState<CatalogBook | null>(null);
   const [activeSpineBookId, setActiveSpineBookId] = useState<number | null>(null);
   const [symposiumBook, setSymposiumBook] = useState<CatalogBook | null>(null);
@@ -217,90 +199,29 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
     [country, isNetworkOffline, isBookOffline, isTouchDevice, onBookClick, router]
   );
 
-  const handleCreateShelf = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newShelfName.trim() || isSubmitting) return;
-
-    try {
-      setIsSubmitting(true);
-      const newShelf = await createCloudBookshelf(newShelfName.trim(), user?.id || '', newShelfIsPublic);
-      if (newShelf) {
-        setActiveBookshelfId(newShelf.id);
-        setNewShelfName('');
-        setNewShelfIsPublic(true);
-        setIsCreatingShelf(false);
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleRenameShelf = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingShelfId || !editingShelfName.trim() || isSubmitting) return;
-
-    try {
-      setIsSubmitting(true);
-      await updateCloudBookshelf(editingShelfId, editingShelfName.trim(), user?.id || '', editingShelfIsPublic);
-      setEditingShelfId(null);
-      setEditingShelfName('');
-      setEditingShelfIsPublic(true);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDeleteShelf = async () => {
-    if (!deletingShelfId || isSubmitting) return;
-
-    try {
-      setIsSubmitting(true);
-      await deleteCloudBookshelf(deletingShelfId, user?.id || '');
-      setDeletingShelfId(null);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const downloadedSavedBooks = useMemo(() => {
-    return mergeDownloadedShelfBooks(savedBooks, offlineBooks, isBookOffline);
-  }, [savedBooks, offlineBooks, isBookOffline]);
-
   const {
     defaultShelf,
     currentActiveShelfId,
+    activeShelf,
     isViewingDownloaded,
+    isViewingFavorites: isViewingFavoritesState,
     isViewingGeneral,
   } = resolveBookshelfViewState({
     cloudBookshelves,
     activeBookshelfId,
     downloadedShelfId: DOWNLOADED_SHELF_ID,
+    favoritesShelfId: FAVORITES_SHELF_ID,
   });
+  const isViewingFavorites = isViewingFavoritesProp ?? isViewingFavoritesState;
   const effectiveIsViewingDownloaded = showShelfControls && isViewingDownloaded;
+  const effectiveIsViewingFavorites = showShelfControls && isViewingFavorites;
 
-  // Auto-fallback to default shelf if user was viewing Downloaded shelf and it becomes empty
-  useEffect(() => {
-    if (
-      showShelfControls &&
-      isOfflineLoaded &&
-      activeBookshelfId === DOWNLOADED_SHELF_ID &&
-      downloadedSavedBooks.length === 0
-    ) {
-      setActiveBookshelfId(defaultShelf?.id || null);
-    }
-  }, [
-    showShelfControls,
-    isOfflineLoaded,
-    activeBookshelfId,
-    downloadedSavedBooks.length,
-    defaultShelf?.id,
-    setActiveBookshelfId,
-  ]);
-
-  // On the 'General' master shelf, show all books across all collections.
-  // On 'Downloaded' virtual shelf, show only downloaded books when shelf controls are active.
+  // On 'General', 'Favorites', and 'Downloaded' shelves, use caller-provided books directly.
   // On custom shelves, filter to only the books assigned to that shelf.
   const effectiveShelfBooks = useMemo(() => {
+    if (effectiveIsViewingFavorites) {
+      return books;
+    }
     if (effectiveIsViewingDownloaded) {
       return books.filter((b) => isBookOffline(b.id));
     }
@@ -308,12 +229,17 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
       return books;
     }
     return filterCustomShelfBooks(books, cloudBookshelfItems, currentActiveShelfId);
-  }, [effectiveIsViewingDownloaded, isBookOffline, showShelfControls, cloudBookshelves.length, isViewingGeneral, cloudBookshelfItems, currentActiveShelfId, books]);
-
-  // Partition shelf books into public domain titles in current jurisdiction vs copyright-restricted titles
-  const { downloadableBooks, restrictedBooks } = useMemo(() => {
-    return partitionBooksByJurisdiction(effectiveShelfBooks, country);
-  }, [effectiveShelfBooks, country]);
+  }, [
+    effectiveIsViewingFavorites,
+    effectiveIsViewingDownloaded,
+    isBookOffline,
+    showShelfControls,
+    cloudBookshelves.length,
+    isViewingGeneral,
+    cloudBookshelfItems,
+    currentActiveShelfId,
+    books,
+  ]);
 
   // Chunk books into sequential (Bookshelf page) or balanced compact (Catalog) rows
   const shelves = useMemo(
@@ -326,10 +252,13 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
     [shelves, shelfCapacity]
   );
 
-  const activeShelf = cloudBookshelves.find((s) => s.id === currentActiveShelfId) || defaultShelf;
-  const activeShelfDisplayName = effectiveIsViewingDownloaded
+  const activeShelfDisplayName = effectiveIsViewingFavorites
+    ? 'Favorites'
+    : effectiveIsViewingDownloaded
     ? 'Downloaded'
     : (activeShelf?.is_default ? 'General' : (activeShelf?.name || 'General'));
+  const resolvedAssignableShelfId =
+    isViewingFavorites || isViewingDownloaded ? undefined : currentActiveShelfId;
 
   return (
     <div
@@ -338,75 +267,68 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
       ref={containerRef}
     >
       <div className="w-full space-y-6 sm:space-y-8">
-        {/* Cloud Bookshelf Header & Multi-Shelf Switcher */}
-        {showShelfControls && (
-          <BookshelfHeaderBar
-            user={user}
-            cloudBookshelves={cloudBookshelves}
-            cloudBookshelfItems={cloudBookshelfItems}
-            activeBookshelfId={activeBookshelfId}
-            downloadedShelfId={DOWNLOADED_SHELF_ID}
-            downloadedCount={downloadedSavedBooks.length}
-            totalBooksCount={totalBooksCount}
-            booksCount={books.length}
-            activeShelf={activeShelf}
-            isViewingDownloaded={isViewingDownloaded}
-            effectiveShelfBooksCount={effectiveShelfBooks.length}
-            hasOnlyRestrictedBooks={
-              effectiveShelfBooks.length > 0 &&
-              downloadableBooks.length === 0 &&
-              restrictedBooks.length > 0
-            }
-            country={country}
-            onSelectShelf={setActiveBookshelfId}
-            onOpenCreateShelf={() => setIsCreatingShelf(true)}
-            onStartEditShelf={(shelf) => {
-              setEditingShelfId(shelf.id);
-              setEditingShelfName(shelf.name);
-              setEditingShelfIsPublic(shelf.is_public ?? true);
-            }}
-            onStartDeleteShelf={setDeletingShelfId}
-          />
-        )}
-
-      {/* Empty State vs Hardwood Shelf Rails with tactile page turn */}
+      {/* Hardwood Shelf Rails with tactile page turn */}
       <div
-        key={showShelfControls ? `shelf-content-${isViewingGeneral ? 'general' : (currentActiveShelfId || 'general')}` : 'shelf-content-catalog'}
+        key={
+          showShelfControls
+            ? `shelf-content-${
+                effectiveIsViewingFavorites
+                  ? 'favorites'
+                  : effectiveIsViewingDownloaded
+                  ? 'downloaded'
+                  : isViewingGeneral
+                  ? 'general'
+                  : currentActiveShelfId || 'general'
+              }`
+            : 'shelf-content-catalog'
+        }
         className="animate-page-turn w-full"
         data-testid="shelf-content-container"
       >
         {effectiveShelfBooks.length === 0 ? (
           <CollectionEmptyState
-            icon={showShelfControls ? <Library className="w-8 h-8" /> : <BookOpen className="w-8 h-8" />}
-            iconContainerClassName="bg-primary/10 text-primary"
+            icon={
+              effectiveIsViewingFavorites ? (
+                <Heart className="w-8 h-8" />
+              ) : showShelfControls ? (
+                <Library className="w-8 h-8" />
+              ) : (
+                <BookOpen className="w-8 h-8" />
+              )
+            }
+            iconContainerClassName={
+              effectiveIsViewingFavorites
+                ? 'bg-destructive/10 text-destructive'
+                : 'bg-primary/10 text-primary'
+            }
             title={
-              searchQuery?.trim()
+              emptyTitle ??
+              (searchQuery?.trim()
                 ? !showShelfControls
                   ? `No volumes found matching "${searchQuery}"`
                   : `No books found matching "${searchQuery}" on "${activeShelfDisplayName}"`
-                : showShelfControls && favoritesOnly
-                ? `No favorited volumes on "${activeShelfDisplayName}"`
+                : effectiveIsViewingFavorites
+                ? 'No favorite books yet'
                 : !showShelfControls
                 ? 'No volumes found'
-                : `No books found on "${activeShelfDisplayName}"`
+                : `No books found on "${activeShelfDisplayName}"`)
             }
             description={
-              searchQuery?.trim()
+              emptyDescription ??
+              (searchQuery?.trim()
                 ? !showShelfControls
                   ? 'Try searching for different keywords or clear the search filter.'
                   : 'Try searching for different keywords or clear the search query to see all books on this shelf.'
-                : showShelfControls && favoritesOnly
-                ? 'Click the heart icon on any shelved volume, or turn off the Favorites filter to see every book on this shelf.'
+                : effectiveIsViewingFavorites
+                ? 'Click the heart icon on any work to save it to your favorites.'
                 : !showShelfControls
                 ? 'Try adjusting your search criteria or explore other categories in the catalog.'
                 : isViewingGeneral
                 ? 'Save your favorite books from the catalog to curate your personal classic library.'
-                : 'Add books to this shelf using the "Move to Shelf" selector on book spine hover cards.'
+                : 'Add books to this shelf using the "Move to Shelf" selector on book spine hover cards.')
             }
             onExploreCatalog={
-              !(searchQuery?.trim() && onClearSearch) &&
-              !(showShelfControls && favoritesOnly && onClearFavoritesOnly) &&
-              showShelfControls
+              !(searchQuery?.trim() && onClearSearch) && showShelfControls
                 ? () => {
                     if (onBrowseCatalog) {
                       onBrowseCatalog();
@@ -417,9 +339,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                 : undefined
             }
             actions={
-              (searchQuery?.trim() && onClearSearch) ||
-              (showShelfControls && favoritesOnly && onClearFavoritesOnly) ||
-              (showShelfControls && !user) ? (
+              (searchQuery?.trim() && onClearSearch) || (showShelfControls && !user) ? (
                 <>
                   {searchQuery?.trim() && onClearSearch && (
                     <Button
@@ -429,16 +349,6 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                       className={COLLECTION_EMPTY_ACTION_CLASS}
                     >
                       <span>Clear Search</span>
-                    </Button>
-                  )}
-                  {showShelfControls && favoritesOnly && onClearFavoritesOnly && (
-                    <Button
-                      variant="outline"
-                      size="md"
-                      onClick={onClearFavoritesOnly}
-                      className={COLLECTION_EMPTY_ACTION_CLASS}
-                    >
-                      <span>Show All Shelf Books</span>
                     </Button>
                   )}
                   {showShelfControls && !user && (
@@ -512,7 +422,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                             cloudBookshelves={cloudBookshelves}
                             cloudBookshelfItems={cloudBookshelfItems}
                             defaultShelfId={defaultShelf?.id}
-                            currentActiveShelfId={currentActiveShelfId}
+                            currentActiveShelfId={resolvedAssignableShelfId}
                             userId={user?.id}
                             onMoveBookToShelf={moveBookToShelf}
                             isActive={activeSpineBookId === book.id}
@@ -561,42 +471,10 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
         cloudBookshelves={cloudBookshelves}
         cloudBookshelfItems={cloudBookshelfItems}
         defaultShelfId={defaultShelf?.id}
-        currentActiveShelfId={currentActiveShelfId}
+        currentActiveShelfId={resolvedAssignableShelfId}
         userId={user?.id}
         onMoveBookToShelf={moveBookToShelf}
       />
-
-      {/* Shelf Management Modals (Create / Rename / Delete) */}
-      {showShelfControls && (
-        <BookshelfManageModals
-          isCreatingShelf={isCreatingShelf}
-          newShelfName={newShelfName}
-          newShelfIsPublic={newShelfIsPublic}
-          onNewShelfNameChange={setNewShelfName}
-          onNewShelfIsPublicChange={setNewShelfIsPublic}
-          onCloseCreateShelf={() => {
-            setIsCreatingShelf(false);
-            setNewShelfName('');
-            setNewShelfIsPublic(true);
-          }}
-          onCreateShelf={handleCreateShelf}
-          editingShelfId={editingShelfId}
-          editingShelfName={editingShelfName}
-          editingShelfIsPublic={editingShelfIsPublic}
-          onEditingShelfNameChange={setEditingShelfName}
-          onEditingShelfIsPublicChange={setEditingShelfIsPublic}
-          onCloseRenameShelf={() => {
-            setEditingShelfId(null);
-            setEditingShelfName('');
-            setEditingShelfIsPublic(true);
-          }}
-          onRenameShelf={handleRenameShelf}
-          deletingShelfId={deletingShelfId}
-          onCloseDeleteShelf={() => setDeletingShelfId(null)}
-          onDeleteShelf={handleDeleteShelf}
-          isSubmitting={isSubmitting}
-        />
-      )}
 
       {/* Remove Single Offline Copy Confirmation Modal */}
       <RemoveOfflineBookModal

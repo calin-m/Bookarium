@@ -20,7 +20,7 @@ export const ROUTES = {
   PRIVACY: '/privacy',
   COPYRIGHT: '/copyright',
 
-  // View Clean Path Targets
+  // View Clean Path Targets (FAVORITES retained as legacy alias -> Bookshelf Favorites shelf)
   BOOKSHELF: '/bookshelf',
   FAVORITES: '/favorites',
   NOTEBOOK: '/notebook',
@@ -32,7 +32,7 @@ export const ROUTES = {
   COVER_ASSET: (id: number | string) => `/covers/${id}.jpg` as const,
   OG_BOOK_CARD: (id: number | string, shareToken?: string | null) =>
     `/og/books/${id}.png${shareToken ? `?s=${encodeURIComponent(shareToken)}` : ''}`,
-  VIEW: (view: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks') =>
+  VIEW: (view: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks') =>
     (view === 'catalog' ? '/' : (`/${view}` as const)),
 
   // API Proxy Routes

@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AccountGuestWorkspace } from './AccountGuestWorkspace';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
 vi.mock('next/link', () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -26,6 +27,10 @@ vi.mock('@/components/account/AccountAccoladesCard', () => ({
 }));
 
 describe('AccountGuestWorkspace', () => {
+  beforeEach(() => {
+    usePreferencesStore.getState().resetAllPreferencesStore();
+  });
+
   const baseProps = {
     isOffline: false,
     guestOfflineTab: 'preferences' as const,
@@ -46,6 +51,11 @@ describe('AccountGuestWorkspace', () => {
 
     expect(screen.queryByTestId('guest-offline-workspace')).not.toBeInTheDocument();
     expect(screen.getByTestId('guest-signin-card')).toBeInTheDocument();
+    expect(screen.getByTestId('offline-storage-limit-panel')).toHaveTextContent(
+      '0.0 MB / 250 MB (0 volumes)'
+    );
+    fireEvent.click(screen.getByTestId('offline-limit-preset-2048'));
+    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(2048);
 
     fireEvent.click(screen.getByRole('button', { name: /Sign In \/ Sign Up/i }));
     expect(baseProps.onOpenAuthModal).toHaveBeenCalledWith('sign_in');

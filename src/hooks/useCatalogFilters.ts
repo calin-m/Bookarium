@@ -3,6 +3,7 @@ import { useSearchParams, usePathname } from 'next/navigation';
 import { LITERARY_ERAS, CATALOG_LANGUAGES, GENRE_FACETS, FORMAT_FILTERS } from '@/config/catalog-filters';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { parseBookIdSearchQuery } from '@/lib/smart-search';
+import { FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 
 function subscribeMobile(callback: () => void) {
   if (typeof window === 'undefined' || !window.matchMedia) return () => {};
@@ -26,7 +27,7 @@ export interface ActiveFilterChip {
   type: 'search' | 'topic' | 'language' | 'era' | 'format';
 }
 
-export type CatalogView = 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+export type CatalogView = 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
 export type CatalogViewMode = 'grid' | 'shelf';
 export type CatalogSortOption = 'popular' | 'descending' | 'ascending' | '';
 
@@ -44,7 +45,7 @@ export interface CatalogQueryParams {
 }
 
 export function normalizeCatalogView(raw?: string | null): CatalogView {
-  if (raw === 'likes' || raw === 'favorites') return 'favorites';
+  if (raw === 'likes' || raw === 'favorites') return 'bookshelf';
   if (raw && ['catalog', 'bookshelf', 'notebook', 'bookmarks'].includes(raw)) {
     return raw as CatalogView;
   }
@@ -87,7 +88,15 @@ export function parseFiltersFromUrl(
   if (pathSegment && ['catalog', 'bookshelf', 'favorites', 'notebook', 'bookmarks'].includes(pathSegment)) {
     pathView = normalizeCatalogView(pathSegment);
   }
-  const queryView = sp?.get('view') ? normalizeCatalogView(sp.get('view')) : undefined;
+  const rawQueryView = sp?.get('view')?.toLowerCase() ?? '';
+  const queryView = rawQueryView ? normalizeCatalogView(rawQueryView) : undefined;
+
+  const isLegacyFavoritesPath = pathSegment === 'favorites';
+  const isLegacyFavoritesQuery =
+    (!pathSegment || pathSegment === 'catalog') &&
+    (rawQueryView === 'favorites' || rawQueryView === 'likes');
+  const requestedShelfId: typeof FAVORITES_SHELF_ID | null =
+    isLegacyFavoritesPath || isLegacyFavoritesQuery ? FAVORITES_SHELF_ID : null;
 
   const rawPage = sp?.get('page');
   const parsedPage = rawPage ? parseInt(rawPage, 10) : undefined;
@@ -110,6 +119,7 @@ export function parseFiltersFromUrl(
     size: parsedSize || 16,
     explicitSize: parsedSize,
     view: pathView || queryView || 'catalog',
+    requestedShelfId,
   };
 }
 
@@ -124,23 +134,35 @@ export function useCatalogFilters() {
   }, [pathname, searchParams]);
 
   const [activeView, setActiveView] = useState<CatalogView>(() => initialParams.view);
+  const [favoritesShortcutSeq, setFavoritesShortcutSeq] = useState<number>(() =>
+    initialParams.requestedShelfId === FAVORITES_SHELF_ID ? 1 : 0
+  );
 
   // Synchronize state with Next.js router URL pathname or searchParams during render
   const cleanPath = (pathname || '').replace(/^\/+|\/+$/g, '').toLowerCase();
+  const rawQueryView = searchParams?.get('view')?.toLowerCase() ?? '';
   const currentViewFromRoute: CatalogView | null = ['bookshelf', 'favorites', 'notebook', 'bookmarks'].includes(cleanPath)
-    ? (cleanPath as CatalogView)
-    : searchParams?.get('view')
-    ? normalizeCatalogView(searchParams.get('view'))
+    ? normalizeCatalogView(cleanPath)
+    : rawQueryView
+    ? normalizeCatalogView(rawQueryView)
     : cleanPath === 'catalog' || pathname === '/'
     ? 'catalog'
     : null;
 
-  const [prevViewFromRoute, setPrevViewFromRoute] = useState<CatalogView | null>(() => initialParams.view);
+  const routeSignature = `${cleanPath}|${rawQueryView}`;
+  const [prevRouteSignature, setPrevRouteSignature] = useState<string>(routeSignature);
 
-  if (currentViewFromRoute !== prevViewFromRoute) {
-    setPrevViewFromRoute(currentViewFromRoute);
+  if (routeSignature !== prevRouteSignature) {
+    setPrevRouteSignature(routeSignature);
     if (currentViewFromRoute) {
       setActiveView(currentViewFromRoute);
+    }
+    const isFavoritesRoute =
+      cleanPath === 'favorites' ||
+      ((!cleanPath || cleanPath === 'catalog') &&
+        (rawQueryView === 'favorites' || rawQueryView === 'likes'));
+    if (isFavoritesRoute) {
+      setFavoritesShortcutSeq((n) => n + 1);
     }
   }
   const [search, setSearch] = useState(() => initialParams.search);
@@ -184,7 +206,7 @@ export function useCatalogFilters() {
       }
 
       if (activeView !== 'catalog') {
-        // View-scoped: non-catalog views (bookshelf, favorites, notebook, bookmarks)
+        // View-scoped: non-catalog views (bookshelf, notebook, bookmarks)
         // are personal collections and do not carry catalog pagination or search queries.
         const targetPath = `/${activeView}`;
         const currentRelativeUrl = `${window.location.pathname}${window.location.search}`;
@@ -240,6 +262,9 @@ export function useCatalogFilters() {
       setPage(parsed.page);
       setExplicitPageSize(parsed.explicitSize ?? null);
       setActiveView(parsed.view);
+      if (parsed.requestedShelfId === FAVORITES_SHELF_ID) {
+        setFavoritesShortcutSeq((n) => n + 1);
+      }
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -421,6 +446,7 @@ export function useCatalogFilters() {
   return {
     // State
     activeView,
+    favoritesShortcutSeq,
     search,
     topic,
     language,

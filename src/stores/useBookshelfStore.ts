@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
+import { DOWNLOADED_SHELF_ID, FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 import { useAuthStore } from './useAuthStore';
 import { useReaderStore } from './useReaderStore';
 import {
@@ -177,7 +178,10 @@ export const useBookshelfStore = create<BookshelfState>()(
           favoriteBookIds,
         } = get();
         const exists = savedBooks.some((b) => b.id === book.id);
-        const effectiveActiveId = activeBookshelfId === '__downloaded__' ? null : activeBookshelfId;
+        const effectiveActiveId =
+          activeBookshelfId === DOWNLOADED_SHELF_ID || activeBookshelfId === FAVORITES_SHELF_ID
+            ? null
+            : activeBookshelfId;
         const targetShelfId =
           effectiveActiveId ||
           cloudBookshelves.find((s) => s.is_default)?.id ||

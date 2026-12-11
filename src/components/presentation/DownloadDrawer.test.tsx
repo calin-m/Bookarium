@@ -15,16 +15,22 @@ vi.mock('@/components/reader/BookReaderClient', () => ({
 
 vi.mock('@/lib/offline-storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
+  const getAllOfflineBookMetas = vi.fn().mockResolvedValue([]);
   return {
     ...actual,
     getOfflineBookIds: vi.fn().mockResolvedValue([]),
-    getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
+    getAllOfflineBookMetas,
+    getAllOfflineBookMetasAndUsage: vi.fn(async () => ({
+      books: await getAllOfflineBookMetas(),
+      usageBytes: 0,
+    })),
     getOfflineBook: vi.fn().mockResolvedValue(null),
     getOfflineBookRecord: vi.fn().mockResolvedValue(null),
     getOfflineBookCover: vi.fn().mockResolvedValue(null),
     saveOfflineBook: vi.fn().mockResolvedValue(undefined),
     removeOfflineBook: vi.fn().mockResolvedValue(undefined),
     getStorageQuota: vi.fn().mockResolvedValue(null),
+    requestPersistentOfflineStorage: vi.fn().mockResolvedValue(true),
     OFFLINE_BOOKS_UPDATED_EVENT: 'bookarium:offline-updated',
     notifyOfflineStorageChanged: vi.fn(),
   };
@@ -1055,6 +1061,7 @@ describe('DownloadDrawer component', () => {
     const useOfflineSpy = vi.spyOn(offlineHook, 'useOfflineBooks').mockReturnValue({
       offlineBookIds: [],
       offlineBooks: [],
+      offlineBooksBytes: 0,
       isLoaded: true,
       isBookOffline: () => false,
       downloadBook: vi.fn().mockResolvedValue(false),
@@ -1065,6 +1072,7 @@ describe('DownloadDrawer component', () => {
       clearOfflineError: clearErrMock,
       storageQuota: null,
       refreshStorageQuota: vi.fn().mockResolvedValue(undefined),
+      requestPersistentStorage: vi.fn().mockResolvedValue(null),
       refreshOfflineIds: vi.fn().mockResolvedValue(undefined),
     });
 

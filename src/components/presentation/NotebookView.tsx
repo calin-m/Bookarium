@@ -108,7 +108,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
   const [selectedColor, setSelectedColor] = useState<HighlightColor | 'all'>('all');
   const [groupMode, setGroupMode] = useState<'volume' | 'chronological'>('volume');
   const [chronoSort, setChronoSort] = useState<NotebookChronoSortOption>('date_desc');
-  const [volumeSort, setVolumeSort] = useState<NotebookVolumeSortOption>('title_asc');
+  const [volumeSort, setVolumeSort] = useState<NotebookVolumeSortOption>('recent');
   const [currentPage, setCurrentPage] = useState(1);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
   const [annotationToDelete, setAnnotationToDelete] = useState<Annotation | null>(null);
@@ -324,7 +324,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
     if (selectedColor !== 'all') count++;
     if (marginaliaSourceFilter !== 'all') count++;
     if (searchQuery.trim().length > 0) count++;
-    if (groupMode === 'volume' ? volumeSort !== 'title_asc' : chronoSort !== 'date_desc') count++;
+    if (groupMode === 'volume' ? volumeSort !== 'recent' : chronoSort !== 'date_desc') count++;
     return count;
   }, [selectedColor, marginaliaSourceFilter, searchQuery, groupMode, volumeSort, chronoSort]);
 
@@ -470,7 +470,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
                     setSearchQuery('');
                     setSelectedColor('all');
                     if (groupMode === 'volume') {
-                      setVolumeSort('title_asc');
+                      setVolumeSort('recent');
                     } else {
                       setChronoSort('date_desc');
                     }
@@ -645,7 +645,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           setSelectedColor('all');
           setMarginaliaSourceFilter('all');
           setGroupMode('volume');
-          setVolumeSort('title_asc');
+          setVolumeSort('recent');
           setChronoSort('date_desc');
         }}
       />

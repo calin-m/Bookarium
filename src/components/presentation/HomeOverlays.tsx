@@ -78,9 +78,14 @@ export interface HomeOverlaysProps {
   collectionDrawerProps: Omit<CollectionFilterDrawerProps, 'isOpen' | 'onClose'>;
   collectionBottomDockProps: Pick<
     CollectionBottomDockProps,
-    'activeFilterCount' | 'sortDirection' | 'onDirectionToggle' | 'isDirectionDisabled'
+    | 'activeFilterCount'
+    | 'sortDirection'
+    | 'onDirectionToggle'
+    | 'isDirectionDisabled'
+    | 'layoutMode'
+    | 'onLayoutModeToggle'
   >;
-  confirmClearType: 'shelf' | 'favorites' | null;
+  confirmClearType: 'shelf' | null;
   clearModalCopy: {
     title: string;
     heading: string;
@@ -223,7 +228,7 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
         />
       )}
 
-      {/* Mobile Floating Search for Bookshelf & Favorites */}
+      {/* Mobile Floating Search for Bookshelf */}
       {isCollectionViewActive && (
         <CollectionFloatingSearch
           isOpen={isCollectionSearchOpen}
@@ -238,7 +243,7 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
         />
       )}
 
-      {/* Mobile Filter & Sort Drawer for Bookshelf & Favorites */}
+      {/* Mobile Filter & Sort Drawer for Bookshelf */}
       {isCollectionViewActive && (
         <CollectionFilterDrawer
           isOpen={isCollectionFilterDrawerOpen}
@@ -249,7 +254,7 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
         />
       )}
 
-      {/* Mobile Capsule Bottom Dock for Bookshelf & Favorites */}
+      {/* Mobile Capsule Bottom Dock for Bookshelf */}
       {isCollectionViewActive && totalCollectionCount > 0 && (
         <CollectionBottomDock
           searchQuery={collectionSearchQuery}
@@ -262,6 +267,8 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
           sortDirection={collectionBottomDockProps.sortDirection}
           onDirectionToggle={collectionBottomDockProps.onDirectionToggle}
           isDirectionDisabled={collectionBottomDockProps.isDirectionDisabled}
+          layoutMode={collectionBottomDockProps.layoutMode}
+          onLayoutModeToggle={collectionBottomDockProps.onLayoutModeToggle}
         />
       )}
 

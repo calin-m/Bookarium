@@ -7,6 +7,21 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 vi.mock('@/lib/offline-storage', () => {
   let batchDepth = 0;
   let pendingNotify = false;
+  const mockGetAllOfflineBookMetas = vi.fn().mockResolvedValue([
+    {
+      id: 11,
+      title: "Alice's Adventures in Wonderland",
+      authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 0,
+    },
+  ]);
   const emit = () => {
     if (batchDepth > 0) {
       pendingNotify = true;
@@ -32,21 +47,11 @@ vi.mock('@/lib/offline-storage', () => {
       }
     }),
     getOfflineBookIds: vi.fn().mockResolvedValue([11]),
-    getAllOfflineBookMetas: vi.fn().mockResolvedValue([
-      {
-        id: 11,
-        title: "Alice's Adventures in Wonderland",
-        authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
-        translators: [],
-        subjects: [],
-        bookshelves: [],
-        languages: ['en'],
-        copyright: false,
-        media_type: 'Text',
-        formats: {},
-        download_count: 0,
-      },
-    ]),
+    getAllOfflineBookMetas: mockGetAllOfflineBookMetas,
+    getAllOfflineBookMetasAndUsage: vi.fn(async () => ({
+      books: await mockGetAllOfflineBookMetas(),
+      usageBytes: 4096,
+    })),
     saveOfflineBook: vi.fn(async () => {
       emit();
     }),
@@ -58,7 +63,9 @@ vi.mock('@/lib/offline-storage', () => {
       quotaBytes: 10240,
       percentUsed: 10,
       isNearQuota: false,
+      isPersisted: false,
     }),
+    requestPersistentOfflineStorage: vi.fn().mockResolvedValue(true),
   };
 });
 
@@ -526,6 +533,7 @@ describe('useOfflineBooks hook', () => {
       quotaBytes: 10240,
       percentUsed: 20,
       isNearQuota: false,
+      isPersisted: false,
     });
     await act(async () => {
       await result.current.refreshStorageQuota();
@@ -538,6 +546,7 @@ describe('useOfflineBooks hook', () => {
       quotaBytes: 20480,
       percentUsed: 10,
       isNearQuota: false,
+      isPersisted: true,
     });
     await act(async () => {
       await result.current.refreshStorageQuota();
@@ -989,5 +998,31 @@ describe('useOfflineBooks hook', () => {
       })
     );
     fetchSpy.mockRestore();
+  });
+
+  it('tracks exact offlineBooksBytes, refreshes isPersisted via requestPersistentStorage, and triggers persistence on download', async () => {
+    const {
+      getAllOfflineBookMetasAndUsage,
+      requestPersistentOfflineStorage,
+      getOfflineBookIds,
+    } = await import('@/lib/offline-storage');
+    vi.mocked(getOfflineBookIds).mockResolvedValue([11]);
+    vi.mocked(getAllOfflineBookMetasAndUsage).mockResolvedValue({
+      books: [mockBooks[0]],
+      usageBytes: 5 * 1024 * 1024,
+    });
+
+    const { result } = renderHook(() => useOfflineBooks());
+    await waitFor(() => {
+      expect(result.current.offlineBooksBytes).toBe(5 * 1024 * 1024);
+      expect(result.current.storageQuota?.isPersisted).toBe(false);
+    });
+
+    const granted = await act(async () => await result.current.requestPersistentStorage());
+    expect(granted).toBe(true);
+    expect(requestPersistentOfflineStorage).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.storageQuota?.isPersisted).toBe(true);
+    });
   });
 });

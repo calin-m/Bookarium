@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { LayoutGrid, Library, RotateCcw, AlertTriangle, BookOpen, Heart, ChevronLeft, ChevronRight, Loader2, Info } from 'lucide-react';
 
 export type BookViewMode = 'grid' | 'shelf';
@@ -85,11 +86,9 @@ export interface BookGridProps {
   onBrowseCatalog?: () => void;
   searchQuery?: string;
   onClearSearch?: () => void;
-  activeView?: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+  activeView?: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
   showShelfControls?: boolean;
-  totalBooksCount?: number;
-  favoritesOnly?: boolean;
-  onClearFavoritesOnly?: () => void;
+  isViewingFavorites?: boolean;
   onTopicClick?: (topic: string) => void;
   pageSize?: number;
 }
@@ -117,9 +116,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
   onClearSearch,
   activeView,
   showShelfControls,
-  totalBooksCount,
-  favoritesOnly = false,
-  onClearFavoritesOnly,
+  isViewingFavorites = false,
   onTopicClick,
   pageSize = 16,
 }) => {
@@ -127,6 +124,8 @@ export const BookGrid: React.FC<BookGridProps> = ({
   const activeViewMode = controlledViewMode ?? internalViewMode;
   const shouldShowShelfControls = showShelfControls ?? (activeView === 'bookshelf');
   const { isBookOffline } = useOfflineBooks();
+  const user = useAuthStore((s) => s.user);
+  const openAuthModal = useAuthStore((s) => s.openAuthModal);
 
   const handleViewToggle = (mode: BookViewMode) => {
     if (onViewModeChange) {
@@ -250,26 +249,55 @@ export const BookGrid: React.FC<BookGridProps> = ({
   ) : null;
 
   if (activeViewMode !== 'shelf' && books.length === 0) {
-    const isFavoritesEmpty = activeView === 'favorites';
+    const isFavoritesEmpty = activeView === 'bookshelf' && isViewingFavorites;
+    const isBookshelfGridEmpty = activeView === 'bookshelf';
     const emptyState = (
       <CollectionEmptyState
-        icon={isFavoritesEmpty ? <Heart className="w-8 h-8" /> : <BookOpen className="w-8 h-8" />}
+        icon={
+          isFavoritesEmpty ? (
+            <Heart className="w-8 h-8" />
+          ) : isBookshelfGridEmpty ? (
+            <Library className="w-8 h-8" />
+          ) : (
+            <BookOpen className="w-8 h-8" />
+          )
+        }
         iconContainerClassName={
-          isFavoritesEmpty ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'
+          isFavoritesEmpty
+            ? 'bg-destructive/10 text-destructive'
+            : isBookshelfGridEmpty
+            ? 'bg-primary/10 text-primary'
+            : 'bg-muted text-muted-foreground'
         }
         title={emptyTitle}
         description={emptyDescription}
-        onExploreCatalog={isFavoritesEmpty && !onClearSearch ? onBrowseCatalog : undefined}
+        onExploreCatalog={
+          isBookshelfGridEmpty && !onClearSearch ? onBrowseCatalog : undefined
+        }
         actions={
-          onClearSearch ? (
-            <Button
-              variant="outline"
-              size="md"
-              onClick={onClearSearch}
-              className={COLLECTION_EMPTY_ACTION_CLASS}
-            >
-              <span>Clear Search</span>
-            </Button>
+          onClearSearch || (isBookshelfGridEmpty && !user) ? (
+            <>
+              {onClearSearch && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={onClearSearch}
+                  className={COLLECTION_EMPTY_ACTION_CLASS}
+                >
+                  <span>Clear Search</span>
+                </Button>
+              )}
+              {isBookshelfGridEmpty && !user && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={() => openAuthModal('sign_in')}
+                  className={COLLECTION_EMPTY_ACTION_CLASS}
+                >
+                  <span>Sign In</span>
+                </Button>
+              )}
+            </>
           ) : undefined
         }
       />
@@ -299,9 +327,10 @@ export const BookGrid: React.FC<BookGridProps> = ({
           <SegmentedControl<BookViewMode>
             value={activeViewMode}
             onChange={handleViewToggle}
-            className="flex items-center gap-1 bg-muted p-1 rounded-lg border border-border"
-            optionClassName="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-mono transition-all"
-            activeClassName="bg-card text-foreground shadow-xs font-bold"
+            toggleOnActiveClick={true}
+            className="flex items-center bg-muted rounded-lg border border-border overflow-hidden"
+            optionClassName="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded text-xs font-mono transition-all cursor-pointer"
+            activeClassName="bg-card text-foreground shadow-xs font-bold ring-2 ring-inset ring-muted"
             inactiveClassName="text-muted-foreground hover:text-foreground"
             options={[
               {
@@ -331,9 +360,9 @@ export const BookGrid: React.FC<BookGridProps> = ({
             searchQuery={searchQuery}
             onClearSearch={onClearSearch}
             showShelfControls={shouldShowShelfControls}
-            totalBooksCount={totalBooksCount}
-            favoritesOnly={favoritesOnly}
-            onClearFavoritesOnly={onClearFavoritesOnly}
+            isViewingFavorites={isViewingFavorites}
+            emptyTitle={emptyTitle}
+            emptyDescription={emptyDescription}
           />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-6">

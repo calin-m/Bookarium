@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import React from 'react';
-import { BookshelfRack, calculateShelfCapacity } from './BookshelfRack';
+import { BookshelfRack, calculateShelfCapacity, FAVORITES_SHELF_ID } from './BookshelfRack';
 import { resolveShelfRowLayout } from '@/config/spine-styles';
 import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
@@ -20,13 +20,19 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/offline-storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/offline-storage')>();
+  const getAllOfflineBookMetas = vi.fn().mockResolvedValue([]);
   return {
     ...actual,
     getOfflineBookIds: vi.fn().mockResolvedValue([]),
-    getAllOfflineBookMetas: vi.fn().mockResolvedValue([]),
+    getAllOfflineBookMetas,
+    getAllOfflineBookMetasAndUsage: vi.fn(async () => ({
+      books: await getAllOfflineBookMetas(),
+      usageBytes: 0,
+    })),
     saveOfflineBook: vi.fn().mockResolvedValue(undefined),
     removeOfflineBook: vi.fn().mockResolvedValue(undefined),
     getStorageQuota: vi.fn().mockResolvedValue(null),
+    requestPersistentOfflineStorage: vi.fn().mockResolvedValue(true),
   };
 });
 
@@ -213,13 +219,6 @@ describe('BookshelfRack Component', () => {
     expect(useBookshelfStore.getState().isBookFavorite(mockBooks[0].id)).toBe(true);
   });
 
-  it('omits redundant Guest Mode text and shelf-bar Sign In button when unauthenticated', () => {
-    render(<BookshelfRack books={mockBooks} />);
-    expect(screen.queryByText('Guest Mode')).not.toBeInTheDocument();
-    expect(screen.queryByText(/\(Local\)/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Sign In$/i })).not.toBeInTheDocument();
-  });
-
   it('displays rounded integer percentage for reading progress', () => {
     useReaderStore.setState({
       readingProgress: {
@@ -240,137 +239,6 @@ describe('BookshelfRack Component', () => {
 
     render(<BookshelfRack books={mockBooks} />);
     expect(screen.getByText('0% read')).toBeInTheDocument();
-  });
-
-  it('renders cloud shelves and allows switching active shelf', () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Philosophy', is_default: false, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-2',
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    expect(screen.getByRole('button', { name: 'General' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Philosophy' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'General' }));
-    expect(useBookshelfStore.getState().activeBookshelfId).toBe('shelf-1');
-  });
-
-  it('opens rename shelf modal and submits new shelf name', async () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    const updateMock = vi.fn().mockResolvedValue(true);
-
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Philosophy', is_default: false, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-2',
-      updateCloudBookshelf: updateMock,
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    const renameBtn = screen.getByLabelText('Rename Philosophy');
-    fireEvent.click(renameBtn);
-    expect(screen.getByText('Rename Bookshelf')).toBeInTheDocument();
-
-    // Cancel rename modal
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByText('Rename Bookshelf')).not.toBeInTheDocument();
-
-    // Open and submit rename
-    fireEvent.click(renameBtn);
-    const renameInput = screen.getByPlaceholderText('Shelf Name');
-    fireEvent.change(renameInput, { target: { value: 'Greek Philosophy' } });
-    await act(async () => {
-      fireEvent.click(screen.getByText('Save'));
-    });
-
-    expect(updateMock).toHaveBeenCalledWith('shelf-2', 'Greek Philosophy', 'user-1', true);
-    expect(screen.queryByText('Rename Bookshelf')).not.toBeInTheDocument();
-  });
-
-  it('opens delete shelf modal and confirms custom shelf deletion', async () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    const deleteMock = vi.fn().mockResolvedValue(true);
-
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Philosophy', is_default: false, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-2',
-      deleteCloudBookshelf: deleteMock,
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    const deleteBtn = screen.getByLabelText('Delete Philosophy');
-    fireEvent.click(deleteBtn);
-    expect(screen.getByText('Delete Bookshelf')).toBeInTheDocument();
-
-    // Cancel delete modal
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText('Delete Bookshelf')).not.toBeInTheDocument();
-
-    // Reopen and confirm deletion
-    fireEvent.click(deleteBtn);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Delete Shelf' }));
-    });
-
-    expect(deleteMock).toHaveBeenCalledWith('shelf-2', 'user-1');
-    expect(screen.queryByText('Delete Bookshelf')).not.toBeInTheDocument();
-  });
-
-  it('opens create shelf modal and submits a new custom shelf', async () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    const createMock = vi.fn().mockResolvedValue({ id: 'shelf-new', name: 'Poetry' });
-
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-1',
-      createCloudBookshelf: createMock,
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    const newShelfBtn = screen.getByRole('button', { name: 'Create New Shelf' });
-    fireEvent.click(newShelfBtn);
-    expect(screen.getByText('Create New Bookshelf')).toBeInTheDocument();
-
-    const createInput = screen.getByPlaceholderText('e.g. Philosophy & Logic');
-    fireEvent.change(createInput, { target: { value: 'Poetry' } });
-    await act(async () => {
-      fireEvent.click(screen.getByText('Create Shelf'));
-    });
-
-    expect(createMock).toHaveBeenCalledWith('Poetry', 'user-1', true);
-    expect(screen.queryByText('Create New Bookshelf')).not.toBeInTheDocument();
-  });
-
-  it('displays private shelf indicator on shelf pills when is_public is false', () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Secret Philosophy', is_default: false, is_public: false, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-1',
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    expect(screen.getByTestId('private-shelf-badge')).toBeInTheDocument();
   });
 
   it('renders unified empty shelf state without bottom rack padding and allows exploring catalog', () => {
@@ -413,28 +281,44 @@ describe('BookshelfRack Component', () => {
     expect(handleBrowse).toHaveBeenCalledTimes(1);
   });
 
-  it('renders contextual empty copy and Show All Shelf Books CTA when favoritesOnly matches 0 books', () => {
-    const handleClearFavorites = vi.fn();
-    render(
+  it('short-circuits custom shelf filtering for Favorites virtual shelf and renders Heart empty copy when empty', () => {
+    const handleBrowse = vi.fn();
+    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
+    useBookshelfStore.setState({
+      savedBooks: [mockBooks[0]],
+      favoriteBookIds: [mockBooks[0].id],
+      cloudBookshelves: [
+        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
+        { id: 'shelf-2', user_id: 'user-1', name: 'Gothic', is_default: false, created_at: '', updated_at: '' },
+      ],
+      cloudBookshelfItems: [],
+      activeBookshelfId: FAVORITES_SHELF_ID,
+    });
+
+    const { rerender } = render(
+      <BookshelfRack books={[mockBooks[0]]} isViewingFavorites={true} onBrowseCatalog={handleBrowse} />
+    );
+    expect(screen.getByTestId(`shelf-book-${mockBooks[0].id}`)).toBeInTheDocument();
+
+    rerender(
       <BookshelfRack
         books={[]}
-        favoritesOnly={true}
-        onClearFavoritesOnly={handleClearFavorites}
+        isViewingFavorites={true}
+        emptyTitle="No Favorites Yet"
+        emptyDescription="Click the heart icon on any classic book card to curate your favorite reading collection."
+        onBrowseCatalog={handleBrowse}
       />
     );
-
-    expect(screen.getByText(/No favorited volumes on "General"/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Explore Catalog/i })).not.toBeInTheDocument();
-
-    const showAllBtn = screen.getByRole('button', { name: /Show All Shelf Books/i });
-    fireEvent.click(showAllBtn);
-    expect(handleClearFavorites).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'No Favorites Yet' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Explore Catalog/i }));
+    expect(handleBrowse).toHaveBeenCalledTimes(1);
   });
 
   it('allows moving a book between shelves when user has multiple shelves', () => {
     useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
     const moveMock = vi.fn().mockResolvedValue(true);
     useBookshelfStore.setState({
+      savedBooks: mockBooks,
       cloudBookshelves: [
         { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
         { id: 'shelf-2', user_id: 'user-1', name: 'Philosophy', is_default: false, created_at: '', updated_at: '' },
@@ -760,7 +644,7 @@ describe('BookshelfRack Component', () => {
         expect.any(Blob),
         {
           contentFormat: 'txt',
-          maxStorageBytes: 100 * 1024 * 1024,
+          maxStorageBytes: 250 * 1024 * 1024,
         }
       );
     });
@@ -779,40 +663,6 @@ describe('BookshelfRack Component', () => {
     // Verify redundant status pill and duplicate lower clear button are not rendered
     expect(screen.queryByTestId('all-saved-offline-notice')).toBeNull();
     expect(screen.queryByRole('button', { name: /Clear Offline Shelf/i })).toBeNull();
-  });
-
-  it('renders Edit and Delete buttons on custom shelves without batch Download Shelf Offline button', () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'scholar@example.com' } as any });
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Philosophy', is_default: false, is_public: true, created_at: '', updated_at: '' },
-      ],
-      cloudBookshelfItems: [
-        {
-          bookshelf_id: 'shelf-2',
-          user_id: 'user-1',
-          book_id: mockBooks[0].id,
-          created_at: '',
-        },
-      ],
-      activeBookshelfId: 'shelf-2',
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    const actionContainer = screen.getByTestId('shelf-action-controls');
-    expect(actionContainer).toBeInTheDocument();
-
-    const editBtn = within(actionContainer).getByRole('button', { name: 'Rename Philosophy' });
-    const deleteBtn = within(actionContainer).getByRole('button', { name: 'Delete Philosophy' });
-
-    expect(editBtn).toBeInTheDocument();
-    expect(deleteBtn).toBeInTheDocument();
-
-    const buttons = within(actionContainer).getAllByRole('button');
-    expect(buttons[0]).toBe(editBtn);
-    expect(buttons[1]).toBe(deleteBtn);
   });
 
   it('skips restricted books when clicking Download Shelf Offline and renders Clear Offline Shelf when all available are cached', async () => {
@@ -846,30 +696,6 @@ describe('BookshelfRack Component', () => {
     expect(screen.queryByTestId('all-saved-offline-notice')).toBeNull();
     // Lower duplicate Clear Offline Shelf button is removed in favor of top header clear button
     expect(screen.queryByRole('button', { name: 'Clear Offline Shelf' })).toBeNull();
-
-    act(() => {
-      useJurisdictionStore.setState({ country: 'US' });
-    });
-  });
-
-  it('renders All Restricted status notice when all books on shelf are protected in visitor jurisdiction', async () => {
-    const { useJurisdictionStore } = await import('@/stores/useJurisdictionStore');
-    act(() => {
-      useJurisdictionStore.setState({ country: 'RO' });
-    });
-
-    const restrictedBook = {
-      ...mockBooks[0],
-      id: 863,
-      title: 'The Mysterious Affair at Styles',
-      authors: [{ name: 'Christie, Agatha', birth_year: 1890, death_year: 1976 }],
-    };
-
-    render(<BookshelfRack books={[restrictedBook]} />);
-
-    const notice = await screen.findByTestId('all-restricted-offline-notice');
-    expect(notice).toBeInTheDocument();
-    expect(within(notice).getByText('All Restricted in RO')).toBeInTheDocument();
 
     act(() => {
       useJurisdictionStore.setState({ country: 'US' });
@@ -918,11 +744,6 @@ describe('BookshelfRack Component', () => {
       expect(screen.queryByText(/General/i)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /browse catalog/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /explore catalog/i })).not.toBeInTheDocument();
-    });
-
-    it('displays totalBooksCount in General shelf badge when provided', () => {
-      render(<BookshelfRack books={mockBooks.slice(0, 2)} totalBooksCount={45} />);
-      expect(screen.getByText(/\(45 volumes\)/)).toBeInTheDocument();
     });
 
     it('distributes books evenly across 2 shelves when books exceed shelf capacity', () => {
@@ -1031,10 +852,9 @@ describe('BookshelfRack Component', () => {
       expect(container).toBeInTheDocument();
       expect(container).toHaveClass('animate-page-turn');
 
-      // Click on custom shelf 'Philosophy'
-      const philosophyBtn = screen.getByRole('button', { name: /philosophy/i });
+      // Switch active shelf to custom shelf 'Philosophy' via store
       act(() => {
-        fireEvent.click(philosophyBtn);
+        useBookshelfStore.setState({ activeBookshelfId: 'shelf-2' });
       });
 
       const updatedContainer = screen.getByTestId('shelf-content-container');
@@ -1077,101 +897,6 @@ describe('BookshelfRack Component', () => {
     expect(screen.queryByText(/Download Shelf Offline/i)).toBeNull();
   });
 
-  it('renders Downloaded shelf pill next to General when downloaded books exist and handles shelf switching', async () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'scholar@example.com' } as any });
-    useBookshelfStore.setState({
-      savedBooks: [mockBooks[0], mockBooks[1]],
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-1',
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([mockBooks[0].id]);
-
-    render(<BookshelfRack books={[mockBooks[0], mockBooks[1]]} />);
-
-    const downloadedPill = await screen.findByTestId('downloaded-shelf-pill');
-    expect(downloadedPill).toBeInTheDocument();
-    expect(downloadedPill).toHaveTextContent('Downloaded(1)');
-
-    fireEvent.click(downloadedPill);
-    expect(useBookshelfStore.getState().activeBookshelfId).toBe('__downloaded__');
-  });
-
-  it('renders Downloaded shelf pill in guest mode when books are downloaded', async () => {
-    useAuthStore.setState({ user: null });
-    useBookshelfStore.setState({
-      savedBooks: [mockBooks[0]],
-      cloudBookshelves: [],
-      activeBookshelfId: null,
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([mockBooks[0].id]);
-
-    render(<BookshelfRack books={[mockBooks[0]]} />);
-
-    const downloadedPill = await screen.findByTestId('downloaded-shelf-pill');
-    expect(downloadedPill).toBeInTheDocument();
-    expect(downloadedPill).toHaveTextContent('Downloaded(1)');
-  });
-
-  it('does not render Downloaded shelf pill when no books are downloaded', async () => {
-    useAuthStore.setState({ user: null });
-    useBookshelfStore.setState({
-      savedBooks: [mockBooks[0]],
-      cloudBookshelves: [],
-      activeBookshelfId: null,
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([]);
-
-    render(<BookshelfRack books={[mockBooks[0]]} />);
-
-    expect(screen.queryByTestId('downloaded-shelf-pill')).toBeNull();
-  });
-
-  it('automatically falls back from Downloaded shelf to default shelf when downloaded books become empty (signed-in)', async () => {
-    useAuthStore.setState({ user: { id: 'user-1' } as any });
-    useBookshelfStore.setState({
-      savedBooks: [],
-      cloudBookshelves: [
-        { id: 'default-shelf', name: 'General', is_default: true, user_id: 'user-1', created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: '__downloaded__',
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([]);
-
-    render(<BookshelfRack books={[]} />);
-
-    await waitFor(() => {
-      expect(useBookshelfStore.getState().activeBookshelfId).toBe('default-shelf');
-    });
-  });
-
-  it('automatically falls back from Downloaded shelf to null when downloaded books become empty (guest mode)', async () => {
-    useAuthStore.setState({ user: null });
-    useBookshelfStore.setState({
-      savedBooks: [],
-      cloudBookshelves: [],
-      activeBookshelfId: '__downloaded__',
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([]);
-
-    render(<BookshelfRack books={[]} />);
-
-    await waitFor(() => {
-      expect(useBookshelfStore.getState().activeBookshelfId).toBeNull();
-    });
-  });
-
   it('filters effective shelf books to offline books and shows Downloaded empty state in standalone Downloaded mode', async () => {
     useAuthStore.setState({ user: null });
     useBookshelfStore.setState({
@@ -1193,25 +918,6 @@ describe('BookshelfRack Component', () => {
     // When no offline books exist in provided books array
     rerender(<BookshelfRack books={[]} />);
     expect(screen.getByText(/no books found on "Downloaded"/i)).toBeInTheDocument();
-  });
-
-  it('resets active bookshelf to null when clicking General pill in guest mode while viewing Downloaded shelf', async () => {
-    useAuthStore.setState({ user: null });
-    useBookshelfStore.setState({
-      savedBooks: [mockBooks[0]],
-      cloudBookshelves: [],
-      activeBookshelfId: '__downloaded__',
-    });
-
-    const { getOfflineBookIds } = await import('@/lib/offline-storage');
-    vi.mocked(getOfflineBookIds).mockResolvedValue([mockBooks[0].id]);
-
-    render(<BookshelfRack books={[mockBooks[0]]} />);
-
-    const generalBtn = await screen.findByRole('button', { name: 'General' });
-    fireEvent.click(generalBtn);
-
-    expect(useBookshelfStore.getState().activeBookshelfId).toBeNull();
   });
 
   it('opens and confirms RemoveOfflineBookModal when toggling offline for a downloaded book', async () => {
@@ -1252,95 +958,12 @@ describe('BookshelfRack Component', () => {
     });
   });
 
-  it('resets form state when closing Create New Bookshelf modal', () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    useBookshelfStore.setState({
-      cloudBookshelves: [{ id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' }],
-      activeBookshelfId: 'shelf-1',
-    });
-
-    render(<BookshelfRack books={mockBooks} />);
-
-    const newShelfBtn = screen.getByRole('button', { name: 'Create New Shelf' });
-    fireEvent.click(newShelfBtn);
-    expect(screen.getByText('Create New Bookshelf')).toBeInTheDocument();
-
-    const cancelBtn = screen.getByRole('button', { name: 'Close' });
-    fireEvent.click(cancelBtn);
-    expect(screen.queryByText('Create New Bookshelf')).not.toBeInTheDocument();
-  });
-
-  it('renders shelves in a kinetic single-row horizontal strip with compact top padding', () => {
-    useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
-    useBookshelfStore.setState({
-      cloudBookshelves: [
-        { id: 'shelf-1', user_id: 'user-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
-        { id: 'shelf-2', user_id: 'user-1', name: 'Philosophical Classics', is_default: false, created_at: '', updated_at: '' },
-      ],
-      activeBookshelfId: 'shelf-1',
-    });
-
+  it('renders rack container with compact top padding without duplicating header strips', () => {
     render(<BookshelfRack books={mockBooks} />);
 
     const rack = screen.getByTestId('bookshelf-rack');
     expect(rack).toHaveClass('pt-1', 'sm:pt-2', 'pb-6');
-
-    const strip = screen.getByTestId('bookshelf-shelves-strip');
-    expect(strip).toBeInTheDocument();
-    expect(strip).toHaveClass('overflow-x-auto', 'flex-1', 'min-w-0', 'touch-pan-x');
-
-    const generalShelf = screen.getByRole('button', { name: 'General' });
-    expect(generalShelf).toHaveClass('shrink-0', 'whitespace-nowrap');
-
-    const customShelf = screen.getByRole('button', { name: 'Philosophical Classics' });
-    expect(customShelf).toHaveClass('shrink-0', 'whitespace-nowrap');
-  });
-
-  it('renders Downloaded pill at full merged count without intermediate flicker when IndexedDB metadata resolves slower than IDs', async () => {
-    const { getOfflineBookIds, getAllOfflineBookMetas } = await import('@/lib/offline-storage');
-    useBookshelfStore.setState({ savedBooks: [mockBooks[0]] });
-
-    const extraOfflineBook = {
-      ...mockBooks[0],
-      id: 999001,
-      title: 'Local Only Classic',
-    };
-
-    let resolveMetas!: (books: typeof mockBooks) => void;
-    const deferredMetas = new Promise<typeof mockBooks>((resolve) => {
-      resolveMetas = resolve;
-    });
-
-    vi.mocked(getOfflineBookIds).mockResolvedValue([mockBooks[0].id, extraOfflineBook.id]);
-    vi.mocked(getAllOfflineBookMetas).mockReturnValueOnce(deferredMetas);
-
-    const observedPillLabels: string[] = [];
-    const { container } = render(<BookshelfRack books={[mockBooks[0]]} />);
-    const observer = new MutationObserver(() => {
-      const btn = screen.queryByRole('button', { name: /Downloaded/i });
-      if (btn?.textContent) {
-        observedPillLabels.push(btn.textContent.replace(/\s+/g, ' ').trim());
-      }
-    });
-    observer.observe(container, { childList: true, subtree: true, characterData: true });
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // While metadata is still pending, the Downloaded pill must not flash partial count "(1)"
-    expect(screen.queryByRole('button', { name: /Downloaded/i })).not.toBeInTheDocument();
-
-    await act(async () => {
-      resolveMetas([mockBooks[0], extraOfflineBook]);
-      await deferredMetas;
-    });
-
-    const pill = await screen.findByRole('button', { name: /Downloaded/i });
-    expect(pill).toHaveTextContent('2');
-    observer.disconnect();
-    expect(observedPillLabels.some((label) => /\b1\b/.test(label))).toBe(false);
+    expect(screen.queryByTestId('bookshelf-shelves-strip')).not.toBeInTheDocument();
   });
 
   it('isolates Catalog shelf view (showShelfControls=false) from activeDownloaded shelf and custom shelf state', async () => {

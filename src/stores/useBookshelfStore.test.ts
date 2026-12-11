@@ -1027,6 +1027,10 @@ describe('useBookshelfStore', () => {
 
       await useBookshelfStore.getState().syncWithCloud('user-1');
       expect(useBookshelfStore.getState().activeBookshelfId).toBe('__downloaded__');
+
+      useBookshelfStore.setState({ activeBookshelfId: '__favorites__' });
+      await useBookshelfStore.getState().syncWithCloud('user-1');
+      expect(useBookshelfStore.getState().activeBookshelfId).toBe('__favorites__');
     });
   });
 
@@ -2045,6 +2049,15 @@ describe('useBookshelfStore', () => {
       });
       await useBookshelfStore.getState().toggleSaveBook(freshBooks[0], 'user-enrich-1');
       expect(useBookshelfStore.getState().outbox.some((a) => a.type === 'DELETE_BOOK')).toBe(true);
+
+      // toggleSaveBook while activeBookshelfId is '__favorites__' adds/removes against General without assigning to '__favorites__'
+      useBookshelfStore.setState({
+        savedBooks: [],
+        activeBookshelfId: '__favorites__',
+      });
+      await useBookshelfStore.getState().toggleSaveBook(freshBooks[0]);
+      expect(useBookshelfStore.getState().savedBooks.map((b) => b.id)).toContain(freshBooks[0].id);
+      expect(useBookshelfStore.getState().cloudBookshelfItems.some((i) => i.bookshelf_id === '__favorites__')).toBe(false);
 
       // Verify atomic hooks useIsBookFavorite and useHydratedBookshelfCounts
       useBookshelfStore.setState({

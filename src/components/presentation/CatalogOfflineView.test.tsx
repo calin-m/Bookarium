@@ -27,12 +27,14 @@ describe('CatalogOfflineView', () => {
     expect(screen.getByText('7 notes')).toBeInTheDocument();
   });
 
-  it('invokes onNavigateView when clicking personal collection cards', () => {
+  it('invokes onNavigateView and onOpenFavorites when clicking personal collection cards', () => {
     const onNavigateView = vi.fn();
+    const onOpenFavorites = vi.fn();
 
     render(
       <CatalogOfflineView
         onNavigateView={onNavigateView}
+        onOpenFavorites={onOpenFavorites}
         savedCount={1}
         favoriteCount={2}
         bookmarksCount={1}
@@ -44,7 +46,7 @@ describe('CatalogOfflineView', () => {
     expect(onNavigateView).toHaveBeenCalledWith('bookshelf');
 
     fireEvent.click(screen.getByTestId('offline-nav-favorites'));
-    expect(onNavigateView).toHaveBeenCalledWith('favorites');
+    expect(onOpenFavorites).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTestId('offline-nav-bookmarks'));
     expect(onNavigateView).toHaveBeenCalledWith('bookmarks');

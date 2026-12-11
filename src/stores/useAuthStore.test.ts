@@ -829,6 +829,10 @@ describe('useAuthStore', () => {
 
     // Logged in success
     sessionStorage.setItem('bookarium_auto_heal_attempted', '1');
+    localStorage.setItem(
+      'bookarium-consumed-recovery',
+      JSON.stringify({ 'other-user': { sentAt: '2026-01-01T00:00:00Z', expiresAt: Date.now() + 60_000 } })
+    );
     useAuthStore.setState({ user: { id: 'user-delete' } as any, profile: { id: 'user-delete' } as any });
     const mockEq = vi.fn().mockResolvedValue({ error: null });
     const mockOr = vi.fn().mockResolvedValue({ error: null });
@@ -850,6 +854,10 @@ describe('useAuthStore', () => {
       { useReaderStore },
       { usePreferencesStore },
       offlineStorage,
+      { registerQueryClientClearer },
+      readerCloudSync,
+      fellowshipCloudSync,
+      preferencesSync,
     ] = await Promise.all([
       import('@/stores/useBookshelfStore'),
       import('@/stores/useAnnotationStore'),
@@ -859,7 +867,17 @@ describe('useAuthStore', () => {
       import('@/stores/useReaderStore'),
       import('@/stores/usePreferencesStore'),
       import('@/lib/offline-storage'),
+      import('@/stores/useAuthStore'),
+      import('@/lib/reader-cloud-sync'),
+      import('@/lib/fellowship-cloud-sync'),
+      import('@/lib/preferences-sync'),
     ]);
+
+    const queryClearSpy = vi.fn();
+    const unregisterQueryClearer = registerQueryClientClearer(queryClearSpy);
+    const clearPositionsSpy = vi.spyOn(readerCloudSync, 'clearAllPositionDebounceTimers');
+    const clearSymposiumSpy = vi.spyOn(fellowshipCloudSync, 'clearAllSymposiumDebounceTimers');
+    const cancelPrefsSpy = vi.spyOn(preferencesSync, 'cancelPendingPreferencesCloudSync');
 
     const clearBookshelfSpy = vi.spyOn(useBookshelfStore.getState(), 'clearBookshelf');
     const clearAllAnnotationsSpy = vi.spyOn(useAnnotationStore.getState(), 'clearAllAnnotations');
@@ -934,9 +952,15 @@ describe('useAuthStore', () => {
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(useAnnotationStore.getState().spoilerShieldEnabled).toBe(true);
     expect(clearOfflineSpy).toHaveBeenCalled();
+    expect(queryClearSpy).toHaveBeenCalled();
+    expect(clearPositionsSpy).toHaveBeenCalled();
+    expect(clearSymposiumSpy).toHaveBeenCalled();
+    expect(cancelPrefsSpy).toHaveBeenCalled();
+    expect(localStorage.getItem('bookarium-consumed-recovery')).toBeNull();
     expect(sessionStorage.getItem('bookarium_auto_heal_attempted')).toBeNull();
     expect(localStorage.getItem('bookarium-extracted-passages-v1')).toBeNull();
     expect(localStorage.getItem('bookarium-quote-enriched-books-v1')).toBeNull();
+    unregisterQueryClearer();
   });
 
   it('deleteAccount fails closed and preserves local state when delete_current_user RPC returns a server error', async () => {

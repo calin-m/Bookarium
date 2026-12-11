@@ -5,7 +5,7 @@
  * @module src/lib/offline-storage
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
- * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, propagate `contentFormat` and `translators` across `getAllOfflineBooks()` and `getAllOfflineBookMetas()`, and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
+ * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat` and `translators` plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
  * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs in `saveOfflineBook()`, `saveCachedCoverBlob()`, `patchOfflineBookCover()`, `fetchAndPatchOfflineCover()`, and `drainCoverWarmQueue()`; lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while raster magic-byte checks reject spoofed HTML/SVG payloads and registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
@@ -189,6 +189,12 @@ export interface StorageQuotaInfo {
   quotaBytes: number;
   percentUsed: number;
   isNearQuota: boolean;
+  isPersisted: boolean | null;
+}
+
+export interface OfflineBookMetasWithUsage {
+  books: CatalogBook[];
+  usageBytes: number;
 }
 
 export interface OfflineBookRecord extends OfflineBookMetadata {
@@ -203,8 +209,12 @@ export class OfflineStorageLimitError extends Error {
 
   constructor(details: { currentBytes: number; incomingBytes: number; limitBytes: number }) {
     const limitMb = Math.round(details.limitBytes / (1024 * 1024));
+    const formattedLimit =
+      limitMb >= 1024
+        ? `${limitMb % 1024 === 0 ? limitMb / 1024 : (limitMb / 1024).toFixed(1)} GB`
+        : `${limitMb} MB`;
     super(
-      `Saving this volume would exceed your ${limitMb} MB device offline storage limit. Remove an offline book or raise your limit in Account Preferences.`
+      `Saving this volume would exceed your ${formattedLimit} device offline storage limit. Remove an offline book or raise your limit in Account Preferences.`
     );
     this.name = 'OfflineStorageLimitError';
     this.currentBytes = details.currentBytes;
@@ -214,24 +224,66 @@ export class OfflineStorageLimitError extends Error {
 }
 
 /**
- * Discovers current disk storage usage and limits using navigator.storage.estimate().
+ * Discovers current disk storage usage, limits, and persistence state using navigator.storage.
  */
 export async function getStorageQuota(): Promise<StorageQuotaInfo | null> {
   if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
     return null;
   }
   try {
-    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const [{ usage = 0, quota = 0 }, isPersisted] = await Promise.all([
+      navigator.storage.estimate(),
+      typeof navigator.storage.persisted === 'function'
+        ? navigator.storage.persisted().catch(() => null)
+        : Promise.resolve(null),
+    ]);
     const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
     return {
       usageBytes: usage,
       quotaBytes: quota,
       percentUsed: Math.round(percentUsed * 10) / 10,
       isNearQuota: percentUsed > 85,
+      isPersisted,
     };
   } catch {
     return null;
   }
+}
+
+let inFlightPersistPromise: Promise<boolean | null> | null = null;
+
+/**
+ * Requests persistent origin storage (`navigator.storage.persist()`) so browsers do not
+ * silently evict saved offline volumes under disk pressure, deduplicating concurrent requests.
+ */
+export async function requestPersistentOfflineStorage(): Promise<boolean | null> {
+  if (typeof navigator === 'undefined' || !navigator.storage) {
+    return null;
+  }
+  if (inFlightPersistPromise) {
+    return inFlightPersistPromise;
+  }
+
+  inFlightPersistPromise = (async () => {
+    try {
+      if (typeof navigator.storage.persisted === 'function') {
+        const alreadyPersisted = await navigator.storage.persisted();
+        if (alreadyPersisted) {
+          return true;
+        }
+      }
+      if (typeof navigator.storage.persist !== 'function') {
+        return null;
+      }
+      return await navigator.storage.persist();
+    } catch {
+      return null;
+    } finally {
+      inFlightPersistPromise = null;
+    }
+  })();
+
+  return inFlightPersistPromise;
 }
 
 /**
@@ -377,8 +429,8 @@ export async function saveOfflineBook(
 
   try {
     await putRecord(db);
-    if (coverBlob) {
-      getOrCreateMemoryCoverUrl(bookId, coverBlob, { pin: true });
+    if (validatedCoverBlob) {
+      getOrCreateMemoryCoverUrl(bookId, validatedCoverBlob, { pin: true });
     }
     notifyOfflineStorageChanged();
   } catch (error: unknown) {
@@ -844,8 +896,23 @@ export async function getOfflineBookIds(): Promise<number[]> {
   }
 }
 
+function mapOfflineRecordToMetadata(record: OfflineBookRecord): OfflineBookMetadata {
+  const { bookId, title, downloadedAt, byteSize, authors, translators, coverBlob, contentFormat } =
+    record;
+  return {
+    bookId,
+    title,
+    downloadedAt,
+    byteSize,
+    authors,
+    ...(translators && translators.length > 0 ? { translators } : {}),
+    coverBlob,
+    ...(contentFormat ? { contentFormat } : {}),
+  };
+}
+
 /**
- * Returns metadata (without large text payload) for all offline books.
+ * Returns metadata (without retaining large text/archive payloads in memory) for all offline books.
  */
 export async function getAllOfflineBooks(): Promise<OfflineBookMetadata[]> {
   try {
@@ -853,25 +920,37 @@ export async function getAllOfflineBooks(): Promise<OfflineBookMetadata[]> {
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readonly');
       const store = transaction.objectStore(STORE_NAME);
-      const request = store.getAll();
+      const rejectListError = (err?: DOMException | null) =>
+        reject(err || new Error('Failed to list offline books.'));
 
+      if (typeof store.openCursor === 'function') {
+        const metadataList: OfflineBookMetadata[] = [];
+        const cursorReq = store.openCursor();
+        cursorReq.onsuccess = (event) => {
+          const cursor =
+            (cursorReq.result as IDBCursorWithValue | null | undefined) ??
+            ((event?.target as { result?: IDBCursorWithValue | null } | null)?.result ?? null);
+          if (!cursor) {
+            resolve(metadataList);
+            return;
+          }
+          const record = cursor.value as OfflineBookRecord | undefined;
+          if (record) {
+            metadataList.push(mapOfflineRecordToMetadata(record));
+          }
+          cursor.continue();
+        };
+        cursorReq.onerror = () => rejectListError(cursorReq.error);
+        transaction.onerror = () => rejectListError(transaction.error);
+        return;
+      }
+
+      const request = store.getAll();
       request.onsuccess = () => {
         const records = (request.result || []) as OfflineBookRecord[];
-        const metadataList: OfflineBookMetadata[] = records.map(
-          ({ bookId, title, downloadedAt, byteSize, authors, translators, coverBlob, contentFormat }) => ({
-            bookId,
-            title,
-            downloadedAt,
-            byteSize,
-            authors,
-            ...(translators && translators.length > 0 ? { translators } : {}),
-            coverBlob,
-            ...(contentFormat ? { contentFormat } : {}),
-          })
-        );
-        resolve(metadataList);
+        resolve(records.map(mapOfflineRecordToMetadata));
       };
-      request.onerror = () => reject(request.error || new Error('Failed to list offline books.'));
+      request.onerror = () => rejectListError(request.error);
     });
   } catch {
     return [];
@@ -941,13 +1020,15 @@ export async function patchOfflineBookAuthors(bookId: number, authors: Author[])
 }
 
 /**
- * Reconstructs CatalogBook objects from IndexedDB offline metadata records.
+ * Reconstructs CatalogBook objects and computes exact `offline_books` byte usage in a single pass.
  */
-export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
+export async function getAllOfflineBookMetasAndUsage(): Promise<OfflineBookMetasWithUsage> {
   const records = await getAllOfflineBooks();
-  const metas: CatalogBook[] = [];
+  const books: CatalogBook[] = [];
+  let usageBytes = 0;
 
   for (const rec of records) {
+    usageBytes += Number.isFinite(rec.byteSize) && rec.byteSize > 0 ? rec.byteSize : 0;
     let authors = rec.authors;
     const hasValidAuthors =
       authors && authors.length > 0 && !authors.every((a) => isPlaceholderAuthor(a.name));
@@ -970,7 +1051,7 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
       }
     }
 
-    metas.push({
+    books.push({
       id: rec.bookId,
       title: rec.title,
       authors:
@@ -992,7 +1073,15 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
     });
   }
 
-  return metas;
+  return { books, usageBytes };
+}
+
+/**
+ * Reconstructs CatalogBook objects from IndexedDB offline metadata records.
+ */
+export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
+  const { books } = await getAllOfflineBookMetasAndUsage();
+  return books;
 }
 
 /**

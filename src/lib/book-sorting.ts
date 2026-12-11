@@ -1,9 +1,9 @@
 /**
  * @module src/lib/book-sorting
- * @scope Pure bookshelf and favorites sorting/filtering utilities, desktop vs. mobile drawer preset partitioning, and downloaded offline blob overlay merging.
- * @invariant Keep `'favorites'` in desktop `BOOKSHELF_BASE_SORT_OPTIONS` while omitting it from mobile `BOOKSHELF_DRAWER_SORT_OPTIONS` so `CollectionFilterDrawer` renders Favorites as a composable monochrome `filter` switch (`Saved ∩ Favorited`).
+ * @scope Shared virtual-shelf identifiers (`FAVORITES_SHELF_ID`, `DOWNLOADED_SHELF_ID`), unified Bookshelf sorting/filtering utilities (`BOOKSHELF_BASE_SORT_OPTIONS`), virtual/custom shelf view resolution (`resolveBookshelfViewState`), and downloaded offline blob overlay merging.
+ * @invariant Expose unified `BOOKSHELF_BASE_SORT_OPTIONS` (`Date Added`, `Title`, `Author`, `Progress`, `Popularity`, `Downloaded`) across all shelves (`General`, `Favorites`, `Downloaded`, custom shelves), and fall back to Date Added order when `readingProgress` entries tie or are unread (`0%`).
  * @invariant Overlay locally cached IndexedDB `blob:` cover URLs onto `formats['image/jpeg']` via `mergeDownloadedShelfBooks`, preserving `savedBooks` order first (filtered by `isBookOffline`) followed by any additional offline volumes.
- * @rationale Decoupling drawer filter state from sort ordering lets mobile users combine Favorites with any shelf, `Downloaded` scope, or sort direction without duplicating presets or mutating desktop dropdown ergonomics.
+ * @rationale Consolidating `Favorites` into an always-visible virtual shelf (`FAVORITES_SHELF_ID`) and housing virtual-shelf IDs in Layer 3 keeps sorting consistent across Shelf/Card modes while preventing Layer 3/4 stores and hooks from importing Layer 5 components.
  * @adr ADR-062, ADR-066, ADR-071, ADR-080
  */
 
@@ -11,6 +11,9 @@ import type { CatalogBook } from '@/types/book.types';
 import { cleanBookTitle } from '@/lib/book-metadata';
 import { formatAuthorNames } from '@/lib/utils';
 import type { SortOption } from '@/components/presentation/CollectionSortDropdown';
+
+export const FAVORITES_SHELF_ID = '__favorites__';
+export const DOWNLOADED_SHELF_ID = '__downloaded__';
 
 export type BookshelfSortOption =
   | 'recent'
@@ -21,16 +24,6 @@ export type BookshelfSortOption =
   | 'author_desc'
   | 'progress_desc'
   | 'progress_asc'
-  | 'downloaded'
-  | 'favorites';
-
-export type FavoritesSortOption =
-  | 'recent'
-  | 'recent_asc'
-  | 'title_asc'
-  | 'title_desc'
-  | 'author_asc'
-  | 'author_desc'
   | 'downloads_desc'
   | 'downloads_asc'
   | 'downloaded';
@@ -44,17 +37,6 @@ export const BOOKSHELF_SORT_OPTIONS: SortOption[] = [
   { value: 'author_desc', label: 'Author (Z → A)' },
   { value: 'progress_desc', label: 'Progress (High → Low)' },
   { value: 'progress_asc', label: 'Progress (Low → High)' },
-  { value: 'downloaded', label: 'Downloaded' },
-  { value: 'favorites', label: 'Favorites' },
-];
-
-export const FAVORITES_SORT_OPTIONS: SortOption[] = [
-  { value: 'recent', label: 'Date Added (Newest)' },
-  { value: 'recent_asc', label: 'Date Added (Oldest)' },
-  { value: 'title_asc', label: 'Title (A → Z)' },
-  { value: 'title_desc', label: 'Title (Z → A)' },
-  { value: 'author_asc', label: 'Author (A → Z)' },
-  { value: 'author_desc', label: 'Author (Z → A)' },
   { value: 'downloads_desc', label: 'Popularity (High → Low)' },
   { value: 'downloads_asc', label: 'Popularity (Low → High)' },
   { value: 'downloaded', label: 'Downloaded' },
@@ -66,36 +48,24 @@ export type BookSortBaseField =
   | 'author'
   | 'progress'
   | 'popularity'
-  | 'downloaded'
-  | 'favorites';
+  | 'downloaded';
 
 export const BOOKSHELF_BASE_SORT_OPTIONS: SortOption[] = [
   { value: 'recent', label: 'Date Added' },
   { value: 'title', label: 'Title' },
   { value: 'author', label: 'Author' },
   { value: 'progress', label: 'Progress' },
-  { value: 'downloaded', label: 'Downloaded' },
-  { value: 'favorites', label: 'Favorites' },
-];
-
-export const BOOKSHELF_DRAWER_SORT_OPTIONS: SortOption[] =
-  BOOKSHELF_BASE_SORT_OPTIONS.filter((opt) => opt.value !== 'favorites');
-
-export const FAVORITES_BASE_SORT_OPTIONS: SortOption[] = [
-  { value: 'recent', label: 'Date Added' },
-  { value: 'title', label: 'Title' },
-  { value: 'author', label: 'Author' },
   { value: 'popularity', label: 'Popularity' },
   { value: 'downloaded', label: 'Downloaded' },
 ];
 
 /**
- * Resolves a composite Bookshelf or Favorites sort key from a base field and direction.
+ * Resolves a composite Bookshelf sort key from a base field and direction.
  */
 export function resolveBookSortKey(
   baseField: string,
   direction: 'asc' | 'desc'
-): BookshelfSortOption | FavoritesSortOption {
+): BookshelfSortOption {
   switch (baseField) {
     case 'title':
       return direction === 'asc' ? 'title_asc' : 'title_desc';
@@ -107,8 +77,6 @@ export function resolveBookSortKey(
       return direction === 'asc' ? 'downloads_asc' : 'downloads_desc';
     case 'downloaded':
       return 'downloaded';
-    case 'favorites':
-      return 'favorites';
     case 'recent':
     default:
       return direction === 'asc' ? 'recent_asc' : 'recent';
@@ -131,9 +99,6 @@ export function decomposeBookSortKey(sortKey: string): {
   }
   if (sortKey === 'downloaded') {
     return { baseField: 'downloaded', direction: 'desc', isDirectionDisabled: true };
-  }
-  if (sortKey === 'favorites') {
-    return { baseField: 'favorites', direction: 'desc', isDirectionDisabled: true };
   }
   if (sortKey === 'downloads_desc') {
     return { baseField: 'popularity', direction: 'desc', isDirectionDisabled: false };
@@ -176,6 +141,10 @@ export function sortBooks(
 ): CatalogBook[] {
   if (!books || books.length <= 1) return books ? [...books] : [];
   const list = [...books];
+  const originalIndex = new Map<number, number>();
+  if (sortBy === 'progress_desc' || sortBy === 'progress_asc') {
+    list.forEach((book, idx) => originalIndex.set(book.id, idx));
+  }
 
   switch (sortBy) {
     case 'title_asc':
@@ -210,14 +179,16 @@ export function sortBooks(
       return list.sort((a, b) => {
         const progA = readingProgress?.[a.id] ?? 0;
         const progB = readingProgress?.[b.id] ?? 0;
-        return progB - progA;
+        if (progB !== progA) return progB - progA;
+        return (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0);
       });
 
     case 'progress_asc':
       return list.sort((a, b) => {
         const progA = readingProgress?.[a.id] ?? 0;
         const progB = readingProgress?.[b.id] ?? 0;
-        return progA - progB;
+        if (progA !== progB) return progA - progB;
+        return (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0);
       });
 
     case 'downloads_desc':
@@ -230,7 +201,6 @@ export function sortBooks(
       return list.reverse();
 
     case 'downloaded':
-    case 'favorites':
     case 'recent':
     default:
       return list;
@@ -275,28 +245,34 @@ export function mergeDownloadedShelfBooks(
 
 /**
  * Resolves the active bookshelf metadata (`defaultShelf`, `currentActiveShelfId`, `activeShelf`,
- * `isViewingDownloaded`, `isViewingGeneral`) across General, Downloaded, and custom named shelves.
+ * `isViewingDownloaded`, `isViewingFavorites`, `isViewingGeneral`) across General, Favorites, Downloaded, and custom named shelves.
  */
 export function resolveBookshelfViewState<TShelf extends { id: string; is_default?: boolean }>({
   cloudBookshelves,
   activeBookshelfId,
-  downloadedShelfId,
+  downloadedShelfId = DOWNLOADED_SHELF_ID,
+  favoritesShelfId = FAVORITES_SHELF_ID,
 }: {
   cloudBookshelves: ReadonlyArray<TShelf>;
   activeBookshelfId?: string | null;
-  downloadedShelfId: string;
+  downloadedShelfId?: string;
+  favoritesShelfId?: string;
 }): {
   defaultShelf: TShelf | undefined;
   currentActiveShelfId: string | undefined;
   activeShelf: TShelf | undefined;
   isViewingDownloaded: boolean;
+  isViewingFavorites: boolean;
   isViewingGeneral: boolean;
 } {
   const defaultShelf = cloudBookshelves.find((s) => s.is_default) || cloudBookshelves[0];
   const currentActiveShelfId = activeBookshelfId || defaultShelf?.id;
-  const isViewingDownloaded = currentActiveShelfId === downloadedShelfId;
+  const isViewingDownloaded = Boolean(downloadedShelfId && currentActiveShelfId === downloadedShelfId);
+  const isViewingFavorites = Boolean(favoritesShelfId && currentActiveShelfId === favoritesShelfId);
   const isViewingGeneral =
-    !isViewingDownloaded && (defaultShelf ? currentActiveShelfId === defaultShelf.id : true);
+    !isViewingDownloaded &&
+    !isViewingFavorites &&
+    (defaultShelf ? currentActiveShelfId === defaultShelf.id : true);
   const activeShelf =
     cloudBookshelves.find((s) => s.id === currentActiveShelfId) || defaultShelf;
 
@@ -305,6 +281,7 @@ export function resolveBookshelfViewState<TShelf extends { id: string; is_defaul
     currentActiveShelfId,
     activeShelf,
     isViewingDownloaded,
+    isViewingFavorites,
     isViewingGeneral,
   };
 }

@@ -1,16 +1,16 @@
 /**
  * @module src/config/views.config
  * @scope Primary view navigation config (`NAV_ITEMS`, `NAVBAR_VIEW_CONFIG`), collection view strategies (`VIEW_CONTENT_CONFIG`), and search bar typewriter presets (`TypewriterPlaceholderConfig`, `CATALOG_SEARCH_TYPEWRITER`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`, `READER_SEARCH_TYPEWRITER`, `READER_TOC_TYPEWRITER`).
- * @invariant Keep `NAV_ITEMS` view keys and `VIEW_CONTENT_CONFIG` strategies declarative without hardcoded dynamic counts, include `#ID` as a cycling keyword across every global and personal collection typewriter preset (`CATALOG_SEARCH_TYPEWRITER`, `bookshelf`, `favorites`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`), and supply compact mobile prefixes where desktop prefixes exceed small-screen widths.
+ * @invariant Keep `NAV_ITEMS` view keys and `VIEW_CONTENT_CONFIG` strategies declarative without hardcoded dynamic counts, include `#ID` as a cycling keyword across every global and personal collection typewriter preset (`CATALOG_SEARCH_TYPEWRITER`, `bookshelf`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`), and supply compact mobile prefixes where desktop prefixes exceed small-screen widths.
  * @rationale Centralizing navigation metadata, view copy strategies, and typewriter placeholder specs eliminates divergent placeholder copy and hardcoded conditional ternaries across pages, toolbars, and mobile drawers.
  * @adr ADR-008, ADR-079, ADR-080, ADR-081
  */
 
-import { Compass, Library, Heart, Highlighter, Bookmark, type LucideIcon } from 'lucide-react';
+import { Compass, Library, Highlighter, Bookmark, type LucideIcon } from 'lucide-react';
 import { LIBRARY_THEMES } from '@/config/library-tokens';
 import type { SortOption } from '@/config/catalog-filters';
 
-export type NavViewId = 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+export type NavViewId = 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
 export type ViewId = NavViewId | 'account';
 
 export interface NavItemConfig {
@@ -18,8 +18,8 @@ export interface NavItemConfig {
   readonly label: string;
   readonly title: string;
   readonly icon: LucideIcon;
-  readonly countKey?: 'savedCount' | 'favoriteCount' | 'annotationCount' | 'activeReadingCount';
-  readonly themeKey: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+  readonly countKey?: 'savedCount' | 'annotationCount' | 'activeReadingCount';
+  readonly themeKey: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
 }
 
 export const NAV_ITEMS: readonly NavItemConfig[] = [
@@ -37,14 +37,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     icon: Library,
     countKey: 'savedCount',
     themeKey: 'bookshelf',
-  },
-  {
-    id: 'favorites',
-    label: 'Favorites',
-    title: 'Favorites',
-    icon: Heart,
-    countKey: 'favoriteCount',
-    themeKey: 'favorites',
   },
   {
     id: 'notebook',
@@ -67,7 +59,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
 export const NAVBAR_VIEW_CONFIG: Record<ViewId, { label: string; activeColor: string }> = {
   catalog: { label: 'Catalog', activeColor: LIBRARY_THEMES.catalog.navActiveText },
   bookshelf: { label: 'Bookshelf', activeColor: LIBRARY_THEMES.bookshelf.navActiveText },
-  favorites: { label: 'Favorites', activeColor: LIBRARY_THEMES.favorites.navActiveText },
   notebook: { label: 'Notebook', activeColor: LIBRARY_THEMES.notebook.navActiveText },
   bookmarks: { label: 'Bookmarks', activeColor: LIBRARY_THEMES.bookmarks.navActiveText },
   account: { label: 'Account', activeColor: 'text-primary' },
@@ -133,10 +124,10 @@ export interface ViewContentStrategy {
   }) => string;
   readonly emptyTitle: string;
   readonly emptyDescription: string;
-  readonly collectionName?: 'bookshelf' | 'favorites';
+  readonly collectionName?: 'bookshelf';
   readonly searchPlaceholder?: string;
   readonly searchTypewriter?: TypewriterPlaceholderConfig;
-  readonly clearType?: 'shelf' | 'favorites';
+  readonly clearType?: 'shelf';
   readonly clearButtonText?: string;
 }
 
@@ -147,7 +138,7 @@ const CATALOG_SORT_TITLES: Record<SortOption['value'], string> = {
   '': 'Recent Books',
 };
 
-export const VIEW_CONTENT_CONFIG: Record<'catalog' | 'bookshelf' | 'favorites', ViewContentStrategy> = {
+export const VIEW_CONTENT_CONFIG: Record<'catalog' | 'bookshelf', ViewContentStrategy> = {
   catalog: {
     eyebrow: 'SOME QUALITY BOOKS • PUBLIC DOMAIN',
     getTitle: (filters) => {
@@ -185,24 +176,6 @@ export const VIEW_CONTENT_CONFIG: Record<'catalog' | 'bookshelf' | 'favorites', 
     },
     clearType: 'shelf',
     clearButtonText: 'Clear Shelf',
-  },
-  favorites: {
-    eyebrow: 'CURATED FAVORITES',
-    getTitle: () => 'Favorite Works',
-    getSubtitle: ({ count }) =>
-      `You have ${count} titles in your favorites`,
-    emptyTitle: 'No favorite books yet',
-    emptyDescription:
-      'Click the heart icon on any work to save it to your favorites.',
-    collectionName: 'favorites',
-    searchPlaceholder: 'Search your favorites by title, author, subject, or #ID...',
-    searchTypewriter: {
-      prefix: 'Search your favorites by ',
-      compactPrefix: 'Search favorites by ',
-      terms: ['title', 'author', 'subject', '#ID'],
-    },
-    clearType: 'favorites',
-    clearButtonText: 'Clear Favorites',
   },
 };
 

@@ -554,7 +554,7 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
           </div>
 
           {/* Move to Shelf selector for multi-shelf users */}
-          {cloudBookshelves.length > 1 && onMoveBookToShelf && (
+          {cloudBookshelves.length > 1 && onMoveBookToShelf && isSaved && (
             <div
               className="pt-2 mt-2 border-t border-border flex items-center justify-between gap-1.5"
               onClick={(e) => e.stopPropagation()}
@@ -565,7 +565,9 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
                 value={
                   cloudBookshelfItems.find((i) => i.book_id === book.id)?.bookshelf_id ||
                   defaultShelfId ||
-                  currentActiveShelfId ||
+                  (cloudBookshelves.some((s) => s.id === currentActiveShelfId)
+                    ? currentActiveShelfId
+                    : '') ||
                   ''
                 }
                 onChange={async (e) => {

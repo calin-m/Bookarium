@@ -278,7 +278,7 @@ describe('BookPreviewModal component', () => {
         <BookPreviewModal
           book={defaultBook}
           isOpen={true}
-          activeView="favorites"
+          activeView="bookshelf"
           onClose={vi.fn()}
         />
       </QueryClientProvider>
@@ -318,7 +318,7 @@ describe('BookPreviewModal component', () => {
         book={defaultBook}
         originRect={{ top: 100, left: 100, width: 310, height: 620 }}
         isOpen={true}
-        activeView="favorites"
+        activeView="bookshelf"
         onClose={vi.fn()}
       />
     );
@@ -358,7 +358,7 @@ describe('BookPreviewModal component', () => {
       <BookPreviewModal
         book={defaultBook}
         isOpen={true}
-        activeView="favorites"
+        activeView="bookshelf"
         onClose={handleClose}
       />
     );
@@ -385,7 +385,7 @@ describe('BookPreviewModal component', () => {
       <BookPreviewModal
         book={defaultBook}
         isOpen={true}
-        activeView="favorites"
+        activeView="bookshelf"
         onClose={handleClose}
       />
     );

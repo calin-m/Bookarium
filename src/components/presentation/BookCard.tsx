@@ -59,7 +59,7 @@ export interface BookCardProps {
   onRemoveOfflineClick?: (book: CatalogBook) => void;
   onPreviewClick?: (book: CatalogBook, rect?: { top: number; left: number; width: number; height: number }) => void;
   isPreviewActive?: boolean;
-  activeView?: 'catalog' | 'bookshelf' | 'favorites' | 'notebook' | 'bookmarks';
+  activeView?: 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
   onTopicClick?: (topic: string) => void;
 }
 
@@ -604,7 +604,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
 
           <div className="space-y-1.5 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-border">
           {(() => {
-            const isInteractiveRating = (activeView === 'favorites' || activeView === 'bookshelf') && !isRestricted;
+            const isInteractiveRating = activeView === 'bookshelf' && !isRestricted;
             const ratingContent = rating ? (
               <StarRating value={rating} readOnly size="sm" showLabel compactOnMobile />
             ) : (

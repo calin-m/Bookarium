@@ -55,14 +55,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const router = useRouter();
   const activeConfig = NAVBAR_VIEW_CONFIG[activeView] || NAVBAR_VIEW_CONFIG.catalog;
-  const { savedCount, favoriteCount, hasMounted } = useHydratedBookshelfCounts();
+  const { savedCount, hasMounted } = useHydratedBookshelfCounts();
   const { annotationCount } = useHydratedAnnotationCount();
   const activeReadingCount = useReaderStore(getActiveReadingCount);
   const theme = useThemeStore((s) => s.theme);
   const cycleTheme = useThemeStore((s) => s.cycleTheme);
   const counts = {
     savedCount,
-    favoriteCount,
     annotationCount,
     activeReadingCount,
   };

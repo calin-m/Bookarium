@@ -9,6 +9,8 @@ import {
   ArrowUpDown,
   Layers,
   Clock,
+  LayoutGrid,
+  Library,
 } from 'lucide-react';
 import { useAmbientDockScrollState } from '@/hooks/useAmbientDockScrollState';
 import { AmbientCapsuleDock } from '@/components/ui/AmbientCapsuleDock';
@@ -36,7 +38,9 @@ export interface CollectionBottomDockProps {
   onDirectionToggle?: () => void;
   isDirectionDisabled?: boolean;
 
-  // Scroll to Top Action
+  // Scroll to Top & Optional Layout Mode Action (Bookshelf Shelf/Grid toggle left of Back-to-Top)
+  layoutMode?: 'grid' | 'shelf';
+  onLayoutModeToggle?: () => void;
   onScrollToTop?: () => void;
 
   className?: string;
@@ -58,6 +62,8 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
   sortDirection = 'desc',
   onDirectionToggle,
   isDirectionDisabled = false,
+  layoutMode,
+  onLayoutModeToggle,
   onScrollToTop,
   className = '',
 }) => {
@@ -183,6 +189,45 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
           />
         </button>
       ) : null}
+
+      {layoutMode && onLayoutModeToggle && (
+        <>
+          <div className="h-4 w-[1px] bg-border" />
+          <button
+            type="button"
+            onClick={onLayoutModeToggle}
+            data-testid="collection-dock-layout-mode-btn"
+            className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+              layoutMode === 'shelf'
+                ? 'bg-primary/10 text-primary'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+            }`}
+            aria-label={
+              layoutMode === 'grid'
+                ? 'Switch to bookshelf rack layout'
+                : 'Switch to cover grid layout'
+            }
+            title={layoutMode === 'grid' ? 'Bookshelf Rack' : 'Cover Grid'}
+            aria-pressed={layoutMode === 'shelf'}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={layoutMode}
+                initial={{ opacity: 0, rotate: -15, scale: 0.85 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: 15, scale: 0.85 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                {layoutMode === 'grid' ? (
+                  <LayoutGrid className="w-4 h-4" />
+                ) : (
+                  <Library className="w-4 h-4" />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </button>
+        </>
+      )}
 
       <div className="h-4 w-[1px] bg-border" />
 

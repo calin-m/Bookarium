@@ -339,7 +339,7 @@ describe('AccountPreferencesSection', () => {
     render(
       <AccountPreferencesSection
         {...defaultProps}
-        offlineStorageLimitMb={100}
+        offlineStorageLimitMb={250}
         onOfflineStorageLimitChange={onOfflineStorageLimitChange}
         offlineUsageBytes={12 * 1024 * 1024}
         offlineBookCount={2}
@@ -347,10 +347,10 @@ describe('AccountPreferencesSection', () => {
     );
 
     expect(screen.getByTestId('offline-storage-limit-panel')).toHaveTextContent(
-      '12.0 MB / 100 MB (2 volumes)'
+      '12.0 MB / 250 MB (2 volumes)'
     );
-    fireEvent.click(screen.getByTestId('offline-limit-preset-250'));
-    expect(onOfflineStorageLimitChange).toHaveBeenCalledWith(250);
+    fireEvent.click(screen.getByTestId('offline-limit-preset-1024'));
+    expect(onOfflineStorageLimitChange).toHaveBeenCalledWith(1024);
     fireEvent.click(screen.getByTestId('offline-limit-preset-unlimited'));
     expect(onOfflineStorageLimitChange).toHaveBeenCalledWith(null);
   });

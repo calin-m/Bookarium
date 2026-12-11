@@ -33,6 +33,10 @@ const makeDisplayItem = (
 describe('notebook-sorting', () => {
   it('decomposes and resolves volume and chronological sort options', () => {
     expect(NOTEBOOK_VOLUME_BASE_SORT_OPTIONS).toHaveLength(5);
+    expect(NOTEBOOK_VOLUME_BASE_SORT_OPTIONS[0]).toEqual({
+      value: 'recent',
+      label: 'Date Annotated',
+    });
     expect(NOTEBOOK_CHRONO_BASE_SORT_OPTIONS).toHaveLength(4);
 
     expect(decomposeVolumeSort('title_asc')).toEqual({
@@ -144,10 +148,36 @@ describe('notebook-sorting', () => {
     expect(resolveVolumeSort('count', 'asc')).toBe('count_asc');
     expect(resolveVolumeSort('downloaded', 'asc')).toBe('downloaded');
     expect(decomposeVolumeSort('invalid' as never)).toEqual({
-      base: 'title',
-      dir: 'asc',
+      base: 'recent',
+      dir: 'desc',
       isDirectionDisabled: false,
     });
+    expect(
+      sortNotebookVolumeGroups(
+        groupAnnotationsByVolume(
+          [
+            makeDisplayItem({
+              id: 'older',
+              bookId: 1,
+              bookTitle: 'Alpha Book',
+              updatedAt: '2026-01-01T00:00:00Z',
+            }),
+            makeDisplayItem({
+              id: 'newer',
+              bookId: 2,
+              bookTitle: 'Zulu Book',
+              updatedAt: '2026-01-05T00:00:00Z',
+            }),
+          ],
+          (ann) => ({
+            title: ann.bookId === 1 ? 'Alpha Book' : 'Zulu Book',
+            author: 'Author',
+          })
+        ),
+        'invalid' as never,
+        () => false
+      ).map((g) => g.title)
+    ).toEqual(['Zulu Book', 'Alpha Book']);
 
     expect(decomposeChronoSort('title_desc')).toEqual({
       base: 'title',

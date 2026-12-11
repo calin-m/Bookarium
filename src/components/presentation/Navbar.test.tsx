@@ -32,7 +32,7 @@ describe('Navbar component', () => {
     expect(brandText).toHaveClass('min-[375px]:inline', 'text-xs');
     expect(screen.getByRole('button', { name: 'Catalog' })).toBeInTheDocument();
     expect(screen.getByLabelText('Bookshelf')).toBeInTheDocument();
-    expect(screen.getByLabelText('Favorites')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Favorites')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Notebook')).toBeInTheDocument();
     expect(screen.getByLabelText('Bookmarks')).toBeInTheDocument();
   });
@@ -110,11 +110,10 @@ describe('Navbar component', () => {
     expect(librarySvg).toHaveClass('fill-primary');
   });
 
-  it('should fill heart icon when books are favorited', () => {
+  it('keeps Bookshelf badge strictly at General savedCount when books are favorited', () => {
     useBookshelfStore.getState().toggleFavoriteBook(mockBooks[0]);
-    const { container } = render(<Navbar activeView="catalog" />);
-    const heartSvg = container.querySelector('svg.lucide-heart');
-    expect(heartSvg).toHaveClass('fill-destructive');
+    render(<Navbar activeView="catalog" />);
+    expect(screen.queryByTestId('navbar-bookshelf-badge')).not.toBeInTheDocument();
   });
 
   it('should trigger onViewChange callback when clicking tabs', () => {
@@ -125,21 +124,21 @@ describe('Navbar component', () => {
     fireEvent.click(bookshelfBtn);
     expect(handleViewChange).toHaveBeenCalledWith('bookshelf');
 
-    const favoritesBtn = screen.getByLabelText('Favorites');
-    fireEvent.click(favoritesBtn);
-    expect(handleViewChange).toHaveBeenCalledWith('favorites');
+    const bookmarksBtn = screen.getByLabelText('Bookmarks');
+    fireEvent.click(bookmarksBtn);
+    expect(handleViewChange).toHaveBeenCalledWith('bookmarks');
 
     const brand = screen.getByText(/Bookarium/i);
     fireEvent.click(brand);
     expect(handleViewChange).toHaveBeenCalledWith('catalog');
   });
 
-  it('applies active styling when activeView is favorites', () => {
-    render(<Navbar activeView="favorites" />);
-    const favoritesBtn = screen.getByLabelText('Favorites');
-    expect(favoritesBtn).toHaveClass('font-medium');
-    expect(favoritesBtn).not.toHaveClass('font-bold');
-    expect(favoritesBtn).toHaveClass('border-destructive');
+  it('applies active styling when activeView is bookshelf', () => {
+    render(<Navbar activeView="bookshelf" />);
+    const bookshelfBtn = screen.getByLabelText('Bookshelf');
+    expect(bookshelfBtn).toHaveClass('font-medium');
+    expect(bookshelfBtn).not.toHaveClass('font-bold');
+    expect(bookshelfBtn).toHaveClass('border-primary');
   });
 
   it('should cycle through themes when clicking theme button and synchronize reader store and preferences timestamp', () => {
@@ -335,10 +334,10 @@ describe('Navbar component', () => {
     expect(subtitle).toHaveTextContent('Catalog');
     expect(subtitle).toHaveClass('text-primary', 'lg:hidden', 'min-[375px]:inline');
 
-    rerender(<Navbar activeView="favorites" />);
+    rerender(<Navbar activeView="bookshelf" />);
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
-    expect(subtitle).toHaveTextContent('Favorites');
-    expect(subtitle).toHaveClass('text-destructive');
+    expect(subtitle).toHaveTextContent('Bookshelf');
+    expect(subtitle).toHaveClass('text-primary');
 
     rerender(<Navbar activeView="notebook" />);
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
@@ -363,9 +362,6 @@ describe('Navbar component', () => {
 
     const bookshelfBtn = screen.getByRole('button', { name: 'Bookshelf' });
     expect(bookshelfBtn.querySelector('span')).toHaveClass('hidden', 'lg:inline');
-
-    const favoritesBtn = screen.getByRole('button', { name: 'Favorites' });
-    expect(favoritesBtn.querySelector('span')).toHaveClass('hidden', 'lg:inline');
 
     const notebookBtn = screen.getByRole('button', { name: 'Notebook' });
     expect(notebookBtn.querySelector('span')).toHaveClass('hidden', 'lg:inline');
@@ -615,10 +611,10 @@ describe('Navbar component', () => {
     });
 
     it('falls back to button border when dimensions are 0 (e.g. unmeasured or SSR)', () => {
-      render(<Navbar activeView="favorites" />);
+      render(<Navbar activeView="bookshelf" />);
       expect(screen.queryByTestId('navbar-active-indicator')).not.toBeInTheDocument();
-      const favoritesBtn = screen.getByLabelText('Favorites');
-      expect(favoritesBtn).toHaveClass('border-destructive');
+      const bookshelfBtn = screen.getByLabelText('Bookshelf');
+      expect(bookshelfBtn).toHaveClass('border-primary');
     });
 
     it('renders gliding indicator with position, width, and theme bottom border when measurable', () => {
@@ -635,19 +631,19 @@ describe('Navbar component', () => {
         },
       });
 
-      render(<Navbar activeView="favorites" />);
+      render(<Navbar activeView="bookshelf" />);
       const indicator = screen.getByTestId('navbar-active-indicator');
       expect(indicator).toBeInTheDocument();
-      expect(indicator).toHaveClass('h-8', 'rounded', 'border-b-2', 'border-destructive');
-      expect(indicator).not.toHaveClass('bg-destructive');
+      expect(indicator).toHaveClass('h-8', 'rounded', 'border-b-2', 'border-primary');
+      expect(indicator).not.toHaveClass('bg-primary');
       expect(indicator.className).not.toMatch(/shadow-/);
       expect(indicator.style.transform).toBe('translate3d(120px, 0px, 0px)');
       expect(indicator.style.width).toBe('80px');
 
       // Active button should now have transparent border to avoid duplicate lines
-      const favoritesBtn = screen.getByLabelText('Favorites');
-      expect(favoritesBtn).toHaveClass('border-transparent');
-      expect(favoritesBtn).not.toHaveClass('border-destructive');
+      const bookshelfBtn = screen.getByLabelText('Bookshelf');
+      expect(bookshelfBtn).toHaveClass('border-transparent');
+      expect(bookshelfBtn).not.toHaveClass('border-primary');
     });
 
     it('updates indicator styling for different views', () => {
@@ -702,14 +698,14 @@ describe('Navbar component', () => {
       expect(indicator.style.width).toBe('80px');
       expect(indicator).toHaveClass('rounded');
 
-      // Switch tab to favorites at left = 120
+      // Switch tab to bookshelf at left = 120
       currentLeft = 120;
-      rerender(<Navbar activeView="favorites" />);
+      rerender(<Navbar activeView="bookshelf" />);
 
       expect(indicator.style.transform).toBe('translate3d(120px, 0px, 0px)');
       expect(indicator.style.width).toBe('80px');
       expect(indicator).toHaveClass('rounded');
-      expect(indicator).toHaveClass('border-destructive');
+      expect(indicator).toHaveClass('border-primary');
     });
 
     it('glides directly in a single phase without elongating width when moving left on high tier', async () => {
@@ -735,7 +731,7 @@ describe('Navbar component', () => {
         },
       });
 
-      const { rerender } = render(<Navbar activeView="favorites" />);
+      const { rerender } = render(<Navbar activeView="bookshelf" />);
       const indicator = screen.getByTestId('navbar-active-indicator');
 
       // Switch tab to catalog at left = 10
@@ -774,7 +770,7 @@ describe('Navbar component', () => {
       const indicator = screen.getByTestId('navbar-active-indicator');
 
       currentLeft = 120;
-      rerender(<Navbar activeView="favorites" />);
+      rerender(<Navbar activeView="bookshelf" />);
 
       // On medium tier, it immediately sets targetRect without bridging width
       expect(indicator.style.transform).toBe('translate3d(120px, 0px, 0px)');
@@ -850,10 +846,10 @@ describe('Navbar component', () => {
         },
       });
 
-      render(<Navbar activeView="favorites" />);
+      render(<Navbar activeView="bookshelf" />);
       expect(screen.queryByTestId('navbar-active-indicator')).not.toBeInTheDocument();
-      const favoritesBtn = screen.getByLabelText('Favorites');
-      expect(favoritesBtn).toHaveClass('border-destructive');
+      const bookshelfBtn = screen.getByLabelText('Bookshelf');
+      expect(bookshelfBtn).toHaveClass('border-primary');
     });
   });
 

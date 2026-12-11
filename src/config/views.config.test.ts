@@ -11,9 +11,9 @@ import {
 
 describe('views.config', () => {
   describe('NAV_ITEMS', () => {
-    it('contains all 5 primary navigation items', () => {
+    it('contains all 4 primary navigation items', () => {
       const ids = NAV_ITEMS.map((item) => item.id);
-      expect(ids).toEqual(['catalog', 'bookshelf', 'favorites', 'notebook', 'bookmarks']);
+      expect(ids).toEqual(['catalog', 'bookshelf', 'notebook', 'bookmarks']);
     });
 
     it('has valid labels, titles, and icons for each nav item', () => {
@@ -28,13 +28,11 @@ describe('views.config', () => {
 
     it('assigns correct countKey for collections', () => {
       const bookshelf = NAV_ITEMS.find((i) => i.id === 'bookshelf');
-      const favorites = NAV_ITEMS.find((i) => i.id === 'favorites');
       const notebook = NAV_ITEMS.find((i) => i.id === 'notebook');
       const bookmarks = NAV_ITEMS.find((i) => i.id === 'bookmarks');
       const catalog = NAV_ITEMS.find((i) => i.id === 'catalog');
 
       expect(bookshelf?.countKey).toBe('savedCount');
-      expect(favorites?.countKey).toBe('favoriteCount');
       expect(notebook?.countKey).toBe('annotationCount');
       expect(bookmarks?.countKey).toBe('activeReadingCount');
       expect(catalog?.countKey).toBeUndefined();
@@ -46,7 +44,6 @@ describe('views.config', () => {
       const expectedViews: Array<keyof typeof NAVBAR_VIEW_CONFIG> = [
         'catalog',
         'bookshelf',
-        'favorites',
         'notebook',
         'bookmarks',
         'account',
@@ -101,7 +98,7 @@ describe('views.config', () => {
       ).toBe('Displaying 16 of 78,086 public domain volumes');
     });
 
-    it('correctly formats bookshelf and favorites content', () => {
+    it('correctly formats bookshelf content', () => {
       const shelf = VIEW_CONTENT_CONFIG.bookshelf;
       expect(shelf.getTitle()).toBe('Reading Shelf');
       expect(shelf.getSubtitle({ count: 5 })).toBe('You have 5 titles preserved on your personal shelf');
@@ -110,14 +107,6 @@ describe('views.config', () => {
       expect(shelf.searchPlaceholder).toContain('#ID');
       expect(shelf.searchTypewriter?.terms).toContain('#ID');
       expect(shelf.clearType).toBe('shelf');
-
-      const fav = VIEW_CONTENT_CONFIG.favorites;
-      expect(fav.getTitle()).toBe('Favorite Works');
-      expect(fav.getSubtitle({ count: 3 })).toBe('You have 3 titles in your favorites');
-      expect(fav.collectionName).toBe('favorites');
-      expect(fav.searchPlaceholder).toContain('#ID');
-      expect(fav.searchTypewriter?.terms).toContain('#ID');
-      expect(fav.clearType).toBe('favorites');
 
       expect(CATALOG_SEARCH_TYPEWRITER.prefix).toContain('78,000+');
       expect(CATALOG_SEARCH_TYPEWRITER.terms).toContain('#ID');

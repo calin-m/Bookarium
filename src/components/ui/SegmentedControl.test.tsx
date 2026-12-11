@@ -64,4 +64,55 @@ describe('SegmentedControl component', () => {
     expect(matched).toHaveClass('selected');
     expect(matched).not.toHaveAttribute('aria-pressed');
   });
+
+  it('toggles between two options on active-segment click only when toggleOnActiveClick is true and options.length === 2', () => {
+    const onChangeBinary = vi.fn();
+    const { rerender } = render(
+      <SegmentedControl<'grid' | 'shelf'>
+        value="grid"
+        onChange={onChangeBinary}
+        toggleOnActiveClick={true}
+        options={[
+          { value: 'grid', ariaLabel: 'Grid view' },
+          { value: 'shelf', ariaLabel: 'Shelf view' },
+        ]}
+      />
+    );
+
+    // Clicking active 'Grid view' flips directly to 'shelf'; clicking inactive 'Shelf view' also emits 'shelf'
+    fireEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+    expect(onChangeBinary).toHaveBeenCalledWith('shelf');
+
+    onChangeBinary.mockClear();
+    rerender(
+      <SegmentedControl<'grid' | 'shelf'>
+        value="shelf"
+        onChange={onChangeBinary}
+        toggleOnActiveClick={true}
+        options={[
+          { value: 'grid', ariaLabel: 'Grid view' },
+          { value: 'shelf', ariaLabel: 'Shelf view' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Shelf view' }));
+    expect(onChangeBinary).toHaveBeenCalledWith('grid');
+
+    // Standard controls without toggleOnActiveClick or with >2 options still emit clicked value
+    const onChangeTri = vi.fn();
+    rerender(
+      <SegmentedControl<'light' | 'sepia' | 'dark'>
+        value="sepia"
+        onChange={onChangeTri}
+        toggleOnActiveClick={true}
+        options={[
+          { value: 'light', label: 'Light' },
+          { value: 'sepia', label: 'Sepia' },
+          { value: 'dark', label: 'Dark' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sepia' }));
+    expect(onChangeTri).toHaveBeenCalledWith('sepia');
+  });
 });

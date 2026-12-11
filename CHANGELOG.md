@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.159] - 2026-12-11
+### *Click-Anywhere View Toggle, Notebook Recency Default, Account Deletion Polish & Persistent Offline Storage Quotas*
+
+### Improved
+- Add opt-in `toggleOnActiveClick` binary switching to `SegmentedControl` across Catalog (`StickyCatalogToolbar`), Bookshelf (`src/app/page.tsx`), and `BookGrid` (`[Grid | Shelf]` pills flip immediately on clicking anywhere inside either segment border while preserving ARIA labels/states and non-binary controls), and switch Notebook `By Book` default and reset sorting (`NotebookView`, `notebook-sorting.ts`) from alphabetical `Book Title` to `Date Annotated` (`recent` descending) (`ADR-080`).
+
+### Fixed
+- Close post-deletion UX and teardown edge cases (`useAuthStore.ts`, `providers.tsx`, `auth/confirm-deletion/page.tsx`): surface a dismissible `account-deleted-notice` confirmation banner for `/?account_deleted=true` stripped via `window.history.replaceState` without opening `AuthModal`, align `/auth/confirm-deletion` warning and completion disclosures with Rule-9 telemetry/offline/cache parity, cancel pending cloud debounce timers across `preferences-sync`/`reader-cloud-sync`/`fellowship-cloud-sync`, purge the full `bookarium-consumed-recovery` key via `clearConsumedRecoveryMarker(null)` on wipe, and clear TanStack Query caches via cycle-free `registerQueryClientClearer` (`ADR-072`).
+
+### Changed
+- Upgrade `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`100` -> `250 MiB`) and expand `OfflineStorageLimitPreset` to `100 MB`–`2 GB` + `Browser Limit` (`usePreferencesStore.ts`), switch `getAllOfflineBooks()` to `O(1)`-RAM `openCursor()` enumeration feeding exact single-pass `offlineBooksBytes` meters (`getAllOfflineBookMetasAndUsage`), guard cover pinning with `validatedCoverBlob`, add deduplicated `navigator.storage.persist()` (`requestPersistentOfflineStorage`), extract `<OfflineStorageLimitCard />` shared with online guests on `/account`, sync `/privacy` (`250 MiB default`), and expand suites to `356` (`ADR-020`, `ADR-089`).
+
+
+## [2.9.158] - 2026-12-11
+### *Unified Bookshelf — Virtual Favorites Shelf, Persistent Shelf/Cards Toggle & Streamlined 4-Tab Navigation*
+
+### Changed
+- Consolidate standalone `Favorites` into an always-visible virtual shelf (`FAVORITES_SHELF_ID = '__favorites__'`) inside Bookshelf positioned strictly between `General` and conditional `Downloaded` (`src/config/{routes,views.config}.ts`, `src/lib/{book-sorting,bookshelf-cloud-sync}.ts`, `src/stores/useBookshelfStore.ts`, `src/hooks/{useCatalogFilters,useMobileViewSwipe,usePersonalCollectionsController}.ts`), keeping `General` strictly limited to `savedBooks` (`Navbar` `Bookshelf` badge unchanged) while preserving backward-compatible `/favorites`, `/?view=favorites`, and `/?view=likes` normalization into Bookshelf's `Favorites` shelf (`ADR-066`, `ADR-080`).
+
+### Improved
+- Add a Catalog-matching `[Grid | Shelf]` presentation toggle (`Shelf` default, device-local `bookshelfViewMode` in `usePreferencesStore` excluded from `ScholarPreferencesSnapshot`) right of ascending/descending sort inside `CollectionToolbar` and left of Back-to-Top in `CollectionBottomDock`, lift `<BookshelfShelfControls />` above `<BookGrid />` so shelf pills stay visible across both views, merge `Popularity` + `0%` Date-Added tie-breaking under `Progress` into unified Bookshelf sorting, and expand co-located coverage to `355` suites (`ADR-080`).
+
+### Removed
+- Retire the top-level `Favorites` navigation tab (`5 -> 4` primary tabs) alongside the redundant `Favorites` sort preset (`FAVORITES_SORT_OPTIONS`, `FAVORITES_BASE_SORT_OPTIONS`, `BOOKSHELF_DRAWER_SORT_OPTIONS`) and `CollectionFilterDrawer` `Favorites Only` switch (`shelfFavoritesOnly`), streamlining collection navigation and filtering with zero SQL or RLS schema modifications (`ADR-066`, `ADR-080`).
+
+
 ## [2.9.157] - 2026-12-10
 ### *Lockstep Next.js 16.5.1 & ESLint Config Patch Maintenance (PR #47)*
 

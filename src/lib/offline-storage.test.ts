@@ -95,6 +95,27 @@ describe('offline-storage (IndexedDB engine)', () => {
         }, 0);
         return req;
       }),
+      openCursor: vi.fn(() => {
+        const items = Array.from(map.values());
+        let index = 0;
+        const req: any = { result: null, onsuccess: null, onerror: null };
+        const advance = () => {
+          setTimeout(() => {
+            if (index >= items.length) {
+              req.result = null;
+            } else {
+              const current = items[index++];
+              req.result = {
+                value: current,
+                continue: advance,
+              };
+            }
+            req.onsuccess?.({ target: req });
+          }, 0);
+        };
+        advance();
+        return req;
+      }),
       clear: vi.fn(() => {
         const req: any = { onsuccess: null, onerror: null };
         setTimeout(() => {
@@ -322,6 +343,7 @@ describe('offline-storage (IndexedDB engine)', () => {
             usage: 25 * 1024 * 1024,
             quota: 100 * 1024 * 1024,
           }),
+          persisted: vi.fn().mockResolvedValue(true),
         },
         configurable: true,
       });
@@ -333,6 +355,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       expect(quota?.quotaBytes).toBe(100 * 1024 * 1024);
       expect(quota?.percentUsed).toBe(25);
       expect(quota?.isNearQuota).toBe(false);
+      expect(quota?.isPersisted).toBe(true);
 
       Object.defineProperty(navigator, 'storage', {
         value: originalStorage,
@@ -1281,25 +1304,109 @@ describe('offline-storage (IndexedDB engine)', () => {
         expect(coverCacheStore.has(6101)).toBe(false);
 
         await saveOfflineBook(
-          6102,
+          6999,
           'Translator Preserved Edition',
           'Full offline prose.',
           [{ name: 'Classic Author', birth_year: 1800, death_year: 1860 }],
           spoofedSvgBlob,
           { translators: [{ name: 'Modern Translator', birth_year: 1930, death_year: 1995 }] }
         );
-        expect(store.get(6102)?.coverBlob).toBeUndefined();
-        expect(store.get(6102)?.translators).toEqual([
+        expect(store.get(6999)?.coverBlob).toBeUndefined();
+        expect(store.get(6999)?.translators).toEqual([
           { name: 'Modern Translator', birth_year: 1930, death_year: 1995 },
         ]);
         const offlineMetas = await getAllOfflineBookMetas();
-        expect(offlineMetas.find((b) => b.id === 6102)?.translators).toEqual([
+        expect(offlineMetas.find((b) => b.id === 6999)?.translators).toEqual([
           { name: 'Modern Translator', birth_year: 1930, death_year: 1995 },
         ]);
+        // Non-raster coverBlob must NOT be pinned into memory object URLs
+        expect(getMemoryCachedCoverUrl(6999)).toBeNull();
+
+        const { books: usageBooks, usageBytes } = await (
+          await import('./offline-storage')
+        ).getAllOfflineBookMetasAndUsage();
+        expect(usageBooks).toHaveLength(1);
+        expect(usageBytes).toBe(store.get(6999)?.byteSize);
       } finally {
         await clearAllOfflineBooks();
         createUrlSpy.mockRestore();
         revokeUrlSpy.mockRestore();
+      }
+    });
+
+    it('supports cursor enumeration, GB limit formatting, persisted() fallback, and requestPersistentOfflineStorage()', async () => {
+      const {
+        getAllOfflineBooks,
+        saveOfflineBook,
+        OfflineStorageLimitError,
+        getStorageQuota,
+        requestPersistentOfflineStorage,
+      } = await import('./offline-storage');
+
+      await saveOfflineBook(7001, 'Cursor One', 'First body', [{ name: 'Author One' }]);
+      await saveOfflineBook(7002, 'Cursor Two', 'Second body', [{ name: 'Author Two' }]);
+      const listed = await getAllOfflineBooks();
+      expect(listed.map((b) => b.bookId)).toEqual([7001, 7002]);
+
+      const err1Gb = new OfflineStorageLimitError({
+        currentBytes: 900 * 1024 * 1024,
+        incomingBytes: 200 * 1024 * 1024,
+        limitBytes: 1024 * 1024 * 1024,
+      });
+      expect(err1Gb.message).toContain('1 GB device offline storage limit');
+
+      const originalStorage = navigator.storage;
+      try {
+        Object.defineProperty(navigator, 'storage', {
+          value: undefined,
+          configurable: true,
+        });
+        expect(await requestPersistentOfflineStorage()).toBeNull();
+
+        // Already persisted short-circuits without calling persist()
+        const persistSpy = vi.fn().mockResolvedValue(true);
+        Object.defineProperty(navigator, 'storage', {
+          value: {
+            estimate: vi.fn().mockResolvedValue({ usage: 10, quota: 100 }),
+            persisted: vi.fn().mockResolvedValue(true),
+            persist: persistSpy,
+          },
+          configurable: true,
+        });
+        expect(await requestPersistentOfflineStorage()).toBe(true);
+        expect(persistSpy).not.toHaveBeenCalled();
+
+        // Not persisted yet -> calls persist() and deduplicates concurrent requests
+        let resolvePersist!: (val: boolean) => void;
+        const slowPersist = vi.fn(
+          () =>
+            new Promise<boolean>((resolve) => {
+              resolvePersist = resolve;
+            })
+        );
+        Object.defineProperty(navigator, 'storage', {
+          value: {
+            estimate: vi.fn().mockResolvedValue({ usage: 10, quota: 100 }),
+            persisted: vi.fn().mockRejectedValueOnce(new Error('unsupported')).mockResolvedValue(false),
+            persist: slowPersist,
+          },
+          configurable: true,
+        });
+        const quotaWithBrokenPersisted = await getStorageQuota();
+        expect(quotaWithBrokenPersisted?.isPersisted).toBeNull();
+
+        const p1 = requestPersistentOfflineStorage();
+        const p2 = requestPersistentOfflineStorage();
+        await Promise.resolve();
+        resolvePersist(false);
+        expect(await p1).toBe(false);
+        expect(await p2).toBe(false);
+        expect(slowPersist).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(navigator, 'storage', {
+          value: originalStorage,
+          configurable: true,
+        });
       }
     });
   });

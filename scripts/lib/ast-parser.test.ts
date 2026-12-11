@@ -1552,7 +1552,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.stores).toEqual({
       maxPinnedAccolades: 5,
       preferencesKeyCount: 3,
-      defaultOfflineStorageLimitMb: 100,
+      defaultOfflineStorageLimitMb: 250,
     });
     expect(spec.hooks.tooltipDelayMs).toBe(420);
     expect(spec.hooks.passiveSyncCooldownMs).toBe(22500);
@@ -1743,7 +1743,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.stores).toEqual({
       maxPinnedAccolades: 3,
       preferencesKeyCount: 15,
-      defaultOfflineStorageLimitMb: 100,
+      defaultOfflineStorageLimitMb: 250,
     });
     expect(liveSpec.r2.maxArchiveBytes).toBe(25 * 1024 * 1024);
     expect(liveSpec.r2.maxArchiveMb).toBe(25);

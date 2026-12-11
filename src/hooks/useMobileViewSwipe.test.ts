@@ -75,7 +75,7 @@ describe('useMobileViewSwipe', () => {
     const onViewChange = vi.fn();
     const { result } = renderHook(() =>
       useMobileViewSwipe({
-        activeView: 'favorites',
+        activeView: 'notebook',
         onViewChange,
       })
     );
@@ -465,7 +465,7 @@ describe('useMobileViewSwipe', () => {
     expect(onViewChange).toHaveBeenCalledWith('bookshelf');
   });
 
-  it('cycles across all 6 views in sequence', () => {
+  it('cycles across all 5 views in sequence', () => {
     let currentView: ViewId = 'catalog';
     const onViewChange = vi.fn((next: ViewId) => {
       currentView = next;
@@ -478,8 +478,8 @@ describe('useMobileViewSwipe', () => {
       })
     );
 
-    // Sequence forward: catalog -> bookshelf -> favorites -> notebook -> bookmarks -> account
-    const expectedViews: ViewId[] = ['bookshelf', 'favorites', 'notebook', 'bookmarks', 'account'];
+    // Sequence forward: catalog -> bookshelf -> notebook -> bookmarks -> account
+    const expectedViews: ViewId[] = ['bookshelf', 'notebook', 'bookmarks', 'account'];
     for (const expected of expectedViews) {
       act(() => {
         result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }));
@@ -490,7 +490,7 @@ describe('useMobileViewSwipe', () => {
       rerender();
     }
 
-    expect(MOBILE_VIEW_ORDER).toEqual(['catalog', 'bookshelf', 'favorites', 'notebook', 'bookmarks', 'account']);
+    expect(MOBILE_VIEW_ORDER).toEqual(['catalog', 'bookshelf', 'notebook', 'bookmarks', 'account']);
   });
 
   it('allows natural biomechanical thumb arcs conforming to 1.25 dominance ratio', () => {
@@ -533,7 +533,7 @@ describe('useMobileViewSwipe', () => {
 
     expect(onSwipeDirection).toHaveBeenCalledWith('forward');
     expect(result.current.lastSwipeDirection).toBe('forward');
-    expect(onViewChange).toHaveBeenCalledWith('favorites');
+    expect(onViewChange).toHaveBeenCalledWith('notebook');
 
     onSwipeDirection.mockClear();
 

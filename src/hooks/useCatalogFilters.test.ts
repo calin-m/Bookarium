@@ -146,7 +146,8 @@ describe('useCatalogFilters', () => {
     delete (window as any).location;
     (window as any).location = new URL('http://localhost:3000/favorites');
     const { result: favResult } = renderHook(() => useCatalogFilters());
-    expect(favResult.current.activeView).toBe('favorites');
+    expect(favResult.current.activeView).toBe('bookshelf');
+    expect(favResult.current.favoritesShortcutSeq).toBeGreaterThanOrEqual(1);
 
     (window as any).location = new URL('http://localhost:3000/notebook');
     const { result: noteResult } = renderHook(() => useCatalogFilters());
@@ -191,11 +192,13 @@ describe('useCatalogFilters', () => {
     delete (window as any).location;
     (window as any).location = new URL('http://localhost:3000/?view=favorites');
     const { result: favResult } = renderHook(() => useCatalogFilters());
-    expect(favResult.current.activeView).toBe('favorites');
+    expect(favResult.current.activeView).toBe('bookshelf');
+    expect(favResult.current.favoritesShortcutSeq).toBeGreaterThanOrEqual(1);
 
     (window as any).location = new URL('http://localhost:3000/?view=likes');
     const { result: likesResult } = renderHook(() => useCatalogFilters());
-    expect(likesResult.current.activeView).toBe('favorites');
+    expect(likesResult.current.activeView).toBe('bookshelf');
+    expect(likesResult.current.favoritesShortcutSeq).toBeGreaterThanOrEqual(1);
 
     (window as any).location = new URL('http://localhost:3000/');
   });
@@ -239,7 +242,14 @@ describe('parseFiltersFromUrl', () => {
 
   it('correctly maps route pathname to view mode', () => {
     expect(parseFiltersFromUrl('/bookshelf', null).view).toBe('bookshelf');
-    expect(parseFiltersFromUrl('/favorites', null).view).toBe('favorites');
+    expect(parseFiltersFromUrl('/favorites', null)).toMatchObject({
+      view: 'bookshelf',
+      requestedShelfId: '__favorites__',
+    });
+    expect(parseFiltersFromUrl('/', new URLSearchParams('view=likes'))).toMatchObject({
+      view: 'bookshelf',
+      requestedShelfId: '__favorites__',
+    });
     expect(parseFiltersFromUrl('/notebook', null).view).toBe('notebook');
     expect(parseFiltersFromUrl('/bookmarks', null).view).toBe('bookmarks');
     expect(parseFiltersFromUrl('/catalog', null).view).toBe('catalog');
@@ -639,11 +649,11 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
       '/?search=Austen&topic=fiction&sort=ascending&page=2'
     );
 
-    // Switch to favorites
+    // Switch to bookshelf
     act(() => {
-      result.current.setActiveView('favorites');
+      result.current.setActiveView('bookshelf');
     });
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/favorites');
+    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/bookshelf');
 
     // Switch to notebook
     act(() => {
@@ -799,7 +809,8 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     expect(result.current.format).toBe('text/html');
     expect(result.current.page).toBe(3);
     expect(result.current.pageSize).toBe(8);
-    expect(result.current.activeView).toBe('favorites');
+    expect(result.current.activeView).toBe('bookshelf');
+    expect(result.current.favoritesShortcutSeq).toBeGreaterThanOrEqual(1);
 
     // Navigating to a reader route on popstate should be ignored
     Object.defineProperty(window, 'location', {
@@ -816,7 +827,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
 
-    expect(result.current.activeView).toBe('favorites');
+    expect(result.current.activeView).toBe('bookshelf');
 
     Object.defineProperty(window, 'location', {
       value: originalLocation,

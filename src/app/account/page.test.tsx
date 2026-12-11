@@ -1374,8 +1374,8 @@ describe('AccountPage', () => {
       capturedOnViewChange?.('bookshelf');
       expect(mockPush).toHaveBeenCalledWith(ROUTES.VIEW('bookshelf'));
 
-      capturedOnViewChange?.('favorites');
-      expect(mockPush).toHaveBeenCalledWith(ROUTES.VIEW('favorites'));
+      capturedOnViewChange?.('notebook');
+      expect(mockPush).toHaveBeenCalledWith(ROUTES.VIEW('notebook'));
 
       swipeSpy.mockRestore();
     });
@@ -1391,6 +1391,7 @@ describe('AccountPage', () => {
 
       const { rerender } = render(<AccountPage />);
       expect(screen.getByTestId('guest-local-data-card')).toBeInTheDocument();
+      expect(screen.getByTestId('offline-storage-limit-panel')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('guest-clear-local-data-btn'));
       expect(screen.getByTestId('guest-clear-local-data-modal')).toBeInTheDocument();

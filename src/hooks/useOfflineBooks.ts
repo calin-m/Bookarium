@@ -5,7 +5,7 @@
  * @scope Client hook orchestrating IndexedDB offline book downloads (`.txt` prose and binary `.epub`/`.html.zip` `archiveBlob` bundles), device-local `offlineStorageLimitMb` quota checks (`offlineError` / `clearOfflineError`),
  *        background idle cover backfill, Rule-9 cache teardown (`registerOfflineCacheResetListener`), shared module-level external store synchronization, and lazy drawer pre-warming (`preloadReaderDrawers`).
  * @invariant Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets module-level snapshots cleanly while detaching `window` listeners only when `storeSubscribers.size === 0`.
- * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill; pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
+ * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`, including exact `offlineBooksBytes` computed via single-pass `getAllOfflineBookMetasAndUsage()`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill; expose `requestPersistentStorage` and opportunistically invoke it after `saveOfflineBook` succeeds in `downloadBook`, pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
  * @rationale Consolidating subscriptions into one reference-counted module store eliminates N× IndexedDB full-blob scans, duplicate `window` listeners, and Frame-1 pill/shelf flicker across view switches while preserving stale-epoch rejection and Rule-9 device-storage teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-086, ADR-089
  */
@@ -17,13 +17,16 @@ import {
   getOfflineBookIds,
   getAllOfflineBooks,
   getAllOfflineBookMetas,
+  getAllOfflineBookMetasAndUsage,
   saveOfflineBook,
   fetchAndPatchOfflineCover,
   removeOfflineBook,
   getStorageQuota,
+  requestPersistentOfflineStorage,
   registerOfflineCacheResetListener,
   withBatchedOfflineStorageNotifications,
   OFFLINE_BOOKS_UPDATED_EVENT as STORAGE_OFFLINE_BOOKS_UPDATED_EVENT,
+  type OfflineBookMetasWithUsage,
   type StorageQuotaInfo,
 } from '@/lib/offline-storage';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
@@ -43,6 +46,7 @@ interface OfflineStoreSnapshot {
   ids: number[];
   idSet: ReadonlySet<number>;
   books: CatalogBook[];
+  offlineBooksBytes: number;
   quota: StorageQuotaInfo | null;
   isLoaded: boolean;
   downloadingBookId: number | null;
@@ -53,6 +57,7 @@ function createInitialSnapshot(): OfflineStoreSnapshot {
     ids: [],
     idSet: new Set<number>(),
     books: [],
+    offlineBooksBytes: 0,
     quota: null,
     isLoaded: false,
     downloadingBookId: null,
@@ -230,15 +235,18 @@ function commitQuotaUpdate(quota: StorageQuotaInfo | null): void {
     (prev === null ||
       quota === null ||
       prev.usageBytes !== quota.usageBytes ||
-      prev.quotaBytes !== quota.quotaBytes);
+      prev.quotaBytes !== quota.quotaBytes ||
+      prev.isPersisted !== quota.isPersisted);
   if (changed) {
     commitStorePatch({ quota });
   }
 }
 
+type OfflineMetasPayload = OfflineBookMetasWithUsage | CatalogBook[] | null;
+
 function applyOfflineSnapshot(
   idsResult: PromiseSettledResult<number[]>,
-  metasResult: PromiseSettledResult<CatalogBook[] | null>,
+  metasResult: PromiseSettledResult<OfflineMetasPayload>,
   options: { markLoaded: boolean; forceLoaded?: boolean }
 ): void {
   const patch: Partial<OfflineStoreSnapshot> = {};
@@ -262,10 +270,28 @@ function applyOfflineSnapshot(
     }
   }
 
-  if (metasResult.status === 'fulfilled' && Array.isArray(metasResult.value)) {
-    if (!options.markLoaded || metasResult.value.length > 0) {
-      if (formatMetaSig(offlineStoreSnapshot.books) !== formatMetaSig(metasResult.value)) {
-        patch.books = metasResult.value;
+  const rawMetasValue = metasResult.status === 'fulfilled' ? metasResult.value : null;
+  const resolvedBooks = Array.isArray(rawMetasValue)
+    ? rawMetasValue
+    : rawMetasValue && Array.isArray(rawMetasValue.books)
+      ? rawMetasValue.books
+      : null;
+  const resolvedUsageBytes =
+    rawMetasValue && !Array.isArray(rawMetasValue) && typeof rawMetasValue.usageBytes === 'number'
+      ? rawMetasValue.usageBytes
+      : null;
+
+  if (resolvedBooks) {
+    if (!options.markLoaded || resolvedBooks.length > 0) {
+      if (formatMetaSig(offlineStoreSnapshot.books) !== formatMetaSig(resolvedBooks)) {
+        patch.books = resolvedBooks;
+        hasChange = true;
+      }
+      if (
+        resolvedUsageBytes !== null &&
+        offlineStoreSnapshot.offlineBooksBytes !== resolvedUsageBytes
+      ) {
+        patch.offlineBooksBytes = resolvedUsageBytes;
         hasChange = true;
       }
     } else if (idsResult.status === 'fulfilled') {
@@ -273,6 +299,10 @@ function applyOfflineSnapshot(
       const pruned = offlineStoreSnapshot.books.filter((b) => validIds.has(b.id));
       if (pruned.length !== offlineStoreSnapshot.books.length) {
         patch.books = pruned;
+        hasChange = true;
+      }
+      if (validIds.size === 0 && offlineStoreSnapshot.offlineBooksBytes !== 0) {
+        patch.offlineBooksBytes = 0;
         hasChange = true;
       }
     }
@@ -285,13 +315,21 @@ function applyOfflineSnapshot(
 
 async function readOfflineIdsAndMetas(): Promise<{
   idsResult: PromiseSettledResult<number[]>;
-  metasResult: PromiseSettledResult<CatalogBook[] | null>;
+  metasResult: PromiseSettledResult<OfflineMetasPayload>;
 }> {
+  const readMetas = async (): Promise<OfflineMetasPayload> => {
+    if (typeof getAllOfflineBookMetasAndUsage === 'function') {
+      return getAllOfflineBookMetasAndUsage();
+    }
+    if (typeof getAllOfflineBookMetas === 'function') {
+      return getAllOfflineBookMetas();
+    }
+    return null;
+  };
+
   const [idsResult, metasResult] = await Promise.allSettled([
     getOfflineBookIds(),
-    typeof getAllOfflineBookMetas === 'function'
-      ? getAllOfflineBookMetas()
-      : Promise.resolve(null),
+    readMetas(),
   ]);
   return { idsResult, metasResult };
 }
@@ -444,6 +482,31 @@ export function useOfflineBooks() {
     }
   }, []);
 
+  const requestPersistentStorage = useCallback(async (): Promise<boolean | null> => {
+    if (typeof requestPersistentOfflineStorage !== 'function') {
+      return null;
+    }
+    try {
+      const capturedResetVersion = storeResetVersion;
+      const persisted = await requestPersistentOfflineStorage();
+      if (
+        persisted !== null &&
+        capturedResetVersion === storeResetVersion &&
+        storeSubscribers.size > 0
+      ) {
+        const currentQuota = offlineStoreSnapshot.quota;
+        if (currentQuota && currentQuota.isPersisted !== persisted) {
+          commitQuotaUpdate({ ...currentQuota, isPersisted: persisted });
+        } else if (!currentQuota) {
+          await refreshStorageQuota();
+        }
+      }
+      return persisted;
+    } catch {
+      return null;
+    }
+  }, [refreshStorageQuota]);
+
   const refreshOfflineIds = useCallback(async () => {
     try {
       const capturedResetVersion = storeResetVersion;
@@ -549,6 +612,7 @@ export function useOfflineBooks() {
           );
         }
         await refreshOfflineIds();
+        void requestPersistentStorage();
 
         try {
           const store = useBookshelfStore.getState();
@@ -602,7 +666,7 @@ export function useOfflineBooks() {
         broadcastDownloadingBookId(null);
       }
     },
-    [queryClient, refreshOfflineIds, offlineStorageLimitMb]
+    [queryClient, refreshOfflineIds, offlineStorageLimitMb, requestPersistentStorage]
   );
 
   const removeBook = useCallback(
@@ -639,6 +703,7 @@ export function useOfflineBooks() {
   return {
     offlineBookIds: snapshot.ids,
     offlineBooks: snapshot.books,
+    offlineBooksBytes: snapshot.offlineBooksBytes,
     isLoaded: snapshot.isLoaded,
     isBookOffline,
     downloadBook,
@@ -649,6 +714,7 @@ export function useOfflineBooks() {
     clearOfflineError,
     storageQuota: snapshot.quota,
     refreshStorageQuota,
+    requestPersistentStorage,
     refreshOfflineIds,
   };
 }

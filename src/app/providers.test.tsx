@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import React from 'react';
+import { QueryClient } from '@tanstack/react-query';
 import { Providers, useAuthHint, VISIBILITY_SYNC_COOLDOWN_MS } from './providers';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -449,6 +450,34 @@ describe('Providers component', () => {
     );
 
     expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('displays and dismisses account-deleted confirmation banner for ?account_deleted=true and clears registered QueryClient on auth teardown', async () => {
+    window.location.search = '?account_deleted=true&view=catalog';
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+
+    const clearSpy = vi.spyOn(QueryClient.prototype, 'clear');
+
+    render(
+      <Providers>
+        <div>Home Feed</div>
+      </Providers>
+    );
+
+    expect(replaceStateSpy).toHaveBeenCalledWith({}, '', '/?view=catalog');
+    expect(useAuthStore.getState().isAuthModalOpen).toBe(false);
+
+    const notice = await screen.findByTestId('account-deleted-notice');
+    expect(notice).toHaveTextContent(/Account Permanently Deleted/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss account deleted notice/i }));
+    expect(screen.queryByTestId('account-deleted-notice')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await useAuthStore.getState().clearGuestDeviceData();
+    });
+    expect(clearSpy).toHaveBeenCalled();
+    clearSpy.mockRestore();
   });
 });
 

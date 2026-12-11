@@ -5,6 +5,8 @@ import React from 'react';
 import Home from './page';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 import { mockBooks } from '@/mocks/handlers';
 import { ROUTES } from '@/config/routes';
 
@@ -160,6 +162,7 @@ describe('Home page integration', () => {
     testQueryClient.clear();
     useBookshelfStore.getState().clearBookshelf();
     useReaderStore.setState({ isOpen: false, currentBook: null });
+    usePreferencesStore.getState().resetAllPreferencesStore();
   });
 
   it('should render catalog, hero search, sticky toolbar, and books list', () => {
@@ -238,14 +241,17 @@ describe('Home page integration', () => {
     expect(useBookshelfStore.getState().savedBooks).toHaveLength(0);
   });
 
-  it('should switch to favorites view and require confirmation to clear favorites', () => {
+  it('should switch to Favorites virtual shelf inside Bookshelf and require confirmation to clear favorites', () => {
     useBookshelfStore.getState().toggleFavoriteBook(mockBooks[0]);
     renderHome();
 
-    const likedBtn = screen.getByLabelText('Favorites');
-    fireEvent.click(likedBtn);
+    const bookshelfBtn = screen.getByLabelText('Bookshelf');
+    fireEvent.click(bookshelfBtn);
 
-    expect(screen.getByText('Favorite Works')).toBeInTheDocument();
+    const favPill = screen.getByTestId('favorites-shelf-pill');
+    fireEvent.click(favPill);
+
+    expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
 
     const clearFavBtn = screen.getByRole('button', { name: /Clear Favorites/i });
     fireEvent.click(clearFavBtn);
@@ -266,21 +272,32 @@ describe('Home page integration', () => {
     expect(useBookshelfStore.getState().favoriteBookIds).toHaveLength(0);
   });
 
-  it('disconnects catalog viewMode from favorites, keeping favorites in dedicated grid mode even when catalog is in shelf mode', async () => {
+  it('persists Bookshelf [Grid | Shelf] view mode in preferences and keeps Favorites pill visible in both modes', async () => {
     useBookshelfStore.getState().toggleFavoriteBook(mockBooks[0]);
     renderHome();
 
-    // Switch Catalog to shelf view mode
-    const shelfModeBtn = screen.getByRole('button', { name: /Shelf view/i });
-    fireEvent.click(shelfModeBtn);
+    // Switch Catalog to grid explicitly, then visit Bookshelf (defaults to Shelf)
+    const bookshelfBtn = screen.getByLabelText('Bookshelf');
+    fireEvent.click(bookshelfBtn);
 
-    // Switch to Favorites tab
-    const favoritesNavBtn = screen.getByLabelText('Favorites');
-    fireEvent.click(favoritesNavBtn);
+    expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
+    const favPill = screen.getByTestId('favorites-shelf-pill');
+    expect(favPill).toBeInTheDocument();
 
-    // Favorites should render BookCard grid, NOT BookshelfRack
+    // Switch Bookshelf to Book Cards (grid) via toolbar SegmentedControl -> persists locally & shows card grid
+    const gridBtns = screen.getAllByRole('button', { name: /Grid view/i });
+    fireEvent.click(gridBtns[gridBtns.length - 1]);
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
+
+    fireEvent.click(favPill);
     expect(screen.getByTestId(`book-card-${mockBooks[0].id}`)).toBeInTheDocument();
     expect(screen.queryByTestId('bookshelf-rack')).not.toBeInTheDocument();
+    expect(screen.getByTestId('favorites-shelf-pill')).toBeInTheDocument();
+
+    // Toggle back to Shelf view via mobile bottom dock layout button
+    fireEvent.click(screen.getByTestId('collection-dock-layout-mode-btn'));
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
+    expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
   });
 
   it('adapts top clear button and confirmation modal to the active custom shelf or downloaded shelf', async () => {
@@ -401,22 +418,19 @@ describe('Home page integration', () => {
     }
   });
 
-  it('renders Bookshelf and Favorites when views are switched via Navbar and synchronizes document.title across all views', () => {
+  it('renders 4 top-level tabs and synchronizes document.title plus always-visible Favorites shelf across views', () => {
     renderHome();
     expect(document.title).toBe('Bookarium');
 
-    // Switch to Bookshelf
+    // Switch to Bookshelf & open always-visible Favorites virtual shelf at 0 count
     const bookshelfBtn = screen.getByRole('button', { name: /^Bookshelf$/i });
     fireEvent.click(bookshelfBtn);
     expect(document.title).toBe('Bookarium | Bookshelf');
     expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
     expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
 
-    // Switch to Favorites
-    const favoritesBtn = screen.getByRole('button', { name: /^Favorites$/i });
-    fireEvent.click(favoritesBtn);
-    expect(document.title).toBe('Bookarium | Favorites');
-    expect(screen.getByText('Favorite Works')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
+    expect(useBookshelfStore.getState().activeBookshelfId).toBe(FAVORITES_SHELF_ID);
     expect(screen.getByText('No favorite books yet')).toBeInTheDocument();
 
     // Switch to Notebook
@@ -650,17 +664,18 @@ describe('Home page integration', () => {
     expect(screen.queryByRole('button', { name: /clear bookshelf search/i })).not.toBeInTheDocument();
   });
 
-  it('should dynamically filter favorites books and show empty search feedback', () => {
+  it('should dynamically filter Favorites virtual shelf books and show empty search feedback', () => {
     useBookshelfStore.getState().toggleFavoriteBook(mockBooks[0]);
     useBookshelfStore.getState().syncFavoriteBooks([mockBooks[0]]);
 
     renderHome();
 
-    // Switch to Favorites view
-    const favoritesTab = screen.getByRole('button', { name: /^Favorites$/i });
-    fireEvent.click(favoritesTab);
+    // Switch to Bookshelf -> Favorites virtual shelf
+    const bookshelfTab = screen.getByRole('button', { name: /^Bookshelf$/i });
+    fireEvent.click(bookshelfTab);
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
 
-    const searchInput = screen.getByRole('textbox', { name: /search favorites/i });
+    const searchInput = screen.getByRole('textbox', { name: /search bookshelf/i });
     expect(searchInput).toBeInTheDocument();
 
     // Search with non-matching query
@@ -745,14 +760,19 @@ describe('Home page integration', () => {
     expect(shelfBtn).toHaveAttribute('aria-pressed', 'true');
     expect(gridBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Reset mock call count and switch back to Cards (Grid) view
+    // Reset mock call count and verify clicking the already-active Shelf view toggles back to Grid view
     scrollIntoViewMock.mockClear();
-    fireEvent.click(gridBtn);
+    fireEvent.click(shelfBtn);
 
     // Verify scrollIntoView was triggered again
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     expect(gridBtn).toHaveAttribute('aria-pressed', 'true');
     expect(shelfBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Clicking active Grid view toggles straight back to Shelf view
+    fireEvent.click(gridBtn);
+    expect(shelfBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(gridBtn).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('smoothly scrolls to catalog-section when page size is changed via StickyCatalogToolbar', () => {
@@ -880,10 +900,10 @@ describe('Home page integration', () => {
         });
       });
 
-      // Switches to Favorites with directional slide-left animation
-      expect(screen.getByText('Favorite Works')).toBeInTheDocument();
-      const favoritesTransitionContainer = screen.getByText('Favorite Works').closest('.animate-view-slide-left');
-      expect(favoritesTransitionContainer).toBeInTheDocument();
+      // Switches to Notebook with directional slide-left animation
+      expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
+      const notebookTransitionContainer = screen.getByText('Literary Notebook').closest('.animate-view-slide-left');
+      expect(notebookTransitionContainer).toBeInTheDocument();
 
       // Swipe right (move from 400px to 500px)
       act(() => {
@@ -910,15 +930,15 @@ describe('Home page integration', () => {
       expect(returnTransitionContainer).not.toHaveClass('animate-view-slide-right');
       expect(returnTransitionContainer).not.toHaveClass('animate-page-turn');
 
-      // Tapping a header tab (Favorites) from Bookshelf applies forward .animate-view-slide-left on [data-view-transition-stage="true"]
-      fireEvent.click(screen.getByRole('button', { name: 'Favorites' }));
-      expect(screen.getByText('Favorite Works')).toBeInTheDocument();
+      // Tapping a header tab (Notebook) from Bookshelf applies forward .animate-view-slide-left on [data-view-transition-stage="true"]
+      fireEvent.click(screen.getByRole('button', { name: 'Notebook' }));
+      expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
       const headerTapStage = document.querySelector('[data-view-transition-stage="true"]');
       expect(headerTapStage).toHaveClass('animate-view-slide-left');
       expect(headerTapStage).not.toHaveClass('animate-view-slide-right');
       expect(headerTapStage).not.toHaveClass('animate-page-turn');
 
-      // Tapping a header tab backwards (Bookshelf from Favorites) applies backward .animate-view-slide-right
+      // Tapping a header tab backwards (Bookshelf from Notebook) applies backward .animate-view-slide-right
       fireEvent.click(screen.getByRole('button', { name: 'Bookshelf' }));
       expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
       const headerTapBackwardStage = document.querySelector('[data-view-transition-stage="true"]');
@@ -1061,17 +1081,17 @@ describe('Home page integration', () => {
       }
       expect(shelfStage).not.toHaveClass('animate-view-slide-left');
 
-      // Forward collection switch (Bookshelf -> Favorites)
-      fireEvent.click(screen.getByRole('button', { name: 'Favorites' }));
-      expect(screen.getByText('Favorite Works')).toBeInTheDocument();
-      const favStage = document.querySelector('[data-view-transition-stage="true"]');
-      expect(favStage).toHaveClass('animate-view-slide-left');
-      if (favStage) {
-        fireEvent.animationEnd(favStage);
+      // Forward collection switch (Bookshelf -> Notebook)
+      fireEvent.click(screen.getByRole('button', { name: 'Notebook' }));
+      expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
+      const notebookStage = document.querySelector('[data-view-transition-stage="true"]');
+      expect(notebookStage).toHaveClass('animate-view-slide-left');
+      if (notebookStage) {
+        fireEvent.animationEnd(notebookStage);
       }
-      expect(favStage).not.toHaveClass('animate-view-slide-left');
+      expect(notebookStage).not.toHaveClass('animate-view-slide-left');
 
-      // Backward collection switch (Favorites -> Bookshelf)
+      // Backward collection switch (Notebook -> Bookshelf)
       fireEvent.click(screen.getByRole('button', { name: 'Bookshelf' }));
       expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
       const backToShelfStage = document.querySelector('[data-view-transition-stage="true"]');
@@ -1161,22 +1181,26 @@ describe('Home page integration', () => {
       fireEvent.click(directionBtn);
     });
 
-    it('renders sort dropdown and bottom pagination on Favorites when exceeding 24 items', () => {
+    it('renders sort dropdown and bottom pagination on Favorites shelf in Grid mode when exceeding 24 items even with 0 General books', () => {
       const books = generateBooks(28);
       useBookshelfStore.setState({
+        savedBooks: [],
         favoriteBooks: books,
         favoriteBookIds: books.map((b) => b.id),
       });
 
       renderHome();
 
-      // Switch to Favorites
+      // Switch to Bookshelf, open Favorites shelf, verify clicking active Shelf button flips to Grid view
       const banner = screen.getByRole('banner');
-      const favoritesBtn = within(banner).getByRole('button', { name: /^Favorites$/i });
-      fireEvent.click(favoritesBtn);
+      fireEvent.click(within(banner).getByRole('button', { name: /^Bookshelf$/i }));
+      fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
+      const shelfButtons = screen.getAllByRole('button', { name: /Shelf view/i });
+      fireEvent.click(shelfButtons[shelfButtons.length - 1]);
+      expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
 
       // Verify sort dropdown
-      const sortSelect = screen.getByLabelText('Sort favorites');
+      const sortSelect = screen.getByLabelText('Sort bookshelf');
       expect(sortSelect).toBeInTheDocument();
 
       // Verify pagination
@@ -1345,7 +1369,8 @@ describe('Home page integration', () => {
     fireEvent.click(browseFromBookshelfBtn);
     expect(screen.getByTestId('sticky-catalog-toolbar')).toBeInTheDocument();
 
-    fireEvent.click(within(banner).getByRole('button', { name: /^Favorites/i }));
+    fireEvent.click(within(banner).getByRole('button', { name: /^Bookshelf/i }));
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
     const browseFromFavoritesBtn = screen.getByRole('button', { name: /Explore Catalog/i });
     fireEvent.click(browseFromFavoritesBtn);
     expect(screen.getByTestId('sticky-catalog-toolbar')).toBeInTheDocument();
@@ -1420,7 +1445,7 @@ describe('Home page integration', () => {
     mockIsBookOffline.mockReturnValue(false);
   });
 
-  it('filters favorites books to offline books when sorting by Downloaded and shows empty state when none are offline', async () => {
+  it('filters Favorites shelf books to offline books when sorting by Downloaded and shows empty state when none are offline', async () => {
     mockIsBookOffline.mockImplementation((id: number) => id === pageMockBooks[0].id);
     useBookshelfStore.setState({
       favoriteBooks: [pageMockBooks[0], pageMockBooks[1]],
@@ -1429,26 +1454,26 @@ describe('Home page integration', () => {
 
     renderHome();
 
-    // Switch to Favorites
-    const favoritesBtn = screen.getByRole('button', { name: /^Favorites$/i });
-    fireEvent.click(favoritesBtn);
+    // Switch to Bookshelf -> Favorites virtual shelf
+    const bookshelfBtn = screen.getByRole('button', { name: /^Bookshelf$/i });
+    fireEvent.click(bookshelfBtn);
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
 
-    expect(screen.getByText(pageMockBooks[0].title)).toBeInTheDocument();
-    expect(screen.getByText(pageMockBooks[1].title)).toBeInTheDocument();
+    expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`shelf-book-${pageMockBooks[1].id}`)).toBeInTheDocument();
 
-    const sortSelect = screen.getByRole('combobox', { name: 'Sort favorites' });
+    const sortSelect = screen.getByRole('combobox', { name: 'Sort bookshelf' });
     fireEvent.change(sortSelect, { target: { value: 'downloaded' } });
 
-    expect(screen.getAllByText(pageMockBooks[0].title).length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText(pageMockBooks[1].title)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[1].id}`)).not.toBeInTheDocument();
 
     // Now test empty state when 0 books are offline
     mockIsBookOffline.mockReturnValue(false);
     fireEvent.change(sortSelect, { target: { value: 'recent' } });
     fireEvent.change(sortSelect, { target: { value: 'downloaded' } });
 
-    expect(screen.getByText('No downloaded favorites')).toBeInTheDocument();
-    expect(screen.getByText('Favorite volumes saved for offline reading will appear here.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /No downloaded/i })).toBeInTheDocument();
   });
 
   it('shows empty state in Bookshelf when sorting by Downloaded and none are offline', async () => {
@@ -1467,7 +1492,7 @@ describe('Home page integration', () => {
     const sortSelect = screen.getByRole('combobox', { name: 'Sort bookshelf' });
     fireEvent.change(sortSelect, { target: { value: 'downloaded' } });
 
-    expect(screen.getByText(/no books found on "General"/i)).toBeInTheDocument();
+    expect(screen.getByText('No downloaded volumes')).toBeInTheDocument();
   });
 
   it('resets catalog page and filters when clicking Bookarium brand logo in navbar', () => {
@@ -1526,7 +1551,7 @@ describe('Home page integration', () => {
     expect(container.querySelector('#catalog-section')).toHaveClass('py-6', 'sm:py-12');
     expect(container.querySelector('#catalog-section')).not.toHaveClass('pb-8');
 
-    fireEvent.click(within(banner).getByRole('button', { name: /^Favorites/i }));
+    fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
     expect(container.querySelector('#catalog-section')).toHaveClass('py-6', 'sm:py-12');
     expect(container.querySelector('#catalog-section')).not.toHaveClass('pb-8');
   });
@@ -1668,10 +1693,9 @@ describe('Home page integration', () => {
         fireEvent.click(screen.getByRole('button', { name: /Yes, Clear "Poetry"/i }));
       });
 
-      // Switch to Favorites and click already-active Favorites tab
-      const favoritesTab = within(banner).getByRole('button', { name: /^Favorites$/i });
-      fireEvent.click(favoritesTab);
-      fireEvent.click(favoritesTab);
+      // Switch to Favorites virtual shelf inside Bookshelf and click Clear Favorites trigger
+      fireEvent.click(screen.getByTestId('favorites-shelf-pill'));
+      expect(screen.getByRole('button', { name: /Clear Favorites/i })).toBeInTheDocument();
     } finally {
       mockOfflineBooks = [];
       mockIsBookOffline.mockReturnValue(false);
@@ -1869,12 +1893,12 @@ describe('Home page integration', () => {
     expect(within(clampedBars[clampedBars.length - 1]).getByText('Page 1')).toBeInTheDocument();
   });
 
-  it('filters Bookshelf by favorited books via the top Sort dropdown and separate monochrome drawer switch while hiding leaked default shelves', () => {
+  it('keeps General strictly separate from Favorites, supports Favorites/Popularity/custom shelves in Filter Drawer, and hydrates /favorites deep links', () => {
     act(() => {
       useBookshelfStore.setState({
         savedBooks: pageMockBooks.slice(0, 2),
-        favoriteBooks: [pageMockBooks[0]],
-        favoriteBookIds: [pageMockBooks[0].id],
+        favoriteBooks: [pageMockBooks[2]],
+        favoriteBookIds: [pageMockBooks[2].id],
         activeBookshelfId: null,
         cloudBookshelves: [
           {
@@ -1911,70 +1935,66 @@ describe('Home page integration', () => {
       });
     });
 
+    const originalLocation = window.location;
     renderHome();
 
     const banner = screen.getByRole('banner');
     fireEvent.click(within(banner).getByRole('button', { name: /^Bookshelf/i }));
 
-    // Both shelved books start visible and standalone toolbar Favorites button stays absent
+    // General renders only savedBooks (#0, #1), strictly excluding unsaved favorite (#2)
     expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
     expect(screen.getByTestId(`shelf-book-${pageMockBooks[1].id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[2].id}`)).not.toBeInTheDocument();
     expect(screen.queryByTestId('bookshelf-favorites-filter-btn')).not.toBeInTheDocument();
 
-    // Desktop Sort bookshelf dropdown filters to Favorites and syncs into the filter drawer
-    const sortSelect = screen.getByRole('combobox', { name: 'Sort bookshelf' });
-    fireEvent.change(sortSelect, { target: { value: 'favorites' } });
-    expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
-    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[1].id}`)).not.toBeInTheDocument();
-
-    // Open filter drawer: leaked raw DB default shelf ('Favorites') and duplicate Sort-By Favorites chip are absent
+    // Open filter drawer: leaked raw DB default shelf ('Favorites') and retired Favorites filter controls are absent;
+    // virtual Favorites shelf and Popularity sort chip are present.
     fireEvent.click(screen.getByTestId('collection-dock-filters-btn'));
     expect(screen.queryByTestId('filter-shelf-shelf-default')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-favorites-only-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('filter-sort-favorites')).not.toBeInTheDocument();
     expect(screen.getByTestId('filter-shelf-all')).toBeInTheDocument();
+    expect(screen.getByTestId(`filter-shelf-${FAVORITES_SHELF_ID}`)).toBeInTheDocument();
     expect(screen.getByTestId('filter-shelf-shelf-interest')).toBeInTheDocument();
+    expect(screen.getByTestId('filter-sort-popularity')).toBeInTheDocument();
 
-    // Monochrome Favorites switch reflects active top-bar Favorites selection and keeps Sort Direction available
-    const drawerFavSwitch = screen.getByTestId('filter-favorites-only-btn');
-    expect(drawerFavSwitch).toHaveAttribute('role', 'switch');
-    expect(drawerFavSwitch).toHaveAttribute('aria-checked', 'true');
-    expect(drawerFavSwitch).toHaveTextContent('Favorites(1)');
-    expect(drawerFavSwitch.querySelector('svg')).toBeNull();
-    expect(drawerFavSwitch.className).toContain('bg-foreground text-background');
-    expect(screen.getByRole('radiogroup', { name: 'Sort Direction' })).toBeInTheDocument();
-
-    // Combining Favorites switch + Title sort inside the drawer preserves Favorites while updating Sort
-    fireEvent.click(screen.getByTestId('filter-sort-title'));
-    expect(screen.getByTestId('filter-favorites-only-btn')).toHaveAttribute('aria-checked', 'true');
+    // Selecting virtual Favorites shelf via drawer displays favorite #2 strictly
+    fireEvent.click(screen.getByTestId(`filter-shelf-${FAVORITES_SHELF_ID}`));
     fireEvent.click(screen.getByTestId('collection-filter-apply-btn'));
-    expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
-    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[1].id}`)).not.toBeInTheDocument();
-    expect(sortSelect).toHaveValue('title');
+    expect(screen.getByTestId(`shelf-book-${pageMockBooks[2].id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[0].id}`)).not.toBeInTheDocument();
 
-    // Toggling Favorites off in drawer restores all shelf books cleanly
-    fireEvent.click(screen.getByTestId('collection-dock-filters-btn'));
-    fireEvent.click(screen.getByTestId('filter-favorites-only-btn'));
-    expect(screen.getByTestId('filter-favorites-only-btn')).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(screen.getByTestId('collection-filter-apply-btn'));
-    expect(screen.getByTestId(`shelf-book-${pageMockBooks[1].id}`)).toBeInTheDocument();
-
-    // Switching to custom shelf ('Interested In') with 0 favorited books + enabling Favorites switch shows reset CTA
+    // Switching to custom shelf ('Interested In') shows only #1, then Drawer Reset All restores General
     fireEvent.click(screen.getByTestId('collection-dock-filters-btn'));
     fireEvent.click(screen.getByTestId('filter-shelf-shelf-interest'));
-    fireEvent.click(screen.getByTestId('filter-favorites-only-btn'));
     fireEvent.click(screen.getByTestId('collection-filter-apply-btn'));
-    expect(screen.getByText(/No favorited volumes on "Interested In"/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Show All Shelf Books/i }));
     expect(screen.getByTestId(`shelf-book-${pageMockBooks[1].id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`shelf-book-${pageMockBooks[0].id}`)).not.toBeInTheDocument();
 
-    // Drawer Reset All clears custom shelf selection, sort order, and Favorites switch
     fireEvent.click(screen.getByTestId('collection-dock-filters-btn'));
-    fireEvent.click(screen.getByTestId('filter-favorites-only-btn'));
     fireEvent.click(screen.getByTestId('collection-filter-reset-btn'));
     fireEvent.click(screen.getByTestId('collection-filter-apply-btn'));
     expect(screen.getByTestId(`shelf-book-${pageMockBooks[0].id}`)).toBeInTheDocument();
     expect(screen.getByTestId(`shelf-book-${pageMockBooks[1].id}`)).toBeInTheDocument();
+
+    // Legacy /favorites deep-link opens Bookshelf directly on the Favorites virtual shelf
+    Object.defineProperty(window, 'location', {
+      value: new URL('http://localhost:3000/favorites'),
+      configurable: true,
+      writable: true,
+    });
+    try {
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(useBookshelfStore.getState().activeBookshelfId).toBe(FAVORITES_SHELF_ID);
+    } finally {
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });
 

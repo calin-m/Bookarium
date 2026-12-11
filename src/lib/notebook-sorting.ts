@@ -70,10 +70,10 @@ export type NotebookChronoBaseSort =
   | 'downloaded';
 
 export const NOTEBOOK_VOLUME_BASE_SORT_OPTIONS: SortOption[] = [
+  { value: 'recent', label: 'Date Annotated' },
   { value: 'title', label: 'Book Title' },
   { value: 'author', label: 'Author' },
   { value: 'count', label: 'Quote Count' },
-  { value: 'recent', label: 'Date Annotated' },
   { value: 'downloaded', label: 'Downloaded' },
 ];
 
@@ -105,11 +105,10 @@ export function decomposeVolumeSort(sort: NotebookVolumeSortOption): {
     case 'recent_asc':
       return { base: 'recent', dir: 'asc', isDirectionDisabled: false };
     case 'recent':
+    default:
       return { base: 'recent', dir: 'desc', isDirectionDisabled: false };
     case 'downloaded':
       return { base: 'downloaded', dir: 'desc', isDirectionDisabled: true };
-    default:
-      return { base: 'title', dir: 'asc', isDirectionDisabled: false };
   }
 }
 
@@ -363,6 +362,7 @@ export function sortNotebookVolumeGroups(
         return timeA - timeB;
       });
     case 'recent':
+    default:
       return list.sort((a, b) => {
         const timeA = Math.max(...a.items.map((i) => getItemRecentTimestamp(i)), 0);
         const timeB = Math.max(...b.items.map((i) => getItemRecentTimestamp(i)), 0);
@@ -375,7 +375,6 @@ export function sortNotebookVolumeGroups(
           a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
         );
     case 'title_asc':
-    default:
       return list.sort((a, b) =>
         a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
       );
