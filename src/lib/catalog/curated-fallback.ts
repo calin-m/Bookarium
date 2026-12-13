@@ -8,6 +8,7 @@
 
 import type { CatalogQueryOptions, CatalogQueryResult } from '@/types/catalog.types';
 import type { CatalogBook } from '@/types/book.types';
+import { expandTopicTokens } from '@/config/catalog-filters';
 import { FEATURED_HERO_BOOKS, type FeaturedHeroBook } from '@/config/featured-books';
 import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
 import { getJurisdictionRule, isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
@@ -119,10 +120,7 @@ export function searchCuratedCatalogFallback(options: CatalogQueryOptions): Cata
   }
 
   if (options.topic && options.topic.trim().length > 0) {
-    const tokens = options.topic
-      .split(',')
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const tokens = expandTopicTokens(options.topic);
     if (tokens.length > 0) {
       filtered = filtered.filter((b) => {
         const haystack = [...(b.subjects || []), ...(b.bookshelves || [])]
@@ -130,6 +128,33 @@ export function searchCuratedCatalogFallback(options: CatalogQueryOptions): Cata
           .toLowerCase();
         return tokens.some((token) => haystack.includes(token));
       });
+    }
+  }
+
+  if (options.bookshelf && options.bookshelf.trim().length > 0) {
+    const requestedShelves = Array.from(
+      new Set(
+        options.bookshelf
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    if (requestedShelves.length > 0) {
+      filtered = filtered.filter((b) =>
+        [...(b.bookshelves || []), ...(b.subjects || [])].some((rawEntry) => {
+          const entry = rawEntry.trim().toLowerCase();
+          const entryNoPrefix = entry.replace(/^category:\s*/i, '').trim();
+          return requestedShelves.some((target) => {
+            const targetNoPrefix = target.replace(/^category:\s*/i, '').trim();
+            return (
+              entry === target ||
+              entryNoPrefix === targetNoPrefix ||
+              (targetNoPrefix.length >= 4 && entryNoPrefix.includes(targetNoPrefix))
+            );
+          });
+        })
+      );
     }
   }
 

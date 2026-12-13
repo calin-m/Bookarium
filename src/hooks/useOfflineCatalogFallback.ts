@@ -9,6 +9,7 @@
  */
 
 import { useMemo } from 'react';
+import { expandTopicTokens } from '@/config/catalog-filters';
 import type { CatalogBook } from '@/types/book.types';
 import { filterBooksSmart } from '@/lib/smart-search';
 
@@ -17,6 +18,7 @@ export interface UseOfflineCatalogFallbackParams {
   resolvedOfflineBooks: CatalogBook[];
   search: string;
   topic: string;
+  bookshelf?: string;
   language: string;
   authorYearStart?: number;
   authorYearEnd?: number;
@@ -30,6 +32,7 @@ export function useOfflineCatalogFallback({
   resolvedOfflineBooks,
   search,
   topic,
+  bookshelf = '',
   language,
   authorYearStart,
   authorYearEnd,
@@ -41,16 +44,26 @@ export function useOfflineCatalogFallback({
     if (!isOffline) return [];
     let list = filterBooksSmart(resolvedOfflineBooks, search);
     if (topic.trim()) {
-      const topics = topic
-        .split(',')
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean);
+      const topics = expandTopicTokens(topic);
       if (topics.length > 0) {
         list = list.filter((b) =>
           [...b.subjects, ...b.bookshelves].some((s) => {
             const lower = s.toLowerCase();
             return topics.some((t) => lower.includes(t));
           })
+        );
+      }
+    }
+    if (bookshelf.trim()) {
+      const shelves = new Set(
+        bookshelf
+          .split(',')
+          .map((item) => item.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      if (shelves.size > 0) {
+        list = list.filter((b) =>
+          (b.bookshelves || []).some((entry) => shelves.has(entry.toLowerCase()))
         );
       }
     }
@@ -98,6 +111,7 @@ export function useOfflineCatalogFallback({
     resolvedOfflineBooks,
     search,
     topic,
+    bookshelf,
     language,
     authorYearStart,
     authorYearEnd,

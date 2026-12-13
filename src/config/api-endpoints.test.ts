@@ -6,6 +6,7 @@ describe('src/config/api-endpoints', () => {
     expect(API_ENDPOINTS).toEqual({
       INTERNAL_API_BOOKS: '/api/books',
       INTERNAL_API_CONTENT: '/api/books/content',
+      INTERNAL_API_TAXONOMIES: '/api/books/taxonomies',
     });
   });
 });

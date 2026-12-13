@@ -7,6 +7,7 @@ import {
   splitCsvTokens,
   toggleCsvToken,
 } from '@/components/ui/BottomSheetDrawerShell';
+import { useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
 import {
   LITERARY_ERAS,
   SORT_OPTIONS,
@@ -26,6 +27,8 @@ export interface AdvancedFilterDrawerProps {
   onSortChange?: (sort: 'popular' | 'descending' | 'ascending' | '') => void;
   selectedTopic: string;
   onTopicChange?: (topic: string) => void;
+  selectedBookshelf?: string;
+  onBookshelfChange?: (bookshelf: string) => void;
   selectedLanguage: string;
   onLanguageChange?: (lang: string) => void;
   selectedFormat: string;
@@ -34,6 +37,7 @@ export interface AdvancedFilterDrawerProps {
     era: string;
     sort: 'popular' | 'descending' | 'ascending' | '';
     topic: string;
+    bookshelf?: string;
     language: string;
     format: string;
   }) => void;
@@ -50,6 +54,8 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
   onSortChange,
   selectedTopic,
   onTopicChange,
+  selectedBookshelf = '',
+  onBookshelfChange,
   selectedLanguage,
   onLanguageChange,
   selectedFormat,
@@ -61,10 +67,13 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
   const [draftEra, setDraftEra] = useState(selectedEra);
   const [draftSort, setDraftSort] = useState(selectedSort);
   const [draftTopic, setDraftTopic] = useState(selectedTopic);
+  const [draftBookshelf, setDraftBookshelf] = useState(selectedBookshelf);
   const [draftLanguage, setDraftLanguage] = useState(selectedLanguage);
   const [draftFormat, setDraftFormat] = useState(selectedFormat);
   const [showAllTopics, setShowAllTopics] = useState(false);
+  const [showAllReadingLists, setShowAllReadingLists] = useState(false);
   const [showAllLanguages, setShowAllLanguages] = useState(false);
+  const { data: taxonomyData } = useCatalogTaxonomies({ enabled: isOpen });
 
   // Synchronize draft state from props during render (React 19 pattern: adjusting state when props change)
   const [prevSync, setPrevSync] = useState({
@@ -72,6 +81,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
     selectedEra,
     selectedSort,
     selectedTopic,
+    selectedBookshelf,
     selectedLanguage,
     selectedFormat,
   });
@@ -82,6 +92,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
       (prevSync.selectedEra !== selectedEra ||
         prevSync.selectedSort !== selectedSort ||
         prevSync.selectedTopic !== selectedTopic ||
+        prevSync.selectedBookshelf !== selectedBookshelf ||
         prevSync.selectedLanguage !== selectedLanguage ||
         prevSync.selectedFormat !== selectedFormat))
   ) {
@@ -90,6 +101,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
       selectedEra,
       selectedSort,
       selectedTopic,
+      selectedBookshelf,
       selectedLanguage,
       selectedFormat,
     });
@@ -97,6 +109,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
       setDraftEra(selectedEra);
       setDraftSort(selectedSort);
       setDraftTopic(selectedTopic);
+      setDraftBookshelf(selectedBookshelf);
       setDraftLanguage(selectedLanguage);
       setDraftFormat(selectedFormat);
     }
@@ -105,7 +118,19 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
   const selectedLanguages = useMemo(() => splitCsvTokens(draftLanguage), [draftLanguage]);
   const selectedEras = useMemo(() => splitCsvTokens(draftEra), [draftEra]);
   const selectedTopics = useMemo(() => splitCsvTokens(draftTopic), [draftTopic]);
+  const selectedBookshelves = useMemo(() => splitCsvTokens(draftBookshelf), [draftBookshelf]);
   const selectedFormats = useMemo(() => splitCsvTokens(draftFormat), [draftFormat]);
+
+  const readingLists = useMemo(() => taxonomyData?.readingLists ?? [], [taxonomyData]);
+
+  const visibleReadingLists = useMemo(() => {
+    if (showAllReadingLists) return readingLists;
+    const initial = readingLists.slice(0, 10);
+    const extraSelected = readingLists
+      .slice(10)
+      .filter((item) => selectedBookshelves.includes(item.raw_value));
+    return [...initial, ...extraSelected];
+  }, [showAllReadingLists, readingLists, selectedBookshelves]);
 
   const visibleGenreFacets = useMemo(() => {
     if (showAllTopics) return GENRE_FACETS;
@@ -128,6 +153,8 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
   const handleToggleLanguage = (code: string) => setDraftLanguage(toggleCsvToken(draftLanguage, code));
   const handleToggleEra = (eraId: string) => setDraftEra(toggleCsvToken(draftEra, eraId));
   const handleToggleTopic = (topicId: string) => setDraftTopic(toggleCsvToken(draftTopic, topicId));
+  const handleToggleBookshelf = (rawValue: string) =>
+    setDraftBookshelf(toggleCsvToken(draftBookshelf, rawValue));
   const handleToggleFormat = (formatVal: string) => setDraftFormat(toggleCsvToken(draftFormat, formatVal));
 
   const stagedFilterCount = useMemo(() => {
@@ -135,10 +162,11 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
     count += selectedEras.length;
     if (draftSort && draftSort !== 'descending') count++;
     count += selectedTopics.length;
+    count += selectedBookshelves.length;
     count += selectedLanguages.length;
     count += selectedFormats.length;
     return count;
-  }, [selectedEras, draftSort, selectedTopics, selectedLanguages, selectedFormats]);
+  }, [selectedEras, draftSort, selectedTopics, selectedBookshelves, selectedLanguages, selectedFormats]);
 
   const handleApply = () => {
     if (onApplyFilters) {
@@ -146,6 +174,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
         era: draftEra,
         sort: draftSort,
         topic: draftTopic,
+        bookshelf: draftBookshelf,
         language: draftLanguage,
         format: draftFormat,
       });
@@ -153,6 +182,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
       if (draftEra !== selectedEra) onEraChange?.(draftEra);
       if (draftSort !== selectedSort) onSortChange?.(draftSort);
       if (draftTopic !== selectedTopic) onTopicChange?.(draftTopic);
+      if (draftBookshelf !== selectedBookshelf) onBookshelfChange?.(draftBookshelf);
       if (draftLanguage !== selectedLanguage) onLanguageChange?.(draftLanguage);
       if (draftFormat !== selectedFormat) onFormatChange?.(draftFormat);
     }
@@ -163,6 +193,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
     setDraftEra('');
     setDraftSort('descending');
     setDraftTopic('');
+    setDraftBookshelf('');
     setDraftLanguage('');
     setDraftFormat('');
     onResetAll?.();
@@ -254,11 +285,11 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
         </div>
       </div>
 
-      {/* Section 3: Bookshelf & Subject Facet (Multi-Select Touch Chips) */}
+      {/* Section 3: Genres & Categories (Multi-Select Touch Chips) */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
-            Bookshelf &amp; Subject
+            Genres &amp; Categories
           </h4>
           {selectedTopics.length > 0 && (
             <span className="text-[10px] font-mono text-primary font-bold">
@@ -266,7 +297,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Subject Categories">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Genres and Categories">
           {visibleGenreFacets.map((facet) => {
             const isAll = facet.id === '';
             const isSelected = isAll
@@ -301,10 +332,77 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
           >
             {showAllTopics
               ? 'Show fewer'
-              : `+ Show all ${GENRE_FACETS.length - 1} Bookshelves`}
+              : `+ Show all ${GENRE_FACETS.length - 1} Categories`}
           </button>
         )}
       </div>
+
+      {/* Section 3b: Curated PG Reading Lists (Exact Taxonomy Match) */}
+      {readingLists.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
+              Curated Reading Lists
+            </h4>
+            {selectedBookshelves.length > 0 && (
+              <span className="text-[10px] font-mono text-primary font-bold">
+                {selectedBookshelves.length} selected
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Curated Reading Lists">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={selectedBookshelves.length === 0}
+              onClick={() => handleToggleBookshelf('')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                selectedBookshelves.length === 0
+                  ? 'bg-foreground text-background border-foreground shadow-xs'
+                  : 'bg-card border-border text-foreground hover:border-primary'
+              }`}
+              data-testid="reading-list-facet-all"
+            >
+              <span>All Reading Lists</span>
+            </button>
+            {visibleReadingLists.map((item) => {
+              const isSelected = selectedBookshelves.includes(item.raw_value);
+              return (
+                <button
+                  key={item.slug}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  onClick={() => handleToggleBookshelf(item.raw_value)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-foreground text-background border-foreground shadow-xs'
+                      : 'bg-card border-border text-foreground hover:border-primary'
+                  }`}
+                  data-testid={`reading-list-facet-${item.slug}`}
+                >
+                  <span>{item.label}</span>
+                  {item.book_count > 0 && (
+                    <span className="text-[10px] font-mono opacity-65">({item.book_count})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {readingLists.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAllReadingLists((prev) => !prev)}
+              data-testid="toggle-all-reading-lists-btn"
+              className="text-xs font-mono font-bold text-primary hover:underline cursor-pointer pt-0.5"
+            >
+              {showAllReadingLists
+                ? 'Show fewer'
+                : `+ Show all ${readingLists.length} Reading Lists`}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Section 4: Catalog Languages (Responsive Multi-Select Touch Chips) */}
       <div className="space-y-2.5">

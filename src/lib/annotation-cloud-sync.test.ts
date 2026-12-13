@@ -8,11 +8,17 @@ import {
   ANNOTATION_OUTBOX_DISPATCHERS,
   resolveFellowIdentityMap,
   generateValidAnnotationUuid,
+  markAnnotationSyncDirtyIfInFlight,
+  appendAnnotationOutboxItem,
+  withUserOutboxDirty,
+  executeFlushAnnotationOutbox,
+  executeDeleteCloudAnnotation,
   executeAnnotationCloudSync,
   invalidateAnnotationSyncCooldown,
   type AnnotationSyncSlice,
 } from './annotation-cloud-sync';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import type { createClient } from '@/lib/supabase/client';
 
 describe('annotation-cloud-sync', () => {
@@ -390,6 +396,116 @@ describe('annotation-cloud-sync', () => {
       expect(stateWithOutbox.outbox).toHaveLength(1);
       expect(stateWithOutbox.outbox[0].type).toBe('UPSERT_ANNOTATION');
     } finally {
+      clientSpy.mockRestore();
+      invalidateAnnotationSyncCooldown();
+    }
+  });
+
+  it('handles unknown outbox actions, dirty marking while in flight, delete error fallback, and cloud fetch error propagation', async () => {
+    invalidateAnnotationSyncCooldown();
+    useAuthStore.setState({ user: { id: 'u-ann-dirty' } as never });
+
+    let sliceState: AnnotationSyncSlice = {
+      annotations: [],
+      fellowAnnotations: [],
+      outbox: [{ id: 'unk-1', type: 'UNKNOWN_ACTION' as never, timestamp: '2026-01-01T00:00:00Z', payload: {} }],
+      tombstones: ['tomb-pending', 'tomb-orphan'],
+      lastAnnotationSyncAt: null,
+      isSyncing: false,
+      queueOutboxAction: (action) => {
+        appendAnnotationOutboxItem(
+          (partial) => {
+            const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+            sliceState = { ...sliceState, ...patch };
+          },
+          action,
+          true
+        );
+      },
+      flushOutbox: async (uid) => {
+        await executeFlushAnnotationOutbox(
+          uid,
+          () => sliceState,
+          (partial) => {
+            const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+            sliceState = { ...sliceState, ...patch };
+          }
+        );
+      },
+      fetchAllFellowAnnotations: async () => [],
+    };
+    const get = () => sliceState;
+    const set = (
+      partial:
+        | AnnotationSyncSlice
+        | Partial<AnnotationSyncSlice>
+        | ((prev: AnnotationSyncSlice) => AnnotationSyncSlice | Partial<AnnotationSyncSlice>)
+    ) => {
+      const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+      sliceState = { ...sliceState, ...patch };
+    };
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const orderSpy = vi.fn().mockResolvedValue({ data: null, error: new Error('Query failed') });
+    const deleteInnerEq = vi.fn().mockResolvedValue({ error: new Error('Delete failed') });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-ann-dirty' } }, error: null }) },
+      from: vi.fn().mockReturnValue({
+        delete: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ eq: deleteInnerEq }) }),
+        select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ order: orderSpy }) }),
+      }),
+    } as never);
+
+    try {
+      // Unknown outbox item resolves cleanly without dropping unrelated items
+      await executeFlushAnnotationOutbox('u-ann-dirty', get, set);
+      expect(sliceState.outbox).toHaveLength(0);
+
+      // Delete error queues DELETE_ANNOTATION via withUserOutboxDirty
+      await executeDeleteCloudAnnotation('ann-del-fail', 'u-ann-dirty', get);
+      expect(sliceState.outbox.some((a) => a.type === 'DELETE_ANNOTATION')).toBe(true);
+
+      // Simulate in-flight sync rerun triggered by markAnnotationSyncDirtyIfInFlight & appendAnnotationOutboxItem
+      let resolveFirstOrder!: (val: { data: unknown[]; error: null }) => void;
+      orderSpy
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveFirstOrder = resolve;
+            })
+        )
+        .mockResolvedValueOnce({ data: [], error: null });
+
+      sliceState.outbox = [
+        { id: 'del-item', type: 'DELETE_ANNOTATION', timestamp: '2026-01-01T00:00:00Z', payload: { id: 'tomb-pending' } },
+        { id: 'ups-item', type: 'UPSERT_ANNOTATION', timestamp: '2026-01-01T00:00:00Z', payload: { id: 'ups-pending' } },
+      ];
+      sliceState.flushOutbox = vi.fn().mockResolvedValue(undefined);
+
+      const syncPromise = executeAnnotationCloudSync('u-ann-dirty', get, set, {
+        skipFellowAnnotations: true,
+      });
+      await vi.waitFor(() => expect(orderSpy).toHaveBeenCalledTimes(1));
+
+      markAnnotationSyncDirtyIfInFlight('u-ann-dirty');
+      withUserOutboxDirty(get, 'u-ann-dirty')({
+        type: 'DELETE_ANNOTATION',
+        payload: { id: 'ann-extra' },
+      });
+
+      resolveFirstOrder({ data: [], error: null });
+      await syncPromise;
+
+      expect(orderSpy).toHaveBeenCalledTimes(2);
+      expect(sliceState.tombstones).toEqual(['tomb-pending']);
+
+      // Cloud select error leaves isSyncing false without crashing
+      invalidateAnnotationSyncCooldown();
+      orderSpy.mockResolvedValueOnce({ data: null, error: new Error('Fetch exploded') });
+      await executeAnnotationCloudSync('u-ann-dirty', get, set, { skipFellowAnnotations: true });
+      expect(sliceState.isSyncing).toBe(false);
+    } finally {
+      useAuthStore.setState({ user: null });
       clientSpy.mockRestore();
       invalidateAnnotationSyncCooldown();
     }

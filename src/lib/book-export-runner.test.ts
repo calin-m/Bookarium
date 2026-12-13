@@ -236,4 +236,114 @@ describe('src/lib/book-export-runner', () => {
     })();
     expect(usResult).toBe(true);
   });
+
+  it('covers pre-aborted AbortSignal guards, cover fetch error/timeout fallbacks, 404/500 error mapping, and epub->html exports', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:export-extra');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+
+    await expect(
+      resolvePlainTextForExport(1342, false, false, undefined, preAborted.signal)
+    ).rejects.toThrow(/Aborted/);
+    expect(await resolveCoverAssetForExport(1342, false, preAborted.signal)).toBeNull();
+    await expect(
+      resolveArchiveBytesForExport(1342, 'epub', false, false, preAborted.signal)
+    ).rejects.toThrow(/Aborted/);
+
+    // Plain-text 404 & 500 fallback errors + empty text guard
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not found', { status: 404 })));
+    await expect(resolvePlainTextForExport(1342, false, false, undefined)).rejects.toThrow(
+      /currently unavailable in archive storage/
+    );
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('err', { status: 500 })));
+    await expect(resolvePlainTextForExport(1342, false, false, undefined)).rejects.toThrow(
+      /Unable to download plain text right now/
+    );
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('   ', { status: 200 })));
+    await expect(resolvePlainTextForExport(1342, false, false, undefined)).rejects.toThrow(
+      /Received empty text/
+    );
+
+    // Cover fetch offline / non-OK / empty bytes / fetch throw
+    expect(await resolveCoverAssetForExport(1342, true)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('missing', { status: 404 })));
+    expect(await resolveCoverAssetForExport(1342, false)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array(0), { status: 200 })));
+    expect(await resolveCoverAssetForExport(1342, false)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
+    expect(await resolveCoverAssetForExport(1342, false)).toBeNull();
+
+    // Archive bytes offline and 451 errors
+    await expect(resolveArchiveBytesForExport(1342, 'epub', false, true)).rejects.toThrow(
+      /Connect to the internet/
+    );
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('legal', { status: 451 })));
+    await expect(resolveArchiveBytesForExport(1342, 'epub', false, false)).rejects.toThrow(
+      /restricted in your region/
+    );
+
+    // epub -> .html conversion via buildRichHtmlFromArchive and epub -> .epub binary export
+    const epubZip = zipSync({
+      'META-INF/container.xml': strToU8(
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+      ),
+      'OEBPS/content.opf': strToU8(
+        '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>'
+      ),
+      'OEBPS/ch1.xhtml': strToU8(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Chapter 1</h1><p>EPUB body.</p></body></html>'
+      ),
+    });
+    const epubBook: CatalogBook = { ...mockBooks[0], id: 778, content_format: 'epub' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => new Response(epubZip.slice(), { status: 200 }))
+    );
+
+    expect(
+      await executeBookExport({
+        book: epubBook,
+        extension: '.epub',
+        activeTheme: 'light',
+        isOffline: false,
+        isNetworkOffline: false,
+        queryClient: undefined,
+        isAborted: () => false,
+      })
+    ).toBe(true);
+
+    expect(
+      await executeBookExport({
+        book: epubBook,
+        extension: '.html',
+        activeTheme: 'dark',
+        isOffline: false,
+        isNetworkOffline: false,
+        queryClient: undefined,
+        isAborted: () => false,
+      })
+    ).toBe(true);
+
+    // Abort checked immediately after archive fetch settles returns false without downloading
+    let abortCallCount = 0;
+    expect(
+      await executeBookExport({
+        book: epubBook,
+        extension: '.html',
+        activeTheme: 'light',
+        isOffline: false,
+        isNetworkOffline: false,
+        queryClient: undefined,
+        isAborted: () => {
+          abortCallCount += 1;
+          return abortCallCount >= 2;
+        },
+      })
+    ).toBe(false);
+  });
 });

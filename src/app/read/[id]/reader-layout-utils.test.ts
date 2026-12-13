@@ -12,6 +12,8 @@ import {
   fetchBookData,
   checkBookCoverAvailable,
   buildReaderSeoMetadataPayload,
+  buildHreflangAlternates,
+  resolveVerifiedBookCollections,
   MAX_SERP_DESCRIPTION_LENGTH,
   MAX_READER_BOOK_ID,
   parseStrictReaderBookId,
@@ -326,19 +328,24 @@ describe('reader-layout-utils', () => {
       expect(seo.genres).not.toContain('Best Books Ever Listings');
       expect(seo.description.length).toBeLessThanOrEqual(MAX_SERP_DESCRIPTION_LENGTH);
       expect(seo.description).toContain('War and Peace');
+      expect(seo.description).toContain('free online');
       expect(seo.ogDescription).toContain('Genoa and Lucca');
       expect(seo.ogDescription).toContain('War and Peace');
+      expect(seo.ogDescription).toContain('free online');
       expect(seo.ogDescription).toContain('translated by Louise Maude, Aylmer Maude');
       expect(seo.ogDescription).toContain('Historical Fiction');
       expect(seo.openingHook).toContain('Genoa and Lucca');
       expect(seo.isUsRestricted).toBe(false);
+      expect(seo.openGraphLocale).toBe('en_US');
+      expect(seo.primaryGenreHub?.slug).toBe('historical-fiction');
       expect(seo.keywords).toContain('War and Peace');
+      expect(seo.keywords).toContain('Read Online');
       expect(seo.keywords).toContain('Historical Fiction');
       expect(seo.keywords).toContain('Public Domain Books');
       expect(seo.gutenbergUrl).toBe('https://www.gutenberg.org/ebooks/2600');
     });
 
-    it('extracts DB quote0 opening excerpts, handles non-English languages, and flags US copyright restriction', () => {
+    it('extracts DB quote0 opening excerpts, handles non-English languages, epub fallbacks, and flags US copyright restriction', () => {
       const restrictedFrenchBook: CatalogBook = {
         id: 88801,
         title: 'Les Misérables',
@@ -367,8 +374,31 @@ describe('reader-layout-utils', () => {
 
       expect(seo.openingHook).toContain('1815');
       expect(seo.description.length).toBeLessThanOrEqual(MAX_SERP_DESCRIPTION_LENGTH);
+      expect(seo.description).toContain('free online');
       expect(seo.ogDescription).toContain('(French)');
+      expect(seo.openGraphLocale).toBe('fr_FR');
       expect(seo.isUsRestricted).toBe(true);
+
+      const epubBook: CatalogBook = {
+        id: 88802,
+        title: 'Illustrated Odyssey',
+        authors: [{ name: 'Homer', birth_year: -800, death_year: -750 }],
+        translators: [],
+        subjects: ['Epic poetry'],
+        bookshelves: ['Poetry'],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        content_format: 'epub',
+        formats: {},
+        download_count: 2500,
+      };
+      const epubMeta = resolveBookMetadata({
+        id: 88802,
+        booksData: { count: 1, next: null, previous: null, results: [epubBook] },
+      });
+      const epubSeo = buildReaderSeoMetadataPayload(epubMeta, 88802, undefined, epubBook);
+      expect(epubSeo.description).toContain('free online, EPUB & HTML');
     });
 
     it('falls back safely when subjects, bookshelves, formats, and authentic authors are absent', () => {
@@ -656,6 +686,63 @@ describe('reader-layout-utils', () => {
         clientSpy.mockRestore();
         clearServerMetadataCache();
       }
+    });
+  });
+
+  describe('buildHreflangAlternates & resolveVerifiedBookCollections', () => {
+    it('deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books', () => {
+      expect(
+        buildHreflangAlternates(
+          1342,
+          ['en'],
+          [{ bookId: 1342, title: 'Pride and Prejudice', languageCode: 'en', isOriginal: true, isCurrent: true }],
+          false
+        )
+      ).toBeUndefined();
+
+      expect(
+        buildHreflangAlternates(
+          1342,
+          ['en'],
+          [
+            { bookId: 1342, title: 'Pride and Prejudice', languageCode: 'en', isOriginal: true, isCurrent: true },
+            { bookId: 43647, title: 'Orgueil et Préjugé', languageCode: 'fr', isOriginal: false, isCurrent: false },
+          ],
+          true
+        )
+      ).toBeUndefined();
+
+      const langs = buildHreflangAlternates(
+        1342,
+        ['en'],
+        [
+          { bookId: 1342, title: 'Pride and Prejudice', languageCode: 'EN', isOriginal: true, isCurrent: true },
+          { bookId: 43647, title: 'Orgueil et Préjugé', languageCode: 'fr', isOriginal: false, isCurrent: false },
+          { bookId: 99999, title: 'Duplicate FR', languageCode: 'FR', isOriginal: false, isCurrent: false },
+        ],
+        false
+      );
+      expect(langs).toEqual({
+        en: 'https://bookarium.vercel.app/read/1342',
+        fr: 'https://bookarium.vercel.app/read/43647',
+        'x-default': 'https://bookarium.vercel.app/read/1342',
+      });
+    });
+
+    it('matches book bookshelves strictly against verified collection taxonomies', () => {
+      const matched = resolveVerifiedBookCollections(
+        ['Best Books Ever Listings', 'Unverified Shelf'],
+        [
+          {
+            slug: 'best-books-ever-listings',
+            raw_value: 'Best Books Ever Listings',
+            label: 'Best Books Ever Listings',
+          },
+        ]
+      );
+      expect(matched).toEqual([
+        { slug: 'best-books-ever-listings', label: 'Best Books Ever Listings' },
+      ]);
     });
   });
 });

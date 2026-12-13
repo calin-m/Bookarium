@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
@@ -33,6 +34,7 @@ interface ReaderHeaderToolAction {
 }
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme, NEXT_READER_THEME } from '@/config/reader-themes';
+import { ROUTES } from '@/config/routes';
 import { BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { isPlaceholderAuthor } from '@/lib/book-metadata';
@@ -269,14 +271,19 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
           
           {/* Left: Back Button & Book Title / Author with Subtle Trailing Fade */}
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={onBack}
+            <Link
+              href={ROUTES.HOME}
+              onClick={(e) => {
+                if (onBack) {
+                  e.preventDefault();
+                  onBack();
+                }
+              }}
               className={`p-2 rounded-lg border shrink-0 transition-all cursor-pointer active:scale-95 shadow-2xs ${activeTheme.button}`}
               aria-label="Back to Catalog"
             >
               <ArrowLeft className="w-4 h-4" />
-            </button>
+            </Link>
 
             <CopyBookLinkBlock
               bookId={bookId}
@@ -287,9 +294,9 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
               ariaLabel={`Copy link to ${displayTitle}${displayAuthor ? ` by ${displayAuthor}` : ''}`}
               className="relative min-w-0 flex-1 flex flex-col justify-center overflow-hidden select-text pr-2 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/40"
             >
-              <h1 className="text-sm font-serif font-bold truncate text-foreground group-hover/copy:text-primary transition-colors leading-tight select-text">
+              <p className="text-sm font-serif font-bold truncate text-foreground group-hover/copy:text-primary transition-colors leading-tight select-text">
                 {displayTitle}
-              </h1>
+              </p>
               <div className="flex items-center min-w-0">
                 {displayAuthor && (
                   <span className={`text-xs font-mono truncate select-text ${activeTheme.textMuted}`}>

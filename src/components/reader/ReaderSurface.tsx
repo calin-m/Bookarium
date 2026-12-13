@@ -16,8 +16,10 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+import Link from 'next/link';
 import { animate, motion, AnimatePresence, useMotionValue } from 'framer-motion';
-import { BookOpen, ZoomIn } from 'lucide-react';
+import { BookOpen, ChevronDown, ZoomIn } from 'lucide-react';
+import { ROUTES } from '@/config/routes';
 import { motionTokens } from '@/components/motion/motion-config';
 import { usePrefersReducedMotion } from '@/hooks/usePerformanceTier';
 import type {
@@ -51,7 +53,14 @@ import type { BookContentFormat } from '@/types/book.types';
 import type { EpubNode } from '@/lib/epub/epub-reader';
 import { ReaderErrorView } from './ReaderErrorView';
 import { EpubContentRenderer } from './EpubContentRenderer';
-import { ReaderLoadingView } from './ReaderLoadingView';
+import {
+  ReaderLoadingView,
+  type ReaderCollectionHubLink,
+  type ReaderPrimaryAuthorLink,
+  type ReaderPrimaryGenreLink,
+  type ReaderRelatedBookLink,
+  type ReaderSsrTranslationItem,
+} from './ReaderLoadingView';
 import { ReaderRowBookmark } from './ReaderRowBookmark';
 import { ReaderPageCurlOverlay } from './ReaderPageCurlOverlay';
 import { ReaderHighlightAdjustOverlay } from './ReaderHighlightAdjustOverlay';
@@ -151,6 +160,11 @@ export interface ReaderSurfaceProps {
   suppressChapterBanner?: boolean;
   bookSubjects?: string[];
   openingHook?: string;
+  primaryGenreHub?: ReaderPrimaryGenreLink | null;
+  primaryAuthorHub?: ReaderPrimaryAuthorLink | null;
+  collectionLinks?: ReaderCollectionHubLink[];
+  ssrTranslations?: ReaderSsrTranslationItem[];
+  relatedBooks?: ReaderRelatedBookLink[];
   onPreviousPage?: () => void;
   onNextPage?: () => void;
   onFontSizeChange?: (size: number) => void;
@@ -211,6 +225,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   suppressChapterBanner = false,
   bookSubjects,
   openingHook,
+  primaryGenreHub,
+  primaryAuthorHub,
+  collectionLinks = [],
+  ssrTranslations = [],
+  relatedBooks = [],
   onPreviousPage,
   onNextPage,
   onFontSizeChange,
@@ -1030,6 +1049,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         bookAuthor={bookAuthor}
         subjects={bookSubjects}
         openingHook={openingHook}
+        primaryGenreHub={primaryGenreHub}
+        primaryAuthorHub={primaryAuthorHub}
+        collectionLinks={collectionLinks}
+        translations={ssrTranslations}
+        relatedBooks={relatedBooks}
       />
     );
   }
@@ -1308,6 +1332,95 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               )}
             </div>
           </div>
+
+          {(primaryAuthorHub ||
+            primaryGenreHub ||
+            collectionLinks.length > 0 ||
+            ssrTranslations.length > 0 ||
+            relatedBooks.length > 0) && (
+            <details
+              data-testid="about-edition-panel"
+              className={`mt-10 pt-3 border-t text-xs font-sans ${activeTheme.border} ${activeTheme.textMuted}`}
+            >
+              <summary className="cursor-pointer select-none font-mono text-[11px] uppercase tracking-wider flex items-center justify-between py-1 hover:opacity-80 list-none">
+                <span>About This Edition</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+              </summary>
+              <div className="pt-3 space-y-3">
+                {primaryAuthorHub && (
+                  <p>
+                    Author bibliography:{' '}
+                    <Link
+                      href={ROUTES.AUTHOR(primaryAuthorHub.slug)}
+                      className="text-primary underline-offset-4 hover:underline font-medium"
+                    >
+                      All free books by {primaryAuthorHub.name} →
+                    </Link>
+                  </p>
+                )}
+                {(primaryGenreHub || collectionLinks.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {primaryGenreHub && (
+                      <Link
+                        href={ROUTES.GENRE(primaryGenreHub.slug)}
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-primary/40 text-primary hover:bg-primary/10 transition-colors"
+                      >
+                        {primaryGenreHub.label}
+                      </Link>
+                    )}
+                    {collectionLinks.map((col) => (
+                      <Link
+                        key={col.slug}
+                        href={ROUTES.COLLECTION(col.slug)}
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border hover:border-primary/60 hover:text-primary transition-colors"
+                      >
+                        {col.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                {ssrTranslations.length > 0 && (
+                  <nav aria-label="Edition translations" className="space-y-1">
+                    <p className="text-[10px] font-mono uppercase tracking-widest opacity-80">
+                      Other Language Editions
+                    </p>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {ssrTranslations.slice(0, 6).map((ed) => (
+                        <li key={ed.bookId}>
+                          <Link
+                            href={ROUTES.READ(ed.bookId)}
+                            hrefLang={ed.languageCode}
+                            className="inline-block px-2 py-0.5 rounded border border-border hover:border-primary/60 hover:text-primary transition-colors text-[11px]"
+                          >
+                            {ed.languageCode.toUpperCase()} — {ed.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                )}
+                {relatedBooks.length > 0 && (
+                  <nav aria-label="Related editions" className="space-y-1">
+                    <p className="text-[10px] font-mono uppercase tracking-widest opacity-80">
+                      Related Free Classics
+                    </p>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {relatedBooks.map((rel) => (
+                        <li key={rel.id}>
+                          <Link
+                            href={ROUTES.READ(rel.id)}
+                            className="inline-block px-2 py-0.5 rounded border border-border hover:border-primary/60 hover:text-primary transition-colors text-[11px]"
+                          >
+                            {rel.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                )}
+              </div>
+            </details>
+          )}
       </article>
     </main>
   );

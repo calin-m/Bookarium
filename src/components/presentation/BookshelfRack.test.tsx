@@ -645,6 +645,9 @@ describe('BookshelfRack Component', () => {
         {
           contentFormat: 'txt',
           maxStorageBytes: 250 * 1024 * 1024,
+          subjects: book.subjects,
+          bookshelves: book.bookshelves,
+          languages: book.languages,
         }
       );
     });

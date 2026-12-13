@@ -7,10 +7,10 @@
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
  * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write only same-origin `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
- * @adr ADR-016, ADR-020, ADR-073, ADR-080
+ * @adr ADR-016, ADR-020, ADR-073, ADR-080, ADR-091
  */
 
-const CACHE_NAME = 'bookarium-app-shell-v8';
+const CACHE_NAME = 'bookarium-app-shell-v9';
 const MAX_MESSAGE_PRECACHE_URLS = 100;
 const MAX_DYNAMIC_CACHE_ENTRIES = 50;
 const MAX_EXTRACTED_HTML_ASSETS = 40;
@@ -54,8 +54,6 @@ async function fetchPrecacheAsset(rawUrl) {
 
 const STATIC_PRECACHE = [
   '/',
-  '/account',
-  '/read/1342',
   '/manifest.webmanifest',
   '/favicon.ico',
   '/icon.svg',
@@ -211,7 +209,7 @@ self.addEventListener('install', (event) => {
             }
           })
         );
-        for (const htmlRoute of ['/', '/account', '/read/1342']) {
+        for (const htmlRoute of ['/']) {
           const cachedHtml = await cache.match(htmlRoute, { ignoreSearch: true });
           if (cachedHtml) {
             await warmStaticAssetsFromHtmlResponse(cache, cachedHtml);
@@ -361,11 +359,22 @@ self.addEventListener('fetch', (event) => {
               }
             }
             if (url.pathname.startsWith('/read/')) {
-              const cachedReaderShell = await caches.match('/read/1342', { ignoreSearch: true });
-              if (cachedReaderShell) {
-                const readerCt = cachedReaderShell.headers.get('content-type') || '';
-                if (readerCt.includes('text/html')) {
-                  return cachedReaderShell;
+              const shellCache = await caches.open(CACHE_NAME);
+              const cachedKeys = await shellCache.keys();
+              for (const cachedReq of cachedKeys) {
+                try {
+                  const cachedUrl = new URL(cachedReq.url);
+                  if (cachedUrl.pathname.startsWith('/read/')) {
+                    const readerShell = await shellCache.match(cachedReq);
+                    if (readerShell) {
+                      const readerCt = readerShell.headers.get('content-type') || '';
+                      if (readerCt.includes('text/html')) {
+                        return readerShell;
+                      }
+                    }
+                  }
+                } catch {
+                  // Ignore malformed cached request URLs
                 }
               }
             }

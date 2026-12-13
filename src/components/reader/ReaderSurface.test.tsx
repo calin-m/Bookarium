@@ -2634,4 +2634,41 @@ describe('ReaderSurface', () => {
     expect(scrollToSpy).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }));
     scrollContainer.unmount();
   });
+
+  it('renders collapsible About This Edition panel outside overlayContainerRef with author, genre/collection, translation hreflang, and related links', () => {
+    render(
+      <ReaderSurface
+        {...defaultProps}
+        primaryAuthorHub={{ slug: 'jane-austen', name: 'Jane Austen' }}
+        primaryGenreHub={{ slug: 'romance', label: 'Romance' }}
+        collectionLinks={[{ slug: 'best-books-ever-listings', label: 'Best Books Ever' }]}
+        ssrTranslations={[
+          { bookId: 1342, title: 'Pride and Prejudice', languageCode: 'en', isOriginal: true },
+          { bookId: 41001, title: 'Orgueil et Préjugés', languageCode: 'fr', isOriginal: false },
+        ]}
+        relatedBooks={[{ id: 161, title: 'Sense and Sensibility', author: 'Jane Austen' }]}
+      />
+    );
+
+    const panel = screen.getByTestId('about-edition-panel') as HTMLDetailsElement;
+    expect(panel.tagName).toBe('DETAILS');
+    expect(panel.open).toBe(false);
+    expect(screen.getByTestId('reader-content-body').contains(panel)).toBe(false);
+    expect(screen.getByRole('link', { name: /All free books by Jane Austen/i })).toHaveAttribute(
+      'href',
+      '/authors/jane-austen'
+    );
+    expect(screen.getByRole('link', { name: 'Romance' })).toHaveAttribute('href', '/genres/romance');
+    expect(screen.getByRole('link', { name: 'Best Books Ever' })).toHaveAttribute(
+      'href',
+      '/collections/best-books-ever-listings'
+    );
+    const frLink = screen.getByRole('link', { name: /FR — Orgueil et Préjugés/i });
+    expect(frLink).toHaveAttribute('href', '/read/41001');
+    expect(frLink).toHaveAttribute('hreflang', 'fr');
+    expect(screen.getByRole('link', { name: 'Sense and Sensibility' })).toHaveAttribute(
+      'href',
+      '/read/161'
+    );
+  });
 });

@@ -44,6 +44,7 @@ export interface UseBooksParams {
   ids?: string | number;
   search?: string;
   topic?: string;
+  bookshelf?: string;
   languages?: string;
   page?: number;
   copyright?: boolean;
@@ -56,6 +57,7 @@ export interface UseBooksParams {
 
 export interface UseBooksOptions {
   enabled?: boolean;
+  initialData?: CatalogResponse | null;
 }
 
 export class CatalogRequestError extends Error {
@@ -150,6 +152,9 @@ export async function fetchBooks(
   }
   if (params.topic?.trim()) {
     searchParams.set('topic', params.topic.trim().toLowerCase());
+  }
+  if (params.bookshelf?.trim()) {
+    searchParams.set('bookshelf', params.bookshelf.trim());
   }
   if (params.languages?.trim()) {
     searchParams.set('languages', params.languages.trim());
@@ -249,9 +254,18 @@ export function useBooks(params: UseBooksParams = {}, options: UseBooksOptions =
   const queryClient = useQueryClient();
   const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
+  const expectedRule = getJurisdictionRule(effectiveCountry);
+  const matchingInitialData =
+    options.initialData &&
+    (!options.initialData.jurisdictionRule ||
+      options.initialData.jurisdictionRule === expectedRule)
+      ? options.initialData
+      : undefined;
+
   return useQuery({
     queryKey: ['books', params, effectiveCountry],
     queryFn: ({ signal }) => fetchBooks(params, signal),
+    initialData: matchingInitialData,
     retry: (failureCount, error) => shouldRetryCatalogQuery(failureCount, error, defaultRetry),
     placeholderData: keepPreviousData, // Keep previous page data while new page is loading
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -272,6 +286,7 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
     ids,
     search,
     topic,
+    bookshelf,
     languages,
     copyright,
     authorYearStart,
@@ -286,6 +301,7 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
     if (ids !== undefined) base.ids = ids;
     if (search !== undefined) base.search = search;
     if (topic !== undefined) base.topic = topic;
+    if (bookshelf !== undefined) base.bookshelf = bookshelf;
     if (languages !== undefined) base.languages = languages;
     if (copyright !== undefined) base.copyright = copyright;
     if (authorYearStart !== undefined) base.authorYearStart = authorYearStart;
@@ -301,6 +317,7 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
     ids,
     search,
     topic,
+    bookshelf,
     languages,
     copyright,
     authorYearStart,

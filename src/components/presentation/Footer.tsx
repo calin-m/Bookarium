@@ -4,6 +4,7 @@ import { ShieldCheck, Heart, ExternalLink } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
+import { FOOTER_COLLECTION_SLUGS } from '@/lib/seo-hubs';
 
 export const Footer: React.FC = () => {
   return (
@@ -94,12 +95,57 @@ export const Footer: React.FC = () => {
             <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
               Preserved Collections
             </h4>
-            <ul className="space-y-2.5 text-xs text-muted-foreground font-sans">
-              <li>Classical Philosophy & Ethics</li>
-              <li>Gothic & Romantic Fiction</li>
-              <li>Victorian Poetry & Sonnets</li>
-              <li>Enlightenment Science & Astronomy</li>
-              <li>Historical Treatises & Speeches</li>
+            <ul className="space-y-1.5 text-xs text-muted-foreground font-sans">
+              {FOOTER_COLLECTION_SLUGS.map((col) => (
+                <li key={col.slug}>
+                  <Link
+                    href={ROUTES.GENRE(col.slug)}
+                    className="hover:text-primary transition-colors inline-block py-0.5 underline-offset-4 hover:underline"
+                  >
+                    {col.anchorText}
+                  </Link>
+                </li>
+              ))}
+              <li className="pt-1">
+                <Link
+                  href={ROUTES.GENRES}
+                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
+                >
+                  All Genres & Languages →
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.COLLECTIONS}
+                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
+                >
+                  Curated Reading Lists →
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.AUTHORS}
+                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
+                >
+                  Classic Authors →
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.ERAS}
+                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
+                >
+                  Historical Eras →
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.POPULAR}
+                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
+                >
+                  Most Popular Classics →
+                </Link>
+              </li>
             </ul>
           </div>
 

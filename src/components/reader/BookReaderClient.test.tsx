@@ -200,7 +200,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
       expect(screen.getByTestId('reader-loading-metadata')).toBeInTheDocument();
       expect(
-        screen.getByRole('heading', { level: 2, name: 'The SSR Illuminated Essay' })
+        screen.getByRole('heading', { level: 1, name: 'The SSR Illuminated Essay' })
       ).toBeInTheDocument();
       expect(screen.getByText(/Thought precedes every enduring library/i)).toBeInTheDocument();
     } finally {
@@ -436,8 +436,8 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fireEvent.click(langBtn);
 
     expect(screen.getAllByText('French (Français)')[0]).toBeInTheDocument();
-    const frenchBtn = screen.getAllByRole('button', { name: /French \(Français\)/i })[0];
-    fireEvent.click(frenchBtn);
+    const frenchLink = screen.getAllByRole('link', { name: /French \(Français\)/i })[0];
+    fireEvent.click(frenchLink);
 
     expect(mockReplace).toHaveBeenCalledWith('/read/67890');
   });
@@ -1431,7 +1431,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     render(<BookReaderPage />);
 
     // Click back to catalog
-    const backBtn = screen.getByRole('button', { name: 'Back to Catalog' });
+    const backBtn = screen.getByRole('link', { name: 'Back to Catalog' });
     fireEvent.click(backBtn);
 
     // Modal appears
@@ -1460,7 +1460,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     render(<BookReaderPage />);
 
-    const backBtn = screen.getByRole('button', { name: 'Back to Catalog' });
+    const backBtn = screen.getByRole('link', { name: 'Back to Catalog' });
     fireEvent.click(backBtn);
 
     expect(screen.getByTestId('reader-exit-bookmark-modal')).toBeInTheDocument();
@@ -1488,7 +1488,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     });
 
     const { unmount } = render(<BookReaderPage />);
-    const backBtn = screen.getByRole('button', { name: 'Back to Catalog' });
+    const backBtn = screen.getByRole('link', { name: 'Back to Catalog' });
     mockBack.mockClear();
 
     await act(async () => {
@@ -1504,7 +1504,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     useReaderStore.setState({ readingPositions: {} });
 
     const { unmount: unmount2 } = render(<BookReaderPage />);
-    const backBtn2 = screen.getByRole('button', { name: 'Back to Catalog' });
+    const backBtn2 = screen.getByRole('link', { name: 'Back to Catalog' });
     mockBack.mockClear();
 
     await act(async () => {
@@ -1756,7 +1756,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       // 2. Close drawer and test Exit Bookmark Modal "Don't ask me again when closing" checkbox
       mockUpdateProfile.mockClear();
       fireEvent.click(screen.getByTestId('reader-annotations-toggle-btn'));
-      fireEvent.click(screen.getByRole('button', { name: 'Back to Catalog' }));
+      fireEvent.click(screen.getByRole('link', { name: 'Back to Catalog' }));
       expect(screen.getByTestId('reader-exit-bookmark-modal')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('dont-remind-again-checkbox'));
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(false);

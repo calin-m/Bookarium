@@ -216,6 +216,54 @@ function normalizeOfflineTranslators(book: CatalogBook | Book): Author[] {
   return [];
 }
 
+function normalizeStringArray(values?: readonly string[] | null): string[] {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of values) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+function resolveOfflineBookTaxonomies(book: CatalogBook | Book): {
+  subjects: string[];
+  bookshelves: string[];
+  languages: string[];
+} {
+  let subjects = normalizeStringArray(book.subjects);
+  let bookshelves = normalizeStringArray('bookshelves' in book ? book.bookshelves : undefined);
+  let languages = normalizeStringArray(book.languages).map((l) => l.toLowerCase());
+
+  if (typeof window !== 'undefined' && (subjects.length === 0 || bookshelves.length === 0 || languages.length === 0)) {
+    try {
+      const shelfState = useBookshelfStore.getState();
+      for (const pool of [shelfState.savedBooks, shelfState.favoriteBooks, shelfState.recentBooks]) {
+        const match = Array.isArray(pool) ? pool.find((item) => item?.id === book.id) : undefined;
+        if (!match) continue;
+        if (subjects.length === 0) subjects = normalizeStringArray(match.subjects);
+        if (bookshelves.length === 0) bookshelves = normalizeStringArray(match.bookshelves);
+        if (languages.length === 0) {
+          languages = normalizeStringArray(match.languages).map((l) => l.toLowerCase());
+        }
+      }
+    } catch {}
+  }
+
+  return {
+    subjects,
+    bookshelves,
+    languages: languages.length > 0 ? languages : ['en'],
+  };
+}
+
 function areIdArraysEqual(a: number[], b: number[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -225,7 +273,12 @@ function areIdArraysEqual(a: number[], b: number[]): boolean {
 }
 
 function formatMetaSig(list: CatalogBook[]): string {
-  return list.map((b) => `${b.id}:${b.authors.map((a) => a.name).join('|')}`).join(',');
+  return list
+    .map(
+      (b) =>
+        `${b.id}:${b.authors.map((a) => a.name).join('|')}:${b.subjects.length}:${b.bookshelves.length}:${b.languages.join('+')}`
+    )
+    .join(',');
 }
 
 function commitQuotaUpdate(quota: StorageQuotaInfo | null): void {
@@ -563,11 +616,16 @@ export function useOfflineBooks() {
             // Non-blocking cover image pre-fetch failure
           }
 
+          const taxonomies = resolveOfflineBookTaxonomies(book);
+
           await saveOfflineBook(book.id, book.title, '', normalizedAuthors, coverBlob, {
             maxStorageBytes,
             contentFormat,
             archiveBlob,
             ...(normalizedTranslators.length > 0 ? { translators: normalizedTranslators } : {}),
+            ...(taxonomies.subjects.length > 0 ? { subjects: taxonomies.subjects } : {}),
+            ...(taxonomies.bookshelves.length > 0 ? { bookshelves: taxonomies.bookshelves } : {}),
+            ...(taxonomies.languages.length > 0 ? { languages: taxonomies.languages } : {}),
           });
           // Pre-warm EPUB/HTML reader chunks so saved archive books open offline cleanly
           void Promise.allSettled([
@@ -598,6 +656,8 @@ export function useOfflineBooks() {
             // Non-blocking cover image pre-fetch failure
           }
 
+          const taxonomies = resolveOfflineBookTaxonomies(book);
+
           await saveOfflineBook(
             book.id,
             book.title,
@@ -608,12 +668,25 @@ export function useOfflineBooks() {
               ...(maxStorageBytes != null ? { maxStorageBytes } : {}),
               contentFormat: 'txt',
               ...(normalizedTranslators.length > 0 ? { translators: normalizedTranslators } : {}),
+              ...(taxonomies.subjects.length > 0 ? { subjects: taxonomies.subjects } : {}),
+              ...(taxonomies.bookshelves.length > 0 ? { bookshelves: taxonomies.bookshelves } : {}),
+              ...(taxonomies.languages.length > 0 ? { languages: taxonomies.languages } : {}),
             }
           );
         }
         await refreshOfflineIds();
         void requestPersistentStorage();
 
+        if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+          try {
+            navigator.serviceWorker.controller.postMessage({
+              type: 'CACHE_URLS',
+              urls: [`/read/${book.id}`],
+            });
+          } catch {}
+        }
+
+        const fallbackTaxonomies = resolveOfflineBookTaxonomies(book);
         try {
           const store = useBookshelfStore.getState();
           if (!store.isBookSaved(book.id)) {
@@ -628,9 +701,9 @@ export function useOfflineBooks() {
                       normalizedTranslators.length > 0
                         ? normalizedTranslators
                         : book.translators || [],
-                    subjects: book.subjects || [],
-                    bookshelves: [],
-                    languages: book.languages || ['en'],
+                    subjects: fallbackTaxonomies.subjects,
+                    bookshelves: fallbackTaxonomies.bookshelves,
+                    languages: fallbackTaxonomies.languages,
                     copyright: book.copyright ?? false,
                     media_type: 'Text',
                     formats: {

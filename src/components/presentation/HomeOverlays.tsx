@@ -48,6 +48,8 @@ export interface HomeOverlaysProps {
   onSortChange: NonNullable<AdvancedFilterDrawerProps['onSortChange']>;
   topic: AdvancedFilterDrawerProps['selectedTopic'];
   onTopicChange: NonNullable<AdvancedFilterDrawerProps['onTopicChange']>;
+  bookshelf?: AdvancedFilterDrawerProps['selectedBookshelf'];
+  onBookshelfChange?: NonNullable<AdvancedFilterDrawerProps['onBookshelfChange']>;
   language: AdvancedFilterDrawerProps['selectedLanguage'];
   onLanguageChange: NonNullable<AdvancedFilterDrawerProps['onLanguageChange']>;
   format: AdvancedFilterDrawerProps['selectedFormat'];
@@ -124,6 +126,8 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
   onSortChange,
   topic,
   onTopicChange,
+  bookshelf = '',
+  onBookshelfChange,
   language,
   onLanguageChange,
   format,
@@ -202,6 +206,8 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
         onSortChange={onSortChange}
         selectedTopic={topic}
         onTopicChange={onTopicChange}
+        selectedBookshelf={bookshelf}
+        onBookshelfChange={onBookshelfChange}
         selectedLanguage={language}
         onLanguageChange={onLanguageChange}
         selectedFormat={format}

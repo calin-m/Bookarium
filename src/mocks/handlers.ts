@@ -1,5 +1,10 @@
 import { http, HttpResponse, type UnhandledFrameHandle } from 'msw';
 import type { CatalogBook, CatalogResponse } from '@/types/book.types';
+import {
+  CURATED_AUTHOR_TAXONOMIES,
+  CURATED_CATEGORY_TAXONOMIES,
+  CURATED_READING_LIST_TAXONOMIES,
+} from '@/config/catalog-filters';
 import { buildR2BookFormats } from '@/lib/utils';
 
 export type { CatalogBook, CatalogResponse };
@@ -205,6 +210,24 @@ export const handlers = [
       next: null,
       previous: null,
       results: filtered,
+    });
+  }),
+
+  // Pre-aggregated catalog taxonomies internal proxy handler
+  http.get('/api/books/taxonomies', ({ request }) => {
+    const url = new URL(request.url, 'http://localhost:3000');
+    const kind = url.searchParams.get('kind')?.trim().toLowerCase() || '';
+    if (kind && kind !== 'category' && kind !== 'reading_list' && kind !== 'author') {
+      return HttpResponse.json(
+        { categories: [], readingLists: [], authors: [], source: 'cache', error: 'Invalid kind' },
+        { status: 400 }
+      );
+    }
+    return HttpResponse.json({
+      categories: !kind || kind === 'category' ? [...CURATED_CATEGORY_TAXONOMIES] : [],
+      readingLists: !kind || kind === 'reading_list' ? [...CURATED_READING_LIST_TAXONOMIES] : [],
+      authors: !kind || kind === 'author' ? [...CURATED_AUTHOR_TAXONOMIES] : [],
+      source: 'cache',
     });
   }),
 

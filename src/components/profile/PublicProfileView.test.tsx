@@ -695,4 +695,203 @@ describe('PublicProfileView', () => {
       useFellowshipStore.getState().clearFellowshipState();
     });
   });
+
+  it('covers incoming/outgoing pending symposium pact accept/decline/cancel confirmations, error alerts, and username-less share fallback', async () => {
+    const { useAuthStore } = await import('@/stores/useAuthStore');
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+
+    // 1. Share button falls back to copying window.location.href when username is missing
+    const { rerender } = render(
+      <PublicProfileView profile={{ ...mockProfile, username: null }} bookshelves={[]} />
+    );
+    fireEvent.click(screen.getByTestId('public-profile-share-btn'));
+    expect(writeTextMock).toHaveBeenCalledWith(window.location.href);
+
+    // 2. Circle accept / decline / cancel error alerts surface inline error banner
+    act(() => {
+      vi.spyOn(useFellowshipStore.getState(), 'respondToCircleInvite')
+        .mockResolvedValueOnce({ error: new Error('Circle accept error') })
+        .mockResolvedValueOnce({ error: new Error('Circle decline error') });
+      vi.spyOn(useFellowshipStore.getState(), 'removeFellow').mockResolvedValueOnce({
+        error: new Error('Circle cancel error'),
+      });
+      useAuthStore.setState({
+        user: { id: 'visitor-user-2', email: 'visitor@bookarium.test' } as never,
+      });
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'c-in-err',
+            requester_id: 'user-scholar-1',
+            requester_username: 'jane_austen',
+            requester_display_name: 'Jane Austen',
+            recipient_id: 'visitor-user-2',
+            recipient_username: 'visitor_scholar',
+            recipient_display_name: 'Visitor Scholar',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+      });
+    });
+
+    rerender(<PublicProfileView profile={mockProfile} bookshelves={[]} />);
+    fireEvent.click(screen.getByTestId('public-profile-accept-circle-btn'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Circle accept error'
+    );
+
+    fireEvent.click(screen.getByTestId('public-profile-decline-circle-btn'));
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Circle decline error'
+    );
+
+    act(() => {
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'c-out-err',
+            requester_id: 'visitor-user-2',
+            requester_username: 'visitor_scholar',
+            requester_display_name: 'Visitor Scholar',
+            recipient_id: 'user-scholar-1',
+            recipient_username: 'jane_austen',
+            recipient_display_name: 'Jane Austen',
+            status: 'pending',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+      });
+    });
+    rerender(<PublicProfileView profile={mockProfile} bookshelves={[]} />);
+    fireEvent.click(screen.getByTestId('public-profile-cancel-circle-btn'));
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Circle cancel error'
+    );
+
+    // 3. Pending incoming & outgoing symposiums on shared shelf and strip (accept, decline, cancel)
+    let symRespondSpy!: ReturnType<typeof vi.spyOn>;
+    let leaveSymSpy!: ReturnType<typeof vi.spyOn>;
+    act(() => {
+      symRespondSpy = vi
+        .spyOn(useFellowshipStore.getState(), 'respondToSymposiumInvite')
+        .mockResolvedValueOnce({ error: new Error('Symposium accept error') })
+        .mockResolvedValueOnce({ error: new Error('Symposium decline error') });
+      leaveSymSpy = vi
+        .spyOn(useFellowshipStore.getState(), 'leaveSymposium')
+        .mockResolvedValueOnce({ error: new Error('Symposium leave error') });
+      useFellowshipStore.setState({
+        circles: [
+          {
+            id: 'c-acc-2',
+            requester_id: 'visitor-user-2',
+            requester_username: 'visitor_scholar',
+            requester_display_name: 'Visitor Scholar',
+            recipient_id: 'user-scholar-1',
+            recipient_username: 'jane_austen',
+            recipient_display_name: 'Jane Austen',
+            status: 'accepted',
+            created_at: '2026-10-15T10:00:00Z',
+            updated_at: '2026-10-15T10:00:00Z',
+          },
+        ],
+        symposiums: [
+          {
+            id: 'sym-in-1342',
+            book_id: 1342,
+            book_title: 'Pride and Prejudice',
+            host_id: 'user-scholar-1',
+            host_username: 'jane_austen',
+            host_display_name: 'Jane Austen',
+            fellow_id: 'visitor-user-2',
+            fellow_username: 'visitor_scholar',
+            fellow_display_name: 'Visitor Scholar',
+            status: 'pending',
+            host_chapter: 1,
+            host_progress: 0,
+            fellow_chapter: 1,
+            fellow_progress: 0,
+            created_at: '',
+            updated_at: '',
+          },
+          {
+            id: 'sym-out-84',
+            book_id: 84,
+            book_title: 'Frankenstein',
+            host_id: 'visitor-user-2',
+            host_username: 'visitor_scholar',
+            host_display_name: 'Visitor Scholar',
+            fellow_id: 'user-scholar-1',
+            fellow_username: 'jane_austen',
+            fellow_display_name: 'Jane Austen',
+            status: 'pending',
+            host_chapter: 1,
+            host_progress: 0,
+            fellow_chapter: 1,
+            fellow_progress: 0,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      });
+    });
+
+    rerender(
+      <PublicProfileView
+        profile={mockProfile}
+        bookshelves={[
+          {
+            ...mockBookshelves[0],
+            items: [
+              ...mockBookshelves[0].items,
+              {
+                book_id: 84,
+                book_title: 'Frankenstein',
+                book_authors: ['Mary Shelley'],
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId('public-shelf-pending-symposium-84')).toHaveTextContent(
+      'Pact Pending'
+    );
+    fireEvent.click(screen.getByTestId('public-shelf-accept-symposium-btn-1342'));
+    await waitFor(() => expect(symRespondSpy).toHaveBeenCalledWith('sym-in-1342', 'accept'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Symposium accept error'
+    );
+
+    // Trigger decline on incoming symposium via strip Decline button
+    const stripCard = screen.getByTestId('public-profile-shared-symposium-1342');
+    const declineBtn = Array.from(stripCard.querySelectorAll('button')).find((b) =>
+      /decline/i.test(b.textContent || '')
+    );
+    expect(declineBtn).toBeDefined();
+    fireEvent.click(declineBtn!);
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    await waitFor(() => expect(symRespondSpy).toHaveBeenCalledWith('sym-in-1342', 'decline'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Symposium decline error'
+    );
+
+    // Trigger cancel on outgoing symposium via strip Cancel Pact button
+    fireEvent.click(screen.getByTestId('shared-symposium-cancel-btn-84'));
+    fireEvent.click(screen.getByTestId('confirm-public-profile-action-btn'));
+    await waitFor(() => expect(leaveSymSpy).toHaveBeenCalledWith('sym-out-84'));
+    expect(await screen.findByTestId('public-profile-circle-error')).toHaveTextContent(
+      'Symposium leave error'
+    );
+
+    act(() => {
+      useAuthStore.setState({ user: null });
+      useFellowshipStore.getState().clearFellowshipState();
+    });
+  });
 });

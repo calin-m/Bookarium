@@ -63,6 +63,48 @@ describe('useBooks hook', () => {
     expect(result.current.data?.results[0].title).toBe('Pride and Prejudice');
   });
 
+  it('seeds initialData only when jurisdictionRule aligns with the effective client jurisdiction', async () => {
+    const seededResponse = {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        {
+          id: 999001,
+          title: 'SSR Seeded Classic',
+          authors: [{ name: 'Author, Seed', birth_year: 1800, death_year: 1860 }],
+          translators: [],
+          subjects: ['Fiction'],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          media_type: 'Text',
+          formats: {},
+          download_count: 1000,
+        },
+      ],
+      source: 'supabase' as const,
+      clientCountry: 'US',
+      jurisdictionRule: 'US_PUBLIC_DOMAIN',
+    };
+
+    const { TestWrapper } = createWrapper();
+    const { result: matching } = renderHook(
+      () => useBooks({}, { initialData: seededResponse }),
+      { wrapper: TestWrapper }
+    );
+    expect(matching.current.data?.results[0]?.title).toBe('SSR Seeded Classic');
+
+    useJurisdictionStore.setState({ country: 'DE', overrideCountry: null });
+    const { TestWrapper: GermanWrapper } = createWrapper();
+    const { result: mismatched } = renderHook(
+      () => useBooks({}, { initialData: seededResponse }),
+      { wrapper: GermanWrapper }
+    );
+    expect(mismatched.current.data).toBeUndefined();
+    await waitFor(() => expect(mismatched.current.isSuccess).toBe(true));
+  });
+
   it('should filter books by search term, topic, languages, era, and sort', async () => {
     const { TestWrapper } = createWrapper();
     const { result } = renderHook(

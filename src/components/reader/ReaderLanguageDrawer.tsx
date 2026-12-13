@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Globe, Check, BookOpen, WifiOff } from 'lucide-react';
+import { ROUTES } from '@/config/routes';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import type { BookTranslationOption } from '@/hooks/queries/useBookTranslations';
@@ -71,28 +73,18 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
                 const isEditionOffline = isBookOffline(t.bookId);
                 const isUnavailableOffline = isOffline && !t.isCurrent && !isEditionOffline;
 
-                return (
-                  <button
-                    key={`${t.languageCode}-${t.bookId}`}
-                    type="button"
-                    disabled={isUnavailableOffline}
-                    onClick={() => {
-                      if (isUnavailableOffline) return;
-                      onClose();
-                      if (!t.isCurrent && onSelectTranslation) {
-                        onSelectTranslation(t.bookId);
-                      }
-                    }}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-mono transition-colors border ${
-                      isUnavailableOffline
-                        ? 'opacity-60 cursor-not-allowed border-dashed border-border'
-                        : 'cursor-pointer'
-                    } ${
-                      t.isCurrent
-                        ? `${activeTheme.drawerActive} font-bold`
-                        : `${activeTheme.pill} ${activeTheme.drawerHover}`
-                    }`}
-                  >
+                const itemClassName = `w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-mono transition-colors border ${
+                  isUnavailableOffline
+                    ? 'opacity-60 cursor-not-allowed border-dashed border-border'
+                    : 'cursor-pointer'
+                } ${
+                  t.isCurrent
+                    ? `${activeTheme.drawerActive} font-bold`
+                    : `${activeTheme.pill} ${activeTheme.drawerHover}`
+                }`;
+
+                const itemInnerContent = (
+                  <>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
@@ -139,7 +131,42 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
                         />
                       )}
                     </div>
-                  </button>
+                  </>
+                );
+
+                if (isUnavailableOffline) {
+                  return (
+                    <button
+                      key={`${t.languageCode}-${t.bookId}`}
+                      type="button"
+                      disabled
+                      className={itemClassName}
+                    >
+                      {itemInnerContent}
+                    </button>
+                  );
+                }
+
+                return (
+                  <Link
+                    key={`${t.languageCode}-${t.bookId}`}
+                    href={ROUTES.READ(t.bookId)}
+                    onClick={(e) => {
+                      onClose();
+                      if (t.isCurrent) {
+                        e.preventDefault();
+                        return;
+                      }
+                      if (onSelectTranslation) {
+                        e.preventDefault();
+                        onSelectTranslation(t.bookId);
+                      }
+                    }}
+                    aria-current={t.isCurrent ? 'page' : undefined}
+                    className={itemClassName}
+                  >
+                    {itemInnerContent}
+                  </Link>
                 );
               })
             )}

@@ -287,4 +287,57 @@ describe('auth-credentials-actions', () => {
     await wrappedActions.signUpWithPassword('next@bookarium.org', 'ValidPass123!');
     expect(prepareSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('normalizes thrown rejections across signUp, resend, OTP, OAuth, password reset, and requestPasswordReauthentication edge states', async () => {
+    mockSignUp.mockRejectedValueOnce('sign up boom');
+    expect((await state.signUpWithPassword('a@bookarium.org', 'Secret123!')).error?.message).toBe(
+      'Unable to create your account right now. Please try again.'
+    );
+
+    mockResend.mockRejectedValueOnce(new Error('Resend exploded'));
+    expect((await state.resendVerificationEmail('a@bookarium.org')).error?.message).toBe(
+      'Resend exploded'
+    );
+
+    mockSignInWithOtp.mockRejectedValueOnce('otp failed');
+    expect((await state.signInWithOtp('a@bookarium.org')).error?.message).toBe(
+      'Unable to send magic link right now. Please try again.'
+    );
+
+    mockSignInWithOAuth.mockRejectedValueOnce('oauth failed');
+    expect((await state.signInWithOAuth('google')).error?.message).toBe(
+      'Unable to start Google sign-in.'
+    );
+
+    mockLinkIdentity.mockRejectedValueOnce('link failed');
+    expect((await state.linkOAuthIdentity('github')).error?.message).toBe(
+      'Unable to link GitHub account.'
+    );
+
+    mockResetPasswordForEmail.mockRejectedValueOnce('reset failed');
+    expect((await state.resetPasswordForEmail('a@bookarium.org')).error?.message).toBe(
+      'Unable to send password reset email right now.'
+    );
+
+    mockReauthenticate.mockResolvedValueOnce({ error: { message: 'Cooldown active' } });
+    expect((await state.requestPasswordReauthentication()).error?.message).toBe('Cooldown active');
+
+    mockReauthenticate.mockRejectedValueOnce('reauth crash');
+    expect((await state.requestPasswordReauthentication()).error?.message).toBe(
+      'Unable to send a security verification code right now.'
+    );
+
+    // Covers unavailable reauthenticate method cleanly
+    const supabaseMod = await import('@/lib/supabase/client');
+    const clientSpy = vi.spyOn(supabaseMod, 'createClient').mockReturnValueOnce({
+      auth: { reauthenticate: undefined },
+    } as never);
+    try {
+      expect((await state.requestPasswordReauthentication()).error?.message).toContain(
+        'unavailable right now'
+      );
+    } finally {
+      clientSpy.mockRestore();
+    }
+  });
 });

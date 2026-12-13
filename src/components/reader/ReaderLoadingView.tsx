@@ -1,6 +1,36 @@
 import React from 'react';
+import Link from 'next/link';
+import { ROUTES } from '@/config/routes';
 import type { ReaderThemeConfig } from '@/config/reader-themes';
 import { isPlaceholderAuthor, isPlaceholderTitle } from '@/lib/book-metadata';
+
+export interface ReaderRelatedBookLink {
+  id: number;
+  title: string;
+  author: string;
+}
+
+export interface ReaderPrimaryGenreLink {
+  slug: string;
+  label: string;
+}
+
+export interface ReaderPrimaryAuthorLink {
+  slug: string;
+  name: string;
+}
+
+export interface ReaderCollectionHubLink {
+  slug: string;
+  label: string;
+}
+
+export interface ReaderSsrTranslationItem {
+  bookId: number;
+  title: string;
+  languageCode: string;
+  isOriginal?: boolean;
+}
 
 export interface ReaderLoadingViewProps {
   activeTheme: ReaderThemeConfig;
@@ -8,6 +38,11 @@ export interface ReaderLoadingViewProps {
   bookAuthor?: string;
   subjects?: string[];
   openingHook?: string;
+  primaryGenreHub?: ReaderPrimaryGenreLink | null;
+  primaryAuthorHub?: ReaderPrimaryAuthorLink | null;
+  collectionLinks?: ReaderCollectionHubLink[];
+  translations?: ReaderSsrTranslationItem[];
+  relatedBooks?: ReaderRelatedBookLink[];
 }
 
 export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
@@ -16,6 +51,11 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
   bookAuthor,
   subjects = [],
   openingHook,
+  primaryGenreHub = null,
+  primaryAuthorHub = null,
+  collectionLinks = [],
+  translations = [],
+  relatedBooks = [],
 }) => {
   const hasAuthenticTitle = Boolean(bookTitle && !isPlaceholderTitle(bookTitle));
   const hasAuthenticAuthor = Boolean(bookAuthor && !isPlaceholderAuthor(bookAuthor));
@@ -32,24 +72,57 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
           <p className={`text-[11px] font-mono uppercase tracking-[0.2em] ${activeTheme.textMuted}`}>
             Public Domain Digital Edition
           </p>
-          <h2 className="font-serif text-2xl sm:text-3xl font-bold leading-snug text-balance">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold leading-snug text-balance">
             {bookTitle}
-          </h2>
+          </h1>
           {hasAuthenticAuthor && (
             <p className={`font-serif italic text-sm sm:text-base ${activeTheme.textMuted}`}>
-              by {bookAuthor}
+              by{' '}
+              {primaryAuthorHub ? (
+                <Link
+                  href={ROUTES.AUTHOR(primaryAuthorHub.slug)}
+                  className="hover:text-primary underline-offset-4 hover:underline transition-colors"
+                >
+                  {primaryAuthorHub.name}
+                </Link>
+              ) : (
+                bookAuthor
+              )}
             </p>
           )}
-          {displaySubjects.length > 0 && (
+          {(primaryGenreHub || collectionLinks.length > 0 || displaySubjects.length > 0) && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-              {displaySubjects.map((subject) => (
-                <span
-                  key={subject}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border/60 ${activeTheme.textMuted}`}
+              {primaryGenreHub && (
+                <Link
+                  href={ROUTES.GENRE(primaryGenreHub.slug)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-primary/40 text-primary hover:bg-primary/10 transition-colors`}
                 >
-                  {subject}
-                </span>
+                  {primaryGenreHub.label}
+                </Link>
+              )}
+              {collectionLinks.map((col) => (
+                <Link
+                  key={col.slug}
+                  href={ROUTES.COLLECTION(col.slug)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border/80 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
+                >
+                  {col.label}
+                </Link>
               ))}
+              {displaySubjects
+                .filter(
+                  (subject) =>
+                    !primaryGenreHub ||
+                    subject.trim().toLowerCase() !== primaryGenreHub.label.trim().toLowerCase()
+                )
+                .map((subject) => (
+                  <span
+                    key={subject}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border/60 ${activeTheme.textMuted}`}
+                  >
+                    {subject}
+                  </span>
+                ))}
             </div>
           )}
           {openingHook && (
@@ -78,6 +151,51 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
         <div className="h-2.5 rounded-full bg-current opacity-15 w-11/12 mx-auto" />
         <div className="h-2.5 rounded-full bg-current opacity-15 w-4/5 mx-auto" />
       </div>
+      {translations.length > 0 && (
+        <nav
+          aria-label="Language editions"
+          className={`w-full max-w-xl mt-4 pt-3 border-t ${activeTheme.border}`}
+        >
+          <p className={`text-[10px] font-mono uppercase tracking-widest mb-2 ${activeTheme.textMuted}`}>
+            Other Language Editions
+          </p>
+          <ul className="flex flex-wrap items-center justify-center gap-2 text-xs font-sans">
+            {translations.slice(0, 6).map((ed) => (
+              <li key={ed.bookId}>
+                <Link
+                  href={ROUTES.READ(ed.bookId)}
+                  hrefLang={ed.languageCode}
+                  className={`inline-block px-2.5 py-1 rounded-md border border-border/60 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
+                >
+                  {ed.languageCode.toUpperCase()} — {ed.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {relatedBooks.length > 0 && (
+        <nav
+          aria-label="Related classics"
+          className={`w-full max-w-xl mt-6 pt-4 border-t ${activeTheme.border}`}
+        >
+          <p className={`text-[10px] font-mono uppercase tracking-widest mb-2 ${activeTheme.textMuted}`}>
+            Related Free Classics
+          </p>
+          <ul className="flex flex-wrap items-center justify-center gap-2 text-xs font-sans">
+            {relatedBooks.map((related) => (
+              <li key={related.id}>
+                <Link
+                  href={ROUTES.READ(related.id)}
+                  className={`inline-block px-2.5 py-1 rounded-md border border-border/60 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
+                >
+                  {related.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
     </main>
   );
 };

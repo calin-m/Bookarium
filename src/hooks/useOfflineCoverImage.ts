@@ -1,13 +1,13 @@
 /**
  * @module src/hooks/useOfflineCoverImage
  * @scope Local-first book cover image resolution (`coverObjectUrlCache` -> IndexedDB `offline_books`/`cover_cache` -> same-origin `/api/books/content?type=cover`) and background cache warming.
- * @invariant Resolve synchronous `getMemoryCachedCoverUrl` hits first, inspect IndexedDB (`getOfflineBookCover`) before releasing online requests, and delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/api/books/content?id=<bookId>&type=cover` without client-side mirror hotlinking.
+ * @invariant Preserve SSR/client hydration parity via `useSyncExternalStore` (`isHydrated`) and `ssrInitialSourceKey` so SSR HTML and initial hydration render matching cover markup without post-hydration skeleton flicker while still checking IndexedDB (`getOfflineBookCover`) in the background and pre-checking IndexedDB (`coverObjectUrlCache` -> `getOfflineBookCover`) before network cover fetches on client-mounted cards; delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/api/books/content?id=<bookId>&type=cover` without client-side mirror hotlinking.
  * @invariant Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), self-heal failed/revoked `blob:` cover URLs via `getOfflineBookCover(bookId)` or non-blob `buildR2CoverUrl(bookId)` fallback before collapsing to `imageError: true`, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
  * @rationale Routing all online cover reads through the same-origin R2-backed endpoint eliminates external Gutenberg `<img>` hotlinking, fixes empty `cover_url: null` synced `BookmarkCard` gaps, tightens CSP `img-src` to `'self' data: blob:`, and makes missing R2 covers visibly fall back to typographic card artwork.
  * @adr ADR-070, ADR-080, ADR-082, ADR-087
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { buildR2CoverUrl, resolveBookCoverUrl } from '@/lib/utils';
 import {
   getOfflineBookCover,
@@ -17,6 +17,10 @@ import {
 } from '@/lib/offline-storage';
 
 export { resolveBookCoverUrl };
+
+const subscribeHydration = () => () => {};
+const getClientHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
 
 export interface OfflineCoverImageState {
   imageError: boolean;
@@ -44,10 +48,21 @@ export function useOfflineCoverImage(
     [bookId, primaryCoverUrl]
   );
 
+  const isHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getClientHydratedSnapshot,
+    getServerHydratedSnapshot
+  );
+  const [ssrInitialSourceKey] = useState<string | null>(() => (isHydrated ? null : sourceKey));
+
   const canCheckIndexedDb =
-    typeof window !== 'undefined' && typeof (window as { indexedDB?: unknown }).indexedDB !== 'undefined';
+    isHydrated &&
+    typeof window !== 'undefined' &&
+    typeof (window as { indexedDB?: unknown }).indexedDB !== 'undefined';
   const memoryCachedUrl =
-    typeof getMemoryCachedCoverUrl === 'function' ? getMemoryCachedCoverUrl(bookId) : null;
+    isHydrated && typeof getMemoryCachedCoverUrl === 'function'
+      ? getMemoryCachedCoverUrl(bookId)
+      : null;
   const isBlobPrimaryUrl = Boolean(primaryCoverUrl && primaryCoverUrl.trim().startsWith('blob:'));
 
   const [errorState, setErrorState] = useState<{
@@ -129,6 +144,7 @@ export function useOfflineCoverImage(
     !offlineCoverUrl &&
     !isBlobPrimaryUrl &&
     canCheckIndexedDb &&
+    sourceKey !== ssrInitialSourceKey &&
     localLookupState.key !== sourceKey;
 
   const onlineCoverUrl = isCheckingLocalCache

@@ -780,12 +780,14 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(crossBoundary.apiRouteCallers.map((entry) => entry.route)).toEqual(
       expect.arrayContaining([
         '/api/books',
+        '/api/books/taxonomies',
         '/api/books/content',
         '/api/books/translations',
         '/api/profiles/card',
         '/auth/callback',
         '/covers/[file]',
         '/og/books/[file]',
+        '/og/site.png',
       ])
     );
     expect(crossBoundary.storageKeyBindings).toEqual(
@@ -976,16 +978,41 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const catalog = astParser.extractBehavioralContractsCatalog(repoSrc, repoRoot);
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
-    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(28);
+    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(29);
     expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(45);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(59);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(76);
     expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(63);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(195);
-    expect(astParser.TIER_3_CONTRACTED_MODULES).toContain('src/hooks/useAccountSessionsManager.ts');
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(213);
+    expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
+      expect.arrayContaining([
+        'src/hooks/useAccountSessionsManager.ts',
+        'src/hooks/queries/useCatalogTaxonomies.ts',
+        'src/app/og/site.png/route.ts',
+        'src/app/genres/page.tsx',
+        'src/app/genres/[slug]/page.tsx',
+        'src/app/genres/[slug]/page/[page]/page.tsx',
+        'src/app/languages/[code]/page.tsx',
+        'src/app/collections/page.tsx',
+        'src/app/collections/[slug]/page.tsx',
+        'src/app/collections/[slug]/page/[page]/page.tsx',
+        'src/app/authors/page.tsx',
+        'src/app/authors/[slug]/page.tsx',
+        'src/app/eras/page.tsx',
+        'src/app/eras/[slug]/page.tsx',
+        'src/app/popular/page.tsx',
+        'src/app/popular/page/[page]/page.tsx',
+        'src/lib/seo-hubs.ts',
+        'src/lib/catalog/seo-hub-data.ts',
+      ])
+    );
     expect(astParser.TIER_4_CONTRACTED_MODULES).toContain('scripts/lib/cli-common.js');
     expect(astParser.TIER_4_CONTRACTED_MODULES).toContain('src/lib/book-export-runner.ts');
     expect(astParser.TIER_1_CONTRACTED_MODULES).toEqual(
-      expect.arrayContaining(['scripts/lib/gutenberg-rsync.js', 'src/app/auth/callback/route.ts'])
+      expect.arrayContaining([
+        'scripts/lib/gutenberg-rsync.js',
+        'src/app/auth/callback/route.ts',
+        'src/app/api/books/taxonomies/route.ts',
+      ])
     );
     expect(astParser.TIER_2_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining(['src/components/reader/EpubContentRenderer.tsx'])

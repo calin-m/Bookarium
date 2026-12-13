@@ -9,6 +9,7 @@ import type { JurisdictionRule } from '@/lib/copyright-engine';
 export interface CatalogQueryOptions {
   search?: string;
   topic?: string;
+  bookshelf?: string;
   languages?: string[];
   page: number;
   limit: number;
@@ -21,6 +22,26 @@ export interface CatalogQueryOptions {
   pool?: 'quotes';
   country: string; // ISO 3166-1 alpha-2, mandatory for legal jurisdiction
   includeRestrictedMetadata?: boolean;
+}
+
+export type TaxonomyKind = 'category' | 'reading_list' | 'author';
+
+export interface CatalogTaxonomyItem {
+  kind: TaxonomyKind;
+  slug: string;
+  raw_value: string;
+  label: string;
+  book_count: number;
+  us_book_count: number;
+  birth_year?: number | null;
+  death_year?: number | null;
+}
+
+export interface CatalogTaxonomiesResponse {
+  categories: CatalogTaxonomyItem[];
+  readingLists: CatalogTaxonomyItem[];
+  authors: CatalogTaxonomyItem[];
+  source: 'supabase' | 'cache';
 }
 
 export interface CatalogQueryResult {

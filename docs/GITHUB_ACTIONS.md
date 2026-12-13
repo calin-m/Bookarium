@@ -17,7 +17,7 @@ Bookarium maintains **11** GitHub Actions workflows (validated 1:1 against [`.gi
 
 | Workflow Name | File | Triggers & Exact Schedule | Permissions | Concurrency Lock | Timeout | `npm ci` | Required Secrets | Optional Secrets |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Gutenberg Catalog Sync** | [`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml) | `cron: 0 2 * * 0` (Sundays 02:00 UTC)<br>+ `workflow_dispatch` | Top: `contents: read`<br>Job: `contents: write` | `gutenberg-catalog-sync` | `60m` / `10m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY`<br>`R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
+| **Gutenberg Catalog Sync** | [`.github/workflows/catalog-sync.yml`](../.github/workflows/catalog-sync.yml) | `cron: 17 2 * * 0` (Sundays 02:17 UTC)<br>+ `workflow_dispatch` | Top: `contents: read`<br>Job: `contents: write` | `gutenberg-catalog-sync` | `60m` / `10m` | Yes | `NEXT_PUBLIC_SUPABASE_URL`<br>`SUPABASE_SERVICE_ROLE_KEY`<br>`R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY`<br>`R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
 | **Sync catalog-cache Tag** | [`.github/workflows/catalog-tag-sync.yml`](../.github/workflows/catalog-tag-sync.yml) | `push` on `master`<br>+ `workflow_dispatch` | Top: `contents: read`<br>Job: `contents: write` | `catalog-cache-tag-sync` | `5m` | **No** *(~5s)* | Built-in `GITHUB_TOKEN` | — |
 | **R2 Asset Delta & Backfill Sync** | [`.github/workflows/r2-sync.yml`](../.github/workflows/r2-sync.yml) | `workflow_dispatch` only *(Manual Backfill)* | `contents: read` | `r2-asset-sync` | `90m` | Yes | `R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\*<br>+ built-in `GITHUB_TOKEN` | `NEXT_PUBLIC_SUPABASE_URL`<br>`GUTENBERG_CONTACT_EMAIL`<br>`VERCEL_API_TOKEN`<br>`VERCEL_PROJECT_ID`<br>`VERCEL_TEAM_ID`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY` |
 | **R2 Content Integrity Scan** | [`.github/workflows/r2-content-scan.yml`](../.github/workflows/r2-content-scan.yml) | `workflow_dispatch` only *(Manual Read Audit)* | `contents: read` | `r2-content-scan` | `60m` | **No** *(~5s)* | `R2_ACCOUNT_ID`<br>`R2_BUCKET_NAME`<br>`R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`\* | `R2_READ_ACCESS_KEY_ID`<br>`R2_READ_SECRET_ACCESS_KEY` |
@@ -73,7 +73,7 @@ Configure repository secrets under **GitHub Repository $\to$ Settings $\to$ Secr
 Consolidates all scheduled database synchronization into a single deterministic Sunday pipeline so `translations`, `quotes`, and Edge CDN tags always update from the latest catalog state without overlapping cron contention.
 
 - **Triggers**:
-  - Scheduled: `cron: 0 2 * * 0` (Every Sunday at `02:00 UTC`)
+  - Scheduled: `cron: 17 2 * * 0` (Every Sunday at `02:17 UTC`)
   - Manual: `workflow_dispatch`
 - **Concurrency & Permissions**: `concurrency: gutenberg-catalog-sync` (`cancel-in-progress: false`), top-level `permissions: contents: read` (`sync` job runs read-only against GitHub contents while a dedicated secret-free `refs/heads/master`-only `publish-cache` job requests `contents: write` strictly to upload verified snapshot artifacts; explicit `GH_REPO` / `--repo "${GITHUB_REPOSITORY}"` binding on `gh` calls), `timeout-minutes: 60` (`sync`) / `10` (`publish-cache`)
 - **Manual Inputs (`workflow_dispatch`)**:
@@ -248,7 +248,7 @@ Automated semantic release pipeline that re-verifies the entire repository, extr
 
 - **Triggers**:
   - `push` matching `tags: ['v*']`
-  - `workflow_dispatch` with required `tag` string (default `'v2.9.159'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
+  - `workflow_dispatch` with required `tag` string (default `'v2.9.161'`, automatically synchronized to `RELEASES[0].version` in [`.github/workflows/release.yml`](../.github/workflows/release.yml) by `scripts/generate-changelog.js` via `npm run docs:sync`)
 - **Permissions & Timeout**: Top-level `contents: read` (inherited by read-only `verify`); `contents: write` scoped strictly to the zero-checkout `publish` job, `timeout-minutes: 25` (`verify`) / `10` (`publish`)
 - **Required Secrets**: Built-in `GITHUB_TOKEN` (automatic)
 - **CI Execution Sequence**:

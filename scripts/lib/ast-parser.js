@@ -1029,8 +1029,8 @@ function extractTypeCatalog(srcDir) {
  */
 function extractServiceWorkerMetadata(rootDir) {
   const swPath = path.join(rootDir, 'public', 'sw.js');
-  let cacheName = 'bookarium-app-shell-v8';
-  let versionLabel = 'v8';
+  let cacheName = 'bookarium-app-shell-v9';
+  let versionLabel = 'v9';
 
   if (fs.existsSync(swPath)) {
     const content = fs.readFileSync(swPath, 'utf-8');
@@ -1080,7 +1080,7 @@ function extractWorkerCatalog(srcDir) {
     workers.push({
       name: 'sw',
       file: 'public/sw.js',
-      role: `Progressive Web App (PWA) Service Worker (\`${swMeta.cacheName}\`) providing offline App Shell caching (\`/\` + \`/account\` + \`/read/1342\`), bounded same-origin \`CACHE_URLS\` sanitization (\`<= 100\`, excluding \`/auth/\`, \`/api/\`, \`/covers/\`, and \`/og/\`), HTML-embedded \`/_next/static/\` chunk extraction, \`_rsc\` Flight isolation, cross-origin pass-through, and \`/read/*\` navigation fallback for 100% offline reading.`,
+      role: `Progressive Web App (PWA) Service Worker (\`${swMeta.cacheName}\`) providing lean App Shell precaching (\`/\`), lazy \`/read/*\` shell warmups (removing eager \`/account\` and \`/read/1342\` install precaches), bounded same-origin \`CACHE_URLS\` sanitization (\`<= 100\`, excluding \`/auth/\`, \`/api/\`, \`/covers/\`, and \`/og/\`), HTML-embedded \`/_next/static/\` chunk extraction, \`_rsc\` Flight isolation, cross-origin pass-through, and \`/read/*\` navigation fallback for 100% offline reading.`,
     });
   }
 
@@ -1205,7 +1205,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       name: 'handlers',
       file: 'src/mocks/handlers.ts',
       layer: 'MSW v3 HTTP Interception Handlers',
-      role: 'Canonical Mock Service Worker v3 HTTP request handlers, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` & `handleUnhandledMswRequest` guards (blocking unmocked external/PG/Supabase HTTP & WebSocket URLs and same-origin `/api/*` calls), hosted `*.supabase.co` & local `:54321` `(rest|auth|storage|realtime|functions|graphql)/v1` 503 catch-alls, and `mockBooks` fixtures (`buildR2BookFormats`) intercepting `/api/books`, `/api/books/content`, and `/api/books/translations` for zero-network deterministic testing.',
+      role: 'Canonical Mock Service Worker v3 HTTP request handlers, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` & `handleUnhandledMswRequest` guards (blocking unmocked external/PG/Supabase HTTP & WebSocket URLs and same-origin `/api/*` calls), hosted `*.supabase.co` & local `:54321` `(rest|auth|storage|realtime|functions|graphql)/v1` 503 catch-alls, and `mockBooks` fixtures (`buildR2BookFormats`) intercepting `/api/books`, `/api/books/taxonomies`, `/api/books/content`, and `/api/books/translations` for zero-network deterministic testing.',
     },
     {
       name: 'server',
@@ -1560,7 +1560,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
       fallback: 'Offline-First Guest Preview & Tests: Cloud sync and auth modals gracefully disable live network calls when unconfigured.',
-      purpose: 'Public anonymous JWT key scoped strictly by PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` across all 15 tables: 14 `public.*` + `supabase_migrations.schema_migrations`).',
+      purpose: 'Public anonymous JWT key scoped strictly by PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` across all 16 tables: 15 `public.*` + `supabase_migrations.schema_migrations`).',
     },
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
@@ -1892,6 +1892,7 @@ function resolveAstStringExpression(node, localConsts, globalConsts, globalMembe
 
 function canonicalizeInternalApiRoute(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return null;
+  if (urlStr.includes('/api/books/taxonomies')) return '/api/books/taxonomies';
   if (urlStr.includes('/api/books/translations')) return '/api/books/translations';
   if (urlStr.includes('/api/books/content')) return '/api/books/content';
   if (/(?:^|[^a-zA-Z0-9_-])\/api\/books(?:$|[?#&])/.test(urlStr)) return '/api/books';
@@ -1899,6 +1900,7 @@ function canonicalizeInternalApiRoute(urlStr) {
   if (urlStr.includes('/auth/callback')) return '/auth/callback';
   if (/(?:^|[^a-zA-Z0-9_-])\/covers\/[^/]+/.test(urlStr)) return '/covers/[file]';
   if (/(?:^|[^a-zA-Z0-9_-])\/og\/books\/[^/]+/.test(urlStr)) return '/og/books/[file]';
+  if (/(?:^|[^a-zA-Z0-9_-])\/og\/site\.png(?:$|[?#&])/.test(urlStr)) return '/og/site.png';
   return null;
 }
 
@@ -2286,6 +2288,8 @@ function extractCrossBoundaryCouplingCatalog(srcDir, rootDir) {
             addSetEntry(apiCallerMap, '/covers/[file]', rel);
           } else if (propName === 'OG_BOOK_CARD') {
             addSetEntry(apiCallerMap, '/og/books/[file]', rel);
+          } else if (propName === 'OG_SITE_CARD') {
+            addSetEntry(apiCallerMap, '/og/site.png', rel);
           }
         }
 
@@ -2552,6 +2556,7 @@ const TIER_1_CONTRACTED_MODULES = [
   'public/sw.js',
   'src/proxy.ts',
   'src/app/api/books/route.ts',
+  'src/app/api/books/taxonomies/route.ts',
   'src/app/api/books/content/route.ts',
   'src/app/api/profiles/card/route.ts',
   'src/lib/api-utils.ts',
@@ -2629,6 +2634,7 @@ const TIER_2_CONTRACTED_MODULES = [
 const TIER_3_CONTRACTED_MODULES = [
   'src/hooks/useOfflineBooks.ts',
   'src/hooks/queries/useBooks.ts',
+  'src/hooks/queries/useCatalogTaxonomies.ts',
   'src/hooks/queries/useBookContent.ts',
   'src/hooks/queries/useRichBookArchive.ts',
   'src/hooks/queries/useBookTranslations.ts',
@@ -2652,6 +2658,22 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/app/u/[username]/layout.tsx',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
+  'src/app/og/site.png/route.ts',
+  'src/app/genres/page.tsx',
+  'src/app/genres/[slug]/page.tsx',
+  'src/app/genres/[slug]/page/[page]/page.tsx',
+  'src/app/languages/[code]/page.tsx',
+  'src/app/collections/page.tsx',
+  'src/app/collections/[slug]/page.tsx',
+  'src/app/collections/[slug]/page/[page]/page.tsx',
+  'src/app/authors/page.tsx',
+  'src/app/authors/[slug]/page.tsx',
+  'src/app/eras/page.tsx',
+  'src/app/eras/[slug]/page.tsx',
+  'src/app/popular/page.tsx',
+  'src/app/popular/page/[page]/page.tsx',
+  'src/lib/seo-hubs.ts',
+  'src/lib/catalog/seo-hub-data.ts',
   'src/app/api/books/content/asset-renders.ts',
   'src/app/api/books/translations/route.ts',
   'src/app/api/books/content/metadata-cache.ts',

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import PrivacyLayout, { metadata } from './layout';
+import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 
 describe('PrivacyLayout', () => {
@@ -13,10 +14,12 @@ describe('PrivacyLayout', () => {
       type: 'website',
       siteName: SITE_CONFIG.NAME,
       url: `${SITE_CONFIG.SITE_URL}/privacy`,
+      images: [expect.objectContaining({ url: ROUTES.OG_SITE_CARD, width: 1200, height: 630 })],
     });
     expect(metadata.twitter).toMatchObject({
-      card: 'summary',
+      card: 'summary_large_image',
       title: `Privacy & Data Architecture | ${SITE_CONFIG.NAME}`,
+      images: [ROUTES.OG_SITE_CARD],
     });
   });
 

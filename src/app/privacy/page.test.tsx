@@ -82,7 +82,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/IndexedDB & Service Worker Cache Storage:/i)).toBeInTheDocument();
     expect(screen.getByText(/Offline Storage Limit preference \(250 MiB default\)/i)).toBeInTheDocument();
     expect(screen.getByText(/cover_cache/i)).toBeInTheDocument();
-    expect(screen.getByText(/bookarium-app-shell-v8/i)).toBeInTheDocument();
+    expect(screen.getByText(/bookarium-app-shell-v9/i)).toBeInTheDocument();
     expect(screen.getByText(/On-Device Web Speech API Narration:/i)).toBeInTheDocument();
     expect(screen.getByText(/window\.speechSynthesis/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium never records reader voice input/i)).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/deletion challenge & invite throttle telemetry/i)).toBeInTheDocument();
     expect(screen.getByText(/2\. Hardware Teardown/i)).toBeInTheDocument();
     expect(screen.getAllByText(/bookarium-app-shell-/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/14 public tables/i)).toBeInTheDocument();
+    expect(screen.getByText(/15 public tables/i)).toBeInTheDocument();
     expect(screen.getByText(/3\. Zero Soft Deletes/i)).toBeInTheDocument();
     expect(screen.getByText(/Guest Reader Dominion:/i)).toBeInTheDocument();
     expect(screen.getByText(/on Bookshelf including Favorites/i)).toBeInTheDocument();

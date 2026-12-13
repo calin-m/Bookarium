@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 11 Dec 2026 12:26:20 GMT  
+**Last Generated**: Sun, 13 Dec 2026 13:01:35 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 356 passed  
-**Total Verified Tests**: 3435 passed  
+**Total Test Suites**: 376 passed  
+**Total Verified Tests**: 3494 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **356/356 test suites passed** (3435 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **376/376 test suites passed** (3494 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 89 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 195 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 91 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 213 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.55%** (22928/23746) — *Target: $\ge$ 95%*
-- **Statements**: **95.29%** (24542/25754) — *Target: $\ge$ 95%*
-- **Functions**: **95.54%** (4589/4803) — *Target: $\ge$ 92%*
-- **Branches**: **87.93%** (23134/26307) — *Target: $\ge$ 85%*
+- **Lines**: **96.9%** (23976/24743) — *Target: $\ge$ 95%*
+- **Statements**: **95.61%** (25670/26847) — *Target: $\ge$ 95%*
+- **Functions**: **95.67%** (4825/5043) — *Target: $\ge$ 92%*
+- **Branches**: **87.9%** (23992/27294) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (356 Suites / 3435 Tests)
+## 🧪 Comprehensive Test Suite Catalog (376 Suites / 3494 Tests)
 
-### 🚀 App Routes & Pages (37 Suites · 332 Tests)
+### 🚀 App Routes & Pages (52 Suites · 308 Tests)
 
 <details>
 <summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -164,7 +164,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/route.test.ts</code></b> (10 tests)</summary>
+<summary><b><code>src/app/api/books/route.test.ts</code></b> (11 tests)</summary>
 
 - ✔ `should reject unsupported query params and production ?country= overrides with 400 no-store and same-origin CORP`
 - ✔ `should return 429 when client exceeds max request rate limit`
@@ -176,6 +176,17 @@
 - ✔ `should apply 12h global Edge cache for pool=quotes and 7d global Edge cache for jurisdiction-independent quote/ID lookups`
 - ✔ `gracefully handles supabaseCatalogProvider.isHealthy() rejections for both curated fallback and pool=quotes`
 - ✔ `returns 503 with no-store when searchBooks rejects with an unexpected non-CatalogProviderError`
+- ✔ `forwards ?bookshelf= to searchBooks and serves separate Edge responses per bookshelf query`
+
+</details>
+
+<details>
+<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `rejects unexpected query params and invalid taxonomy kinds with 400 no-store`
+- ✔ `enforces booksApiRateLimiter with 429 fail-closed headers`
+- ✔ `returns curated Mode-0 fallback taxonomies with no-store headers when Supabase is unconfigured`
+- ✔ `serves live Supabase rows with 24h Edge cache headers, falls back to no-store when empty, and returns 503 no-store on errors`
 
 </details>
 
@@ -266,6 +277,44 @@
 </details>
 
 <details>
+<summary><b><code>src/app/authors/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, formatted author cards with lifespans, and Schema.org JSON-LD`
+
+</details>
+
+<details>
+<summary><b><code>src/app/authors/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for verified authors and noindex fallback for unknown contributors`
+- ✔ `calls notFound() for unknown authors ahead of book search and renders author bibliography + breadcrumbs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/collections/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, JSON-LD, reading lists, categories, and cross-directory links`
+
+</details>
+
+<details>
+<summary><b><code>src/app/collections/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `emits self-canonical metadata for valid page >= 2 and noindex for out-of-range pages`
+- ✔ `permanently redirects /page/1, calls notFound() for invalid/empty slices, and renders page 2 pagination`
+
+</details>
+
+<details>
+<summary><b><code>src/app/collections/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for verified slugs and noindex for unknown slugs`
+- ✔ `calls notFound() ahead of book queries for missing slugs and renders books + JSON-LD for verified slugs`
+
+</details>
+
+<details>
 <summary><b><code>src/app/copyright/layout.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `exposes accurate copyright governance metadata and canonical url`
@@ -302,6 +351,21 @@
 </details>
 
 <details>
+<summary><b><code>src/app/eras/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, links to all historical eras, and Schema.org structured data`
+
+</details>
+
+<details>
+<summary><b><code>src/app/eras/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for valid era slugs and noindex for invalid slugs`
+- ✔ `calls notFound() ahead of queries for invalid eras and renders era works + breadcrumbs`
+
+</details>
+
+<details>
 <summary><b><code>src/app/error.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders heading, description, and action buttons`
@@ -311,10 +375,41 @@
 </details>
 
 <details>
+<summary><b><code>src/app/genres/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, CollectionPage/BreadcrumbList JSON-LD, and links to all 32 genres and 20 languages`
+
+</details>
+
+<details>
+<summary><b><code>src/app/genres/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `emits self-canonical metadata for valid page 2 and noindex for /page/1 or invalid page`
+- ✔ `redirects /page/1, enforces MAX_HUB_PAGE bounds, rejects empty pages, and renders page 2`
+
+</details>
+
+<details>
+<summary><b><code>src/app/genres/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata and noindex fallback for invalid slugs`
+- ✔ `calls notFound() for unknown genre slugs and renders CollectionPage JSON-LD + books for valid slugs`
+
+</details>
+
+<details>
 <summary><b><code>src/app/global-error.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders critical error message and reset button`
 - ✔ `displays error digest when available`
+
+</details>
+
+<details>
+<summary><b><code>src/app/languages/[code]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates localized OpenGraph metadata and noindex fallback for invalid language codes`
+- ✔ `calls notFound() for unknown language codes and renders CollectionPage JSON-LD + books for valid codes`
 
 </details>
 
@@ -363,64 +458,33 @@
 </details>
 
 <details>
-<summary><b><code>src/app/page.test.tsx</code></b> (56 tests)</summary>
+<summary><b><code>src/app/og/site.png/route.test.ts</code></b> (2 tests)</summary>
 
-- ✔ `should render catalog, hero search, sticky toolbar, and books list`
-- ✔ `should handle search, topic, and language change interactions`
-- ✔ `should open advanced filter drawer and apply era and sort filters`
-- ✔ `should switch to bookshelf view and require confirmation to clear shelf`
-- ✔ `should switch to Favorites virtual shelf inside Bookshelf and require confirmation to clear favorites`
-- ✔ `persists Bookshelf [Grid | Shelf] view mode in preferences and keeps Favorites pill visible in both modes`
-- ✔ `adapts top clear button and confirmation modal to the active custom shelf or downloaded shelf`
-- ✔ `should open download hub and close it`
-- ✔ `should open 3D book preview modal when book cover is clicked and close it on desktop`
-- ✔ `renders 4 top-level tabs and synchronizes document.title plus always-visible Favorites shelf across views`
-- ✔ `navigates to /account when swiping left on mobile while on Bookmarks view`
-- ✔ `swipes right on Catalog to wrap around to Account page with backward directional slide parameter`
-- ✔ `mounts with animate-view-slide-right when ?dir=backward is in URL and settles cleanly on animationEnd`
-- ✔ `allows user to toggle between 8 and 16 books per page via toolbar`
-- ✔ `prevents search execution on 1-character query in HeroSearch on catalog page`
-- ✔ `triggers predictive prefetching when approaching batch end on sub-page 3 (size 8)`
-- ✔ `E2E Journey: full catalog search -> preview open -> reader launch -> shelf curation`
-- ✔ `should dynamically filter bookshelf books with smart multi-word search in arbitrary order`
-- ✔ `should dynamically filter Favorites virtual shelf books and show empty search feedback`
-- ✔ `should switch to Notebook view when Notebook tab in Navbar is clicked`
-- ✔ `switches to Bookmarks view and renders reading ledger when Bookmarks nav tab is clicked`
-- ✔ `smoothly scrolls to catalog-section and updates display mode when toggling between Cards and Bookshelves`
-- ✔ `smoothly scrolls to catalog-section when page size is changed via StickyCatalogToolbar`
-- ✔ `smoothly scrolls to catalog-section when filters are applied via Show Results`
-- ✔ `smoothly scrolls to catalog-section when filters are cleared via quick clear button`
-- ✔ `switches views when swiping horizontally across main on mobile`
-- ✔ `switches views when swiping horizontally across main on tactile tablet devices`
-- ✔ `ignores horizontal touch swipes on non-tactile desktop PCs (> 1366px, pointer: fine) while executing repeatable directional Navbar tab transitions and preserving inner .animate-page-turn containers`
-- ✔ `renders sort dropdown and bottom pagination on Bookshelf when books exceed 2-shelf capacity on desktop`
-- ✔ `sorts saved books on Bookshelf by title ascending and author descending`
-- ✔ `renders sort dropdown and bottom pagination on Favorites shelf in Grid mode when exceeding 24 items even with 0 General books`
-- ✔ `resets pagination page to 1 when collection search query changes`
-- ✔ `enforces overflow-x-clip on root and main containers and tightens catalog-section padding`
-- ✔ `handles HeroSearch onReadFeaturedBook, active filter chip removal, and custom shelf filtering`
-- ✔ `handles BookPreviewModal onReadBook and BookshelfMobileModal callbacks`
-- ✔ `opens RemoveOfflineBookModal when removing downloaded book from BookshelfMobileModal`
-- ✔ `returns to Catalog from empty NotebookView, BookmarksView, Bookshelf, and Favorites via Explore Catalog`
-- ✔ `renders Reader view when served as offline App Shell fallback for /read/[id] route`
-- ✔ `filters bookshelf books to offline books when sorting by Downloaded`
-- ✔ `filters bookshelf books to offline books when active shelf is DOWNLOADED_SHELF_ID`
-- ✔ `filters Favorites shelf books to offline books when sorting by Downloaded and shows empty state when none are offline`
-- ✔ `shows empty state in Bookshelf when sorting by Downloaded and none are offline`
-- ✔ `resets catalog page and filters when clicking Bookarium brand logo in navbar`
-- ✔ `resets page to 1 and scrolls to top when clicking the already-active Catalog tab`
-- ✔ `applies responsive padding classes to catalog-section on catalog and py-6 sm:py-12 on collection views`
-- ✔ `renders CatalogOfflineView when offline and 0 books are downloaded, allowing navigation to Bookshelf`
-- ✔ `serves downloaded books locally in Catalog with an Offline Mode banner when offline and downloaded books exist`
-- ✔ `filters offline catalog by topic, language, era, and sort order, and supports clearing Downloaded and Custom shelves`
-- ✔ `preserves direct CatalogBook author metadata when reading the offline Hero spotlight book`
-- ✔ `renders mobile capsule dock, handles floating search, filter drawer, and direction toggle on Bookshelf`
-- ✔ `preserves scroll position when toggling 2-state sort on mobile sticky dock`
-- ✔ `eliminates standalone BackToTop button in favor of the universal bottom capsule dock`
-- ✔ `allows searching the catalog mid-scroll via the floating capsule dock search button`
-- ✔ `updates catalog section heading dynamically across Recent, Popular, Oldest, and Search states`
-- ✔ `skips phantom empty trailing sub-pages when advancing from a partial catalog batch and auto-clamps deep-linked empty sub-pages`
-- ✔ `keeps General strictly separate from Favorites, supports Favorites/Popularity/custom shelves in Filter Drawer, and hydrates /favorites deep links`
+- ✔ `renders 1200x630 PNG brand card with cross-origin CORP and CDN caching headers`
+- ✔ `rejects unexpected query parameters, rate-limit excess, and unexpected runtime failures cleanly`
+
+</details>
+
+<details>
+<summary><b><code>src/app/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `skips DB catalog prefetch on RSC client transitions`
+- ✔ `hydrates resolved jurisdiction catalog data into HomeClient on direct SSR requests`
+
+</details>
+
+<details>
+<summary><b><code>src/app/popular/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for valid page 2 and noindex for out-of-range page`
+- ✔ `redirects /popular/page/1, enforces page bounds & empty page 404, and renders page 2`
+
+</details>
+
+<details>
+<summary><b><code>src/app/popular/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, ranked works, verified author link, and page 2 pagination`
 
 </details>
 
@@ -499,7 +563,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/read/[id]/reader-layout-utils.test.ts</code></b> (23 tests)</summary>
+<summary><b><code>src/app/read/[id]/reader-layout-utils.test.ts</code></b> (25 tests)</summary>
 
 - ✔ `clears all cached items from serverMetadataCache and enforces LRU eviction at MAX_SERVER_METADATA_CACHE_ENTRIES`
 - ✔ `returns true when rsc header is 1`
@@ -515,7 +579,7 @@
 - ✔ `degrades gracefully to bundled FEATURED_HERO_BOOKS when Supabase query times out or fails`
 - ✔ `records confirmed missing IDs only when configured Supabase cleanly returns not-found (not on timeouts or unconfigured env)`
 - ✔ `normalizes tags, lifespan contributors, formats, featured opening hooks, and Gutenberg URL without duplicates`
-- ✔ `extracts DB quote0 opening excerpts, handles non-English languages, and flags US copyright restriction`
+- ✔ `extracts DB quote0 opening excerpts, handles non-English languages, epub fallbacks, and flags US copyright restriction`
 - ✔ `falls back safely when subjects, bookshelves, formats, and authentic authors are absent`
 - ✔ `anchors serverMetadataCache and confirmedNotFoundIds on globalThis`
 - ✔ `returns false when R2 is unconfigured and maps HEAD probe statuses safely`
@@ -524,6 +588,8 @@
 - ✔ `filters sentinel quote0 entries via filterValidBookPassages inside fetchBookData`
 - ✔ `expires cached server metadata entries after SERVER_METADATA_TTL_MS and isolates per-request isConfirmedMissing`
 - ✔ `bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions`
+- ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
+- ✔ `matches book bookshelves strictly against verified collection taxonomies`
 
 </details>
 
@@ -592,10 +658,10 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (46 Suites · 611 Tests)
+### 🎨 Catalog & Presentation (48 Suites · 670 Tests)
 
 <details>
-<summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (23 tests)</summary>
+<summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (24 tests)</summary>
 
 - ✔ `should render drawer with all filter sections when open`
 - ✔ `should stage era selection and commit on Show Results click`
@@ -620,6 +686,7 @@
 - ✔ `renders scrollable filter options container with overscroll-contain`
 - ✔ `synchronizes external props on drawer open rerender, toggles chip deselection / All resets, and invokes individual fallback callbacks on Apply`
 - ✔ `renders active filter chips without checkmark icons while maintaining aria-checked and active styles`
+- ✔ `renders dynamic Curated Reading Lists and Genres & Categories sections and commits bookshelf selection`
 
 </details>
 
@@ -1080,6 +1147,14 @@
 </details>
 
 <details>
+<summary><b><code>src/components/presentation/DiscoveryHubView.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `renders breadcrumbs, h1, sibling collection links, and crawlable Read Free Online book cards`
+- ✔ `renders helpful catalog filter CTA when books list is empty`
+
+</details>
+
+<details>
 <summary><b><code>src/components/presentation/DownloadDrawer.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `should render active plain-text export and disabled Coming Soon formats with zero external Gutenberg hotlinks`
@@ -1211,6 +1286,68 @@
 - ✔ `enriches a custom featuredBook prop with database quotes when available in quote pool`
 - ✔ `passes quote-pool readiness to the 3D Featured Book so quotes are revealed once, and treats a custom featured book as ready`
 - ✔ `cleanly tears down timers on unmount without errors or state leaks`
+
+</details>
+
+<details>
+<summary><b><code>src/components/presentation/HomeClient.test.tsx</code></b> (56 tests)</summary>
+
+- ✔ `should render catalog, hero search, sticky toolbar, and books list`
+- ✔ `should handle search, topic, and language change interactions`
+- ✔ `should open advanced filter drawer and apply era and sort filters`
+- ✔ `should switch to bookshelf view and require confirmation to clear shelf`
+- ✔ `should switch to Favorites virtual shelf inside Bookshelf and require confirmation to clear favorites`
+- ✔ `persists Bookshelf [Grid | Shelf] view mode in preferences and keeps Favorites pill visible in both modes`
+- ✔ `adapts top clear button and confirmation modal to the active custom shelf or downloaded shelf`
+- ✔ `should open download hub and close it`
+- ✔ `should open 3D book preview modal when book cover is clicked and close it on desktop`
+- ✔ `renders 4 top-level tabs and synchronizes document.title plus always-visible Favorites shelf across views`
+- ✔ `navigates to /account when swiping left on mobile while on Bookmarks view`
+- ✔ `swipes right on Catalog to wrap around to Account page with backward directional slide parameter`
+- ✔ `mounts with animate-view-slide-right when ?dir=backward is in URL and settles cleanly on animationEnd`
+- ✔ `allows user to toggle between 8 and 16 books per page via toolbar`
+- ✔ `prevents search execution on 1-character query in HeroSearch on catalog page`
+- ✔ `triggers predictive prefetching when approaching batch end on sub-page 3 (size 8)`
+- ✔ `E2E Journey: full catalog search -> preview open -> reader launch -> shelf curation`
+- ✔ `should dynamically filter bookshelf books with smart multi-word search in arbitrary order`
+- ✔ `should dynamically filter Favorites virtual shelf books and show empty search feedback`
+- ✔ `should switch to Notebook view when Notebook tab in Navbar is clicked`
+- ✔ `switches to Bookmarks view and renders reading ledger when Bookmarks nav tab is clicked`
+- ✔ `smoothly scrolls to catalog-section and updates display mode when toggling between Cards and Bookshelves`
+- ✔ `smoothly scrolls to catalog-section when page size is changed via StickyCatalogToolbar`
+- ✔ `smoothly scrolls to catalog-section when filters are applied via Show Results`
+- ✔ `smoothly scrolls to catalog-section when filters are cleared via quick clear button`
+- ✔ `switches views when swiping horizontally across main on mobile`
+- ✔ `switches views when swiping horizontally across main on tactile tablet devices`
+- ✔ `ignores horizontal touch swipes on non-tactile desktop PCs (> 1366px, pointer: fine) while executing repeatable directional Navbar tab transitions and preserving inner .animate-page-turn containers`
+- ✔ `renders sort dropdown and bottom pagination on Bookshelf when books exceed 2-shelf capacity on desktop`
+- ✔ `sorts saved books on Bookshelf by title ascending and author descending`
+- ✔ `renders sort dropdown and bottom pagination on Favorites shelf in Grid mode when exceeding 24 items even with 0 General books`
+- ✔ `resets pagination page to 1 when collection search query changes`
+- ✔ `enforces overflow-x-clip on root and main containers and tightens catalog-section padding`
+- ✔ `handles HeroSearch onReadFeaturedBook, active filter chip removal, and custom shelf filtering`
+- ✔ `handles BookPreviewModal onReadBook and BookshelfMobileModal callbacks`
+- ✔ `opens RemoveOfflineBookModal when removing downloaded book from BookshelfMobileModal`
+- ✔ `returns to Catalog from empty NotebookView, BookmarksView, Bookshelf, and Favorites via Explore Catalog`
+- ✔ `renders Reader view when served as offline App Shell fallback for /read/[id] route`
+- ✔ `filters bookshelf books to offline books when sorting by Downloaded`
+- ✔ `filters bookshelf books to offline books when active shelf is DOWNLOADED_SHELF_ID`
+- ✔ `filters Favorites shelf books to offline books when sorting by Downloaded and shows empty state when none are offline`
+- ✔ `shows empty state in Bookshelf when sorting by Downloaded and none are offline`
+- ✔ `resets catalog page and filters when clicking Bookarium brand logo in navbar`
+- ✔ `resets page to 1 and scrolls to top when clicking the already-active Catalog tab`
+- ✔ `applies responsive padding classes to catalog-section on catalog and py-6 sm:py-12 on collection views`
+- ✔ `renders CatalogOfflineView when offline and 0 books are downloaded, allowing navigation to Bookshelf`
+- ✔ `serves downloaded books locally in Catalog with an Offline Mode banner when offline and downloaded books exist`
+- ✔ `filters offline catalog by topic, language, era, and sort order, and supports clearing Downloaded and Custom shelves`
+- ✔ `preserves direct CatalogBook author metadata when reading the offline Hero spotlight book`
+- ✔ `renders mobile capsule dock, handles floating search, filter drawer, and direction toggle on Bookshelf`
+- ✔ `preserves scroll position when toggling 2-state sort on mobile sticky dock`
+- ✔ `eliminates standalone BackToTop button in favor of the universal bottom capsule dock`
+- ✔ `allows searching the catalog mid-scroll via the floating capsule dock search button`
+- ✔ `updates catalog section heading dynamically across Recent, Popular, Oldest, and Search states`
+- ✔ `skips phantom empty trailing sub-pages when advancing from a partial catalog batch and auto-clamps deep-linked empty sub-pages`
+- ✔ `keeps General strictly separate from Favorites, supports Favorites/Popularity/custom shelves in Filter Drawer, and hydrates /favorites deep links`
 
 </details>
 
@@ -1481,7 +1618,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 324 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 325 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (61 tests)</summary>
@@ -1788,7 +1925,7 @@
 <summary><b><code>src/components/reader/ReaderLoadingView.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `renders loading indicators and typography text cleanly when metadata is absent`
-- ✔ `renders SSR semantic heading, author, genres, and opening literary hook when authentic metadata is provided`
+- ✔ `renders SSR semantic h1 heading, author, genres, opening hook, and crawlable hub/related links`
 
 </details>
 
@@ -1885,7 +2022,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (45 tests)</summary>
+<summary><b><code>src/components/reader/ReaderSurface.test.tsx</code></b> (46 tests)</summary>
 
 - ✔ `renders archival frontispiece banner on opening section and standard chapter banner on subsequent sections`
 - ✔ `applies dynamic fontSize and lineHeight directly to the content body`
@@ -1932,6 +2069,7 @@
 - ✔ `does not emit spurious scrollTo jumps when Read Aloud starts centered on a bookmarked sentence`
 - ✔ `captures departing page bookmarkRow on triggered and interactive outgoing-peel curls instead of flashing destination bookmarks`
 - ✔ `cleans up nested annotation highlight clearTimer on unmount, skips prevSnapshot cascades in non-3D mode, and purges pageScrollTopCache on typography change`
+- ✔ `renders collapsible About This Edition panel outside overlayContainerRef with author, genre/collection, translation hreflang, and related links`
 
 </details>
 
@@ -1999,7 +2137,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (38 Suites · 189 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (38 Suites · 190 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2351,7 +2489,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (16 tests)</summary>
+<summary><b><code>src/components/profile/PublicProfileView.test.tsx</code></b> (17 tests)</summary>
 
 - ✔ `renders public scholar view with profile info, telemetry, and bookshelves`
 - ✔ `renders PrivateProfileNotice when is_public is false`
@@ -2369,6 +2507,7 @@
 - ✔ `uses single-DOM responsive header grid so trust pills span cleanly without wrapping mid-date and renders AmbientSanctuaryGlow`
 - ✔ `supports incoming circle Accept/Decline, outgoing Cancel with confirmation, and invite error display`
 - ✔ `renders In Your Circle badge, Shared Symposiums strip, and per-book shelf Symposium triggers for accepted fellows`
+- ✔ `covers incoming/outgoing pending symposium pact accept/decline/cancel confirmations, error alerts, and username-less share fallback`
 
 </details>
 
@@ -2418,7 +2557,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (17 Suites · 219 Tests)
+### 🔐 Authentication, Security, Policy & SAST (17 Suites · 220 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (29 tests)</summary>
@@ -2491,7 +2630,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/auth-credentials-actions.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/auth-credentials-actions.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `signs in and signs up with captcha token forwarding and profile hydration`
 - ✔ `dispatches verification resends, OTP magic links, and OAuth link/unlink with anti-lockout guard`
@@ -2499,6 +2638,7 @@
 - ✔ `resets passwords, enforces current-password re-auth, and marks recovery tokens consumed`
 - ✔ `normalizes thrown rejections in credential/identity actions and formats GitHub lockout errors`
 - ✔ `supports requestPasswordReauthentication, reauthNonce forwarding, and prepareStoreForAuthenticatedUser barriers`
+- ✔ `normalizes thrown rejections across signUp, resend, OTP, OAuth, password reset, and requestPasswordReauthentication edge states`
 
 </details>
 
@@ -2741,10 +2881,10 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 379 Tests)
+### ⚡ Zustand State Stores & Sync Engines (24 Suites · 380 Tests)
 
 <details>
-<summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (9 tests)</summary>
+<summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (10 tests)</summary>
 
 - ✔ `retains real scholar handles over placeholder handles in setOrUpdateFellowMapEntry and buildFellowScholarsMap`
 - ✔ `maps database rows to FellowAnnotation and converts Annotation to db row payload`
@@ -2755,6 +2895,7 @@
 - ✔ `generates valid RFC 4122 v4 UUID when crypto.randomUUID is unavailable using getRandomValues`
 - ✔ `generates valid RFC 4122 v4 UUID when global crypto is completely unavailable`
 - ✔ `defers lastAnnotationSyncAt on guest upload failure without outbox queuing and queues UPSERT_ANNOTATION when available`
+- ✔ `handles unknown outbox actions, dirty marking while in flight, delete error fallback, and cloud fetch error propagation`
 
 </details>
 
@@ -3266,7 +3407,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (50 Suites · 572 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 585 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3350,7 +3491,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/book-export-runner.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/book-export-runner.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `detects cover MIME signatures, builds metadata, linked abort signals, and triggers Blob downloads`
 - ✔ `resolves plain text from IndexedDB, QueryClient, and fetch with offline & error guards`
@@ -3358,6 +3499,7 @@
 - ✔ `executes rich archive and plain-text exports cleanly and respects abort guards`
 - ✔ `short-circuits createLinkedAbortSignal synchronously when any input signal is already aborted`
 - ✔ `enforces local copyright restriction checks for protected authors and translators before offline or cached export`
+- ✔ `covers pre-aborted AbortSignal guards, cover fetch error/timeout fallbacks, 404/500 error mapping, and epub->html exports`
 
 </details>
 
@@ -3467,7 +3609,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (12 tests)</summary>
+<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (13 tests)</summary>
 
 - ✔ `defaults to safe base values when no query parameters are provided`
 - ✔ `normalizes whitespace in search query and trims input`
@@ -3481,6 +3623,18 @@
 - ✔ `parses comma-separated languages into string array`
 - ✔ `parses pool=quotes parameter with 48 default and strict DEFAULT_QUOTE_POOL_LIMIT ceiling`
 - ✔ `resolves country code through the priority cascade`
+- ✔ `parses bounded bookshelf parameter cleanly while dropping empty values`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/catalog/seo-hub-data.test.ts</code></b> (5 tests)</summary>
+
+- ✔ `resolves request country defensively via headers/cookies and falls back to US outside request scope`
+- ✔ `returns null on homepage SSR fetch when Supabase is unconfigured and hydrates index-aligned rows when configured`
+- ✔ `fetches genre, language, and related reader books with curated fallbacks and strict allowlists`
+- ✔ `supports bounded genre pagination, taxonomies, collections, authors, eras, popular, and SSR translation caches`
+- ✔ `handles Mode-0 page>1 guards, invalid slugs/rows, taxonomy DB responses, and partial author lifespans cleanly`
 
 </details>
 
@@ -3537,11 +3691,12 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/supabase-query-builder.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/lib/catalog/supabase-query-builder.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `uses planned counts on filtered searches, single-column download_count sorting, and Life+100 SQL bounds`
 - ✔ `omits counts when includeCount is false and uses estimated counts for unfiltered browsing`
 - ✔ `filters batches by jurisdiction rules, MIME formats, and sentinel-stripped quotes`
+- ✔ `chains separate search_vector filters for search and expanded topic tokens, plus overlaps for exact bookshelves`
 
 </details>
 
@@ -3764,7 +3919,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/offline-storage.test.ts</code></b> (26 tests)</summary>
+<summary><b><code>src/lib/offline-storage.test.ts</code></b> (27 tests)</summary>
 
 - ✔ `saves book text to offline storage`
 - ✔ `retrieves offline book text correctly`
@@ -3792,6 +3947,7 @@
 - ✔ `evicts oldest coverObjectUrlCache entries via FIFO-LRU with URL.revokeObjectURL and ignores HTML or >2MiB cover responses`
 - ✔ `pins offline book covers against transient LRU eviction and promotes reads on getMemoryCachedCoverUrl`
 - ✔ `supports cursor enumeration, GB limit formatting, persisted() fallback, and requestPersistentOfflineStorage()`
+- ✔ `persists and round-trips subjects, bookshelves, and languages metadata across getAllOfflineBooks() and getAllOfflineBookMetas()`
 
 </details>
 
@@ -3989,6 +4145,16 @@
 </details>
 
 <details>
+<summary><b><code>src/lib/seo-hubs.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `registers all 32 curated genres and 20 languages with unique slugs and reader-focused metadata`
+- ✔ `resolves highest-specificity genre hubs from book subjects/bookshelves and maps BCP-47 locales`
+- ✔ `builds valid CollectionPage + BreadcrumbList structured data for hubs`
+- ✔ `registers ERA_HUBS, POPULAR_HUB, MAX_HUB_PAGE, and canonical author slug normalization helpers`
+
+</details>
+
+<details>
 <summary><b><code>src/lib/server-data-cache.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `invokes underlying callback cleanly under VITEST without requiring incrementalCache store`
@@ -4140,7 +4306,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (51 Suites · 435 Tests)
+### 🔄 Hooks & React Query (52 Suites · 441 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4170,9 +4336,10 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useBooks.test.ts</code></b> (27 tests)</summary>
+<summary><b><code>src/hooks/queries/useBooks.test.ts</code></b> (28 tests)</summary>
 
 - ✔ `should fetch public domain books list successfully`
+- ✔ `seeds initialData only when jurisdictionRule aligns with the effective client jurisdiction`
 - ✔ `should filter books by search term, topic, languages, era, and sort`
 - ✔ `should execute fetchBooks directly and attach measured client latencyMs`
 - ✔ `should support predictive prefetching for next page`
@@ -4224,6 +4391,14 @@
 - ✔ `prioritizes Tier 1 relational database editions when returned from /api/books/translations`
 - ✔ `covers edge-case helper branches, DB missing current volume injection, and translator/duplicate language prioritization`
 - ✔ `partitions translation React Query keys by effectiveCountry so jurisdiction changes refetch cleanly`
+
+</details>
+
+<details>
+<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `fetches live pre-aggregated taxonomies from /api/books/taxonomies and populates defaults safely`
+- ✔ `falls back deterministically to curated taxonomy lists on HTTP 503 or invalid JSON`
 
 </details>
 
@@ -4493,7 +4668,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useAccountSecurityActions.test.ts</code></b> (10 tests)</summary>
+<summary><b><code>src/hooks/useAccountSecurityActions.test.ts</code></b> (11 tests)</summary>
 
 - ✔ `manages password validation/updates, verification resend, and account deletion state`
 - ✔ `enforces password validation rules, supports recovery mode without currentPassword, and propagates action errors`
@@ -4505,6 +4680,7 @@
 - ✔ `covers OAuth timeout clearing, BroadcastChannel fallbacks, and error/offline/unmount guards across session actions`
 - ✔ `ignores stale listActiveSessions responses across rapid user changes and cleans timers on unmount`
 - ✔ `triggers progressive Supabase reauthenticate flow and forwards nonce on reauthentication_needed errors`
+- ✔ `handles reauth nonce validation, reauth resend errors/catches, and auto-clearing passwordSuccess timer`
 
 </details>
 
@@ -4767,7 +4943,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useOfflineCoverImage.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/hooks/useOfflineCoverImage.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `routes empty, null, Gutenberg, and mirror cover URLs through same-origin /api/books/content without external hotlinking`
 - ✔ `resolves default R2 cover URL for omitted coverUrl and sets imageError on load error`
@@ -4776,6 +4952,7 @@
 - ✔ `serves in-memory cached blob URL synchronously and avoids remote warming on blob URLs`
 - ✔ `checks IndexedDB before serving same-origin cover route and warms cache on load miss`
 - ✔ `self-heals errored blob cover URLs from IndexedDB and falls back to same-origin R2 only while online`
+- ✔ `hydrates SSR markup without mismatch when indexedDB exists, avoids skeleton flicker, and upgrades to cached IDB cover post-hydration`
 
 </details>
 
@@ -4798,7 +4975,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/usePersonalCollectionsController.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/hooks/usePersonalCollectionsController.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `filters, sorts, paginates, and clears General and Favorites shelf collections`
 - ✔ `excludes is_default shelves from bookshelfDrawerShelves and supports Favorites, Popularity, Progress, and Downloaded shelves`
@@ -4806,6 +4983,7 @@
 - ✔ `prevents placeholder Volume #<id> savedBooks entries from overwriting authentic favorite or catalog titles`
 - ✔ `exposes unified activeCollectionView toolbar, drawer, direction, and reset handlers across General and Favorites shelves`
 - ✔ `memoizes resolvedOfflineBooks cleanly without duplicating shelf items across unrelated state rerenders`
+- ✔ `derives categoryOptions from shelf tags and filters paginatedSavedBooks via onSelectCategory`
 
 </details>
 
@@ -4883,7 +5061,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (14 Suites · 172 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (14 Suites · 173 Tests)
 
 <details>
 <summary><b><code>scripts/ingest-catalog.test.ts</code></b> (8 tests)</summary>
@@ -5068,7 +5246,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (41 tests)</summary>
+<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (42 tests)</summary>
 
 - ✔ `parses empty or missing strings safely`
 - ✔ `parses single author with standard birth and death years`
@@ -5111,6 +5289,7 @@
 - ✔ `writes H2 Post-R2 Format Reconciliation summary with final patched snapshot SHA-256`
 - ✔ `preserves cached and live-DB copyright=true flags and defers brand-new unverified volumes during RDF outages`
 - ✔ `rejects oversized RDF streams and overlong XML lines while killing spawned tar on bomb overflow`
+- ✔ `builds pre-aggregated category, reading_list, and author taxonomies and skips partial-run prune cleanly`
 
 </details>
 

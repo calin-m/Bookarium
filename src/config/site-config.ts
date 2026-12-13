@@ -6,7 +6,7 @@
  * @invariant Enforce `http:`/`https:` scheme allowlists inside `normalizeSiteOrigin`, resolve canonical origins deterministically without exposing server-only `VERCEL_PROJECT_PRODUCTION_URL` in browser execution inside `resolveSiteUrl`, and construct descriptive `buildDescriptiveUserAgent` headers without hardcoding personal secrets or leaking `GUTENBERG_CONTACT_EMAIL` when omitted.
  * @invariant Keep `STORAGE_KEYS` entries authoritative across persisted stores, SSR cookies (`AUTH_HINT`, `THEME`, `CLIENT_IP_SYNC`), and Rule 9 device cleanup markers (`PENDING_STORE_CLEANUP`).
  * @rationale Centralizing canonical URLs, User-Agent construction, and storage keys prevents split-brain SSR/CSR origin drift, unencrypted scheme leaks, and broken localStorage key references across stores and layouts.
- * @adr ADR-005, ADR-016, ADR-042, ADR-080
+ * @adr ADR-005, ADR-016, ADR-042, ADR-080, ADR-090
  */
 
 const DEFAULT_SITE_URL = 'https://bookarium.vercel.app';
@@ -109,8 +109,11 @@ export const SITE_CONFIG = {
   READER_NAME: 'Reader',
   LOGO_TEXT: 'BOOKARIUM',
   TITLE: 'Bookarium',
+  HOME_TITLE: 'Bookarium — Read 78,000+ Free Classic Books Online',
   DESCRIPTION:
     'Free, open, zero-cost access to 78,000+ public domain literary classics from Project Gutenberg.',
+  HOME_DESCRIPTION:
+    'Read 78,000+ free classic public domain books online in a distraction-free browser reader or download EPUB, HTML & plain text. No ads, paywalls, or sign-up.',
   TAGLINE: 'Crafted with care for book lovers everywhere',
 
   // Canonical Domain & Production URL

@@ -29,6 +29,8 @@ describe('ReaderHeader', () => {
     render(<ReaderHeader {...defaultProps} />);
 
     expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pride and Prejudice' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Catalog' })).toHaveAttribute('href', '/');
     expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
     expect(screen.getByText('6/61')).toBeInTheDocument();
     expect(screen.getByText('45%')).toBeInTheDocument();

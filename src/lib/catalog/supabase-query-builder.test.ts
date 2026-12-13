@@ -131,4 +131,29 @@ describe('supabase-query-builder', () => {
     expect(batch.restrictedCount).toBe(1);
     expect(batch.sentinelCount).toBe(1);
   });
+
+  it('chains separate search_vector filters for search and expanded topic tokens, plus overlaps for exact bookshelves', () => {
+    const { chain, supabase } = createQueryChainMock();
+
+    buildCatalogSearchQuery(
+      supabase,
+      {
+        page: 1,
+        limit: 32,
+        search: 'Shelley',
+        topic: 'gothic',
+        bookshelf: 'Best Books Ever Listings, Gothic Fiction',
+        country: 'US',
+      },
+      'US_PUBLIC_DOMAIN',
+      2026
+    );
+
+    expect(chain.select).toHaveBeenCalledWith(CATALOG_METADATA_COLUMNS, { count: 'planned' });
+    expect(chain.textSearch).toHaveBeenCalledTimes(2);
+    expect(chain.overlaps).toHaveBeenCalledWith('bookshelves', [
+      'Best Books Ever Listings',
+      'Gothic Fiction',
+    ]);
+  });
 });

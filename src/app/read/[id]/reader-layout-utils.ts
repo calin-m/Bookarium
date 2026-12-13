@@ -1,9 +1,9 @@
 /**
  * @module src/app/read/[id]/reader-layout-utils
- * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema builder for `/read/[id]`.
- * @invariant Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction (`SERVER_METADATA_TTL_MS`), gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase and R2 `HEAD` lookups cleanly via 24h `unstable_cache` without caching transient errors, filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
- * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
- * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087
+ * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), verified author/collection resolution, bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
+ * @invariant Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction (`SERVER_METADATA_TTL_MS`), gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase, R2 `HEAD`, taxonomy, and translation lookups cleanly via 24h `unstable_cache` without caching transient errors, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+ * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
+ * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087, ADR-090, ADR-091
  */
 
 import { cache } from 'react';
@@ -32,6 +32,20 @@ import {
   type ResolvedBookIdentity,
 } from '@/lib/book-metadata';
 import { resolveBookTags } from '@/lib/book-tags';
+import {
+  resolveOpenGraphLocale,
+  resolvePrimaryGenreHubForBook,
+  resolveVerifiedAuthorHub,
+  type AuthorHubMatch,
+  type GenreHubDefinition,
+} from '@/lib/seo-hubs';
+import {
+  fetchCatalogTaxonomiesByKind,
+  fetchSsrBookTranslations,
+  resolveSsrRequestCountry,
+} from '@/lib/catalog/seo-hub-data';
+import type { RelationalTranslationOption } from '@/lib/catalog/supabase-provider';
+import { ROUTES } from '@/config/routes';
 import { buildR2BookFormats, formatAuthorName } from '@/lib/utils';
 import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { headR2CoverExists, isR2Configured } from '@/lib/r2-client';
@@ -251,6 +265,9 @@ export interface ReaderSeoMetadataPayload {
   isUsRestricted: boolean;
   gutenbergUrl: string;
   availableFormats: string[];
+  openGraphLocale: string;
+  primaryGenreHub: GenreHubDefinition | null;
+  primaryAuthorHub: AuthorHubMatch | null;
 }
 
 function dedupeCaseInsensitive(values: string[]): string[] {
@@ -356,6 +373,7 @@ export function buildReaderSeoMetadataPayload(
   const openingHook = buildOpeningHook(rawHook, 135);
 
   const snippetGenres = resolvedGenres.slice(0, 3).join(', ');
+  const primaryGenre = resolvedGenres[0] || 'Classic Literature';
   const languageLabel = resolveReadableLanguageLabel(meta.languages);
   const languageClause = languageLabel ? ` (${languageLabel})` : '';
   const authorPhrase = authorNames.length > 0 ? ` by ${authorNames.join(', ')}` : '';
@@ -363,23 +381,31 @@ export function buildReaderSeoMetadataPayload(
     translatorNames.length > 0 ? ` (translated by ${translatorNames.join(', ')})` : '';
   const genreClause = snippetGenres ? ` — ${snippetGenres}` : '';
 
-  const ogSummary = `Read ${meta.title}${authorPhrase}${translatorClause}${languageClause}${genreClause} unabridged and 100% legal in the public domain`;
+  const ogSummary = `Read ${meta.title}${authorPhrase}${translatorClause}${languageClause}${genreClause} free online — unabridged and 100% legal in the public domain`;
   const ogDescription = openingHook
     ? `${openingHook} — ${ogSummary} on ${SITE_CONFIG.NAME}.`
     : `${ogSummary}. In-browser focus reader with synchronized voice narration and dynamic translations on ${SITE_CONFIG.NAME}.`;
 
   const formatCallout =
     bookData?.content_format === 'epub' || bookData?.content_format === 'html_zip'
-      ? 'free EPUB & HTML download'
+      ? 'free online, EPUB & HTML'
       : 'free online & plain text';
   const serpCoreSuffix = `Read ${meta.title}${authorPhrase}${languageClause} ${formatCallout} (${snippetGenres}).`;
   let description = serpCoreSuffix;
   if (openingHook) {
-    const ctaTail = ` — Read ${meta.title}${authorPhrase} free on ${SITE_CONFIG.NAME}.`;
-    const remainingHookBudget = MAX_SERP_DESCRIPTION_LENGTH - ctaTail.length - 2;
+    const richCtaTail = ` — Read ${meta.title}${authorPhrase} free online (${primaryGenre}) on ${SITE_CONFIG.NAME}.`;
+    const fullCtaTail = ` — Read ${meta.title}${authorPhrase} free online on ${SITE_CONFIG.NAME}.`;
+    const shortCtaTail = ` — Read ${meta.title} free online on ${SITE_CONFIG.NAME}.`;
+    const selectedTail =
+      MAX_SERP_DESCRIPTION_LENGTH - richCtaTail.length - 2 >= 42
+        ? richCtaTail
+        : MAX_SERP_DESCRIPTION_LENGTH - fullCtaTail.length - 2 >= 42
+        ? fullCtaTail
+        : shortCtaTail;
+    const remainingHookBudget = MAX_SERP_DESCRIPTION_LENGTH - selectedTail.length - 2;
     if (remainingHookBudget >= 42) {
       const compactHook = buildOpeningHook(rawHook, remainingHookBudget);
-      description = `"${compactHook}"${ctaTail}`;
+      description = `"${compactHook}"${selectedTail}`;
     } else {
       description = truncateTextAtWordBoundary(
         `${serpCoreSuffix} 100% public domain on ${SITE_CONFIG.NAME}.`,
@@ -397,12 +423,19 @@ export function buildReaderSeoMetadataPayload(
     ? !isBookPublicDomainInJurisdiction(bookData, 'US').isAllowed
     : false;
 
+  const primaryGenreHub = resolvePrimaryGenreHubForBook(meta.subjects, meta.bookshelves);
+  const primaryAuthorHub = resolveVerifiedAuthorHub(meta.authors);
+  const openGraphLocale = resolveOpenGraphLocale(meta.languages);
+
   const keywords = dedupeCaseInsensitive([
     meta.title,
     ...authorNames,
     ...translatorNames,
     ...resolvedGenres,
     ...(meta.languages || []),
+    'Read Online',
+    'Free Online Books',
+    'Free Ebooks',
     'Public Domain Books',
     'Project Gutenberg',
   ]);
@@ -420,7 +453,94 @@ export function buildReaderSeoMetadataPayload(
     isUsRestricted,
     gutenbergUrl: SITE_CONFIG.GUTENBERG_EBOOK(bookId),
     availableFormats: extractAvailableEncodingFormats(formats),
+    openGraphLocale,
+    primaryGenreHub,
+    primaryAuthorHub,
   };
+}
+
+function isValidHreflangCode(code: string): boolean {
+  const parts = code.split('-');
+  if (parts.length < 1 || parts.length > 4) return false;
+  if (!/^[a-z]{2,3}$/.test(parts[0])) return false;
+  return parts.slice(1).every((subtag) => /^[a-z0-9]{2,8}$/.test(subtag));
+}
+
+/**
+ * Emits deduplicated BCP-47 `hreflang` URL mappings plus `x-default` for multi-language
+ * works while suppressing `hreflang` cleanly when `translations` only contains one language
+ * or when `shouldSuppress` is true.
+ */
+export function buildHreflangAlternates(
+  bookId: number,
+  currentLanguages?: string[],
+  translations: RelationalTranslationOption[] = [],
+  shouldSuppress: boolean = false
+): Record<string, string> | undefined {
+  if (shouldSuppress || !translations || translations.length <= 1) {
+    return undefined;
+  }
+
+  const languageUrls: Record<string, string> = {};
+  for (const option of translations) {
+    const code = option.languageCode?.trim().toLowerCase();
+    if (!code || !isValidHreflangCode(code)) continue;
+    if (!languageUrls[code]) {
+      languageUrls[code] = `${SITE_CONFIG.SITE_URL}${ROUTES.READ(option.bookId)}`;
+    }
+  }
+
+  const distinctLanguageCount = Object.keys(languageUrls).length;
+  if (distinctLanguageCount <= 1) {
+    return undefined;
+  }
+
+  const originalEdition = translations.find((ed) => ed.isOriginal);
+  const englishUrl = languageUrls.en;
+  const primaryLang = currentLanguages?.[0]?.trim().toLowerCase();
+  const selfUrl = `${SITE_CONFIG.SITE_URL}${ROUTES.READ(bookId)}`;
+  languageUrls['x-default'] =
+    (originalEdition
+      ? `${SITE_CONFIG.SITE_URL}${ROUTES.READ(originalEdition.bookId)}`
+      : undefined) ||
+    englishUrl ||
+    (primaryLang ? languageUrls[primaryLang] : undefined) ||
+    selfUrl;
+
+  return languageUrls;
+}
+
+export interface ReaderCollectionLink {
+  slug: string;
+  label: string;
+}
+
+/**
+ * Matches a book's raw `bookshelves` entries against verified live/curated Reading Lists
+ * and Categories so only existing `/collections/[slug]` targets are linked.
+ */
+export function resolveVerifiedBookCollections(
+  bookshelves: string[] | undefined,
+  verifiedCollections: ReadonlyArray<{ slug: string; raw_value: string; label: string }>
+): ReaderCollectionLink[] {
+  if (!Array.isArray(bookshelves) || bookshelves.length === 0) return [];
+  const lookup = new Map<string, ReaderCollectionLink>();
+  for (const col of verifiedCollections) {
+    const rawKey = col.raw_value.trim().toLowerCase();
+    if (rawKey) {
+      lookup.set(rawKey, { slug: col.slug, label: col.label });
+    }
+  }
+  const matched: ReaderCollectionLink[] = [];
+  const seenSlugs = new Set<string>();
+  for (const shelf of bookshelves) {
+    const entry = lookup.get(shelf.trim().toLowerCase());
+    if (entry && !seenSlugs.has(entry.slug)) {
+      seenSlugs.add(entry.slug);
+      matched.push(entry);
+    }
+  }
+  return matched.slice(0, 4);
 }
 
 export interface ReaderRequestBookContext {
@@ -433,6 +553,8 @@ export interface ReaderLayoutContext extends ReaderRequestBookContext {
   meta: ResolvedBookIdentity;
   seo: ReaderSeoMetadataPayload;
   hasVerifiedCover: boolean;
+  translations: RelationalTranslationOption[];
+  collectionLinks: ReaderCollectionLink[];
 }
 
 /**
@@ -464,17 +586,44 @@ export const resolveReaderLayoutContext = cache(
       id: bookId,
       booksData: bookData ? { count: 1, next: null, previous: null, results: [bookData] } : null,
     });
-    const seo = buildReaderSeoMetadataPayload(meta, bookId, bookData?.formats, bookData);
-    const hasVerifiedCover =
-      !isClientTransition && bookData ? await checkBookCoverAvailable(bookId) : false;
+    const baseSeo = buildReaderSeoMetadataPayload(meta, bookId, bookData?.formats, bookData);
+    const shouldFetchExtendedSsr =
+      !isClientTransition && Boolean(bookData) && !baseSeo.isUsRestricted && bookData?.content_format !== 'none';
+
+    const [hasVerifiedCover, translations, verifiedAuthors, readingLists, categories] =
+      shouldFetchExtendedSsr
+        ? await Promise.all([
+            checkBookCoverAvailable(bookId),
+            resolveSsrRequestCountry().then((country) => fetchSsrBookTranslations(bookId, country)),
+            fetchCatalogTaxonomiesByKind('author'),
+            fetchCatalogTaxonomiesByKind('reading_list'),
+            fetchCatalogTaxonomiesByKind('category'),
+          ])
+        : [false, [] as RelationalTranslationOption[], [], [], []];
+
+    const primaryAuthorHub =
+      resolveVerifiedAuthorHub(
+        meta.authors,
+        verifiedAuthors.length > 0 ? verifiedAuthors : undefined
+      ) ?? baseSeo.primaryAuthorHub;
+
+    const collectionLinks = resolveVerifiedBookCollections(meta.bookshelves, [
+      ...readingLists,
+      ...categories,
+    ]);
 
     return {
       isClientTransition,
       bookData,
       isConfirmedMissing,
       meta,
-      seo,
+      seo: {
+        ...baseSeo,
+        primaryAuthorHub,
+      },
       hasVerifiedCover,
+      translations,
+      collectionLinks,
     };
   }
 );

@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useOfflineCoverImage, resolveBookCoverUrl } from './useOfflineCoverImage';
 import {
@@ -250,6 +253,89 @@ describe('useOfflineCoverImage', () => {
       vi.mocked(getMemoryCachedCoverUrl).mockReturnValue(null);
       createObjectUrlSpy.mockRestore();
       revokeObjectUrlSpy.mockRestore();
+    }
+  });
+
+  it('hydrates SSR markup without mismatch when indexedDB exists, avoids skeleton flicker, and upgrades to cached IDB cover post-hydration', async () => {
+    (globalThis as { indexedDB?: unknown }).indexedDB = {};
+
+    const cachedBlob = new Blob(['hydrated-idb-cover'], { type: 'image/jpeg' });
+    vi.mocked(getOfflineBookCover).mockResolvedValueOnce(cachedBlob);
+    vi.mocked(getOrCreateMemoryCoverUrl).mockReturnValueOnce('blob:hydrated-idb-79951');
+    vi.mocked(getMemoryCachedCoverUrl).mockReturnValue('blob:sync-memory-ignored-on-ssr');
+
+    function CoverProbe({ bookId }: { bookId: number }) {
+      const { activeCoverUrl, isCheckingLocalCache, imageError } = useOfflineCoverImage(
+        bookId,
+        false,
+        null
+      );
+      if (activeCoverUrl && !imageError) {
+        return React.createElement(
+          'div',
+          null,
+          React.createElement('img', {
+            src: activeCoverUrl,
+            alt: `Cover of ${bookId}`,
+          })
+        );
+      }
+      if (isCheckingLocalCache) {
+        return React.createElement('div', {
+          'aria-hidden': 'true',
+          'data-testid': `book-card-cover-loading-${bookId}`,
+        });
+      }
+      return React.createElement('div', { 'data-testid': 'cover-fallback' });
+    }
+
+    const ssrHtml = renderToString(React.createElement(CoverProbe, { bookId: 79951 }));
+    expect(ssrHtml).toContain('/api/books/content?id=79951&amp;type=cover');
+    expect(ssrHtml).not.toContain('book-card-cover-loading-79951');
+    expect(getMemoryCachedCoverUrl).not.toHaveBeenCalled();
+
+    vi.mocked(getMemoryCachedCoverUrl).mockReturnValue(null);
+
+    const container = document.createElement('div');
+    const wrapper = document.createElement('div');
+    const serverImg = document.createElement('img');
+    serverImg.setAttribute('src', '/api/books/content?id=79951&type=cover');
+    serverImg.setAttribute('alt', 'Cover of 79951');
+    wrapper.appendChild(serverImg);
+    container.appendChild(wrapper);
+    document.body.appendChild(container);
+
+    const recoverableErrors: unknown[] = [];
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let root: Root | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, React.createElement(CoverProbe, { bookId: 79951 }), {
+          onRecoverableError: (err) => {
+            recoverableErrors.push(err);
+          },
+        });
+      });
+
+      expect(recoverableErrors).toHaveLength(0);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-testid="book-card-cover-loading-79951"]')).toBeNull();
+
+      await waitFor(() => {
+        expect(getOfflineBookCover).toHaveBeenCalledWith(79951);
+        const img = container.querySelector('img');
+        expect(img?.getAttribute('src')).toBe('blob:hydrated-idb-79951');
+      });
+    } finally {
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      container.remove();
+      consoleErrorSpy.mockRestore();
+      vi.mocked(getMemoryCachedCoverUrl).mockReturnValue(null);
     }
   });
 });

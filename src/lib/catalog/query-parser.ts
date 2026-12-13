@@ -1,9 +1,9 @@
 /**
  * @module src/lib/catalog/query-parser
  * @scope Authoritative input parser and sanitizer (`parseCatalogQuery`) normalizing `/api/books` search parameters and resolving active client copyright jurisdiction.
- * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
+ * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_BOOKSHELF_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
  * @rationale Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads, while `#ID` promotion routes exact volume lookups to `books_pkey`.
- * @adr ADR-008, ADR-022, ADR-036, ADR-037, ADR-080
+ * @adr ADR-008, ADR-022, ADR-036, ADR-037, ADR-080, ADR-091
  */
 
 import { NextRequest } from 'next/server';
@@ -20,6 +20,7 @@ export const DEFAULT_QUOTE_POOL_LIMIT = 48;
 export const MAX_CATALOG_PAGE = 5000;
 export const MAX_SEARCH_LENGTH = 120;
 export const MAX_TOPIC_LENGTH = 120;
+export const MAX_BOOKSHELF_LENGTH = 180;
 export const MAX_IDS_BATCH = 100;
 export const MAX_LANGUAGES = 5;
 export const MAX_MIME_TYPE_LENGTH = 64;
@@ -40,6 +41,9 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
 
   const rawTopic = (searchParams.get('topic') || '').trim().replace(/\s+/g, ' ');
   const topic = rawTopic.slice(0, MAX_TOPIC_LENGTH).trim();
+
+  const rawBookshelf = (searchParams.get('bookshelf') || '').trim().replace(/\s+/g, ' ');
+  const bookshelf = rawBookshelf.slice(0, MAX_BOOKSHELF_LENGTH).trim();
 
   // Languages: normalize lowercase ISO 639-1/2 tokens and bound to 5 values
   const rawLanguages = (searchParams.get('languages') || '').trim();
@@ -149,6 +153,7 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
       ? search
       : undefined,
     topic: topic || undefined,
+    bookshelf: bookshelf || undefined,
     languages: languages && languages.length > 0 ? languages : undefined,
     page,
     limit,

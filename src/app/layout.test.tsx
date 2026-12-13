@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import RootLayout, { metadata, viewport } from './layout';
-import { resolveGoogleSiteVerification } from '@/config/site-config';
+import { ROUTES } from '@/config/routes';
+import { SITE_CONFIG, resolveGoogleSiteVerification } from '@/config/site-config';
 
 const mockGetCookie = vi.fn();
 const mockGetAllCookies = vi.fn(() => [] as Array<{ name: string; value: string }>);
@@ -45,18 +46,22 @@ describe('RootLayout', () => {
 
   it('should expose valid metadata with OpenGraph, Twitter, and canonical alternates', () => {
     const titleObj = metadata.title as { default: string; template: string };
-    expect(titleObj.default).toBe('Bookarium');
+    expect(titleObj.default).toBe(SITE_CONFIG.HOME_TITLE);
     expect(titleObj.template).toBe('%s | Bookarium');
+    expect(metadata.description).toBe(SITE_CONFIG.HOME_DESCRIPTION);
     expect(metadata.description).toContain('78,000+');
     expect(metadata.metadataBase).toBeDefined();
     expect(metadata.alternates?.canonical).toBe('/');
     const og = metadata.openGraph as Record<string, unknown> | undefined;
     const tw = metadata.twitter as Record<string, unknown> | undefined;
     expect(og?.type).toBe('website');
-    expect(og?.title).toBe('Bookarium');
-    expect(og?.images).toBeDefined();
-    expect(tw?.card).toBe('summary');
-    expect(tw?.title).toBe('Bookarium');
+    expect(og?.title).toBe(SITE_CONFIG.HOME_TITLE);
+    expect(og?.images).toEqual([
+      expect.objectContaining({ url: ROUTES.OG_SITE_CARD, width: 1200, height: 630 }),
+    ]);
+    expect(tw?.card).toBe('summary_large_image');
+    expect(tw?.title).toBe(SITE_CONFIG.HOME_TITLE);
+    expect(tw?.images).toEqual([ROUTES.OG_SITE_CARD]);
     expect(metadata.icons).toBeDefined();
     const icons = metadata.icons as { icon: Array<{ url: string }>; apple: string };
     expect(icons.icon).toEqual([
@@ -96,9 +101,13 @@ describe('RootLayout', () => {
     const parsed = JSON.parse(script!.textContent || '{}');
     expect(parsed['@context']).toBe('https://schema.org');
     expect(Array.isArray(parsed['@graph'])).toBe(true);
+    const org = parsed['@graph'].find((e: Record<string, unknown>) => e['@type'] === 'Organization');
     const website = parsed['@graph'].find((e: Record<string, unknown>) => e['@type'] === 'WebSite');
     const webApp = parsed['@graph'].find((e: Record<string, unknown>) => e['@type'] === 'WebApplication');
+    expect(org).toBeDefined();
+    expect(org['@id']).toContain('#organization');
     expect(website).toBeDefined();
+    expect(website.publisher?.['@id']).toBe(org['@id']);
     expect(website.potentialAction).toBeDefined();
     expect(webApp).toBeDefined();
     expect(webApp.isAccessibleForFree).toBe(true);

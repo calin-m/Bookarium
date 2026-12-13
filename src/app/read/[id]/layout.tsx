@@ -1,9 +1,9 @@
 /**
  * @module src/app/read/[id]/layout
- * @scope Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
- * @invariant Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates `checkBookCoverAvailable` strictly on confirmed non-transition books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
- * @rationale Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work and gates R2 `HEAD` checks on confirmed books without scanner-driven probe bursts.
- * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086, ADR-089
+ * @scope Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + 3-tier `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
+ * @invariant Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB, taxonomy, translation, and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates extended SSR queries strictly on confirmed public-domain books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` and suppress `Book`/`BreadcrumbList` JSON-LD and `hreflang` alternates on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes via `isReaderBookNoIndex`, emit verified `Person.url` on matching author hubs and deduplicated BCP-47 `alternates.languages`, map `openGraph.locale` dynamically via `seo.openGraphLocale`, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
+ * @rationale Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work, suppresses invalid structured data on restricted books, and links volumes cleanly into author and language hubs.
+ * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-086, ADR-089, ADR-090, ADR-091
  */
 
 import type { Metadata } from 'next';
@@ -15,22 +15,53 @@ import { serializeJsonLd } from '@/lib/csp';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import { decodeReadingCardShareToken } from '@/lib/reading-card-export';
 import {
+  buildHreflangAlternates,
   parseStrictReaderBookId,
   resolveReaderLayoutContext,
   type ReaderSeoPerson,
 } from './reader-layout-utils';
+import type { CatalogBook } from '@/types/book.types';
+
+function isReaderBookNoIndex(
+  isClientTransition: boolean,
+  bookData: CatalogBook | null,
+  isUsRestricted: boolean,
+  isConfirmedMissing: boolean
+): boolean {
+  return Boolean(
+    !isClientTransition &&
+      ((bookData && (isUsRestricted || bookData.content_format === 'none')) ||
+        (!bookData && isConfirmedMissing))
+  );
+}
+
+function normalizeSchemaLanguages(languages?: string[]): string | string[] {
+  const cleaned = (languages || []).filter((lang) => typeof lang === 'string' && lang.trim().length > 0);
+  if (cleaned.length === 0) return 'en';
+  if (cleaned.length === 1) return cleaned[0];
+  return cleaned;
+}
 
 interface ReaderLayoutProps {
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }
 
-function toSchemaPerson(person: ReaderSeoPerson) {
+function toSchemaPerson(
+  person: ReaderSeoPerson,
+  authorHub?: { slug: string; name: string } | null
+) {
+  const matchesHub =
+    authorHub &&
+    person.name.trim().toLowerCase() === authorHub.name.trim().toLowerCase();
   return {
     '@type': 'Person',
     name: person.name,
     ...(person.birthDate ? { birthDate: person.birthDate } : {}),
     ...(person.deathDate ? { deathDate: person.deathDate } : {}),
+    ...(matchesHub
+      ? { url: `${SITE_CONFIG.SITE_URL}${ROUTES.AUTHOR(authorHub.slug)}` }
+      : {}),
   };
 }
 
@@ -56,8 +87,15 @@ export async function generateMetadata({
   }
 
   // Fast-path: Skip outbound network calls on client-side router navigations to guarantee 0ms transitions
-  const { isClientTransition, bookData, isConfirmedMissing, meta, seo, hasVerifiedCover } =
-    await resolveReaderLayoutContext(bookId);
+  const {
+    isClientTransition,
+    bookData,
+    isConfirmedMissing,
+    meta,
+    seo,
+    hasVerifiedCover,
+    translations,
+  } = await resolveReaderLayoutContext(bookId);
 
   const readerTitle = formatReaderDocumentTitle(meta.title, meta.displayAuthor);
 
@@ -77,10 +115,12 @@ export async function generateMetadata({
     ? `${SITE_CONFIG.SITE_URL}${ROUTES.COVER_ASSET(bookId)}`
     : null;
 
-  const shouldNoIndex =
-    !isClientTransition &&
-    ((bookData && (seo.isUsRestricted || bookData.content_format === 'none')) ||
-      (!bookData && isConfirmedMissing));
+  const shouldNoIndex = isReaderBookNoIndex(
+    isClientTransition,
+    bookData,
+    seo.isUsRestricted,
+    isConfirmedMissing
+  );
 
   const ogImages = [
     {
@@ -101,6 +141,13 @@ export async function generateMetadata({
       : []),
   ];
 
+  const hreflangAlternates = buildHreflangAlternates(
+    bookId,
+    meta.languages,
+    translations,
+    shouldNoIndex || isClientTransition
+  );
+
   return {
     title: {
       absolute: readerTitle,
@@ -112,6 +159,7 @@ export async function generateMetadata({
       : {}),
     alternates: {
       canonical: ROUTES.READ(bookId),
+      ...(hreflangAlternates ? { languages: hreflangAlternates } : {}),
     },
     ...(shouldNoIndex
       ? {
@@ -123,7 +171,7 @@ export async function generateMetadata({
       : {}),
     openGraph: {
       type: 'book',
-      locale: 'en_US',
+      locale: seo.openGraphLocale,
       url: `${SITE_CONFIG.SITE_URL}${ROUTES.READ(bookId)}`,
       siteName: SITE_CONFIG.NAME,
       title: readerTitle,
@@ -149,122 +197,150 @@ export default async function BookReaderLayout({ children, params }: ReaderLayou
 
   if (bookId) {
     // For client-side transitions, avoid blocking layout rendering on remote metadata lookups
-    const { meta, seo, hasVerifiedCover } = await resolveReaderLayoutContext(bookId);
-    const verifiedCoverUrl = hasVerifiedCover
-      ? `${SITE_CONFIG.SITE_URL}${ROUTES.COVER_ASSET(bookId)}`
-      : null;
-    const fallbackCardUrl = `${SITE_CONFIG.SITE_URL}${ROUTES.OG_BOOK_CARD(bookId)}`;
-    const primarySchemaImage = verifiedCoverUrl
-      ? {
-          '@type': 'ImageObject',
-          url: verifiedCoverUrl,
-          width: 800,
-          height: 1200,
-        }
-      : {
-          '@type': 'ImageObject',
-          url: fallbackCardUrl,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-        };
-    const canonicalReaderUrl = `${SITE_CONFIG.SITE_URL}${ROUTES.READ(bookId)}`;
+    const { isClientTransition, bookData, isConfirmedMissing, meta, seo, hasVerifiedCover } =
+      await resolveReaderLayoutContext(bookId);
+    const shouldNoIndex = isReaderBookNoIndex(
+      isClientTransition,
+      bookData,
+      seo.isUsRestricted,
+      isConfirmedMissing
+    );
 
-    const authorSchema =
-      seo.authorsMeta.length > 1
-        ? seo.authorsMeta.map(toSchemaPerson)
-        : toSchemaPerson(seo.authorsMeta[0] || { name: meta.displayAuthor });
-
-    const encodingSchemas =
-      seo.availableFormats.length > 0
-        ? seo.availableFormats.map((encodingFormat) => ({
-            '@type': 'MediaObject',
-            encodingFormat,
-          }))
-        : undefined;
-
-    bookJsonLd = {
-      '@context': 'https://schema.org',
-      '@type': 'Book',
-      name: meta.title,
-      description: seo.description,
-      abstract: seo.ogDescription,
-      identifier: `gutenberg:${bookId}`,
-      bookFormat: 'https://schema.org/EBook',
-      author: authorSchema,
-      ...(seo.translatorsMeta.length > 0
+    if (!shouldNoIndex) {
+      const verifiedCoverUrl = hasVerifiedCover
+        ? `${SITE_CONFIG.SITE_URL}${ROUTES.COVER_ASSET(bookId)}`
+        : null;
+      const fallbackCardUrl = `${SITE_CONFIG.SITE_URL}${ROUTES.OG_BOOK_CARD(bookId)}`;
+      const primarySchemaImage = verifiedCoverUrl
         ? {
-            translator:
-              seo.translatorsMeta.length > 1
-                ? seo.translatorsMeta.map(toSchemaPerson)
-                : toSchemaPerson(seo.translatorsMeta[0]),
+            '@type': 'ImageObject',
+            url: verifiedCoverUrl,
+            width: 800,
+            height: 1200,
           }
-        : {}),
-      ...(encodingSchemas ? { encoding: encodingSchemas } : {}),
-      inLanguage: meta.languages || ['en'],
-      isAccessibleForFree: true,
-      license: 'https://creativecommons.org/publicdomain/mark/1.0/',
-      url: canonicalReaderUrl,
-      sameAs: seo.gutenbergUrl,
-      image: primarySchemaImage,
-      thumbnailUrl: verifiedCoverUrl || fallbackCardUrl,
-      publisher: {
-        '@type': 'Organization',
-        name: SITE_CONFIG.NAME,
-        url: SITE_CONFIG.SITE_URL,
-      },
-      isBasedOn: {
-        '@type': 'CreativeWork',
-        name: 'Project Gutenberg',
-        url: seo.gutenbergUrl,
-      },
-      workExample: {
+        : {
+            '@type': 'ImageObject',
+            url: fallbackCardUrl,
+            width: CARD_DIMENSIONS.width,
+            height: CARD_DIMENSIONS.height,
+          };
+      const canonicalReaderUrl = `${SITE_CONFIG.SITE_URL}${ROUTES.READ(bookId)}`;
+      const schemaLanguage = normalizeSchemaLanguages(meta.languages);
+
+      const authorSchema =
+        seo.authorsMeta.length > 1
+          ? seo.authorsMeta.map((p) => toSchemaPerson(p, seo.primaryAuthorHub))
+          : toSchemaPerson(
+              seo.authorsMeta[0] || { name: meta.displayAuthor },
+              seo.primaryAuthorHub
+            );
+
+      const encodingSchemas =
+        seo.availableFormats.length > 0
+          ? seo.availableFormats.map((encodingFormat) => ({
+              '@type': 'MediaObject',
+              encodingFormat,
+            }))
+          : undefined;
+
+      bookJsonLd = {
+        '@context': 'https://schema.org',
         '@type': 'Book',
         name: meta.title,
+        description: seo.description,
+        abstract: seo.ogDescription,
+        identifier: `gutenberg:${bookId}`,
         bookFormat: 'https://schema.org/EBook',
-        inLanguage: meta.languages || ['en'],
-        isAccessibleForFree: true,
-        url: canonicalReaderUrl,
+        author: authorSchema,
+        ...(seo.translatorsMeta.length > 0
+          ? {
+              translator:
+                seo.translatorsMeta.length > 1
+                  ? seo.translatorsMeta.map((p) => toSchemaPerson(p))
+                  : toSchemaPerson(seo.translatorsMeta[0]),
+            }
+          : {}),
         ...(encodingSchemas ? { encoding: encodingSchemas } : {}),
-        potentialAction: {
-          '@type': 'ReadAction',
-          target: {
-            '@type': 'EntryPoint',
-            urlTemplate: canonicalReaderUrl,
-            actionPlatform: [
-              'https://schema.org/DesktopWebPlatform',
-              'https://schema.org/MobileWebPlatform',
-            ],
-          },
-          expectsAcceptanceOf: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD',
-            availability: 'https://schema.org/InStock',
+        inLanguage: schemaLanguage,
+        isAccessibleForFree: true,
+        license: 'https://creativecommons.org/publicdomain/mark/1.0/',
+        url: canonicalReaderUrl,
+        sameAs: seo.gutenbergUrl,
+        image: primarySchemaImage,
+        thumbnailUrl: verifiedCoverUrl || fallbackCardUrl,
+        publisher: {
+          '@type': 'Organization',
+          '@id': `${SITE_CONFIG.SITE_URL}/#organization`,
+          name: SITE_CONFIG.NAME,
+          url: SITE_CONFIG.SITE_URL,
+        },
+        isBasedOn: {
+          '@type': 'CreativeWork',
+          name: 'Project Gutenberg',
+          url: seo.gutenbergUrl,
+        },
+        workExample: {
+          '@type': 'Book',
+          name: meta.title,
+          author: authorSchema,
+          bookFormat: 'https://schema.org/EBook',
+          inLanguage: schemaLanguage,
+          isAccessibleForFree: true,
+          url: canonicalReaderUrl,
+          ...(encodingSchemas ? { encoding: encodingSchemas } : {}),
+          potentialAction: {
+            '@type': 'ReadAction',
+            target: {
+              '@type': 'EntryPoint',
+              urlTemplate: canonicalReaderUrl,
+              actionPlatform: [
+                'https://schema.org/DesktopWebPlatform',
+                'https://schema.org/MobileWebPlatform',
+              ],
+            },
+            expectsAcceptanceOf: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+              availability: 'https://schema.org/InStock',
+            },
           },
         },
-      },
-      genre: seo.genres,
-      keywords: seo.genres.join(', '),
-    };
+        genre: seo.genres,
+        keywords: seo.genres.join(', '),
+      };
 
-    breadcrumbJsonLd = {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
+      const breadcrumbItems: Array<Record<string, unknown>> = [
         {
           '@type': 'ListItem',
           position: 1,
           name: SITE_CONFIG.NAME,
           item: SITE_CONFIG.SITE_URL,
         },
-        {
+      ];
+
+      if (seo.primaryGenreHub) {
+        breadcrumbItems.push({
           '@type': 'ListItem',
           position: 2,
-          name: meta.title,
-          item: canonicalReaderUrl,
-        },
-      ],
-    };
+          name: seo.primaryGenreHub.label,
+          item: `${SITE_CONFIG.SITE_URL}${ROUTES.GENRE(seo.primaryGenreHub.slug)}`,
+        });
+      }
+
+      breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: breadcrumbItems.length + 1,
+        name: meta.title,
+        item: canonicalReaderUrl,
+      });
+
+      breadcrumbJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: breadcrumbItems,
+      };
+    }
   }
 
   return (

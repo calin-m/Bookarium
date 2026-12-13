@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import {
   parseCatalogQuery,
   DEFAULT_QUOTE_POOL_LIMIT,
+  MAX_BOOKSHELF_LENGTH,
   MAX_CATALOG_PAGE,
   MAX_SEARCH_LENGTH,
   MAX_TOPIC_LENGTH,
@@ -220,6 +221,20 @@ describe('parseCatalogQuery', () => {
     expect(parseCatalogQuery(tzReq).country).toBe('RO');
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('parses bounded bookshelf parameter cleanly while dropping empty values', () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/books?bookshelf=${encodeURIComponent('Best Books Ever Listings, Gothic Fiction')}`
+    );
+    expect(parseCatalogQuery(req).bookshelf).toBe('Best Books Ever Listings, Gothic Fiction');
+
+    const longBookshelf = 'x'.repeat(MAX_BOOKSHELF_LENGTH + 25);
+    const boundedReq = new NextRequest(`http://localhost:3000/api/books?bookshelf=${longBookshelf}`);
+    expect(parseCatalogQuery(boundedReq).bookshelf).toHaveLength(MAX_BOOKSHELF_LENGTH);
+
+    const emptyReq = new NextRequest('http://localhost:3000/api/books?bookshelf=%20%20');
+    expect(parseCatalogQuery(emptyReq).bookshelf).toBeUndefined();
   });
 });
 

@@ -114,6 +114,7 @@ export interface ViewContentStrategy {
   readonly getTitle: (filters?: {
     search?: string;
     topic?: string;
+    bookshelf?: string;
     era?: string;
     sort?: SortOption['value'];
   }) => string;
@@ -142,7 +143,7 @@ export const VIEW_CONTENT_CONFIG: Record<'catalog' | 'bookshelf', ViewContentStr
   catalog: {
     eyebrow: 'SOME QUALITY BOOKS • PUBLIC DOMAIN',
     getTitle: (filters) => {
-      if (filters?.search || filters?.topic || filters?.era) {
+      if (filters?.search || filters?.topic || filters?.bookshelf || filters?.era) {
         return 'Search Catalog';
       }
       return CATALOG_SORT_TITLES[filters?.sort || 'descending'] ?? 'Recent Books';

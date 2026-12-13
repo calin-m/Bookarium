@@ -32,6 +32,7 @@ const PURE_NODE_LIB_SUITES = [
   'reader-cloud-sync',
   'reading-analytics',
   'redirect-sanitizer',
+  'seo-hubs',
   'server-data-cache',
   'server-rsc-nav',
   'session-device-parser',
@@ -61,6 +62,7 @@ const PURE_NODE_CATALOG_SUITES = [
   'catalog-mappers',
   'curated-fallback',
   'query-parser',
+  'seo-hub-data',
   'supabase-query-builder',
 ];
 

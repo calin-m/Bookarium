@@ -22,7 +22,7 @@ describe('ReaderLoadingView Component', () => {
     expect(proseSkeleton).toHaveClass('motion-reduce:animate-none');
   });
 
-  it('renders SSR semantic heading, author, genres, and opening literary hook when authentic metadata is provided', () => {
+  it('renders SSR semantic h1 heading, author, genres, opening hook, and crawlable hub/related links', () => {
     const activeTheme = getReaderTheme('sepia');
     render(
       <ReaderLoadingView
@@ -31,12 +31,33 @@ describe('ReaderLoadingView Component', () => {
         bookAuthor="Mary Wollstonecraft Shelley"
         subjects={['Gothic Fiction', 'Science Fiction', 'Horror', 'Extra Tag']}
         openingHook="You will rejoice to hear that no disaster has accompanied the commencement of an enterprise."
+        primaryGenreHub={{ slug: 'gothic', label: 'Gothic & Horror Fiction' }}
+        primaryAuthorHub={{ slug: 'mary-wollstonecraft-shelley', name: 'Mary Wollstonecraft Shelley' }}
+        collectionLinks={[{ slug: 'precursors-of-science-fiction', label: 'Precursors of Science Fiction' }]}
+        translations={[{ bookId: 42001, title: 'Frankenstein (FR)', languageCode: 'fr' }]}
+        relatedBooks={[{ id: 345, title: 'Dracula', author: 'Bram Stoker' }]}
       />
     );
 
     expect(screen.getByTestId('reader-loading-metadata')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Frankenstein' })).toBeInTheDocument();
-    expect(screen.getByText(/by Mary Wollstonecraft Shelley/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Frankenstein' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mary Wollstonecraft Shelley' })).toHaveAttribute(
+      'href',
+      '/authors/mary-wollstonecraft-shelley'
+    );
+    expect(screen.getByRole('link', { name: 'Gothic & Horror Fiction' })).toHaveAttribute(
+      'href',
+      '/genres/gothic'
+    );
+    expect(screen.getByRole('link', { name: 'Precursors of Science Fiction' })).toHaveAttribute(
+      'href',
+      '/collections/precursors-of-science-fiction'
+    );
+    expect(screen.getByRole('link', { name: /FR — Frankenstein/i })).toHaveAttribute(
+      'href',
+      '/read/42001'
+    );
+    expect(screen.getByRole('link', { name: 'Dracula' })).toHaveAttribute('href', '/read/345');
     expect(screen.getByText('Gothic Fiction')).toBeInTheDocument();
     expect(screen.queryByText('Extra Tag')).not.toBeInTheDocument();
     expect(screen.getByText(/You will rejoice to hear/i)).toBeInTheDocument();

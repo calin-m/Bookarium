@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-11`  
-> **Topology Health**: `343` Modules Analyzed • `1642` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-13`  
+> **Topology Health**: `363` Modules Analyzed • `1811` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -47,7 +47,7 @@ flowchart TD
 
     subgraph WorkerIPC ["Off-Thread Worker & PWA Service Worker IPC"]
         ParserWorker["⚙️ gutenberg.worker.ts\npostMessage: GutenbergWorkerInput -> GutenbergWorkerOutput"]
-        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v8)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
+        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v9)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
     end
 
     EvtAuth --> SAuth
@@ -104,7 +104,7 @@ flowchart TD
 | **`removeFellow` / `leaveSymposium`** | [`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts) | [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `(circleId: string)` / `(sessionId: string)` | Invokes `pruneFellowAnnotationsByFellow` / `pruneFellowAnnotationsForSymposium` to evict stale co-reader marginalia immediately. |
 | **`schedulePreferencesCloudSync`** | [`src/lib/preferences-sync.ts`](../../src/lib/preferences-sync.ts) | [`src/stores/usePreferencesStore.ts`](../../src/stores/usePreferencesStore.ts), [`src/stores/useReaderStore.ts`](../../src/stores/useReaderStore.ts), [`src/stores/useThemeStore.ts`](../../src/stores/useThemeStore.ts), [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `ProfilePreferencesPayload` (`active`, `customDefaults`, `updatedAt`) | Coalesces 15 typography, theme, layout, page-turn animation, exit-bookmark reminder, spoiler-shield, and speech settings into a 500ms debounced / 0ms immediate LWW cloud upsert. |
 | **`Worker: GutenbergWorkerInput`** | [`src/hooks/reader/useGutenbergParserWorker.ts`](../../src/hooks/reader/useGutenbergParserWorker.ts) | [`src/workers/gutenberg.worker.ts`](../../src/workers/gutenberg.worker.ts) | `{ id, contentText, fontSize }` | Executes off-thread `parseGutenbergChapters` and `calculateVolumePageSpread`; replies with `{ id, rawChapters, chaptersWithPagination, totalVolumePages }` (`GutenbergWorkerOutput`). |
-| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v8` CacheStorage with `/`, `/account`, `/read/1342`, and discovered `/_next/static/` JS/CSS chunks. |
+| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v9` CacheStorage with the lean `/` App Shell, lazy `/read/*` shell caching on visit, and discovered `/_next/static/` JS/CSS chunks (zero eager `/account` or `/read/1342` install precaching). |
 
 ### 3. Client Storage, Conflict-Resolution & Account Erasure Parity Matrix (Rule 9 / GDPR Art. 17)
 
@@ -209,7 +209,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Reader as 👤 Reader Browser
-    participant Net as 📡 useNetworkStatus & sw.js (v8)
+    participant Net as 📡 useNetworkStatus & sw.js (v9)
     participant Catalog as 📚 Adaptive Offline Catalog
     participant Stores as ⚡ Zustand Stores & Local Outboxes
     participant Sync as 🔄 Bookshelf & 7-Store Sync Engine
@@ -218,7 +218,7 @@ sequenceDiagram
     Reader->>Net: Device Loses Connectivity (window offline event)
     Net-->>Reader: Navbar Red Offline Indicator (data-testid=navbar-offline-dot)
     Reader->>Catalog: Browse / or /read/[id]
-    Net-->>Catalog: Serve Cached App Shell (sw.js v8) + IndexedDB Volumes (useOfflineCatalogFallback)
+    Net-->>Catalog: Serve Cached App Shell (sw.js v9) + IndexedDB Volumes (useOfflineCatalogFallback)
     Catalog-->>Reader: Dim Uncached Books (isUnavailableOffline) with Not Downloaded Badges
     Reader->>Stores: Mutate Library Offline (Save Book, Move Shelf, Pin Accolade, Read & Bookmark)
     Stores->>Stores: Apply Optimistic State + Append Action to Persistent localStorage Outbox

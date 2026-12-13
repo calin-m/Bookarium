@@ -1113,5 +1113,98 @@ describe('useAccountSecurityActions', () => {
     expect(result.current.needsReauthNonce).toBe(false);
     expect(result.current.reauthNonce).toBe('');
   });
+
+  it('handles reauth nonce validation, reauth resend errors/catches, and auto-clearing passwordSuccess timer', async () => {
+    vi.useFakeTimers();
+    const updatePassword = vi
+      .fn()
+      .mockResolvedValueOnce({
+        error: Object.assign(new Error('Reauth needed'), { code: 'reauthentication_needed' }),
+      })
+      .mockResolvedValueOnce({
+        error: Object.assign(new Error('Reauth needed'), { code: 'reauthentication_needed' }),
+      })
+      .mockResolvedValueOnce({ error: null });
+    const requestPasswordReauthentication = vi
+      .fn()
+      .mockResolvedValueOnce({ error: new Error('SMS throttled') })
+      .mockRejectedValueOnce(new Error('Network crash'))
+      .mockResolvedValueOnce({ error: null });
+
+    try {
+      const { result } = renderHook(() =>
+        useAccountSecurityActions({
+          user: mockUser,
+          isRecoveryMode: false,
+          onClearRecoveryParam: vi.fn(),
+          updatePassword,
+          requestPasswordReauthentication,
+          resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+          requestAccountDeletion: vi.fn().mockResolvedValue({ error: null }),
+          resendVerificationEmail: vi.fn().mockResolvedValue({ error: null }),
+        })
+      );
+
+      act(() => {
+        result.current.setCurrentPassword('CurrentPass123!');
+        result.current.setNewPassword('UpdatedStrongPass123!');
+        result.current.setConfirmPassword('UpdatedStrongPass123!');
+      });
+
+      // 1. Reauth error propagated when requestPasswordReauthentication returns { error }
+      await act(async () => {
+        await result.current.handleUpdatePassword({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+      expect(result.current.needsReauthNonce).toBe(true);
+      expect(result.current.passwordError).toBe('SMS throttled');
+
+      // 2. Empty nonce rejected locally when needsReauthNonce is true
+      await act(async () => {
+        await result.current.handleUpdatePassword({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+      expect(result.current.passwordError).toContain('enter the 6-digit verification code');
+
+      // 3. Direct handleRequestPasswordReauthentication failure + success + catch
+      await act(async () => {
+        await result.current.handleRequestPasswordReauthentication();
+      });
+      expect(result.current.passwordError).toBe('Unable to resend security verification code right now.');
+
+      await act(async () => {
+        await result.current.handleRequestPasswordReauthentication();
+      });
+      expect(result.current.passwordError).toContain('fresh 6-digit verification code');
+
+      // 4. Reauth throws inside updatePassword -> catch message displayed
+      act(() => {
+        result.current.setReauthNonce('123456');
+      });
+      requestPasswordReauthentication.mockRejectedValueOnce(new Error('Mail failure'));
+      await act(async () => {
+        await result.current.handleUpdatePassword({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+      expect(result.current.passwordError).toContain('Unable to send security verification code right now');
+
+      // 5. Success clears passwordSuccess after 3s timeout
+      await act(async () => {
+        await result.current.handleUpdatePassword({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+      expect(result.current.passwordSuccess).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(result.current.passwordSuccess).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 

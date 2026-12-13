@@ -172,5 +172,29 @@ describe('searchCuratedCatalogFallback', () => {
     for (let i = 1; i < descending.results.length; i++) {
       expect(descending.results[i].id).toBeLessThanOrEqual(descending.results[i - 1].id);
     }
+
+    const shelfFiltered = searchCuratedCatalogFallback({
+      bookshelf: 'Gothic Science Fiction & Horror',
+      page: 1,
+      limit: 32,
+      country: 'US',
+    });
+    expect(shelfFiltered.results.some((b) => b.id === 84)).toBe(true);
+    expect(
+      shelfFiltered.results.every((b) =>
+        [...(b.bookshelves || []), ...(b.subjects || [])].some((s) =>
+          s.toLowerCase().includes('gothic science fiction')
+        )
+      )
+    ).toBe(true);
+
+    expect(
+      searchCuratedCatalogFallback({
+        bookshelf: 'Nonexistent Shelf',
+        page: 1,
+        limit: 32,
+        country: 'US',
+      }).results
+    ).toEqual([]);
   });
 });

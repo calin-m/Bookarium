@@ -39,8 +39,10 @@ describe('HeroSearch component', () => {
     );
     expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-scale', 'hero');
 
-    expect(screen.getByText(/Timeless Literature/i)).toBeInTheDocument();
-    expect(screen.getByText(/Free Forever/i)).toBeInTheDocument();
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent(/Timeless Literature/i);
+    expect(h1).toHaveTextContent(/Free Forever/i);
+    expect(screen.getAllByText(/Direct EPUB, HTML, & Plain Text\./i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Featured Book/i)).toBeInTheDocument();
     expect(screen.getAllByText(/100% Public Domain/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Zero Setup or Keys/i).length).toBeGreaterThanOrEqual(1);

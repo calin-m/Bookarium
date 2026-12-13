@@ -1004,19 +1004,26 @@ END $$;
 -- Trigger to automatically populate and maintain search_vector on insert/update
 -- Guards UPDATE with IS DISTINCT FROM so download_count-only upserts never recompute
 -- to_tsvector() or dirty the idx_books_search_vector GIN index.
--- Preserves exact phrase positions on title while stripping unneeded positions from subjects & bookshelves.
+-- Preserves exact phrase positions on title while stripping unneeded positions from authors, subjects & bookshelves.
 CREATE OR REPLACE FUNCTION public.books_search_vector_trigger()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
+DECLARE
+  v_author_names TEXT;
 BEGIN
   IF TG_OP = 'INSERT'
      OR NEW.search_vector IS NULL
      OR NEW.title IS DISTINCT FROM OLD.title
+     OR NEW.authors IS DISTINCT FROM OLD.authors
      OR NEW.subjects IS DISTINCT FROM OLD.subjects
      OR NEW.bookshelves IS DISTINCT FROM OLD.bookshelves
   THEN
+    SELECT pg_catalog.string_agg(COALESCE(elem->>'name', ''), ' ')
+      INTO v_author_names
+      FROM pg_catalog.jsonb_array_elements(COALESCE(NEW.authors, '[]'::jsonb)) AS elem;
+
     NEW.search_vector :=
       pg_catalog.to_tsvector(
         'pg_catalog.english'::pg_catalog.regconfig,
@@ -1024,6 +1031,7 @@ BEGIN
       ) || pg_catalog.strip(
         pg_catalog.to_tsvector(
           'pg_catalog.english'::pg_catalog.regconfig,
+          COALESCE(v_author_names, '') || ' ' ||
           COALESCE(pg_catalog.array_to_string(NEW.subjects, ' '), '') || ' ' ||
           COALESCE(pg_catalog.array_to_string(NEW.bookshelves, ' '), '')
         )
@@ -1040,7 +1048,7 @@ REVOKE EXECUTE ON FUNCTION public.books_search_vector_trigger() FROM authenticat
 
 DROP TRIGGER IF EXISTS trigger_books_search_vector ON public.books;
 CREATE TRIGGER trigger_books_search_vector
-  BEFORE INSERT OR UPDATE OF title, subjects, bookshelves ON public.books
+  BEFORE INSERT OR UPDATE OF title, authors, subjects, bookshelves ON public.books
   FOR EACH ROW EXECUTE FUNCTION public.books_search_vector_trigger();
 
 -- Full-text search and query performance indexes
@@ -1069,6 +1077,7 @@ BEGIN
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS idx_books_search_vector ON public.books USING GIN(search_vector);
+CREATE INDEX IF NOT EXISTS idx_books_bookshelves ON public.books USING GIN(bookshelves);
 CREATE INDEX IF NOT EXISTS idx_books_languages ON public.books USING GIN(languages);
 CREATE INDEX IF NOT EXISTS idx_books_download_count ON public.books(download_count DESC);
 CREATE INDEX IF NOT EXISTS idx_books_author_death_year ON public.books(max_author_death_year) WHERE max_author_death_year IS NOT NULL;
@@ -1092,6 +1101,40 @@ CREATE POLICY "Allow public read access to catalog books"
 DROP POLICY IF EXISTS "Service role can manage catalog books" ON public.books;
 CREATE POLICY "Service role can manage catalog books"
   ON public.books FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+-- ============================================================================
+-- 9b. Pre-Aggregated Catalog Taxonomies (Categories, Reading Lists & Authors)
+-- Updated weekly during GitHub Actions catalog:sync (< 150 KB, zero runtime GROUP BY)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.catalog_taxonomies (
+  kind TEXT NOT NULL CHECK (kind IN ('category', 'reading_list', 'author')),
+  slug TEXT NOT NULL,
+  raw_value TEXT NOT NULL,
+  label TEXT NOT NULL,
+  book_count INTEGER NOT NULL DEFAULT 0,
+  us_book_count INTEGER NOT NULL DEFAULT 0,
+  birth_year INTEGER,
+  death_year INTEGER,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (kind, slug)
+);
+
+CREATE INDEX IF NOT EXISTS idx_catalog_taxonomies_kind_count
+  ON public.catalog_taxonomies (kind, book_count DESC);
+
+ALTER TABLE public.catalog_taxonomies ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read access for catalog taxonomies" ON public.catalog_taxonomies;
+CREATE POLICY "Public read access for catalog taxonomies"
+  ON public.catalog_taxonomies FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Service role can manage catalog taxonomies" ON public.catalog_taxonomies;
+CREATE POLICY "Service role can manage catalog taxonomies"
+  ON public.catalog_taxonomies FOR ALL
   TO service_role
   USING (true)
   WITH CHECK (true);

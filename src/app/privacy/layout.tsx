@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
+import { ROUTES } from '@/config/routes';
+import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 
 const PRIVACY_TITLE = 'Privacy & Data Architecture';
 const PRIVACY_DESCRIPTION =
@@ -20,11 +22,20 @@ export const metadata: Metadata = {
     title: `${PRIVACY_TITLE} | ${SITE_CONFIG.NAME}`,
     description: PRIVACY_OG_DESCRIPTION,
     url: `${SITE_CONFIG.SITE_URL}/privacy`,
+    images: [
+      {
+        url: ROUTES.OG_SITE_CARD,
+        width: CARD_DIMENSIONS.width,
+        height: CARD_DIMENSIONS.height,
+        alt: `${PRIVACY_TITLE} | ${SITE_CONFIG.NAME}`,
+      },
+    ],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: `${PRIVACY_TITLE} | ${SITE_CONFIG.NAME}`,
     description: PRIVACY_OG_DESCRIPTION,
+    images: [ROUTES.OG_SITE_CARD],
   },
 };
 

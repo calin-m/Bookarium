@@ -154,8 +154,8 @@ export function useReaderBookIdentity({
       ...(offlineRecord.translators && offlineRecord.translators.length > 0
         ? { translators: offlineRecord.translators }
         : {}),
-      subjects: [],
-      languages: ['en'],
+      subjects: offlineRecord.subjects && offlineRecord.subjects.length > 0 ? offlineRecord.subjects : [],
+      languages: offlineRecord.languages && offlineRecord.languages.length > 0 ? offlineRecord.languages : ['en'],
       coverUrl: null,
       epubUrl: null,
       htmlUrl: null,

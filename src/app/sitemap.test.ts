@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import sitemap, { FEATURED_CLASSIC_BOOK_IDS, SITEMAP_TOP_BOOKS_LIMIT, revalidate } from './sitemap';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
+import { GENRE_HUBS, LANGUAGE_HUBS } from '@/lib/seo-hubs';
 
 describe('sitemap() route handler', () => {
   beforeEach(() => {
@@ -26,6 +27,27 @@ describe('sitemap() route handler', () => {
     expect(rootEntry).toBeDefined();
     expect(rootEntry?.priority).toBe(1.0);
     expect(rootEntry?.changeFrequency).toBe('daily');
+    expect(rootEntry?.lastModified).toBeUndefined();
+
+    const genresDirEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/genres`);
+    expect(genresDirEntry).toBeDefined();
+    expect(genresDirEntry?.priority).toBe(0.9);
+
+    for (const dirPath of ['/collections', '/authors', '/eras', '/popular']) {
+      expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}${dirPath}`)).toBeDefined();
+    }
+
+    for (const hub of GENRE_HUBS.slice(0, 3)) {
+      const genreEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/genres/${hub.slug}`);
+      expect(genreEntry).toBeDefined();
+      expect(genreEntry?.priority).toBe(0.85);
+    }
+
+    for (const lang of LANGUAGE_HUBS.slice(0, 3)) {
+      const langEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/languages/${lang.code}`);
+      expect(langEntry).toBeDefined();
+      expect(langEntry?.priority).toBe(0.75);
+    }
 
     const privacyEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/privacy`);
     expect(privacyEntry).toBeDefined();
@@ -55,11 +77,13 @@ describe('sitemap() route handler', () => {
     const firstBatch = Array.from({ length: 1000 }, (_, i) => ({
       id: 200000 + i,
       updated_at: '2026-11-20T00:00:00.000Z',
+      copyright: false,
     }));
     const secondBatch = [
-      { id: 1342, updated_at: '2026-11-20T00:00:00.000Z' }, // Curated duplicate -> deduplicated
-      { id: 300001, updated_at: 'invalid-date' },
-      { id: 300002, updated_at: null },
+      { id: 1342, updated_at: '2026-11-20T00:00:00.000Z', copyright: false }, // Curated duplicate -> deduplicated
+      { id: 300001, updated_at: 'invalid-date', copyright: false },
+      { id: 300002, updated_at: null, copyright: false },
+      { id: 300003, updated_at: '2026-11-20T00:00:00.000Z', copyright: true },
     ];
 
     const mockAbortSignal = vi
@@ -87,7 +111,9 @@ describe('sitemap() route handler', () => {
     expect(mockRange).toHaveBeenNthCalledWith(1, 0, 999);
     expect(mockRange).toHaveBeenNthCalledWith(2, 1000, 1999);
     expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/200000`)?.priority).toBe(0.8);
-    expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/300001`)?.lastModified).toBeInstanceOf(Date);
+    expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/200000`)?.lastModified).toBeInstanceOf(Date);
+    expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/300001`)?.lastModified).toBeUndefined();
+    expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/300003`)).toBeUndefined();
     expect(entries.filter((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/1342`)).toHaveLength(1);
 
     // DB error fallback returns curated entries cleanly
@@ -110,7 +136,7 @@ describe('sitemap() route handler', () => {
     expect(fallbackEntries.length).toBeGreaterThan(FEATURED_CLASSIC_BOOK_IDS.length);
     for (const entry of fallbackEntries) {
       expect(entry.url).toMatch(/^https?:\/\//);
-      expect(entry.lastModified).toBeInstanceOf(Date);
+      expect(entry.lastModified).toBeUndefined();
     }
   });
 });

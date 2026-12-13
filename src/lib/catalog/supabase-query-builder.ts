@@ -1,12 +1,13 @@
 /**
  * @module src/lib/catalog/supabase-query-builder
  * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`) and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
- * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
+ * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
- * @adr ADR-036, ADR-037, ADR-080, ADR-086, ADR-087, ADR-089
+ * @adr ADR-036, ADR-037, ADR-080, ADR-086, ADR-087, ADR-089, ADR-091
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { expandTopicTokens } from '@/config/catalog-filters';
 import type { BookContentFormat, CatalogBook } from '@/types/book.types';
 import type { CatalogQueryOptions } from '@/types/catalog.types';
 import type { Database, DatabaseBook } from '@/types/database.types';
@@ -36,15 +37,21 @@ export function buildCatalogSearchQuery(
     ? CATALOG_WITH_QUOTES_COLUMNS
     : CATALOG_METADATA_COLUMNS;
 
-  // Full-text search and topic filtering on GIN search_vector (title + subjects)
+  // Full-text search and topic filtering on GIN search_vector (title + authors + subjects + bookshelves)
   const cleanSearch =
     options.search && options.search.trim().length >= 2 ? options.search.trim() : null;
   const cleanTopic =
     options.topic && options.topic.trim().length > 0 ? options.topic.trim() : null;
-  const topicList = cleanTopic
-    ? cleanTopic.split(',').map((t) => t.trim()).filter(Boolean)
+  const topicTerms = cleanTopic ? expandTopicTokens(cleanTopic) : [];
+  const cleanBookshelf =
+    options.bookshelf && options.bookshelf.trim().length > 0 ? options.bookshelf.trim() : null;
+  const bookshelfList = cleanBookshelf
+    ? cleanBookshelf
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 5)
     : [];
-  const searchVectorQuery = [cleanSearch, topicList.join(' or ')].filter(Boolean).join(' ');
 
   const mimeTokens = options.mimeType
     ? options.mimeType
@@ -65,7 +72,9 @@ export function buildCatalogSearchQuery(
   }
 
   const hasSelectiveFilters = Boolean(
-    searchVectorQuery ||
+    cleanSearch ||
+      topicTerms.length > 0 ||
+      bookshelfList.length > 0 ||
       (options.languages && options.languages.length > 0) ||
       mappedFormats.length > 0 ||
       options.authorYearStart !== undefined ||
@@ -103,11 +112,24 @@ export function buildCatalogSearchQuery(
     }
   }
 
-  if (searchVectorQuery) {
-    query = query.textSearch('search_vector', searchVectorQuery, {
-      type: !cleanSearch && topicList.length === 1 ? 'plain' : 'websearch',
+  if (cleanSearch) {
+    query = query.textSearch('search_vector', cleanSearch, {
+      type: 'websearch',
       config: 'english',
     });
+  }
+
+  if (topicTerms.length > 0) {
+    const topicOrQuery = topicTerms.join(' or ');
+    query = query.textSearch('search_vector', topicOrQuery, {
+      type: topicTerms.length === 1 ? 'plain' : 'websearch',
+      config: 'english',
+    });
+  }
+
+  // Exact PG Main Category / Reading List array overlap (idx_books_bookshelves GIN)
+  if (bookshelfList.length > 0) {
+    query = query.overlaps('bookshelves', bookshelfList);
   }
 
   // Languages filter (array overlap)

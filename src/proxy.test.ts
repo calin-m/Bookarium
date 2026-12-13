@@ -364,6 +364,13 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(apiReq.headers.get('x-nonce')).toBeNull();
     expect(apiRes.headers.get('content-security-policy')).toBeNull();
 
+    const taxonomiesReq = new NextRequest('https://bookarium.vercel.app/api/books/taxonomies', {
+      headers: { 'x-vercel-ip-country': 'FR', 'x-bookarium-country': 'DE' },
+    });
+    const taxonomiesRes = await proxy(taxonomiesReq);
+    expect(taxonomiesRes.headers.get('x-bookarium-country')).toBeNull();
+    expect(taxonomiesReq.headers.get('x-bookarium-country')).toBeNull();
+
     const rscReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
       headers: { rsc: '1' },
     });

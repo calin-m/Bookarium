@@ -5,7 +5,7 @@
  * @module src/lib/offline-storage
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
- * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat` and `translators` plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
+ * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` and optional catalog taxonomy metadata (`subjects?: string[]`, `bookshelves?: string[]`, `languages?: string[]`) cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat`, `translators`, `subjects`, `bookshelves`, `languages`, plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
  * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs in `saveOfflineBook()`, `saveCachedCoverBlob()`, `patchOfflineBookCover()`, `fetchAndPatchOfflineCover()`, and `drainCoverWarmQueue()`; lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while raster magic-byte checks reject spoofed HTML/SVG payloads and registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
@@ -180,6 +180,9 @@ export interface OfflineBookMetadata {
   byteSize: number;
   authors?: Author[];
   translators?: Author[];
+  subjects?: string[];
+  bookshelves?: string[];
+  languages?: string[];
   coverBlob?: Blob;
   contentFormat?: 'txt' | 'epub' | 'html_zip';
 }
@@ -358,6 +361,9 @@ export async function saveOfflineBook(
     contentFormat?: 'txt' | 'epub' | 'html_zip';
     archiveBlob?: Blob;
     translators?: Author[];
+    subjects?: string[];
+    bookshelves?: string[];
+    languages?: string[];
   }
 ): Promise<void> {
   const validatedCoverBlob =
@@ -408,6 +414,15 @@ export async function saveOfflineBook(
         authors,
         ...(options?.translators && options.translators.length > 0
           ? { translators: options.translators }
+          : {}),
+        ...(options?.subjects && options.subjects.length > 0
+          ? { subjects: options.subjects }
+          : {}),
+        ...(options?.bookshelves && options.bookshelves.length > 0
+          ? { bookshelves: options.bookshelves }
+          : {}),
+        ...(options?.languages && options.languages.length > 0
+          ? { languages: options.languages }
           : {}),
         ...(validatedCoverBlob ? { coverBlob: validatedCoverBlob } : {}),
         ...(options?.contentFormat ? { contentFormat: options.contentFormat } : {}),
@@ -897,8 +912,19 @@ export async function getOfflineBookIds(): Promise<number[]> {
 }
 
 function mapOfflineRecordToMetadata(record: OfflineBookRecord): OfflineBookMetadata {
-  const { bookId, title, downloadedAt, byteSize, authors, translators, coverBlob, contentFormat } =
-    record;
+  const {
+    bookId,
+    title,
+    downloadedAt,
+    byteSize,
+    authors,
+    translators,
+    subjects,
+    bookshelves,
+    languages,
+    coverBlob,
+    contentFormat,
+  } = record;
   return {
     bookId,
     title,
@@ -906,6 +932,9 @@ function mapOfflineRecordToMetadata(record: OfflineBookRecord): OfflineBookMetad
     byteSize,
     authors,
     ...(translators && translators.length > 0 ? { translators } : {}),
+    ...(subjects && subjects.length > 0 ? { subjects } : {}),
+    ...(bookshelves && bookshelves.length > 0 ? { bookshelves } : {}),
+    ...(languages && languages.length > 0 ? { languages } : {}),
     coverBlob,
     ...(contentFormat ? { contentFormat } : {}),
   };
@@ -1059,9 +1088,9 @@ export async function getAllOfflineBookMetasAndUsage(): Promise<OfflineBookMetas
           ? authors
           : [{ name: 'Anonymous', birth_year: null, death_year: null }],
       translators: rec.translators && rec.translators.length > 0 ? rec.translators : [],
-      subjects: [],
-      bookshelves: [],
-      languages: ['en'],
+      subjects: rec.subjects && rec.subjects.length > 0 ? rec.subjects : [],
+      bookshelves: rec.bookshelves && rec.bookshelves.length > 0 ? rec.bookshelves : [],
+      languages: rec.languages && rec.languages.length > 0 ? rec.languages : ['en'],
       copyright: false,
       media_type: 'Text',
       content_format: effectiveFormat,

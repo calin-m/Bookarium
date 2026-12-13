@@ -54,6 +54,21 @@ describe('Footer component', () => {
     const copyrightLink = screen.getByRole('link', { name: /Copyright & Licensing/i });
     expect(copyrightLink).toHaveAttribute('href', '/copyright');
     expect(copyrightLink).toHaveClass('py-1');
+
+    const philosophyHubLink = screen.getByRole('link', { name: /Classical Philosophy & Ethics/i });
+    expect(philosophyHubLink).toHaveAttribute('href', '/genres/philosophy');
+    const allGenresLink = screen.getByRole('link', { name: /All Genres & Languages/i });
+    expect(allGenresLink).toHaveAttribute('href', '/genres');
+    expect(screen.getByRole('link', { name: /Curated Reading Lists/i })).toHaveAttribute(
+      'href',
+      '/collections'
+    );
+    expect(screen.getByRole('link', { name: /Classic Authors/i })).toHaveAttribute('href', '/authors');
+    expect(screen.getByRole('link', { name: /Historical Eras/i })).toHaveAttribute('href', '/eras');
+    expect(screen.getByRole('link', { name: /Most Popular Classics/i })).toHaveAttribute(
+      'href',
+      '/popular'
+    );
   });
 
   it('should apply responsive footer padding and centered copyright text alignment', () => {

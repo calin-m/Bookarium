@@ -1,9 +1,9 @@
 /**
  * @module src/app/layout
  * @scope Next.js App Router root HTML layout hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
- * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, and forward hydrated props cleanly into `Providers`.
+ * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers`.
  * @rationale Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking during SSR hydration.
- * @adr ADR-005, ADR-022, ADR-036, ADR-042, ADR-086
+ * @adr ADR-005, ADR-022, ADR-036, ADR-042, ADR-086, ADR-090
  */
 
 import type { Metadata, Viewport } from 'next';
@@ -11,6 +11,8 @@ import { Playfair_Display, Inter, JetBrains_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import { Providers } from './providers';
 import { SITE_CONFIG, STORAGE_KEYS, resolveGoogleSiteVerification } from '@/config/site-config';
+import { ROUTES } from '@/config/routes';
+import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   GEO_COOKIE_NAME,
   resolveCountryFromHeaderAndCookieStore,
@@ -55,17 +57,19 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_CONFIG.SITE_URL),
   title: {
-    default: SITE_CONFIG.NAME,
+    default: SITE_CONFIG.HOME_TITLE,
     template: `%s | ${SITE_CONFIG.NAME}`,
   },
-  description:
-    'Discover, read, and download 78,000+ timeless books legally in the public domain. In-browser focus reader and direct downloads — free for readers with zero third-party API keys.',
+  description: SITE_CONFIG.HOME_DESCRIPTION,
   keywords: [
+    'Read Books Online',
+    'Free Online Books',
+    'Free Classic Books',
     'Public Domain Books',
     'Project Gutenberg',
     'Free Ebooks',
+    'EPUB Download',
     'Plain Text Download',
-    'Free Public Domain',
     'Classic Literature',
     'Philosophy',
   ],
@@ -86,24 +90,22 @@ export const metadata: Metadata = {
     locale: 'en_US',
     url: SITE_CONFIG.SITE_URL,
     siteName: SITE_CONFIG.NAME,
-    title: SITE_CONFIG.NAME,
-    description:
-      'Discover, read, and download 78,000+ timeless books legally in the public domain. In-browser focus reader and direct downloads — free for readers with zero third-party API keys.',
+    title: SITE_CONFIG.HOME_TITLE,
+    description: SITE_CONFIG.HOME_DESCRIPTION,
     images: [
       {
-        url: '/icons/apple-touch-icon.png?v=4',
-        width: 512,
-        height: 512,
-        alt: 'Bookarium Logo',
+        url: ROUTES.OG_SITE_CARD,
+        width: CARD_DIMENSIONS.width,
+        height: CARD_DIMENSIONS.height,
+        alt: SITE_CONFIG.HOME_TITLE,
       },
     ],
   },
   twitter: {
-    card: 'summary',
-    title: SITE_CONFIG.NAME,
-    description:
-      'Discover, read, and download 78,000+ timeless books legally in the public domain. In-browser focus reader and direct downloads — free for readers with zero third-party API keys.',
-    images: ['/icons/apple-touch-icon.png?v=4'],
+    card: 'summary_large_image',
+    title: SITE_CONFIG.HOME_TITLE,
+    description: SITE_CONFIG.HOME_DESCRIPTION,
+    images: [ROUTES.OG_SITE_CARD],
   },
   robots: {
     index: true,
@@ -135,10 +137,21 @@ const rootStructuredData = {
   '@context': 'https://schema.org',
   '@graph': [
     {
-      '@type': 'WebSite',
+      '@type': 'Organization',
+      '@id': `${SITE_CONFIG.SITE_URL}/#organization`,
       name: SITE_CONFIG.NAME,
       url: SITE_CONFIG.SITE_URL,
-      description: SITE_CONFIG.DESCRIPTION,
+      logo: `${SITE_CONFIG.SITE_URL}/icons/apple-touch-icon.png?v=4`,
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_CONFIG.SITE_URL}/#website`,
+      name: SITE_CONFIG.NAME,
+      url: SITE_CONFIG.SITE_URL,
+      description: SITE_CONFIG.HOME_DESCRIPTION,
+      publisher: {
+        '@id': `${SITE_CONFIG.SITE_URL}/#organization`,
+      },
       potentialAction: {
         '@type': 'SearchAction',
         target: {
@@ -150,14 +163,18 @@ const rootStructuredData = {
     },
     {
       '@type': 'WebApplication',
+      '@id': `${SITE_CONFIG.SITE_URL}/#webapp`,
       name: SITE_CONFIG.NAME,
       url: SITE_CONFIG.SITE_URL,
-      description: SITE_CONFIG.DESCRIPTION,
+      description: SITE_CONFIG.HOME_DESCRIPTION,
       applicationCategory: 'BooksApplication',
       operatingSystem: 'All',
       browserRequirements: 'Requires JavaScript. Requires HTML5.',
       isAccessibleForFree: true,
       license: 'https://opensource.org/licenses/MIT',
+      publisher: {
+        '@id': `${SITE_CONFIG.SITE_URL}/#organization`,
+      },
     },
   ],
 };

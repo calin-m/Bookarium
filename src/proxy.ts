@@ -90,6 +90,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const isPublicBookApi = pathname.startsWith('/api/books');
+  const isTaxonomiesApi = pathname === '/api/books/taxonomies' || pathname.startsWith('/api/books/taxonomies/');
   const isCoverRoute = pathname.startsWith('/covers/');
   const isOgRoute = pathname.startsWith('/og/');
   const isPublicStatelessApi =
@@ -141,7 +142,7 @@ export async function proxy(request: NextRequest) {
   const detectedCountry = resolveClientCountry(request, undefined, {
     allowCookieFallback: !isPublicStatelessApi,
   });
-  if (validShareToken || (!isContentAssetApi && !isOgRoute)) {
+  if (validShareToken || (!isContentAssetApi && !isOgRoute && !isTaxonomiesApi)) {
     request.headers.set('x-bookarium-country', detectedCountry);
   }
 
@@ -156,7 +157,7 @@ export async function proxy(request: NextRequest) {
       attachDocumentNonce ||
       validShareToken ||
       hadUntrustedInternalHeader ||
-      (!isContentAssetApi && !isOgRoute)
+      (!isContentAssetApi && !isOgRoute && !isTaxonomiesApi)
         ? NextResponse.next({ request })
         : NextResponse.next();
   } else {
@@ -204,7 +205,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Stamp jurisdiction header only on routes whose responses vary by or consume caller geography
-  if (!isCoverRoute && !pathname.startsWith('/api/profiles')) {
+  if (!isCoverRoute && !isTaxonomiesApi && !pathname.startsWith('/api/profiles')) {
     response.headers.set('x-bookarium-country', detectedCountry);
   }
   if (validShareToken) {

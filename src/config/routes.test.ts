@@ -18,6 +18,18 @@ describe('ROUTES Configuration', () => {
     expect(ROUTES.COPYRIGHT).toBe('/copyright');
     expect(ROUTES.API_BOOKS).toBe('/api/books');
     expect(ROUTES.API_CONTENT).toBe('/api/books/content');
+    expect(ROUTES.API_TAXONOMIES).toBe('/api/books/taxonomies');
+    expect(ROUTES.GENRES).toBe('/genres');
+    expect(ROUTES.COLLECTIONS).toBe('/collections');
+    expect(ROUTES.AUTHORS).toBe('/authors');
+    expect(ROUTES.ERAS).toBe('/eras');
+    expect(ROUTES.POPULAR).toBe('/popular');
+    expect(ROUTES.GENRE_PAGE('gothic', 2)).toBe('/genres/gothic/page/2');
+    expect(ROUTES.COLLECTION('best-books')).toBe('/collections/best-books');
+    expect(ROUTES.COLLECTION_PAGE('best-books', 2)).toBe('/collections/best-books/page/2');
+    expect(ROUTES.AUTHOR('jane-austen')).toBe('/authors/jane-austen');
+    expect(ROUTES.ERA('19th-century')).toBe('/eras/19th-century');
+    expect(ROUTES.POPULAR_PAGE(2)).toBe('/popular/page/2');
   });
 
   it('builds dynamic reader route with id', () => {

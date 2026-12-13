@@ -313,8 +313,8 @@ const ROADMAP_MILESTONES = [
     description: 'End-to-end offline App Shell resilience, Adaptive Offline Catalog fallback, private Cloudflare R2 content/cover streaming, 7-store snapshot-guarded cloud outboxes, and WCAG 2.2 AA accessibility hardening.',
     features: [
       {
-        title: 'Offline-First Service Worker App Shell (`v8`) & Offline Account Hub (`public/sw.js` & `ServiceWorkerRegister.tsx`)',
-        description: 'Pre-cached `/`, `/account`, and `/read/[id]` App Shells (`bookarium-app-shell-v8`), static `/_next/static/` JS/CSS/font bundle extraction and lazy chunk pre-warming, RSC Flight request protection, reactive network detection (`useNetworkStatus.ts`) with red offline navbar status badge, and full offline `/account` workspace access for both guests and signed-in scholars.',
+        title: 'Offline-First Service Worker App Shell (`v9`) & Offline Account Hub (`public/sw.js` & `ServiceWorkerRegister.tsx`)',
+        description: 'Lean pre-cached `/` App Shell with lazy `/read/*` warmup caching (`bookarium-app-shell-v9`, trimming eager `/account` and `/read/1342` install precaching), static `/_next/static/` JS/CSS/font bundle extraction, RSC Flight request protection, reactive network detection (`useNetworkStatus.ts`) with red offline navbar status badge, and full offline `/account` workspace access for both guests and signed-in scholars.',
         check: () =>
           fileExists('public/sw.js') &&
           fileExists('src/components/pwa/ServiceWorkerRegister.tsx') &&
@@ -439,7 +439,7 @@ const ROADMAP_MILESTONES = [
       {
         title: '[v2.9.87] Phase-1 Technical SEO Engine, Clean Crawler Asset Gateways & Top-`5,000` Dynamic Sitemap',
         targetMinVersion: '2.9.87',
-        description: 'Async Server Component `/read/[id]/page.tsx` with true HTTP `404` `notFound()` gating and `<BookReaderClient />` SSR metadata/excerpt handoff (`ReaderLoadingView.tsx` `<h2>`), `unstable_cache` 24h Data Cache (`server-data-cache.ts`) over metadata and R2 `HEAD` cover probes (`headR2CoverExists`), crawler-allowed `/covers/[file]` (`30d` Fetch-Metadata-guarded JPEG proxy) and `/og/books/[file]` (`24h` `next/og` card fallback via `asset-renders.ts`), enriched `Schema.org Book` (`ReadAction`, `ImageObject`) + US copyright `noindex`, and `24h` ISR top-`5,000` `sitemap.ts` paired with `/covers/` & `/og/books/` `robots.ts` allowlisting and `sw.js` exclusion.',
+        description: 'Async Server Component `/read/[id]/page.tsx` with true HTTP `404` `notFound()` gating and `<BookReaderClient />` SSR metadata/excerpt handoff (`ReaderLoadingView.tsx` `<h1>`, subsequently expanded in `v2.9.160–v2.9.161` / `ADR-090`–`ADR-091` alongside SSR homepage catalog cards, `Read Free Online` SERP titles, `/og/site.png`, pre-aggregated `catalog_taxonomies`, `hreflang` translations, collapsible `"About This Edition"`, and indexable `/genres*`, `/languages`, `/collections*`, `/authors*`, `/eras*`, & `/popular*` discovery hubs), `unstable_cache` 24h Data Cache (`server-data-cache.ts`) over metadata and R2 `HEAD` cover probes (`headR2CoverExists`), crawler-allowed `/covers/[file]` (`30d` Fetch-Metadata-guarded JPEG proxy) and `/og/books/[file]` (`24h` `next/og` card fallback via `asset-renders.ts`), enriched `Schema.org Book` (`ReadAction`, `ImageObject`, `Person.url`) + US copyright `noindex`, and `24h` ISR top-`5,000` `sitemap.ts` paired with `/covers/` & `/og/books/` `robots.ts` allowlisting and `sw.js` exclusion.',
         check: () =>
           fileExists('src/app/covers/[file]/route.ts') &&
           fileExists('src/app/og/books/[file]/route.ts') &&
@@ -450,7 +450,7 @@ const ROADMAP_MILESTONES = [
       {
         title: '[v2.9.132] Multi-Format Rich Reader (`.epub` / `.html.zip`), Rich Export Cross-Converter & Binary Offline Quotas',
         targetMinVersion: '2.9.132',
-        description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`23` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`250 MiB` default across `100 MB`–`2 GB` / `Browser Limit` presets, `OfflineStorageLimitError`, `navigator.storage.persist()`) in IndexedDB `offline_books`.',
+        description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`25` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`250 MiB` default across `100 MB`–`2 GB` / `Browser Limit` presets, `OfflineStorageLimitError`, `navigator.storage.persist()`) in IndexedDB `offline_books`.',
         check: () =>
           fileExists('src/lib/epub/epub-reader.ts') &&
           fileExists('src/lib/epub/export-rich-formats.ts') &&

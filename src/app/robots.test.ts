@@ -23,13 +23,21 @@ describe('robots() route handler', () => {
     expect(allowed).toContain('/');
     expect(allowed).toContain('/privacy');
     expect(allowed).toContain('/copyright');
+    expect(allowed).toContain('/genres/');
+    expect(allowed).toContain('/collections/');
+    expect(allowed).toContain('/authors/');
+    expect(allowed).toContain('/eras/');
+    expect(allowed).toContain('/popular');
+    expect(allowed).toContain('/languages/');
     expect(allowed).toContain('/read/');
     expect(allowed).toContain('/u/');
     expect(allowed).toContain('/covers/');
     expect(allowed).toContain('/og/books/');
+    expect(allowed).toContain('/og/site.png');
 
     expect(disallowed).toContain('/*?*search=*');
     expect(disallowed).toContain('/*?*topic=*');
+    expect(disallowed).toContain('/*?*bookshelf=*');
     expect(disallowed).toContain('/*?*languages=*');
     expect(disallowed).toContain('/*?*sort=*');
     expect(disallowed).toContain('/*?*era=*');
@@ -45,6 +53,10 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/*?*author_year_end=*');
     expect(disallowed).toContain('/*?*country=*');
     expect(disallowed).not.toContain('/*?*s=*');
+    expect(disallowed).toContain('/bookshelf');
+    expect(disallowed).toContain('/favorites');
+    expect(disallowed).toContain('/notebook');
+    expect(disallowed).toContain('/bookmarks');
     expect(disallowed).toContain('/api/*');
     expect(disallowed).toContain('/auth/*');
     expect(disallowed).toContain('/account');

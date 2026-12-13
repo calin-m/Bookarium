@@ -184,7 +184,7 @@ describe('useReaderHabitTelemetry', () => {
       })
     );
 
-    expect(document.title).toBe('Frankenstein by Mary Shelley — Read Free | Bookarium');
+    expect(document.title).toBe('Frankenstein by Mary Shelley — Read Free Online | Bookarium');
     expect(addRecentSpy).toHaveBeenCalledWith(apiBook);
     expect(openReaderSpy).toHaveBeenCalledWith(apiBook);
     expect(enrichSavedSpy).toHaveBeenCalledWith([apiBook]);

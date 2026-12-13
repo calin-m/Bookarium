@@ -8,6 +8,7 @@ import {
 import { useBookshelfCapacity } from '@/hooks/useBookshelfCapacity';
 import { filterBooksSmart } from '@/lib/smart-search';
 import { deduplicateRichestBooksById } from '@/lib/book-metadata';
+import { resolveBookTags } from '@/lib/book-tags';
 import { runPreservingScrollPosition } from '@/lib/scroll-utils';
 import {
   DOWNLOADED_SHELF_ID,
@@ -169,11 +170,17 @@ export function usePersonalCollectionsController({
     savedBooks,
   ]);
 
-  // Reset collection search query when switching views
+  const [selectedShelfCategory, setSelectedShelfCategory] = useState('');
+
   const [prevActiveView, setPrevActiveView] = useState(activeView);
   if (prevActiveView !== activeView) {
     setPrevActiveView(activeView);
     setCollectionSearchQuery('');
+    setSelectedShelfCategory('');
+    setShelfSortBy('recent');
+    setShelfPage(1);
+    setIsCollectionSearchOpen(false);
+    setIsCollectionFilterDrawerOpen(false);
   }
 
   // Reset shelf page when view, search, sort, active shelf, or view mode changes
@@ -185,9 +192,9 @@ export function usePersonalCollectionsController({
     ? 'general'
     : currentActiveShelfId || 'general';
   const [prevShelfKey, setPrevShelfKey] = useState(
-    `${activeView}-${collectionSearchQuery}-${shelfSortBy}-${effectiveShelfKeyId}-${bookshelfViewMode}`
+    `${activeView}-${collectionSearchQuery}-${selectedShelfCategory}-${shelfSortBy}-${effectiveShelfKeyId}-${bookshelfViewMode}`
   );
-  const currentShelfKey = `${activeView}-${collectionSearchQuery}-${shelfSortBy}-${effectiveShelfKeyId}-${bookshelfViewMode}`;
+  const currentShelfKey = `${activeView}-${collectionSearchQuery}-${selectedShelfCategory}-${shelfSortBy}-${effectiveShelfKeyId}-${bookshelfViewMode}`;
   if (currentShelfKey !== prevShelfKey) {
     setPrevShelfKey(currentShelfKey);
     setShelfPage(1);
@@ -243,13 +250,54 @@ export function usePersonalCollectionsController({
     isDirectionDisabled: isShelfDirDisabled,
   } = decomposeBookSortKey(shelfSortBy);
 
+  const baseShelfBooksForCategories = useMemo(() => {
+    if (shelfSortBy === 'downloaded') {
+      return currentShelfBooks.filter((b) => isBookOffline(b.id));
+    }
+    return currentShelfBooks;
+  }, [currentShelfBooks, shelfSortBy, isBookOffline]);
+
+  const bookshelfCategoryOptions = useMemo(() => {
+    const counts = new Map<string, { id: string; label: string; count: number }>();
+    for (const book of baseShelfBooksForCategories) {
+      const tags = resolveBookTags(book.subjects, book.bookshelves).primaryDesktop;
+      const seenForBook = new Set<string>();
+      for (const rawTag of tags) {
+        const label = rawTag.trim();
+        const key = label.toLowerCase();
+        if (!label || key === 'classics' || key === 'classic' || seenForBook.has(key)) {
+          continue;
+        }
+        seenForBook.add(key);
+        const existing = counts.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          counts.set(key, { id: key, label, count: 1 });
+        }
+      }
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      .slice(0, 12);
+  }, [baseShelfBooksForCategories]);
+
+  const effectiveSelectedCategory = useMemo(
+    () =>
+      bookshelfCategoryOptions.some((opt) => opt.id === selectedShelfCategory)
+        ? selectedShelfCategory
+        : '',
+    [bookshelfCategoryOptions, selectedShelfCategory]
+  );
+
   const bookshelfActiveFilterCount = useMemo(() => {
     let count = 0;
     if (!isViewingGeneral) count++;
     if (shelfSortBy !== 'recent') count++;
+    if (effectiveSelectedCategory) count++;
     if (collectionSearchQuery.trim().length > 0) count++;
     return count;
-  }, [isViewingGeneral, shelfSortBy, collectionSearchQuery]);
+  }, [isViewingGeneral, shelfSortBy, effectiveSelectedCategory, collectionSearchQuery]);
 
   const handleCollectionDirectionToggle = useCallback(() => {
     runPreservingScrollPosition(() => {
@@ -300,16 +348,18 @@ export function usePersonalCollectionsController({
     bookshelfViewMode === 'grid' ? (isMobile ? 12 : 24) : shelfCapacity * 2;
 
   // Smart filtered & sorted collection books (Bookshelf)
-  const baseShelfBooks = useMemo(() => {
-    if (shelfSortBy === 'downloaded') {
-      return currentShelfBooks.filter((b) => isBookOffline(b.id));
-    }
-    return currentShelfBooks;
-  }, [currentShelfBooks, shelfSortBy, isBookOffline]);
+  const categoryFilteredShelfBooks = useMemo(() => {
+    if (!effectiveSelectedCategory) return baseShelfBooksForCategories;
+    return baseShelfBooksForCategories.filter((book) =>
+      resolveBookTags(book.subjects, book.bookshelves).primaryDesktop.some(
+        (tag) => tag.trim().toLowerCase() === effectiveSelectedCategory
+      )
+    );
+  }, [baseShelfBooksForCategories, effectiveSelectedCategory]);
 
   const filteredSavedBooks = useMemo(
-    () => filterBooksSmart(baseShelfBooks, collectionSearchQuery),
-    [baseShelfBooks, collectionSearchQuery]
+    () => filterBooksSmart(categoryFilteredShelfBooks, collectionSearchQuery),
+    [categoryFilteredShelfBooks, collectionSearchQuery]
   );
 
   const sortedSavedBooks = useMemo(
@@ -446,6 +496,7 @@ export function usePersonalCollectionsController({
 
   const handleResetCollectionFilters = useCallback(() => {
     setCollectionSearchQuery('');
+    setSelectedShelfCategory('');
     setActiveBookshelfId(null);
     setShelfSortBy('recent');
   }, [setActiveBookshelfId]);
@@ -481,6 +532,9 @@ export function usePersonalCollectionsController({
       activeFilterCount,
       shelfOptions: bookshelfDrawerShelves,
       selectedShelfId: currentDrawerShelfId,
+      categoryOptions: bookshelfCategoryOptions,
+      selectedCategory: effectiveSelectedCategory,
+      onSelectCategory: setSelectedShelfCategory,
       onSelectShelf: handleDrawerSelectShelf,
       sortOptions: BOOKSHELF_BASE_SORT_OPTIONS,
       selectedSort: shelfSortBase,

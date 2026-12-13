@@ -443,4 +443,32 @@ describe('usePersonalCollectionsController', () => {
     rerender({ offlineBooks: [staleOfflineBook] });
     expect(result.current.paginatedSavedBooks[0]).toEqual(firstPaginated[0]);
   });
+
+  it('derives categoryOptions from shelf tags and filters paginatedSavedBooks via onSelectCategory', () => {
+    const { result } = renderHook(() =>
+      usePersonalCollectionsController({
+        hasMounted: true,
+        activeView: 'bookshelf',
+        isMobile: false,
+        isOffline: false,
+        isBookOffline: () => false,
+        offlineBooks: [],
+        bookshelfViewMode: 'grid',
+        catalogResults: sampleBooks,
+      })
+    );
+
+    const categoryIds = result.current.activeCollectionView.drawerProps.categoryOptions.map(
+      (opt) => opt.id
+    );
+    expect(categoryIds).toContain('fiction');
+    expect(categoryIds).toContain('gothic');
+
+    act(() => {
+      result.current.activeCollectionView.drawerProps.onSelectCategory('gothic');
+    });
+
+    expect(result.current.activeCollectionView.drawerProps.selectedCategory).toBe('gothic');
+    expect(result.current.paginatedSavedBooks.map((b) => b.id)).toEqual([84]);
+  });
 });

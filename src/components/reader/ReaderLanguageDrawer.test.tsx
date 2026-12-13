@@ -172,12 +172,13 @@ describe('ReaderLanguageDrawer Component', () => {
       const downloadedBadge = screen.getByTestId('translation-downloaded-badge-25946');
       expect(downloadedBadge).toHaveTextContent('Downloaded');
 
-      // Cached French edition button is enabled
-      const frenchButton = screen.getByText('French (Français)').closest('button');
-      expect(frenchButton).not.toBeDisabled();
+      // Cached French edition link is active and crawlable
+      const frenchLink = screen.getByText('French (Français)').closest('a');
+      expect(frenchLink).not.toBeNull();
+      expect(frenchLink).toHaveAttribute('href', '/read/25946');
 
-      // Clicking cached French button activates it
-      if (frenchButton) fireEvent.click(frenchButton);
+      // Clicking cached French edition link activates it
+      if (frenchLink) fireEvent.click(frenchLink);
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(onSelectTranslation).toHaveBeenCalledWith(25946);
     } finally {

@@ -24,7 +24,7 @@ function getServerMobileSnapshot() {
 export interface ActiveFilterChip {
   id: string;
   label: string;
-  type: 'search' | 'topic' | 'language' | 'era' | 'format';
+  type: 'search' | 'topic' | 'bookshelf' | 'language' | 'era' | 'format';
 }
 
 export type CatalogView = 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
@@ -35,6 +35,7 @@ export interface CatalogQueryParams {
   ids?: string;
   search?: string;
   topic?: string;
+  bookshelf?: string;
   languages?: string;
   authorYearStart?: number;
   authorYearEnd?: number;
@@ -111,6 +112,7 @@ export function parseFiltersFromUrl(
   return {
     search: (sp?.get('search') || '').trim().replace(/\s+/g, ' '),
     topic: sp?.get('topic') || '',
+    bookshelf: sp?.get('bookshelf') || '',
     language: sp?.get('languages') || sp?.get('language') || '',
     era: sp?.get('era') || '',
     sort: (sp?.get('sort') as CatalogSortOption) || 'descending',
@@ -167,6 +169,7 @@ export function useCatalogFilters() {
   }
   const [search, setSearch] = useState(() => initialParams.search);
   const [topic, setTopic] = useState(() => initialParams.topic);
+  const [bookshelf, setBookshelf] = useState(() => initialParams.bookshelf);
   const [language, setLanguage] = useState(() => initialParams.language);
   const [era, setEra] = useState(() => initialParams.era);
   const [sort, setSort] = useState<CatalogSortOption>(() => initialParams.sort);
@@ -216,10 +219,11 @@ export function useCatalogFilters() {
         return;
       }
 
-      // Catalog view: sync search, topic, language, era, sort, format, page, size
+      // Catalog view: sync search, topic, bookshelf, language, era, sort, format, page, size
       const searchParams = new URLSearchParams();
       if (search) searchParams.set('search', search);
       if (topic) searchParams.set('topic', topic);
+      if (bookshelf) searchParams.set('bookshelf', bookshelf);
       if (language) searchParams.set('language', language);
       if (era) searchParams.set('era', era);
       if (sort && sort !== 'descending') searchParams.set('sort', sort);
@@ -241,7 +245,7 @@ export function useCatalogFilters() {
     } catch {
       // Safe fallback in test or sandboxed environments
     }
-  }, [search, topic, language, era, sort, format, page, explicitPageSize, isMobile, activeView, hasMounted]);
+  }, [search, topic, bookshelf, language, era, sort, format, page, explicitPageSize, isMobile, activeView, hasMounted]);
 
   // Support browser Back/Forward navigation popstate
   useEffect(() => {
@@ -255,6 +259,7 @@ export function useCatalogFilters() {
       const parsed = parseFiltersFromUrl(window.location.pathname, sp);
       setSearch(parsed.search);
       setTopic(parsed.topic);
+      setBookshelf(parsed.bookshelf);
       setLanguage(parsed.language);
       setEra(parsed.era);
       setSort(parsed.sort);
@@ -298,6 +303,7 @@ export function useCatalogFilters() {
       ids: parsedIds.isPureIdQuery ? parsedIds.ids.join(',') : undefined,
       search: parsedIds.isPureIdQuery ? undefined : search || undefined,
       topic: topic || undefined,
+      bookshelf: bookshelf || undefined,
       languages: language || undefined,
       authorYearStart,
       authorYearEnd,
@@ -306,7 +312,7 @@ export function useCatalogFilters() {
       page: apiPage,
       copyright: false as const,
     };
-  }, [search, topic, language, authorYearStart, authorYearEnd, sort, format, page, pageSize]);
+  }, [search, topic, bookshelf, language, authorYearStart, authorYearEnd, sort, format, page, pageSize]);
 
   const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
     const chips: ActiveFilterChip[] = [];
@@ -333,7 +339,13 @@ export function useCatalogFilters() {
       topic,
       'topic',
       (val) => GENRE_FACETS.find((f) => f.id === val)?.label || val,
-      'Subjects'
+      'Categories'
+    );
+    pushMultiChip(
+      bookshelf,
+      'bookshelf',
+      (val) => val.replace(/^(?:category|categories):\s*/i, ''),
+      'Reading Lists'
     );
     pushMultiChip(
       language,
@@ -355,7 +367,7 @@ export function useCatalogFilters() {
     );
 
     return chips;
-  }, [search, topic, language, era, format]);
+  }, [search, topic, bookshelf, language, era, format]);
 
   const handleSearchChange = useCallback((val: string) => {
     const cleanVal = val.trim().replace(/\s+/g, ' ');
@@ -365,6 +377,11 @@ export function useCatalogFilters() {
 
   const handleTopicChange = useCallback((val: string) => {
     setTopic(val);
+    setPage(1);
+  }, []);
+
+  const handleBookshelfChange = useCallback((val: string) => {
+    setBookshelf(val);
     setPage(1);
   }, []);
 
@@ -391,6 +408,7 @@ export function useCatalogFilters() {
   const handleResetAllFilters = useCallback(() => {
     setSearch('');
     setTopic('');
+    setBookshelf('');
     setLanguage('');
     setEra('');
     setFormat('');
@@ -405,6 +423,9 @@ export function useCatalogFilters() {
         break;
       case 'topic':
         setTopic('');
+        break;
+      case 'bookshelf':
+        setBookshelf('');
         break;
       case 'language':
         setLanguage('');
@@ -432,12 +453,14 @@ export function useCatalogFilters() {
     era?: string;
     sort?: CatalogSortOption;
     topic?: string;
+    bookshelf?: string;
     language?: string;
     format?: string;
   }) => {
     if (filters.era !== undefined) setEra(filters.era);
     if (filters.sort !== undefined) setSort(filters.sort);
     if (filters.topic !== undefined) setTopic(filters.topic);
+    if (filters.bookshelf !== undefined) setBookshelf(filters.bookshelf);
     if (filters.language !== undefined) setLanguage(filters.language);
     if (filters.format !== undefined) setFormat(filters.format);
     setPage(1);
@@ -449,6 +472,7 @@ export function useCatalogFilters() {
     favoritesShortcutSeq,
     search,
     topic,
+    bookshelf,
     language,
     era,
     sort,
@@ -471,6 +495,7 @@ export function useCatalogFilters() {
     setIsFilterDrawerOpen,
     handleSearchChange,
     handleTopicChange,
+    handleBookshelfChange,
     handleLanguageChange,
     handleEraChange,
     handleSortChange,

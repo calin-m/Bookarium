@@ -1409,6 +1409,28 @@ describe('offline-storage (IndexedDB engine)', () => {
         });
       }
     });
+
+    it('persists and round-trips subjects, bookshelves, and languages metadata across getAllOfflineBooks() and getAllOfflineBookMetas()', async () => {
+      await saveOfflineBook(7099, 'Frankenstein', 'Victor Frankenstein...', [
+        { name: 'Shelley, Mary Wollstonecraft', birth_year: 1797, death_year: 1851 },
+      ], undefined, {
+        subjects: ['Science fiction', 'Gothic fiction'],
+        bookshelves: ['Gothic Fiction', 'Science Fiction by Women'],
+        languages: ['en'],
+      });
+
+      const stored = await getAllOfflineBooks();
+      const rec = stored.find((b) => b.bookId === 7099);
+      expect(rec?.subjects).toEqual(['Science fiction', 'Gothic fiction']);
+      expect(rec?.bookshelves).toEqual(['Gothic Fiction', 'Science Fiction by Women']);
+      expect(rec?.languages).toEqual(['en']);
+
+      const metas = await getAllOfflineBookMetas();
+      const meta = metas.find((b) => b.id === 7099);
+      expect(meta?.subjects).toEqual(['Science fiction', 'Gothic fiction']);
+      expect(meta?.bookshelves).toEqual(['Gothic Fiction', 'Science Fiction by Women']);
+      expect(meta?.languages).toEqual(['en']);
+    });
   });
 });
 

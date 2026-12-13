@@ -57,7 +57,7 @@ const FEATURES = [
   {
     icon: Download,
     title: 'Multi-Format Downloads',
-    desc: 'Direct EPUB, Kindle MOBI, & Text.',
+    desc: 'Direct EPUB, HTML, & Plain Text.',
   },
   {
     icon: Library,
@@ -353,14 +353,14 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
             </div>
 
             {/* Classical Serif Headline */}
-            <div className="space-y-1">
-              <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-bold text-foreground tracking-tight leading-[1.08] text-balance">
+            <h1 className="space-y-1">
+              <span className="block text-4xl sm:text-5xl md:text-6xl font-serif font-bold text-foreground tracking-tight leading-[1.08] text-balance">
                 Timeless Literature.
-              </h1>
-              <div className="text-4xl sm:text-5xl md:text-6xl font-serif italic text-primary tracking-normal leading-[1.08] text-balance">
+              </span>
+              <span className="block text-4xl sm:text-5xl md:text-6xl font-serif italic text-primary tracking-normal leading-[1.08] text-balance">
                 Free Forever.
-              </div>
-            </div>
+              </span>
+            </h1>
 
             {/* Description */}
             <p className="text-muted-foreground text-sm sm:text-base w-full font-sans leading-relaxed text-pretty">
@@ -490,9 +490,9 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                   <Icon className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-serif font-bold text-foreground">
+                  <h2 className="text-xs font-serif font-bold text-foreground">
                     {feature.title}
-                  </h4>
+                  </h2>
                   <p className="text-[11px] text-muted-foreground leading-normal mt-0.5">
                     {feature.desc}
                   </p>
@@ -518,7 +518,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
           <ul>
             {FEATURES.map((f) => (
               <li key={f.title}>
-                <h4>{f.title}</h4>
+                <h2>{f.title}</h2>
                 <p>{f.desc}</p>
               </li>
             ))}

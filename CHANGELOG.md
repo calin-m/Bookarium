@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.161] - 2026-12-13
+### *Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim*
+
+### Added
+- Provision idempotent `public.catalog_taxonomies` (`PRIMARY KEY (kind, slug)`, `idx_catalog_taxonomies_kind_count`, public-read/service-role RLS), `idx_books_bookshelves` (`GIN`), author-name FTS in `books_search_vector_trigger()`, weekly taxonomy sync/pruning (`scripts/sync-gutenberg-catalog.js`), and Edge-cached `GET /api/books/taxonomies` (`24h` `s-maxage`, `booksApiRateLimiter`, Mode-0 curated fallback), plus `10` new indexable SSR discovery routes (`/collections*`, `/authors*`, `/eras*`, `/popular*`, bounded `/genres/[slug]/page/[page]`) wired into `Footer.tsx`, `robots.ts`, `sitemap.ts`, and `DiscoveryHubView.tsx` (`ADR-091`).
+
+### Improved
+- Add `?bookshelf=` GIN `.overlaps()` + multi-term `expandTopicTokens` filtering across `supabase-query-builder.ts`, `/api/books`, `useBooks.ts`, `useCatalogFilters.ts`, `AdvancedFilterDrawer.tsx` (`useCatalogTaxonomies`), `CollectionFilterDrawer.tsx`, and `offline_books` (`subjects`, `bookshelves`, `languages` in `offline-storage.ts`), plus tailored genre/language editorial intros, linear BCP-47 `hreflang` alternates (`alternates.languages` + `x-default`), `Schema.org Person.url`, SSR translation/collection links, and collapsible `"About This Edition"` details on `/read/[id]` (`ADR-016`, `ADR-090`, `ADR-091`).
+
+### Changed
+- Trim Service Worker install precaching in `public/sw.js` (`bookarium-app-shell-v9`) and `ServiceWorkerRegister.tsx` to `/` + lazy `/read/*` warmups (removing eager `/account` and `/read/1342` precaching to curb origin requests), shift `catalog-sync.yml` Sunday cron to `17 2 * * 0`, sync `/privacy` (`15 public / 16 total`, `v9`, offline taxonomies), and expand hermetic test coverage by `12` suites (`376` total suites, `213` Tier-1..Tier-4 modules) (`ADR-080`, `ADR-091`).
+
+### Fixed
+- Eliminate SSR-to-client React hydration mismatch on initial `BookCard` cover rendering (`useOfflineCoverImage.ts`, `BookCard.tsx`, `HomeClient.tsx`) by gating `indexedDB` and `getMemoryCachedCoverUrl` lookups behind `useSyncExternalStore` + `ssrInitialSourceKey` without skeleton flicker, remove invalid non-HTTP helper export `clearSiteCardPngCache` from `src/app/og/site.png/route.ts` to unblock `next build` TypeScript route validation, and expand behavioral tests across `seo-hub-data`, `useAccountSecurityActions`, `PublicProfileView`, `auth-credentials-actions`, `book-export-runner`, `annotation-cloud-sync`, and `useOfflineCatalogFallback` (`ADR-080`, `ADR-087`, `ADR-090`).
+
+
+## [2.9.160] - 2026-12-13
+### *SSR Catalog & Reader SEO Architecture, /og/site.png Social Card & 52 Discovery Hubs*
+
+### Added
+- Introduce pure hub registry (`src/lib/seo-hubs.ts`), 24h `unstable_cache`-backed SSR gateway (`src/lib/catalog/seo-hub-data.ts`), `<DiscoveryHubView />`, `1200×630` Satori `/og/site.png` (`bookCardRateLimiter`, `CORP: cross-origin`), and `52` indexable discovery routes (`/genres`, `/genres/[slug]`, `/languages/[code]`) emitting `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD wired cleanly into `Footer.tsx`, `robots.ts`, `sitemap.ts` (`v3`), and 3-tier reader breadcrumbs (`ADR-090`).
+
+### Improved
+- Extract `<HomeClient />` so async `src/app/page.tsx` hydrates 24h-cached initial catalog cards via `useBooks` `initialData` (bypassed on `rsc=1`), upgrade `SITE_CONFIG.HOME_TITLE` / `HOME_DESCRIPTION`, `summary_large_image` `/og/site.png`, single-`<h1>` `HeroSearch.tsx` + `Direct EPUB, HTML, & Plain Text.`, `formatReaderDocumentTitle` (`— Read Free Online | Bookarium`, `78`-char cap), dynamic `og:locale`, and `"free online, EPUB & HTML"` fallback copy, plus consolidate `/read/[id]` onto a single `<h1>` with crawlable `<Link>` nav, editions, genre pill, and related books (`ADR-016`, `ADR-090`).
+
+### Fixed
+- Suppress `Book` and `BreadcrumbList` Schema.org JSON-LD scripts whenever `shouldNoIndex` is active in `src/app/read/[id]/layout.tsx`, validate `copyright !== true` and drop synthetic rolling `new Date()` `lastModified` stamps in `src/app/sitemap.ts` (`SITEMAP_TOP_BOOKS_LIMIT = 5000`), disallow personal app routes in `robots.ts`, and preserve Mode-0 graceful fallback across SSR catalog and hub loaders with zero SQL/RLS changes (`ADR-016`, `ADR-080`, `ADR-090`).
+
+
 ## [2.9.159] - 2026-12-11
 ### *Click-Anywhere View Toggle, Notebook Recency Default, Account Deletion Polish & Persistent Offline Storage Quotas*
 
@@ -2453,3 +2482,5 @@ The following key architectural decisions are recorded in [`docs/DECISIONS.md`](
 - **ADR-087: PostgreSQL Storage Quotas, NOT VALID Payload Ceilings, Duplicate Index Pruning, `public.books.formats` Retirement & Unified R2 Cover Normalization**
 - **ADR-088: Canonical `CatalogBook` & `CatalogResponse` Type System Rename (Completing `ADR-080`)**
 - **ADR-089: Multi-Format Rich Archive Fallback, Pure-JSX In-Browser EPUB/HTML-ZIP Reader, Cross-Conversion & Binary Offline Quotas**
+- **ADR-090: SSR Homepage Catalog Hydration, Indexable Genre & Language Discovery Hubs, Site OG Card & Reader Semantic SEO Architecture**
+- **ADR-091: Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim**

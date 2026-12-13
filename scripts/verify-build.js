@@ -411,6 +411,7 @@ function pass05SecretScanner() {
       'src/lib/r2-client.ts',
       'src/lib/og-card-renderer.ts',
       'src/lib/server-data-cache.ts',
+      'src/lib/catalog/seo-hub-data.ts',
       'src/app/api/profiles/card/profile-card-render.ts',
       'src/app/api/books/content/asset-renders.ts',
       'src/proxy.ts',
@@ -3027,6 +3028,97 @@ async function probeCompiledNextServer(rootDirPath) {
           'Sec-Fetch-Mode': 'no-cors',
           'Sec-Fetch-Site': 'cross-site',
         }),
+      },
+      {
+        spec: {
+          path: '/og/site.png',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'cross-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/og/site.png'),
+      },
+      {
+        spec: {
+          path: '/genres',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/genres'),
+      },
+      {
+        spec: {
+          path: '/genres/gothic',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/genres/gothic'),
+      },
+      {
+        spec: {
+          path: '/api/books/taxonomies',
+          expectedStatuses: [200, 503],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/taxonomies'),
+      },
+      {
+        spec: {
+          path: '/api/books/taxonomies?kind=invalid',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/taxonomies?kind=invalid'),
+      },
+      {
+        spec: {
+          path: '/collections',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/collections'),
+      },
+      {
+        spec: {
+          path: '/authors',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/authors'),
+      },
+      {
+        spec: {
+          path: '/eras',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/eras'),
+      },
+      {
+        spec: {
+          path: '/popular',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/popular'),
       },
       {
         spec: {

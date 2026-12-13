@@ -737,7 +737,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
 
     const topicChip = result.current.activeFilterChips.find((c) => c.id === 'topic');
     expect(topicChip).toBeDefined();
-    expect(topicChip?.label).toBe('2 Subjects');
+    expect(topicChip?.label).toBe('2 Categories');
 
     const formatChip = result.current.activeFilterChips.find((c) => c.id === 'format');
     expect(formatChip).toBeDefined();

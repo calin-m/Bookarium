@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+import { GET } from './route';
+import { booksApiRateLimiter } from '@/lib/rate-limiter';
+
+describe('GET /api/books/taxonomies', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('rejects unexpected query params and invalid taxonomy kinds with 400 no-store', async () => {
+    const badParamReq = new NextRequest('https://bookarium.example/api/books/taxonomies?foo=bar', {
+      headers: { 'x-forwarded-for': '198.51.100.11' },
+    });
+    const badParamRes = await GET(badParamReq);
+    expect(badParamRes.status).toBe(400);
+    expect(badParamRes.headers.get('cache-control')).toContain('no-store');
+    expect(badParamRes.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+
+    const badKindReq = new NextRequest('https://bookarium.example/api/books/taxonomies?kind=invalid', {
+      headers: { 'x-forwarded-for': '198.51.100.12' },
+    });
+    const badKindRes = await GET(badKindReq);
+    expect(badKindRes.status).toBe(400);
+    expect(badKindRes.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('enforces booksApiRateLimiter with 429 fail-closed headers', async () => {
+    vi.spyOn(booksApiRateLimiter, 'check').mockReturnValueOnce({
+      success: false,
+      limit: 60,
+      remaining: 0,
+      resetMs: 30000,
+    });
+
+    const req = new NextRequest('https://bookarium.example/api/books/taxonomies', {
+      headers: { 'x-forwarded-for': '198.51.100.13' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('returns curated Mode-0 fallback taxonomies with no-store headers when Supabase is unconfigured', async () => {
+    const req = new NextRequest('https://bookarium.example/api/books/taxonomies?kind=reading_list', {
+      headers: { 'x-forwarded-for': '198.51.100.14' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store, max-age=0');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+
+    const body = await res.json();
+    expect(body.source).toBe('cache');
+    expect(body.readingLists.length).toBeGreaterThan(0);
+    expect(body.categories).toEqual([]);
+    expect(body.authors).toEqual([]);
+  });
+
+  it('serves live Supabase rows with 24h Edge cache headers, falls back to no-store when empty, and returns 503 no-store on errors', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const sampleRows = [
+      {
+        kind: 'category',
+        slug: 'literature',
+        raw_value: 'Category: Literature',
+        label: 'Literature',
+        book_count: 1500,
+        us_book_count: 1480,
+      },
+      {
+        kind: 'reading_list',
+        slug: 'best-books-ever-listings',
+        raw_value: 'Best Books Ever Listings',
+        label: 'Best Books Ever Listings',
+        book_count: 350,
+        us_book_count: 340,
+      },
+      {
+        kind: 'author',
+        slug: 'jane-austen',
+        raw_value: 'Austen, Jane',
+        label: 'Jane Austen',
+        book_count: 12,
+        us_book_count: 12,
+        birth_year: 1775,
+        death_year: 1817,
+      },
+    ];
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const mockAbortSignal = vi
+      .fn()
+      .mockResolvedValueOnce({ data: sampleRows, error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'DB unavailable' } });
+
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              limit: vi.fn().mockReturnValue({
+                abortSignal: mockAbortSignal,
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const liveRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.15' },
+      })
+    );
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(liveRes.headers.get('vary')).toBe('Accept-Encoding');
+    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog');
+    const liveBody = await liveRes.json();
+    expect(liveBody.source).toBe('supabase');
+    expect(liveBody.categories).toHaveLength(1);
+    expect(liveBody.readingLists).toHaveLength(1);
+    expect(liveBody.authors).toHaveLength(1);
+
+    const emptyRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.16' },
+      })
+    );
+    expect(emptyRes.status).toBe(200);
+    expect(emptyRes.headers.get('cache-control')).toBe('no-store, max-age=0');
+    const emptyBody = await emptyRes.json();
+    expect(emptyBody.source).toBe('cache');
+
+    const errorRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.17' },
+      })
+    );
+    expect(errorRes.status).toBe(503);
+    expect(errorRes.headers.get('cache-control')).toContain('no-store');
+  });
+});

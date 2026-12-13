@@ -20,13 +20,26 @@ vi.mock('next/headers', () => ({
 }));
 
 vi.mock('@/components/reader/BookReaderClient', () => ({
-  BookReaderClient: ({ initialBook }: { initialBook?: CatalogBook | null }) => (
+  BookReaderClient: ({
+    initialBook,
+    primaryGenreHub,
+    primaryAuthorHub,
+    relatedBooks = [],
+  }: {
+    initialBook?: CatalogBook | null;
+    primaryGenreHub?: { slug: string; label: string } | null;
+    primaryAuthorHub?: { slug: string; name: string } | null;
+    relatedBooks?: Array<{ id: number; title: string }>;
+  }) => (
     <div data-testid="mock-book-reader-client">
       {initialBook ? (
         <article>
           <h1>{initialBook.title}</h1>
           <p>{initialBook.authors?.[0]?.name}</p>
           {initialBook.quotes?.[0]?.openingLine && <p>{initialBook.quotes[0].openingLine}</p>}
+          {primaryGenreHub && <span data-testid="ssr-primary-genre">{primaryGenreHub.slug}</span>}
+          {primaryAuthorHub && <span data-testid="ssr-primary-author">{primaryAuthorHub.slug}</span>}
+          <span data-testid="ssr-related-count">{relatedBooks.length}</span>
         </article>
       ) : (
         <span>no-initial-book</span>
@@ -69,6 +82,8 @@ describe('BookReaderPage Server Component (/read/[id])', () => {
 
     expect(screen.getByRole('heading', { name: /Pride and Prejudice/i })).toBeInTheDocument();
     expect(screen.getByText(/Jane Austen/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ssr-primary-genre')).toHaveTextContent('romance');
+    expect(screen.getByTestId('ssr-primary-author')).toHaveTextContent('jane-austen');
     expect(notFound).not.toHaveBeenCalled();
   });
 

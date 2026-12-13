@@ -34,6 +34,7 @@ const ALLOWED_CATALOG_QUERY_KEYS = new Set([
   'ids',
   'search',
   'topic',
+  'bookshelf',
   'languages',
   'page',
   'limit',

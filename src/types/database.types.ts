@@ -490,6 +490,42 @@ export interface Database {
         };
         Relationships: [];
       };
+      catalog_taxonomies: {
+        Row: {
+          kind: 'category' | 'reading_list' | 'author';
+          slug: string;
+          raw_value: string;
+          label: string;
+          book_count: number;
+          us_book_count: number;
+          birth_year: number | null;
+          death_year: number | null;
+          updated_at: string;
+        };
+        Insert: {
+          kind: 'category' | 'reading_list' | 'author';
+          slug: string;
+          raw_value: string;
+          label: string;
+          book_count?: number;
+          us_book_count?: number;
+          birth_year?: number | null;
+          death_year?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          kind?: 'category' | 'reading_list' | 'author';
+          slug?: string;
+          raw_value?: string;
+          label?: string;
+          book_count?: number;
+          us_book_count?: number;
+          birth_year?: number | null;
+          death_year?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -596,6 +632,7 @@ export type UserBookCuration = Database['public']['Tables']['user_book_curation'
 export type UserReadingHabits = Database['public']['Tables']['user_reading_habits']['Row'];
 export type UserAccolade = Database['public']['Tables']['user_accolades']['Row'];
 export type DatabaseBook = Database['public']['Tables']['books']['Row'];
+export type DatabaseCatalogTaxonomy = Database['public']['Tables']['catalog_taxonomies']['Row'];
 export type BookTranslationRow = Database['public']['Tables']['book_translations']['Row'];
 export type BookTranslationInsert = Database['public']['Tables']['book_translations']['Insert'];
 export type BookTranslationUpdate = Database['public']['Tables']['book_translations']['Update'];

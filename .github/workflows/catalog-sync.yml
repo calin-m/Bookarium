@@ -2,8 +2,8 @@ name: Gutenberg Catalog Sync
 
 on:
   schedule:
-    # Run every Sunday at 02:00 UTC
-    - cron: '0 2 * * 0'
+    # Run every Sunday at 02:17 UTC (off-:00 to avoid GitHub Actions top-of-hour queue drops)
+    - cron: '17 2 * * 0'
   workflow_dispatch:
     inputs:
       limit:

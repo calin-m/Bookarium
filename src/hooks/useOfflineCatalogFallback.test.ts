@@ -81,6 +81,60 @@ describe('useOfflineCatalogFallback', () => {
     );
     expect(idFiltered.current.filteredOfflineCatalogBooks).toHaveLength(1);
     expect(idFiltered.current.filteredOfflineCatalogBooks[0].id).toBe(1342);
+
+    // Comma-separated bookshelf matching and undated / out-of-range author lifespan exclusion
+    const mixedAuthorBooks: CatalogBook[] = [
+      ...sampleBooks,
+      {
+        ...sampleBooks[0],
+        id: 5001,
+        authors: [],
+        bookshelves: ['Adventure'],
+      },
+      {
+        ...sampleBooks[0],
+        id: 5002,
+        authors: [{ name: 'Undated Scribe', birth_year: null, death_year: null }],
+        bookshelves: ['Adventure'],
+      },
+    ];
+    const { result: shelfAndEraFiltered } = renderHook(() =>
+      useOfflineCatalogFallback({
+        isOffline: true,
+        resolvedOfflineBooks: mixedAuthorBooks,
+        search: '',
+        topic: '',
+        bookshelf: ' Adventure , Mystery ',
+        language: '',
+        authorYearStart: 1900,
+        authorYearEnd: 1950,
+        sort: 'popular',
+        page: 1,
+        pageSize: 8,
+      })
+    );
+    // All Adventure entries either lack author lifespans or died before 1900 (1891 < 1900)
+    expect(shelfAndEraFiltered.current.filteredOfflineCatalogBooks).toHaveLength(0);
+
+    const { result: matchingShelfAndLaterEra } = renderHook(() =>
+      useOfflineCatalogFallback({
+        isOffline: true,
+        resolvedOfflineBooks: mixedAuthorBooks,
+        search: '',
+        topic: '',
+        bookshelf: 'best books ever listings, adventure',
+        language: '',
+        authorYearStart: 1700,
+        authorYearEnd: 1800,
+        sort: 'popular',
+        page: 1,
+        pageSize: 8,
+      })
+    );
+    // Excludes Melville (birth 1819 > 1800) and undated entries, matching Pride and Prejudice (1775-1817)
+    expect(matchingShelfAndLaterEra.current.filteredOfflineCatalogBooks.map((b) => b.id)).toEqual([
+      1342,
+    ]);
   });
 });
 

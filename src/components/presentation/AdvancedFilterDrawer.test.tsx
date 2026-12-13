@@ -1,7 +1,25 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, createEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, createEvent, type RenderOptions } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { AdvancedFilterDrawer } from './AdvancedFilterDrawer';
+
+function render(ui: React.ReactElement, options?: RenderOptions) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const utils = rtlRender(
+    React.createElement(QueryClientProvider, { client: queryClient }, ui),
+    options
+  );
+  return {
+    ...utils,
+    rerender: (nextUi: React.ReactElement) =>
+      utils.rerender(
+        React.createElement(QueryClientProvider, { client: queryClient }, nextUi)
+      ),
+  };
+}
 
 describe('AdvancedFilterDrawer component', () => {
   it('should render drawer with all filter sections when open', () => {
@@ -471,7 +489,7 @@ describe('AdvancedFilterDrawer component', () => {
     expect(screen.queryByTestId('language-option-ja')).not.toBeInTheDocument();
 
     const toggleTopicsBtn = screen.getByTestId('toggle-all-topics-btn');
-    expect(toggleTopicsBtn).toHaveTextContent('+ Show all 32 Bookshelves');
+    expect(toggleTopicsBtn).toHaveTextContent('+ Show all 32 Categories');
     fireEvent.click(toggleTopicsBtn);
     expect(toggleTopicsBtn).toHaveTextContent('Show fewer');
     expect(screen.getByTestId('genre-facet-mythology')).toBeInTheDocument();
@@ -729,6 +747,35 @@ describe('AdvancedFilterDrawer component', () => {
       expect(activeFormat).toHaveAttribute('aria-checked', 'true');
       expect(activeFormat.className).toContain('bg-foreground text-background');
       expect(activeFormat.querySelector('svg')).toBeNull();
+    });
+
+    it('renders dynamic Curated Reading Lists and Genres & Categories sections and commits bookshelf selection', () => {
+      const onApply = vi.fn();
+      render(
+        <AdvancedFilterDrawer
+          isOpen={true}
+          onClose={vi.fn()}
+          selectedEra=""
+          selectedSort="descending"
+          selectedTopic=""
+          selectedBookshelf=""
+          selectedLanguage=""
+          selectedFormat=""
+          onApplyFilters={onApply}
+          onResetAll={vi.fn()}
+          activeFilterCount={0}
+        />
+      );
+
+      expect(screen.getAllByText(/Genres & Categories/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Curated Reading Lists/i)).toBeInTheDocument();
+
+      const shelfBtn = screen.getByRole('checkbox', { name: /Best Books Ever/i });
+      fireEvent.click(shelfBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Apply filters/i }));
+      expect(onApply).toHaveBeenCalledWith(
+        expect.objectContaining({ bookshelf: expect.stringContaining('Best Books Ever') })
+      );
     });
   });
 });

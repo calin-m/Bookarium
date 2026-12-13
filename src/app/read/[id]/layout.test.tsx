@@ -33,7 +33,7 @@ describe('BookReaderLayout and generateMetadata', () => {
 
     const titleObj = meta.title as { absolute: string };
     expect(titleObj.absolute).toBe(
-      'Frankenstein by Mary Wollstonecraft Shelley — Read Free | Bookarium'
+      'Frankenstein by Mary Wollstonecraft Shelley — Read Free Online | Bookarium'
     );
     expect(meta.description).toContain('Frankenstein');
     const og = meta.openGraph as Record<string, unknown> | undefined;
@@ -96,7 +96,7 @@ describe('BookReaderLayout and generateMetadata', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((meta.title as { absolute: string }).absolute).toContain(
-      'Gutenberg Volume #77777 — Read Free | Bookarium'
+      'Gutenberg Volume #77777 — Read Free Online | Bookarium'
     );
     expect(meta.alternates?.canonical).toBe('/read/77777');
 
@@ -158,7 +158,7 @@ describe('BookReaderLayout and generateMetadata', () => {
     });
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
     expect((meta1.title as { absolute: string }).absolute).toBe(
-      'Cached Wonder by Cache Master — Read Free | Bookarium'
+      'Cached Wonder by Cache Master — Read Free Online | Bookarium'
     );
 
     // Subsequent navigation uses server memory cache even if client navigation flag is absent
@@ -167,7 +167,7 @@ describe('BookReaderLayout and generateMetadata', () => {
     });
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
     expect((meta2.title as { absolute: string }).absolute).toBe(
-      'Cached Wonder by Cache Master — Read Free | Bookarium'
+      'Cached Wonder by Cache Master — Read Free Online | Bookarium'
     );
   });
 
@@ -196,8 +196,11 @@ describe('BookReaderLayout and generateMetadata', () => {
     });
     expect(parsed.thumbnailUrl).toMatch(/\/og\/books\/84\.png$/);
     expect(parsed.publisher?.name).toBe('Bookarium');
+    expect(parsed.publisher?.['@id']).toContain('#organization');
+    expect(parsed.inLanguage).toBe('en');
     expect(parsed.isBasedOn?.name).toBe('Project Gutenberg');
     expect(parsed.workExample?.['@type']).toBe('Book');
+    expect(parsed.workExample?.author?.name).toContain('Shelley');
     expect(parsed.workExample?.potentialAction?.['@type']).toBe('ReadAction');
     expect(parsed.name).toContain('Frankenstein');
     expect(parsed.author?.name).toContain('Shelley');
@@ -211,8 +214,10 @@ describe('BookReaderLayout and generateMetadata', () => {
     expect(breadcrumbScript).toBeInTheDocument();
     const breadcrumb = JSON.parse(breadcrumbScript!.textContent || '{}');
     expect(breadcrumb['@type']).toBe('BreadcrumbList');
-    expect(breadcrumb.itemListElement).toHaveLength(2);
-    expect(breadcrumb.itemListElement[1].item).toContain('/read/84');
+    expect(breadcrumb.itemListElement).toHaveLength(3);
+    expect(breadcrumb.itemListElement[1].name).toBe('Science Fiction & Fantasy');
+    expect(breadcrumb.itemListElement[1].item).toContain('/genres/science-fiction');
+    expect(breadcrumb.itemListElement[2].item).toContain('/read/84');
   });
 
   it('includes /covers/<id>.jpg in OpenGraph and JSON-LD Book.image when R2 verifies cover existence', async () => {
@@ -315,7 +320,13 @@ describe('BookReaderLayout and generateMetadata', () => {
     expect(parsed.bookFormat).toBe('https://schema.org/EBook');
     expect(parsed.sameAs).toBe('https://www.gutenberg.org/ebooks/2600');
     expect(parsed.author).toEqual([
-      { '@type': 'Person', name: 'Leo Tolstoy', birthDate: '1828', deathDate: '1910' },
+      {
+        '@type': 'Person',
+        name: 'Leo Tolstoy',
+        birthDate: '1828',
+        deathDate: '1910',
+        url: 'https://bookarium.vercel.app/authors/leo-tolstoy',
+      },
       { '@type': 'Person', name: 'Companion Editor', birthDate: '1835', deathDate: '1905' },
     ]);
     expect(parsed.translator).toEqual({
@@ -389,6 +400,14 @@ describe('BookReaderLayout and generateMetadata', () => {
       params: Promise.resolve({ id: '77771' }),
     });
     expect(meta.robots).toEqual({ index: false, follow: true });
+
+    const noIndexLayout = await BookReaderLayout({
+      params: Promise.resolve({ id: '77771' }),
+      children: <div data-testid="restricted-child">Restricted</div>,
+    });
+    render(noIndexLayout);
+    expect(document.querySelector('script[type="application/ld+json"]')).toBeNull();
+    expect(document.getElementById('reader-breadcrumb-jsonld')).toBeNull();
   });
 
   it('falls back gracefully without noindex when catalog query times out or fails', async () => {

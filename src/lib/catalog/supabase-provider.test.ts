@@ -324,8 +324,12 @@ describe('SupabaseCatalogProvider', () => {
       expect(QUOTE_POOL_COLUMNS).toContain('quote0:quotes->0');
       expect(QUOTE_POOL_COLUMNS).toContain('quote1:quotes->1');
       expect(builder.eq).toHaveBeenCalledWith('copyright', false);
-      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'Jane Austen Fiction', {
+      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'Jane Austen', {
         type: 'websearch',
+        config: 'english',
+      });
+      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'fiction', {
+        type: 'plain',
         config: 'english',
       });
       expect(builder.overlaps).toHaveBeenCalledWith('languages', ['en']);
@@ -350,8 +354,8 @@ describe('SupabaseCatalogProvider', () => {
       const result = await provider.searchBooks(options);
 
       expect(result.source).toBe('supabase');
-      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'philosophy', {
-        type: 'plain',
+      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'philosophy or ethics', {
+        type: 'websearch',
         config: 'english',
       });
     });
@@ -370,10 +374,14 @@ describe('SupabaseCatalogProvider', () => {
       const result = await provider.searchBooks(options);
 
       expect(result.source).toBe('supabase');
-      expect(builder.textSearch).toHaveBeenCalledWith('search_vector', 'philosophy or science', {
-        type: 'websearch',
-        config: 'english',
-      });
+      expect(builder.textSearch).toHaveBeenCalledWith(
+        'search_vector',
+        'philosophy or ethics or science or nature',
+        {
+          type: 'websearch',
+          config: 'english',
+        }
+      );
     });
 
     it('filters out authors protected under Life + 70 when client is in GB and applies SQL B-Tree cutoff', async () => {

@@ -361,4 +361,40 @@ describe('GET /api/books route handler', () => {
     isHealthySpy.mockRestore();
     searchBooksSpy.mockRestore();
   });
+
+  it('forwards ?bookshelf= to searchBooks and serves separate Edge responses per bookshelf query', async () => {
+    const { supabaseCatalogProvider } = await import('@/lib/catalog/supabase-provider');
+    const isHealthySpy = vi.spyOn(supabaseCatalogProvider, 'isHealthy').mockResolvedValue(true);
+    const searchBooksSpy = vi.spyOn(supabaseCatalogProvider, 'searchBooks').mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [],
+      source: 'supabase',
+      latencyMs: 4,
+      clientCountry: 'US',
+      jurisdictionRule: 'US_PUBLIC_DOMAIN',
+    });
+
+    const resA = await GET(
+      new NextRequest('http://localhost:3000/api/books?bookshelf=Gothic%20Fiction&page=1')
+    );
+    const resB = await GET(
+      new NextRequest('http://localhost:3000/api/books?bookshelf=Science%20Fiction&page=1')
+    );
+
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    expect(searchBooksSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ bookshelf: 'Gothic Fiction', page: 1 })
+    );
+    expect(searchBooksSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ bookshelf: 'Science Fiction', page: 1 })
+    );
+
+    isHealthySpy.mockRestore();
+    searchBooksSpy.mockRestore();
+  });
 });

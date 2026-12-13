@@ -1696,6 +1696,60 @@ describe('sync-gutenberg-catalog parser', () => {
         fs.rmSync(bombTmp, { recursive: true, force: true });
       }
     });
+
+    it('builds pre-aggregated category, reading_list, and author taxonomies and skips partial-run prune cleanly', async () => {
+      const {
+        normalizeTaxonomySlug,
+        formatTaxonomyLabel,
+        buildCatalogTaxonomyRows,
+        syncCatalogTaxonomies,
+        MIN_TAXONOMY_BOOK_COUNT,
+      } = syncGutenbergCatalog;
+
+      expect(MIN_TAXONOMY_BOOK_COUNT).toBe(3);
+      expect(normalizeTaxonomySlug('Category: Historical Fiction!')).toBe('category-historical-fiction');
+      expect(formatTaxonomyLabel('category', 'Category: Historical Fiction')).toBe('Historical Fiction');
+      expect(formatTaxonomyLabel('reading_list', 'Best Books Ever Listings')).toBe('Best Books Ever');
+
+      const snapshotBooksById = new Map([
+        [1, { id: 1, copyright: false, content_format: 'txt', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
+        [2, { id: 2, copyright: false, content_format: 'txt', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
+        [3, { id: 3, copyright: false, content_format: 'epub', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
+        [4, { id: 4, copyright: false, content_format: 'txt', authors: [{ name: 'One-Book Author' }], bookshelves: ['Tiny Shelf'] }],
+      ]);
+
+      const rows = buildCatalogTaxonomyRows(snapshotBooksById.values());
+      expect(rows.find((r: { kind: string; raw_value: string }) => r.kind === 'category' && r.raw_value === 'Category: Literature')?.book_count).toBe(3);
+      expect(rows.find((r: { kind: string; raw_value: string }) => r.kind === 'reading_list' && r.raw_value === 'Best Books Ever Listings')?.book_count).toBe(3);
+      expect(rows.find((r: { kind: string; slug: string }) => r.kind === 'author' && r.slug === 'jane-austen')?.book_count).toBe(3);
+      expect(rows.some((r: { raw_value: string }) => r.raw_value === 'Tiny Shelf')).toBe(false);
+      expect(rows.some((r: { label: string }) => r.label === 'One-Book Author')).toBe(false);
+
+      const upsertMock = vi.fn().mockResolvedValue({ error: null });
+      const selectMock = vi.fn().mockResolvedValue({
+        data: [{ kind: 'category', slug: 'stale-cat' }],
+        error: null,
+      });
+      const deleteInMock = vi.fn().mockResolvedValue({ error: null });
+      const deleteEqMock = vi.fn().mockReturnValue({ in: deleteInMock });
+      const mockSupabase = {
+        from: vi.fn(() => ({
+          upsert: upsertMock,
+          select: selectMock,
+          delete: vi.fn(() => ({ eq: deleteEqMock })),
+        })),
+      };
+
+      const res = await syncCatalogTaxonomies(mockSupabase, rows, { pruneStale: true });
+      expect(res.upsertedCount).toBeGreaterThanOrEqual(3);
+      expect(res.prunedCount).toBe(1);
+      expect(upsertMock).toHaveBeenCalled();
+      expect(deleteInMock).toHaveBeenCalledWith('slug', ['stale-cat']);
+
+      const partialRes = await syncCatalogTaxonomies(mockSupabase, rows, { pruneStale: false });
+      expect(partialRes.prunedCount).toBe(0);
+      expect(selectMock).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

@@ -1,15 +1,18 @@
 /**
  * @module src/app/sitemap
- * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
- * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
- * @rationale Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans while guaranteeing zero copyright-restricted URLs enter the index.
- * @adr ADR-016, ADR-036, ADR-080, ADR-089
+ * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List, Author, Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
+ * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, verified `catalog_taxonomies` reading lists/categories/authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+ * @rationale Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans, avoids Google Search Console `lastmod` churn warnings, and guarantees zero copyright-restricted URLs enter the index.
+ * @adr ADR-016, ADR-036, ADR-080, ADR-089, ADR-090, ADR-091
  */
 
 import type { MetadataRoute } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { ROUTES } from '@/config/routes';
+import { ERA_HUBS, GENRE_HUBS, LANGUAGE_HUBS } from '@/lib/seo-hubs';
+import { fetchCatalogTaxonomiesByKind } from '@/lib/catalog/seo-hub-data';
+import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 
@@ -43,7 +46,7 @@ async function fetchTopPublicDomainBooksRaw(): Promise<SitemapBookRow[]> {
     const end = Math.min(SITEMAP_TOP_BOOKS_LIMIT - 1, offset + SITEMAP_PAGE_SIZE - 1);
     const { data, error } = await supabase
       .from('books')
-      .select('id, updated_at')
+      .select('id, updated_at, copyright')
       .eq('copyright', false)
       .neq('content_format', 'none')
       .order('download_count', { ascending: false })
@@ -59,7 +62,14 @@ async function fetchTopPublicDomainBooksRaw(): Promise<SitemapBookRow[]> {
     }
 
     for (const item of data) {
-      if (typeof item.id === 'number' && item.id > 0) {
+      if (
+        typeof item.id === 'number' &&
+        item.id > 0 &&
+        isBookPublicDomainInJurisdiction(
+          { id: item.id, copyright: (item as { copyright?: boolean | null }).copyright ?? false },
+          'US'
+        ).isAllowed
+      ) {
         rows.push({
           id: item.id,
           updated_at: typeof item.updated_at === 'string' ? item.updated_at : null,
@@ -77,7 +87,7 @@ async function fetchTopPublicDomainBooksRaw(): Promise<SitemapBookRow[]> {
 
 const fetchCachedTopPublicDomainBooks = createOptionalDataCache(
   fetchTopPublicDomainBooksRaw,
-  ['bookarium-sitemap-top-books-v2'],
+  ['bookarium-sitemap-top-books-v3'],
   { revalidate: 86400, tags: ['sitemap', 'catalog'] }
 );
 
@@ -92,30 +102,102 @@ export async function fetchTopPublicDomainSitemapBooks(): Promise<SitemapBookRow
   }
 }
 
+function parseOptionalLastModified(rawDate?: string | null): Date | undefined {
+  if (!rawDate) return undefined;
+  const parsed = new Date(rawDate);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_CONFIG.SITE_URL;
-  const now = new Date();
+  const [readingLists, categories, authors] = await Promise.all([
+    fetchCatalogTaxonomiesByKind('reading_list'),
+    fetchCatalogTaxonomiesByKind('category'),
+    fetchCatalogTaxonomiesByKind('author'),
+  ]);
+  const seenCollectionSlugs = new Set<string>();
+  const uniqueCollections = [...readingLists, ...categories].filter((item) => {
+    if (seenCollectionSlugs.has(item.slug)) return false;
+    seenCollectionSlugs.add(item.slug);
+    return true;
+  });
 
   const entries: MetadataRoute.Sitemap = [
     {
       url: baseUrl,
-      lastModified: now,
       changeFrequency: 'daily',
       priority: 1.0,
     },
     {
+      url: `${baseUrl}${ROUTES.GENRES}`,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}${ROUTES.COLLECTIONS}`,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}${ROUTES.AUTHORS}`,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}${ROUTES.ERAS}`,
+      changeFrequency: 'weekly',
+      priority: 0.85,
+    },
+    {
+      url: `${baseUrl}${ROUTES.POPULAR}`,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: `${baseUrl}${ROUTES.PRIVACY}`,
-      lastModified: now,
       changeFrequency: 'monthly',
       priority: 0.5,
     },
     {
       url: `${baseUrl}${ROUTES.COPYRIGHT}`,
-      lastModified: now,
       changeFrequency: 'monthly',
       priority: 0.5,
     },
+    ...GENRE_HUBS.map((hub) => ({
+      url: `${baseUrl}${ROUTES.GENRE(hub.slug)}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.85,
+    })),
+    ...uniqueCollections.map((item) => ({
+      url: `${baseUrl}${ROUTES.COLLECTION(item.slug)}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    ...authors.map((author) => ({
+      url: `${baseUrl}${ROUTES.AUTHOR(author.slug)}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    ...ERA_HUBS.map((era) => ({
+      url: `${baseUrl}${ROUTES.ERA(era.slug)}`,
+      changeFrequency: 'monthly' as const,
+      priority: 0.8,
+    })),
+    ...LANGUAGE_HUBS.map((hub) => ({
+      url: `${baseUrl}${ROUTES.LANGUAGE(hub.code)}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.75,
+    })),
   ];
+
+  const popularBooks = await fetchTopPublicDomainSitemapBooks();
+  const updatedAtById = new Map<number, Date>();
+  for (const row of popularBooks) {
+    const parsed = parseOptionalLastModified(row.updated_at);
+    if (parsed) {
+      updatedAtById.set(row.id, parsed);
+    }
+  }
 
   const seenBookIds = new Set<number>();
   const curatedIds = [
@@ -126,25 +208,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const bookId of curatedIds) {
     if (seenBookIds.has(bookId)) continue;
     seenBookIds.add(bookId);
+    const knownLastModified = updatedAtById.get(bookId);
     entries.push({
       url: `${baseUrl}${ROUTES.READ(bookId)}`,
-      lastModified: now,
+      ...(knownLastModified ? { lastModified: knownLastModified } : {}),
       changeFrequency: 'weekly',
       priority: 0.9,
     });
   }
 
-  const popularBooks = await fetchTopPublicDomainSitemapBooks();
   for (const row of popularBooks) {
     if (seenBookIds.has(row.id)) continue;
     seenBookIds.add(row.id);
 
-    const parsedDate = row.updated_at ? new Date(row.updated_at) : now;
-    const lastModified = Number.isNaN(parsedDate.getTime()) ? now : parsedDate;
-
+    const lastModified = parseOptionalLastModified(row.updated_at);
     entries.push({
       url: `${baseUrl}${ROUTES.READ(row.id)}`,
-      lastModified,
+      ...(lastModified ? { lastModified } : {}),
       changeFrequency: 'weekly',
       priority: 0.8,
     });

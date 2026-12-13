@@ -27,6 +27,12 @@ export interface CollectionFilterDrawerProps {
   onSelectShelf?: (id: string) => void;
   shelfSectionTitle?: string;
 
+  // Dynamic Category Chips (Bookshelf subjects & reading lists)
+  categoryOptions?: ShelfOption[];
+  selectedCategory?: string;
+  onSelectCategory?: (category: string) => void;
+  categorySectionTitle?: string;
+
   // View Mode Section (e.g. Notebook)
   viewMode?: 'book' | 'chronological';
   onViewModeChange?: (mode: 'book' | 'chronological') => void;
@@ -56,6 +62,10 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
   selectedShelfId,
   onSelectShelf,
   shelfSectionTitle = 'Shelves & Categories',
+  categoryOptions,
+  selectedCategory = '',
+  onSelectCategory,
+  categorySectionTitle = 'Categories & Genres',
   viewMode,
   onViewModeChange,
   sortOptions,
@@ -157,6 +167,56 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
                   {opt.count !== undefined && (
                     <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-background/80' : 'text-muted-foreground'}`}>
                       ({opt.count})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Section: Categories & Genres (when books provide local taxonomy metadata) */}
+      {categoryOptions && categoryOptions.length >= 2 && onSelectCategory && (
+        <div className="space-y-2.5">
+          <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
+            {categorySectionTitle}
+          </h4>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={categorySectionTitle}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!selectedCategory}
+              onClick={() => onSelectCategory('')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                !selectedCategory
+                  ? 'bg-foreground text-background border-foreground shadow-xs'
+                  : 'bg-card border-border text-foreground hover:border-primary'
+              }`}
+              data-testid="filter-category-all"
+            >
+              <span>All Categories</span>
+            </button>
+            {categoryOptions.map((cat) => {
+              const isSelected = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => onSelectCategory(isSelected ? '' : cat.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-foreground text-background border-foreground shadow-xs'
+                      : 'bg-card border-border text-foreground hover:border-primary'
+                  }`}
+                  data-testid={`filter-category-${cat.id}`}
+                >
+                  <span>{cat.label}</span>
+                  {cat.count !== undefined && (
+                    <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-background/80' : 'text-muted-foreground'}`}>
+                      ({cat.count})
                     </span>
                   )}
                 </button>

@@ -5,9 +5,9 @@
  *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), multi-pool book & author-lifespan resolution utilities,
  *        and local copyright evaluation (`evaluateLocalBookCopyright`).
  * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
- * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
- * @rationale Consistent placeholder detection and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent both metadata loss and jurisdiction-bypass regressions without layer violations.
- * @adr ADR-016, ADR-070, ADR-074, ADR-089
+ * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), preserve `' — Read Free Online | <siteName>'` within `MAX_READER_TITLE_LENGTH` inside `formatReaderDocumentTitle`, prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
+ * @rationale Consistent placeholder detection, SERP title-budget preservation, and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent metadata loss, title truncation, and jurisdiction-bypass regressions without layer violations.
+ * @adr ADR-016, ADR-070, ADR-074, ADR-089, ADR-090
  */
 
 import type {
@@ -742,8 +742,19 @@ export function resolveBookMetadata({
   };
 }
 
+export const MAX_READER_TITLE_LENGTH = 78;
+
+function stripSubtitleIfNeeded(rawTitle: string): string {
+  const withoutColon = rawTitle.split(/:\s+/)[0]?.trim();
+  if (withoutColon && withoutColon.length >= 10) return withoutColon;
+  const withoutSemicolon = rawTitle.split(/;\s+/)[0]?.trim();
+  if (withoutSemicolon && withoutSemicolon.length >= 10) return withoutSemicolon;
+  return rawTitle;
+}
+
 /**
- * Formats keyword-first SEO document titles consistently across SSR metadata and client navigation.
+ * Formats keyword-first SERP document titles consistently across SSR metadata and client navigation,
+ * trimming overly long titles so `"Read Free Online"` remains visible without SERP suffix clipping.
  */
 export function formatReaderDocumentTitle(
   title: string,
@@ -753,9 +764,30 @@ export function formatReaderDocumentTitle(
   const cleanTitle = (title || '').trim() || 'Public Domain Classic';
   const cleanAuthor =
     displayAuthor && !isPlaceholderAuthor(displayAuthor) ? displayAuthor.trim() : '';
-  return cleanAuthor
-    ? `${cleanTitle} by ${cleanAuthor} — Read Free | ${siteName}`
-    : `${cleanTitle} — Read Free | ${siteName}`;
+  const suffix = ` — Read Free Online | ${siteName}`;
+  const full = cleanAuthor
+    ? `${cleanTitle} by ${cleanAuthor}${suffix}`
+    : `${cleanTitle}${suffix}`;
+  if (full.length <= MAX_READER_TITLE_LENGTH) {
+    return full;
+  }
+
+  const budget = Math.max(20, MAX_READER_TITLE_LENGTH - suffix.length);
+  const compactTitle = stripSubtitleIfNeeded(cleanTitle);
+
+  if (cleanAuthor) {
+    const compactWithAuthor = `${compactTitle} by ${cleanAuthor}${suffix}`;
+    if (compactWithAuthor.length <= MAX_READER_TITLE_LENGTH) {
+      return compactWithAuthor;
+    }
+    const authorPart = ` by ${cleanAuthor}`;
+    const titleBudgetWithAuthor = budget - authorPart.length;
+    if (titleBudgetWithAuthor >= 16) {
+      return `${truncateTextAtWordBoundary(compactTitle, titleBudgetWithAuthor)}${authorPart}${suffix}`;
+    }
+  }
+
+  return `${truncateTextAtWordBoundary(compactTitle, budget)}${suffix}`;
 }
 
 /**

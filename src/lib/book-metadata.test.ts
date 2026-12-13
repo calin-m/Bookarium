@@ -456,11 +456,18 @@ describe('src/lib/book-metadata', () => {
 
     it('formats keyword-first SEO reader titles, truncates cleanly at word boundaries, and resolves opening snippets', () => {
       expect(formatReaderDocumentTitle('Pride and Prejudice', 'Jane Austen')).toBe(
-        'Pride and Prejudice by Jane Austen — Read Free | Bookarium'
+        'Pride and Prejudice by Jane Austen — Read Free Online | Bookarium'
       );
       expect(formatReaderDocumentTitle('Gutenberg Volume #77777', 'Public Domain Classic')).toBe(
-        'Gutenberg Volume #77777 — Read Free | Bookarium'
+        'Gutenberg Volume #77777 — Read Free Online | Bookarium'
       );
+
+      const longTitled = formatReaderDocumentTitle(
+        'The Strange Case of Dr. Jekyll and Mr. Hyde: An Extraordinary Philosophical Romance and Allegory',
+        'Robert Louis Stevenson'
+      );
+      expect(longTitled).toContain('— Read Free Online | Bookarium');
+      expect(longTitled.length).toBeLessThanOrEqual(78);
 
       expect(truncateTextAtWordBoundary('It is a truth universally acknowledged,', 27)).toBe(
         'It is a truth universally…'
