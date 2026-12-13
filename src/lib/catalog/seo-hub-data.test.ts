@@ -82,11 +82,13 @@ describe('seo-hub-data SSR discovery gateways', () => {
     const homeUs = await fetchSsrHomeCatalogData('US');
     expect(homeUs?.results).toHaveLength(1);
     expect(homeUs?.jurisdictionRule).toBe('US_PUBLIC_DOMAIN');
+    expect(homeUs?.latencyMs).toBeGreaterThanOrEqual(1);
     expect(mockOrder).toHaveBeenCalledWith('id', { ascending: false });
 
     const homeFr = await fetchSsrHomeCatalogData('FR');
     expect(homeFr?.results).toHaveLength(1);
     expect(homeFr?.jurisdictionRule).toBe('LIFE_70');
+    expect(homeFr?.latencyMs).toBeGreaterThanOrEqual(1);
     expect(mockLte).toHaveBeenCalledWith('max_author_death_year', expect.any(Number));
   });
 

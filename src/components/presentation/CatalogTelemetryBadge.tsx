@@ -21,8 +21,8 @@ export interface CatalogTelemetryBadgeProps {
 }
 
 /**
- * Zero-CLS Unified Catalog API Status, Latency & Dual-Service Diagnostic Radar Pill
- * (`Bookarium DB` + `Curated Archive Cache`) with automatic viewport-collision placement.
+ * Zero-CLS Unified Catalog API Status, Latency & Dual-Service Telemetry Pill
+ * (`Bookarium DB` + `Archive Cache`) with automatic viewport-collision placement.
  */
 export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
   page,
@@ -40,7 +40,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
   const updatePlacement = useCallback(() => {
     if (!badgeRef.current) return;
     const rect = badgeRef.current.getBoundingClientRect();
-    const estimatedPopoverHeight = 220;
+    const estimatedPopoverHeight = 140;
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
 
@@ -81,7 +81,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
     !isError && (latencyMs === undefined || isNaN(latencyMs));
   const displayLatencyText = formatApiLatency(latencyMs);
   const catalogProviderLabel =
-    catalogSource === 'cache' ? 'Curated Archive Cache' : 'Bookarium Catalog';
+    catalogSource === 'cache' ? 'Archive Cache' : 'Bookarium Catalog';
 
   return (
     <div
@@ -156,9 +156,9 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
         )}
       </span>
 
-      {/* Rich Animated Dual-Service Diagnostics Popover Card */}
+      {/* Compact Dual-Service Telemetry Popover Card */}
       <div
-        className={`transition-all duration-200 ease-out absolute right-0 w-72 sm:w-80 p-3.5 bg-card text-foreground border border-border rounded-xl shadow-booksaw-hover z-50 text-xs space-y-2.5 text-left ${
+        className={`transition-all duration-200 ease-out absolute right-0 w-64 p-3 bg-card text-foreground border border-border rounded-xl shadow-booksaw-hover z-50 text-xs space-y-2 text-left ${
           isTappedOpen
             ? 'opacity-100 pointer-events-auto'
             : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover:pointer-events-auto group-focus-within:pointer-events-auto pointer-events-none'
@@ -173,10 +173,10 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
           <span className="flex items-center gap-1.5 text-primary">
             <Sparkles className="w-3.5 h-3.5" />
             {activeFetching
-              ? 'Deep Archive Query'
+              ? 'Loading Page'
               : isError
-              ? 'Catalog Disconnected'
-              : 'Catalog Diagnostics'}
+              ? 'Catalog Offline'
+              : 'Catalog Status'}
           </span>
           <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
             {activeFetching
@@ -187,8 +187,8 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
           </span>
         </div>
 
-        {/* Dual-Service Diagnostics Checklist */}
-        <div className="space-y-1.5 pt-1 border-t border-border/60">
+        {/* Dual-Service Latency Breakdown */}
+        <div className="space-y-1.5 pt-1.5 border-t border-border/60">
           <div className="flex items-center justify-between text-[11px] font-mono">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <span
@@ -211,7 +211,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
                 ? 'Offline'
                 : catalogSource === 'supabase'
                 ? `Online · ${displayLatencyText}`
-                : 'Standby / Unseeded'}
+                : 'Standby'}
             </span>
           </div>
           <div className="flex items-center justify-between text-[11px] font-mono">
@@ -225,7 +225,7 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
                     : 'bg-muted-foreground/40'
                 }`}
               />
-              Curated Archive Cache
+              Archive Cache
             </span>
             <span
               className={
@@ -242,31 +242,6 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
             </span>
           </div>
         </div>
-
-        <p className="text-[11px] text-muted-foreground font-sans leading-relaxed pt-1 border-t border-border/60">
-          {activeFetching ? (
-            <>
-              Scanning through <strong>78,000+ public domain titles</strong>.
-              Large page offsets compute deep relational queries on the catalog
-              index and may take a moment to deliver.
-            </>
-          ) : isError ? (
-            <>
-              Network or service unavailable. Your cached bookshelf, saved
-              quotes, and downloaded books remain fully accessible offline.
-            </>
-          ) : catalogSource === 'cache' ? (
-            <>
-              Serving curated public domain classics from the offline archive
-              cache while database credentials are unconfigured.
-            </>
-          ) : (
-            <>
-              Connected to dedicated Supabase PostgreSQL database. Queries are
-              accelerated with zero external rate limits.
-            </>
-          )}
-        </p>
       </div>
     </div>
   );

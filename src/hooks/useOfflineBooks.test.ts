@@ -1025,4 +1025,83 @@ describe('useOfflineBooks hook', () => {
       expect(result.current.storageQuota?.isPersisted).toBe(true);
     });
   });
+
+  it('conditionally warms one /read/<id> shell once per session only when online with existing offline books', async () => {
+    const { getOfflineBookIds, getAllOfflineBookMetas, getAllOfflineBookMetasAndUsage } =
+      await import('@/lib/offline-storage');
+
+    const postMessageMock = vi.fn();
+    const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    const originalServiceWorkerDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      'serviceWorker'
+    );
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller: { postMessage: postMessageMock } },
+    });
+
+    try {
+      // 1. Empty offline library: sends zero Service Worker warmup requests
+      vi.mocked(getOfflineBookIds).mockResolvedValue([]);
+      vi.mocked(getAllOfflineBookMetas).mockResolvedValue([]);
+      vi.mocked(getAllOfflineBookMetasAndUsage).mockResolvedValue({ books: [], usageBytes: 0 });
+      const { result: emptyResult, unmount: unmountEmpty } = renderHook(() => useOfflineBooks());
+      await waitFor(() => expect(emptyResult.current.offlineBookIds).toEqual([]));
+      await waitFor(() => expect(getAllOfflineBookMetasAndUsage).toHaveBeenCalled());
+      expect(postMessageMock).not.toHaveBeenCalled();
+      unmountEmpty();
+
+      // 2. Existing offline books while browser is offline: sends zero warmup requests
+      resetOfflineBooksCache();
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      const twoBooks = [
+        mockBooks[0],
+        { ...mockBooks[0], id: 84, title: 'Frankenstein' },
+      ];
+      vi.mocked(getOfflineBookIds).mockResolvedValue([1342, 84]);
+      vi.mocked(getAllOfflineBookMetas).mockResolvedValue(twoBooks);
+      vi.mocked(getAllOfflineBookMetasAndUsage).mockResolvedValue({
+        books: twoBooks,
+        usageBytes: 4096,
+      });
+      const { result: offlineResult, unmount: unmountOffline } = renderHook(() =>
+        useOfflineBooks()
+      );
+      await waitFor(() => expect(offlineResult.current.offlineBookIds).toEqual([1342, 84]));
+      expect(postMessageMock).not.toHaveBeenCalled();
+      unmountOffline();
+
+      // 3. Existing offline books while online: warms /read/1342 once and skips duplicate refresh messages
+      resetOfflineBooksCache();
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      const { result } = renderHook(() => useOfflineBooks());
+      await waitFor(() => expect(result.current.offlineBookIds).toEqual([1342, 84]));
+      expect(postMessageMock).toHaveBeenCalledTimes(1);
+      expect(postMessageMock).toHaveBeenCalledWith({
+        type: 'CACHE_URLS',
+        urls: ['/read/1342'],
+      });
+
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('bookarium:offline-updated'));
+      });
+      await waitFor(() => expect(result.current.offlineBookIds).toEqual([1342, 84]));
+      expect(postMessageMock).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalOnLineDescriptor) {
+        Object.defineProperty(navigator, 'onLine', originalOnLineDescriptor);
+      } else {
+        delete (navigator as { onLine?: unknown }).onLine;
+      }
+      if (originalServiceWorkerDescriptor) {
+        Object.defineProperty(navigator, 'serviceWorker', originalServiceWorkerDescriptor);
+      } else {
+        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+      }
+      resetOfflineBooksCache();
+    }
+  });
 });

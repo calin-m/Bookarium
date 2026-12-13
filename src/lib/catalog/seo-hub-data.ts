@@ -112,9 +112,15 @@ function mapAndFilterRowsForJurisdiction(
   return mapped;
 }
 
+interface CachedHomeCatalogBatch {
+  rows: DatabaseBook[];
+  latencyMs: number;
+}
+
 async function querySsrHomeCatalogRaw(
   jurisdictionRule: JurisdictionRule
-): Promise<DatabaseBook[]> {
+): Promise<CachedHomeCatalogBatch> {
+  const queryStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const supabase = createClient();
   const baseQuery = supabase
     .from('books')
@@ -137,12 +143,18 @@ async function querySsrHomeCatalogRaw(
     throw new Error(error.message || 'Failed to load SSR home catalog batch.');
   }
 
-  return (data || []) as unknown as DatabaseBook[];
+  const elapsedMs =
+    (typeof performance !== 'undefined' ? performance.now() : Date.now()) - queryStartMs;
+
+  return {
+    rows: (data || []) as unknown as DatabaseBook[],
+    latencyMs: Math.max(1, Math.round(elapsedMs)),
+  };
 }
 
 const fetchCachedHomeCatalogRows = createOptionalDataCache(
   querySsrHomeCatalogRaw,
-  ['bookarium-ssr-home-catalog-v1'],
+  ['bookarium-ssr-home-catalog-v2'],
   { revalidate: 86400, tags: ['catalog', 'seo-home'] }
 );
 
@@ -161,7 +173,9 @@ export async function fetchSsrHomeCatalogData(
   const rule = getJurisdictionRule(normalizedCountry);
 
   try {
-    const rawRows = await fetchCachedHomeCatalogRows(rule);
+    const cachedBatch = await fetchCachedHomeCatalogRows(rule);
+    const rawRows = Array.isArray(cachedBatch) ? cachedBatch : cachedBatch.rows;
+    const cachedLatencyMs = Array.isArray(cachedBatch) ? undefined : cachedBatch.latencyMs;
     const filtered = mapAndFilterRowsForJurisdiction(rawRows, normalizedCountry);
     if (filtered.length === 0) {
       return null;
@@ -172,6 +186,7 @@ export async function fetchSsrHomeCatalogData(
       previous: null,
       results: filtered,
       source: 'supabase',
+      latencyMs: cachedLatencyMs,
       clientCountry: normalizedCountry,
       jurisdictionRule: rule,
     };

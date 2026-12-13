@@ -9,6 +9,19 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.162',
+    date: '2026-12-13',
+    title: 'Live SSR Telemetry Ping, Offline Shell Warmup & Dependabot Maintenance (PRs #48-#54)',
+    sections: {
+      Improved: [
+        'Measure and cache the live Supabase query `latencyMs` inside `querySsrHomeCatalogRaw()` (`bookarium-ssr-home-catalog-v2` in `src/lib/catalog/seo-hub-data.ts`) paired with a streamlined compact `CatalogTelemetryBadge.tsx` popover on SSR homepage landings, and conditionally warm one `/read/<firstOfflineBookId>` Service Worker shell per online session in `useOfflineBooks.ts` for existing offline libraries (`ADR-080`, `ADR-090`).',
+      ],
+      Changed: [
+        'Resolve Dependabot PRs `#48`–`#54` in one lockstep batch (`package.json`, `package-lock.json`, `.github/workflows/codeql.yml`, `.github/dependabot.yml`): upgrade `@tanstack/react-query` (`^5.108.7`), `lucide-react` (`^1.89.0`), `@babel/parser` & `@babel/traverse` (`^8.1.6`), `@testing-library/user-event` (`^14.6.15`), `jsdom` (`^31.1.0`), `msw` (`^3.0.10`), and `knip` (`^6.55.0`), bump `github/codeql-action/init` and `analyze` together to `v4.39.6` (`819595899d1cfe1cc8699600736abce75d59edb3`), and add a `codeql-action` Dependabot group (`github/codeql-action*`) to prevent future split-version CodeQL failures (`ADR-073`, `ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.161',
     date: '2026-12-13',
     title: 'Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim',

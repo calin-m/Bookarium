@@ -60,4 +60,7 @@ updates:
         patterns:
           - "actions/upload-artifact"
           - "actions/download-artifact"
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 

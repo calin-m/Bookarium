@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sun, 13 Dec 2026 13:01:35 GMT  
+**Last Generated**: Sun, 13 Dec 2026 18:06:38 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 376 passed  
-**Total Verified Tests**: 3494 passed  
+**Total Verified Tests**: 3495 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **376/376 test suites passed** (3494 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **376/376 test suites passed** (3495 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 91 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 213 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.9%** (23976/24743) — *Target: $\ge$ 95%*
-- **Statements**: **95.61%** (25670/26847) — *Target: $\ge$ 95%*
-- **Functions**: **95.67%** (4825/5043) — *Target: $\ge$ 92%*
-- **Branches**: **87.9%** (23992/27294) — *Target: $\ge$ 85%*
+- **Lines**: **96.9%** (23989/24756) — *Target: $\ge$ 95%*
+- **Statements**: **95.61%** (25683/26860) — *Target: $\ge$ 95%*
+- **Functions**: **95.67%** (4826/5044) — *Target: $\ge$ 92%*
+- **Branches**: **87.88%** (23998/27306) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (376 Suites / 3494 Tests)
+## 🧪 Comprehensive Test Suite Catalog (376 Suites / 3495 Tests)
 
 ### 🚀 App Routes & Pages (52 Suites · 308 Tests)
 
@@ -1006,7 +1006,7 @@
 <summary><b><code>src/components/presentation/CatalogTelemetryBadge.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `formats API latency across millisecond and second thresholds`
-- ✔ `displays fetching, error, and healthy states and toggles the diagnostic popover`
+- ✔ `displays pending, fetching, numeric latency, cache, and offline states cleanly inside the compact popover`
 
 </details>
 
@@ -1595,7 +1595,7 @@
 - ✔ `applies translate-y-0 when isHeaderVisible is true and -translate-y-16 when false`
 - ✔ `applies -translate-y-[calc(100%+4rem+env(safe-area-inset-top,0px))] and pointer-events-none when isVisible is false`
 - ✔ `renders archive fetching badge when isFetching is true and unifies telemetry into zero-CLS radar pill`
-- ✔ `renders dual-service diagnostics in popover card across Supabase, curated archive cache, and offline states`
+- ✔ `renders dual-service status in compact popover across Supabase, Archive Cache, and offline states`
 - ✔ `dynamically flips popover orientation between downwards and upwards based on viewport clearance`
 - ✔ `supports touch tap toggling, outside-tap dismissal, and Escape key dismissal for telemetry popover`
 - ✔ `renders direct page jump input without redundant Pg label`
@@ -4306,7 +4306,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 441 Tests)
+### 🔄 Hooks & React Query (52 Suites · 442 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4907,7 +4907,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (23 tests)</summary>
+<summary><b><code>src/hooks/useOfflineBooks.test.ts</code></b> (24 tests)</summary>
 
 - ✔ `initializes and fetches offline book IDs and metadata on mount`
 - ✔ `downloads a single book and updates offline status`
@@ -4932,6 +4932,7 @@
 - ✔ `retains window listeners across partial unmounts and resetOfflineBooksCache, detaching only on 0 subscribers`
 - ✔ `drops invalid SVG cover payloads and persists optional translators when downloading offline`
 - ✔ `tracks exact offlineBooksBytes, refreshes isPersisted via requestPersistentStorage, and triggers persistence on download`
+- ✔ `conditionally warms one /read/<id> shell once per session only when online with existing offline books`
 
 </details>
 

@@ -5,7 +5,7 @@
  * @scope Client hook orchestrating IndexedDB offline book downloads (`.txt` prose and binary `.epub`/`.html.zip` `archiveBlob` bundles), device-local `offlineStorageLimitMb` quota checks (`offlineError` / `clearOfflineError`),
  *        background idle cover backfill, Rule-9 cache teardown (`registerOfflineCacheResetListener`), shared module-level external store synchronization, and lazy drawer pre-warming (`preloadReaderDrawers`).
  * @invariant Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets module-level snapshots cleanly while detaching `window` listeners only when `storeSubscribers.size === 0`.
- * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`, including exact `offlineBooksBytes` computed via single-pass `getAllOfflineBookMetasAndUsage()`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill; expose `requestPersistentStorage` and opportunistically invoke it after `saveOfflineBook` succeeds in `downloadBook`, pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
+ * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`, including exact `offlineBooksBytes` computed via single-pass `getAllOfflineBookMetasAndUsage()`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill plus once-per-session conditional `/read/<id>` Service Worker shell warming (`warmReaderShellInServiceWorker`) when online with existing offline books; expose `requestPersistentStorage` and opportunistically invoke it after `saveOfflineBook` succeeds in `downloadBook`, pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
  * @rationale Consolidating subscriptions into one reference-counted module store eliminates N× IndexedDB full-blob scans, duplicate `window` listeners, and Frame-1 pill/shelf flicker across view switches while preserving stale-epoch rejection and Rule-9 device-storage teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-086, ADR-089
  */
@@ -76,7 +76,29 @@ let hasScheduledCoverBackfill = false;
 let coverBackfillIdleId: number | null = null;
 let coverBackfillUsesIdleCallback = false;
 let coverBackfillCompleted = false;
+let hasWarmedReaderShellForSession = false;
 let areWindowListenersAttached = false;
+
+function warmReaderShellInServiceWorker(bookId: number): boolean {
+  if (
+    !Number.isInteger(bookId) ||
+    bookId <= 0 ||
+    typeof navigator === 'undefined' ||
+    !navigator.onLine ||
+    !navigator.serviceWorker?.controller
+  ) {
+    return false;
+  }
+  try {
+    navigator.serviceWorker.controller.postMessage({
+      type: 'CACHE_URLS',
+      urls: [`/read/${bookId}`],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function emitStoreChange(): void {
   for (const listener of Array.from(storeSubscribers)) {
@@ -143,6 +165,7 @@ export function resetOfflineBooksCache(): void {
   inFlightSyncEpoch = -1;
   coverBackfillCompleted = false;
   hasScheduledCoverBackfill = false;
+  hasWarmedReaderShellForSession = false;
   cancelScheduledCoverBackfill();
   if (storeSubscribers.size === 0) {
     detachWindowListeners();
@@ -310,6 +333,13 @@ function applyOfflineSnapshot(
       patch.ids = idsResult.value;
       patch.idSet = new Set(idsResult.value);
       hasChange = true;
+    }
+    if (
+      !hasWarmedReaderShellForSession &&
+      idsResult.value.length > 0 &&
+      warmReaderShellInServiceWorker(idsResult.value[0])
+    ) {
+      hasWarmedReaderShellForSession = true;
     }
     if (
       !offlineStoreSnapshot.isLoaded &&
@@ -677,13 +707,8 @@ export function useOfflineBooks() {
         await refreshOfflineIds();
         void requestPersistentStorage();
 
-        if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
-          try {
-            navigator.serviceWorker.controller.postMessage({
-              type: 'CACHE_URLS',
-              urls: [`/read/${book.id}`],
-            });
-          } catch {}
+        if (warmReaderShellInServiceWorker(book.id)) {
+          hasWarmedReaderShellForSession = true;
         }
 
         const fallbackTaxonomies = resolveOfflineBookTaxonomies(book);

@@ -7,7 +7,7 @@
 [![React](https://img.shields.io/badge/React-19.3.1-blue?style=flat-square&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4.3.5-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.6-FF4154?style=flat-square&logo=reactquery&logoColor=white)](https://tanstack.com/query)
+[![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.7-FF4154?style=flat-square&logo=reactquery&logoColor=white)](https://tanstack.com/query)
 [![Zustand](https://img.shields.io/badge/Zustand-5.1.0-443E38?style=flat-square)](https://github.com/pmndrs/zustand)
 [![Framer Motion](https://img.shields.io/badge/Framer%20Motion-15.0.1-0055FF?style=flat-square&logo=framer&logoColor=white)](https://motion.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24%20LTS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -17,8 +17,8 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-376%20Suites%20%7C%203494%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
-[![MSW](https://img.shields.io/badge/MSW-3.0.9-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
+[![Vitest](https://img.shields.io/badge/Vitest-376%20Suites%20%7C%203495%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![MSW](https://img.shields.io/badge/MSW-3.0.10-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
 [![Code Coverage](https://img.shields.io/badge/Coverage-96.9%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3494 tests across 376 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3495 tests across 376 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,11 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.161)
+## 🛠️ Latest Improvements (v2.9.162)
 
-- Provision idempotent `public.catalog_taxonomies` (`PRIMARY KEY (kind, slug)`, `idx_catalog_taxonomies_kind_count`, public-read/service-role RLS), `idx_books_bookshelves` (`GIN`), author-name FTS in `books_search_vector_trigger()`, weekly taxonomy sync/pruning (`scripts/sync-gutenberg-catalog.js`), and Edge-cached `GET /api/books/taxonomies` (`24h` `s-maxage`, `booksApiRateLimiter`, Mode-0 curated fallback), plus `10` new indexable SSR discovery routes (`/collections*`, `/authors*`, `/eras*`, `/popular*`, bounded `/genres/[slug]/page/[page]`) wired into `Footer.tsx`, `robots.ts`, `sitemap.ts`, and `DiscoveryHubView.tsx` (`ADR-091`).
-- Trim Service Worker install precaching in `public/sw.js` (`bookarium-app-shell-v9`) and `ServiceWorkerRegister.tsx` to `/` + lazy `/read/*` warmups (removing eager `/account` and `/read/1342` precaching to curb origin requests), shift `catalog-sync.yml` Sunday cron to `17 2 * * 0`, sync `/privacy` (`15 public / 16 total`, `v9`, offline taxonomies), and expand hermetic test coverage by `12` suites (`376` total suites, `213` Tier-1..Tier-4 modules) (`ADR-080`, `ADR-091`).
-- Eliminate SSR-to-client React hydration mismatch on initial `BookCard` cover rendering (`useOfflineCoverImage.ts`, `BookCard.tsx`, `HomeClient.tsx`) by gating `indexedDB` and `getMemoryCachedCoverUrl` lookups behind `useSyncExternalStore` + `ssrInitialSourceKey` without skeleton flicker, remove invalid non-HTTP helper export `clearSiteCardPngCache` from `src/app/og/site.png/route.ts` to unblock `next build` TypeScript route validation, and expand behavioral tests across `seo-hub-data`, `useAccountSecurityActions`, `PublicProfileView`, `auth-credentials-actions`, `book-export-runner`, `annotation-cloud-sync`, and `useOfflineCatalogFallback` (`ADR-080`, `ADR-087`, `ADR-090`).
+- **Resolve Dependabot PRs `#48`–`#54` in one lockstep batch (`package.json`, `package-lock.json`, `.github/workflows/codeql.yml`, `.github/dependabot.yml`)**: upgrade `@tanstack/react-query` (`^5.108.7`), `lucide-react` (`^1.89.0`), `@babel/parser` & `@babel/traverse` (`^8.1.6`), `@testing-library/user-event` (`^14.6.15`), `jsdom` (`^31.1.0`), `msw` (`^3.0.10`), and `knip` (`^6.55.0`), bump `github/codeql-action/init` and `analyze` together to `v4.39.6` (`819595899d1cfe1cc8699600736abce75d59edb3`), and add a `codeql-action` Dependabot group (`github/codeql-action*`) to prevent future split-version CodeQL failures (`ADR-073`, `ADR-080`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->

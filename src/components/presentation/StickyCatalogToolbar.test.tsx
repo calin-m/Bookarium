@@ -246,7 +246,7 @@ describe('StickyCatalogToolbar component', () => {
       expect(screen.getByTestId('api-latency-badge')).toHaveTextContent('310ms');
       expect(screen.getByTestId('api-status-badge')).toHaveAttribute(
         'aria-label',
-        'Curated Archive Cache status: Online, response time 310ms'
+        'Archive Cache status: Online, response time 310ms'
       );
       expect(screen.getByTestId('api-status-badge')).not.toHaveAttribute('title');
     });
@@ -357,7 +357,7 @@ describe('StickyCatalogToolbar component', () => {
       'Fetching page 8 from archive. Hover or click for details.'
     );
     expect(screen.getByTestId('catalog-telemetry-popover')).toBeInTheDocument();
-    expect(screen.getByText('Deep Archive Query')).toBeInTheDocument();
+    expect(screen.getByText('Loading Page')).toBeInTheDocument();
     expect(screen.getByText('Page 8')).toBeInTheDocument();
 
     rerender(
@@ -381,7 +381,7 @@ describe('StickyCatalogToolbar component', () => {
     expect(screen.getByTestId('api-status-badge')).toHaveTextContent('85ms');
   });
 
-  it('renders dual-service diagnostics in popover card across Supabase, curated archive cache, and offline states', () => {
+  it('renders dual-service status in compact popover across Supabase, Archive Cache, and offline states', () => {
     // 1. Supabase primary online
     const { rerender } = render(
       <StickyCatalogToolbar
@@ -397,13 +397,14 @@ describe('StickyCatalogToolbar component', () => {
       />
     );
 
+    expect(screen.getByText('Catalog Status')).toBeInTheDocument();
     expect(screen.getByText('Bookarium DB')).toBeInTheDocument();
-    expect(screen.getByText('Curated Archive Cache')).toBeInTheDocument();
+    expect(screen.getByText('Archive Cache')).toBeInTheDocument();
     expect(screen.getByText('Online · 42ms')).toBeInTheDocument();
     expect(screen.getByText('Standby')).toBeInTheDocument();
-    expect(screen.getByText(/Connected to dedicated Supabase PostgreSQL database/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Connected to dedicated Supabase PostgreSQL/i)).toBeNull();
 
-    // 2. Curated archive cache active
+    // 2. Archive cache active
     rerender(
       <StickyCatalogToolbar
         page={1}
@@ -419,8 +420,7 @@ describe('StickyCatalogToolbar component', () => {
     );
 
     expect(screen.getByText('Active · 240ms')).toBeInTheDocument();
-    expect(screen.getByText('Standby / Unseeded')).toBeInTheDocument();
-    expect(screen.getByText(/Serving curated public domain classics from the offline archive cache/i)).toBeInTheDocument();
+    expect(screen.getByText('Standby')).toBeInTheDocument();
 
     // 3. Offline / Error state
     rerender(
@@ -436,9 +436,8 @@ describe('StickyCatalogToolbar component', () => {
       />
     );
 
-    expect(screen.getByText('Catalog Disconnected')).toBeInTheDocument();
+    expect(screen.getByText('Catalog Offline')).toBeInTheDocument();
     expect(screen.getAllByText('Offline').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/Network or service unavailable/i)).toBeInTheDocument();
   });
 
   it('dynamically flips popover orientation between downwards and upwards based on viewport clearance', () => {
