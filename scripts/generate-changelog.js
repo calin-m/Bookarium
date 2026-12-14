@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.163',
+    date: '2026-12-14',
+    title: 'Framer Motion 15.0.2 & Node.js Types Patch Maintenance (PRs #55-#56)',
+    sections: {
+      Changed: [
+        'Resolve Dependabot PRs `#55`–`#56` (`package.json`, `package-lock.json`, `README.md`, `docs/architecture/ast-topology-and-tooling.md`): upgrade `framer-motion` from `^15.0.1` to `^15.0.2` and `@types/node` from `^24.19.4` to `^24.19.5`, preserving scoped `minimatch` `overrides` (`^11.0.10`), cross-OS lockfile integrity, and synchronized `README.md` stack badges and tooling specs (`ADR-080`).',
+      ],
+    },
+  },
+  {
     version: '2.9.162',
     date: '2026-12-13',
     title: 'Live SSR Telemetry Ping, Offline Shell Warmup & Dependabot Maintenance (PRs #48-#54)',

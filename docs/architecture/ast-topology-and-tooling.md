@@ -1,7 +1,7 @@
 # Testing Pipeline, Repository Topology, AST Call Graph & Node Tooling — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-13`  
+> **Last Synchronized**: `2026-12-14`  
 > **Topology Health**: `363` Modules Analyzed • `1811` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
@@ -629,7 +629,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`@vercel/speed-insights`** | `^2.1.0` | Production Runtime | Real User Monitoring (RUM) for Core Web Vitals (LCP, FID, CLS, INP). |
 | **`clsx`** | `^2.1.1` | Production Runtime | Utility for constructing conditional classNames efficiently. |
 | **`fflate`** | `^0.8.4` | Production Runtime | Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`). |
-| **`framer-motion`** | `^15.0.1` | Production Runtime | AnimatePresence enter/exit springs across overlays, popovers, drawers, and ribbons (`Modal`, `BottomSheetDrawerShell`, `TextHighlightPopover`, `BookshelfMobileModal`, `SymposiumInviteModal`, `ReaderSpeechBar` `mode="wait"`, `AuthModal` `ContentCrossfade`), shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup (`compact` & default)/MotionReveal cascades. |
+| **`framer-motion`** | `^15.0.2` | Production Runtime | AnimatePresence enter/exit springs across overlays, popovers, drawers, and ribbons (`Modal`, `BottomSheetDrawerShell`, `TextHighlightPopover`, `BookshelfMobileModal`, `SymposiumInviteModal`, `ReaderSpeechBar` `mode="wait"`, `AuthModal` `ContentCrossfade`), shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup (`compact` & default)/MotionReveal cascades. |
 | **`lucide-react`** | `^1.89.0` | Production Runtime | Accessible SVG icon primitives across reading workbench and UI dialogs. |
 | **`next`** | `^16.5.1` | Production Runtime | Next.js 16 App Router full-stack framework with React Server Components and Turbopack. |
 | **`react`** | `^19.3.1` | Production Runtime | React 19 declarative component and rendering engine. |
@@ -642,7 +642,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`@testing-library/jest-dom`** | `^8.0.0` | Development & AST Tooling | Custom DOM matchers for accessible assertion verification. |
 | **`@testing-library/react`** | `^16.1.0` | Development & AST Tooling | Framework-agnostic React component testing verifying authentic user journeys. |
 | **`@testing-library/user-event`** | `^14.6.15` | Development & AST Tooling | Simulates authentic pointer and keyboard interactions in test suites. |
-| **`@types/node`** | `^24.19.4` | Development & AST Tooling | TypeScript definitions for Node.js runtime and standard library APIs. |
+| **`@types/node`** | `^24.19.5` | Development & AST Tooling | TypeScript definitions for Node.js runtime and standard library APIs. |
 | **`@types/react`** | `^19.3.2` | Development & AST Tooling | TypeScript definitions for React 19 core primitives. |
 | **`@types/react-dom`** | `^19.3.0` | Development & AST Tooling | TypeScript definitions for React DOM. |
 | **`@vitejs/plugin-react`** | `^6.3.1` | Development & AST Tooling | Fast React transform plugin for Vitest test execution. |
