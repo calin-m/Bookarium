@@ -2,17 +2,14 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
-  CONTENT_COVER_CACHE_CONTROL,
   CONTENT_CARD_CACHE_CONTROL,
   enforceBookAssetJurisdictionGate,
   renderBookCardAssetResponse,
   clearBookCardPngCache,
-  fetchR2CoverAssetResponse,
 } from './asset-renders';
 import * as metadataCache from './metadata-cache';
-import * as r2Client from '@/lib/r2-client';
 
-describe('asset-renders shared cover and OpenGraph card helpers', () => {
+describe('asset-renders OpenGraph card and jurisdiction gate helpers', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -23,10 +20,7 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
     vi.unstubAllEnvs();
   });
 
-  it('exports 30d cover and 24h card CDN cache directives', () => {
-    expect(CONTENT_COVER_CACHE_CONTROL).toBe(
-      'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000'
-    );
+  it('exports 24h card CDN cache directives', () => {
     expect(CONTENT_CARD_CACHE_CONTROL).toBe(
       'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
     );
@@ -97,7 +91,7 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
     failingClientSpy.mockRestore();
   });
 
-  it('renders 1200x630 PNG cards with CORP cross-origin and maps R2 cover states accurately', async () => {
+  it('renders 1200x630 PNG cards with CORP cross-origin', async () => {
     const createElementSpy = vi.spyOn(React, 'createElement');
     const cardRes = await renderBookCardAssetResponse({
       bookId: 1342,
@@ -125,43 +119,5 @@ describe('asset-renders shared cover and OpenGraph card helpers', () => {
     expect(fallbackChildren).toContain('ARCHIVE #777');
     expect(fallbackChildren).toContain('Public Domain Volume #777');
     createElementSpy.mockRestore();
-
-    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-    vi.spyOn(r2Client, 'fetchR2CoverBytes')
-      .mockResolvedValueOnce({
-        status: 'ok',
-        bytes: jpegBytes.buffer,
-        contentType: 'image/jpeg',
-      })
-      .mockResolvedValueOnce({ status: 'not_found' })
-      .mockResolvedValueOnce({ status: 'error' })
-      .mockRejectedValueOnce(new Error('R2 abort'));
-
-    const okRes = await fetchR2CoverAssetResponse(1342, () => ({
-      'Content-Type': 'image/jpeg',
-      'Cache-Control': CONTENT_COVER_CACHE_CONTROL,
-    }));
-    expect(okRes.status).toBe(200);
-    expect(okRes.headers.get('Cache-Control')).toBe(CONTENT_COVER_CACHE_CONTROL);
-
-    const missRes = await fetchR2CoverAssetResponse(1342);
-    expect(missRes.status).toBe(404);
-
-    const errRes = await fetchR2CoverAssetResponse(1342, () => ({}));
-    expect(errRes.status).toBe(502);
-
-    const rejectRes = await fetchR2CoverAssetResponse(1342, () => ({}));
-    expect(rejectRes.status).toBe(502);
-
-    vi.spyOn(r2Client, 'fetchR2CoverBytes').mockResolvedValueOnce({
-      status: 'ok',
-      bytes: jpegBytes.buffer,
-      contentType: 'image/jpeg',
-    });
-    const defaultHeadersRes = await fetchR2CoverAssetResponse(1342);
-    expect(defaultHeadersRes.status).toBe(200);
-    expect(defaultHeadersRes.headers.get('Cache-Control')).toBe(CONTENT_COVER_CACHE_CONTROL);
-    expect(defaultHeadersRes.headers.get('Vercel-Cache-Tag')).toBe('covers');
-    expect(defaultHeadersRes.headers.get('X-Bookarium-Source')).toBe('r2');
   });
 });

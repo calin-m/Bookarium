@@ -33,7 +33,12 @@ export interface DiscoveryHubPagination {
   currentPage: number;
   maxPage: number;
   hasNextPage: boolean;
-  buildPageHref: (page: number) => string;
+  basePath: string;
+}
+
+function resolveHubPageHref(basePath: string, targetPage: number): string {
+  const normalizedBase = basePath.endsWith('/') ? basePath.slice(0, -1) : basePath;
+  return targetPage <= 1 ? normalizedBase : `${normalizedBase}/page/${targetPage}`;
 }
 
 export interface DiscoveryHubSiblingLink {
@@ -105,6 +110,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
           <Link
             href={ROUTES.HOME}
+            prefetch={false}
             className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
           >
             <BrandLogo idPrefix="hub-nav" className="w-6 h-6" />
@@ -116,6 +122,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
           <nav aria-label="Discovery hub navigation" className="flex items-center gap-4 text-xs font-mono uppercase tracking-wider">
             <Link
               href={ROUTES.HOME}
+              prefetch={false}
               className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -123,6 +130,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             </Link>
             <Link
               href={ROUTES.GENRES}
+              prefetch={false}
               className="text-foreground hover:text-primary transition-colors"
             >
               Genres & Languages
@@ -134,11 +142,11 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
         {/* Breadcrumbs */}
         <nav aria-label="Breadcrumb" className="text-xs font-mono text-muted-foreground flex items-center gap-1.5 flex-wrap">
-          <Link href={ROUTES.HOME} className="hover:text-primary transition-colors">
+          <Link href={ROUTES.HOME} prefetch={false} className="hover:text-primary transition-colors">
             {SITE_CONFIG.NAME}
           </Link>
           <span aria-hidden="true">/</span>
-          <Link href={directoryHref} className="hover:text-primary transition-colors">
+          <Link href={directoryHref} prefetch={false} className="hover:text-primary transition-colors">
             {directoryLabel}
           </Link>
           <span aria-hidden="true">/</span>
@@ -160,6 +168,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
           <div className="pt-1 flex flex-wrap items-center gap-3">
             <Link
               href={filterCatalogHref}
+              prefetch={false}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-foreground text-background text-xs font-mono uppercase tracking-wider font-semibold hover:opacity-90 transition-opacity"
             >
               <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
@@ -167,6 +176,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             </Link>
             <Link
               href={ROUTES.GENRES}
+              prefetch={false}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-xs font-mono uppercase tracking-wider hover:border-primary/60 hover:text-primary transition-colors"
             >
               Browse All Genres & Languages
@@ -181,6 +191,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-current={item.isCurrent ? 'page' : undefined}
                 className={`px-3 py-1 rounded-full text-xs font-mono border transition-colors ${
                   item.isCurrent
@@ -206,6 +217,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             <div className="pt-1">
               <Link
                 href={filterCatalogHref}
+                prefetch={false}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-mono uppercase tracking-wider font-semibold hover:opacity-90 transition-opacity"
               >
                 Open Interactive Catalog Filter
@@ -231,6 +243,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                   >
                     <Link
                       href={ROUTES.READ(book.id)}
+                      prefetch={false}
                       className="block aspect-[3/4] bg-muted relative overflow-hidden group"
                     >
                       {!hideCover ? (
@@ -262,6 +275,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                         <h2 className="font-serif font-bold text-base leading-snug line-clamp-2">
                           <Link
                             href={ROUTES.READ(book.id)}
+                            prefetch={false}
                             className="hover:text-primary transition-colors"
                           >
                             {book.title}
@@ -272,6 +286,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                           {verifiedAuthorMatch ? (
                             <Link
                               href={ROUTES.AUTHOR(verifiedAuthorMatch.slug)}
+                              prefetch={false}
                               className="hover:text-primary underline-offset-4 hover:underline transition-colors"
                             >
                               {verifiedAuthorMatch.name}
@@ -296,6 +311,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
 
                       <Link
                         href={ROUTES.READ(book.id)}
+                        prefetch={false}
                         className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-lg bg-foreground text-background text-xs font-mono uppercase tracking-wider font-semibold hover:opacity-90 transition-opacity"
                       >
                         <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
@@ -313,7 +329,8 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
               >
                 {pagination.currentPage > 1 && (
                   <Link
-                    href={pagination.buildPageHref(pagination.currentPage - 1)}
+                    href={resolveHubPageHref(pagination.basePath, pagination.currentPage - 1)}
+                    prefetch={false}
                     rel="prev"
                     className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-mono hover:border-primary/60 hover:text-primary transition-colors"
                   >
@@ -323,7 +340,8 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                 {paginationPages.map((pageNum) => (
                   <Link
                     key={pageNum}
-                    href={pagination.buildPageHref(pageNum)}
+                    href={resolveHubPageHref(pagination.basePath, pageNum)}
+                    prefetch={false}
                     aria-current={pageNum === pagination.currentPage ? 'page' : undefined}
                     className={`px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors ${
                       pageNum === pagination.currentPage
@@ -336,7 +354,8 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                 ))}
                 {pagination.hasNextPage && pagination.currentPage < pagination.maxPage && (
                   <Link
-                    href={pagination.buildPageHref(pagination.currentPage + 1)}
+                    href={resolveHubPageHref(pagination.basePath, pagination.currentPage + 1)}
+                    prefetch={false}
                     rel="next"
                     className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-mono hover:border-primary/60 hover:text-primary transition-colors"
                   >

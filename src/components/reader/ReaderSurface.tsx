@@ -1352,6 +1352,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                     Author bibliography:{' '}
                     <Link
                       href={ROUTES.AUTHOR(primaryAuthorHub.slug)}
+                      prefetch={false}
                       className="text-primary underline-offset-4 hover:underline font-medium"
                     >
                       All free books by {primaryAuthorHub.name} →
@@ -1363,6 +1364,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                     {primaryGenreHub && (
                       <Link
                         href={ROUTES.GENRE(primaryGenreHub.slug)}
+                        prefetch={false}
                         className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-primary/40 text-primary hover:bg-primary/10 transition-colors"
                       >
                         {primaryGenreHub.label}
@@ -1372,6 +1374,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                       <Link
                         key={col.slug}
                         href={ROUTES.COLLECTION(col.slug)}
+                        prefetch={false}
                         className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border hover:border-primary/60 hover:text-primary transition-colors"
                       >
                         {col.label}
@@ -1389,6 +1392,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                         <li key={ed.bookId}>
                           <Link
                             href={ROUTES.READ(ed.bookId)}
+                            prefetch={false}
                             hrefLang={ed.languageCode}
                             className="inline-block px-2 py-0.5 rounded border border-border hover:border-primary/60 hover:text-primary transition-colors text-[11px]"
                           >
@@ -1409,6 +1413,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                         <li key={rel.id}>
                           <Link
                             href={ROUTES.READ(rel.id)}
+                            prefetch={false}
                             className="inline-block px-2 py-0.5 rounded border border-border hover:border-primary/60 hover:text-primary transition-colors text-[11px]"
                           >
                             {rel.title}

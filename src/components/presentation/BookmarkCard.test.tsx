@@ -734,7 +734,7 @@ describe('BookmarkCard', () => {
     );
 
     const img = screen.getByAltText('Cover of Pride and Prejudice');
-    expect(img).toHaveAttribute('src', '/api/books/content?id=1342&type=cover');
+    expect(img).toHaveAttribute('src', '/covers/1342.jpg');
 
     await act(async () => {
       fireEvent.error(img);
@@ -757,7 +757,7 @@ describe('BookmarkCard', () => {
     );
 
     const img = screen.getByAltText('Cover of Pride and Prejudice');
-    expect(img).toHaveAttribute('src', '/api/books/content?id=1342&type=cover');
+    expect(img).toHaveAttribute('src', '/covers/1342.jpg');
 
     await act(async () => {
       fireEvent.error(img);

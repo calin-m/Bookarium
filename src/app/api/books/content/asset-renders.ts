@@ -1,31 +1,23 @@
 /**
  * @module src/app/api/books/content/asset-renders
- * @scope Shared server-side R2 cover response helper (`fetchR2CoverAssetResponse` with `DEFAULT_R2_COVER_HEADERS`), bounded Satori `1200x630` OpenGraph reading card PNG cache/coalescer (`bookCardPngLru` / `MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64` via `og-card-renderer.ts`), and `HTTP 451` card jurisdiction gate shared across `/api/books/content`, `/covers/[file]`, and `/og/books/[file]`.
- * @invariant Enforce unified `HTTP 451` US + international copyright blocking (`503 no-store` fail-closed on transient Supabase metadata outages across both US and non-US callers, `404 no-store` on confirmed missing rows, and `503 no-store` for non-US unconfigured lookups) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), render neutral `ARCHIVE #<bookId>` / `Public Domain Volume #<bookId>` labels on standalone PNG cards via `renderCachedOgCardPng` (`__bookariumBookCardPngLru` + `__bookariumBookCardInFlight`, `clearBookCardPngCache()`) without unlinked Project Gutenberg trademark stamps (`1.E.5`), serve binary covers strictly from private Cloudflare R2 (`404 no-store` on miss/unconfigured, `502 no-store` on R2 error), and emit explicit `CONTENT_COVER_CACHE_CONTROL` / `CONTENT_CARD_CACHE_CONTROL` + `resolveVaryCountryHeader()` while never caching errors.
- * @rationale Centralizing cover streaming, isolate-local PNG coalescing, and shared Satori primitives prevents duplicated layout code and CPU amplification across internal API and crawler-accessible image routes.
- * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-084, ADR-086
+ * @scope Bounded Satori `1200x630` OpenGraph reading card PNG cache/coalescer (`bookCardPngLru` / `MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64` via `og-card-renderer.ts`) powering `/og/books/[file]` (re-exporting `enforceBookAssetJurisdictionGate` from `jurisdiction-gate.ts`).
+ * @invariant Enforce unified `HTTP 451` US + international copyright blocking (`503 no-store` fail-closed on transient Supabase metadata outages across both US and non-US callers, `404 no-store` on confirmed missing rows, and `503 no-store` for non-US unconfigured lookups) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), render neutral `ARCHIVE #<bookId>` / `Public Domain Volume #<bookId>` labels on standalone PNG cards via `renderCachedOgCardPng` (`__bookariumBookCardPngLru` + `__bookariumBookCardInFlight`, `clearBookCardPngCache()`) without unlinked Project Gutenberg trademark stamps (`1.E.5`), and emit explicit `CONTENT_CARD_CACHE_CONTROL` + `resolveBookAssetVaryHeader(metadata)` while never caching errors.
+ * @rationale Centralizing isolate-local PNG coalescing and shared Satori primitives keeps `/og/books/[file]` isolated from `/covers/[file]` and `/api/books/content` so non-OG routes never trace `next/og`, `@img/sharp`, or `resvg.wasm`.
+ * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-084, ADR-086, ADR-092
  */
 
 import React from 'react';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import type { ImageResponse } from 'next/og';
 import { SITE_CONFIG } from '@/config/site-config';
-import {
-  buildApiSecurityHeaders,
-  createNoStoreErrorResponse,
-} from '@/lib/api-utils';
-import { isBookPublicDomainInJurisdiction, type GenericBookInput } from '@/lib/copyright-engine';
-import {
-  resolveClientCountryWithSource,
-  resolveVaryCountryHeader,
-} from '@/lib/country-resolver';
+import { buildApiSecurityHeaders } from '@/lib/api-utils';
+import type { GenericBookInput } from '@/lib/copyright-engine';
 import { formatAuthorName } from '@/lib/utils';
 import {
   CARD_PALETTES,
   decodeReadingCardShareToken,
   quantizeShareCardProgress,
 } from '@/lib/reading-card-export';
-import { fetchR2CoverBytes } from '@/lib/r2-client';
 import {
   BoundedLruCache,
   getAnchoredMap,
@@ -36,22 +28,16 @@ import {
   createArchivalCardShell,
   renderCachedOgCardPng,
 } from '@/lib/og-card-renderer';
-import { consumeBookMetadataStatus, resolveBookMetadata } from './metadata-cache';
+import {
+  enforceBookAssetJurisdictionGate,
+  resolveBookAssetVaryHeader,
+  type CardJurisdictionResult,
+} from './jurisdiction-gate';
 
-export const CONTENT_COVER_CACHE_CONTROL =
-  'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000';
+export { enforceBookAssetJurisdictionGate, type CardJurisdictionResult };
 
 export const CONTENT_CARD_CACHE_CONTROL =
   'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
-
-export const DEFAULT_R2_COVER_HEADERS: Record<string, string> = {
-  'Content-Type': 'image/jpeg',
-  'Cache-Control': CONTENT_COVER_CACHE_CONTROL,
-  Vary: 'Accept-Encoding',
-  'Vercel-Cache-Tag': 'covers',
-  'X-Bookarium-Source': 'r2',
-  ...buildApiSecurityHeaders('same-origin'),
-};
 
 const MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64;
 
@@ -72,104 +58,11 @@ export function clearBookCardPngCache(): void {
   getBookCardInFlight().clear();
 }
 
-export type CardJurisdictionResult =
-  | { allowed: true; metadata: GenericBookInput | null }
-  | { allowed: false; response: NextResponse };
-
-/**
- * Evaluates US and international public domain clearance ahead of card PNG generation.
- * Disables cookie-based country fallback so CDN-cached responses cannot be poisoned by cookies.
- */
-export async function enforceBookAssetJurisdictionGate(
-  bookId: number,
-  request: NextRequest,
-  searchParams: URLSearchParams
-): Promise<CardJurisdictionResult> {
-  const { country, source } = resolveClientCountryWithSource(request, searchParams, {
-    allowCookieFallback: false,
-  });
-  const resolvedMetadata = await resolveBookMetadata(bookId);
-  const resolutionStatus = consumeBookMetadataStatus(bookId);
-
-  if (resolutionStatus === 'unavailable') {
-    return {
-      allowed: false,
-      response: createNoStoreErrorResponse(
-        'Unable to verify copyright clearance at this time.',
-        503,
-        {
-          country,
-          reason:
-            'Upstream metadata verification is temporarily unavailable. Asset streaming withheld under fail-closed protocol.',
-        }
-      ),
-    };
-  }
-
-  if (resolutionStatus === 'not_found') {
-    return {
-      allowed: false,
-      response: createNoStoreErrorResponse(
-        'Book metadata was not found in the catalog.',
-        404,
-        { country }
-      ),
-    };
-  }
-
-  if (country !== 'US' && !resolvedMetadata) {
-    return {
-      allowed: false,
-      response: createNoStoreErrorResponse(
-        'Unable to verify copyright clearance for your jurisdiction at this time.',
-        503,
-        {
-          country,
-          reason:
-            'Upstream metadata verification is unavailable. Streaming withheld under international fail-closed protocol.',
-        }
-      ),
-    };
-  }
-
-  if (resolvedMetadata) {
-    const evaluation = isBookPublicDomainInJurisdiction(resolvedMetadata, country);
-    if (!evaluation.isAllowed) {
-      return {
-        allowed: false,
-        response: NextResponse.json(
-          {
-            error: 'This work is protected by copyright in your jurisdiction and cannot be streamed.',
-            country: evaluation.country,
-            rule: evaluation.rule,
-            restrictingAuthor: evaluation.restrictingAuthor,
-            restrictingDeathYear: evaluation.restrictingDeathYear,
-            publicDomainYear: evaluation.publicDomainYear,
-            reason: evaluation.reason,
-          },
-          {
-            status: 451,
-            headers: {
-              'Content-Type': 'application/json',
-              Vary: resolveVaryCountryHeader(),
-              'Cache-Control':
-                source === 'geo-cookie' ? 'private, no-store' : 'public, s-maxage=86400',
-              ...buildApiSecurityHeaders('same-origin'),
-            },
-          }
-        ),
-      };
-    }
-  }
-
-  return { allowed: true, metadata: resolvedMetadata };
-}
-
-function buildBookCardPngHeaders(): Record<string, string> {
+function buildBookCardPngHeaders(varyHeader: string): Record<string, string> {
   return {
     'Content-Type': 'image/png',
     'Cache-Control': CONTENT_CARD_CACHE_CONTROL,
-    Vary: resolveVaryCountryHeader(),
+    Vary: varyHeader,
     ...buildApiSecurityHeaders('cross-origin'),
   };
 }
@@ -206,6 +99,8 @@ export async function renderBookCardAssetResponse(options: {
     : 0;
   const cacheKey = `${bookId}:${decoded.theme}:${decoded.includeProgress ? 1 : 0}:${quantizedProgress}:${rawTitle}:${displayAuthor}`;
 
+  const varyHeader = resolveBookAssetVaryHeader(metadata);
+
   return renderCachedOgCardPng({
     cacheKey,
     getCached: () => bookCardPngLru.get(cacheKey),
@@ -213,10 +108,10 @@ export async function renderBookCardAssetResponse(options: {
       bookCardPngLru.set(cacheKey, buffer);
     },
     inFlightMap: getBookCardInFlight(),
-    headers: buildBookCardPngHeaders(),
+    headers: buildBookCardPngHeaders(varyHeader),
     imageHeaders: {
       'Cache-Control': CONTENT_CARD_CACHE_CONTROL,
-      Vary: resolveVaryCountryHeader(),
+      Vary: varyHeader,
       ...buildApiSecurityHeaders('cross-origin'),
     },
     buildElement: () => {
@@ -368,44 +263,4 @@ export async function renderBookCardAssetResponse(options: {
       ]);
     },
   });
-}
-
-/**
- * Fetches binary cover bytes strictly from private Cloudflare R2 and maps errors cleanly.
- */
-export async function fetchR2CoverAssetResponse(
-  bookId: number,
-  buildSuccessHeaders: () => Record<string, string> = () => DEFAULT_R2_COVER_HEADERS
-): Promise<NextResponse> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-  try {
-    const coverResult = await fetchR2CoverBytes(bookId, controller.signal);
-    clearTimeout(timeoutId);
-
-    if (coverResult.status === 'ok') {
-      return new NextResponse(coverResult.bytes, {
-        status: 200,
-        headers: buildSuccessHeaders(),
-      });
-    }
-
-    if (coverResult.status === 'not_found' || coverResult.status === 'unconfigured') {
-      return createNoStoreErrorResponse(
-        'Cover artwork is not available in R2 asset storage.',
-        404
-      );
-    }
-
-    return createNoStoreErrorResponse(
-      'Failed to fetch cover image from R2 asset storage.',
-      502
-    );
-  } catch {
-    clearTimeout(timeoutId);
-    return createNoStoreErrorResponse(
-      'Failed to fetch cover image from R2 asset storage.',
-      502
-    );
-  }
 }

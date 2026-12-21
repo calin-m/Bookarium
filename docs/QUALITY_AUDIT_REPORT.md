@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 14 Dec 2026 09:34:54 GMT  
+**Last Generated**: Mon, 21 Dec 2026 21:09:16 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 376 passed  
-**Total Verified Tests**: 3495 passed  
+**Total Test Suites**: 382 passed  
+**Total Verified Tests**: 3513 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **376/376 test suites passed** (3495 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **382/382 test suites passed** (3513 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 91 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 213 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 215 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,19 +27,19 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.9%** (23989/24756) — *Target: $\ge$ 95%*
-- **Statements**: **95.61%** (25683/26860) — *Target: $\ge$ 95%*
-- **Functions**: **95.67%** (4826/5044) — *Target: $\ge$ 92%*
-- **Branches**: **87.88%** (23999/27306) — *Target: $\ge$ 85%*
+- **Lines**: **96.89%** (24091/24864) — *Target: $\ge$ 95%*
+- **Statements**: **95.59%** (25789/26976) — *Target: $\ge$ 95%*
+- **Functions**: **95.71%** (4844/5061) — *Target: $\ge$ 92%*
+- **Branches**: **87.85%** (24079/27407) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (376 Suites / 3495 Tests)
+## 🧪 Comprehensive Test Suite Catalog (382 Suites / 3513 Tests)
 
-### 🚀 App Routes & Pages (52 Suites · 308 Tests)
+### 🚀 App Routes & Pages (57 Suites · 319 Tests)
 
 <details>
-<summary><b><code>src/app/account/layout.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
 
 - ✔ `exposes accurate account metadata and blocks search engine indexing`
 - ✔ `renders children transparently without modifying DOM tree`
@@ -47,7 +47,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/account/page.test.tsx</code></b> (29 tests)</summary>
+<summary><b><code>src/app/(app)/account/page.test.tsx</code></b> (29 tests)</summary>
 
 - ✔ `renders guest prompt when unauthenticated and handles scroll to top via AccountBottomDock`
 - ✔ `renders Scholar Profile by default with serene identity ribbon, streak badge jump, and un-tabbed Habits & Accolades`
@@ -82,11 +82,388 @@
 </details>
 
 <details>
+<summary><b><code>src/app/(app)/auth/confirm-deletion/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `exposes account deletion title and blocks search engine indexing`
+- ✔ `renders children transparently without altering DOM tree`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/auth/confirm-deletion/page.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `renders loading state when isLoading is true`
+- ✔ `renders expired/invalid link state when unauthenticated`
+- ✔ `blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link`
+- ✔ `renders authenticated confirmation portal and handles successful deletion`
+- ✔ `renders error message if deleteAccount fails`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/auth/verify/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `enforces noindex, nofollow robots metadata for email verification interstitials`
+- ✔ `renders children transparently`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/auth/verify/page.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
+- ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
+- ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/copyright/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `exposes accurate copyright governance metadata and canonical url`
+- ✔ `renders children transparently without altering DOM tree`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/copyright/page.test.tsx</code></b> (12 tests)</summary>
+
+- ✔ `renders page header, badge, and back link to catalog`
+- ✔ `renders Section 1: 100% Public Domain Manifesto`
+- ✔ `renders Section 2: Multi-Jurisdiction Legal Matrix with Berne Convention rules`
+- ✔ `renders Section 3: Project Gutenberg Compliance and policy links`
+- ✔ `displays the email-free PUBLIC_USER_AGENT dynamically derived from SITE_CONFIG without stale legacy strings`
+- ✔ `renders Section 4: HTTP 451, geolocation, and fail-closed heuristics`
+- ✔ `renders Section 5: Notice & Takedown Protocol with GitHub tracker fallback when form is unconfigured`
+- ✔ `renders Section 5: Notice & Takedown Protocol with confidential intake portal when configured`
+- ✔ `renders Section 6: Upstream Open Cultural Archives and footer`
+- ✔ `handles navigation actions from Navbar`
+- ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
+- ✔ `renders jump-to-section navigation pills and constrains narrative prose with max-w-prose`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/error.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `renders heading, description, and action buttons`
+- ✔ `renders error digest when provided`
+- ✔ `calls reset handler when Try Again button is clicked`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/layout.test.tsx</code></b> (7 tests)</summary>
+
+- ✔ `should expose valid metadata with OpenGraph, Twitter, and canonical alternates`
+- ✔ `should render children within html structure alongside analytics and performance telemetry`
+- ✔ `should render Schema.org @graph JSON-LD script declaring WebSite and universal WebApplication entities`
+- ✔ `should gracefully handle cookie exception and fallback to US`
+- ✔ `should prefer trusted x-vercel-ip-country header over client-writable geo cookie`
+- ✔ `should read x-nonce header and forward cspNonce to Providers without throwing`
+- ✔ `should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/loading.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `renders an accessible loading screen with Bookarium branding and status announcement`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/not-found.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `renders heading, literary quote, and navigation links`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `skips DB catalog prefetch on RSC client transitions`
+- ✔ `hydrates resolved jurisdiction catalog data into HomeClient on direct SSR requests`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/privacy/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `exposes accurate privacy metadata, canonical url, and Twitter summary card`
+- ✔ `renders children transparently without modifying DOM tree`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/privacy/page.test.tsx</code></b> (7 tests)</summary>
+
+- ✔ `renders page header, data controller contact, and architectural manifesto with solid border-border`
+- ✔ `renders all core GDPR and ePrivacy disclosure sections accurately`
+- ✔ `provides working navigation links to catalog, account settings, and legal contact channels`
+- ✔ `surfaces configured external legal contact form links when NEXT_PUBLIC_LEGAL_CONTACT_FORM is active`
+- ✔ `handles Navbar view change callback by navigating via router`
+- ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
+- ✔ `renders jump-to-section navigation pills and constrains narrative blocks to editorial max-w-prose`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/read/[id]/layout.test.tsx</code></b> (13 tests)</summary>
+
+- ✔ `generates rich metadata for a curated hero classic (Frankenstein #84)`
+- ✔ `attaches verified ?s= share token to OpenGraph and Twitter card image URLs when x-bookarium-share-token is valid`
+- ✔ `provides safe noindex fallback metadata for invalid book ID`
+- ✔ `bypasses outbound network calls on client-side router navigation (rsc: 1 fast-path)`
+- ✔ `detects client-side navigation correctly from various Next.js headers`
+- ✔ `serves repeated requests from in-memory server cache without repeated database queries`
+- ✔ `renders children, upgraded Schema.org Book JSON-LD (ReadAction & fallback image), and BreadcrumbList script`
+- ✔ `includes /covers/<id>.jpg in OpenGraph and JSON-LD Book.image when R2 verifies cover existence`
+- ✔ `enriches OpenGraph tags, meta keywords, translators, lifespan dates, formats, and JSON-LD genre array from catalog metadata`
+- ✔ `marks explicitly confirmed-missing numeric book IDs as noindex while preserving fallback UI`
+- ✔ `emits robots noindex for US copyright-restricted works`
+- ✔ `falls back gracefully without noindex when catalog query times out or fails`
+- ✔ `skips R2 HEAD cover verification completely when bookData is null on missing IDs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/read/[id]/page.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `calls notFound() immediately for invalid, trailing-junk, INT4-overflow, or non-positive book IDs`
+- ✔ `resolves curated book metadata on SSR and passes initialBook to BookReaderClient`
+- ✔ `bypasses DB fetch on rsc: 1 client transitions unless book is already cached`
+- ✔ `calls notFound() only when configured Supabase cleanly confirms book ID does not exist`
+- ✔ `degrades gracefully without notFound() when Supabase lookup fails or is unconfigured`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/read/[id]/reader-layout-utils.test.ts</code></b> (25 tests)</summary>
+
+- ✔ `clears all cached items from serverMetadataCache and enforces LRU eviction at MAX_SERVER_METADATA_CACHE_ENTRIES`
+- ✔ `returns true when rsc header is 1`
+- ✔ `returns true when next-router-state-tree is present`
+- ✔ `returns true when next-router-prefetch is present`
+- ✔ `returns true when accept header includes text/x-component`
+- ✔ `returns false for standard SSR page loads`
+- ✔ `returns false when headers() throws`
+- ✔ `returns null for non-numeric or falsy book IDs`
+- ✔ `returns cached book immediately if present in serverMetadataCache`
+- ✔ `resolves bundled featured book and populates serverMetadataCache without HTTP requests when Supabase is unconfigured`
+- ✔ `resolves book directly from Supabase catalog when configured`
+- ✔ `degrades gracefully to bundled FEATURED_HERO_BOOKS when Supabase query times out or fails`
+- ✔ `records confirmed missing IDs only when configured Supabase cleanly returns not-found (not on timeouts or unconfigured env)`
+- ✔ `normalizes tags, lifespan contributors, formats, featured opening hooks, and Gutenberg URL without duplicates`
+- ✔ `extracts DB quote0 opening excerpts, handles non-English languages, epub fallbacks, and flags US copyright restriction`
+- ✔ `falls back safely when subjects, bookshelves, formats, and authentic authors are absent`
+- ✔ `anchors serverMetadataCache and confirmedNotFoundIds on globalThis`
+- ✔ `returns false when R2 is unconfigured and maps HEAD probe statuses safely`
+- ✔ `accepts strictly positive integer IDs up to MAX_READER_BOOK_ID and rejects malformed inputs`
+- ✔ `resolves request book and layout metadata bundle with cached metadata on full document loads`
+- ✔ `filters sentinel quote0 entries via filterValidBookPassages inside fetchBookData`
+- ✔ `expires cached server metadata entries after SERVER_METADATA_TTL_MS and isolates per-request isConfirmedMissing`
+- ✔ `bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions`
+- ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
+- ✔ `matches book bookshelves strictly against verified collection taxonomies`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/u/[username]/layout.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `generates rich profile metadata, canonical URL, Twitter card, and ProfilePage JSON-LD for public scholars`
+- ✔ `emits identical anti-enumeration noindex metadata and omits JSON-LD for private or nonexistent handles`
+- ✔ `bypasses database lookup on uncached client-side RSC navigations without locking noindex`
+- ✔ `includes book attribution in OpenGraph and Schema.org descriptions when bio originates from a highlight`
+- ✔ `forwards verified x-bookarium-share-token onto profile OpenGraph image URL and drops tampered tokens`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/u/[username]/page.test.tsx</code></b> (13 tests)</summary>
+
+- ✔ `renders public scholar profile with habits, accolades, and bookshelves`
+- ✔ `renders PrivateProfileNotice when profile does not exist in Supabase`
+- ✔ `renders PrivateProfileNotice when profile has is_public = false`
+- ✔ `resolves authenticated user profile from local store fallback when viewing own public profile`
+- ✔ `filters out private bookshelves and respects show_saved_books and show_custom_shelves toggles`
+- ✔ `handles empty username parameter and Navbar view navigation cleanly`
+- ✔ `resolves array username parameter, computes streak fallbacks from active_dates, and uses local store shelf fallbacks when viewing own profile`
+- ✔ `falls back to savedBooks General shelf when viewing own profile with no cloud shelves and handles Supabase query exceptions cleanly`
+- ✔ `falls back to local auth, accolades, habits, and bookshelf stores when offline query throws or errors`
+- ✔ `rejects wildcard handles (%) without querying Supabase and enforces exact case-insensitive handle equality against SQL _ wildcard matches`
+- ✔ `hydrates normalized bookshelf_items from public.books in one batch and falls back cleanly for withdrawn IDs`
+- ✔ `falls back to direct public.books hydration when Edge /api/books fails and uses local books for own profile`
+- ✔ `renders full-width layout-matched sanctuary skeleton while profile query is pending`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/u/[username]/profile-layout-utils.test.ts</code></b> (12 tests)</summary>
+
+- ✔ `normalizes URL-encoded scholar handles safely`
+- ✔ `collapses malformed handles directly to private_or_missing without querying Supabase`
+- ✔ `returns unavailable when Supabase is not configured`
+- ✔ `resolves public scholar profiles, caches hits, and evicts expired/LRU entries cleanly`
+- ✔ `neutralizes SQL ILIKE underscore wildcard matches and caches hidden accounts uniformly`
+- ✔ `returns unavailable without caching when query errors or throws`
+- ✔ `anchors serverProfileCache on globalThis for warm serverless reuse`
+- ✔ `preserves attributed highlight metadata on public scholar profile summaries`
+- ✔ `prefers indexed get_public_profile_by_username RPC when available and falls back cleanly on PGRST202`
+- ✔ `collapses malformed handles to private_or_missing and returns unavailable when Supabase is disabled`
+- ✔ `resolves server-verified identity, attribution, and privacy-gated summary counts for public scholars`
+- ✔ `returns unavailable instead of rendering partial zeroed counts when accolades or shelves fail`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/authors/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, formatted author cards with lifespans, and Schema.org JSON-LD`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/authors/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for verified authors and noindex fallback for unknown contributors`
+- ✔ `calls notFound() for unknown authors ahead of book search and renders author bibliography + breadcrumbs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/collections/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, JSON-LD, reading lists, categories, and cross-directory links`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/collections/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `emits self-canonical metadata for valid page >= 2 and noindex for out-of-range pages`
+- ✔ `permanently redirects /page/1, calls notFound() for invalid/empty slices, and renders page 2 pagination`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/collections/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for verified slugs and noindex for unknown slugs`
+- ✔ `calls notFound() ahead of book queries for missing slugs and renders books + JSON-LD for verified slugs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/eras/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, links to all historical eras, and Schema.org structured data`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/eras/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for valid era slugs and noindex for invalid slugs`
+- ✔ `calls notFound() ahead of queries for invalid eras and renders era works + breadcrumbs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/error.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `displays error message, optional digest, and triggers reset on retry`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/genres/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, CollectionPage/BreadcrumbList JSON-LD, and links to all 32 genres and 20 languages`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/genres/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `emits self-canonical metadata for valid page 2 and noindex for /page/1 or invalid page`
+- ✔ `redirects /page/1, enforces MAX_HUB_PAGE bounds, rejects empty pages, and renders page 2`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/genres/[slug]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata and noindex fallback for invalid slugs`
+- ✔ `calls notFound() for unknown genre slugs and renders CollectionPage JSON-LD + books for valid slugs`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/languages/[code]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates localized OpenGraph metadata and noindex fallback for invalid language codes`
+- ✔ `calls notFound() for unknown language codes and renders CollectionPage JSON-LD + books for valid codes`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `exposes static ISR-safe metadata and viewport matching site defaults`
+- ✔ `renders children, JSON-LD @graph, and PublicShellClient synchronously without dynamic headers or cookies`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/not-found.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `renders accessible 404 recovery links for genres and catalog`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/popular/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `generates canonical metadata for valid page 2 and noindex for out-of-range page`
+- ✔ `redirects /popular/page/1, enforces page bounds & empty page 404, and renders page 2`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(public)/popular/page.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `exposes canonical metadata, ranked works, verified author link, and page 2 pagination`
+
+</details>
+
+<details>
 <summary><b><code>src/app/api/books/content/asset-renders.test.ts</code></b> (3 tests)</summary>
 
-- ✔ `exports 30d cover and 24h card CDN cache directives`
+- ✔ `exports 24h card CDN cache directives`
 - ✔ `enforces HTTP 451 and non-US 503 fail-closed jurisdiction gates cleanly`
-- ✔ `renders 1200x630 PNG cards with CORP cross-origin and maps R2 cover states accurately`
+- ✔ `renders 1200x630 PNG cards with CORP cross-origin`
+
+</details>
+
+<details>
+<summary><b><code>src/app/api/books/content/cover-asset.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `exports 30d CDN cover cache directives and same-origin headers`
+- ✔ `streams verified R2 cover bytes and maps missing, unconfigured, and upstream failure states cleanly`
+
+</details>
+
+<details>
+<summary><b><code>src/app/api/books/content/jurisdiction-gate.test.ts</code></b> (6 tests)</summary>
+
+- ✔ `collapses Vary to Accept-Encoding for globally cleared Life+100 classics`
+- ✔ `preserves country Vary header when metadata is null or borderline modern`
+- ✔ `fails closed with 503 on unavailable metadata status`
+- ✔ `returns 404 on confirmed missing metadata`
+- ✔ `returns 503 for non-US caller when metadata is unconfigured/null`
+- ✔ `returns 451 when restricted in caller jurisdiction and allows when cleared`
 
 </details>
 
@@ -116,7 +493,7 @@
 - ✔ `fails closed with 503 when R2 is unconfigured and never contacts Project Gutenberg mirrors`
 - ✔ `strictly confines outgoing text requests to private Cloudflare R2 S3 endpoints with redirect: manual`
 - ✔ `protects backend from request flooding by enforcing 429 response`
-- ✔ `isolates ImageResponse CPU flood protection at 20 req/min/IP and blocks arbitrary query param injection`
+- ✔ `rejects legacy type=card and arbitrary query param injection with 400 no-store`
 - ✔ `enforces redirect: manual and rejects any 301/302 R2 upstream redirects`
 - ✔ `strips all upstream server headers and sets explicit sanitized response headers`
 - ✔ `rejects oversized R2 payloads and gzip bombs exceeding 15MB threshold`
@@ -124,12 +501,12 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (34 tests)</summary>
+<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (33 tests)</summary>
 
 - ✔ `should return 429 when client exceeds rate limits`
 - ✔ `should return 400 if neither url nor id is provided`
 - ✔ `should reject unknown query params, unsupported types, stray share tokens, and production ?country= overrides`
-- ✔ `routes type=card and type=cover requests through dedicated mode-scoped rate limiters`
+- ✔ `rejects legacy type=card with 400 no-store and routes type=cover through bookCoverRateLimiter`
 - ✔ `should reject ?url= proxy attempts and non-numeric book IDs cleanly with 400 no-store`
 - ✔ `should return HTTP 451 Unavailable For Legal Reasons when book is protected in UK`
 - ✔ `should return HTTP 451 in local development via ?country=GB query parameter without headers`
@@ -152,8 +529,7 @@
 - ✔ `fetches and gunzips books/<id>.txt.gz from private R2 and serves cached Tier 0 hits with X-Bookarium-Source: r2`
 - ✔ `returns 404 on R2 NoSuchKey and 502 on R2 error without falling back to Project Gutenberg mirrors`
 - ✔ `serves warm Tier 0 cached book text with max-age=86400 for browser + edge parity`
-- ✔ `renders a 1200x630 PNG reading card on the fly with or without a signed ?s= token`
-- ✔ `renders the canonical SITE_CONFIG.SITE_HOST domain footer in the type=card OpenGraph JSX tree`
+- ✔ `rejects type=card and share token ?s= with 400 no-store`
 - ✔ `rejects browser document navigations and cross-site subresources with 403 no-store without burning rate limits or contacting R2`
 - ✔ `keeps same-origin reader/cover fetches and cross-site type=card OG previews functional`
 - ✔ `blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations`
@@ -241,159 +617,12 @@
 </details>
 
 <details>
-<summary><b><code>src/app/auth/confirm-deletion/layout.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `exposes account deletion title and blocks search engine indexing`
-- ✔ `renders children transparently without altering DOM tree`
-
-</details>
-
-<details>
-<summary><b><code>src/app/auth/confirm-deletion/page.test.tsx</code></b> (5 tests)</summary>
-
-- ✔ `renders loading state when isLoading is true`
-- ✔ `renders expired/invalid link state when unauthenticated`
-- ✔ `blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link`
-- ✔ `renders authenticated confirmation portal and handles successful deletion`
-- ✔ `renders error message if deleteAccount fails`
-
-</details>
-
-<details>
-<summary><b><code>src/app/auth/verify/layout.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `enforces noindex, nofollow robots metadata for email verification interstitials`
-- ✔ `renders children transparently`
-
-</details>
-
-<details>
-<summary><b><code>src/app/auth/verify/page.test.tsx</code></b> (3 tests)</summary>
-
-- ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
-- ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
-- ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
-
-</details>
-
-<details>
-<summary><b><code>src/app/authors/page.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `exposes canonical metadata, formatted author cards with lifespans, and Schema.org JSON-LD`
-
-</details>
-
-<details>
-<summary><b><code>src/app/authors/[slug]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `generates canonical metadata for verified authors and noindex fallback for unknown contributors`
-- ✔ `calls notFound() for unknown authors ahead of book search and renders author bibliography + breadcrumbs`
-
-</details>
-
-<details>
-<summary><b><code>src/app/collections/page.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `exposes canonical metadata, JSON-LD, reading lists, categories, and cross-directory links`
-
-</details>
-
-<details>
-<summary><b><code>src/app/collections/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `emits self-canonical metadata for valid page >= 2 and noindex for out-of-range pages`
-- ✔ `permanently redirects /page/1, calls notFound() for invalid/empty slices, and renders page 2 pagination`
-
-</details>
-
-<details>
-<summary><b><code>src/app/collections/[slug]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `generates canonical metadata for verified slugs and noindex for unknown slugs`
-- ✔ `calls notFound() ahead of book queries for missing slugs and renders books + JSON-LD for verified slugs`
-
-</details>
-
-<details>
-<summary><b><code>src/app/copyright/layout.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `exposes accurate copyright governance metadata and canonical url`
-- ✔ `renders children transparently without altering DOM tree`
-
-</details>
-
-<details>
-<summary><b><code>src/app/copyright/page.test.tsx</code></b> (12 tests)</summary>
-
-- ✔ `renders page header, badge, and back link to catalog`
-- ✔ `renders Section 1: 100% Public Domain Manifesto`
-- ✔ `renders Section 2: Multi-Jurisdiction Legal Matrix with Berne Convention rules`
-- ✔ `renders Section 3: Project Gutenberg Compliance and policy links`
-- ✔ `displays the email-free PUBLIC_USER_AGENT dynamically derived from SITE_CONFIG without stale legacy strings`
-- ✔ `renders Section 4: HTTP 451, geolocation, and fail-closed heuristics`
-- ✔ `renders Section 5: Notice & Takedown Protocol with GitHub tracker fallback when form is unconfigured`
-- ✔ `renders Section 5: Notice & Takedown Protocol with confidential intake portal when configured`
-- ✔ `renders Section 6: Upstream Open Cultural Archives and footer`
-- ✔ `handles navigation actions from Navbar`
-- ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
-- ✔ `renders jump-to-section navigation pills and constrains narrative prose with max-w-prose`
-
-</details>
-
-<details>
 <summary><b><code>src/app/covers/[file]/route.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `rejects browser document navigations and cross-site subresource hotlinks with 403 no-store while allowing headerless crawlers`
 - ✔ `enforces valid .jpg numeric pattern, disallowed query params, and rate limiting`
 - ✔ `returns 404 no-store when R2 is unconfigured or cover object is absent`
 - ✔ `fails closed with 503 no-store if an unexpected exception occurs during cover resolution`
-
-</details>
-
-<details>
-<summary><b><code>src/app/eras/page.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `exposes canonical metadata, links to all historical eras, and Schema.org structured data`
-
-</details>
-
-<details>
-<summary><b><code>src/app/eras/[slug]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `generates canonical metadata for valid era slugs and noindex for invalid slugs`
-- ✔ `calls notFound() ahead of queries for invalid eras and renders era works + breadcrumbs`
-
-</details>
-
-<details>
-<summary><b><code>src/app/error.test.tsx</code></b> (3 tests)</summary>
-
-- ✔ `renders heading, description, and action buttons`
-- ✔ `renders error digest when provided`
-- ✔ `calls reset handler when Try Again button is clicked`
-
-</details>
-
-<details>
-<summary><b><code>src/app/genres/page.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `exposes canonical metadata, CollectionPage/BreadcrumbList JSON-LD, and links to all 32 genres and 20 languages`
-
-</details>
-
-<details>
-<summary><b><code>src/app/genres/[slug]/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `emits self-canonical metadata for valid page 2 and noindex for /page/1 or invalid page`
-- ✔ `redirects /page/1, enforces MAX_HUB_PAGE bounds, rejects empty pages, and renders page 2`
-
-</details>
-
-<details>
-<summary><b><code>src/app/genres/[slug]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `generates canonical metadata and noindex fallback for invalid slugs`
-- ✔ `calls notFound() for unknown genre slugs and renders CollectionPage JSON-LD + books for valid slugs`
 
 </details>
 
@@ -406,30 +635,9 @@
 </details>
 
 <details>
-<summary><b><code>src/app/languages/[code]/page.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/app/global-not-found.test.tsx</code></b> (1 tests)</summary>
 
-- ✔ `generates localized OpenGraph metadata and noindex fallback for invalid language codes`
-- ✔ `calls notFound() for unknown language codes and renders CollectionPage JSON-LD + books for valid codes`
-
-</details>
-
-<details>
-<summary><b><code>src/app/layout.test.tsx</code></b> (7 tests)</summary>
-
-- ✔ `should expose valid metadata with OpenGraph, Twitter, and canonical alternates`
-- ✔ `should render children within html structure alongside analytics and performance telemetry`
-- ✔ `should render Schema.org @graph JSON-LD script declaring WebSite and universal WebApplication entities`
-- ✔ `should gracefully handle cookie exception and fallback to US`
-- ✔ `should prefer trusted x-vercel-ip-country header over client-writable geo cookie`
-- ✔ `should read x-nonce header and forward cspNonce to Providers without throwing`
-- ✔ `should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint`
-
-</details>
-
-<details>
-<summary><b><code>src/app/loading.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `renders an accessible loading screen with Bookarium branding and status announcement`
+- ✔ `sets noindex metadata and renders 404 recovery anchors`
 
 </details>
 
@@ -438,13 +646,6 @@
 
 - ✔ `returns valid metadata complying with PWA standards`
 - ✔ `includes required icon sizes and purposes for desktop and mobile installation`
-
-</details>
-
-<details>
-<summary><b><code>src/app/not-found.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `renders heading, literary quote, and navigation links`
 
 </details>
 
@@ -458,59 +659,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/og/site.png/route.test.ts</code></b> (2 tests)</summary>
-
-- ✔ `renders 1200x630 PNG brand card with cross-origin CORP and CDN caching headers`
-- ✔ `rejects unexpected query parameters, rate-limit excess, and unexpected runtime failures cleanly`
-
-</details>
-
-<details>
-<summary><b><code>src/app/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `skips DB catalog prefetch on RSC client transitions`
-- ✔ `hydrates resolved jurisdiction catalog data into HomeClient on direct SSR requests`
-
-</details>
-
-<details>
-<summary><b><code>src/app/popular/page/[page]/page.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `generates canonical metadata for valid page 2 and noindex for out-of-range page`
-- ✔ `redirects /popular/page/1, enforces page bounds & empty page 404, and renders page 2`
-
-</details>
-
-<details>
-<summary><b><code>src/app/popular/page.test.tsx</code></b> (1 tests)</summary>
-
-- ✔ `exposes canonical metadata, ranked works, verified author link, and page 2 pagination`
-
-</details>
-
-<details>
-<summary><b><code>src/app/privacy/layout.test.tsx</code></b> (2 tests)</summary>
-
-- ✔ `exposes accurate privacy metadata, canonical url, and Twitter summary card`
-- ✔ `renders children transparently without modifying DOM tree`
-
-</details>
-
-<details>
-<summary><b><code>src/app/privacy/page.test.tsx</code></b> (7 tests)</summary>
-
-- ✔ `renders page header, data controller contact, and architectural manifesto with solid border-border`
-- ✔ `renders all core GDPR and ePrivacy disclosure sections accurately`
-- ✔ `provides working navigation links to catalog, account settings, and legal contact channels`
-- ✔ `surfaces configured external legal contact form links when NEXT_PUBLIC_LEGAL_CONTACT_FORM is active`
-- ✔ `handles Navbar view change callback by navigating via router`
-- ✔ `renders BackToTop button upon scrolling past threshold and triggers smooth scroll to top`
-- ✔ `renders jump-to-section navigation pills and constrains narrative blocks to editorial max-w-prose`
-
-</details>
-
-<details>
-<summary><b><code>src/app/providers.test.tsx</code></b> (17 tests)</summary>
+<summary><b><code>src/app/providers.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
@@ -529,67 +678,7 @@
 - ✔ `propagates SSR cspNonce strictly in memory via useCspNonce()`
 - ✔ `does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=`
 - ✔ `displays and dismisses account-deleted confirmation banner for ?account_deleted=true and clears registered QueryClient on auth teardown`
-
-</details>
-
-<details>
-<summary><b><code>src/app/read/[id]/layout.test.tsx</code></b> (13 tests)</summary>
-
-- ✔ `generates rich metadata for a curated hero classic (Frankenstein #84)`
-- ✔ `attaches verified ?s= share token to OpenGraph and Twitter card image URLs when x-bookarium-share-token is valid`
-- ✔ `provides safe noindex fallback metadata for invalid book ID`
-- ✔ `bypasses outbound network calls on client-side router navigation (rsc: 1 fast-path)`
-- ✔ `detects client-side navigation correctly from various Next.js headers`
-- ✔ `serves repeated requests from in-memory server cache without repeated database queries`
-- ✔ `renders children, upgraded Schema.org Book JSON-LD (ReadAction & fallback image), and BreadcrumbList script`
-- ✔ `includes /covers/<id>.jpg in OpenGraph and JSON-LD Book.image when R2 verifies cover existence`
-- ✔ `enriches OpenGraph tags, meta keywords, translators, lifespan dates, formats, and JSON-LD genre array from catalog metadata`
-- ✔ `marks explicitly confirmed-missing numeric book IDs as noindex while preserving fallback UI`
-- ✔ `emits robots noindex for US copyright-restricted works`
-- ✔ `falls back gracefully without noindex when catalog query times out or fails`
-- ✔ `skips R2 HEAD cover verification completely when bookData is null on missing IDs`
-
-</details>
-
-<details>
-<summary><b><code>src/app/read/[id]/page.test.tsx</code></b> (5 tests)</summary>
-
-- ✔ `calls notFound() immediately for invalid, trailing-junk, INT4-overflow, or non-positive book IDs`
-- ✔ `resolves curated book metadata on SSR and passes initialBook to BookReaderClient`
-- ✔ `bypasses DB fetch on rsc: 1 client transitions unless book is already cached`
-- ✔ `calls notFound() only when configured Supabase cleanly confirms book ID does not exist`
-- ✔ `degrades gracefully without notFound() when Supabase lookup fails or is unconfigured`
-
-</details>
-
-<details>
-<summary><b><code>src/app/read/[id]/reader-layout-utils.test.ts</code></b> (25 tests)</summary>
-
-- ✔ `clears all cached items from serverMetadataCache and enforces LRU eviction at MAX_SERVER_METADATA_CACHE_ENTRIES`
-- ✔ `returns true when rsc header is 1`
-- ✔ `returns true when next-router-state-tree is present`
-- ✔ `returns true when next-router-prefetch is present`
-- ✔ `returns true when accept header includes text/x-component`
-- ✔ `returns false for standard SSR page loads`
-- ✔ `returns false when headers() throws`
-- ✔ `returns null for non-numeric or falsy book IDs`
-- ✔ `returns cached book immediately if present in serverMetadataCache`
-- ✔ `resolves bundled featured book and populates serverMetadataCache without HTTP requests when Supabase is unconfigured`
-- ✔ `resolves book directly from Supabase catalog when configured`
-- ✔ `degrades gracefully to bundled FEATURED_HERO_BOOKS when Supabase query times out or fails`
-- ✔ `records confirmed missing IDs only when configured Supabase cleanly returns not-found (not on timeouts or unconfigured env)`
-- ✔ `normalizes tags, lifespan contributors, formats, featured opening hooks, and Gutenberg URL without duplicates`
-- ✔ `extracts DB quote0 opening excerpts, handles non-English languages, epub fallbacks, and flags US copyright restriction`
-- ✔ `falls back safely when subjects, bookshelves, formats, and authentic authors are absent`
-- ✔ `anchors serverMetadataCache and confirmedNotFoundIds on globalThis`
-- ✔ `returns false when R2 is unconfigured and maps HEAD probe statuses safely`
-- ✔ `accepts strictly positive integer IDs up to MAX_READER_BOOK_ID and rejects malformed inputs`
-- ✔ `resolves request book and layout metadata bundle with cached metadata on full document loads`
-- ✔ `filters sentinel quote0 entries via filterValidBookPassages inside fetchBookData`
-- ✔ `expires cached server metadata entries after SERVER_METADATA_TTL_MS and isolates per-request isConfirmedMissing`
-- ✔ `bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions`
-- ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
-- ✔ `matches book bookshelves strictly against verified collection taxonomies`
+- ✔ `filters automated navigator.webdriver analytics events via @vercel/analytics/next beforeSend`
 
 </details>
 
@@ -598,7 +687,7 @@
 
 - ✔ `returns valid crawler rules and sitemap location`
 - ✔ `allows public canonical pages while strictly disallowing query parameter search crawling and private routes`
-- ✔ `disallows bulk AI model-training and aggressive SEO bots while leaving Search and AI-Search bots allowed`
+- ✔ `allows social preview unfurlers on /og/books/ while disallowing bulk AI training and SEO bots`
 
 </details>
 
@@ -606,55 +695,7 @@
 <summary><b><code>src/app/sitemap.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `configures 24h ISR revalidation and exposes synchronous curated classics when Supabase is unconfigured`
-- ✔ `paginates up to Top 5,000 public-domain Supabase books without duplicates and falls back safely on errors`
-
-</details>
-
-<details>
-<summary><b><code>src/app/u/[username]/layout.test.tsx</code></b> (5 tests)</summary>
-
-- ✔ `generates rich profile metadata, canonical URL, Twitter card, and ProfilePage JSON-LD for public scholars`
-- ✔ `emits identical anti-enumeration noindex metadata and omits JSON-LD for private or nonexistent handles`
-- ✔ `bypasses database lookup on uncached client-side RSC navigations without locking noindex`
-- ✔ `includes book attribution in OpenGraph and Schema.org descriptions when bio originates from a highlight`
-- ✔ `forwards verified x-bookarium-share-token onto profile OpenGraph image URL and drops tampered tokens`
-
-</details>
-
-<details>
-<summary><b><code>src/app/u/[username]/page.test.tsx</code></b> (13 tests)</summary>
-
-- ✔ `renders public scholar profile with habits, accolades, and bookshelves`
-- ✔ `renders PrivateProfileNotice when profile does not exist in Supabase`
-- ✔ `renders PrivateProfileNotice when profile has is_public = false`
-- ✔ `resolves authenticated user profile from local store fallback when viewing own public profile`
-- ✔ `filters out private bookshelves and respects show_saved_books and show_custom_shelves toggles`
-- ✔ `handles empty username parameter and Navbar view navigation cleanly`
-- ✔ `resolves array username parameter, computes streak fallbacks from active_dates, and uses local store shelf fallbacks when viewing own profile`
-- ✔ `falls back to savedBooks General shelf when viewing own profile with no cloud shelves and handles Supabase query exceptions cleanly`
-- ✔ `falls back to local auth, accolades, habits, and bookshelf stores when offline query throws or errors`
-- ✔ `rejects wildcard handles (%) without querying Supabase and enforces exact case-insensitive handle equality against SQL _ wildcard matches`
-- ✔ `hydrates normalized bookshelf_items from public.books in one batch and falls back cleanly for withdrawn IDs`
-- ✔ `falls back to direct public.books hydration when Edge /api/books fails and uses local books for own profile`
-- ✔ `renders full-width layout-matched sanctuary skeleton while profile query is pending`
-
-</details>
-
-<details>
-<summary><b><code>src/app/u/[username]/profile-layout-utils.test.ts</code></b> (12 tests)</summary>
-
-- ✔ `normalizes URL-encoded scholar handles safely`
-- ✔ `collapses malformed handles directly to private_or_missing without querying Supabase`
-- ✔ `returns unavailable when Supabase is not configured`
-- ✔ `resolves public scholar profiles, caches hits, and evicts expired/LRU entries cleanly`
-- ✔ `neutralizes SQL ILIKE underscore wildcard matches and caches hidden accounts uniformly`
-- ✔ `returns unavailable without caching when query errors or throws`
-- ✔ `anchors serverProfileCache on globalThis for warm serverless reuse`
-- ✔ `preserves attributed highlight metadata on public scholar profile summaries`
-- ✔ `prefers indexed get_public_profile_by_username RPC when available and falls back cleanly on PGRST202`
-- ✔ `collapses malformed handles to private_or_missing and returns unavailable when Supabase is disabled`
-- ✔ `resolves server-verified identity, attribution, and privacy-gated summary counts for public scholars`
-- ✔ `returns unavailable instead of rendering partial zeroed counts when accolades or shelves fail`
+- ✔ `queries up to Top 1,000 public-domain Supabase books without duplicates and falls back safely on errors`
 
 </details>
 
@@ -1618,7 +1659,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 325 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 326 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (61 tests)</summary>
@@ -1910,12 +1951,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderLanguageDrawer.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/reader/ReaderLanguageDrawer.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `does not render content when isOpen is false`
 - ✔ `renders archival editions with language badges and current indicator`
 - ✔ `does not trigger onSelectTranslation when clicking current active edition`
 - ✔ `displays empty state when no translations exist`
+- ✔ `renders a loading notice while on-demand editions are being queried`
 - ✔ `renders with sepia and dark themes correctly`
 - ✔ `enforces offline parity: disables uncached editions and allows cached editions when offline`
 
@@ -2530,8 +2572,8 @@
 - ✔ `falls back to navigator.serviceWorker.controller when active/waiting/installing are null and handles registration rejection`
 - ✔ `registers on window load event when document.readyState is loading`
 - ✔ `does not attempt registration in development mode`
-- ✔ `handles install static precache + HTML asset discovery and activate stale cache cleanup`
-- ✔ `sanitizes CACHE_URLS messages (dropping //, cross-origin, /auth/, /api/ and enforcing 100-URL cap)`
+- ✔ `handles install static precache (even with no-store/private HTML shells) + HTML asset discovery and activate stale cache cleanup`
+- ✔ `sanitizes CACHE_URLS messages (dropping //, cross-origin, /auth/, /api/, enforcing 100-URL cap, and deduplicating /read/* shell warming)`
 - ✔ `rejects opaque/no-store/private responses, evicts non-immutable scripts cleanly, and caps HTML chunk extraction at 40`
 - ✔ `enforces cross-origin & /auth/ pass-through, /api/ 503 offline fallback, /read/* offline shell fallback, and _rsc anti-HTML guard`
 
@@ -2557,7 +2599,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (17 Suites · 220 Tests)
+### 🔐 Authentication, Security, Policy & SAST (17 Suites · 221 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (29 tests)</summary>
@@ -2775,11 +2817,12 @@
 </details>
 
 <details>
-<summary><b><code>src/proxy.test.ts</code></b> (16 tests)</summary>
+<summary><b><code>src/proxy.test.ts</code></b> (17 tests)</summary>
 
 - ✔ `calls updateSession with the incoming request`
 - ✔ `gracefully falls back to NextResponse.next when updateSession throws`
-- ✔ `exports valid matcher config`
+- ✔ `exports valid matcher config excluding stateless CDN covers, OG cards, content streams, public ISR hubs, and public JSON APIs`
+- ✔ `rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests`
 - ✔ `detects country from x-vercel-ip-country and stamps cookie and header`
 - ✔ `respects development query parameter override ?country=DE`
 - ✔ `falls back to existing cookie when no IP headers are present in production`
@@ -2870,8 +2913,8 @@
 - ✔ `passes against live privacy/page.tsx, copyright/page.tsx, and AccountDeleteModal.tsx specs`
 - ✔ `detects SW/cache/cookie/CDN TTL drift, bare 300 duration false-positives, missing offlineStorageLimitMb, and missing AccountDeleteModal warnings`
 - ✔ `strips JSX, single-line, and block/JSDoc comments before scanning legal disclosures`
-- ✔ `passes against live proxy, country-resolver, api-utils, auth callback, and supabase client modules`
-- ✔ `flags missing CSP header scrub, un-gated proxy/IP headers, missing callback no-store, or missing secure cookie binding`
+- ✔ `passes against live proxy, country-resolver, api-utils, auth callback, route guards, and supabase client modules`
+- ✔ `flags missing CSP header scrub, un-excluded stateless routes, missing guardContentAssetRequest, un-gated proxy/IP headers, missing callback no-store, or missing secure cookie binding`
 - ✔ `passes live src/lib/csp.ts and rejects missing nonce bypasses, unsafe-inline scripts, ungated eval, or raw JSON-LD`
 - ✔ `passes live src/lib/r2-client.ts and rejects missing redirect:manual, globalThis.fetch bypasses, PG host fallbacks, or missing caps`
 - ✔ `enforces control-flow dominance, globalThis.fetch, and HOF/specifier handlers in validateApiRoutesSecurityAst`
@@ -3407,7 +3450,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 585 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 586 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3728,7 +3771,7 @@
 - ✔ `strictly ignores DEV_COUNTRY environment variable in production`
 - ✔ `prioritizes x-vercel-ip-country edge header`
 - ✔ `ignores spoofed cf-ipcountry by default and honors it only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel`
-- ✔ `supports downstream x-bookarium-country header`
+- ✔ `supports downstream x-bookarium-country header when allowProxyHeader is enabled and rejects it when disabled`
 - ✔ `falls back to cookie if no edge IP headers exist in production`
 - ✔ `defaults to US when zero signals exist in production`
 - ✔ `ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false`
@@ -3984,7 +4027,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/r2-client.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/lib/r2-client.test.ts</code></b> (14 tests)</summary>
 
 - ✔ `validates R2 env configuration and rejects malformed account IDs or bucket names`
 - ✔ `generates deterministic AWS Signature V4 GET request headers for private R2 paths`
@@ -3999,6 +4042,7 @@
 - ✔ `probes R2 fallback archive formats in preference order via headR2AvailableArchiveFormat`
 - ✔ `cancels unread error bodies, keeps externalSignal live during archive streaming, and enforces per-chunk idle timeouts`
 - ✔ `enforces isAllowedR2EndpointUrl SSRF allowlist and rejects non-JPEG cover payloads`
+- ✔ `fetches and verifies raw .txt.gz bytes for gzip passthrough while rejecting HTML/invalid gzip headers`
 
 </details>
 
@@ -4306,7 +4350,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 442 Tests)
+### 🔄 Hooks & React Query (52 Suites · 443 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4370,7 +4414,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useBookTranslations.test.ts</code></b> (19 tests)</summary>
+<summary><b><code>src/hooks/queries/useBookTranslations.test.ts</code></b> (20 tests)</summary>
 
 - ✔ `strips subtitles after semicolons and colons`
 - ✔ `strips volume and part suffixes`
@@ -4391,6 +4435,7 @@
 - ✔ `prioritizes Tier 1 relational database editions when returned from /api/books/translations`
 - ✔ `covers edge-case helper branches, DB missing current volume injection, and translator/duplicate language prioritization`
 - ✔ `partitions translation React Query keys by effectiveCountry so jurisdiction changes refetch cleanly`
+- ✔ `hydrates SSR initialTranslations cleanly without issuing client API calls when enabled is false`
 
 </details>
 
@@ -4946,7 +4991,7 @@
 <details>
 <summary><b><code>src/hooks/useOfflineCoverImage.test.ts</code></b> (8 tests)</summary>
 
-- ✔ `routes empty, null, Gutenberg, and mirror cover URLs through same-origin /api/books/content without external hotlinking`
+- ✔ `routes empty, null, Gutenberg, and mirror cover URLs through same-origin /covers/<id>.jpg without external hotlinking`
 - ✔ `resolves default R2 cover URL for omitted coverUrl and sets imageError on load error`
 - ✔ `resolves same-origin R2 cover route, transitions cleanly to imageError on failure, and resets on prop change`
 - ✔ `loads a blob URL from IndexedDB when offline cover blob is available and revokes it on unmount`
@@ -5062,7 +5107,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (14 Suites · 173 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (14 Suites · 175 Tests)
 
 <details>
 <summary><b><code>scripts/ingest-catalog.test.ts</code></b> (8 tests)</summary>
@@ -5159,12 +5204,13 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/gutenberg-rsync.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>scripts/lib/gutenberg-rsync.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `enforces allowed rsync hosts, ftp.ibiblio.org-first auto ordering, sources, and error detection`
 - ✔ `resolves native rsync vs Windows WSL rsync and rejects deprecated HTTPS asset mode`
 - ✔ `validates allowed feed files and runs shell-free single-file rsync downloads`
 - ✔ `probes --list-only freshness metadata, ranks newer mtime first, parses --progress speed tokens, and aborts sustained <64 KB/s transfers`
+- ✔ `emits periodic heartbeat progress updates during silent rsync transfers and clears timer on close`
 
 </details>
 
@@ -5247,7 +5293,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (42 tests)</summary>
+<summary><b><code>scripts/sync-gutenberg-catalog.test.ts</code></b> (43 tests)</summary>
 
 - ✔ `parses empty or missing strings safely`
 - ✔ `parses single author with standard birth and death years`
@@ -5286,6 +5332,7 @@
 - ✔ `computes Two-Tier quote pool promotedIds, demotedIds, and candidatePoolIds and writes quote-diff.json`
 - ✔ `promotes strictly newer rsync mirrors via --list-only probes under auto, verifies exact size & SHA-256, and streams --progress telemetry`
 - ✔ `rejects truncated rsync transfers & HTML outage files, aborts throttled hosts <64 KB/s past 45s, and fails over across mirrors`
+- ✔ `supports official /cache/epub/feeds/ HTTPS primary with SHA-256/truncation/HTML guards and automatic rsync failover`
 - ✔ `appends Markdown rsync transport & SHA-256 summary rows to GITHUB_STEP_SUMMARY when configured`
 - ✔ `writes H2 Post-R2 Format Reconciliation summary with final patched snapshot SHA-256`
 - ✔ `preserves cached and live-DB copyright=true flags and defers brand-new unverified volumes during RDF outages`
@@ -5321,7 +5368,14 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (47 Suites · 202 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (48 Suites · 203 Tests)
+
+<details>
+<summary><b><code>src/components/layout/PublicShellClient.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `initializes saved theme on mount and filters webdriver analytics events`
+
+</details>
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>

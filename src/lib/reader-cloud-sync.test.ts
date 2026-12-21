@@ -113,7 +113,7 @@ describe('reader-cloud-sync', () => {
     ).toEqual({
       bookTitle: 'Frankenstein',
       bookAuthors: ['Shelley, Mary, 1797-1851'],
-      coverUrl: '/api/books/content?id=84&type=cover',
+      coverUrl: '/covers/84.jpg',
     });
 
     const decodedWithLocalFallback = decodeRemoteReadingPosition(
@@ -164,7 +164,7 @@ describe('reader-cloud-sync', () => {
     );
     expect(decodedFromCatalog.position.bookTitle).toBe('Frankenstein');
     expect(decodedFromCatalog.position.bookAuthors).toEqual(['Shelley, Mary, 1797-1851']);
-    expect(decodedFromCatalog.position.coverUrl).toBe('/api/books/content?id=84&type=cover');
+    expect(decodedFromCatalog.position.coverUrl).toBe('/covers/84.jpg');
   });
 
   it('resolves cached book metadata in memory via registered local pool or FEATURED_HERO_BOOKS while rejecting placeholders', () => {

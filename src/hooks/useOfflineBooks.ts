@@ -34,7 +34,7 @@ import {
   normalizeAuthorWithLifespans,
   resolveBestAuthorListFromPools,
 } from '@/lib/book-metadata';
-import { isValidRasterImageBlob } from '@/lib/utils';
+import { buildR2CoverUrl, isValidRasterImageBlob } from '@/lib/utils';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
@@ -635,11 +635,14 @@ export function useOfflineBooks() {
 
           let coverBlob: Blob | undefined;
           try {
-            const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
-            if (imgRes.ok) {
-              const candidateBlob = await imgRes.blob();
-              if (await isValidRasterImageBlob(candidateBlob)) {
-                coverBlob = candidateBlob;
+            const coverUrl = buildR2CoverUrl(book.id);
+            if (coverUrl) {
+              const imgRes = await fetch(coverUrl);
+              if (imgRes.ok) {
+                const candidateBlob = await imgRes.blob();
+                if (await isValidRasterImageBlob(candidateBlob)) {
+                  coverBlob = candidateBlob;
+                }
               }
             }
           } catch {
@@ -675,11 +678,14 @@ export function useOfflineBooks() {
 
           let coverBlob: Blob | undefined;
           try {
-            const imgRes = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}&type=cover`);
-            if (imgRes.ok) {
-              const candidateBlob = await imgRes.blob();
-              if (await isValidRasterImageBlob(candidateBlob)) {
-                coverBlob = candidateBlob;
+            const coverUrl = buildR2CoverUrl(book.id);
+            if (coverUrl) {
+              const imgRes = await fetch(coverUrl);
+              if (imgRes.ok) {
+                const candidateBlob = await imgRes.blob();
+                if (await isValidRasterImageBlob(candidateBlob)) {
+                  coverBlob = candidateBlob;
+                }
               }
             }
           } catch {

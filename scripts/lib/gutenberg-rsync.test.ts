@@ -313,4 +313,42 @@ describe('scripts/lib/gutenberg-rsync', () => {
     expect(boundedCalls[0]).toContain('--max-size=2097152');
     expect(boundedCalls[0]).toContain('--');
   });
+
+  it('emits periodic heartbeat progress updates during silent rsync transfers and clears timer on close', async () => {
+    vi.useFakeTimers();
+    try {
+      const heartbeats: Array<{ isHeartbeat?: boolean; transferredBytes: number }> = [];
+      const child = new EventEmitter() as EventEmitter & {
+        stdout: PassThrough;
+        stderr: PassThrough;
+        kill: ReturnType<typeof vi.fn>;
+      };
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = vi.fn();
+
+      const promise = runRsyncFileDownload({
+        fileName: 'rdf-files.tar.bz2',
+        destDir: process.cwd(),
+        host: 'aleph.gutenberg.org',
+        expectedBytes: 1000,
+        heartbeatIntervalMs: 30_000,
+        onProgress: (ev: { isHeartbeat?: boolean; transferredBytes: number }) => heartbeats.push(ev),
+        spawnFn: () => child,
+      });
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(heartbeats.length).toBeGreaterThanOrEqual(1);
+      expect(heartbeats[0].isHeartbeat).toBe(true);
+
+      const countBeforeClose = heartbeats.length;
+      child.emit('close', 0);
+      await promise;
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(heartbeats.length).toBe(countBeforeClose);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

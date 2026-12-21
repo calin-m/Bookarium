@@ -10,7 +10,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { CatalogBook } from '@/types/book.types';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import { evaluateLocalBookCopyright } from '@/lib/book-metadata';
-import { detectRasterImageMimeType } from '@/lib/utils';
+import { buildR2CoverUrl, detectRasterImageMimeType } from '@/lib/utils';
 import {
   getOfflineBook,
   getOfflineBookCover,
@@ -203,8 +203,10 @@ export async function resolveCoverAssetForExport(
   const linked = createLinkedAbortSignal([controller?.signal, externalSignal]);
 
   try {
+    const coverUrl = buildR2CoverUrl(targetBookId);
+    if (!coverUrl) return null;
     const res = await fetch(
-      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${targetBookId}&type=cover`,
+      coverUrl,
       linked.signal ? { signal: linked.signal } : undefined
     );
     if (!res.ok) return null;

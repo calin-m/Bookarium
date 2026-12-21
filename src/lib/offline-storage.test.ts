@@ -867,7 +867,7 @@ describe('offline-storage (IndexedDB engine)', () => {
         })
       );
       await fetchAndPatchOfflineCover(402);
-      expect(fetchSpy).toHaveBeenCalledWith('/api/books/content?id=402&type=cover', {
+      expect(fetchSpy).toHaveBeenCalledWith('/covers/402.jpg', {
         cache: 'force-cache',
       });
       expect(store.get(402)?.coverBlob).toBeDefined();
@@ -942,7 +942,7 @@ describe('offline-storage (IndexedDB engine)', () => {
             { timeout: 5000 }
           );
           expect(fetchSpy).toHaveBeenCalledTimes(1);
-          expect(fetchSpy).toHaveBeenCalledWith('/api/books/content?id=555&type=cover', {
+          expect(fetchSpy).toHaveBeenCalledWith('/covers/555.jpg', {
             cache: 'force-cache',
           });
 

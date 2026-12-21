@@ -2,7 +2,7 @@
  * @module src/lib/country-resolver
  * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`, `resolveCountryFromHeaderAndCookieStore`) mapping Edge Geo-IP headers, proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
  * @invariant Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
- * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
+ * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` (only when `allowProxyHeader !== false`, which defaults to `allowCookieFallback`) -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
  * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` and sharing SSR header/cookie precedence prevents HTTP 451 copyright circumvention while allowing zero-network local jurisdiction testing.
  * @adr ADR-036, ADR-042, ADR-086
  */
@@ -150,6 +150,12 @@ export interface ResolveCountryOptions {
    * stateless CDN-cached routes never vary or poison shared Edge cache entries on cookies.
    */
   allowCookieFallback?: boolean;
+  /**
+   * When `false`, skips Tier-6 `x-bookarium-country` header fallback so stateless routes
+   * bypassed by `src/proxy.ts` cannot have jurisdiction spoofed via raw client headers.
+   * Defaults to `allowCookieFallback`.
+   */
+  allowProxyHeader?: boolean;
 }
 
 export interface ResolvedClientCountry {
@@ -167,6 +173,7 @@ export function resolveClientCountryWithSource(
 ): ResolvedClientCountry {
   const isDev = process.env.NODE_ENV === 'development';
   const allowCookieFallback = options?.allowCookieFallback !== false;
+  const allowProxyHeader = options?.allowProxyHeader ?? allowCookieFallback;
 
   // --- Tier 1: Development URL Query Override (?country=XX) ---
   if (isDev) {
@@ -237,10 +244,12 @@ export function resolveClientCountryWithSource(
     }
   }
 
-  // --- Tier 6: Downstream Proxy Stamp Header (Production & Internal Route Handoff) ---
-  const proxyHeader = request.headers.get('x-bookarium-country')?.trim().toUpperCase().slice(0, 2);
-  if (proxyHeader && /^[A-Z]{2}$/.test(proxyHeader)) {
-    return { country: proxyHeader, source: 'proxy-header' };
+  // --- Tier 6: Downstream Proxy Stamp Header (Trusted Proxy Handoff Only) ---
+  if (allowProxyHeader) {
+    const proxyHeader = request.headers.get('x-bookarium-country')?.trim().toUpperCase().slice(0, 2);
+    if (proxyHeader && /^[A-Z]{2}$/.test(proxyHeader)) {
+      return { country: proxyHeader, source: 'proxy-header' };
+    }
   }
 
   // --- Tier 7: Session Cookie (Active/Stored Client Jurisdiction) ---
@@ -267,7 +276,7 @@ export function resolveClientCountryWithSource(
  *
  * In Production (`process.env.NODE_ENV === 'production'`):
  *   1. Edge IP Headers (`x-vercel-ip-country`, `cf-ipcountry` [non-Vercel], `request.geo?.country`)
- *   2. Downstream Proxy Stamp Header (`x-bookarium-country`)
+ *   2. Downstream Proxy Stamp Header (`x-bookarium-country`, unless `allowProxyHeader === false`)
  *   3. Session Cookie (`bookarium-geo-country`, unless `allowCookieFallback === false`)
  *   4. Fallback (`US`)
  */

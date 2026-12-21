@@ -1,7 +1,7 @@
 /**
  * @module src/lib/api-utils
  * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` strictly on plain-text `/api/books/content`, trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent` / `isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
  * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
@@ -63,7 +63,7 @@ export type ApiCorpPolicy = 'same-origin' | 'cross-origin';
 /**
  * Emits hardened response headers protecting Bookarium API payloads from MIME sniffing
  * and cross-origin hotlinking while explicitly permitting `cross-origin` embeds for
- * social OpenGraph reading cards (`?type=card`).
+ * social OpenGraph reading cards (`/og/books/[file]`).
  */
 export function buildApiSecurityHeaders(
   corpPolicy: ApiCorpPolicy = 'same-origin'
@@ -387,7 +387,23 @@ export const DISALLOWED_SCRAPER_BOT_USER_AGENTS = [
   'DotBot',
   'BLEXBot',
   'DataForSeoBot',
+  'Amazonbot',
+  'PetalBot',
+  'ImagesiftBot',
+  'Diffbot',
+  'Omgilibot',
+  'cohere-ai',
+  'Google-Extended',
+  'Barkrowler',
+  'SeznamBot',
+  'YandexBot',
+  'Baiduspider',
+  'Sogou',
 ] as const;
+
+const DISALLOWED_SCRAPER_BOT_UA_TOKENS = DISALLOWED_SCRAPER_BOT_USER_AGENTS.map((ua) =>
+  ua.toLowerCase()
+);
 
 const DISALLOWED_RAW_TEXT_UA_TOKENS = [
   'curl/',
@@ -403,8 +419,21 @@ const DISALLOWED_RAW_TEXT_UA_TOKENS = [
   'node-fetch',
   'postmanruntime/',
   'insomnia/',
-  ...DISALLOWED_SCRAPER_BOT_USER_AGENTS.map((ua) => ua.toLowerCase()),
+  ...DISALLOWED_SCRAPER_BOT_UA_TOKENS,
 ];
+
+/**
+ * Detects bulk AI model-training and aggressive SEO link-scraping crawlers
+ * listed in `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`Disallow: /` in `robots.ts`),
+ * leaving browsers, search engines, social unfurlers, and AI search bots unblocked.
+ */
+export function isDisallowedScraperBotUserAgent(
+  userAgent: string | null | undefined
+): boolean {
+  const normalized = String(userAgent || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return DISALLOWED_SCRAPER_BOT_UA_TOKENS.some((token) => normalized.includes(token));
+}
 
 interface ContentAssetRequestShape {
   url?: string;
@@ -464,7 +493,7 @@ function parseContentAssetTarget(request: ContentAssetRequestShape): {
 
 /**
  * Returns `true` for raw book payload `/api/books/content` requests (`''`, `'text'`, `'epub'`,
- * `'html_zip'`), never matching `type=cover`, `type=card`, `/covers/[file]`, or `/og/books/[file]`.
+ * `'html_zip'`), never matching `type=cover`, `/covers/[file]`, or `/og/books/[file]`.
  */
 export function isRawTextContentAssetRequest(request: ContentAssetRequestShape): boolean {
   const { pathname, contentType, malformed } = parseContentAssetTarget(request);
@@ -536,17 +565,12 @@ export function hasVerifiedSameOriginRequestContext(request: ContentAssetRequest
  * Evaluates W3C Fetch Metadata headers (`Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`)
  * and raw-text programmatic scraper rules on `/api/books/content` and `/covers/[file]` requests
  * to reject browser deeplinks, cross-site hotlinks, and raw-text scraper bots while leaving
- * first-party `<img>`/`fetch()` calls, `/covers/*`, `type=cover`, `type=card`, legacy browsers,
+ * first-party `<img>`/`fetch()` calls, `/covers/*`, `type=cover`, legacy browsers,
  * empty Node probes, and legitimate crawlers intact.
  */
 export function isBlockedContentAssetRequest(request: ContentAssetRequestShape): boolean {
   const { pathname, contentType, malformed } = parseContentAssetTarget(request);
   if (malformed) {
-    return false;
-  }
-
-  // Social reading card PNGs (`type=card`) explicitly allow cross-origin embedding (`CORP: cross-origin`).
-  if (contentType === 'card') {
     return false;
   }
 

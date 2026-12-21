@@ -330,6 +330,24 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
   let cspStaticJoined = '';
   let hasUngatedUnsafeEval = false;
   let hasProductionScriptUnsafeInline = false;
+  const allowedPublicIsrSources = new Set([
+    '/genres',
+    '/genres/:path*',
+    '/collections',
+    '/collections/:path*',
+    '/authors',
+    '/authors/:path*',
+    '/eras',
+    '/eras/:path*',
+    '/popular',
+    '/popular/:path*',
+    '/languages',
+    '/languages/:path*',
+  ]);
+  let publicIsrCspStaticJoined = '';
+  let hasPublicIsrUngatedUnsafeEval = false;
+  let foundPublicIsrHeaderRules = false;
+  let publicIsrPrefixArrayOk = true;
   const headerEntries = new Map();
 
   function recordHeaderPair(objNode, isConditionalNonDev = false) {
@@ -405,13 +423,82 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
                 init = init.callee.object;
               }
               inspectCspTemplateNode(init);
+            } else if (varPath.node.id && varPath.node.id.name === 'publicIsrCspHeader') {
+              let init = varPath.node.init;
+              while (init && init.type === 'CallExpression' && init.callee && init.callee.type === 'MemberExpression') {
+                init = init.callee.object;
+              }
+              if (init && init.type === 'TemplateLiteral') {
+                publicIsrCspStaticJoined = init.quasis
+                  .map((q) => String(q.value.cooked ?? q.value.raw ?? ''))
+                  .join(' ');
+                if (publicIsrCspStaticJoined.includes("'unsafe-eval'")) {
+                  hasPublicIsrUngatedUnsafeEval = true;
+                }
+                for (const expr of init.expressions || []) {
+                  if (expr.type === 'ConditionalExpression') {
+                    const testIsDev =
+                      expr.test && expr.test.type === 'Identifier' && expr.test.name === 'isDev';
+                    const consVal = getAstStringLiteralValue(expr.consequent) || '';
+                    const altVal = getAstStringLiteralValue(expr.alternate) || '';
+                    if ((consVal.includes("'unsafe-eval'") || altVal.includes("'unsafe-eval'")) && (!testIsDev || altVal.includes("'unsafe-eval'"))) {
+                      hasPublicIsrUngatedUnsafeEval = true;
+                    }
+                  } else if ((getAstStringLiteralValue(expr) || '').includes("'unsafe-eval'")) {
+                    hasPublicIsrUngatedUnsafeEval = true;
+                  }
+                }
+              }
+            } else if (
+              varPath.node.id &&
+              varPath.node.id.name === 'publicIsrPrefixes' &&
+              varPath.node.init &&
+              varPath.node.init.type === 'ArrayExpression'
+            ) {
+              foundPublicIsrHeaderRules = true;
+              for (const el of varPath.node.init.elements || []) {
+                const prefixVal = getAstStringLiteralValue(el);
+                if (!prefixVal || !allowedPublicIsrSources.has(prefixVal)) {
+                  publicIsrPrefixArrayOk = false;
+                }
+              }
             }
           },
           ObjectExpression(objPath) {
+            let sourceVal = null;
             for (const prop of objPath.node.properties) {
               if (prop.type === 'ObjectProperty' && prop.key && (prop.key.name || prop.key.value) === 'source') {
-                if (getAstStringLiteralValue(prop.value) === '/(.*)') {
+                sourceVal = getAstStringLiteralValue(prop.value);
+                if (sourceVal === '/(.*)') {
                   hasGlobalCatchAllSource = true;
+                }
+              }
+            }
+            if (sourceVal && !allowedPublicIsrSources.has(sourceVal)) {
+              for (const prop of objPath.node.properties) {
+                if (
+                  prop.type === 'ObjectProperty' &&
+                  prop.key &&
+                  (prop.key.name || prop.key.value) === 'headers' &&
+                  prop.value &&
+                  prop.value.type === 'ArrayExpression'
+                ) {
+                  for (const hObj of prop.value.elements || []) {
+                    if (hObj && hObj.type === 'ObjectExpression') {
+                      for (const hp of hObj.properties || []) {
+                        if (
+                          hp.type === 'ObjectProperty' &&
+                          hp.key &&
+                          (hp.key.name || hp.key.value) === 'value' &&
+                          hp.value &&
+                          hp.value.type === 'Identifier' &&
+                          hp.value.name === 'publicIsrCspHeader'
+                        ) {
+                          publicIsrPrefixArrayOk = false;
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -491,12 +578,37 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
       "CSP script-src must not contain 'unsafe-inline' in production (use per-request nonces in src/proxy.ts)."
     );
   }
+  if (foundPublicIsrHeaderRules) {
+    if (!publicIsrPrefixArrayOk) {
+      violations.push(
+        "publicIsrCspHeader ('unsafe-inline') may only target explicit zero-auth (public) discovery hub prefixes."
+      );
+    }
+    if (hasPublicIsrUngatedUnsafeEval) {
+      violations.push(
+        "publicIsrCspHeader 'unsafe-eval' must be strictly gated behind isDev (never active in production)."
+      );
+    }
+    if (
+      publicIsrCspStaticJoined &&
+      (!publicIsrCspStaticJoined.includes("default-src 'self'") ||
+        !publicIsrCspStaticJoined.includes("object-src 'none'") ||
+        !publicIsrCspStaticJoined.includes("frame-ancestors 'none'") ||
+        !publicIsrCspStaticJoined.includes("form-action 'self'") ||
+        !publicIsrCspStaticJoined.includes("base-uri 'self'"))
+    ) {
+      violations.push(
+        "publicIsrCspHeader must enforce default-src 'self', object-src 'none', frame-ancestors 'none', form-action 'self', and base-uri 'self'."
+      );
+    }
+  }
 
   return violations;
 }
 
 function auditProductionSecurityHeaderMap(headerMap, prefixLabel, options = {}) {
   const requirePrivacyHeaders = Boolean(options.requirePrivacyHeaders);
+  const allowPublicIsrScriptInline = Boolean(options.allowPublicIsrScriptInline);
   const violations = [];
 
   if (headerMap.get('x-frame-options') !== 'DENY') {
@@ -543,7 +655,7 @@ function auditProductionSecurityHeaderMap(headerMap, prefixLabel, options = {}) 
     violations.push(`${prefixLabel} production CSP must not contain 'unsafe-eval'.`);
   }
   const scriptSrc = extractCspDirective(csp, 'script-src');
-  if (scriptSrc.includes("'unsafe-inline'")) {
+  if (!allowPublicIsrScriptInline && scriptSrc.includes("'unsafe-inline'")) {
     violations.push(`${prefixLabel} production CSP script-src must not contain 'unsafe-inline'.`);
   }
   if (headerMap.has('x-powered-by')) {
@@ -2677,9 +2789,12 @@ function validateLiveHttpSecurityResponse(probeSpec, responseSnapshot) {
   }
 
   if (spec.expectSecurityHeaders) {
+    const allowPublicIsrScriptInline =
+      Boolean(spec.allowPublicIsrScriptInline) && Boolean(spec.forbidCspNonce);
     violations.push(
       ...auditProductionSecurityHeaderMap(headerMap, `Live probe ${label}`, {
         requirePrivacyHeaders: true,
+        allowPublicIsrScriptInline,
       })
     );
   }
@@ -2949,11 +3064,11 @@ function auditLegalDocumentationParity({
   const cleanDeleteModalSource = stripJsxAndScriptComments(deleteModalSource);
 
   if (typeof privacySource !== 'string' || privacySource.trim().length === 0) {
-    violations.push('src/app/privacy/page.tsx is missing or empty.');
+    violations.push('src/app/(app)/privacy/page.tsx is missing or empty.');
   } else {
     if (swCacheName && !cleanPrivacySource.includes(swCacheName)) {
       violations.push(
-        `Privacy documentation drift in src/app/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
+        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
       );
     }
     if (
@@ -2961,12 +3076,12 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
-        `Privacy documentation drift in src/app/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
+        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
       );
     }
     if (coverCacheTtlDays > 0 && !cleanPrivacySource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
-        `Privacy documentation drift in src/app/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
+        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
       );
     }
     if (
@@ -2974,13 +3089,13 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${defaultOfflineStorageLimitMb}\\s*MiB\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
-        `Privacy documentation drift in src/app/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
+        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
       );
     }
     for (const cookieName of requiredCookies) {
       if (cookieName && !cleanPrivacySource.includes(cookieName)) {
         violations.push(
-          `Privacy documentation drift in src/app/privacy/page.tsx: active cookie "${cookieName}" is undocumented.`
+          `Privacy documentation drift in src/app/(app)/privacy/page.tsx: active cookie "${cookieName}" is undocumented.`
         );
       }
     }
@@ -2992,28 +3107,28 @@ function auditLegalDocumentationParity({
     ]) {
       if (!cleanPrivacySource.includes(requiredToken)) {
         violations.push(
-          `Privacy documentation drift in src/app/privacy/page.tsx: missing required disclosure "${requiredToken}".`
+          `Privacy documentation drift in src/app/(app)/privacy/page.tsx: missing required disclosure "${requiredToken}".`
         );
       }
     }
     if (/Infrastructure Partners/i.test(cleanPrivacySource)) {
       violations.push(
-        'Privacy documentation drift in src/app/privacy/page.tsx: found retired/implied endorsement claim "Infrastructure Partners".'
+        'Privacy documentation drift in src/app/(app)/privacy/page.tsx: found retired/implied endorsement claim "Infrastructure Partners".'
       );
     }
   }
 
   if (typeof copyrightSource !== 'string' || copyrightSource.trim().length === 0) {
-    violations.push('src/app/copyright/page.tsx is missing or empty.');
+    violations.push('src/app/(app)/copyright/page.tsx is missing or empty.');
   } else {
     if (cdnTextSeconds > 0 && !cleanCopyrightSource.includes(String(cdnTextSeconds))) {
       violations.push(
-        `Copyright documentation drift in src/app/copyright/page.tsx: missing Edge CDN text TTL "${cdnTextSeconds}".`
+        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing Edge CDN text TTL "${cdnTextSeconds}".`
       );
     }
     if (cdnCoverSeconds > 0 && !cleanCopyrightSource.includes(String(cdnCoverSeconds))) {
       violations.push(
-        `Copyright documentation drift in src/app/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
+        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
       );
     }
     if (
@@ -3021,12 +3136,12 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanCopyrightSource)
     ) {
       violations.push(
-        `Copyright documentation drift in src/app/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
+        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
       );
     }
     if (coverCacheTtlDays > 0 && !cleanCopyrightSource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
-        `Copyright documentation drift in src/app/copyright/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL.`
+        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL.`
       );
     }
     for (const requiredToken of [
@@ -3036,6 +3151,7 @@ function auditLegalDocumentationParity({
       'ftp.ibiblio.org',
       'aleph.gutenberg.org',
       'gutenberg-epub/feeds',
+      'cache/epub/feeds',
       'Bookarium-Gatekeeper/1.0',
       '/og/books/[file]',
       'Project Gutenberg Literary Archive Foundation',
@@ -3043,14 +3159,14 @@ function auditLegalDocumentationParity({
     ]) {
       if (!cleanCopyrightSource.includes(requiredToken)) {
         violations.push(
-          `Copyright documentation drift in src/app/copyright/page.tsx: missing required compliance detail "${requiredToken}".`
+          `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing required compliance detail "${requiredToken}".`
         );
       }
     }
     for (const legacy of forbiddenLegacyPatterns) {
       if (legacy?.regex && legacy.regex.test(cleanCopyrightSource)) {
         violations.push(
-          `Copyright documentation drift in src/app/copyright/page.tsx: found retired/stale claim "${legacy.label}".`
+          `Copyright documentation drift in src/app/(app)/copyright/page.tsx: found retired/stale claim "${legacy.label}".`
         );
       }
     }
@@ -3088,7 +3204,6 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
     } else {
       let scrubsCsp = false;
       let scrubsCspReportOnly = false;
-      let coversInContentGuard = false;
       let matcherPattern = '';
 
       visitAstNodes(ast, (node) => {
@@ -3099,9 +3214,6 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
             const lower = arg0.toLowerCase();
             if (lower === 'content-security-policy') scrubsCsp = true;
             if (lower === 'content-security-policy-report-only') scrubsCspReportOnly = true;
-          }
-          if (methodName === 'startsWith' && arg0 === '/covers/') {
-            coversInContentGuard = true;
           }
         }
         if (
@@ -3120,18 +3232,83 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           'src/proxy.ts must scrub incoming "content-security-policy" and "content-security-policy-report-only" request headers.'
         );
       }
-      if (!coversInContentGuard) {
-        violations.push(
-          'src/proxy.ts must include "/covers/" routes inside Edge Fetch Metadata protection.'
-        );
-      }
       if (matcherPattern) {
         const matcherRegex = new RegExp(`^${matcherPattern}$`);
-        if (!matcherRegex.test('/covers/1342.jpg') || !matcherRegex.test('/og/books/1342.png')) {
+        const mustExcludeStateless = [
+          '/covers/1342.jpg',
+          '/og/books/1342.png',
+          '/og/site.png',
+          '/api/books',
+          '/api/books/content',
+          '/api/books/taxonomies',
+          '/api/books/translations',
+          '/api/profiles/card',
+          '/genres',
+          '/genres/gothic',
+          '/collections',
+          '/collections/detective-fiction',
+          '/authors',
+          '/authors/jane-austen',
+          '/eras',
+          '/eras/victorian',
+          '/popular',
+          '/popular/page/2',
+          '/languages/en',
+        ];
+        const mistakenlyMatched = mustExcludeStateless.filter((p) => matcherRegex.test(p));
+        if (mistakenlyMatched.length > 0) {
           violations.push(
-            'src/proxy.ts config.matcher must not exclude "/covers/*" or "/og/*" routes from Edge middleware.'
+            `src/proxy.ts config.matcher must exclude stateless CDN/API routes and public ISR hubs (${mistakenlyMatched.join(', ')}) from Edge middleware.`
           );
         }
+        const mustMatchProtected = [
+          '/',
+          '/read/1342',
+          '/account',
+          '/privacy',
+          '/copyright',
+          '/u/scholar',
+          '/auth/verify',
+        ];
+        const missedProtected = mustMatchProtected.filter((p) => !matcherRegex.test(p));
+        if (missedProtected.length > 0) {
+          violations.push(
+            `src/proxy.ts config.matcher must match protected HTML and content routes (${missedProtected.join(', ')}).`
+          );
+        }
+      }
+    }
+  }
+
+  for (const [routeLabel, routeCode] of [
+    ['src/app/covers/[file]/route.ts', sources.coversRouteCode],
+    ['src/app/api/books/content/route.ts', sources.contentRouteCode],
+  ]) {
+    if (typeof routeCode !== 'string') continue;
+    const { ast, error } = parseSecurityModuleAst(routeCode, {
+      sourceType: 'module',
+      plugins: ['typescript'],
+    });
+    if (error || !ast) {
+      violations.push(
+        `Failed to parse ${routeLabel} AST: ${error ? error.message : 'Unknown error'}`
+      );
+    } else {
+      let callsGuard = false;
+      visitAstNodes(ast, (node) => {
+        if (
+          node.type === 'CallExpression' &&
+          node.callee &&
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'guardContentAssetRequest'
+        ) {
+          callsGuard = true;
+        }
+      });
+      if (!callsGuard) {
+        violations.push(
+          `${routeLabel} must invoke "guardContentAssetRequest" directly to enforce Fetch Metadata anti-hotlink protection.`
+        );
       }
     }
   }
@@ -3147,10 +3324,17 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
       );
     } else {
       let hasCfIpCountry = false;
+      let hasProxyCountryHeader = false;
+      let hasAllowProxyHeaderGate = false;
       let hasVercelGate = false;
       let hasTrustCloudflareGate = false;
       visitAstNodes(ast, (node) => {
-        if (getAstStringLiteralValue(node) === 'cf-ipcountry') hasCfIpCountry = true;
+        const strVal = getAstStringLiteralValue(node);
+        if (strVal === 'cf-ipcountry') hasCfIpCountry = true;
+        if (strVal === 'x-bookarium-country') hasProxyCountryHeader = true;
+        if (node.type === 'Identifier' && node.name === 'allowProxyHeader') {
+          hasAllowProxyHeaderGate = true;
+        }
         if (node.type === 'MemberExpression' && isProcessEnvMemberExpr(node.object)) {
           const propName = getMemberPropertyName(node);
           if (propName === 'VERCEL') hasVercelGate = true;
@@ -3160,6 +3344,11 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
       if (hasCfIpCountry && (!hasVercelGate || !hasTrustCloudflareGate)) {
         violations.push(
           'src/lib/country-resolver.ts must gate "cf-ipcountry" reads behind process.env.VERCEL !== "1" and TRUST_CLOUDFLARE_HEADERS === "true".'
+        );
+      }
+      if (hasProxyCountryHeader && !hasAllowProxyHeaderGate) {
+        violations.push(
+          'src/lib/country-resolver.ts must gate "x-bookarium-country" reads behind "allowProxyHeader" so stateless routes ignore spoofed client headers.'
         );
       }
     }

@@ -615,6 +615,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
                       ) : (
                         <Link
                           href={ROUTES.READ(bioBookId)}
+                          prefetch={false}
                           data-testid="public-bio-read-link"
                           className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
                         >

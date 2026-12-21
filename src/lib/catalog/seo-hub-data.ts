@@ -6,6 +6,7 @@
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
  */
 
+import { cache } from 'react';
 import type { CatalogBook, CatalogResponse } from '@/types/book.types';
 import type { CatalogTaxonomyItem, TaxonomyKind } from '@/types/catalog.types';
 import type { DatabaseBook } from '@/types/database.types';
@@ -57,7 +58,7 @@ export const SSR_RELATED_READER_LIMIT = 4;
  * Resolves the caller's ISO jurisdiction code defensively inside Server Components (`headers()`/`cookies()`),
  * falling back to `'US'` when invoked outside active request scopes (e.g. unit tests).
  */
-export async function resolveSsrRequestCountry(): Promise<string> {
+export const resolveSsrRequestCountry = cache(async (): Promise<string> => {
   try {
     const cookieStore = await cookies();
     const headerStore = await headers();
@@ -66,7 +67,7 @@ export async function resolveSsrRequestCountry(): Promise<string> {
   } catch {
     return 'US';
   }
-}
+});
 
 function sortByPopularityAndId(books: CatalogBook[]): CatalogBook[] {
   return [...books].sort(
@@ -419,57 +420,57 @@ const fetchCachedCatalogTaxonomiesByKind = createOptionalDataCache(
  * Fetches pre-aggregated PG Categories, Reading Lists, or Top Authors from `public.catalog_taxonomies`
  * via 24h Data Cache, falling back cleanly to static curated constants in Mode 0 or empty databases.
  */
-export async function fetchCatalogTaxonomiesByKind(
-  kind: TaxonomyKind
-): Promise<CatalogTaxonomyItem[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const rows = await fetchCachedCatalogTaxonomiesByKind(kind);
-      if (rows.length > 0) {
-        return rows;
+export const fetchCatalogTaxonomiesByKind = cache(
+  async (kind: TaxonomyKind): Promise<CatalogTaxonomyItem[]> => {
+    if (isSupabaseConfigured()) {
+      try {
+        const rows = await fetchCachedCatalogTaxonomiesByKind(kind);
+        if (rows.length > 0) {
+          return rows;
+        }
+      } catch {
+        // Fall back to deterministic Mode-0 curated allowlist below
       }
-    } catch {
-      // Fall back to deterministic Mode-0 curated allowlist below
     }
+    return getCuratedTaxonomyFallback(kind);
   }
-  return getCuratedTaxonomyFallback(kind);
-}
+);
 
 /**
  * Resolves a `/collections/[slug]` hub item against pre-aggregated Reading Lists & Categories
  * (`null` when nonexistent so invalid slugs emit `404` before DB book queries).
  */
-export async function resolveCollectionTaxonomyBySlug(
-  slug?: string | null
-): Promise<CatalogTaxonomyItem | null> {
-  if (!slug || typeof slug !== 'string') return null;
-  const normalized = slug.trim().toLowerCase();
-  if (!normalized) return null;
+export const resolveCollectionTaxonomyBySlug = cache(
+  async (slug?: string | null): Promise<CatalogTaxonomyItem | null> => {
+    if (!slug || typeof slug !== 'string') return null;
+    const normalized = slug.trim().toLowerCase();
+    if (!normalized) return null;
 
-  const [readingLists, categories] = await Promise.all([
-    fetchCatalogTaxonomiesByKind('reading_list'),
-    fetchCatalogTaxonomiesByKind('category'),
-  ]);
-  return (
-    readingLists.find((item) => item.slug.toLowerCase() === normalized) ??
-    categories.find((item) => item.slug.toLowerCase() === normalized) ??
-    null
-  );
-}
+    const [readingLists, categories] = await Promise.all([
+      fetchCatalogTaxonomiesByKind('reading_list'),
+      fetchCatalogTaxonomiesByKind('category'),
+    ]);
+    return (
+      readingLists.find((item) => item.slug.toLowerCase() === normalized) ??
+      categories.find((item) => item.slug.toLowerCase() === normalized) ??
+      null
+    );
+  }
+);
 
 /**
  * Resolves a verified `/authors/[slug]` taxonomy item (`>= 3` readable books).
  */
-export async function resolveAuthorTaxonomyBySlug(
-  slug?: string | null
-): Promise<CatalogTaxonomyItem | null> {
-  if (!slug || typeof slug !== 'string') return null;
-  const normalized = slug.trim().toLowerCase();
-  if (!normalized) return null;
+export const resolveAuthorTaxonomyBySlug = cache(
+  async (slug?: string | null): Promise<CatalogTaxonomyItem | null> => {
+    if (!slug || typeof slug !== 'string') return null;
+    const normalized = slug.trim().toLowerCase();
+    if (!normalized) return null;
 
-  const authors = await fetchCatalogTaxonomiesByKind('author');
-  return authors.find((item) => item.slug.toLowerCase() === normalized) ?? null;
-}
+    const authors = await fetchCatalogTaxonomiesByKind('author');
+    return authors.find((item) => item.slug.toLowerCase() === normalized) ?? null;
+  }
+);
 
 async function queryCollectionHubBooksRaw(
   rawValue: string,

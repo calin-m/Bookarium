@@ -5,7 +5,7 @@ import { GET } from './route';
 import { SITE_CONFIG } from '@/config/site-config';
 import { profileCardRateLimiter } from '@/lib/rate-limiter';
 import { encodeProfileCardShareToken } from '@/lib/profile-card-export';
-import * as profileLayoutUtils from '@/app/u/[username]/profile-layout-utils';
+import * as profileLayoutUtils from '@/app/(app)/u/[username]/profile-layout-utils';
 import { clearPublicScholarCardCache } from './profile-card-render';
 
 describe('GET /api/profiles/card', () => {

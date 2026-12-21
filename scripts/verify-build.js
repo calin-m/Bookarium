@@ -414,6 +414,7 @@ function pass05SecretScanner() {
       'src/lib/catalog/seo-hub-data.ts',
       'src/app/api/profiles/card/profile-card-render.ts',
       'src/app/api/books/content/asset-renders.ts',
+      'src/app/api/books/content/cover-asset.ts',
       'src/proxy.ts',
     ]);
     const forbiddenExternalServerPackages = new Set([
@@ -836,6 +837,8 @@ function pass075SecurityAndSastAudit() {
         supabaseServerCode: readIfExists('src/lib/supabase/server.ts'),
         supabaseMiddlewareCode: readIfExists('src/lib/supabase/middleware.ts'),
         authCallbackCode: readIfExists('src/app/auth/callback/route.ts'),
+        coversRouteCode: readIfExists('src/app/covers/[file]/route.ts'),
+        contentRouteCode: readIfExists('src/app/api/books/content/route.ts'),
       })
     );
 
@@ -1490,10 +1493,17 @@ function pass5AdrValidation() {
         ? docText.replace(/<!-- BEGIN:latest-release -->[\s\S]*?<!-- END:latest-release -->/, '')
         : docText;
     const docLinkFileExtRe = /\.(?:md|sql|ts|tsx|js|jsx|css|yml|yaml|json|png|svg|ico|webp)$/i;
-    for (const linkMatch of linkCheckText.matchAll(/\]\(([^)\s]+)\)/g)) {
-      const rawTarget = linkMatch[1];
-      if (/^(?:https?:|mailto:|file:|#)/i.test(rawTarget)) continue;
-      const cleanTarget = rawTarget.split(/[?#]/)[0];
+    for (const linkMatch of linkCheckText.matchAll(
+      /\]\((?:<([^>\r\n]+)>|([^()\s]*(?:\([^()\s]*\)[^()\s]*)*))\)/g
+    )) {
+      const rawTarget = linkMatch[1] || linkMatch[2];
+      if (!rawTarget || /^(?:https?:|mailto:|file:|#)/i.test(rawTarget)) continue;
+      let cleanTarget = rawTarget.split(/[?#]/)[0];
+      try {
+        cleanTarget = decodeURIComponent(cleanTarget);
+      } catch {
+        // Keep raw target if percent-decoding fails
+      }
       if (!cleanTarget || !docLinkFileExtRe.test(cleanTarget)) continue;
       const resolvedTarget = cleanTarget.startsWith('/')
         ? path.join(rootDir, cleanTarget.slice(1))
@@ -1879,8 +1889,13 @@ function pass5AdrValidation() {
     // Forward Inventory Check: Every module in depGraph (src/**) and its co-located test must appear across the architecture corpus
     if (depGraph) {
       const normalizedArchLinks = new Set();
-      for (const m of archContent.matchAll(/\]\(([^)\s?#]+)(?:[?#][^)\s]*)?\)/g)) {
-        normalizedArchLinks.add(stripLeadingParentDirs(m[1]));
+      for (const m of archContent.matchAll(
+        /\]\((?:<([^>\r\n]+)>|([^()\s]*(?:\([^()\s]*\)[^()\s]*)*))\)/g
+      )) {
+        const rawTarget = (m[1] || m[2] || '').split(/[?#]/)[0];
+        if (rawTarget) {
+          normalizedArchLinks.add(stripLeadingParentDirs(rawTarget));
+        }
       }
       for (const modFile of depGraph.keys()) {
         if (!normalizedArchLinks.has(modFile)) {
@@ -1909,8 +1924,11 @@ function pass5AdrValidation() {
           continue;
         }
         if (inCodeFence) continue;
-        for (const linkMatch of docLine.matchAll(/\]\(([^)\s]+)\)/g)) {
-          const rawTarget = linkMatch[1];
+        for (const linkMatch of docLine.matchAll(
+          /\]\((?:<([^>\r\n]+)>|([^()\s]*(?:\([^()\s]*\)[^()\s]*)*))\)/g
+        )) {
+          const rawTarget = linkMatch[1] || linkMatch[2];
+          if (!rawTarget) continue;
           if (/^(?:https?:|mailto:|file:|#)/i.test(rawTarget)) continue;
           const cleanTarget = rawTarget.split(/[?#]/)[0].replace(/\/$/, '');
           if (!cleanTarget) continue;
@@ -2439,8 +2457,8 @@ function pass5AdrValidation() {
 
       try {
         const { auditLegalDocumentationParity } = require('./lib/sast-validators');
-        const privacyPagePath = path.join(rootDir, 'src', 'app', 'privacy', 'page.tsx');
-        const copyrightPagePath = path.join(rootDir, 'src', 'app', 'copyright', 'page.tsx');
+        const privacyPagePath = path.join(rootDir, 'src', 'app', '(app)', 'privacy', 'page.tsx');
+        const copyrightPagePath = path.join(rootDir, 'src', 'app', '(app)', 'copyright', 'page.tsx');
         const deleteModalPath = path.join(
           rootDir,
           'src',
@@ -2559,7 +2577,11 @@ function pass5AdrValidation() {
               );
             }
             bullets.forEach((b, bIdx) => {
-              if (typeof b === 'string' && b.length > 1200) {
+              if (typeof b !== 'string') {
+                docViolations.push(
+                  `Invalid non-string changelog bullet: Release [${rel.version}] bullet #${bIdx + 1} in scripts/generate-changelog.js must be a string (got ${typeof b}: ${String(b)}).`
+                );
+              } else if (b.length > 1200) {
                 docViolations.push(
                   `Per-Bullet Character Cap violation: Release [${rel.version}] bullet #${bIdx + 1} in scripts/generate-changelog.js is ${b.length} chars (exceeds 1,200 char maximum). Split into focused thematic bullets or open a new patch release.`
                 );
@@ -2855,6 +2877,7 @@ async function probeCompiledNextServer(rootDirPath) {
           expectedStatus: 403,
           expectNoStoreCache: true,
           expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(
@@ -2905,9 +2928,21 @@ async function probeCompiledNextServer(rootDirPath) {
           expectedStatus: 400,
           expectNoStoreCache: true,
           expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=invalid'),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=card (Retired legacy card alias)',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=card'),
       },
       {
         spec: {
@@ -3041,10 +3076,21 @@ async function probeCompiledNextServer(rootDirPath) {
       },
       {
         spec: {
-          path: '/genres',
+          path: '/privacy',
           expectedStatus: 200,
           expectSecurityHeaders: true,
           expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/privacy'),
+      },
+      {
+        spec: {
+          path: '/genres',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/genres'),
@@ -3054,7 +3100,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/genres/gothic',
           expectedStatus: 200,
           expectSecurityHeaders: true,
-          expectCspNonce: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/genres/gothic'),
@@ -3085,7 +3132,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/collections',
           expectedStatus: 200,
           expectSecurityHeaders: true,
-          expectCspNonce: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/collections'),
@@ -3095,7 +3143,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/authors',
           expectedStatus: 200,
           expectSecurityHeaders: true,
-          expectCspNonce: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/authors'),
@@ -3105,7 +3154,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/eras',
           expectedStatus: 200,
           expectSecurityHeaders: true,
-          expectCspNonce: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/eras'),
@@ -3115,7 +3165,8 @@ async function probeCompiledNextServer(rootDirPath) {
           path: '/popular',
           expectedStatus: 200,
           expectSecurityHeaders: true,
-          expectCspNonce: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/popular'),

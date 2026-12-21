@@ -29,8 +29,8 @@ describe('useCoverPalette', () => {
   it('normalizes blob and online cover cache keys consistently', () => {
     expect(resolveCoverPaletteKey(1342, null)).toBe('');
     expect(resolveCoverPaletteKey(1342, 'blob:https://bookarium.org/abc')).toBe('1342:blob');
-    expect(resolveCoverPaletteKey(1342, '/api/books/content?id=1342&type=cover')).toBe(
-      '1342:/api/books/content?id=1342&type=cover'
+    expect(resolveCoverPaletteKey(1342, '/covers/1342.jpg')).toBe(
+      '1342:/covers/1342.jpg'
     );
   });
 
@@ -61,7 +61,7 @@ describe('useCoverPalette', () => {
         }),
       {
         initialProps: {
-          activeCoverUrl: '/api/books/content?id=1342&type=cover',
+          activeCoverUrl: '/covers/1342.jpg',
           imageError: false,
           isRestricted: false,
           isUnavailableOffline: false,
@@ -100,7 +100,7 @@ describe('useCoverPalette', () => {
 
     // Restriction, offline unavailability, image error, and null URL suppress tokens cleanly
     rerender({
-      activeCoverUrl: '/api/books/content?id=1342&type=cover',
+      activeCoverUrl: '/covers/1342.jpg',
       imageError: false,
       isRestricted: true,
       isUnavailableOffline: false,
@@ -108,7 +108,7 @@ describe('useCoverPalette', () => {
     expect(result.current.resolvedCoverPalette).toBeNull();
 
     rerender({
-      activeCoverUrl: '/api/books/content?id=1342&type=cover',
+      activeCoverUrl: '/covers/1342.jpg',
       imageError: false,
       isRestricted: false,
       isUnavailableOffline: true,
@@ -116,7 +116,7 @@ describe('useCoverPalette', () => {
     expect(result.current.resolvedCoverPalette).toBeNull();
 
     rerender({
-      activeCoverUrl: '/api/books/content?id=1342&type=cover',
+      activeCoverUrl: '/covers/1342.jpg',
       imageError: true,
       isRestricted: false,
       isUnavailableOffline: false,
@@ -125,7 +125,7 @@ describe('useCoverPalette', () => {
 
     // Unblocked cache hit works synchronously even across blob URL switches
     rerender({
-      activeCoverUrl: '/api/books/content?id=1342&type=cover',
+      activeCoverUrl: '/covers/1342.jpg',
       imageError: false,
       isRestricted: false,
       isUnavailableOffline: false,

@@ -526,6 +526,26 @@ describe('useBookTranslations and helpers', () => {
       unmount();
       useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
     });
+
+    it('hydrates SSR initialTranslations cleanly without issuing client API calls when enabled is false', () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const { result } = renderHook(
+        () =>
+          useBookTranslations(
+            'Pride and Prejudice',
+            'Jane Austen',
+            1342,
+            ['en'],
+            false,
+            [{ bookId: 43647, title: 'Orgueil et Préjugé', languageCode: 'fr' }]
+          ),
+        { wrapper: createWrapper() }
+      );
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.translations.map((t) => t.bookId)).toEqual([1342, 43647]);
+    });
   });
 });
 

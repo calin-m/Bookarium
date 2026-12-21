@@ -382,6 +382,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Link
                 ref={accountTriggerRef}
                 href={ROUTES.ACCOUNT}
+                prefetch={false}
                 onClick={handleAccountClick}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') {
@@ -461,6 +462,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     <Link
                       href={ROUTES.ACCOUNT}
+                      prefetch={false}
                       role="menuitem"
                       onClick={() => setIsAccountMenuOpen(false)}
                       className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors"
@@ -482,6 +484,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     <Link
                       href={`${ROUTES.ACCOUNT}?tab=symposiums`}
+                      prefetch={false}
                       role="menuitem"
                       data-testid="navbar-hover-fellowship-link"
                       onClick={() => setIsAccountMenuOpen(false)}
@@ -506,6 +509,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {profile?.is_public && profile?.username && (
                       <Link
                         href={ROUTES.PUBLIC_PROFILE(profile.username)}
+                        prefetch={false}
                         role="menuitem"
                         data-testid="navbar-hover-public-profile-link"
                         onClick={() => setIsAccountMenuOpen(false)}

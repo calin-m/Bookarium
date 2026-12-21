@@ -441,7 +441,7 @@ describe('src/lib/book-metadata', () => {
         { name: 'Jane Austen', birth_year: 1775, death_year: 1817 },
       ]);
       expect(defaultBook.subjects).toEqual(['Domestic Fiction']);
-      expect(defaultBook.formats['image/jpeg']).toBe('/api/books/content?id=1342&type=cover');
+      expect(defaultBook.formats['image/jpeg']).toBe('/covers/1342.jpg');
       expect(defaultBook.download_count).toBe(0);
 
       const fallbackBook = featuredHeroToCatalogBook(

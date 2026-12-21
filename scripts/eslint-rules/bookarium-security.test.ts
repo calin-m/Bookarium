@@ -730,6 +730,43 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       expect(runtimeMirrorViolations[0].message).toContain(
         'runtime fetch() to Project Gutenberg mirrors in src/ is forbidden'
       );
+
+      const allowedOfficialFeeds = runRuleOnCode(
+        'enforce-gutenberg-and-copyright-policy',
+        `export async function goodOfficialFeeds() {
+          await fetch('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz');
+          await fetch('https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2');
+        }`,
+        'scripts/sync-gutenberg-catalog.js'
+      );
+      expect(allowedOfficialFeeds).toHaveLength(0);
+
+      const disallowedBookInCatalogSync = runRuleOnCode(
+        'enforce-gutenberg-and-copyright-policy',
+        `export async function badBookFetch() {
+          await fetch('https://www.gutenberg.org/ebooks/1342.txt.utf-8');
+        }`,
+        'scripts/sync-gutenberg-catalog.js'
+      );
+      expect(disallowedBookInCatalogSync).toHaveLength(1);
+
+      const disallowedFeedInR2Sync = runRuleOnCode(
+        'enforce-gutenberg-and-copyright-policy',
+        `export async function badFeedFetch() {
+          await fetch('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz');
+        }`,
+        'scripts/sync-r2-assets.js'
+      );
+      expect(disallowedFeedInR2Sync).toHaveLength(1);
+
+      const disallowedFeedInSrc = runRuleOnCode(
+        'enforce-gutenberg-and-copyright-policy',
+        `export async function badRuntimeFeedFetch() {
+          await fetch('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz');
+        }`,
+        'src/lib/r2-client.ts'
+      );
+      expect(disallowedFeedInSrc).toHaveLength(1);
     });
 
     it('permits registered R2 URL allowlist guard isAllowedR2EndpointUrl across CLI scripts', () => {

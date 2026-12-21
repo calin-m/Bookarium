@@ -126,6 +126,7 @@ export const PublicProfileBookshelvesSection: React.FC<PublicProfileBookshelvesS
                           ) : (
                             <Link
                               href={ROUTES.READ(item.book_id)}
+                              prefetch={false}
                               className="inline-flex items-center justify-center gap-1.5 flex-1 py-1.5 px-3 rounded-lg text-xs font-mono bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
                             >
                               <BookOpen className="w-3.5 h-3.5" />

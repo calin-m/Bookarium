@@ -14,6 +14,7 @@ import {
   resolveForwardedProtoIsHttps,
   isRawTextContentAssetRequest,
   isDisallowedRawTextBotUserAgent,
+  isDisallowedScraperBotUserAgent,
   DISALLOWED_SCRAPER_BOT_USER_AGENTS,
   hasVerifiedSameOriginRequestContext,
   isBlockedContentAssetRequest,
@@ -295,13 +296,8 @@ describe('api-utils', () => {
 
       expect(
         guardContentAssetRequest({
-          url: 'https://bookarium.vercel.app/api/books/content?id=1342&type=card',
-          nextUrl: { searchParams: new URLSearchParams('id=1342&type=card') },
-          headers: new Headers({
-            'sec-fetch-dest': 'document',
-            'sec-fetch-mode': 'navigate',
-            'sec-fetch-site': 'cross-site',
-          }),
+          url: 'https://bookarium.vercel.app/og/books/1342.png',
+          headers: new Headers(),
         })
       ).toBeNull();
 
@@ -503,7 +499,10 @@ describe('api-utils', () => {
       expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('ClaudeBot');
       for (const bot of DISALLOWED_SCRAPER_BOT_USER_AGENTS) {
         expect(isDisallowedRawTextBotUserAgent(`${bot}/1.0`)).toBe(true);
+        expect(isDisallowedScraperBotUserAgent(`${bot}/1.0`)).toBe(true);
       }
+      expect(isDisallowedScraperBotUserAgent('Mozilla/5.0 (compatible; Googlebot/2.1)')).toBe(false);
+      expect(isDisallowedScraperBotUserAgent(null)).toBe(false);
     });
   });
 

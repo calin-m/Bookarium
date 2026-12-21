@@ -1,16 +1,17 @@
 /**
  * @module src/proxy
- * @scope Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, Fetch Metadata & programmatic raw-text isolation on `/api/books/content*`, untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
- * @invariant Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) ahead of `updateSession` and SSR; scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on HTML document navigations (`shouldAttachDocumentCspNonce`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: no-referrer` on `/auth/verify`; short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content` and `/covers/*` plus disallowed raw-text destinations and explicit CLI/AI-training User-Agents strictly on plain-text `/api/books/content` (`guardContentAssetRequest` -> `403 no-store`, exempting `type=card` and headerless crawlers/Node probes without altering `Vary`); skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while skipping `bookarium-geo-country` cookies on stateless public API/asset paths and service-worker precaches (`!isPublicStatelessApi && !isSwPrecache`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
+ * @scope Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, early bulk-scraper `403` denial (`isDisallowedScraperBotUserAgent`), untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on `(app)` HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh while excluding stateless CDN-cached `/covers/*`, `/og/*`, `/api/books`, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`, and zero-auth `(public)` ISR discovery hubs (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`) from proxy execution.
+ * @invariant Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent`) with a cacheable `403` (`s-maxage=86400`) ahead of `updateSession` and SSR; exclude stateless CDN routes (`/covers/*`, `/og/*`, `/api/books` exact, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`) and read-only `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages*`) in `config.matcher` (while keeping `guardContentAssetRequest` enforced directly inside `/api/books/content/route.ts` and `/covers/[file]/route.ts`); scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on matched `(app)` HTML document navigations (`shouldAttachDocumentCspNonce`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: no-referrer` on `/auth/verify`; skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while only emitting `bookarium-geo-country` cookies on human interactive requests when missing or changed (`!isPublicStatelessApi && !isSwPrecache && !isPrefetchRequest && !isBotRequest`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
  * @invariant Bypass SSR token rotation on App Router RSC navigations (`rsc: 1`) outside `/account` and `/account/*`; only set `x-middleware-override-headers` when `validShareToken` or scrubbed spoofed internal headers are present on content asset routes.
- * @rationale Rejecting scanner probes and browser deeplinks/cross-site hotlinks at the Edge shields Serverless SSR, Supabase Auth, and private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while scoping per-request CSP nonces exclusively to HTML documents eliminates `'unsafe-inline'` script execution without breaking Edge caching or OAuth token refreshes.
- * @adr ADR-022, ADR-033, ADR-035, ADR-042, ADR-080, ADR-082
+ * @rationale Excluding `/api/books/content` and `(public)` ISR discovery hubs eliminates duplicate Fluid Compute invocations on Edge cache hits while retaining direct `guardContentAssetRequest` isolation inside content handlers and strict per-request CSP nonces across every authenticated/interactive `(app)` route.
+ * @adr ADR-022, ADR-033, ADR-035, ADR-042, ADR-080, ADR-082, ADR-092
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   buildApiSecurityHeaders,
   guardContentAssetRequest,
+  isDisallowedScraperBotUserAgent,
   isHttpsRequest,
   isScannerProbePathname,
 } from '@/lib/api-utils';
@@ -29,6 +30,20 @@ import {
 } from '@/lib/country-resolver';
 
 export { GEO_COOKIE_NAME, DEV_OVERRIDE_COOKIE_NAME } from '@/lib/country-resolver';
+
+const BOT_CRAWLER_UA_PATTERN =
+  /\b(?:bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|applebot|googlebot|bingbot|duckduckbot|yandex|baidu|chatgpt-user|oai-searchbot|perplexitybot)\b/i;
+
+function isPrefetchHeaderRequest(request: NextRequest): boolean {
+  const purpose = request.headers.get('purpose');
+  const secPurpose = request.headers.get('sec-purpose');
+  return (
+    purpose === 'prefetch' ||
+    Boolean(secPurpose && secPurpose.includes('prefetch')) ||
+    request.headers.get('next-router-prefetch') !== null ||
+    request.headers.get('x-middleware-prefetch') !== null
+  );
+}
 
 /**
  * Determines whether a request should skip server-side Supabase session refresh.
@@ -51,13 +66,8 @@ export function shouldSkipSessionRefresh(request: NextRequest): boolean {
     return true;
   }
 
-  const purpose = request.headers.get('purpose');
-  const secPurpose = request.headers.get('sec-purpose');
   if (
-    purpose === 'prefetch' ||
-    Boolean(secPurpose && secPurpose.includes('prefetch')) ||
-    request.headers.get('next-router-prefetch') !== null ||
-    request.headers.get('x-middleware-prefetch') !== null ||
+    isPrefetchHeaderRequest(request) ||
     request.headers.get('x-bookarium-sw-precache') === '1'
   ) {
     return true;
@@ -84,6 +94,17 @@ export async function proxy(request: NextRequest) {
       status: 404,
       headers: {
         'Cache-Control': 'public, s-maxage=86400',
+        ...buildApiSecurityHeaders('same-origin'),
+      },
+    });
+  }
+
+  const userAgent = request.headers.get('user-agent') || '';
+  if (isDisallowedScraperBotUserAgent(userAgent)) {
+    return new NextResponse('Forbidden', {
+      status: 403,
+      headers: {
+        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
         ...buildApiSecurityHeaders('same-origin'),
       },
     });
@@ -168,6 +189,8 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  const isPrefetch = isPrefetchHeaderRequest(request);
+  const isCrawlerBot = Boolean(userAgent && BOT_CRAWLER_UA_PATTERN.test(userAgent));
   if (!isPublicStatelessApi && !isSwPrecache) {
     const secureCookie = requestIsHttps;
     // If in development and the user passed ?country=XX, persist it to dev override cookie
@@ -185,14 +208,17 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    // Propagate to client-accessible cookie for synchronous UI evaluation
-    response.cookies.set(GEO_COOKIE_NAME, detectedCountry, {
-      path: '/',
-      sameSite: 'lax',
-      httpOnly: false, // Must be readable by client React hooks
-      secure: secureCookie,
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
+    // Propagate to client-accessible cookie only when missing/changed on human interactive loads
+    const existingGeoCookie = request.cookies.get(GEO_COOKIE_NAME)?.value;
+    if (!isPrefetch && !isCrawlerBot && existingGeoCookie !== detectedCountry) {
+      response.cookies.set(GEO_COOKIE_NAME, detectedCountry, {
+        path: '/',
+        sameSite: 'lax',
+        httpOnly: false, // Must be readable by client React hooks
+        secure: secureCookie,
+        maxAge: 60 * 60 * 24 * 7, // 7 days
+      });
+    }
   }
 
   if (documentCspHeader) {
@@ -217,7 +243,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|sw\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|sitemap\\.xml|(?:icons|images)/[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|sw\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|sitemap\\.xml|covers/|og/|api/profiles/|api/books/content(?:/|$)|api/books/taxonomies|api/books/translations|api/books/?$|(?:genres|collections|authors|eras|popular|languages)(?:/|$)|(?:icons|images)/[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };
 

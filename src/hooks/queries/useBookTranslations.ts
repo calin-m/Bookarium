@@ -2,7 +2,7 @@
  * @module
  * @scope Two-tier edition discovery hook (`useBookTranslations`) resolving alternate language editions
  *        via relational `/api/books/translations` links with root-title + author-surname fallback lookup.
- * @invariant Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, and partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists.
+ * @invariant Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists, and hydrate SSR-resolved editions (`initialTranslations`) without firing client API calls while `enabled` is false.
  * @invariant Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, preserving ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
  * @rationale Combines exact Wikidata FRBR links from Supabase with deterministic catalog search fallback so unseeded or locally tested books still surface sibling translations reliably.
  * @adr ADR-010, ADR-038, ADR-086
@@ -108,20 +108,61 @@ export function resolveLanguageLabel(code: string): string {
   return code.toUpperCase();
 }
 
+export interface InitialTranslationSeed {
+  bookId: number;
+  title: string;
+  languageCode: string;
+}
+
+function buildRelationalTranslationOptions(
+  results: Array<{ bookId: number; title: string; languageCode: string }>,
+  activeId: number,
+  currentLangs: string[],
+  title?: string
+): BookTranslationOption[] {
+  const options: BookTranslationOption[] = results.map((r) => ({
+    bookId: r.bookId,
+    title: r.title,
+    languageCode: r.languageCode,
+    languageLabel: resolveLanguageLabel(r.languageCode),
+    isCurrent: r.bookId === activeId,
+  }));
+
+  if (!options.some((o) => o.isCurrent)) {
+    for (const lang of currentLangs) {
+      const code = lang.toLowerCase();
+      options.unshift({
+        bookId: activeId,
+        title: title || 'Current Edition',
+        languageCode: code,
+        languageLabel: resolveLanguageLabel(code),
+        isCurrent: true,
+      });
+    }
+  }
+
+  return options.sort((a, b) => {
+    if (a.isCurrent && !b.isCurrent) return -1;
+    if (!a.isCurrent && b.isCurrent) return 1;
+    return a.languageLabel.localeCompare(b.languageLabel);
+  });
+}
+
 /**
  * React Query hook that discovers alternative language translations and editions
  * for the currently active book volume.
  * 
  * Uses a Two-Tier Resolution Architecture:
- * - Tier 1: Queries /api/books/translations?id=... for 100% verified Supabase relational editions.
- * - Tier 2: Gracefully falls back to local AST search filtering if DB returns 0 editions or is unseeded.
+ * - Tier 1: Hydrates `initialTranslations` from SSR or queries `/api/books/translations?id=...` for 100% verified Supabase relational editions.
+ * - Tier 2: Gracefully falls back to catalog search filtering if DB returns 0 editions or is unseeded.
  */
 export function useBookTranslations(
   title?: string,
   author?: string,
   currentBookId?: number,
   currentBookLanguages?: string[],
-  enabled = true
+  enabled = true,
+  initialTranslations?: InitialTranslationSeed[]
 ): UseBookTranslationsResult {
   const titleKeywords = useMemo(() => extractSignificantTitleKeywords(title || ''), [title]);
   const authorSurname = useMemo(() => extractAuthorSurname(author || ''), [author]);
@@ -194,38 +235,24 @@ export function useBookTranslations(
     gcTime: 1000 * 60 * 60,
   });
 
+  const seededDbEditions = useMemo(
+    () =>
+      (initialTranslations || []).filter(
+        (r) => typeof r.languageCode === 'string' && r.bookId > 0 && r.bookId !== currentBookId
+      ),
+    [initialTranslations, currentBookId]
+  );
+
   const translations = useMemo<BookTranslationOption[]>(() => {
     const activeId = currentBookId || 0;
 
-    // TIER 1: If relational translations exist in Supabase, return them with 100% precision
+    // TIER 1: If relational translations exist in Supabase (live or SSR-hydrated), return them with 100% precision
     if (hasDbEditions && dbData?.results) {
-      const options: BookTranslationOption[] = dbData.results.map((r) => ({
-        bookId: r.bookId,
-        title: r.title,
-        languageCode: r.languageCode,
-        languageLabel: resolveLanguageLabel(r.languageCode),
-        isCurrent: r.bookId === activeId,
-      }));
+      return buildRelationalTranslationOptions(dbData.results, activeId, currentLangs, title);
+    }
 
-      // Ensure current volume is represented
-      if (!options.some((o) => o.isCurrent)) {
-        for (const lang of currentLangs) {
-          const code = lang.toLowerCase();
-          options.unshift({
-            bookId: activeId,
-            title: title || 'Current Edition',
-            languageCode: code,
-            languageLabel: resolveLanguageLabel(code),
-            isCurrent: true,
-          });
-        }
-      }
-
-      return options.sort((a, b) => {
-        if (a.isCurrent && !b.isCurrent) return -1;
-        if (!a.isCurrent && b.isCurrent) return 1;
-        return a.languageLabel.localeCompare(b.languageLabel);
-      });
+    if (seededDbEditions.length > 0) {
+      return buildRelationalTranslationOptions(seededDbEditions, activeId, currentLangs, title);
     }
 
     // TIER 2: Fallback to client-side AST logic gates
@@ -307,7 +334,7 @@ export function useBookTranslations(
       if (!a.isCurrent && b.isCurrent) return 1;
       return a.languageLabel.localeCompare(b.languageLabel);
     });
-  }, [hasDbEditions, dbData, astData, currentBookId, title, author, currentLangs, authorSurname, titleKeywords]);
+  }, [hasDbEditions, dbData, seededDbEditions, astData, currentBookId, title, author, currentLangs, authorSurname, titleKeywords]);
 
   return {
     translations,

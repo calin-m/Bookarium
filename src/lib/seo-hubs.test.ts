@@ -92,7 +92,7 @@ describe('seo-hubs pure registry and locale/schema helpers', () => {
   });
 
   it('registers ERA_HUBS, POPULAR_HUB, MAX_HUB_PAGE, and canonical author slug normalization helpers', () => {
-    expect(MAX_HUB_PAGE).toBe(5);
+    expect(MAX_HUB_PAGE).toBe(2);
     expect(ERA_HUBS.length).toBeGreaterThanOrEqual(6);
     expect(POPULAR_HUB.slug).toBe('popular');
     expect(getEraHubBySlug(ERA_HUBS[0].slug)?.label).toBe(ERA_HUBS[0].label);

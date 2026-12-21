@@ -62,7 +62,7 @@ describe('lib/utils', () => {
       expect(extracted.html).toBeUndefined();
       expect(extracted.txt).toBe('/api/books/content?id=1342');
       expect(extracted.mobi).toBeUndefined();
-      expect(extracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
+      expect(extracted.coverImage).toBe('/covers/1342.jpg');
     });
 
     it('should reject unsafe or non-HTTPS format URLs and fall back cleanly when bookId is provided', () => {
@@ -127,6 +127,10 @@ describe('lib/utils', () => {
       expect(
         sanitizeBookFormatUrl('/api/books/content?id=1342&type=cover', { allowInternalContentPath: true })
       ).toBe('/api/books/content?id=1342&type=cover');
+      expect(sanitizeBookFormatUrl('/covers/1342.jpg')).toBeUndefined();
+      expect(
+        sanitizeBookFormatUrl('/covers/1342.jpg', { allowInternalContentPath: true })
+      ).toBe('/covers/1342.jpg');
       expect(sanitizeBookFormatUrl('//evil.example/api/books/content?id=1342', { allowInternalContentPath: true })).toBeUndefined();
       expect(sanitizeBookFormatUrl('/api/other?id=1342', { allowInternalContentPath: true })).toBeUndefined();
     });
@@ -294,14 +298,14 @@ describe('lib/utils', () => {
     it('synthesizes native EPUB, HTML archive, and cover-only (none) R2 format maps', () => {
       expect(buildR2BookFormats(1342, 'epub')).toEqual({
         'application/epub+zip': '/api/books/content?id=1342&type=epub',
-        'image/jpeg': '/api/books/content?id=1342&type=cover',
+        'image/jpeg': '/covers/1342.jpg',
       });
       expect(buildR2BookFormats(1342, 'html_zip')).toEqual({
         'text/html': '/api/books/content?id=1342&type=html_zip',
-        'image/jpeg': '/api/books/content?id=1342&type=cover',
+        'image/jpeg': '/covers/1342.jpg',
       });
       expect(buildR2BookFormats(1342, 'none')).toEqual({
-        'image/jpeg': '/api/books/content?id=1342&type=cover',
+        'image/jpeg': '/covers/1342.jpg',
       });
     });
 
@@ -313,13 +317,13 @@ describe('lib/utils', () => {
       );
       expect(epubExtracted.epub).toBe('/api/books/content?id=1342&type=epub');
       expect(epubExtracted.txt).toBeUndefined();
-      expect(epubExtracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
+      expect(epubExtracted.coverImage).toBe('/covers/1342.jpg');
 
       const noneExtracted = extractBookFormats({}, 1342, 'none');
       expect(noneExtracted.txt).toBeUndefined();
       expect(noneExtracted.epub).toBeUndefined();
       expect(noneExtracted.html).toBeUndefined();
-      expect(noneExtracted.coverImage).toBe('/api/books/content?id=1342&type=cover');
+      expect(noneExtracted.coverImage).toBe('/covers/1342.jpg');
     });
 
     it('detects authentic raster magic bytes, rejects spoofed blobs, and hardens resolveBookCoverUrl', async () => {
@@ -353,21 +357,11 @@ describe('lib/utils', () => {
         )
       ).toBe(false);
 
-      expect(resolveBookCoverUrl(1342, 'data:image/svg+xml,<svg/>')).toBe(
-        '/api/books/content?id=1342&type=cover'
-      );
-      expect(resolveBookCoverUrl(1342, 'javascript:alert(1)')).toBe(
-        '/api/books/content?id=1342&type=cover'
-      );
-      expect(resolveBookCoverUrl(1342, 'http://cdn.example.com/c.jpg')).toBe(
-        '/api/books/content?id=1342&type=cover'
-      );
-      expect(resolveBookCoverUrl(1342, '//evil.example/c.jpg')).toBe(
-        '/api/books/content?id=1342&type=cover'
-      );
-      expect(resolveBookCoverUrl(1342, '/\\evil.example/c.jpg')).toBe(
-        '/api/books/content?id=1342&type=cover'
-      );
+      expect(resolveBookCoverUrl(1342, 'data:image/svg+xml,<svg/>')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, 'javascript:alert(1)')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, 'http://cdn.example.com/c.jpg')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, '//evil.example/c.jpg')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, '/\\evil.example/c.jpg')).toBe('/covers/1342.jpg');
       expect(resolveBookCoverUrl(1342, 'data:image/png;base64,iVBORw0KGgo=')).toBe(
         'data:image/png;base64,iVBORw0KGgo='
       );

@@ -42,6 +42,7 @@ export const ScholarIdentityLink: React.FC<ScholarIdentityLinkProps> = ({
     return (
       <Link
         href={ROUTES.PUBLIC_PROFILE(cleanHandle)}
+        prefetch={false}
         target={openInNewTab ? '_blank' : undefined}
         rel={openInNewTab ? 'noopener noreferrer' : undefined}
         data-testid={testId}

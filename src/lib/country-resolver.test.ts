@@ -150,13 +150,17 @@ describe('country-resolver', () => {
       vi.unstubAllEnvs();
     });
 
-    it('supports downstream x-bookarium-country header', () => {
+    it('supports downstream x-bookarium-country header when allowProxyHeader is enabled and rejects it when disabled', () => {
       const req = new NextRequest('https://bookarium.vercel.app/api/books', {
         headers: {
           'x-bookarium-country': 'IT',
         },
       });
       expect(resolveClientCountry(req)).toBe('IT');
+      expect(resolveClientCountry(req, undefined, { allowCookieFallback: false })).toBe('US');
+      expect(
+        resolveClientCountry(req, undefined, { allowCookieFallback: false, allowProxyHeader: true })
+      ).toBe('IT');
     });
 
     it('falls back to cookie if no edge IP headers exist in production', () => {

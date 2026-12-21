@@ -81,6 +81,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
               {primaryAuthorHub ? (
                 <Link
                   href={ROUTES.AUTHOR(primaryAuthorHub.slug)}
+                  prefetch={false}
                   className="hover:text-primary underline-offset-4 hover:underline transition-colors"
                 >
                   {primaryAuthorHub.name}
@@ -95,6 +96,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
               {primaryGenreHub && (
                 <Link
                   href={ROUTES.GENRE(primaryGenreHub.slug)}
+                  prefetch={false}
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-primary/40 text-primary hover:bg-primary/10 transition-colors`}
                 >
                   {primaryGenreHub.label}
@@ -104,6 +106,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
                 <Link
                   key={col.slug}
                   href={ROUTES.COLLECTION(col.slug)}
+                  prefetch={false}
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider border border-border/80 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
                 >
                   {col.label}
@@ -164,6 +167,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
               <li key={ed.bookId}>
                 <Link
                   href={ROUTES.READ(ed.bookId)}
+                  prefetch={false}
                   hrefLang={ed.languageCode}
                   className={`inline-block px-2.5 py-1 rounded-md border border-border/60 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
                 >
@@ -187,6 +191,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
               <li key={related.id}>
                 <Link
                   href={ROUTES.READ(related.id)}
+                  prefetch={false}
                   className={`inline-block px-2.5 py-1 rounded-md border border-border/60 hover:border-primary/50 hover:text-primary transition-colors ${activeTheme.textMuted}`}
                 >
                   {related.title}

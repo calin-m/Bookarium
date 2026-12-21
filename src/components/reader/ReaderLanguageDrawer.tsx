@@ -15,6 +15,7 @@ export interface ReaderLanguageDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   translations?: BookTranslationOption[];
+  isLoading?: boolean;
   onSelectTranslation?: (bookId: number) => void;
   theme?: ReaderTheme;
 }
@@ -23,6 +24,7 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
   isOpen,
   onClose,
   translations = [],
+  isLoading = false,
   onSelectTranslation,
   theme = 'light',
 }) => {
@@ -64,7 +66,11 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            {translations.length === 0 ? (
+            {isLoading ? (
+              <div className={`text-center py-3 text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} ${activeTheme.textMuted}`}>
+                Checking catalog for archival editions...
+              </div>
+            ) : translations.length === 0 ? (
               <div className={`text-center py-3 text-xs font-mono rounded-lg border ${activeTheme.border} ${activeTheme.pill} ${activeTheme.textMuted}`}>
                 No other archival editions available in Gutenberg.
               </div>
@@ -151,6 +157,7 @@ export const ReaderLanguageDrawer: React.FC<ReaderLanguageDrawerProps> = ({
                   <Link
                     key={`${t.languageCode}-${t.bookId}`}
                     href={ROUTES.READ(t.bookId)}
+                    prefetch={false}
                     onClick={(e) => {
                       onClose();
                       if (t.isCurrent) {

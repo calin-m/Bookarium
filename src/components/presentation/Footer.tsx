@@ -100,6 +100,7 @@ export const Footer: React.FC = () => {
                 <li key={col.slug}>
                   <Link
                     href={ROUTES.GENRE(col.slug)}
+                    prefetch={false}
                     className="hover:text-primary transition-colors inline-block py-0.5 underline-offset-4 hover:underline"
                   >
                     {col.anchorText}
@@ -109,6 +110,7 @@ export const Footer: React.FC = () => {
               <li className="pt-1">
                 <Link
                   href={ROUTES.GENRES}
+                  prefetch={false}
                   className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
                 >
                   All Genres & Languages →
@@ -117,6 +119,7 @@ export const Footer: React.FC = () => {
               <li>
                 <Link
                   href={ROUTES.COLLECTIONS}
+                  prefetch={false}
                   className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
                 >
                   Curated Reading Lists →
@@ -125,6 +128,7 @@ export const Footer: React.FC = () => {
               <li>
                 <Link
                   href={ROUTES.AUTHORS}
+                  prefetch={false}
                   className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
                 >
                   Classic Authors →
@@ -133,6 +137,7 @@ export const Footer: React.FC = () => {
               <li>
                 <Link
                   href={ROUTES.ERAS}
+                  prefetch={false}
                   className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
                 >
                   Historical Eras →
@@ -141,6 +146,7 @@ export const Footer: React.FC = () => {
               <li>
                 <Link
                   href={ROUTES.POPULAR}
+                  prefetch={false}
                   className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
                 >
                   Most Popular Classics →
@@ -160,12 +166,14 @@ export const Footer: React.FC = () => {
             <div className="pt-1 flex flex-col gap-1">
               <Link
                 href={ROUTES.PRIVACY}
+                prefetch={false}
                 className="text-xs font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 underline-offset-4 hover:underline py-1"
               >
                 Privacy & Data Architecture →
               </Link>
               <Link
                 href={ROUTES.COPYRIGHT}
+                prefetch={false}
                 className="text-xs font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 underline-offset-4 hover:underline py-1"
               >
                 Copyright & Licensing →

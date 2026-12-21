@@ -1,18 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import React from 'react';
 import zlib from 'node:zlib';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
-import { SITE_CONFIG } from '@/config/site-config';
 import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache';
 import { sampleBookText } from '@/mocks/handlers';
 import {
   bookContentRateLimiter,
   bookContentUnverifiedRateLimiter,
-  bookCardRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
-import { encodeReadingCardShareToken } from '@/lib/reading-card-export';
 
 describe('GET /api/books/content', () => {
   /**
@@ -50,7 +46,6 @@ describe('GET /api/books/content', () => {
     vi.stubEnv('R2_SECRET_ACCESS_KEY', '');
     bookContentRateLimiter.reset();
     bookContentUnverifiedRateLimiter.reset();
-    bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
     clearBookContentCache();
@@ -121,20 +116,13 @@ describe('GET /api/books/content', () => {
     vi.unstubAllEnvs();
   });
 
-  it('routes type=card and type=cover requests through dedicated mode-scoped rate limiters', async () => {
-    const cardSpy = vi.spyOn(bookCardRateLimiter, 'check').mockReturnValueOnce({
-      success: false,
-      limit: 20,
-      remaining: 0,
-      resetMs: 30000,
-    });
-    const cardBlocked = await GET(
+  it('rejects legacy type=card with 400 no-store and routes type=cover through bookCoverRateLimiter', async () => {
+    const cardRejected = await GET(
       new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card')
     );
-    expect(cardSpy).toHaveBeenCalledTimes(1);
-    expect(cardBlocked.status).toBe(429);
-    expect(cardBlocked.headers.get('X-RateLimit-Limit')).toBe('20');
-    expect(cardBlocked.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    expect(cardRejected.status).toBe(400);
+    expect(cardRejected.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(cardRejected.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
 
     const coverSpy = vi.spyOn(bookCoverRateLimiter, 'check').mockReturnValueOnce({
       success: false,
@@ -295,15 +283,6 @@ describe('GET /api/books/content', () => {
       const textJson = await textRes.json();
       expect(textJson.country).toBe('US');
       expect(textJson.rule).toBe('US_PUBLIC_DOMAIN');
-
-      const cardReq = new NextRequest('http://localhost:3000/api/books/content?id=90123&type=card', {
-        headers: {
-          'x-vercel-ip-country': 'US',
-        },
-      });
-      const cardRes = await GET(cardReq);
-      expect(cardRes.status).toBe(451);
-      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       clientSpy.mockRestore();
       fetchSpy.mockRestore();
@@ -377,7 +356,8 @@ describe('GET /api/books/content', () => {
     expect(res.headers.get('Content-Type')).toContain('text/plain');
     expect(res.headers.get('Cache-Control')).toContain('max-age=86400');
     expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
-    expect(res.headers.get('Vary')).toContain('x-vercel-ip-country');
+    // Book 1342 (Jane Austen, d. 1817) clears Life+100 worldwide -> collapses Vary to Accept-Encoding
+    expect(res.headers.get('Vary')).toBe('Accept-Encoding');
     expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
     expect(String(fetchSpy.mock.calls[0][0])).toContain('/bookarium-assets/books/1342.txt.gz');
     const text = await res.text();
@@ -847,72 +827,20 @@ describe('GET /api/books/content', () => {
     });
   });
 
-  describe('Stateless OpenGraph Social Reading Card (type=card)', () => {
-    it('renders a 1200x630 PNG reading card on the fly with or without a signed ?s= token', async () => {
-      const signedToken = encodeReadingCardShareToken({
-        bookId: 1342,
-        title: 'Pride and Prejudice',
-        author: 'Jane Austen',
-        theme: 'sepia',
-        includeProgress: true,
-        progress: 64,
-        currentSection: 12,
-        totalSections: 61,
-      });
-
-      const reqWithToken = new NextRequest(
-        `http://localhost:3000/api/books/content?id=1342&type=card&s=${signedToken}`
+  describe('Legacy type=card Rejection', () => {
+    it('rejects type=card and share token ?s= with 400 no-store', async () => {
+      const cardRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card')
       );
-      const resWithToken = await GET(reqWithToken);
+      expect(cardRes.status).toBe(400);
+      expect(cardRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+      expect(cardRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
 
-      expect(resWithToken.status).toBe(200);
-      expect(resWithToken.headers.get('Content-Type')).toContain('image/png');
-      expect(resWithToken.headers.get('Cache-Control')).toContain('s-maxage=86400');
-      expect(resWithToken.headers.get('Vercel-Cache-Tag')).toBeNull();
-      expect(resWithToken.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
-      expect(resWithToken.headers.get('X-Content-Type-Options')).toBe('nosniff');
-
-      const reqFallback = new NextRequest(
-        'http://localhost:3000/api/books/content?id=1342&type=card&s=tampered_token'
+      const shareRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342&s=any_token')
       );
-      const resFallback = await GET(reqFallback);
-
-      expect(resFallback.status).toBe(307);
-      expect(resFallback.headers.get('location')).toBe(
-        'http://localhost:3000/api/books/content?id=1342&type=card'
-      );
-      expect(resFallback.headers.get('Cache-Control')).toBe(
-        'public, max-age=86400, s-maxage=86400'
-      );
-    });
-
-    it('renders the canonical SITE_CONFIG.SITE_HOST domain footer in the type=card OpenGraph JSX tree', async () => {
-      await mockSupabaseBookQuery({
-        id: 1342,
-        title: 'Pride and Prejudice',
-        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
-        translators: [],
-        copyright: false,
-      });
-
-      const originalHost = SITE_CONFIG.SITE_HOST;
-      const createElementSpy = vi.spyOn(React, 'createElement');
-
-      try {
-        Object.assign(SITE_CONFIG, { SITE_HOST: 'books.custom-domain.test' });
-        const req = new NextRequest(
-          'http://localhost:3000/api/books/content?id=1342&type=card'
-        );
-        const res = await GET(req);
-
-        expect(res.status).toBe(200);
-        expect(res.headers.get('Content-Type')).toContain('image/png');
-        const emittedChildren = createElementSpy.mock.calls.flatMap((args) => args.slice(2));
-        expect(emittedChildren).toContain('books.custom-domain.test/read/1342');
-      } finally {
-        createElementSpy.mockRestore();
-        Object.assign(SITE_CONFIG, { SITE_HOST: originalHost });
-      }
+      expect(shareRes.status).toBe(400);
+      expect(shareRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     });
   });
 
@@ -970,16 +898,6 @@ describe('GET /api/books/content', () => {
       const readerRes = await GET(sameOriginReaderReq);
       expect(readerRes.status).toBe(200);
       expect(readerRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
-
-      const crossSiteCardReq = new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card', {
-        headers: {
-          'sec-fetch-dest': 'image',
-          'sec-fetch-site': 'cross-site',
-        },
-      });
-      const cardRes = await GET(crossSiteCardReq);
-      expect(cardRes.status).toBe(200);
-      expect(cardRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
     });
 
     it('blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations', async () => {
@@ -1146,8 +1064,8 @@ describe('GET /api/books/content', () => {
       ac.abort();
       expect(passedSignal?.aborted).toBe(true);
 
-      const assetRenders = await import('./asset-renders');
-      vi.spyOn(assetRenders, 'enforceBookAssetJurisdictionGate').mockRejectedValueOnce(
+      const jurisdictionGate = await import('./jurisdiction-gate');
+      vi.spyOn(jurisdictionGate, 'enforceBookAssetJurisdictionGate').mockRejectedValueOnce(
         new Error('Unexpected gate crash')
       );
       const crashRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
@@ -1159,16 +1077,6 @@ describe('GET /api/books/content', () => {
         new NextRequest('http://localhost:3000/api/books/content?id=%201342%20&type=cover')
       );
       expect(paddedIdRes.status).toBe(400);
-
-      // M-7: Async rejection inside awaited renderBookCardAssetResponse is caught by top-level GET 503 handler
-      vi.spyOn(assetRenders, 'renderBookCardAssetResponse').mockRejectedValueOnce(
-        new Error('Satori card render crash')
-      );
-      const cardCrashRes = await GET(
-        new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card')
-      );
-      expect(cardCrashRes.status).toBe(503);
-      expect(cardCrashRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
 
       // S-L3: Unsupported type fails 400 BEFORE consuming rate-limit budget, and 25 verified hits exhaust unverified allowance too
       const checkSpy = vi.spyOn(bookContentRateLimiter, 'check');
@@ -1182,7 +1090,7 @@ describe('GET /api/books/content', () => {
       const { bookContentUnverifiedRateLimiter } = await import('@/lib/rate-limiter');
       bookContentRateLimiter.reset();
       bookContentUnverifiedRateLimiter.reset();
-      vi.spyOn(assetRenders, 'enforceBookAssetJurisdictionGate').mockResolvedValue({
+      vi.spyOn(jurisdictionGate, 'enforceBookAssetJurisdictionGate').mockResolvedValue({
         allowed: true,
         metadata: null,
       });
@@ -1207,6 +1115,48 @@ describe('GET /api/books/content', () => {
         })
       );
       expect(unverifiedAfterVerifiedCap.status).toBe(429);
+
+      // Gzip passthrough when client sends Accept-Encoding: gzip (Tier 1 R2 + Tier 0 compressed LRU hit)
+      bookContentRateLimiter.reset();
+      bookContentUnverifiedRateLimiter.reset();
+      clearBookContentCache();
+      vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+      vi.stubEnv('R2_ACCESS_KEY_ID', 'test-key');
+      vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-secret');
+
+      const gzippedSample = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      const r2FetchSpy = vi.spyOn(globalThis, 'fetch');
+      r2FetchSpy.mockClear();
+      r2FetchSpy.mockResolvedValueOnce(
+        new Response(new Uint8Array(gzippedSample), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        })
+      );
+
+      const gzipRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'accept-encoding': 'gzip, deflate, br', 'sec-fetch-site': 'same-origin' },
+        })
+      );
+      expect(gzipRes.status).toBe(200);
+      expect(gzipRes.headers.get('Content-Encoding')).toBe('gzip');
+      expect(gzipRes.headers.get('Content-Type')).toContain('text/plain');
+      expect(gzipRes.headers.get('X-Bookarium-Source')).toBe('r2');
+      const gzipBody = Buffer.from(await gzipRes.arrayBuffer());
+      expect(zlib.gunzipSync(gzipBody).toString('utf8')).toBe(sampleBookText);
+      expect(r2FetchSpy).toHaveBeenCalledTimes(1);
+
+      // Second gzip request serves from compressed LRU cache without upstream fetch
+      const cachedGzipRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'accept-encoding': 'gzip', 'sec-fetch-site': 'same-origin' },
+        })
+      );
+      expect(cachedGzipRes.status).toBe(200);
+      expect(cachedGzipRes.headers.get('Content-Encoding')).toBe('gzip');
+      expect(r2FetchSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -23,6 +23,10 @@ const {
   parseRdfCatalogSignalsStream,
   parseRdfDownloadCountsStream,
   parseCsvArchiveFile,
+  resolveOfficialPgFeedUrl,
+  resolveCatalogFeedSource,
+  fetchFeedViaOfficialHttps,
+  acquireCatalogFeedToTempDir,
   fetchFeedViaRsync,
   acquireFeedViaRsyncToTempDir,
   streamGutenbergRdfCatalogSignals,
@@ -1498,6 +1502,171 @@ describe('sync-gutenberg-catalog parser', () => {
         expect(computed).toBe(expectedSha);
       } finally {
         fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('supports official /cache/epub/feeds/ HTTPS primary with SHA-256/truncation/HTML guards and automatic rsync failover', async () => {
+      const { createHash } = await import('crypto');
+      const gzPayload = zlib.gzipSync(Buffer.from('Text#,Type,Title\n1342,Text,Pride\n', 'utf8'));
+      const expectedSha = createHash('sha256').update(gzPayload).digest('hex');
+
+      // Allowlist checks
+      expect(resolveOfficialPgFeedUrl('pg_catalog.csv.gz')).toBe(
+        'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz'
+      );
+      expect(resolveOfficialPgFeedUrl('rdf-files.tar.bz2')).toBe(
+        'https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2'
+      );
+      expect(() => resolveOfficialPgFeedUrl('../ebooks/1342.txt.utf-8')).toThrow(
+        /Unsupported official Project Gutenberg feed file/
+      );
+      expect(resolveCatalogFeedSource('auto')).toBe('auto');
+      expect(resolveCatalogFeedSource('https')).toBe('https');
+      expect(resolveCatalogFeedSource('rsync')).toBe('rsync');
+      expect(() => resolveCatalogFeedSource('ftp')).toThrow(/Unsupported --feed-source/);
+
+      const makeStreamResponse = (bytes: Uint8Array, status = 200, headers: Record<string, string> = {}, url?: string) => {
+        let emitted = false;
+        return {
+          status,
+          url: url ?? 'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz',
+          headers: {
+            get: (k: string) => headers[k.toLowerCase()] ?? null,
+          },
+          body: {
+            getReader: () => ({
+              read: async () => {
+                if (emitted) return { done: true, value: undefined };
+                emitted = true;
+                return { done: false, value: bytes };
+              },
+              cancel: async () => undefined,
+            }),
+          },
+        };
+      };
+
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-https-feed-'));
+      try {
+        // Happy path
+        const progressEvents: number[] = [];
+        const okMeta = await fetchFeedViaOfficialHttps({
+          fileName: 'pg_catalog.csv.gz',
+          destDir: tmpDir,
+          fetchFn: vi.fn().mockResolvedValue(
+            makeStreamResponse(gzPayload, 200, {
+              'content-length': String(gzPayload.length),
+              'last-modified': 'Sun, 21 Dec 2026 05:00:00 GMT',
+            })
+          ),
+          onProgress: (p: { transferredBytes: number }) => progressEvents.push(p.transferredBytes),
+        });
+        expect(okMeta.transport).toBe('https');
+        expect(okMeta.archiveSha256).toBe(expectedSha);
+        expect(okMeta.downloadedBytes).toBe(gzPayload.length);
+        expect(progressEvents.length).toBeGreaterThanOrEqual(1);
+
+        // Truncated Content-Length fails closed
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValue(
+              makeStreamResponse(gzPayload.subarray(0, 8), 200, {
+                'content-length': String(gzPayload.length),
+              })
+            ),
+          })
+        ).rejects.toThrow(/Truncated HTTPS transfer/);
+
+        // HTML outage body fails closed
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValue(
+              makeStreamResponse(Buffer.from('<!DOCTYPE html><html>Down</html>', 'utf8'), 200)
+            ),
+          })
+        ).rejects.toThrow(/HTML outage payload/);
+
+        // Non-200 HTTP fails closed
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValue(makeStreamResponse(new Uint8Array(), 503)),
+          })
+        ).rejects.toThrow(/HTTP 503/);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+
+      // acquireCatalogFeedToTempDir: auto uses HTTPS primary without invoking rsync
+      const rsyncSpy = vi.fn();
+      const autoHttps = await acquireCatalogFeedToTempDir({
+        fileName: 'pg_catalog.csv.gz',
+        feedSource: 'auto',
+        httpsDownloadFn: vi.fn().mockResolvedValue({
+          archivePath: '/tmp/fake.gz',
+          archiveSha256: expectedSha,
+          downloadedBytes: gzPayload.length,
+          transport: 'https',
+          host: 'www.gutenberg.org',
+          url: 'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz',
+        }),
+        rsyncFetchFn: rsyncSpy,
+      });
+      try {
+        expect(autoHttps.transportSource).toBe(
+          'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz'
+        );
+        expect(rsyncSpy).not.toHaveBeenCalled();
+      } finally {
+        autoHttps.cleanup();
+      }
+
+      // acquireCatalogFeedToTempDir: auto fails over to rsync when HTTPS fails
+      const warnSpy = vi.fn();
+      const failover = await acquireCatalogFeedToTempDir({
+        fileName: 'pg_catalog.csv.gz',
+        feedSource: 'auto',
+        httpsDownloadFn: vi.fn().mockRejectedValue(new Error('HTTP 503')),
+        rsyncFetchFn: vi.fn().mockResolvedValue({
+          archivePath: '/tmp/fake.gz',
+          archiveSha256: expectedSha,
+          downloadedBytes: gzPayload.length,
+          transport: 'rsync',
+          host: 'aleph.gutenberg.org',
+        }),
+        logger: { warn: warnSpy, log: vi.fn() },
+      });
+      try {
+        expect(failover.transportSource).toBe('rsync://aleph.gutenberg.org');
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('failing over to multi-host rsync'));
+      } finally {
+        failover.cleanup();
+      }
+
+      // acquireCatalogFeedToTempDir: rsync-only skips HTTPS
+      const httpsSkipSpy = vi.fn();
+      const rsyncOnly = await acquireCatalogFeedToTempDir({
+        fileName: 'pg_catalog.csv.gz',
+        feedSource: 'rsync',
+        httpsDownloadFn: httpsSkipSpy,
+        rsyncFetchFn: vi.fn().mockResolvedValue({
+          archivePath: '/tmp/fake.gz',
+          archiveSha256: expectedSha,
+          downloadedBytes: gzPayload.length,
+          transport: 'rsync',
+          host: 'ftp.ibiblio.org',
+        }),
+      });
+      try {
+        expect(httpsSkipSpy).not.toHaveBeenCalled();
+        expect(rsyncOnly.transportSource).toBe('rsync://ftp.ibiblio.org');
+      } finally {
+        rsyncOnly.cleanup();
       }
     });
 

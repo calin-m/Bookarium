@@ -6,7 +6,6 @@ import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache'
 import {
   bookContentRateLimiter,
   bookContentUnverifiedRateLimiter,
-  bookCardRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
 import { sampleBookText } from '@/mocks/handlers';
@@ -29,7 +28,6 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
     vi.stubEnv('R2_SECRET_ACCESS_KEY', '');
     bookContentRateLimiter.reset();
     bookContentUnverifiedRateLimiter.reset();
-    bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
     clearBookContentCache();
@@ -160,18 +158,14 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
       expect(unverifiedBlockedRes.headers.get('X-RateLimit-Limit')).toBe('8');
     });
 
-    it('isolates ImageResponse CPU flood protection at 20 req/min/IP and blocks arbitrary query param injection', async () => {
-      for (let i = 0; i < 20; i++) {
-        bookCardRateLimiter.check('198.51.100.77');
-      }
-
-      const cardFloodReq = new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card', {
+    it('rejects legacy type=card and arbitrary query param injection with 400 no-store', async () => {
+      const legacyCardReq = new NextRequest('http://localhost:3000/api/books/content?id=1342&type=card', {
         headers: { 'x-forwarded-for': '198.51.100.77' },
       });
-      const cardFloodRes = await GET(cardFloodReq);
-      expect(cardFloodRes.status).toBe(429);
-      expect(cardFloodRes.headers.get('X-RateLimit-Limit')).toBe('20');
-      expect(cardFloodRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+      const legacyCardRes = await GET(legacyCardReq);
+      expect(legacyCardRes.status).toBe(400);
+      expect(legacyCardRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+      expect(legacyCardRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
 
       const paramInjectionReq = new NextRequest(
         'http://localhost:3000/api/books/content?id=1342&callback=alert(1)'

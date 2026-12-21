@@ -155,6 +155,7 @@ export const PublicProfileSymposiumsSection: React.FC<PublicProfileSymposiumsSec
                 ) : (
                   <Link
                     href={ROUTES.READ(sym.book_id)}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-mono font-bold text-primary shrink-0"
                   >
                     <span>Continue</span>

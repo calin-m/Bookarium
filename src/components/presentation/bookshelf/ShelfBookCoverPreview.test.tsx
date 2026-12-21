@@ -17,7 +17,7 @@ const mockBook: CatalogBook = {
   copyright: false,
   media_type: 'Text',
   formats: {
-    'image/jpeg': '/api/books/content?id=1342&type=cover',
+    'image/jpeg': '/covers/1342.jpg',
   },
   download_count: 50000,
 };
@@ -35,7 +35,7 @@ describe('ShelfBookCoverPreview', () => {
     vi.spyOn(offlineCoverHook, 'useOfflineCoverImage').mockReturnValue({
       imageError: false,
       offlineCoverUrl: null,
-      activeCoverUrl: '/api/books/content?id=1342&type=cover',
+      activeCoverUrl: '/covers/1342.jpg',
       isCheckingLocalCache: false,
       handleImageError: vi.fn(),
       handleImageLoad,
@@ -67,7 +67,7 @@ describe('ShelfBookCoverPreview', () => {
     );
 
     const img = screen.getByRole('img', { name: 'Cover of Pride and Prejudice' });
-    expect(img).toHaveAttribute('src', '/api/books/content?id=1342&type=cover');
+    expect(img).toHaveAttribute('src', '/covers/1342.jpg');
     expect(img).not.toHaveClass('grayscale');
     expect(handleAura).toHaveBeenCalledWith(
       expect.objectContaining({

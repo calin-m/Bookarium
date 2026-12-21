@@ -194,11 +194,11 @@ describe('parseCatalogQuery', () => {
     });
     expect(parseCatalogQuery(vercelReq).country).toBe('FR');
 
-    // 3. Edge proxy custom header
+    // 3. Unverified x-bookarium-country header is ignored on stateless Edge catalog API to prevent spoofing when proxy.ts is bypassed
     const proxyReq = new NextRequest('http://localhost:3000/api/books', {
       headers: { 'x-bookarium-country': 'IT' },
     });
-    expect(parseCatalogQuery(proxyReq).country).toBe('IT');
+    expect(parseCatalogQuery(proxyReq).country).toBe('US');
 
     // 4. Geo cookie fallback is intentionally disabled on stateless Edge catalog API to prevent CDN cache poisoning
     vi.stubEnv('NODE_ENV', 'production');

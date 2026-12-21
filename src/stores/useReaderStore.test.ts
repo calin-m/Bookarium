@@ -282,7 +282,7 @@ describe('useReaderStore', () => {
       expect(useReaderStore.getState().readingPositions[1342]).toMatchObject({
         bookTitle: 'Pride and Prejudice',
         bookAuthors: ['Austen, Jane, 1775-1817'],
-        coverUrl: '/api/books/content?id=1342&type=cover',
+        coverUrl: '/covers/1342.jpg',
       });
       expect(mockUpsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -319,7 +319,7 @@ describe('useReaderStore', () => {
 
       const enriched = useReaderStore.getState().getReadingPosition(1342);
       expect(enriched?.bookAuthors).toEqual(['Austen, Jane, 1775-1817']);
-      expect(enriched?.coverUrl).toBe('/api/books/content?id=1342&type=cover');
+      expect(enriched?.coverUrl).toBe('/covers/1342.jpg');
     });
 
     it('bulk synchronizes all user reading progress via syncWithCloud', async () => {
@@ -2011,7 +2011,7 @@ describe('useReaderStore', () => {
       await useReaderStore.persist.rehydrate();
 
       expect(useReaderStore.getState().readingPositions[1342]?.coverUrl).toBe(
-        '/api/books/content?id=1342&type=cover'
+        '/covers/1342.jpg'
       );
       expect(useReaderStore.getState().readingPositions[84]?.coverUrl).toBe(
         'https://cdn.example.com/custom-frankenstein.jpg'
@@ -2181,7 +2181,7 @@ describe('useReaderStore', () => {
         chapterPage: 3,
         bookTitle: 'Persuasion',
         bookAuthors: ['Austen, Jane, 1775-1817'],
-        coverUrl: '/api/books/content?id=905&type=cover',
+        coverUrl: '/covers/905.jpg',
       });
       expect(cloudUpsert).not.toHaveBeenCalled();
     });

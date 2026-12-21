@@ -22,7 +22,7 @@ import { isValidScholarHandle } from '@/lib/public-profile-queries';
 import {
   fetchPublicScholarCardPayload,
   normalizeScholarHandle,
-} from '@/app/u/[username]/profile-layout-utils';
+} from '@/app/(app)/u/[username]/profile-layout-utils';
 import {
   renderNeutralScholarCardResponse,
   renderPublicScholarCardResponse,

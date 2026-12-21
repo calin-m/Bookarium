@@ -19,10 +19,10 @@ vi.mock('@/lib/offline-storage', () => ({
 }));
 
 describe('resolveBookCoverUrl', () => {
-  it('routes empty, null, Gutenberg, and mirror cover URLs through same-origin /api/books/content without external hotlinking', () => {
-    expect(resolveBookCoverUrl(1342, '')).toBe('/api/books/content?id=1342&type=cover');
-    expect(resolveBookCoverUrl(1342, null)).toBe('/api/books/content?id=1342&type=cover');
-    expect(resolveBookCoverUrl(1342, undefined)).toBe('/api/books/content?id=1342&type=cover');
+  it('routes empty, null, Gutenberg, and mirror cover URLs through same-origin /covers/<id>.jpg without external hotlinking', () => {
+    expect(resolveBookCoverUrl(1342, '')).toBe('/covers/1342.jpg');
+    expect(resolveBookCoverUrl(1342, null)).toBe('/covers/1342.jpg');
+    expect(resolveBookCoverUrl(1342, undefined)).toBe('/covers/1342.jpg');
     expect(resolveBookCoverUrl(0, null)).toBeNull();
     expect(resolveBookCoverUrl(-5, '')).toBeNull();
     expect(resolveBookCoverUrl(1342, 'blob:local-cover')).toBe('blob:local-cover');
@@ -39,7 +39,7 @@ describe('resolveBookCoverUrl', () => {
       'https://gutenberg.readingroo.ms/cache/epub/1342/pg1342.cover.medium.jpg',
     ];
     for (const hostUrl of gutenbergHosts) {
-      expect(resolveBookCoverUrl(1342, hostUrl)).toBe('/api/books/content?id=1342&type=cover');
+      expect(resolveBookCoverUrl(1342, hostUrl)).toBe('/covers/1342.jpg');
     }
 
     expect(
@@ -74,7 +74,7 @@ describe('useOfflineCoverImage', () => {
 
     expect(result.current.imageError).toBe(false);
     expect(result.current.offlineCoverUrl).toBeNull();
-    expect(result.current.activeCoverUrl).toBe('/api/books/content?id=1342&type=cover');
+    expect(result.current.activeCoverUrl).toBe('/covers/1342.jpg');
 
     await act(async () => {
       await result.current.handleImageError();
@@ -96,7 +96,7 @@ describe('useOfflineCoverImage', () => {
       }
     );
 
-    expect(result.current.activeCoverUrl).toBe('/api/books/content?id=1342&type=cover');
+    expect(result.current.activeCoverUrl).toBe('/covers/1342.jpg');
     expect(result.current.imageError).toBe(false);
 
     await act(async () => {
@@ -110,7 +110,7 @@ describe('useOfflineCoverImage', () => {
       cover: 'https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg',
     });
     expect(result.current.imageError).toBe(false);
-    expect(result.current.activeCoverUrl).toBe('/api/books/content?id=84&type=cover');
+    expect(result.current.activeCoverUrl).toBe('/covers/84.jpg');
   });
 
   it('loads a blob URL from IndexedDB when offline cover blob is available and revokes it on unmount', async () => {
@@ -201,7 +201,7 @@ describe('useOfflineCoverImage', () => {
 
     await waitFor(() => {
       expect(missResult.current.isCheckingLocalCache).toBe(false);
-      expect(missResult.current.activeCoverUrl).toBe('/api/books/content?id=84&type=cover');
+      expect(missResult.current.activeCoverUrl).toBe('/covers/84.jpg');
     });
 
     act(() => {
@@ -241,7 +241,7 @@ describe('useOfflineCoverImage', () => {
       await act(async () => {
         await result.current.handleImageError();
       });
-      expect(result.current.activeCoverUrl).toBe('/api/books/content?id=84&type=cover');
+      expect(result.current.activeCoverUrl).toBe('/covers/84.jpg');
       expect(result.current.imageError).toBe(false);
 
       await act(async () => {
@@ -290,7 +290,7 @@ describe('useOfflineCoverImage', () => {
     }
 
     const ssrHtml = renderToString(React.createElement(CoverProbe, { bookId: 79951 }));
-    expect(ssrHtml).toContain('/api/books/content?id=79951&amp;type=cover');
+    expect(ssrHtml).toContain('/covers/79951.jpg');
     expect(ssrHtml).not.toContain('book-card-cover-loading-79951');
     expect(getMemoryCachedCoverUrl).not.toHaveBeenCalled();
 
@@ -299,7 +299,7 @@ describe('useOfflineCoverImage', () => {
     const container = document.createElement('div');
     const wrapper = document.createElement('div');
     const serverImg = document.createElement('img');
-    serverImg.setAttribute('src', '/api/books/content?id=79951&type=cover');
+    serverImg.setAttribute('src', '/covers/79951.jpg');
     serverImg.setAttribute('alt', 'Cover of 79951');
     wrapper.appendChild(serverImg);
     container.appendChild(wrapper);

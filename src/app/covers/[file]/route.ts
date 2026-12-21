@@ -16,7 +16,7 @@ import {
   hasUnexpectedQueryParams,
   parseBookAssetFileId,
 } from '@/lib/api-utils';
-import { fetchR2CoverAssetResponse } from '@/app/api/books/content/asset-renders';
+import { fetchR2CoverAssetResponse } from '@/app/api/books/content/cover-asset';
 
 const ALLOWED_COVER_QUERY_KEYS = new Set<string>();
 const DEV_ONLY_COVER_QUERY_KEYS = new Set(['country']);

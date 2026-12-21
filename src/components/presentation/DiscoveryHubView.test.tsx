@@ -41,7 +41,7 @@ describe('DiscoveryHubView component', () => {
           currentPage: 1,
           maxPage: 5,
           hasNextPage: true,
-          buildPageHref: (p) => (p <= 1 ? '/genres/gothic' : `/genres/gothic/page/${p}`),
+          basePath: '/genres/gothic',
         }}
       />
     );

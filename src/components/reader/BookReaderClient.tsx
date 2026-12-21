@@ -244,6 +244,11 @@ function BookReaderContent({
     closeDrawer,
   } = useReaderDrawers();
 
+  const [hasOpenedTranslations, setHasOpenedTranslations] = useState(false);
+  if (isTranslationsOpen && !hasOpenedTranslations) {
+    setHasOpenedTranslations(true);
+  }
+
   const currentReaderAppearance = useMemo(
     () => ({
       theme,
@@ -368,13 +373,14 @@ function BookReaderContent({
     isOffline,
   });
 
-  // Language & International Translations
+  // Language & International Translations (hydrated from SSR when present; client fetch deferred until drawer open)
   const { translations, isLoading: isTranslationsLoading } = useBookTranslations(
     bookTitle,
     bookAuthor,
     numericId,
     resolvedIdentity.languages,
-    !isOffline
+    !isOffline && (isTranslationsOpen || hasOpenedTranslations) && ssrTranslations.length === 0,
+    ssrTranslations
   );
 
   const mergedTranslationsForDiscovery = useMemo<ReaderSsrTranslationItem[]>(() => {
@@ -1290,6 +1296,7 @@ function BookReaderContent({
           isOpen={isTranslationsOpen}
           onClose={closeDrawer}
           translations={translations}
+          isLoading={isTranslationsLoading}
           onSelectTranslation={(targetBookId) => {
             router.replace(ROUTES.READ(targetBookId));
           }}

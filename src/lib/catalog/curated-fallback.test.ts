@@ -23,7 +23,7 @@ describe('searchCuratedCatalogFallback', () => {
     expect(first.copyright).toBe(false);
     expect(first.formats['text/plain; charset=utf-8']).toBe(`/api/books/content?id=${first.id}`);
     expect(first.formats['application/epub+zip']).toBeUndefined();
-    expect(first.formats['image/jpeg']).toBe(`/api/books/content?id=${first.id}&type=cover`);
+    expect(first.formats['image/jpeg']).toBe(`/covers/${first.id}.jpg`);
     expect(Array.isArray(first.quotes)).toBe(true);
     expect(first.quotes?.length).toBeGreaterThan(0);
 

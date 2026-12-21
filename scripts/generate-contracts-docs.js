@@ -345,7 +345,9 @@ function generateContractsMarkdown() {
               : '';
       const mc = mod.moduleContract;
 
-      lines.push(`#### [\`${mod.file}\`](../${mod.file})${tierBadge}`, '');
+      const formatContractLink = (relPath) =>
+        relPath.includes('(') || relPath.includes(')') ? `<../${relPath}>` : `../${relPath}`;
+      lines.push(`#### [\`${mod.file}\`](${formatContractLink(mod.file)})${tierBadge}`, '');
 
       if (mc) {
         if (mc.scope) {
@@ -373,8 +375,12 @@ function generateContractsMarkdown() {
         ctx.runtimeCallers.length === 0 && ctx.typeOnlyCallers.length === 0
           ? 'Entrypoint / zero static importers'
           : `${ctx.runtimeCallers.length} runtime, ${ctx.typeOnlyCallers.length} type-only (${[
-              ...ctx.runtimeCallers.slice(0, 4).map((c) => `[\`${c}\`](../${c})`),
-              ...ctx.typeOnlyCallers.slice(0, 2).map((c) => `[\`${c}\`](../${c}) *(type)*`),
+              ...ctx.runtimeCallers
+                .slice(0, 4)
+                .map((c) => `[\`${c}\`](${c.includes('(') || c.includes(')') ? `<../${c}>` : `../${c}`})`),
+              ...ctx.typeOnlyCallers
+                .slice(0, 2)
+                .map((c) => `[\`${c}\`](${c.includes('(') || c.includes(')') ? `<../${c}>` : `../${c}`}) *(type)*`),
             ].join(', ')}${ctx.runtimeCallers.length > 4 || ctx.typeOnlyCallers.length > 2 ? ', …' : ''})`;
       lines.push(`- **AST Blast Radius**: ${callersSummary}`);
 
@@ -385,11 +391,11 @@ function generateContractsMarkdown() {
 
       if (testMetrics.primaryTest) {
         const secPart = testMetrics.securityTest
-          ? ` + [\`${testMetrics.securityTest}\`](../${testMetrics.securityTest}) (${testMetrics.securityCount})`
+          ? ` + [\`${testMetrics.securityTest}\`](${testMetrics.securityTest.includes('(') || testMetrics.securityTest.includes(')') ? `<../${testMetrics.securityTest}>` : `../${testMetrics.securityTest}`}) (${testMetrics.securityCount})`
           : '';
         const primaryTestLabel = testMetrics.primaryCount === 1 ? 'test' : 'tests';
         lines.push(
-          `- **Test Contract**: [\`${testMetrics.primaryTest}\`](../${testMetrics.primaryTest}) (${testMetrics.primaryCount} ${primaryTestLabel})${secPart}`
+          `- **Test Contract**: [\`${testMetrics.primaryTest}\`](${testMetrics.primaryTest.includes('(') || testMetrics.primaryTest.includes(')') ? `<../${testMetrics.primaryTest}>` : `../${testMetrics.primaryTest}`}) (${testMetrics.primaryCount} ${primaryTestLabel})${secPart}`
         );
       } else {
         lines.push('- **Test Contract**: _Covered via runtime/verification harness_');
@@ -473,7 +479,7 @@ function generateContractsMarkdown() {
       const tpSummary =
         item.touchpoints.length > 0 ? escapeCell(item.touchpoints.join(' · ')) : emptyLabel;
       out.push(
-        `| \`${item.score}\` | [\`${item.mod.file}\`](../${item.mod.file}) | ${item.mod.layer} | \`${item.ctx.runtimeCallers.length}\` / \`${item.ctx.typeOnlyCallers.length}\` | ${tpSummary} |`
+        `| \`${item.score}\` | [\`${item.mod.file}\`](${item.mod.file.includes('(') || item.mod.file.includes(')') ? `<../${item.mod.file}>` : `../${item.mod.file}`}) | ${item.mod.layer} | \`${item.ctx.runtimeCallers.length}\` / \`${item.ctx.typeOnlyCallers.length}\` | ${tpSummary} |`
       );
     }
     return out;

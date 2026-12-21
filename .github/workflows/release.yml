@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release version tag (e.g. v2.9.163)'
+        description: 'Release version tag (e.g. v2.9.164)'
         required: true
-        default: 'v2.9.163'
+        default: 'v2.9.164'
 
 permissions:
   contents: read
@@ -125,7 +125,7 @@ jobs:
           sha256sum -c RELEASE_NOTES.md.sha256
 
       - name: Create Official GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ needs.verify.outputs.tag }}
           name: Bookarium ${{ needs.verify.outputs.tag }}

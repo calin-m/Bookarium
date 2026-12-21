@@ -93,6 +93,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
             href={ROUTES.HOME}
+            prefetch={false}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -100,6 +101,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
           </Link>
           <Link
             href={ROUTES.COPYRIGHT}
+            prefetch={false}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-card hover:bg-muted text-foreground text-xs font-mono font-medium transition-colors cursor-pointer"
           >
             <span>Learn About Copyright Jurisdictions →</span>
@@ -157,6 +159,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
           )}
           <Link
             href={ROUTES.HOME}
+            prefetch={false}
             className="px-5 py-2.5 rounded-lg border border-current/25 text-sm font-medium hover:bg-muted/20 transition-colors flex items-center gap-2"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Return to Library

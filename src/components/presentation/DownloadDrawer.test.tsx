@@ -582,7 +582,7 @@ describe('DownloadDrawer component', () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('type=cover')) {
+      if (url.includes('type=cover') || url.includes('/covers/')) {
         return new Response(pngBytes, {
           status: 200,
           headers: { 'Content-Type': 'image/png' },
@@ -689,7 +689,7 @@ describe('DownloadDrawer component', () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('type=cover')) {
+      if (url.includes('type=cover') || url.includes('/covers/')) {
         return new Response('Not Found', { status: 404 });
       }
       return new Response(sampleBookText, { status: 200 });

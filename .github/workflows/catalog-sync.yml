@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       rsync_host:
-        description: 'Official PG rsync mirror order (auto = ftp.ibiblio.org -> aleph.gutenberg.org with --list-only freshness check; aleph or ibiblio)'
+        description: 'Official PG rsync failover mirror order (used when /cache/epub/feeds/ HTTPS fails or --feed-source=rsync; auto = freshest of ftp.ibiblio.org -> aleph.gutenberg.org)'
         required: false
         type: choice
         default: 'auto'

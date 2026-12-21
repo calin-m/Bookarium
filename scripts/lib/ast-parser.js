@@ -659,7 +659,10 @@ function extractApiAndHookCatalog(srcDir) {
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        scanApp(full, `${routePath}/${entry.name}`);
+        const nextRoutePath = /^\([^)]+\)$/.test(entry.name)
+          ? routePath
+          : `${routePath}/${entry.name}`;
+        scanApp(full, nextRoutePath);
       } else if (entry.name === 'route.ts' || entry.name === 'route.js') {
         const content = fs.readFileSync(full, 'utf-8');
         const httpMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'];
@@ -681,6 +684,7 @@ function extractApiAndHookCatalog(srcDir) {
         entry.name === 'globals.css' ||
         entry.name === 'error.tsx' ||
         entry.name === 'global-error.tsx' ||
+        entry.name === 'global-not-found.tsx' ||
         entry.name === 'loading.tsx' ||
         entry.name === 'not-found.tsx' ||
         entry.name === 'manifest.ts' ||
@@ -694,7 +698,13 @@ function extractApiAndHookCatalog(srcDir) {
         let kind = 'App Page';
         let rendering = isClient ? 'Client Interactive (`"use client"`)' : 'React Server Component (SSR / Static)';
         if (entry.name === 'layout.tsx') {
-          kind = routeUri === '/' ? 'Root Layout' : 'Route Layout & SSR Metadata';
+          if (fileRel === 'src/app/(app)/layout.tsx') {
+            kind = 'Root Layout (Dynamic App Shell)';
+          } else if (fileRel === 'src/app/(public)/layout.tsx') {
+            kind = 'Root Layout (Public ISR Shell)';
+          } else {
+            kind = routeUri === '/' ? 'Root Layout' : 'Route Layout & SSR Metadata';
+          }
         } else if (entry.name === 'providers.tsx') {
           routeUri = '/ (Root Provider)';
           kind = 'Root Client Provider & Auth/Sync Orchestrator';
@@ -706,6 +716,9 @@ function extractApiAndHookCatalog(srcDir) {
           kind = 'App Error Boundary';
         } else if (entry.name === 'loading.tsx') {
           kind = 'App Streaming & Pre-Hydration Splash Boundary';
+        } else if (entry.name === 'global-not-found.tsx') {
+          routeUri = '/* (Unmatched 404)';
+          kind = 'Global 404 Boundary';
         } else if (entry.name === 'not-found.tsx') {
           kind = 'App 404 Boundary';
         } else if (entry.name === 'manifest.ts') {
@@ -1029,8 +1042,8 @@ function extractTypeCatalog(srcDir) {
  */
 function extractServiceWorkerMetadata(rootDir) {
   const swPath = path.join(rootDir, 'public', 'sw.js');
-  let cacheName = 'bookarium-app-shell-v9';
-  let versionLabel = 'v9';
+  let cacheName = 'bookarium-app-shell-v10';
+  let versionLabel = 'v10';
 
   if (fs.existsSync(swPath)) {
     const content = fs.readFileSync(swPath, 'utf-8');
@@ -1481,6 +1494,7 @@ function extractPublicAssetsCatalog(rootDir) {
     'public/icons/icon-1024.png': 'Ultra-High-DPI tablet PWA splash screen and application icon (`1024×1024` PNG, `purpose: "any"`).',
     'public/icons/icon-maskable-192.png': 'Android adaptive launcher maskable icon with safe-zone padding (`192×192` PNG, `purpose: "maskable"`).',
     'public/icons/icon-maskable-512.png': 'High-DPI Android adaptive launcher maskable icon (`512×512` PNG, `purpose: "maskable"`).',
+    'public/og/site.png': 'Static `1200×630` OpenGraph and Twitter Summary Large Image social preview PNG served straight from Edge CDN with zero serverless invocations.',
   };
 
   function scanPublic(dir) {
@@ -2584,11 +2598,12 @@ const TIER_1_CONTRACTED_MODULES = [
 ];
 
 const TIER_2_CONTRACTED_MODULES = [
-  'src/app/layout.tsx',
+  'src/app/(app)/layout.tsx',
+  'src/app/(public)/layout.tsx',
   'src/app/providers.tsx',
-  'src/app/u/[username]/page.tsx',
-  'src/app/auth/verify/page.tsx',
-  'src/app/auth/confirm-deletion/page.tsx',
+  'src/app/(app)/u/[username]/page.tsx',
+  'src/app/(app)/auth/verify/page.tsx',
+  'src/app/(app)/auth/confirm-deletion/page.tsx',
   'src/components/auth/TurnstileWidget.tsx',
   'src/stores/useBookshelfStore.ts',
   'src/stores/useFellowshipStore.ts',
@@ -2618,8 +2633,9 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/fellow-marginalia-sync.ts',
   'src/lib/public-profile-queries.ts',
   'src/components/pwa/ServiceWorkerRegister.tsx',
-  'src/app/privacy/page.tsx',
-  'src/app/copyright/page.tsx',
+  'src/app/(app)/privacy/page.tsx',
+  'src/app/(app)/copyright/page.tsx',
+  'src/app/api/books/content/jurisdiction-gate.ts',
   'src/components/account/AccountDeleteModal.tsx',
   'src/lib/content-advisory.ts',
   'src/components/reader/EpubContentRenderer.tsx',
@@ -2654,31 +2670,31 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/lib/session-device-parser.ts',
   'src/app/robots.ts',
   'src/app/sitemap.ts',
-  'src/app/read/[id]/layout.tsx',
-  'src/app/u/[username]/layout.tsx',
+  'src/app/(app)/read/[id]/layout.tsx',
+  'src/app/(app)/u/[username]/layout.tsx',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
-  'src/app/og/site.png/route.ts',
-  'src/app/genres/page.tsx',
-  'src/app/genres/[slug]/page.tsx',
-  'src/app/genres/[slug]/page/[page]/page.tsx',
-  'src/app/languages/[code]/page.tsx',
-  'src/app/collections/page.tsx',
-  'src/app/collections/[slug]/page.tsx',
-  'src/app/collections/[slug]/page/[page]/page.tsx',
-  'src/app/authors/page.tsx',
-  'src/app/authors/[slug]/page.tsx',
-  'src/app/eras/page.tsx',
-  'src/app/eras/[slug]/page.tsx',
-  'src/app/popular/page.tsx',
-  'src/app/popular/page/[page]/page.tsx',
+  'src/app/api/books/content/cover-asset.ts',
+  'src/app/(public)/genres/page.tsx',
+  'src/app/(public)/genres/[slug]/page.tsx',
+  'src/app/(public)/genres/[slug]/page/[page]/page.tsx',
+  'src/app/(public)/languages/[code]/page.tsx',
+  'src/app/(public)/collections/page.tsx',
+  'src/app/(public)/collections/[slug]/page.tsx',
+  'src/app/(public)/collections/[slug]/page/[page]/page.tsx',
+  'src/app/(public)/authors/page.tsx',
+  'src/app/(public)/authors/[slug]/page.tsx',
+  'src/app/(public)/eras/page.tsx',
+  'src/app/(public)/eras/[slug]/page.tsx',
+  'src/app/(public)/popular/page.tsx',
+  'src/app/(public)/popular/page/[page]/page.tsx',
   'src/lib/seo-hubs.ts',
   'src/lib/catalog/seo-hub-data.ts',
   'src/app/api/books/content/asset-renders.ts',
   'src/app/api/books/translations/route.ts',
   'src/app/api/books/content/metadata-cache.ts',
-  'src/app/read/[id]/reader-layout-utils.ts',
-  'src/app/u/[username]/profile-layout-utils.ts',
+  'src/app/(app)/read/[id]/reader-layout-utils.ts',
+  'src/app/(app)/u/[username]/profile-layout-utils.ts',
   'src/lib/country-resolver.ts',
   'src/lib/safe-storage.ts',
   'src/lib/book-metadata.ts',
@@ -4063,7 +4079,11 @@ function extractRouteCacheDirectives(rootDirPath) {
   );
   const assetRendersDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'app', 'api', 'books', 'content', 'asset-renders.ts'),
-    ['CONTENT_CARD_CACHE_CONTROL', 'CONTENT_COVER_CACHE_CONTROL']
+    ['CONTENT_CARD_CACHE_CONTROL']
+  );
+  const coverAssetDecl = collectDeclaredAstValues(
+    path.join(rootDirPath, 'src', 'app', 'api', 'books', 'content', 'cover-asset.ts'),
+    ['CONTENT_COVER_CACHE_CONTROL']
   );
   const profileCardRouteAst = parseModuleAstQuiet(
     path.join(rootDirPath, 'src', 'app', 'api', 'profiles', 'card', 'route.ts')
@@ -4234,8 +4254,8 @@ function extractRouteCacheDirectives(rootDirPath) {
     assetRendersDecl.scalars.get('CONTENT_CARD_CACHE_CONTROL') ||
     'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
   const contentCoverCC =
+    coverAssetDecl.scalars.get('CONTENT_COVER_CACHE_CONTROL') ||
     contentHeadersByMode.cover?.['Cache-Control'] ||
-    assetRendersDecl.scalars.get('CONTENT_COVER_CACHE_CONTROL') ||
     'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000';
   const translationsCC =
     translationsHeaders?.['Cache-Control'] ||
@@ -4413,11 +4433,11 @@ function extractRuntimeSpecConstants(rootDirPath) {
     ['DB_NAME', 'DB_VERSION', 'MAX_CACHED_COVERS', 'COVER_CACHE_TTL_MS']
   );
   const readerLayoutDecl = collectDeclaredAstValues(
-    path.join(rootDirPath, 'src', 'app', 'read', '[id]', 'reader-layout-utils.ts'),
+    path.join(rootDirPath, 'src', 'app', '(app)', 'read', '[id]', 'reader-layout-utils.ts'),
     ['MAX_SERVER_METADATA_CACHE_ENTRIES']
   );
   const profileLayoutDecl = collectDeclaredAstValues(
-    path.join(rootDirPath, 'src', 'app', 'u', '[username]', 'profile-layout-utils.ts'),
+    path.join(rootDirPath, 'src', 'app', '(app)', 'u', '[username]', 'profile-layout-utils.ts'),
     ['MAX_PROFILE_CACHE_ENTRIES', 'PROFILE_CACHE_TTL_MS']
   );
   const passageShuffleDecl = collectDeclaredAstValues(
@@ -4604,7 +4624,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   const sitemapTopBooksLimit = resolveTrackedScalar(
     'sitemap.ts:SITEMAP_TOP_BOOKS_LIMIT',
     sitemapDecl.scalars.get('SITEMAP_TOP_BOOKS_LIMIT'),
-    5000
+    1000
   );
 
   return {

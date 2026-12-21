@@ -19,7 +19,7 @@ import {
 } from '@/lib/og-card-renderer';
 import { decodeProfileCardShareToken } from '@/lib/profile-card-export';
 import { CARD_PALETTES } from '@/lib/share-card-primitives';
-import type { PublicScholarCardPayload } from '@/app/u/[username]/profile-layout-utils';
+import type { PublicScholarCardPayload } from '@/app/(app)/u/[username]/profile-layout-utils';
 
 export const MAX_PUBLIC_SCHOLAR_CARD_CACHE_ENTRIES = 64;
 

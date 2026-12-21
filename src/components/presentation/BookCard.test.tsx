@@ -213,7 +213,7 @@ describe('BookCard component', () => {
     const coverImg = screen.getByAltText(`Cover of ${book.title}`);
     expect(coverImg).toHaveAttribute(
       'src',
-      `/api/books/content?id=${book.id}&type=cover`
+      `/covers/${book.id}.jpg`
     );
 
     await act(async () => {

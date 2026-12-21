@@ -111,6 +111,19 @@ describe('ReaderLanguageDrawer Component', () => {
     expect(screen.getByText('Looking for other languages?')).toBeInTheDocument();
   });
 
+  it('renders a loading notice while on-demand editions are being queried', () => {
+    render(
+      <ReaderLanguageDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        translations={[]}
+        isLoading={true}
+      />
+    );
+
+    expect(screen.getByText(/Checking catalog for archival editions/i)).toBeInTheDocument();
+  });
+
   it('renders with sepia and dark themes correctly', () => {
     const { rerender } = render(
       <ReaderLanguageDrawer

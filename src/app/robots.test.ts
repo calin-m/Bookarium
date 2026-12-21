@@ -32,8 +32,9 @@ describe('robots() route handler', () => {
     expect(allowed).toContain('/read/');
     expect(allowed).toContain('/u/');
     expect(allowed).toContain('/covers/');
-    expect(allowed).toContain('/og/books/');
     expect(allowed).toContain('/og/site.png');
+    expect(allowed).not.toContain('/og/books/');
+    expect(disallowed).toContain('/og/books/');
 
     expect(disallowed).toContain('/*?*search=*');
     expect(disallowed).toContain('/*?*topic=*');
@@ -52,7 +53,7 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/*?*author_year_start=*');
     expect(disallowed).toContain('/*?*author_year_end=*');
     expect(disallowed).toContain('/*?*country=*');
-    expect(disallowed).not.toContain('/*?*s=*');
+    expect(disallowed).toContain('/*?*s=*');
     expect(disallowed).toContain('/bookshelf');
     expect(disallowed).toContain('/favorites');
     expect(disallowed).toContain('/notebook');
@@ -62,12 +63,22 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/account');
   });
 
-  it('disallows bulk AI model-training and aggressive SEO bots while leaving Search and AI-Search bots allowed', () => {
+  it('allows social preview unfurlers on /og/books/ while disallowing bulk AI training and SEO bots', () => {
     const config = robots();
     const rulesList = Array.isArray(config.rules) ? config.rules : [config.rules];
-    expect(rulesList.length).toBeGreaterThanOrEqual(2);
+    expect(rulesList.length).toBeGreaterThanOrEqual(3);
 
-    const crawlerBanRule = rulesList[1];
+    const socialUnfurlRule = rulesList[1];
+    const socialAgents = Array.isArray(socialUnfurlRule.userAgent)
+      ? socialUnfurlRule.userAgent
+      : [socialUnfurlRule.userAgent];
+    expect(socialAgents).toContain('Twitterbot');
+    expect(socialAgents).toContain('facebookexternalhit');
+    expect(socialAgents).toContain('LinkedInBot');
+    expect(socialAgents).toContain('Applebot');
+    expect(socialUnfurlRule.allow).toContain('/og/books/');
+
+    const crawlerBanRule = rulesList[2];
     const blockedAgents = Array.isArray(crawlerBanRule.userAgent)
       ? crawlerBanRule.userAgent
       : [crawlerBanRule.userAgent];
@@ -79,6 +90,11 @@ describe('robots() route handler', () => {
     expect(blockedAgents).toContain('Bytespider');
     expect(blockedAgents).toContain('AhrefsBot');
     expect(blockedAgents).toContain('SemrushBot');
+    expect(blockedAgents).toContain('Amazonbot');
+    expect(blockedAgents).toContain('PetalBot');
+    expect(blockedAgents).toContain('YandexBot');
+    expect(blockedAgents).toContain('Baiduspider');
+    expect(blockedAgents).toContain('Google-Extended');
 
     // Real-time AI search / user-citation bots & Search Engines remain governed by rules[0] allowlist
     expect(blockedAgents).not.toContain('OAI-SearchBot');

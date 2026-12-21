@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/content/metadata-cache
- * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) cache powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
- * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
+ * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text & gzip (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `MAX_CACHEABLE_BOOK_GZIP_BYTES`, `CACHE_TTL_MS`) caches powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
+ * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` and `bookContentGzipLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS` / `> MAX_CACHEABLE_BOOK_GZIP_BYTES`) payloads cleanly.
  * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
  * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
  * @adr ADR-036, ADR-039, ADR-070, ADR-082, ADR-084, ADR-086
@@ -26,12 +26,19 @@ export interface CachedBookContentEntry {
   cachedAt: number;
 }
 
+export interface CachedBookGzipContentEntry {
+  bytes: ArrayBuffer;
+  source: 'r2';
+  cachedAt: number;
+}
+
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const NEGATIVE_NOT_FOUND_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const MAX_METADATA_CACHE_ENTRIES = MAX_SHARED_BOOK_METADATA_ENTRIES;
 const MAX_NEGATIVE_NOT_FOUND_ENTRIES = 500;
 const MAX_CACHED_BOOKS = 20;
 const MAX_CACHEABLE_BOOK_CHARS = 1_800_000;
+const MAX_CACHEABLE_BOOK_GZIP_BYTES = 2 * 1024 * 1024;
 
 export type BookMetadataResolution =
   | { status: 'found'; book: GenericBookInput }
@@ -49,6 +56,11 @@ const latestBookMetadataStatus = new Map<number, BookMetadataResolution['status'
 const bookContentLruCache = new BoundedLruCache<number, CachedBookContentEntry>({
   maxEntries: MAX_CACHED_BOOKS,
   globalKey: '__bookariumContentLruCache',
+  isExpired: (entry, now) => now - entry.cachedAt > CACHE_TTL_MS,
+});
+const bookContentGzipLruCache = new BoundedLruCache<number, CachedBookGzipContentEntry>({
+  maxEntries: MAX_CACHED_BOOKS,
+  globalKey: '__bookariumContentGzipLruCache',
   isExpired: (entry, now) => now - entry.cachedAt > CACHE_TTL_MS,
 });
 
@@ -71,8 +83,30 @@ export function setCachedBookContent(
   });
 }
 
+export function getCachedBookGzipContent(
+  bookId: number
+): CachedBookGzipContentEntry | undefined {
+  return bookContentGzipLruCache.get(bookId);
+}
+
+export function setCachedBookGzipContent(
+  bookId: number,
+  bytes: ArrayBuffer,
+  source: 'r2'
+): void {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_CACHEABLE_BOOK_GZIP_BYTES) {
+    return;
+  }
+  bookContentGzipLruCache.set(bookId, {
+    bytes: bytes.slice(0),
+    source,
+    cachedAt: Date.now(),
+  });
+}
+
 export function clearBookContentCache(): void {
   bookContentLruCache.clear();
+  bookContentGzipLruCache.clear();
 }
 
 function getFeaturedHeroFallback(bookId: number): GenericBookInput | null {
@@ -134,6 +168,7 @@ export function clearBookMetadataCache(): void {
   bookNotFoundLruCache.clear();
   latestBookMetadataStatus.clear();
   bookContentLruCache.clear();
+  bookContentGzipLruCache.clear();
 }
 
 export function setBookMetadataCache(bookId: number, metadata: CachedMetadata): void {

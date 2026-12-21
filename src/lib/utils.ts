@@ -2,7 +2,7 @@
  * @module src/lib/utils
  * @scope Core presentation, R2 asset URL derivation, protocol sanitization, raster image magic-byte inspection, author/LCSH normalization, and Tailwind class-merge utilities.
  * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to safe same-origin paths, `https:` URLs, `blob:` URLs, and raster base64 `data:` images (upgrading/falling back SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
- * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
+ * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` or `/covers/<id>.jpg` paths when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
  * @rationale Eliminating runtime Gutenberg cover URLs, unverified non-raster cover payloads, and unsafe data/script URIs at the normalization boundary prevents browser mirror hotlinking, SVG/HTML content spoofing, and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
  * @adr ADR-070, ADR-080, ADR-084, ADR-087, ADR-089
  */
@@ -10,11 +10,12 @@
 import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
+import { ROUTES } from '@/config/routes';
 import type { BookContentFormat } from '@/types/book.types';
 
 /**
  * Known Project Gutenberg & official mirror hostnames whose cover artwork is always served
- * deterministically from private Cloudflare R2 via `/api/books/content?id=<bookId>&type=cover`.
+ * deterministically from private Cloudflare R2 via `/covers/<bookId>.jpg`.
  */
 export const GUTENBERG_COVER_HOSTS: ReadonlySet<string> = new Set([
   'www.gutenberg.org',
@@ -25,13 +26,13 @@ export const GUTENBERG_COVER_HOSTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Builds the canonical same-origin R2 cover proxy URL for a positive integer volume ID.
+ * Builds the canonical same-origin R2 cover path for a positive integer volume ID.
  */
 export function buildR2CoverUrl(bookId?: number | null): string | null {
   if (typeof bookId !== 'number' || !Number.isInteger(bookId) || bookId <= 0) {
     return null;
   }
-  return `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${Math.trunc(bookId)}&type=cover`;
+  return ROUTES.COVER_ASSET(Math.trunc(bookId));
 }
 
 /**
@@ -93,7 +94,7 @@ export function buildR2BookFormats(
 /**
  * Canonical client/server cover URL resolver eliminating Project Gutenberg hotlinking:
  * rewrites empty values and Gutenberg/mirror hostnames cleanly to same-origin R2
- * `/api/books/content?id=<bookId>&type=cover` while preserving `blob:`, `data:`,
+ * `/covers/<bookId>.jpg` while preserving `blob:`, `data:`,
  * custom relative paths, and custom third-party URLs.
  */
 export type RasterImageMimeType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
@@ -282,9 +283,9 @@ export interface SanitizeBookFormatUrlOptions {
 
 /**
  * Validates external book format URLs against a strict protocol allowlist (`https:`,
- * local `blob:` only when explicitly enabled, and same-origin `/api/books/content` proxy
- * routes when `allowInternalContentPath` is enabled), rejecting dangerous pseudo-protocols
- * (`javascript:`, `data:`, `vbscript:`), protocol-relative `//` URLs, and plain `http:`.
+ * local `blob:` only when explicitly enabled, and same-origin `/api/books/content` or
+ * `/covers/<id>.jpg` routes when `allowInternalContentPath` is enabled), rejecting dangerous
+ * pseudo-protocols (`javascript:`, `data:`, `vbscript:`), protocol-relative `//` URLs, and plain `http:`.
  */
 export function sanitizeBookFormatUrl(
   rawUrl?: string | null,
@@ -302,7 +303,8 @@ export function sanitizeBookFormatUrl(
       const parsedInternal = new URL(trimmed, 'https://bookarium.local');
       if (
         parsedInternal.origin === 'https://bookarium.local' &&
-        parsedInternal.pathname === API_ENDPOINTS.INTERNAL_API_CONTENT
+        (parsedInternal.pathname === API_ENDPOINTS.INTERNAL_API_CONTENT ||
+          /^\/covers\/\d{1,8}\.jpg$/i.test(parsedInternal.pathname))
       ) {
         return trimmed;
       }

@@ -712,6 +712,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
               <Button
                 as={Link}
                 href={ROUTES.READ(book.id)}
+                prefetch={false}
                 onClick={() => useReaderStore.getState().openReader(book)}
                 variant="primary"
                 size="chip"

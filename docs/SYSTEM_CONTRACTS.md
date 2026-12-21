@@ -26,21 +26,21 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `392` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `219` (**55.9%** coverage; `29` Tier-1 + `45` Tier-2 + `76` Tier-3 + `63` Tier-4 = `213` Protected)
-- **Extracted Module Invariants**: `287`
+- **Total Scanned Executable Modules**: `398` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `223` (**56%** coverage; `29` Tier-1 + `47` Tier-2 + `76` Tier-3 + `63` Tier-4 = `215` Protected)
+- **Extracted Module Invariants**: `291`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `173` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `175` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
-| **Edge Proxy & API Routes** | `13` | `13` | `0` | 100.0% |
+| **Edge Proxy & API Routes** | `14` | `14` | `0` | 100.0% |
 | **Domain Engines & Adapters** | `75` | `74` | `1` | 98.7% |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% |
 | **React Hooks & Queries** | `52` | `31` | `21` | 59.6% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
-| **App Router Pages & Layouts** | `39` | `27` | `12` | 69.2% |
-| **UI & Feature Components** | `155` | `31` | `124` | 20.0% |
+| **App Router Pages & Layouts** | `43` | `29` | `14` | 67.4% |
+| **UI & Feature Components** | `156` | `32` | `124` | 20.5% |
 | **Config & Type Contracts** | `19` | `12` | `7` | 63.2% |
 | **CLI Pipelines & Governance** | `27` | `19` | `8` | 70.4% |
 
@@ -48,46 +48,70 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 🛡️ Active Behavioral Contracts & Invariants
 
-### Layer: Edge Proxy & API Routes (13 Contracted)
+### Layer: Edge Proxy & API Routes (14 Contracted)
 
 #### [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Shared server-side R2 cover response helper (`fetchR2CoverAssetResponse` with `DEFAULT_R2_COVER_HEADERS`), bounded Satori `1200x630` OpenGraph reading card PNG cache/coalescer (`bookCardPngLru` / `MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64` via `og-card-renderer.ts`), and `HTTP 451` card jurisdiction gate shared across `/api/books/content`, `/covers/[file]`, and `/og/books/[file]`.
+- **Intended Scope (`@scope`)**: Bounded Satori `1200x630` OpenGraph reading card PNG cache/coalescer (`bookCardPngLru` / `MAX_BOOK_CARD_PNG_CACHE_ENTRIES = 64` via `og-card-renderer.ts`) powering `/og/books/[file]` (re-exporting `enforceBookAssetJurisdictionGate` from `jurisdiction-gate.ts`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce unified `HTTP 451` US + international copyright blocking (`503 no-store` fail-closed on transient Supabase metadata outages across both US and non-US callers, `404 no-store` on confirmed missing rows, and `503 no-store` for non-US unconfigured lookups) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), render neutral `ARCHIVE #<bookId>` / `Public Domain Volume #<bookId>` labels on standalone PNG cards via `renderCachedOgCardPng` (`__bookariumBookCardPngLru` + `__bookariumBookCardInFlight`, `clearBookCardPngCache()`) without unlinked Project Gutenberg trademark stamps (`1.E.5`), serve binary covers strictly from private Cloudflare R2 (`404 no-store` on miss/unconfigured, `502 no-store` on R2 error), and emit explicit `CONTENT_COVER_CACHE_CONTROL` / `CONTENT_CARD_CACHE_CONTROL` + `resolveVaryCountryHeader()` while never caching errors.
+  - Enforce unified `HTTP 451` US + international copyright blocking (`503 no-store` fail-closed on transient Supabase metadata outages across both US and non-US callers, `404 no-store` on confirmed missing rows, and `503 no-store` for non-US unconfigured lookups) ahead of OpenGraph card rendering (`enforceBookAssetJurisdictionGate`), render neutral `ARCHIVE #<bookId>` / `Public Domain Volume #<bookId>` labels on standalone PNG cards via `renderCachedOgCardPng` (`__bookariumBookCardPngLru` + `__bookariumBookCardInFlight`, `clearBookCardPngCache()`) without unlinked Project Gutenberg trademark stamps (`1.E.5`), and emit explicit `CONTENT_CARD_CACHE_CONTROL` + `resolveBookAssetVaryHeader(metadata)` while never caching errors.
 - **Design Rationale (`@rationale`)**:
-  - Centralizing cover streaming, isolate-local PNG coalescing, and shared Satori primitives prevents duplicated layout code and CPU amplification across internal API and crawler-accessible image routes.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/covers/[file]/route.ts`](../src/app/covers/[file]/route.ts), [`src/app/og/books/[file]/route.ts`](../src/app/og/books/[file]/route.ts))
+  - Centralizing isolate-local PNG coalescing and shared Satori primitives keeps `/og/books/[file]` isolated from `/covers/[file]` and `/api/books/content` so non-OG routes never trace `next/og`, `@img/sharp`, or `resvg.wasm`.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/og/books/[file]/route.ts`](../src/app/og/books/[file]/route.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/api/books/content/asset-renders.test.ts`](../src/app/api/books/content/asset-renders.test.ts) (3 tests)
 
+#### [`src/app/api/books/content/cover-asset.ts`](../src/app/api/books/content/cover-asset.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Standalone server-side R2 cover image streamer (`fetchR2CoverAssetResponse`, `CONTENT_COVER_CACHE_CONTROL`, `DEFAULT_R2_COVER_HEADERS`) shared across `/covers/[file]` and `/api/books/content?type=cover` without importing `next/og` / `sharp`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Serve binary JPEG covers strictly from private Cloudflare R2 (`404 no-store` on miss/unconfigured, `502 no-store` on R2 upstream error), emit `CONTENT_COVER_CACHE_CONTROL` (`public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000`), `Vary: Accept-Encoding`, `Vercel-Cache-Tag: covers`, and `Cross-Origin-Resource-Policy: same-origin` (`DEFAULT_R2_COVER_HEADERS`), and never cache error responses.
+- **Design Rationale (`@rationale`)**:
+  - Isolating R2 cover streaming away from `asset-renders.ts` keeps `next/og` (`@img/sharp` / `libvips` and `resvg.wasm`, ~22 MB) out of `/covers/[file]` serverless function traces while keeping CDN headers identical.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/covers/[file]/route.ts`](../src/app/covers/[file]/route.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/api/books/content/cover-asset.test.ts`](../src/app/api/books/content/cover-asset.test.ts) (2 tests)
+
+#### [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Pure non-OG `HTTP 451` jurisdiction clearance gate (`enforceBookAssetJurisdictionGate`) and global-PD `Vary` resolver (`resolveBookAssetVaryHeader`) shared across `/api/books/content` and `/og/books/[file]` without importing `next/og`, `@img/sharp`, or `resvg.wasm`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Evaluate US and international copyright clearance with `allowCookieFallback: false` (returning `503 no-store` fail-closed on transient Supabase metadata outages, `404 no-store` on confirmed missing rows, `503 no-store` on non-US unconfigured lookups, and `451` on restricted volumes), and collapse `Vary` strictly to `'Accept-Encoding'` via `resolveBookAssetVaryHeader` ONLY when `metadata !== null && isBookPublicDomainInJurisdiction(metadata, 'MX').isAllowed` (strictest global `Life+100` clearance); otherwise emit `resolveVaryCountryHeader()`.
+- **Design Rationale (`@rationale`)**:
+  - Separating jurisdiction enforcement from Satori/Resvg rendering keeps `/api/books/content` free of the ~22 MB `next/og` bundle trace, while collapsing `Vary` on universally public-domain classics unifies ~200 country Edge cache keys into a single global CDN entry with zero Edge Middleware.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/api/books/content/jurisdiction-gate.test.ts`](../src/app/api/books/content/jurisdiction-gate.test.ts) (6 tests)
+
 #### [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) cache powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
+- **Intended Scope (`@scope`)**: Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text & gzip (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `MAX_CACHEABLE_BOOK_GZIP_BYTES`, `CACHE_TTL_MS`) caches powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
+  - Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` and `bookContentGzipLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS` / `> MAX_CACHEABLE_BOOK_GZIP_BYTES`) payloads cleanly.
   - Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
 - **Design Rationale (`@rationale`)**:
   - Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-039](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts))
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
 - **Test Contract**: [`src/app/api/books/content/metadata-cache.test.ts`](../src/app/api/books/content/metadata-cache.test.ts) (12 tests)
 
 #### [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Multi-purpose book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), R2-backed cover JPEGs (`type=cover`), and stateless `1200x630` OpenGraph reading cards (`type=card`).
+- **Intended Scope (`@scope`)**: Multi-purpose non-OG book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), and legacy R2-backed cover JPEGs (`type=cover`), strictly isolated from `next/og` / `@img/sharp` / `resvg.wasm` (`src/proxy.ts`-excluded, guarded directly via `guardContentAssetRequest`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`, allowing `s` exclusively with `type=card` and rejecting `?url=` upstream proxies with `400 no-store`) and unsupported `type` values (`SUPPORTED_CONTENT_TYPES`) ahead of rate limiting, enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting `type=card` and headerless crawlers/Node probes), enforce mode-scoped and non-additive context-scoped rate limiters (checking `bookContentRateLimiter` first for all plain-text/archive requests plus `bookContentUnverifiedRateLimiter` when unverified, alongside `bookCoverRateLimiter` and `bookCardRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), emit `Vary: resolveVaryCountryHeader()` on jurisdiction-filtered streams, reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
-  - Canonicalize invalid `type=card` `?s=` share tokens via Edge-cached `307` redirects (`CORP: cross-origin`) before DB/Satori work, enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text, `type=epub|html_zip`, and `type=card` requests, fail closed with `503` on transient configured DB outages across both US and international callers (`404` on confirmed missing rows) while bypassing `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: cross-origin` exclusively for `type=card` (`200` PNGs and `307` canonical redirects).
-  - Serve `type=cover`, plain text, and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches`, cache resolved text in `bookContentLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
+  - Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`: `id`, `type` only — `?s=` and `?url=` rejected with `400 no-store`) and unsupported `type` values (`SUPPORTED_CONTENT_TYPES`: `''`, `'cover'`, `'epub'`, `'html_zip'` — legacy `type=card` returns `400 no-store`) ahead of rate limiting, enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting headerless crawlers/Node probes), enforce mode-scoped and non-additive context-scoped rate limiters (checking `bookContentRateLimiter` first for all plain-text/archive requests plus `bookContentUnverifiedRateLimiter` when unverified, alongside `bookCoverRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), emit `resolveBookAssetVaryHeader(resolvedMetadata)` on `200` jurisdiction-filtered streams (`'Accept-Encoding'` for global `Life+100`-cleared volumes, `resolveVaryCountryHeader()` otherwise), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
+  - Enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=epub|html_zip` requests via `enforceBookAssetJurisdictionGate` (`jurisdiction-gate.ts`), fail closed with `503` on transient configured DB outages across both US and international callers (`404` on confirmed missing rows) while bypassing `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: same-origin` on all responses.
+  - Serve `type=cover`, plain text (with raw `Content-Encoding: gzip` passthrough via `fetchR2BookGzipBytes` / `bookContentGzipLruCache` when the caller advertises `Accept-Encoding: gzip`), and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches` / `inFlightR2GzipFetches`, cache resolved payloads in `bookContentLruCache` / `bookContentGzipLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
 - **Design Rationale (`@rationale`)**:
-  - Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, ensuring 100% ToS compliance while routing online text directly from private Cloudflare R2 (`bookContentLruCache` -> R2) with zero redundant Supabase `books.content` queries and full IndexedDB offline reading.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-039](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-089](DECISIONS.md)
+  - Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, isolating `/api/books/content` from `next/og` sheds ~22 MB of serverless trace per deployment, excluding it from `src/proxy.ts` removes duplicate Fluid Compute invocations on CDN hits, and collapsing `Vary` on `Life+100`-cleared classics eliminates ~200× country cache fragmentation.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-039](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-092](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/api/books/content/route.test.ts`](../src/app/api/books/content/route.test.ts) (34 tests) + [`src/app/api/books/content/route.security.test.ts`](../src/app/api/books/content/route.security.test.ts) (9)
+- **Test Contract**: [`src/app/api/books/content/route.test.ts`](../src/app/api/books/content/route.test.ts) (33 tests) + [`src/app/api/books/content/route.security.test.ts`](../src/app/api/books/content/route.security.test.ts) (9)
 
 #### [`src/app/api/books/route.ts`](../src/app/api/books/route.ts) *(Tier-1 Protected)*
 
@@ -189,30 +213,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/og/books/[file]/route.test.ts`](../src/app/og/books/[file]/route.test.ts) (3 tests)
 
-#### [`src/app/og/site.png/route.ts`](../src/app/og/site.png/route.ts) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Crawler-accessible stateless `1200x630` site OpenGraph card endpoint (`/og/site.png`) backing root, legal, and genre/language discovery hub social unfurls.
-- **Behavioral Invariants (`@invariant`)**:
-  - Enforce `bookCardRateLimiter.check(clientIp)` and strict empty query-parameter validation (`hasUnexpectedQueryParams`), fail closed (`503 no-store`) on unexpected runtime errors, coalesce PNG renders via `renderCachedOgCardPng` (`__bookariumSiteCardPngLru` + `__bookariumSiteCardInFlight`) using archival Satori primitives (`og-card-renderer.ts`), and emit `Cross-Origin-Resource-Policy: cross-origin` with long-lived CDN caching.
-- **Design Rationale (`@rationale`)**:
-  - Providing a clean crawler-accessible 1200x630 editorial OpenGraph card under `/og/site.png` upgrades social shares from the 512x512 app icon to `summary_large_image` parity while respecting `proxy.ts` cookie/nonce exclusions and upstream rate shielding.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/og/site.png/route.test.ts`](../src/app/og/site.png/route.test.ts) (2 tests)
-
 #### [`src/proxy.ts`](../src/proxy.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, Fetch Metadata & programmatic raw-text isolation on `/api/books/content*`, untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh.
+- **Intended Scope (`@scope`)**: Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, early bulk-scraper `403` denial (`isDisallowedScraperBotUserAgent`), untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on `(app)` HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh while excluding stateless CDN-cached `/covers/*`, `/og/*`, `/api/books`, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`, and zero-auth `(public)` ISR discovery hubs (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`) from proxy execution.
 - **Behavioral Invariants (`@invariant`)**:
-  - Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) ahead of `updateSession` and SSR; scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on HTML document navigations (`shouldAttachDocumentCspNonce`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: no-referrer` on `/auth/verify`; short-circuit direct browser deeplinks (`Sec-Fetch-Dest: document|iframe|frame|embed|object|fencedframe`, `Sec-Fetch-Mode: navigate`) and `cross-site` subresource hotlinks on `/api/books/content` and `/covers/*` plus disallowed raw-text destinations and explicit CLI/AI-training User-Agents strictly on plain-text `/api/books/content` (`guardContentAssetRequest` -> `403 no-store`, exempting `type=card` and headerless crawlers/Node probes without altering `Vary`); skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while skipping `bookarium-geo-country` cookies on stateless public API/asset paths and service-worker precaches (`!isPublicStatelessApi && !isSwPrecache`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
+  - Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent`) with a cacheable `403` (`s-maxage=86400`) ahead of `updateSession` and SSR; exclude stateless CDN routes (`/covers/*`, `/og/*`, `/api/books` exact, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`) and read-only `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages*`) in `config.matcher` (while keeping `guardContentAssetRequest` enforced directly inside `/api/books/content/route.ts` and `/covers/[file]/route.ts`); scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on matched `(app)` HTML document navigations (`shouldAttachDocumentCspNonce`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: no-referrer` on `/auth/verify`; skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while only emitting `bookarium-geo-country` cookies on human interactive requests when missing or changed (`!isPublicStatelessApi && !isSwPrecache && !isPrefetchRequest && !isBotRequest`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
   - Bypass SSR token rotation on App Router RSC navigations (`rsc: 1`) outside `/account` and `/account/*`; only set `x-middleware-override-headers` when `validShareToken` or scrubbed spoofed internal headers are present on content asset routes.
 - **Design Rationale (`@rationale`)**:
-  - Rejecting scanner probes and browser deeplinks/cross-site hotlinks at the Edge shields Serverless SSR, Supabase Auth, and private Cloudflare R2 assets without altering `Vary` or fragmenting `s-maxage` CDN keys, while scoping per-request CSP nonces exclusively to HTML documents eliminates `'unsafe-inline'` script execution without breaking Edge caching or OAuth token refreshes.
-- **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-033](DECISIONS.md), [ADR-035](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md)
+  - Excluding `/api/books/content` and `(public)` ISR discovery hubs eliminates duplicate Fluid Compute invocations on Edge cache hits while retaining direct `guardContentAssetRequest` isolation inside content handlers and strict per-request CSP nonces across every authenticated/interactive `(app)` route.
+- **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-033](DECISIONS.md), [ADR-035](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-092](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-dev-country-override`, `bookarium-geo-country` · Env Vars: `NODE_ENV`
-- **Test Contract**: [`src/proxy.test.ts`](../src/proxy.test.ts) (16 tests)
+- **Test Contract**: [`src/proxy.test.ts`](../src/proxy.test.ts) (17 tests)
 
 
 ### Layer: Domain Engines & Adapters (74 Contracted)
@@ -233,7 +245,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Pure bidirectional DTO adapters (`toCanonicalBook`, `toCatalogBook`, `toCatalogBookFromCloudRow`, `toCloudBookInsert`, `sanitizeCatalogBookCover`, `normalizeCloudCoverUrl`) reconciling catalog DTOs, lean relational rows, and domain `Book` entities.
 - **Behavioral Invariants (`@invariant`)**:
-  - Strip derivable R2 proxy paths, Gutenberg mirror URLs (`GUTENBERG_COVER_HOSTS`), and transient `blob:`/`data:` URIs inside `normalizeCloudCoverUrl`, rewrite legacy mirror covers to same-origin R2 defaults via `sanitizeCatalogBookCover` and `resolveBookCoverUrl`, preserve `authorDetails` lifespans idempotently, and emit metadata-free `(user_id, book_id[, bookshelf_id])` inserts via `toCloudBookInsert`.
+  - Strip derivable R2 cover paths (`/covers/<id>.jpg` and legacy `/api/books/content`), Gutenberg mirror URLs (`GUTENBERG_COVER_HOSTS`), and transient `blob:`/`data:` URIs inside `normalizeCloudCoverUrl`, rewrite legacy mirror covers to same-origin R2 defaults via `sanitizeCatalogBookCover` and `resolveBookCoverUrl`, preserve `authorDetails` lifespans idempotently, and emit metadata-free `(user_id, book_id[, bookshelf_id])` inserts via `toCloudBookInsert`.
 - **Design Rationale (`@rationale`)**:
   - Keeping cloud rows normalized to IDs while deriving uniform R2 covers and preserving verified author lifespans in memory prevents metadata bloat and external Gutenberg hotlinking across local and cloud collections.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-071](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-088](DECISIONS.md)
@@ -257,11 +269,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while unconditionally exempting `type=card` and failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` strictly on plain-text `/api/books/content`, trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+  - Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent` / `isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
 - **Design Rationale (`@rationale`)**:
   - Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 18 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/taxonomies/route.ts`](../src/app/api/books/taxonomies/route.ts), …)
+- **AST Blast Radius**: 19 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/cover-asset.ts`](../src/app/api/books/content/cover-asset.ts), [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), …)
 - **Cross-Boundary Coupling**: Env Vars: `NODE_ENV`, `TRUST_CLOUDFLARE_HEADERS`, `TRUST_X_REAL_IP`
 - **Test Contract**: [`src/lib/api-utils.test.ts`](../src/lib/api-utils.test.ts) (24 tests)
 
@@ -337,7 +349,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Consistent placeholder detection, SERP title-budget preservation, and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent metadata loss, title truncation, and jurisdiction-bypass regressions without layer violations.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-074](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: 29 runtime, 0 type-only ([`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), …)
+- **AST Blast Radius**: 29 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/book-metadata.test.ts`](../src/lib/book-metadata.test.ts) (23 tests)
 
@@ -362,7 +374,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Raw bibliographic headings contain long library subdivisions and noise tokens that overflow compact catalog cards unless mapped deterministically into concise genre pills.
 - **Governing Decisions (`@adr`)**: [ADR-053](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/DiscoveryHubView.tsx`](../src/components/presentation/DiscoveryHubView.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/DiscoveryHubView.tsx`](../src/components/presentation/DiscoveryHubView.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/book-tags.test.ts`](../src/lib/book-tags.test.ts) (8 tests)
 
@@ -411,7 +423,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Consolidating 10 hand-rolled FIFO-LRU caches and ad-hoc in-flight coalescers into one zero-dependency module eliminates subtle eviction/identity-guard drift and removes untyped dual-interface `globalThis.__bookariumMetadataCache` coupling between catalog and content routes.
 - **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), …)
+- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/bounded-lru.test.ts`](../src/lib/bounded-lru.test.ts) (5 tests)
 
@@ -435,7 +447,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Isolating pure catalog mappers and column constants from `SupabaseCatalogProvider` prevents client hooks (`useBooks`) and stores from bundling server provider singletons or heavyweight static quote fixtures.
 - **Governing Decisions (`@adr`)**: [ADR-037](DECISIONS.md), [ADR-038](DECISIONS.md), [ADR-043](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts), [`src/lib/catalog/book-hydrator.ts`](../src/lib/catalog/book-hydrator.ts), [`src/lib/catalog/curated-fallback.ts`](../src/lib/catalog/curated-fallback.ts), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts), [`src/lib/catalog/book-hydrator.ts`](../src/lib/catalog/book-hydrator.ts), [`src/lib/catalog/curated-fallback.ts`](../src/lib/catalog/curated-fallback.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/catalog/catalog-mappers.test.ts`](../src/lib/catalog/catalog-mappers.test.ts) (4 tests)
 
@@ -471,7 +483,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Bounding SSR queries to 32-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 15 runtime, 0 type-only ([`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx), [`src/app/authors/page.tsx`](../src/app/authors/page.tsx), [`src/app/collections/[slug]/page.tsx`](../src/app/collections/[slug]/page.tsx), [`src/app/collections/[slug]/page/[page]/page.tsx`](../src/app/collections/[slug]/page/[page]/page.tsx), …)
+- **AST Blast Radius**: 15 runtime, 0 type-only ([`src/app/(app)/page.tsx`](<../src/app/(app)/page.tsx>), [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(public)/authors/[slug]/page.tsx`](<../src/app/(public)/authors/[slug]/page.tsx>), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.books`, `public.catalog_taxonomies` · Storage/Cookies: `bookarium-geo-country`
 - **Test Contract**: [`src/lib/catalog/seo-hub-data.test.ts`](../src/lib/catalog/seo-hub-data.test.ts) (5 tests)
 
@@ -485,7 +497,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping SQL query builders, mappers, and hydrators modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
 - **Governing Decisions (`@adr`)**: [ADR-037](DECISIONS.md), [ADR-038](DECISIONS.md), [ADR-043](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 4 runtime, 2 type-only ([`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/catalog/seo-hub-data.ts`](../src/lib/catalog/seo-hub-data.ts), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx) *(type)*, [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts) *(type)*)
+- **AST Blast Radius**: 4 runtime, 2 type-only ([`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/catalog/seo-hub-data.ts`](../src/lib/catalog/seo-hub-data.ts), [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*)
 - **Cross-Boundary Coupling**: DB Tables: `public.book_translations`, `public.books`
 - **Test Contract**: [`src/lib/catalog/supabase-provider.test.ts`](../src/lib/catalog/supabase-provider.test.ts) (46 tests)
 
@@ -522,7 +534,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing legal rules, typed `HTTP 451` errors, and term-year lookups (`getJurisdictionTermYears` shared with SQL query cutoff builders) in a pure zero-network module guarantees SSR, Edge routes, catalog queries, offline archives, exports, and Reader `HTTP 451` checks produce identical deterministic decisions without layer violations.
 - **Governing Decisions (`@adr`)**: [ADR-002](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-044](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 26 runtime, 3 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx), [`src/components/presentation/NotablePassagesSpread.tsx`](../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, [`src/lib/bounded-lru.ts`](../src/lib/bounded-lru.ts) *(type)*, …)
+- **AST Blast Radius**: 26 runtime, 4 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts) *(type)*, [`src/components/presentation/NotablePassagesSpread.tsx`](../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/copyright-engine.test.ts`](../src/lib/copyright-engine.test.ts) (36 tests)
 
@@ -531,11 +543,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`, `resolveCountryFromHeaderAndCookieStore`) mapping Edge Geo-IP headers, proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
 - **Behavioral Invariants (`@invariant`)**:
   - Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
-  - Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
+  - Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` (only when `allowProxyHeader !== false`, which defaults to `allowCookieFallback`) -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
 - **Design Rationale (`@rationale`)**:
   - Isolating dev overrides behind `NODE_ENV === 'development'` and sharing SSR header/cookie precedence prevents HTTP 451 copyright circumvention while allowing zero-network local jurisdiction testing.
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-dev-country-override`, `bookarium-geo-country` · Env Vars: `DEV_COUNTRY`, `NODE_ENV`, `TRUST_CLOUDFLARE_HEADERS`
 - **Test Contract**: [`src/lib/country-resolver.test.ts`](../src/lib/country-resolver.test.ts) (18 tests)
 
@@ -559,7 +571,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing CSP construction and document-only nonce gating eliminates `'unsafe-inline'` script execution in production without mutating headers or fragmenting Edge CDN cache keys on stateless API, cover, and OpenGraph routes.
 - **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 17 runtime, 0 type-only ([`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx), [`src/app/authors/page.tsx`](../src/app/authors/page.tsx), [`src/app/collections/[slug]/page.tsx`](../src/app/collections/[slug]/page.tsx), [`src/app/collections/[slug]/page/[page]/page.tsx`](../src/app/collections/[slug]/page/[page]/page.tsx), …)
+- **AST Blast Radius**: 18 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>), [`src/app/(public)/authors/[slug]/page.tsx`](<../src/app/(public)/authors/[slug]/page.tsx>), …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_SUPABASE_URL`
 - **Test Contract**: [`src/lib/csp.test.ts`](../src/lib/csp.test.ts) (5 tests)
 
@@ -766,12 +778,12 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Behavioral Invariants (`@invariant`)**:
   - Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
   - Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` and optional catalog taxonomy metadata (`subjects?: string[]`, `bookshelves?: string[]`, `languages?: string[]`) cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat`, `translators`, `subjects`, `bookshelves`, `languages`, plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
-  - Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs in `saveOfflineBook()`, `saveCachedCoverBlob()`, `patchOfflineBookCover()`, `fetchAndPatchOfflineCover()`, and `drainCoverWarmQueue()`; lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/api/books/content?id=...&type=cover` with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+  - Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs in `saveOfflineBook()`, `saveCachedCoverBlob()`, `patchOfflineBookCover()`, `fetchAndPatchOfflineCover()`, and `drainCoverWarmQueue()`; lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
 - **Design Rationale (`@rationale`)**:
   - Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while raster magic-byte checks reject spoofed HTML/SVG payloads and registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 10 runtime, 0 type-only ([`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/hooks/queries/useBookContent.ts`](../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useRichBookArchive.ts`](../src/hooks/queries/useRichBookArchive.ts), [`src/hooks/reader/useReaderBookIdentity.ts`](../src/hooks/reader/useReaderBookIdentity.ts), …)
-- **Cross-Boundary Coupling**: API Calls: `/api/books/content` · Signals: emits `CustomEvent:bookarium:offline-updated` · Storage/Cookies: `BookariumOfflineDB`
+- **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:offline-updated` · Storage/Cookies: `BookariumOfflineDB`
 - **Test Contract**: [`src/lib/offline-storage.test.ts`](../src/lib/offline-storage.test.ts) (27 tests)
 
 #### [`src/lib/og-card-renderer.ts`](../src/lib/og-card-renderer.ts) *(Tier-3 Protected)*
@@ -782,7 +794,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing archival Satori card chrome, isolate PNG buffering, and `?s=` token canonicalization removes duplication across book reading cards and scholar profile cards without shifting visual layout, security headers, or rate-limit boundaries.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-033](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), …)
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/og/books/[file]/route.ts`](../src/app/og/books/[file]/route.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/og-card-renderer.test.ts`](../src/lib/og-card-renderer.test.ts) (4 tests)
 
@@ -807,7 +819,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
 - **Governing Decisions (`@adr`)**: [ADR-071](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx), [`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/preferences-sync.test.ts`](../src/lib/preferences-sync.test.ts) (12 tests)
 
@@ -819,7 +831,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping profile card share URLs free of serialized user claims allows stateless server `/api/profiles/card` renders to verify visibility toggles and live scholar metadata directly against public Supabase rows (ADR-033).
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/u/[username]/layout.tsx`](../src/app/u/[username]/layout.tsx), [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>), [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/profile-card-export.test.ts`](../src/lib/profile-card-export.test.ts) (6 tests)
 
@@ -831,22 +843,22 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Sharing one dependency-free query and handle-validation module prevents SSR vs. client drift on `/u/[username]` and `/api/profiles/card` without triggering client-to-server Next.js bundle violations.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts))
 - **Cross-Boundary Coupling**: DB Tables: `public.profiles`, `public.user_reading_habits` · RPCs: `public.get_public_profile_by_username()`, `public.get_public_reading_habits()`
 - **Test Contract**: [`src/lib/public-profile-queries.test.ts`](../src/lib/public-profile-queries.test.ts) (4 tests)
 
 #### [`src/lib/r2-client.ts`](../src/lib/r2-client.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
+- **Intended Scope (`@scope`)**: Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), bounded raw gzip passthrough (`fetchR2BookGzipBytes`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+  - Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), raw gzip payloads (`fetchR2BookGzipBytes` <= `MAX_R2_BOOK_BYTES` with `0x1F 0x8B` gzip header verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
   - Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
 - **Design Rationale (`@rationale`)**:
   - Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/cover-asset.ts`](../src/app/api/books/content/cover-asset.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts))
 - **Cross-Boundary Coupling**: Env Vars: `R2_ACCESS_KEY_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_SECRET_ACCESS_KEY`
-- **Test Contract**: [`src/lib/r2-client.test.ts`](../src/lib/r2-client.test.ts) (13 tests)
+- **Test Contract**: [`src/lib/r2-client.test.ts`](../src/lib/r2-client.test.ts) (14 tests)
 
 #### [`src/lib/rate-limiter.ts`](../src/lib/rate-limiter.ts) *(Tier-2 Protected)*
 
@@ -857,7 +869,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Zero-dependency `globalThis` persistence preserves quota tracking across hot reloads and warm serverless invocations without requiring external Redis infrastructure.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/taxonomies/route.ts`](../src/app/api/books/taxonomies/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/taxonomies/route.ts`](../src/app/api/books/taxonomies/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/rate-limiter.test.ts`](../src/lib/rate-limiter.test.ts) (11 tests)
 
@@ -908,7 +920,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping streak math, completion deduplication, and public stats projection pure and timezone-local prevents UTC midnight off-by-one streak breaks and client/SSR sanctuary stat discrepancies.
 - **Governing Decisions (`@adr`)**: [ADR-013](DECISIONS.md), [ADR-033](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 6 runtime, 1 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/public-profile-queries.ts`](../src/lib/public-profile-queries.ts) *(type)*, …)
+- **AST Blast Radius**: 6 runtime, 1 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/public-profile-queries.ts`](../src/lib/public-profile-queries.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/reading-analytics.test.ts`](../src/lib/reading-analytics.test.ts) (25 tests)
 
@@ -920,7 +932,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Signing visual-only `?s=` reading card tokens to `bookId` prevents arbitrary OpenGraph spoofing across volumes while keeping share previews 100% stateless and cacheable.
 - **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 5 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/og/books/[file]/route.ts`](../src/app/og/books/[file]/route.ts), [`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx), …)
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/og/books/[file]/route.ts`](../src/app/og/books/[file]/route.ts), [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/reading-card-export.test.ts`](../src/lib/reading-card-export.test.ts) (10 tests)
 
@@ -933,7 +945,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Prevents Open Redirect (`CWE-601`) including WHATWG tab/CR/LF stripping (`/%09/evil.com`) and stops Vercel Deployment Protection URLs from leaking into OAuth confirmation emails or public OpenGraph share links.
 - **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-035](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/app/auth/verify/page.tsx`](../src/app/auth/verify/page.tsx), [`src/app/collections/[slug]/page/[page]/page.tsx`](../src/app/collections/[slug]/page/[page]/page.tsx), [`src/app/genres/[slug]/page/[page]/page.tsx`](../src/app/genres/[slug]/page/[page]/page.tsx), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/app/(app)/auth/verify/page.tsx`](<../src/app/(app)/auth/verify/page.tsx>), [`src/app/(public)/collections/[slug]/page/[page]/page.tsx`](<../src/app/(public)/collections/[slug]/page/[page]/page.tsx>), [`src/app/(public)/genres/[slug]/page/[page]/page.tsx`](<../src/app/(public)/genres/[slug]/page/[page]/page.tsx>), [`src/app/(public)/popular/page/[page]/page.tsx`](<../src/app/(public)/popular/page/[page]/page.tsx>), …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_SITE_URL`, `NODE_ENV`
 - **Test Contract**: [`src/lib/redirect-sanitizer.test.ts`](../src/lib/redirect-sanitizer.test.ts) (15 tests)
 
@@ -957,7 +969,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Standard `scrollIntoView` overshoots collection headers while dynamic card re-sorts trigger browser scroll jumps; preserving exact viewport coordinates keeps browsing and tab scrubbing jitter-free.
 - **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-081](DECISIONS.md)
-- **AST Blast Radius**: 17 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx), …)
+- **AST Blast Radius**: 17 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/scroll-utils.test.ts`](../src/lib/scroll-utils.test.ts) (19 tests)
 
@@ -965,11 +977,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Pure client+server SEO discovery registry projecting `GENRE_FACETS` (`32` genres), `CATALOG_LANGUAGES` (`20` languages), `ERA_HUBS` (`6` historical eras), `POPULAR_HUB`, and verified `AuthorHubMatch` helpers into canonical URL slugs, page metadata templates, Footer collection anchors, primary book genre resolution, and BCP-47 OpenGraph locale mappings.
 - **Behavioral Invariants (`@invariant`)**:
-  - Contain zero network, database, or server-only imports so both client components (`Footer`, reader attribution) and Server Components (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/read/[id]`) share deterministic `slug`/`code` allowlists and `MAX_HUB_PAGE` bounds; normalize unknown hub parameters safely to `null`.
+  - Contain zero network, database, or server-only imports so both client components (`Footer`, reader attribution) and Server Components (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/read/[id]`) share deterministic `slug`/`code` allowlists and bounded `MAX_HUB_PAGE` pagination; normalize unknown hub parameters safely to `null`.
 - **Design Rationale (`@rationale`)**:
   - Centralizing indexable genre, reading-list, author, era, popular, and language hub definitions guarantees `sitemap.xml`, `robots.txt`, `BreadcrumbList` structured data, Footer links, and App Router pages stay 100% synchronized with `catalog-filters.ts` without cache-key or URL drift.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 20 runtime, 0 type-only ([`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx), [`src/app/authors/page.tsx`](../src/app/authors/page.tsx), [`src/app/collections/[slug]/page.tsx`](../src/app/collections/[slug]/page.tsx), [`src/app/collections/[slug]/page/[page]/page.tsx`](../src/app/collections/[slug]/page/[page]/page.tsx), …)
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: 20 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(public)/authors/[slug]/page.tsx`](<../src/app/(public)/authors/[slug]/page.tsx>), [`src/app/(public)/authors/page.tsx`](<../src/app/(public)/authors/page.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/seo-hubs.test.ts`](../src/lib/seo-hubs.test.ts) (4 tests)
 
@@ -981,7 +993,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing `unstable_cache` fallback handling prevents stale outage caching and avoids duplicating runtime guards across `/read/[id]` metadata lookups and dynamic `sitemap.xml` queries.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/app/sitemap.ts`](../src/app/sitemap.ts), [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts), [`src/lib/catalog/seo-hub-data.ts`](../src/lib/catalog/seo-hub-data.ts))
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/app/sitemap.ts`](../src/app/sitemap.ts), [`src/lib/catalog/seo-hub-data.ts`](../src/lib/catalog/seo-hub-data.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/server-data-cache.test.ts`](../src/lib/server-data-cache.test.ts) (2 tests)
 
@@ -993,7 +1005,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping `next/headers` inside a dedicated server leaf lets layout utilities detect RSC transitions cleanly without failing `Pass 0.5` transitive client-to-server AST isolation checks.
 - **Governing Decisions (`@adr`)**: [ADR-035](DECISIONS.md), [ADR-042](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/page.tsx`](../src/app/page.tsx), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/app/u/[username]/layout.tsx`](../src/app/u/[username]/layout.tsx))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/page.tsx`](<../src/app/(app)/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/server-rsc-nav.test.ts`](../src/lib/server-rsc-nav.test.ts) (2 tests)
 
@@ -1017,7 +1029,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing palette definitions, word wrapping, archival border ornaments, Web Intent URL formatting, and Base64URL codecs prevents UI or cryptographic drift between book Reading Cards and Scholar Sanctuary Profile Cards.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 25 runtime, 0 type-only ([`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx), [`src/app/authors/page.tsx`](../src/app/authors/page.tsx), [`src/app/collections/[slug]/page.tsx`](../src/app/collections/[slug]/page.tsx), …)
+- **AST Blast Radius**: 25 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/share-card-primitives.test.ts`](../src/lib/share-card-primitives.test.ts) (5 tests)
 
@@ -1055,7 +1067,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Header injection sanitization prevents malformed Auth session telemetry, while keyless placeholders maintain strict local offline parity without mandatory `.env` setup.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md)
-- **AST Blast Radius**: 27 runtime, 1 type-only ([`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/taxonomies/route.ts`](../src/app/api/books/taxonomies/route.ts), [`src/app/layout.tsx`](../src/app/layout.tsx), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/lib/catalog/book-hydrator.ts`](../src/lib/catalog/book-hydrator.ts) *(type)*, …)
+- **AST Blast Radius**: 27 runtime, 1 type-only ([`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/lib/catalog/book-hydrator.ts`](../src/lib/catalog/book-hydrator.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NODE_ENV`
 - **Test Contract**: [`src/lib/supabase/client.test.ts`](../src/lib/supabase/client.test.ts) (5 tests)
 
@@ -1132,12 +1144,12 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Core presentation, R2 asset URL derivation, protocol sanitization, raster image magic-byte inspection, author/LCSH normalization, and Tailwind class-merge utilities.
 - **Behavioral Invariants (`@invariant`)**:
   - Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to safe same-origin paths, `https:` URLs, `blob:` URLs, and raster base64 `data:` images (upgrading/falling back SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
-  - Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
+  - Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` or `/covers/<id>.jpg` paths when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
 - **Design Rationale (`@rationale`)**:
   - Eliminating runtime Gutenberg cover URLs, unverified non-raster cover payloads, and unsafe data/script URIs at the normalization boundary prevents browser mirror hotlinking, SVG/HTML content spoofing, and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
 - **Governing Decisions (`@adr`)**: [ADR-070](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 62 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/TurnstileChallengePanel.tsx`](../src/components/auth/TurnstileChallengePanel.tsx), …)
-- **Cross-Boundary Coupling**: API Calls: `/api/books/content`
+- **AST Blast Radius**: 62 runtime, 0 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/TurnstileChallengePanel.tsx`](../src/components/auth/TurnstileChallengePanel.tsx), …)
+- **Cross-Boundary Coupling**: API Calls: `/api/books/content`, `/covers/[file]`
 - **Test Contract**: [`src/lib/utils.test.ts`](../src/lib/utils.test.ts) (32 tests)
 
 
@@ -1179,7 +1191,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 32 runtime, 2 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/lib/auth-credentials-actions.ts`](../src/lib/auth-credentials-actions.ts) *(type)*, [`src/lib/auth-profile-sync.ts`](../src/lib/auth-profile-sync.ts) *(type)*, …)
+- **AST Blast Radius**: 32 runtime, 2 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/lib/auth-credentials-actions.ts`](../src/lib/auth-credentials-actions.ts) *(type)*, [`src/lib/auth-profile-sync.ts`](../src/lib/auth-profile-sync.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: RPCs: `public.delete_current_user()`, `public.request_account_deletion_challenge()`, `public.revoke_user_session()` · API Calls: `/auth/callback` · Signals: emits `BroadcastChannel:bookarium-sessions-sync`, `CustomEvent:bookarium:auth-token-refreshed`; listens `BroadcastChannel:bookarium-sessions-sync` · Storage/Cookies: `bookarium-auth-hint`, `bookarium-auth-profile`, `bookarium-client-ip-sync`, `bookarium-extracted-passages-v1`, `bookarium-pending-store-cleanup`, `bookarium-quote-enriched-books-v1`, `bookarium_auto_heal_attempted` · Env Vars: `NODE_ENV`
 - **Test Contract**: [`src/stores/useAuthStore.test.ts`](../src/stores/useAuthStore.test.ts) (63 tests)
 
@@ -1192,7 +1204,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Scoped IndexedDB retention prevents losing downloaded chapters while organizing multiple shelves, outbox + tombstone separation keeps offline edits deterministic across multi-device syncs, and stripping retired metadata columns from persisted outboxes keeps returning offline PWAs 100% compatible.
 - **Governing Decisions (`@adr`)**: [ADR-003](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-071](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), …)
+- **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelf_items`, `public.user_favorites` · Storage/Cookies: `bookarium-bookshelf-storage`
 - **Test Contract**: [`src/stores/useBookshelfStore.test.ts`](../src/stores/useBookshelfStore.test.ts) (54 tests)
 
@@ -1205,7 +1217,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Delegating coalesced RPC sync and debounced symposium uploads to `fellowship-cloud-sync.ts` eliminates profile cascade triggers and keeps companion reading progress synchronized offline-first.
 - **Governing Decisions (`@adr`)**: [ADR-055](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../src/components/account/symposium/FellowshipInvitationsSubTab.tsx), …)
+- **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../src/components/account/symposium/FellowshipInvitationsSubTab.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.profiles`, `public.reader_circles`, `public.symposium_sessions` · RPCs: `public.get_public_profile_by_username()`, `public.invite_scholar_by_username()` · Storage/Cookies: `bookarium-fellowship-storage`
 - **Test Contract**: [`src/stores/useFellowshipStore.test.ts`](../src/stores/useFellowshipStore.test.ts) (22 tests)
 
@@ -1218,7 +1230,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while `habitsSyncController` coalescing, pre-sign-out flushing, and strict ISO date filtering protect native `DATE[]` storage against malformed or lost telemetry.
 - **Governing Decisions (`@adr`)**: [ADR-027](DECISIONS.md), [ADR-029](DECISIONS.md), [ADR-032](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 1 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/accolades-engine.ts`](../src/lib/accolades-engine.ts) *(type)*, …)
+- **AST Blast Radius**: 7 runtime, 1 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/accolades-engine.ts`](../src/lib/accolades-engine.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: DB Tables: `public.user_reading_habits` · Storage/Cookies: `bookarium-habits-storage`
 - **Test Contract**: [`src/stores/useHabitsStore.test.ts`](../src/stores/useHabitsStore.test.ts) (20 tests)
 
@@ -1244,7 +1256,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
 - **Governing Decisions (`@adr`)**: [ADR-009](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), …)
+- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-navigation-preferences`
 - **Test Contract**: [`src/stores/usePreferencesStore.test.ts`](../src/stores/usePreferencesStore.test.ts) (10 tests)
 
@@ -1258,7 +1270,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
 - **Governing Decisions (`@adr`)**: [ADR-003](DECISIONS.md), [ADR-014](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 31 runtime, 33 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
+- **AST Blast Radius**: 31 runtime, 33 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-reader-preferences`
 - **Test Contract**: [`src/stores/useReaderStore.test.ts`](../src/stores/useReaderStore.test.ts) (40 tests)
 
@@ -1269,9 +1281,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
   - Mirror every theme transition synchronously to `document.documentElement` classes (`dark` / `sepia`) and the protocol-aware `bookarium-theme-preference` cookie alongside Zustand `persist` storage.
   - Resolve client-persisted `dark`/`sepia` overrides inside `initializeTheme` without reverting explicit SSR non-light initializations.
 - **Design Rationale (`@rationale`)**:
-  - Synchronizing the theme cookie lets `src/app/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
+  - Synchronizing the theme cookie lets `src/app/(app)/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
 - **Governing Decisions (`@adr`)**: [ADR-001](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-079](DECISIONS.md)
-- **AST Blast Radius**: 10 runtime, 8 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), [`src/app/layout.tsx`](../src/app/layout.tsx) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 11 runtime, 8 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/layout/PublicShellClient.tsx`](../src/components/layout/PublicShellClient.tsx), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-theme-preference`
 - **Test Contract**: [`src/stores/useThemeStore.test.ts`](../src/stores/useThemeStore.test.ts) (8 tests)
 
@@ -1295,14 +1307,14 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Two-tier edition discovery hook (`useBookTranslations`) resolving alternate language editions via relational `/api/books/translations` links with root-title + author-surname fallback lookup.
 - **Behavioral Invariants (`@invariant`)**:
-  - Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, and partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists.
+  - Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists, and hydrate SSR-resolved editions (`initialTranslations`) without firing client API calls while `enabled` is false.
   - Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, preserving ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
 - **Design Rationale (`@rationale`)**:
   - Combines exact Wikidata FRBR links from Supabase with deterministic catalog search fallback so unseeded or locally tested books still surface sibling translations reliably.
 - **Governing Decisions (`@adr`)**: [ADR-010](DECISIONS.md), [ADR-038](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 2 type-only ([`src/components/reader/BookReaderClient.tsx`](../src/components/reader/BookReaderClient.tsx), [`src/components/reader/ReaderHeader.tsx`](../src/components/reader/ReaderHeader.tsx) *(type)*, [`src/components/reader/ReaderLanguageDrawer.tsx`](../src/components/reader/ReaderLanguageDrawer.tsx) *(type)*)
 - **Cross-Boundary Coupling**: API Calls: `/api/books`, `/api/books/translations`
-- **Test Contract**: [`src/hooks/queries/useBookTranslations.test.ts`](../src/hooks/queries/useBookTranslations.test.ts) (19 tests)
+- **Test Contract**: [`src/hooks/queries/useBookTranslations.test.ts`](../src/hooks/queries/useBookTranslations.test.ts) (20 tests)
 
 #### [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts) *(Tier-3 Protected)*
 
@@ -1447,7 +1459,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx))
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useAccountSecurityActions.test.ts`](../src/hooks/useAccountSecurityActions.test.ts) (11 tests)
 
@@ -1569,7 +1581,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Prevents React hydration mismatch warnings and eliminates N× global `window` listener churn across catalog/shelf cards while keeping connectivity indicators synchronized cleanly.
 - **Governing Decisions (`@adr`)**: [ADR-069](DECISIONS.md)
-- **AST Blast Radius**: 21 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), …)
+- **AST Blast Radius**: 21 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx), [`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useNetworkStatus.test.ts`](../src/hooks/useNetworkStatus.test.ts) (5 tests)
 
@@ -1600,9 +1612,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/hooks/useOfflineCoverImage.ts`](../src/hooks/useOfflineCoverImage.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Local-first book cover image resolution (`coverObjectUrlCache` -> IndexedDB `offline_books`/`cover_cache` -> same-origin `/api/books/content?type=cover`) and background cache warming.
+- **Intended Scope (`@scope`)**: Local-first book cover image resolution (`coverObjectUrlCache` -> IndexedDB `offline_books`/`cover_cache` -> same-origin `/covers/<bookId>.jpg`) and background cache warming.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve SSR/client hydration parity via `useSyncExternalStore` (`isHydrated`) and `ssrInitialSourceKey` so SSR HTML and initial hydration render matching cover markup without post-hydration skeleton flicker while still checking IndexedDB (`getOfflineBookCover`) in the background and pre-checking IndexedDB (`coverObjectUrlCache` -> `getOfflineBookCover`) before network cover fetches on client-mounted cards; delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/api/books/content?id=<bookId>&type=cover` without client-side mirror hotlinking.
+  - Preserve SSR/client hydration parity via `useSyncExternalStore` (`isHydrated`) and `ssrInitialSourceKey` so SSR HTML and initial hydration render matching cover markup without post-hydration skeleton flicker while still checking IndexedDB (`getOfflineBookCover`) in the background and pre-checking IndexedDB (`coverObjectUrlCache` -> `getOfflineBookCover`) before network cover fetches on client-mounted cards; delegate cover URL resolution to `resolveBookCoverUrl` so both Project Gutenberg / mirror URLs (`GUTENBERG_COVER_HOSTS`) and empty/`null` inputs (`bookId > 0`) map strictly to same-origin `/covers/<bookId>.jpg` without client-side mirror hotlinking.
   - Trigger `warmCoverCache` on successful online `handleImageLoad` (`!blob:`), self-heal failed/revoked `blob:` cover URLs via `getOfflineBookCover(bookId)` or non-blob `buildR2CoverUrl(bookId)` fallback before collapsing to `imageError: true`, and revoke only `isOwned` fallback `blob:` URLs via `URL.revokeObjectURL` on unmount while leaving shared pooled `getOrCreateMemoryCoverUrl` URLs intact.
 - **Design Rationale (`@rationale`)**:
   - Routing all online cover reads through the same-origin R2-backed endpoint eliminates external Gutenberg `<img>` hotlinking, fixes empty `cover_url: null` synced `BookmarkCard` gaps, tightens CSP `img-src` to `'self' data: blob:`, and makes missing R2 covers visibly fall back to typographic card artwork.
@@ -1641,9 +1653,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Behavioral Invariants (`@invariant`)**:
   - Collapse private or nonexistent profiles into identical unauthenticated notice states via `isValidScholarHandle` and `fetchPublicProfileRowByUsername` (`is_public = true`), gate habit stats and shelves strictly on granular visibility flags (`resolveShelfVisibilityFlags`, `isPublicShelfEligible`), trigger coalesced `fetchFellowshipData` refresh when an authenticated visitor views another scholar's sanctuary online, hydrate shelves via 7-day Edge-cached `fetchCatalogBooksByIdsEdgeFirst` with own-profile local store bypass, and cap pinned accolades at `MAX_PUBLIC_PINNED_BOOKPLATES`.
 - **Design Rationale (`@rationale`)**:
-  - Extracting stateful sanctuary hydration and fellowship invite actions out of `src/app/u/[username]/page.tsx` keeps the page component focused purely on accessible rendering while enforcing ADR-033 privacy parity.
+  - Extracting stateful sanctuary hydration and fellowship invite actions out of `src/app/(app)/u/[username]/page.tsx` keeps the page component focused purely on accessible rendering while enforcing ADR-033 privacy parity.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx))
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/u/[username]/page.tsx`](<../src/app/(app)/u/[username]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelf_items`, `public.bookshelves`, `public.user_accolades`
 - **Test Contract**: [`src/hooks/usePublicScholarProfile.test.ts`](../src/hooks/usePublicScholarProfile.test.ts) (4 tests)
 
@@ -1666,9 +1678,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write only same-origin `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+  - Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`/` and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`) and deduplicating `/read/` warming across `CACHE_URLS` messages, track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
 - **Design Rationale (`@rationale`)**:
-  - Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while keeping saved IndexedDB reader routes functional offline.
+  - Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while allowing anonymous precache shells (`/` and one `/read/<id>`) to store without triggering repeat SSR fetches on every navigation.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-020](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-091](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
@@ -1687,9 +1699,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/workers/gutenberg.worker.test.ts`](../src/workers/gutenberg.worker.test.ts) (4 tests)
 
 
-### Layer: App Router Pages & Layouts (27 Contracted)
+### Layer: App Router Pages & Layouts (29 Contracted)
 
-#### [`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx) *(Tier-2 Protected)*
+#### [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Email-verified GDPR account deletion confirmation route enforcing fresh OTP JWT `amr` re-authentication ahead of irreversible erasure.
 - **Behavioral Invariants (`@invariant`)**:
@@ -1699,9 +1711,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/auth/confirm-deletion/page.test.tsx`](../src/app/auth/confirm-deletion/page.test.tsx) (5 tests)
+- **Test Contract**: [`src/app/(app)/auth/confirm-deletion/page.test.tsx`](<../src/app/(app)/auth/confirm-deletion/page.test.tsx>) (5 tests)
 
-#### [`src/app/auth/verify/page.tsx`](../src/app/auth/verify/page.tsx) *(Tier-2 Protected)*
+#### [`src/app/(app)/auth/verify/page.tsx`](<../src/app/(app)/auth/verify/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Login-CSRF-safe 1-click email link confirmation interstitial submitting a same-origin `POST /auth/callback` form with zero inline scripts.
 - **Behavioral Invariants (`@invariant`)**:
@@ -1711,69 +1723,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-022](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: API Calls: `/auth/callback`
-- **Test Contract**: [`src/app/auth/verify/page.test.tsx`](../src/app/auth/verify/page.test.tsx) (3 tests)
+- **Test Contract**: [`src/app/(app)/auth/verify/page.test.tsx`](<../src/app/(app)/auth/verify/page.test.tsx>) (3 tests)
 
-#### [`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Indexable dynamic Server Component author bibliography hub (`/authors/[slug]`) rendering popularity-ranked public-domain works for verified `catalog_taxonomies` contributors alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `slug` strictly against `resolveAuthorTaxonomyBySlug` (`notFound()` ahead of `public.books` search), resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchAuthorHubBooks(author.slug, displayName, country)` backed by `idx_books_search_vector` (`authors` tokens) + strict author slug filtering, and serve canonical `/authors/[slug]` metadata.
-- **Design Rationale (`@rationale`)**:
-  - Capturing author-specific search intent cleanly through pre-validated taxonomy slugs prevents thin-content index bloat while highlighting full bibliographies.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/authors/[slug]/page.test.tsx`](../src/app/authors/[slug]/page.test.tsx) (2 tests)
-
-#### [`src/app/authors/page.tsx`](../src/app/authors/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Canonical SEO directory listing verified classic public-domain authors from `public.catalog_taxonomies` (`kind = 'author'`) alongside lifespan dates and readable book counts.
-- **Behavioral Invariants (`@invariant`)**:
-  - Query `fetchCatalogTaxonomiesByKind('author')` via 24h `unstable_cache` with deterministic Mode-0 `CURATED_AUTHOR_TAXONOMIES` fallback, expose crawlable `<Link href="/authors/[slug]">` cards in SSR HTML, and emit strict XSS-safe Schema.org `CollectionPage` + `BreadcrumbList` scripts.
-- **Design Rationale (`@rationale`)**:
-  - Providing a dedicated author index distributes PageRank across verified contributors (`>= 3` readable volumes) while suppressing unindexed long-tail contributor sprawl.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/authors/page.test.tsx`](../src/app/authors/page.test.tsx) (1 test)
-
-#### [`src/app/collections/[slug]/page.tsx`](../src/app/collections/[slug]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Indexable dynamic Server Component hub (`/collections/[slug]`) rendering popularity-ranked public-domain volumes for verified PG Reading Lists & Main Categories alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `slug` strictly against `resolveCollectionTaxonomyBySlug` (`notFound()` ahead of book queries), resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchCollectionHubBooks(item.raw_value, country, 1)` under 24h `unstable_cache`, and link `/collections/[slug]/page/2` when additional titles exist.
-- **Design Rationale (`@rationale`)**:
-  - Exposing clean crawlable URLs for PG Curated Reading Lists and Categories captures long-tail list-intent queries without opening faceted query-string traps.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/collections/[slug]/page.test.tsx`](../src/app/collections/[slug]/page.test.tsx) (2 tests)
-
-#### [`src/app/collections/[slug]/page/[page]/page.tsx`](../src/app/collections/[slug]/page/[page]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Paginated collection discovery slice (`/collections/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) enforcing clean canonical pagination while permanently redirecting `/page/1` and rejecting empty/out-of-range slices with `404`.
-- **Behavioral Invariants (`@invariant`)**:
-  - Redirect `page === '1'` permanently to `ROUTES.COLLECTION(taxonomy.slug)`, reject non-numeric pages, invalid slugs, or `page > MAX_HUB_PAGE` ahead of DB queries (`notFound()`), and call `notFound()` when a trailing page returns zero books.
-- **Design Rationale (`@rationale`)**:
-  - Bounding pagination via path segments instead of `?page=` query strings exposes deep collection titles cleanly to search crawlers within strict Free Tier compute budgets.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/collections/[slug]/page/[page]/page.test.tsx`](../src/app/collections/[slug]/page/[page]/page.test.tsx) (2 tests)
-
-#### [`src/app/collections/page.tsx`](../src/app/collections/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Canonical SEO directory listing Project Gutenberg Curated Reading Lists and Main Categories from `public.catalog_taxonomies` with live book counts and cross-links to `/genres`, `/authors`, `/eras`, and `/popular`.
-- **Behavioral Invariants (`@invariant`)**:
-  - Query `fetchCatalogTaxonomiesByKind('reading_list')` and `fetchCatalogTaxonomiesByKind('category')` cleanly through 24h `unstable_cache` with curated Mode-0 fallback, expose crawlable `<Link href="/collections/[slug]">` cards in SSR HTML, and serialize Schema.org `CollectionPage` + `BreadcrumbList` via `serializeJsonLd`.
-- **Design Rationale (`@rationale`)**:
-  - Giving Project Gutenberg's Reading Lists and Main Categories a unified indexable directory distributes authority evenly across high-intent curated collections without full-table query fan-out.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/collections/page.test.tsx`](../src/app/collections/page.test.tsx) (1 test)
-
-#### [`src/app/copyright/page.tsx`](../src/app/copyright/page.tsx) *(Tier-2 Protected)*
+#### [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Multi-jurisdictional public domain, Project Gutenberg compliance, HTTP 451 gatekeeping, and confidential notice/takedown governance page (`/copyright`).
 - **Behavioral Invariants (`@invariant`)**:
@@ -1783,93 +1735,21 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/copyright/page.test.tsx`](../src/app/copyright/page.test.tsx) (12 tests)
+- **Test Contract**: [`src/app/(app)/copyright/page.test.tsx`](<../src/app/(app)/copyright/page.test.tsx>) (12 tests)
 
-#### [`src/app/eras/[slug]/page.tsx`](../src/app/eras/[slug]/page.tsx) *(Tier-3 Protected)*
+#### [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Indexable dynamic Server Component hub (`/eras/[slug]`) rendering popularity-ranked public-domain works across each of the `6` `ERA_HUBS` periods alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `slug` strictly against `getEraHubBySlug` (`notFound()` ahead of database or cache I/O), resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchEraHubBooks(hub.slug, country)` aligned with `idx_books_author_birth_year`/`idx_books_author_death_year` under 24h `unstable_cache`, and link verified authors.
-- **Design Rationale (`@rationale`)**:
-  - Clean chronological URLs turn Bookarium's existing historical lifespan index into organic entry points without opening crawlable `?era=` query strings.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/eras/[slug]/page.test.tsx`](../src/app/eras/[slug]/page.test.tsx) (2 tests)
-
-#### [`src/app/eras/page.tsx`](../src/app/eras/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Canonical SEO directory listing all `6` historical `ERA_HUBS` spanning Classical Antiquity through the Early 20th Century with canonical links and Schema.org structured data.
-- **Behavioral Invariants (`@invariant`)**:
-  - Render every `ERA_HUBS` slice directly as crawlable `<Link href="/eras/[slug]">` cards in SSR HTML without dynamic runtime DB scans, linking cross-directory into `/genres`, `/collections`, `/authors`, and `/popular`.
-- **Design Rationale (`@rationale`)**:
-  - Chronological hubs match educational/curriculum search queries (e.g. "Victorian literature free", "Enlightenment books online") cleanly within zero-overhead SSR routes.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/eras/page.test.tsx`](../src/app/eras/page.test.tsx) (1 test)
-
-#### [`src/app/genres/[slug]/page.tsx`](../src/app/genres/[slug]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Indexable dynamic Server Component hub (`/genres/[slug]`) rendering top popularity-ranked public-domain titles for each of the `32` `GENRE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `slug` strictly against `getGenreHubBySlug` (`notFound()` ahead of database or cache I/O), resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchGenreHubBooks(hub.slug, country)` through 24h `unstable_cache`, and emit canonical `/genres/<slug>` metadata with `/og/site.png` social previews.
-- **Design Rationale (`@rationale`)**:
-  - Exposing static/clean URL genre hubs bypasses the faceted `?topic=` crawler block safely within Supabase free-tier query bounds while capturing category-intent search traffic.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/genres/[slug]/page.test.tsx`](../src/app/genres/[slug]/page.test.tsx) (2 tests)
-
-#### [`src/app/genres/[slug]/page/[page]/page.tsx`](../src/app/genres/[slug]/page/[page]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Bounded paginated Genre Hub slice (`/genres/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) extending genre discovery beyond the top 32 popularity-ranked works.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)`, and reject empty trailing slices (`notFound()`).
-- **Design Rationale (`@rationale`)**:
-  - Exposing up to 160 popularity-ranked classics per literary genre via clean indexable path pagination deepens topical crawl coverage without opening `?page=` query strings.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/genres/[slug]/page/[page]/page.test.tsx`](../src/app/genres/[slug]/page/[page]/page.test.tsx) (2 tests)
-
-#### [`src/app/genres/page.tsx`](../src/app/genres/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Canonical SEO directory listing all `32` public-domain literary genres (`GENRE_HUBS`) and `20` classic languages (`LANGUAGE_HUBS`) with `CollectionPage` + `BreadcrumbList` Schema.org JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Expose every curated genre slug and BCP-47 language code directly as crawlable `<Link>` elements inside SSR HTML, bind canonical `/genres` plus `/og/site.png` social metadata, and emit strict XSS-safe `serializeJsonLd` scripts via React text children.
-- **Design Rationale (`@rationale`)**:
-  - Providing a single clean indexable collection directory anchors internal PageRank distribution across all 52 topical hubs and connects the root catalog, footer links, and book pages cleanly.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/genres/page.test.tsx`](../src/app/genres/page.test.tsx) (1 test)
-
-#### [`src/app/languages/[code]/page.tsx`](../src/app/languages/[code]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Indexable dynamic Server Component hub (`/languages/[code]`) rendering popularity-ranked public-domain titles across `20` `LANGUAGE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate `code` strictly against `getLanguageHubByCode` (`notFound()` ahead of database or cache I/O), resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchLanguageHubBooks(hub.code, country)` through 24h `unstable_cache`, and emit canonical `/languages/<code>` metadata with `/og/site.png` previews.
-- **Design Rationale (`@rationale`)**:
-  - Giving multilingual classics dedicated indexable routes unlocks non-English organic discovery without triggering faceted `?languages=` query-string crawl traps.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/languages/[code]/page.test.tsx`](../src/app/languages/[code]/page.test.tsx) (2 tests)
-
-#### [`src/app/layout.tsx`](../src/app/layout.tsx) *(Tier-2 Protected)*
-
-- **Intended Scope (`@scope`)**: Next.js App Router root HTML layout hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
+- **Intended Scope (`@scope`)**: Next.js App Router dynamic root HTML layout for interactive/authenticated/legal routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
 - **Behavioral Invariants (`@invariant`)**:
   - Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers`.
 - **Design Rationale (`@rationale`)**:
-  - Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking during SSR hydration.
-- **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md)
+  - Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking across interactive `(app)` routes while `(public)` discovery hubs compile separately as 24h Edge-cached ISR.
+- **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-092](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: API Calls: `/og/site.png` · Storage/Cookies: `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference` · Env Vars: `NEXT_PUBLIC_SUPABASE_URL`
-- **Test Contract**: [`src/app/layout.test.tsx`](../src/app/layout.test.tsx) (7 tests)
+- **Test Contract**: [`src/app/(app)/layout.test.tsx`](<../src/app/(app)/layout.test.tsx>) (7 tests)
 
-#### [`src/app/page.tsx`](../src/app/page.tsx)
+#### [`src/app/(app)/page.tsx`](<../src/app/(app)/page.tsx>)
 
 - **Intended Scope (`@scope`)**: Async Server Component root entry hydrating 24h-cached initial public-domain catalog cards (`fetchSsrHomeCatalogData`) into `HomeClient` while respecting regional copyright statutes (`resolveSsrRequestCountry`) and RSC navigation fast-paths (`isClientSideNavigation`).
 - **Behavioral Invariants (`@invariant`)**:
@@ -1879,33 +1759,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/page.test.tsx`](../src/app/page.test.tsx) (2 tests)
+- **Test Contract**: [`src/app/(app)/page.test.tsx`](<../src/app/(app)/page.test.tsx>) (2 tests)
 
-#### [`src/app/popular/page.tsx`](../src/app/popular/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Canonical SEO flagship hub (`/popular`) showcasing the most widely read public-domain books ordered by `download_count DESC` via `idx_books_readable_download_count` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
-- **Behavioral Invariants (`@invariant`)**:
-  - Resolve reader country defensively via `resolveSsrRequestCountry`, query `fetchPopularBooks(country, 1)` under 24h `unstable_cache` (keyed by jurisdiction bucket), link sibling discovery hubs and `/popular/page/2`, and verify credited authors.
-- **Design Rationale (`@rationale`)**:
-  - Capturing broad head queries ("most popular classic books free online") through a dedicated `/popular` hub anchors deep internal authority without exposing `?sort=popular`.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/popular/page.test.tsx`](../src/app/popular/page.test.tsx) (1 test)
-
-#### [`src/app/popular/page/[page]/page.tsx`](../src/app/popular/page/[page]/page.tsx) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Paginated slice (`/popular/page/[page]`, pages `2..MAX_HUB_PAGE`) extending most-popular public-domain rankings across up to 160 flagship classics.
-- **Behavioral Invariants (`@invariant`)**:
-  - Validate numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `/popular/page/1` to `/popular`, and return `notFound()` when a page is empty.
-- **Design Rationale (`@rationale`)**:
-  - Clean paginated slices distribute crawl discovery across top-ranked books cleanly without exposing `?page=` query strings.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
-- **Test Contract**: [`src/app/popular/page/[page]/page.test.tsx`](../src/app/popular/page/[page]/page.test.tsx) (2 tests)
-
-#### [`src/app/privacy/page.tsx`](../src/app/privacy/page.tsx) *(Tier-2 Protected)*
+#### [`src/app/(app)/privacy/page.tsx`](<../src/app/(app)/privacy/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Statutory privacy, ePrivacy cookie exemption, local-first storage, Rule-9 3-tier erasure, and global framework compliance disclosure page (`/privacy`).
 - **Behavioral Invariants (`@invariant`)**:
@@ -1915,69 +1771,33 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/privacy/page.test.tsx`](../src/app/privacy/page.test.tsx) (7 tests)
+- **Test Contract**: [`src/app/(app)/privacy/page.test.tsx`](<../src/app/(app)/privacy/page.test.tsx>) (7 tests)
 
-#### [`src/app/providers.tsx`](../src/app/providers.tsx) *(Tier-2 Protected)*
-
-- **Intended Scope (`@scope`)**: Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, and multi-store cloud sync triggers.
-- **Behavioral Invariants (`@invariant`)**:
-  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
-- **Design Rationale (`@rationale`)**:
-  - Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
-- **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/layout.tsx`](../src/app/layout.tsx), [`src/components/auth/TurnstileWidget.tsx`](../src/components/auth/TurnstileWidget.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx))
-- **Cross-Boundary Coupling**: Signals: listens `CustomEvent:bookarium:auth-token-refreshed`
-- **Test Contract**: [`src/app/providers.test.tsx`](../src/app/providers.test.tsx) (17 tests)
-
-#### [`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx) *(Tier-3 Protected)*
+#### [`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Server layout generating canonical `/read/[id]` SEO metadata, OpenGraph/Twitter reading cards, Schema.org `Book` + 3-tier `BreadcrumbList` JSON-LD, and copyright/missing-ID `noindex` directives.
 - **Behavioral Invariants (`@invariant`)**:
-  - Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB, taxonomy, translation, and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates extended SSR queries strictly on confirmed public-domain books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` and suppress `Book`/`BreadcrumbList` JSON-LD and `hreflang` alternates on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes via `isReaderBookNoIndex`, emit verified `Person.url` on matching author hubs and deduplicated BCP-47 `alternates.languages`, map `openGraph.locale` dynamically via `seo.openGraphLocale`, and bind `/og/books/<id>.png` as primary social fallback with verified `/covers/<id>.jpg` artwork.
+  - Delegate SSR metadata and cover probing to `resolveReaderLayoutContext(bookId)` (which skips DB, taxonomy, translation, and R2 cover probes on client-side App Router transitions via `isClientSideNavigation` and gates extended SSR queries strictly on confirmed public-domain books so missing-ID `notFound()` paths never trigger R2 `HEAD` egress), validate `?s=` share tokens via `decodeReadingCardShareToken`, emit `noindex` and suppress `Book`/`BreadcrumbList` JSON-LD and `hreflang` alternates on US-copyrighted, invalid, `content_format === 'none'`, or confirmed-missing volumes via `isReaderBookNoIndex`, emit verified `Person.url` on matching author hubs and deduplicated BCP-47 `alternates.languages`, map `openGraph.locale` dynamically via `seo.openGraphLocale`, emit `/og/books/<id>.png?s=<token>` (`summary_large_image`) strictly when a valid `?s=` share token is present while defaulting unshared `openGraph.images`/`twitter` to verified `/covers/<id>.jpg` (`twitter.card = 'summary'`) or static `/og/site.png` (`summary_large_image`), and fall back JSON-LD `Book.image`/`thumbnailUrl` to static `/og/site.png` when coverless.
 - **Design Rationale (`@rationale`)**:
-  - Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work, suppresses invalid structured data on restricted books, and links volumes cleanly into author and language hubs.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
+  - Sharing `React.cache(resolveReaderRequestBook)` and `React.cache(resolveReaderLayoutContext)` across `generateMetadata`, layout rendering, and `page.tsx` eliminates duplicate navigation/metadata work, avoids triggering Satori `/og/books/<id>.png` renders on unshared URL previews or `robots.ts`-disallowed JSON-LD fallbacks, and links volumes cleanly into author and language hubs.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: API Calls: `/covers/[file]`, `/og/books/[file]`
-- **Test Contract**: [`src/app/read/[id]/layout.test.tsx`](../src/app/read/[id]/layout.test.tsx) (13 tests)
+- **Cross-Boundary Coupling**: API Calls: `/covers/[file]`, `/og/books/[file]`, `/og/site.png`
+- **Test Contract**: [`src/app/(app)/read/[id]/layout.test.tsx`](<../src/app/(app)/read/[id]/layout.test.tsx>) (13 tests)
 
-#### [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts) *(Tier-3 Protected)*
+#### [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), verified author/collection resolution, bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
+- **Intended Scope (`@scope`)**: Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Anchor `serverMetadataCache` and `confirmedNotFoundIds` on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction (`SERVER_METADATA_TTL_MS`), gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase, R2 `HEAD`, taxonomy, and translation lookups cleanly via 24h `unstable_cache` without caching transient errors, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+  - Anchor `serverMetadataCache`, `confirmedNotFoundIds`, and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase, R2 `HEAD`, taxonomy, and translation lookups cleanly via 24h `unstable_cache` without caching transient errors, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
 - **Design Rationale (`@rationale`)**:
-  - Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx), [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx))
+  - Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, isolate-memory taxonomy `Map` memoization removes repeated `unstable_cache` deserialization and `O(N)` map rebuilds per `/read/[id]` SSR hit, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
-- **Test Contract**: [`src/app/read/[id]/reader-layout-utils.test.ts`](../src/app/read/[id]/reader-layout-utils.test.ts) (25 tests)
+- **Test Contract**: [`src/app/(app)/read/[id]/reader-layout-utils.test.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.test.ts>) (25 tests)
 
-#### [`src/app/robots.ts`](../src/app/robots.ts) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: Search engine and crawler `robots.txt` directive generator partitioning legitimate Search/AI-Search bots from bulk AI training and SEO harvesting crawlers (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` from `@/lib/api-utils`).
-- **Behavioral Invariants (`@invariant`)**:
-  - Allow canonical public routes (`/`, `/privacy`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/read/`, `/u/`, `/covers/`, `/og/books/`, `/og/site.png`) and legitimate Search/AI-Search crawlers while disallowing faceted catalog query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account` (preserving `?s=` card share tokens), and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS`.
-- **Design Rationale (`@rationale`)**:
-  - Blocking combinatorial search query permutations and bulk AI-training crawlers sourced from a single `DISALLOWED_SCRAPER_BOT_USER_AGENTS` registry shields serverless functions, Supabase PostgreSQL, and Cloudflare R2 egress without harming organic Search discoverability.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/robots.test.ts`](../src/app/robots.test.ts) (3 tests)
-
-#### [`src/app/sitemap.ts`](../src/app/sitemap.ts) *(Tier-3 Protected)*
-
-- **Intended Scope (`@scope`)**: 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List, Author, Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
-- **Behavioral Invariants (`@invariant`)**:
-  - Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, verified `catalog_taxonomies` reading lists/categories/authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
-- **Design Rationale (`@rationale`)**:
-  - Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans, avoids Google Search Console `lastmod` churn warnings, and guarantees zero copyright-restricted URLs enter the index.
-- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: DB Tables: `public.books`
-- **Test Contract**: [`src/app/sitemap.test.ts`](../src/app/sitemap.test.ts) (2 tests)
-
-#### [`src/app/u/[username]/layout.tsx`](../src/app/u/[username]/layout.tsx) *(Tier-3 Protected)*
+#### [`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Server layout generating opt-in public Scholar Sanctuary metadata, dynamic `/api/profiles/card` OpenGraph cards, and `ProfilePage` JSON-LD with strict anti-enumeration collapsing.
 - **Behavioral Invariants (`@invariant`)**:
@@ -1987,9 +1807,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: API Calls: `/api/profiles/card`
-- **Test Contract**: [`src/app/u/[username]/layout.test.tsx`](../src/app/u/[username]/layout.test.tsx) (5 tests)
+- **Test Contract**: [`src/app/(app)/u/[username]/layout.test.tsx`](<../src/app/(app)/u/[username]/layout.test.tsx>) (5 tests)
 
-#### [`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx) *(Tier-2 Protected)*
+#### [`src/app/(app)/u/[username]/page.tsx`](<../src/app/(app)/u/[username]/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Client UI sanctuary page composing `usePublicScholarProfile` to render opt-in public Scholar Sanctuaries (`is_public = true`), non-PII shelves, pinned accolades, and reading habit summaries.
 - **Behavioral Invariants (`@invariant`)**:
@@ -1999,9 +1819,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-086](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/u/[username]/page.test.tsx`](../src/app/u/[username]/page.test.tsx) (13 tests)
+- **Test Contract**: [`src/app/(app)/u/[username]/page.test.tsx`](<../src/app/(app)/u/[username]/page.test.tsx>) (13 tests)
 
-#### [`src/app/u/[username]/profile-layout-utils.ts`](../src/app/u/[username]/profile-layout-utils.ts) *(Tier-3 Protected)*
+#### [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.ts>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
 - **Behavioral Invariants (`@invariant`)**:
@@ -2010,12 +1830,228 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 1 type-only ([`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/u/[username]/layout.tsx`](../src/app/u/[username]/layout.tsx), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts) *(type)*)
+- **AST Blast Radius**: 2 runtime, 1 type-only ([`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts) *(type)*)
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelves`, `public.user_accolades`
-- **Test Contract**: [`src/app/u/[username]/profile-layout-utils.test.ts`](../src/app/u/[username]/profile-layout-utils.test.ts) (12 tests)
+- **Test Contract**: [`src/app/(app)/u/[username]/profile-layout-utils.test.ts`](<../src/app/(app)/u/[username]/profile-layout-utils.test.ts>) (12 tests)
+
+#### [`src/app/(public)/authors/[slug]/page.tsx`](<../src/app/(public)/authors/[slug]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR indexable Server Component author bibliography hub (`/authors/[slug]`) rendering popularity-ranked canonical `'US'` public-domain works for verified `catalog_taxonomies` contributors alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveAuthorTaxonomyBySlug` (`notFound()` ahead of `public.books` search), query `fetchAuthorHubBooks(author.slug, displayName, 'US')` backed by `idx_books_search_vector` (`authors` tokens) + strict author slug filtering, and serve canonical `/authors/[slug]` metadata.
+- **Design Rationale (`@rationale`)**:
+  - Serving canonical US bibliographies under 24h Edge-cached ISR captures author-specific search intent with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/authors/[slug]/page.test.tsx`](<../src/app/(public)/authors/[slug]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/authors/page.tsx`](<../src/app/(public)/authors/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR canonical SEO directory listing verified classic public-domain authors from `public.catalog_taxonomies` (`kind = 'author'`) alongside lifespan dates and readable book counts.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('author')` via 24h `unstable_cache` with deterministic Mode-0 `CURATED_AUTHOR_TAXONOMIES` fallback, expose crawlable `<Link href="/authors/[slug]">` cards in ISR HTML, and emit strict XSS-safe Schema.org `CollectionPage` + `BreadcrumbList` scripts.
+- **Design Rationale (`@rationale`)**:
+  - Providing an Edge-cached author index distributes PageRank across verified contributors (`>= 3` readable volumes) with zero per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/authors/page.test.tsx`](<../src/app/(public)/authors/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/collections/[slug]/page.tsx`](<../src/app/(public)/collections/[slug]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR indexable Server Component hub (`/collections/[slug]`) rendering popularity-ranked canonical `'US'` public-domain volumes for verified PG Reading Lists & Main Categories alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveCollectionTaxonomyBySlug` (`notFound()` ahead of book queries), query `fetchCollectionHubBooks(item.raw_value, 'US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and link `/collections/[slug]/page/2` when additional titles exist.
+- **Design Rationale (`@rationale`)**:
+  - Serving canonical US public-domain lists under 24h Edge-cached ISR captures long-tail list-intent queries with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/collections/[slug]/page.test.tsx`](<../src/app/(public)/collections/[slug]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/collections/[slug]/page/[page]/page.tsx`](<../src/app/(public)/collections/[slug]/page/[page]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR paginated collection discovery slice (`/collections/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) enforcing clean canonical pagination while permanently redirecting `/page/1` and rejecting empty/out-of-range slices with `404`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, redirect `page === '1'` permanently to `ROUTES.COLLECTION(taxonomy.slug)`, reject non-numeric pages, invalid slugs, or `page > MAX_HUB_PAGE` ahead of DB queries (`notFound()`), query canonical `'US'` catalog lists, and call `notFound()` when a trailing page returns zero books.
+- **Design Rationale (`@rationale`)**:
+  - Bounding pagination via Edge-cached path segments exposes deep collection titles cleanly to search crawlers with zero per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/collections/[slug]/page/[page]/page.test.tsx`](<../src/app/(public)/collections/[slug]/page/[page]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/collections/page.tsx`](<../src/app/(public)/collections/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR canonical SEO directory listing Project Gutenberg Curated Reading Lists and Main Categories from `public.catalog_taxonomies` with live book counts and cross-links to `/genres`, `/authors`, `/eras`, and `/popular`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('reading_list')` and `fetchCatalogTaxonomiesByKind('category')` cleanly through 24h `unstable_cache` with curated Mode-0 fallback, expose crawlable `<Link href="/collections/[slug]">` cards in ISR HTML, and serialize Schema.org `CollectionPage` + `BreadcrumbList` via `serializeJsonLd`.
+- **Design Rationale (`@rationale`)**:
+  - Giving Project Gutenberg's Reading Lists and Main Categories an Edge-cached indexable directory distributes authority evenly across curated collections with zero per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/collections/page.test.tsx`](<../src/app/(public)/collections/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/eras/[slug]/page.tsx`](<../src/app/(public)/eras/[slug]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR indexable Server Component hub (`/eras/[slug]`) rendering popularity-ranked canonical `'US'` public-domain works across each of the `6` `ERA_HUBS` periods alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `getEraHubBySlug` (`notFound()` ahead of database or cache I/O), query `fetchEraHubBooks(hub.slug, 'US')` aligned with `idx_books_author_birth_year`/`idx_books_author_death_year` under 24h `unstable_cache`, and link verified authors.
+- **Design Rationale (`@rationale`)**:
+  - Serving canonical US chronological hubs under 24h Edge-cached ISR removes per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/eras/[slug]/page.test.tsx`](<../src/app/(public)/eras/[slug]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/eras/page.tsx`](<../src/app/(public)/eras/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR canonical SEO directory listing all `6` historical `ERA_HUBS` spanning Classical Antiquity through the Early 20th Century with canonical links and Schema.org structured data.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, render every `ERA_HUBS` slice directly as crawlable `<Link href="/eras/[slug]">` cards in ISR HTML without dynamic runtime DB scans, linking cross-directory into `/genres`, `/collections`, `/authors`, and `/popular`.
+- **Design Rationale (`@rationale`)**:
+  - Edge-cached chronological hubs match educational/curriculum search queries cleanly with zero per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/eras/page.test.tsx`](<../src/app/(public)/eras/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/genres/[slug]/page.tsx`](<../src/app/(public)/genres/[slug]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR indexable Server Component hub (`/genres/[slug]`) rendering top popularity-ranked canonical `'US'` public-domain titles for each of the `32` `GENRE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `getGenreHubBySlug` (`notFound()` ahead of database or cache I/O), query `fetchGenreHubBooks(hub.slug, 'US', 1)` through 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and emit canonical `/genres/<slug>` metadata with `/og/site.png` social previews.
+- **Design Rationale (`@rationale`)**:
+  - Serving canonical US public-domain lists under 24h Edge-cached ISR bypasses `?topic=` crawler blocks and eliminates per-request Fluid CPU while `/read/[id]` and `/api/books/content` remain the strict per-country `HTTP 451` enforcement boundary.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/genres/[slug]/page.test.tsx`](<../src/app/(public)/genres/[slug]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/genres/[slug]/page/[page]/page.tsx`](<../src/app/(public)/genres/[slug]/page/[page]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR bounded paginated Genre Hub slice (`/genres/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) extending genre discovery beyond the top 32 popularity-ranked works.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)`, query canonical `'US'` catalog lists, and reject empty trailing slices (`notFound()`).
+- **Design Rationale (`@rationale`)**:
+  - Bounded 24h Edge-cached path pagination deepens topical crawl coverage without opening `?page=` query strings or incurring per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/genres/[slug]/page/[page]/page.test.tsx`](<../src/app/(public)/genres/[slug]/page/[page]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/genres/page.tsx`](<../src/app/(public)/genres/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR canonical SEO directory listing all `32` public-domain literary genres (`GENRE_HUBS`) and `20` classic languages (`LANGUAGE_HUBS`) with `CollectionPage` + `BreadcrumbList` Schema.org JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, expose every curated genre slug and BCP-47 language code directly as crawlable `<Link>` elements inside ISR HTML, bind canonical `/genres` plus `/og/site.png` social metadata, and emit strict XSS-safe `serializeJsonLd` scripts via React text children.
+- **Design Rationale (`@rationale`)**:
+  - Providing a single Edge-cached indexable collection directory anchors internal PageRank distribution across all 52 topical hubs with zero per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/genres/page.test.tsx`](<../src/app/(public)/genres/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/languages/[code]/page.tsx`](<../src/app/(public)/languages/[code]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR indexable Server Component hub (`/languages/[code]`) rendering popularity-ranked canonical `'US'` public-domain titles across `20` `LANGUAGE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `code` strictly against `getLanguageHubByCode` (`notFound()` ahead of database or cache I/O), query `fetchLanguageHubBooks(hub.code, 'US')` through 24h `unstable_cache`, and emit canonical `/languages/<code>` metadata with `/og/site.png` previews.
+- **Design Rationale (`@rationale`)**:
+  - Serving canonical US multilingual hubs under 24h Edge-cached ISR unlocks non-English organic discovery with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/languages/[code]/page.test.tsx`](<../src/app/(public)/languages/[code]/page.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/layout.tsx`](<../src/app/(public)/layout.tsx>) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 24h Edge-cached ISR HTML (`revalidate = 86400`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
+- **Design Rationale (`@rationale`)**:
+  - Isolating cookie-free read-only SEO discovery hubs from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public hub traffic without weakening per-request CSP nonces on authenticated or interactive routes.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/layout.test.tsx`](<../src/app/(public)/layout.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/popular/page.tsx`](<../src/app/(public)/popular/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR canonical SEO flagship hub (`/popular`) showcasing the most widely read canonical `'US'` public-domain books ordered by `download_count DESC` via `idx_books_readable_download_count` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchPopularBooks('US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, link sibling discovery hubs and `/popular/page/2`, and verify credited authors.
+- **Design Rationale (`@rationale`)**:
+  - Edge-caching the flagship `/popular` hub serves broad head queries at CDN speed with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/popular/page.test.tsx`](<../src/app/(public)/popular/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/popular/page/[page]/page.tsx`](<../src/app/(public)/popular/page/[page]/page.tsx>) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24h ISR paginated slice (`/popular/page/[page]`, pages `2..MAX_HUB_PAGE`) extending most-popular canonical `'US'` public-domain rankings.
+- **Behavioral Invariants (`@invariant`)**:
+  - Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `/popular/page/1` to `/popular`, and return `notFound()` when a page is empty.
+- **Design Rationale (`@rationale`)**:
+  - Bounded Edge-cached paginated slices distribute crawl discovery cleanly without exposing `?page=` query strings or incurring per-hit Fluid CPU.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/popular/page/[page]/page.test.tsx`](<../src/app/(public)/popular/page/[page]/page.test.tsx>) (2 tests)
+
+#### [`src/app/global-not-found.tsx`](../src/app/global-not-found.tsx)
+
+- **Intended Scope (`@scope`)**: Next.js 16 top-level document 404 boundary (`experimental.globalNotFound`) rendered for totally unmatched URLs when Bookarium uses dual `(app)` and `(public)` root layouts.
+- **Behavioral Invariants (`@invariant`)**:
+  - Render its own complete `<html>` / `<body>` document importing `./globals.css` and loading the same font variables (`Playfair_Display`, `Inter`, `JetBrains_Mono`), exposing accessible `404` status copy and safe catalog recovery links without requiring request cookies, headers, or `Providers`.
+- **Design Rationale (`@rationale`)**:
+  - Splitting the former top-level root layout into `(app)` dynamic nonce-CSP and `(public)` ISR root layouts removes the single root layout, so `global-not-found.tsx` guarantees unmatched paths still receive Bookarium's styled 404 document.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/global-not-found.test.tsx`](../src/app/global-not-found.test.tsx) (1 test)
+
+#### [`src/app/providers.tsx`](../src/app/providers.tsx) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
+- **Behavioral Invariants (`@invariant`)**:
+  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
+- **Design Rationale (`@rationale`)**:
+  - Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
+- **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-022](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/components/auth/TurnstileWidget.tsx`](../src/components/auth/TurnstileWidget.tsx), [`src/components/presentation/Navbar.tsx`](../src/components/presentation/Navbar.tsx))
+- **Cross-Boundary Coupling**: Signals: listens `CustomEvent:bookarium:auth-token-refreshed`
+- **Test Contract**: [`src/app/providers.test.tsx`](../src/app/providers.test.tsx) (18 tests)
+
+#### [`src/app/robots.ts`](../src/app/robots.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Search engine and crawler `robots.txt` directive generator partitioning legitimate Search/AI-Search bots from bulk AI training and SEO harvesting crawlers (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` from `@/lib/api-utils`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Allow canonical public routes (`/`, `/privacy`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/read/`, `/u/`, `/covers/`, `/og/site.png`) and legitimate Search/AI-Search crawlers under `*`, move `/og/books/` to explicit social-unfurler allowlisting (`Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Discordbot`, `Slackbot`, `WhatsApp`, `TelegramBot`, `Applebot`) while disallowing `/og/books/` and `/*?*s=*` on general `*` crawlers, disallow faceted catalog query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account`, and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS`.
+- **Design Rationale (`@rationale`)**:
+  - Blocking combinatorial search query permutations, duplicate share-token `?s=` URLs for general crawlers, and bulk AI-training/SEO scrapers sourced from a single `DISALLOWED_SCRAPER_BOT_USER_AGENTS` registry shields serverless functions, Supabase PostgreSQL, and Cloudflare R2 egress without harming organic Search discoverability.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/robots.test.ts`](../src/app/robots.test.ts) (3 tests)
+
+#### [`src/app/sitemap.ts`](../src/app/sitemap.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List (`book_count >= SITEMAP_MIN_COLLECTION_BOOKS`), Author (top `SITEMAP_MAX_AUTHORS`), Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
+- **Behavioral Invariants (`@invariant`)**:
+  - Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, collections with `book_count >= SITEMAP_MIN_COLLECTION_BOOKS`, and top `SITEMAP_MAX_AUTHORS` verified authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+- **Design Rationale (`@rationale`)**:
+  - Bounding the sitemap to top `SITEMAP_TOP_BOOKS_LIMIT` classics, high-density collections, and flagship authors concentrates crawl budget on highest-demand pages and executes a single Supabase query per 24h refresh instead of five.
+- **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: DB Tables: `public.books`
+- **Test Contract**: [`src/app/sitemap.test.ts`](../src/app/sitemap.test.ts) (2 tests)
 
 
-### Layer: UI & Feature Components (31 Contracted)
+### Layer: UI & Feature Components (32 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -2049,7 +2085,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Requiring Turnstile verification and identical pre/post-send erasure disclosures upholds Rule-9 deletion parity and protects passwordless deletion OTP endpoints from automated abuse.
 - **Governing Decisions (`@adr`)**: [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx))
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountDeleteModal.test.tsx`](../src/components/account/AccountDeleteModal.test.tsx) (2 tests)
 
@@ -2061,7 +2097,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
 - **Governing Decisions (`@adr`)**: [ADR-069](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx))
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountGuestWorkspace.test.tsx`](../src/components/account/AccountGuestWorkspace.test.tsx) (2 tests)
 
@@ -2097,7 +2133,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
 - **Governing Decisions (`@adr`)**: [ADR-018](DECISIONS.md), [ADR-020](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx))
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/components/account/AccountGuestWorkspace.tsx`](../src/components/account/AccountGuestWorkspace.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/ConnectedAccountPreferencesSection.test.tsx`](../src/components/account/ConnectedAccountPreferencesSection.test.tsx) (1 test)
 
@@ -2121,7 +2157,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing Turnstile framing, prompt copy, and error banners prevents UI/accessibility divergence across sign-in, password update, email resend, and GDPR deletion challenges.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx))
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/auth/TurnstileChallengePanel.test.tsx`](../src/components/auth/TurnstileChallengePanel.test.tsx) (3 tests)
 
@@ -2133,9 +2169,21 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping CAPTCHA rendering strictly optional, nonce-aware, and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments.
 - **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountPasswordFormCard.tsx`](../src/components/account/AccountPasswordFormCard.tsx), …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
 - **Test Contract**: [`src/components/auth/TurnstileWidget.test.tsx`](../src/components/auth/TurnstileWidget.test.tsx) (2 tests)
+
+#### [`src/components/layout/PublicShellClient.tsx`](../src/components/layout/PublicShellClient.tsx)
+
+- **Intended Scope (`@scope`)**: Minimal `'use client'` island for `(public)` ISR discovery hub layouts synchronizing the visitor's saved theme (`useThemeStore`) and mounting webdriver-filtered Vercel Web Analytics.
+- **Behavioral Invariants (`@invariant`)**:
+  - Contain zero auth, session, Supabase, or Service Worker logic so static/ISR SEO hub routes stay lean and free of dynamic runtime dependencies; suppress `<Analytics />` beacons when `navigator.webdriver` is true.
+- **Design Rationale (`@rationale`)**:
+  - Keeping theme synchronization and bot-filtered pageview analytics inside a tiny leaf island lets all 13 public discovery hubs compile as 24h Edge-cached ISR HTML while still respecting returning dark/sepia reader preferences.
+- **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(public)/layout.tsx`](<../src/app/(public)/layout.tsx>))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/layout/PublicShellClient.test.tsx`](../src/components/layout/PublicShellClient.test.tsx) (1 test)
 
 #### [`src/components/motion/motion-config.ts`](../src/components/motion/motion-config.ts) *(Tier-4 Protected)*
 
@@ -2157,7 +2205,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Unifying browser exports, rich cross-conversion, cancellation-safe aborts, and persistent offline volumes behind copyright and R2/IndexedDB guards eliminates direct third-party asset fetches, post-dismiss downloads, and accidental local library deletion.
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-069](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-089](DECISIONS.md)
-- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/HomeOverlays.tsx`](../src/components/presentation/HomeOverlays.tsx), [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/HomeOverlays.tsx`](../src/components/presentation/HomeOverlays.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/DownloadDrawer.test.tsx`](../src/components/presentation/DownloadDrawer.test.tsx) (18 tests)
 
@@ -2169,17 +2217,17 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-011](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-061](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/app/copyright/page.tsx`](../src/app/copyright/page.tsx), [`src/app/privacy/page.tsx`](../src/app/privacy/page.tsx), …)
+- **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/privacy/page.tsx`](<../src/app/(app)/privacy/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
 - **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../src/components/presentation/Navbar.test.tsx) (45 tests)
 
 #### [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Production client Service Worker registration and dynamic bundle pre-warmer for `/sw.js`.
+- **Intended Scope (`@scope`)**: Production client Service Worker registration and loaded-asset precache coordinator for `/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), keep `registration.update()` non-blocking, and message bounded same-origin `/_next/static/` URLs via `CACHE_URLS` (`collectLoadedStaticAssetUrls`).
+  - Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and message already-loaded same-origin `/_next/static/` URLs via `CACHE_URLS` (`collectLoadedStaticAssetUrls`) without firing eager chunk imports or redundant `registration.update()` calls.
 - **Design Rationale (`@rationale`)**:
-  - Warming core routes and dynamic Reader/Account/Preview chunks right after registration prevents offline `ChunkLoadError` failures without polling `/sw.js` in dev or test JSDOM environments.
+  - Relying on natural SW install precaching for `/` and lazy route navigation warming avoids repeat `'/'` SSR triggers and eager multi-route JS chunk downloads on every page load.
 - **Governing Decisions (`@adr`)**: [ADR-020](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-091](DECISIONS.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/providers.tsx`](../src/app/providers.tsx))
 - **Cross-Boundary Coupling**: Env Vars: `NODE_ENV`
@@ -2193,7 +2241,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Isolating stateful reader orchestration from static SSR metadata shells and dynamically splitting secondary drawers shrinks initial reader bundle hydration while pre-warming guarantees full offline PWA drawer availability.
 - **Governing Decisions (`@adr`)**: [ADR-012](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-018](DECISIONS.md), [ADR-058](DECISIONS.md), [ADR-068](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), [`src/components/pwa/ServiceWorkerRegister.tsx`](../src/components/pwa/ServiceWorkerRegister.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), [`src/hooks/useOfflineBooks.ts`](../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../src/components/reader/BookReaderClient.test.tsx) (61 tests)
 
@@ -2277,7 +2325,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Consolidating diagonal corner glow washes into a single semantic component eliminates inline class duplication across hero and sanctuary containers while preserving flat, crisp surfaces for repeating grids and reader prose.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/error.tsx`](../src/app/error.tsx), [`src/app/not-found.tsx`](../src/app/not-found.tsx), [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx), [`src/components/auth/AuthModal.tsx`](../src/components/auth/AuthModal.tsx), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/app/(app)/error.tsx`](<../src/app/(app)/error.tsx>), [`src/app/(app)/not-found.tsx`](<../src/app/(app)/not-found.tsx>), [`src/app/(public)/error.tsx`](<../src/app/(public)/error.tsx>), [`src/app/(public)/not-found.tsx`](<../src/app/(public)/not-found.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/AmbientSanctuaryGlow.test.tsx`](../src/components/ui/AmbientSanctuaryGlow.test.tsx) (3 tests)
 
@@ -2289,7 +2337,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping button variants, focus-visible rings, and loading locks in one isolated `src/components/ui/` primitive guarantees uniform WCAG focus styling across forms, modals, and toolbars without coupling UI atoms to stores or app routes.
 - **Governing Decisions (`@adr`)**: [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
-- **AST Blast Radius**: 49 runtime, 0 type-only ([`src/app/auth/confirm-deletion/page.tsx`](../src/app/auth/confirm-deletion/page.tsx), [`src/app/error.tsx`](../src/app/error.tsx), [`src/app/not-found.tsx`](../src/app/not-found.tsx), [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx), …)
+- **AST Blast Radius**: 51 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/error.tsx`](<../src/app/(app)/error.tsx>), [`src/app/(app)/not-found.tsx`](<../src/app/(app)/not-found.tsx>), [`src/app/(public)/error.tsx`](<../src/app/(public)/error.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Button.test.tsx`](../src/components/ui/Button.test.tsx) (6 tests)
 
@@ -2373,7 +2421,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing skeleton pulse styling and reduced-motion suppression eliminates duplicated shimmer utility drift across workspace, sanctuary, and reader loading states.
 - **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/u/[username]/page.tsx`](../src/app/u/[username]/page.tsx), [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../src/app/(app)/u/[username]/page.tsx>), [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Skeleton.test.tsx`](../src/components/ui/Skeleton.test.tsx) (2 tests)
 
@@ -2396,10 +2444,10 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Next.js application security headers, strict fallback Content-Security-Policy (paired with per-request nonces in `src/proxy.ts`), zero-remote image allowlist, and collection view rewrites.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src`, strip `'unsafe-eval'` outside `isDev`, emit `no-store`/`no-referrer` headers on `/auth/verify`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]`.
+  - Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src` on `/(.*)`, path-scoped `publicIsrCspHeader` (`script-src 'self' 'unsafe-inline'`) strictly on the 6 zero-auth read-only `(public)` hub prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`), strip `'unsafe-eval'` outside `isDev`, emit `Cross-Origin-Resource-Policy: cross-origin` + `s-maxage=604800` on static `/og/site.png`, emit `no-store`/`no-referrer` headers on `/auth/verify`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]` and enabling `experimental.globalNotFound` for dual root layouts.
 - **Design Rationale (`@rationale`)**:
-  - Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP at the Next.js platform boundary blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across static assets and API routes while `src/proxy.ts` layers per-request `'nonce-...' 'strict-dynamic'` CSP onto HTML document responses.
-- **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md)
+  - Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP on `/(.*)` blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across all authenticated/interactive routes (`(app)` layered with per-request `'nonce-...' 'strict-dynamic'` via `src/proxy.ts`), while narrowly scoping `publicIsrCspHeader` to cookie-free read-only `(public)` discovery hubs unlocks 24h Vercel Edge ISR HTML caching.
+- **Governing Decisions (`@adr`)**: [ADR-022](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-092](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Env Vars: `BOOKARIUM_REPO_URL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_SUPABASE_URL`, `NODE_ENV`
 - **Test Contract**: [`scripts/lib/sast-validators.test.ts`](../scripts/lib/sast-validators.test.ts) (28 tests)
@@ -2424,7 +2472,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing internal API proxy paths guarantees consistent client fetches and strictly routes text/cover delivery through self-hosted `/api/books/content` Cloudflare R2 handlers.
 - **Governing Decisions (`@adr`)**: [ADR-007](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 10 runtime, 0 type-only ([`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx), [`src/hooks/queries/useBookContent.ts`](../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts), [`src/hooks/queries/useCatalogTaxonomies.ts`](../src/hooks/queries/useCatalogTaxonomies.ts), …)
+- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/components/reader/ReaderErrorView.tsx`](../src/components/reader/ReaderErrorView.tsx), [`src/hooks/queries/useBookContent.ts`](../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useBooks.ts`](../src/hooks/queries/useBooks.ts), [`src/hooks/queries/useCatalogTaxonomies.ts`](../src/hooks/queries/useCatalogTaxonomies.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/api-endpoints.test.ts`](../src/config/api-endpoints.test.ts) (1 test)
 
@@ -2436,7 +2484,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Bundling curated fallback classics with verified contributor lifespans enables zero-network offline previews, avoids SSR-to-client quote swaps, and heals missing database author dates deterministically.
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-070](DECISIONS.md), [ADR-074](DECISIONS.md), [ADR-086](DECISIONS.md)
-- **AST Blast Radius**: 18 runtime, 2 type-only ([`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts), [`src/app/sitemap.ts`](../src/app/sitemap.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/HeroFeaturedBook2DCard.tsx`](../src/components/presentation/HeroFeaturedBook2DCard.tsx) *(type)*, [`src/components/presentation/HeroFeaturedBook3D.tsx`](../src/components/presentation/HeroFeaturedBook3D.tsx) *(type)*, …)
+- **AST Blast Radius**: 18 runtime, 2 type-only ([`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/sitemap.ts`](../src/app/sitemap.ts), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/HeroFeaturedBook2DCard.tsx`](../src/components/presentation/HeroFeaturedBook2DCard.tsx) *(type)*, [`src/components/presentation/HeroFeaturedBook3D.tsx`](../src/components/presentation/HeroFeaturedBook3D.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/featured-books.test.ts`](../src/config/featured-books.test.ts) (14 tests)
 
@@ -2472,7 +2520,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing route templates prevents broken internal links across App Router transitions, crawlers, discovery hubs, share cards, and ESLint open-redirect exemptions (`no-tainted-request-sink`).
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 65 runtime, 0 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx), [`src/app/api/books/content/route.ts`](../src/app/api/books/content/route.ts), [`src/app/api/profiles/card/route.ts`](../src/app/api/profiles/card/route.ts), [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), …)
+- **AST Blast Radius**: 69 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/auth/verify/page.tsx`](<../src/app/(app)/auth/verify/page.tsx>), [`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/routes.test.ts`](../src/config/routes.test.ts) (5 tests)
 
@@ -2485,7 +2533,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing canonical URLs, User-Agent construction, and storage keys prevents split-brain SSR/CSR origin drift, unencrypted scheme leaks, and broken localStorage key references across stores and layouts.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: 56 runtime, 0 type-only ([`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../src/app/api/profiles/card/profile-card-render.ts), [`src/app/auth/callback/route.ts`](../src/app/auth/callback/route.ts), [`src/app/authors/[slug]/page.tsx`](../src/app/authors/[slug]/page.tsx), …)
+- **AST Blast Radius**: 57 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/loading.tsx`](<../src/app/(app)/loading.tsx>), …)
 - **Cross-Boundary Coupling**: Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_LEGAL_CONTACT_FORM`, `NEXT_PUBLIC_SITE_URL`
 - **Test Contract**: [`src/config/site-config.test.ts`](../src/config/site-config.test.ts) (6 tests)
 
@@ -2497,7 +2545,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing navigation metadata, view copy strategies, and typewriter placeholder specs eliminates divergent placeholder copy and hardcoded conditional ternaries across pages, toolbars, and mobile drawers.
 - **Governing Decisions (`@adr`)**: [ADR-008](DECISIONS.md), [ADR-079](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-081](DECISIONS.md)
-- **AST Blast Radius**: 10 runtime, 3 type-only ([`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/HeroSearch.tsx`](../src/components/presentation/HeroSearch.tsx), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), [`src/app/account/page.tsx`](../src/app/account/page.tsx) *(type)*, [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) *(type)*, …)
+- **AST Blast Radius**: 10 runtime, 3 type-only ([`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/BookmarksView.tsx`](../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/HeroSearch.tsx`](../src/components/presentation/HeroSearch.tsx), [`src/components/presentation/HomeClient.tsx`](../src/components/presentation/HomeClient.tsx), [`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>) *(type)*, [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/views.config.test.ts`](../src/config/views.config.test.ts) (6 tests)
 
@@ -2509,7 +2557,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Isolating accolade domain types in a pure dependency-free contract module prevents circular dependencies between store persistence, evaluation math, and 3D bookplate components.
 - **Governing Decisions (`@adr`)**: [ADR-027](DECISIONS.md), [ADR-030](DECISIONS.md), [ADR-032](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 6 runtime, 4 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/config/accolades-config.ts`](../src/config/accolades-config.ts), [`src/app/account/page.tsx`](../src/app/account/page.tsx) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 6 runtime, 4 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx), [`src/config/accolades-config.ts`](../src/config/accolades-config.ts), [`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -2521,7 +2569,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
 - **Governing Decisions (`@adr`)**: [ADR-036](DECISIONS.md), [ADR-071](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-088](DECISIONS.md)
-- **AST Blast Radius**: 0 runtime, 69 type-only ([`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts) *(type)*, [`src/app/read/[id]/layout.tsx`](../src/app/read/[id]/layout.tsx) *(type)*, …)
+- **AST Blast Radius**: 0 runtime, 69 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -2533,7 +2581,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Enforcing compile-time parity between `supabase/schema.sql` (`Pass 5`) and Supabase client queries prevents accidental writes to retired columns from returning PostgREST errors in production.
 - **Governing Decisions (`@adr`)**: [ADR-073](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-087](DECISIONS.md)
-- **AST Blast Radius**: 0 runtime, 35 type-only ([`src/app/account/page.tsx`](../src/app/account/page.tsx) *(type)*, [`src/app/read/[id]/reader-layout-utils.ts`](../src/app/read/[id]/reader-layout-utils.ts) *(type)*, …)
+- **AST Blast Radius**: 0 runtime, 35 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -2650,7 +2698,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-080](DECISIONS.md), [ADR-083](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-089](DECISIONS.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`scripts/sync-gutenberg-catalog.js`](../scripts/sync-gutenberg-catalog.js), [`scripts/sync-r2-assets.js`](../scripts/sync-r2-assets.js))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`scripts/lib/gutenberg-rsync.test.ts`](../scripts/lib/gutenberg-rsync.test.ts) (4 tests)
+- **Test Contract**: [`scripts/lib/gutenberg-rsync.test.ts`](../scripts/lib/gutenberg-rsync.test.ts) (5 tests)
 
 #### [`scripts/lib/mermaid-validator.js`](../scripts/lib/mermaid-validator.js)
 
@@ -2742,15 +2790,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
+  - Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
   - Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
   - Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
 - **Design Rationale (`@rationale`)**:
-  - Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
+  - Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
 - **Governing Decisions (`@adr`)**: [ADR-040](DECISIONS.md), [ADR-073](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-083](DECISIONS.md), [ADR-084](DECISIONS.md), [ADR-085](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-089](DECISIONS.md), [ADR-091](DECISIONS.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: DB Tables: `public.books`, `public.catalog_taxonomies` · Env Vars: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-common.js`, `scripts/lib/cli-progress.js`, `scripts/lib/gutenberg-rsync.js`, `scripts/lib/r2-sigv4.js`
-- **Test Contract**: [`scripts/sync-gutenberg-catalog.test.ts`](../scripts/sync-gutenberg-catalog.test.ts) (42 tests)
+- **Test Contract**: [`scripts/sync-gutenberg-catalog.test.ts`](../scripts/sync-gutenberg-catalog.test.ts) (43 tests)
 
 #### [`scripts/sync-r2-assets.js`](../scripts/sync-r2-assets.js) *(Tier-1 Protected)*
 
@@ -2778,7 +2826,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (173 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (175 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
@@ -2808,7 +2856,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `2` | Pure / internal |
 | `8` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `3` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (152 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (154 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
@@ -2819,9 +2867,8 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `7` | [`src/hooks/useScrollDirection.ts`](../src/hooks/useScrollDirection.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/useViewSwipeTransition.ts`](../src/hooks/useViewSwipeTransition.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/useVisualViewportKeyboard.ts`](../src/hooks/useVisualViewportKeyboard.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
-| `6` | [`src/app/copyright/layout.tsx`](../src/app/copyright/layout.tsx) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
-| `6` | [`src/app/privacy/layout.tsx`](../src/app/privacy/layout.tsx) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
-| `6` | [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
+| `6` | [`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
+| `6` | [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
 | `6` | [`src/components/presentation/CollectionBottomDock.tsx`](../src/components/presentation/CollectionBottomDock.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CollectionFilterDrawer.tsx`](../src/components/presentation/CollectionFilterDrawer.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CollectionFloatingSearch.tsx`](../src/components/presentation/CollectionFloatingSearch.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
@@ -2855,7 +2902,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `5` | [`src/hooks/useBookshelfCapacity.ts`](../src/hooks/useBookshelfCapacity.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/useNotebookMetadataResolver.ts`](../src/hooks/useNotebookMetadataResolver.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `5` | [`src/hooks/usePersonalCollectionsController.ts`](../src/hooks/usePersonalCollectionsController.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
-| `4` | [`src/app/account/page.tsx`](../src/app/account/page.tsx) | App Router Pages & Layouts | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/accolades/accolade-icons.ts`](../src/components/accolades/accolade-icons.ts) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountAccoladesCard.tsx`](../src/components/account/AccountAccoladesCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
@@ -2863,6 +2909,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `4` | [`src/components/auth/GoogleBrandIcon.tsx`](../src/components/auth/GoogleBrandIcon.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
+| `4` | [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/BookshelfRack.tsx`](../src/components/presentation/BookshelfRack.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/OpenBookLeftPageSpread.tsx`](../src/components/presentation/OpenBookLeftPageSpread.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/presentation/bookshelf/BookshelfMobileModal.tsx`](../src/components/presentation/bookshelf/BookshelfMobileModal.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
@@ -2882,15 +2929,18 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `3` | [`src/components/profile/PinnedAccoladesShelf.tsx`](../src/components/profile/PinnedAccoladesShelf.tsx) | UI & Feature Components | `1` / `1` | Leaf / pure |
 | `3` | [`src/components/reader/ReaderHighlightAdjustOverlay.tsx`](../src/components/reader/ReaderHighlightAdjustOverlay.tsx) | UI & Feature Components | `1` / `1` | Leaf / pure |
 | `3` | [`src/components/reader/ReaderSubHeaderRibbon.tsx`](../src/components/reader/ReaderSubHeaderRibbon.tsx) | UI & Feature Components | `1` / `1` | Leaf / pure |
-| `2` | [`src/app/account/layout.tsx`](../src/app/account/layout.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/auth/confirm-deletion/layout.tsx`](../src/app/auth/confirm-deletion/layout.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/auth/verify/layout.tsx`](../src/app/auth/verify/layout.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/error.tsx`](../src/app/error.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/account/layout.tsx`](<../src/app/(app)/account/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/auth/confirm-deletion/layout.tsx`](<../src/app/(app)/auth/confirm-deletion/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/auth/verify/layout.tsx`](<../src/app/(app)/auth/verify/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/error.tsx`](<../src/app/(app)/error.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/loading.tsx`](<../src/app/(app)/loading.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/not-found.tsx`](<../src/app/(app)/not-found.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(public)/error.tsx`](<../src/app/(public)/error.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
+| `2` | [`src/app/(public)/not-found.tsx`](<../src/app/(public)/not-found.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
 | `2` | [`src/app/global-error.tsx`](../src/app/global-error.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/loading.tsx`](../src/app/loading.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
 | `2` | [`src/app/manifest.ts`](../src/app/manifest.ts) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/not-found.tsx`](../src/app/not-found.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
-| `2` | [`src/app/read/[id]/page.tsx`](../src/app/read/[id]/page.tsx) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |
 | `2` | [`src/components/accolades/AccoladeCelebrationModal.tsx`](../src/components/accolades/AccoladeCelebrationModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |

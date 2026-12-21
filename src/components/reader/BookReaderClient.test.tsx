@@ -1936,7 +1936,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
             languages: ['en'],
             copyright: false,
             media_type: 'Text',
-            formats: { 'image/jpeg': '/api/books/content?id=77654&type=cover' },
+            formats: { 'image/jpeg': '/covers/77654.jpg' },
             download_count: 100,
           },
         ],
@@ -1951,7 +1951,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       expect(useReaderStore.getState().readingPositions[77654]).toMatchObject({
         bookTitle: 'Cranford',
         bookAuthors: ['Gaskell, Elizabeth, 1810-1865'],
-        coverUrl: '/api/books/content?id=77654&type=cover',
+        coverUrl: '/covers/77654.jpg',
       });
       firstRender.unmount();
 
@@ -1980,7 +1980,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       expect(useReaderStore.getState().readingPositions[77655]).toMatchObject({
         bookTitle: 'The Tenant of Wildfell Hall',
         bookAuthors: ['Bronte, Anne, 1820-1849'],
-        coverUrl: '/api/books/content?id=77655&type=cover',
+        coverUrl: '/covers/77655.jpg',
       });
     } finally {
       getOfflineSpy.mockRestore();

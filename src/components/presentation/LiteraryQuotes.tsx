@@ -327,6 +327,7 @@ export const LiteraryQuotes: React.FC = () => {
             <Link
               key={item.id}
               href={ROUTES.READ(item.bookId)}
+              prefetch={false}
               className={`group relative flex-col justify-between p-5 sm:p-8 rounded-xl bg-card border border-border shadow-booksaw hover:shadow-booksaw-hover hover:-translate-y-1.5 transition-all duration-300 cursor-pointer h-full ${
                 index > 0 ? 'hidden sm:flex' : 'flex'
               }`}

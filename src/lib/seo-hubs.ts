@@ -1,9 +1,9 @@
 /**
  * @module src/lib/seo-hubs
  * @scope Pure client+server SEO discovery registry projecting `GENRE_FACETS` (`32` genres), `CATALOG_LANGUAGES` (`20` languages), `ERA_HUBS` (`6` historical eras), `POPULAR_HUB`, and verified `AuthorHubMatch` helpers into canonical URL slugs, page metadata templates, Footer collection anchors, primary book genre resolution, and BCP-47 OpenGraph locale mappings.
- * @invariant Contain zero network, database, or server-only imports so both client components (`Footer`, reader attribution) and Server Components (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/read/[id]`) share deterministic `slug`/`code` allowlists and `MAX_HUB_PAGE` bounds; normalize unknown hub parameters safely to `null`.
+ * @invariant Contain zero network, database, or server-only imports so both client components (`Footer`, reader attribution) and Server Components (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/read/[id]`) share deterministic `slug`/`code` allowlists and bounded `MAX_HUB_PAGE` pagination; normalize unknown hub parameters safely to `null`.
  * @rationale Centralizing indexable genre, reading-list, author, era, popular, and language hub definitions guarantees `sitemap.xml`, `robots.txt`, `BreadcrumbList` structured data, Footer links, and App Router pages stay 100% synchronized with `catalog-filters.ts` without cache-key or URL drift.
- * @adr ADR-016, ADR-090, ADR-091
+ * @adr ADR-016, ADR-090, ADR-091, ADR-092
  */
 
 import {
@@ -16,7 +16,7 @@ import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 import { resolveBookTags } from '@/lib/book-tags';
 
-export const MAX_HUB_PAGE = 5;
+export const MAX_HUB_PAGE = 2;
 
 const GENRE_EDITORIAL_INTROS: Record<string, string> = {
   fiction:

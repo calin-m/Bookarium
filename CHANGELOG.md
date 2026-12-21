@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.164] - 2026-12-21
+### *Vercel Quota Rescue (Phases 1 & 2) — Dual-Layout Hub ISR, Proxy Isolation, Global-PD Caching & Bounded Crawl-Budget SEO*
+
+### Changed
+- Split `src/app/layout.tsx` into dual Next.js 16 root layouts (`src/app/(app)/layout.tsx` preserving strict per-request nonce CSP on interactive/auth/legal routes + `src/app/(public)/layout.tsx` compiling all `13` cookie-free discovery hubs as `24h` Edge ISR `revalidate = 86400` with `<PublicShellClient />` and `global-not-found.tsx`), scoping `publicIsrCspHeader` strictly to those 6 hub prefixes in `next.config.ts` and AST/Pass 7 validators (`ADR-092`).
+- Exclude stateless CDN/API routes, `/api/books/content`, and all 6 `(public)` hub prefixes from `src/proxy.ts` `config.matcher`, replace serverless `src/app/og/site.png/route.ts` with static `public/og/site.png` (`7d` Edge cache), retire legacy `GET /api/books/content?type=card` (`400 no-store`), extract pure `jurisdiction-gate.ts` collapsing `Vary` to `Accept-Encoding` on `Life+100`-cleared classics, and reserve `/og/books/` in `src/app/robots.ts` for explicit social-unfurler crawlers (`ADR-073`, `ADR-090`, `ADR-092`).
+- Decouple `/covers/[file]` and `/api/books/content` from `next/og` / `@img/sharp` / `resvg.wasm` via `cover-asset.ts` and `jurisdiction-gate.ts`, default unshared `/read/[id]` OG/JSON-LD metadata to `/covers/<id>.jpg` (`summary`) or `/og/site.png`, move `<Analytics />` into `Providers` / `PublicShellClient` with `navigator.webdriver` filtering, and set `sampleRate={0.1}` on `<SpeedInsights />` (`ADR-080`, `ADR-092`).
+
+### Improved
+- Add raw `.txt.gz` `Content-Encoding: gzip` passthrough (`fetchR2BookGzipBytes` & `bookContentGzipLruCache`) on `GET /api/books/content`, add `prefetch={false}` across `19` `<Link>` surfaces, memoize `seo-hub-data.ts` with `React.cache()` and `reader-layout-utils.ts` taxonomy lookup maps in isolate memory, seed `useBookTranslations` lazily from SSR `initialTranslations`, and bump Service Worker to `bookarium-app-shell-v10` (removing eager `/` precaching and `registration.update()` pings) (`ADR-080`, `ADR-091`, `ADR-092`).
+- Bound crawl-budget SEO surfaces across `src/app/sitemap.ts` (`SITEMAP_TOP_BOOKS_LIMIT = 1000`, `SITEMAP_MAX_AUTHORS = 150`, `SITEMAP_MIN_COLLECTION_BOOKS = 15`), `src/lib/seo-hubs.ts` (`MAX_HUB_PAGE = 2`), and `src/app/robots.ts` (`/*?*s=*` disallow + `24`-bot `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), and harden `verify-build.js` against non-string changelog bullets and balanced `(app)`/`(public)` Markdown links (`ADR-090`, `ADR-091`, `ADR-092`).
+- Switch weekly catalog feeds (`pg_catalog.csv.gz` & `rdf-files.tar.bz2` in `scripts/sync-gutenberg-catalog.js`) to official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, `Content-Length`/HTML/`SHA-256` guards, `60s` idle timeout) with `rsync` failover + `30s` CI progress heartbeats (`gutenberg-rsync.js`), narrow `bookarium-security.js` carve-out, and Dependabot batch PRs `#57`–`#63` (`codeql-action` `v4.39.7`, `action-gh-release` `v3.0.6`, `next`/`eslint-config-next` `16.5.3`, `@babel/{parser,traverse}` `8.1.8`, `msw` `3.0.11`, `postcss` `8.5.35`, `knip` `6.56.2`) (`ADR-073`, `ADR-080`, `ADR-084`).
+
+
 ## [2.9.163] - 2026-12-14
 ### *Framer Motion 15.0.2 & Node.js Types Patch Maintenance (PRs #55-#56)*
 
@@ -2501,3 +2515,4 @@ The following key architectural decisions are recorded in [`docs/DECISIONS.md`](
 - **ADR-089: Multi-Format Rich Archive Fallback, Pure-JSX In-Browser EPUB/HTML-ZIP Reader, Cross-Conversion & Binary Offline Quotas**
 - **ADR-090: SSR Homepage Catalog Hydration, Indexable Genre & Language Discovery Hubs, Site OG Card & Reader Semantic SEO Architecture**
 - **ADR-091: Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim**
+- **ADR-092: Dual Route-Group Rendering Architecture (`(app)` Nonce-CSP Dynamic vs. `(public)` ISR), Content-Route Proxy Isolation & Bounded Crawl-Budget SEO**

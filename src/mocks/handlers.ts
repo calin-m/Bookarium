@@ -244,6 +244,13 @@ export const handlers = [
     });
   }),
 
+  // Unified R2 cover endpoint handler (/covers/<id>.jpg)
+  http.get('/covers/:file', () => {
+    return new HttpResponse(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
+      headers: { 'Content-Type': 'image/jpeg' },
+    });
+  }),
+
   // Book translations internal proxy handler (FRBR relational cluster mock)
   http.get('/api/books/translations', ({ request }) => {
     const url = new URL(request.url, 'http://localhost:3000');

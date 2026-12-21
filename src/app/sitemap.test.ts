@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import sitemap, { FEATURED_CLASSIC_BOOK_IDS, SITEMAP_TOP_BOOKS_LIMIT, revalidate } from './sitemap';
+import sitemap, {
+  FEATURED_CLASSIC_BOOK_IDS,
+  SITEMAP_MAX_AUTHORS,
+  SITEMAP_MIN_COLLECTION_BOOKS,
+  SITEMAP_TOP_BOOKS_LIMIT,
+  revalidate,
+} from './sitemap';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { GENRE_HUBS, LANGUAGE_HUBS } from '@/lib/seo-hubs';
@@ -16,7 +22,9 @@ describe('sitemap() route handler', () => {
 
   it('configures 24h ISR revalidation and exposes synchronous curated classics when Supabase is unconfigured', async () => {
     expect(revalidate).toBe(86400);
-    expect(SITEMAP_TOP_BOOKS_LIMIT).toBe(5000);
+    expect(SITEMAP_TOP_BOOKS_LIMIT).toBe(1000);
+    expect(SITEMAP_MAX_AUTHORS).toBe(150);
+    expect(SITEMAP_MIN_COLLECTION_BOOKS).toBe(15);
 
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -70,26 +78,19 @@ describe('sitemap() route handler', () => {
     }
   });
 
-  it('paginates up to Top 5,000 public-domain Supabase books without duplicates and falls back safely on errors', async () => {
+  it('queries up to Top 1,000 public-domain Supabase books without duplicates and falls back safely on errors', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
 
-    const firstBatch = Array.from({ length: 1000 }, (_, i) => ({
-      id: 200000 + i,
-      updated_at: '2026-11-20T00:00:00.000Z',
-      copyright: false,
-    }));
-    const secondBatch = [
+    const singleBatch = [
+      { id: 200000, updated_at: '2026-11-20T00:00:00.000Z', copyright: false },
       { id: 1342, updated_at: '2026-11-20T00:00:00.000Z', copyright: false }, // Curated duplicate -> deduplicated
       { id: 300001, updated_at: 'invalid-date', copyright: false },
       { id: 300002, updated_at: null, copyright: false },
       { id: 300003, updated_at: '2026-11-20T00:00:00.000Z', copyright: true },
     ];
 
-    const mockAbortSignal = vi
-      .fn()
-      .mockResolvedValueOnce({ data: firstBatch, error: null })
-      .mockResolvedValueOnce({ data: secondBatch, error: null });
+    const mockAbortSignal = vi.fn().mockResolvedValueOnce({ data: singleBatch, error: null });
     const mockRange = vi.fn().mockReturnValue({ abortSignal: mockAbortSignal });
     const mockOrder = vi.fn().mockReturnValue({ range: mockRange });
     const mockNeq = vi.fn().mockReturnValue({ order: mockOrder });
@@ -108,8 +109,8 @@ describe('sitemap() route handler', () => {
     expect(mockEq).toHaveBeenCalledWith('copyright', false);
     expect(mockNeq).toHaveBeenCalledWith('content_format', 'none');
     expect(mockOrder).toHaveBeenCalledWith('download_count', { ascending: false });
-    expect(mockRange).toHaveBeenNthCalledWith(1, 0, 999);
-    expect(mockRange).toHaveBeenNthCalledWith(2, 1000, 1999);
+    expect(mockRange).toHaveBeenCalledTimes(1);
+    expect(mockRange).toHaveBeenCalledWith(0, 999);
     expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/200000`)?.priority).toBe(0.8);
     expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/200000`)?.lastModified).toBeInstanceOf(Date);
     expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/read/300001`)?.lastModified).toBeUndefined();

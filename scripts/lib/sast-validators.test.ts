@@ -61,6 +61,49 @@ describe('sast-validators (Adversarial & Live Security Verification)', () => {
 
       const missingMethod = sastValidators.validateNextConfigSecurityHeadersAst('export default {};');
       expect(missingMethod[0]).toContain('must export async headers()');
+
+      const misplacedPublicIsr = `
+        const nextConfig = {
+          async headers() {
+            const publicIsrCspHeader = "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
+            const publicIsrPrefixes = ['/genres', '/account'];
+            return publicIsrPrefixes.map((source) => ({
+              source,
+              headers: [
+                { key: 'Content-Security-Policy', value: publicIsrCspHeader },
+                { key: 'X-Frame-Options', value: 'DENY' },
+                { key: 'X-Content-Type-Options', value: 'nosniff' },
+                { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+                { key: 'Permissions-Policy', value: 'camera=()' },
+                { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+                { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+              ],
+            }));
+          },
+        };
+        export default nextConfig;
+      `;
+      const isrViolations = sastValidators.validateNextConfigSecurityHeadersAst(misplacedPublicIsr);
+      expect(
+        isrViolations.some((v: string) => v.includes('only target explicit zero-auth (public) discovery hub prefixes'))
+      ).toBe(true);
+
+      const directAccountIsr = `
+        const nextConfig = {
+          async headers() {
+            const publicIsrCspHeader = "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
+            return [{
+              source: '/(.*)',
+              headers: [
+                { key: 'Content-Security-Policy', value: publicIsrCspHeader },
+              ],
+            }];
+          },
+        };
+        export default nextConfig;
+      `;
+      const rootIsrViolations = sastValidators.validateNextConfigSecurityHeadersAst(directAccountIsr);
+      expect(rootIsrViolations.length).toBeGreaterThan(0);
     });
   });
 
@@ -1088,11 +1131,11 @@ jobs:
   describe('auditLegalDocumentationParity', () => {
     it('passes against live privacy/page.tsx, copyright/page.tsx, and AccountDeleteModal.tsx specs', () => {
       const privacySource = fs.readFileSync(
-        path.join(ROOT_DIR, 'src/app/privacy/page.tsx'),
+        path.join(ROOT_DIR, 'src/app/(app)/privacy/page.tsx'),
         'utf-8'
       );
       const copyrightSource = fs.readFileSync(
-        path.join(ROOT_DIR, 'src/app/copyright/page.tsx'),
+        path.join(ROOT_DIR, 'src/app/(app)/copyright/page.tsx'),
         'utf-8'
       );
       const deleteModalSource = fs.readFileSync(
@@ -1184,13 +1227,15 @@ jobs:
   });
 
   describe('validateProxyAndAuthHardeningAst', () => {
-    it('passes against live proxy, country-resolver, api-utils, auth callback, and supabase client modules', () => {
+    it('passes against live proxy, country-resolver, api-utils, auth callback, route guards, and supabase client modules', () => {
       expect(
         sastValidators.validateProxyAndAuthHardeningAst({
           proxyCode: fs.readFileSync(path.join(ROOT_DIR, 'src/proxy.ts'), 'utf-8'),
           countryResolverCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/country-resolver.ts'), 'utf-8'),
           apiUtilsCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/api-utils.ts'), 'utf-8'),
           authCallbackCode: fs.readFileSync(path.join(ROOT_DIR, 'src/app/auth/callback/route.ts'), 'utf-8'),
+          coversRouteCode: fs.readFileSync(path.join(ROOT_DIR, 'src/app/covers/[file]/route.ts'), 'utf-8'),
+          contentRouteCode: fs.readFileSync(path.join(ROOT_DIR, 'src/app/api/books/content/route.ts'), 'utf-8'),
           supabaseClientCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/client.ts'), 'utf-8'),
           supabaseServerCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/server.ts'), 'utf-8'),
           supabaseMiddlewareCode: fs.readFileSync(path.join(ROOT_DIR, 'src/lib/supabase/middleware.ts'), 'utf-8'),
@@ -1198,19 +1243,24 @@ jobs:
       ).toEqual([]);
     });
 
-    it('flags missing CSP header scrub, un-gated proxy/IP headers, missing callback no-store, or missing secure cookie binding', () => {
+    it('flags missing CSP header scrub, un-excluded stateless routes, missing guardContentAssetRequest, un-gated proxy/IP headers, missing callback no-store, or missing secure cookie binding', () => {
       const violations: string[] = sastValidators.validateProxyAndAuthHardeningAst({
         proxyCode: 'export const config = { matcher: ["/(.*)"] };',
-        countryResolverCode: 'export const f = (h: Headers) => h.get("cf-ipcountry");',
+        countryResolverCode: 'export const f = (h: Headers) => h.get("cf-ipcountry") || h.get("x-bookarium-country");',
         apiUtilsCode:
           'export const g = (h: Headers) => h.get("x-vercel-forwarded-for") || h.get("cf-connecting-ip") || h.get("x-real-ip");',
         authCallbackCode: 'export async function GET() { return NextResponse.redirect("/a"); }',
+        coversRouteCode: 'export async function GET() { return new Response(); }',
+        contentRouteCode: 'export async function GET() { return new Response(); }',
         supabaseClientCode: 'export const c = () => null;',
         supabaseServerCode: 'export const s = () => null;',
         supabaseMiddlewareCode: 'export const m = () => null;',
       });
       expect(violations.some((v) => v.includes('content-security-policy'))).toBe(true);
+      expect(violations.some((v) => v.includes('exclude stateless CDN/API routes'))).toBe(true);
+      expect(violations.some((v) => v.includes('guardContentAssetRequest'))).toBe(true);
       expect(violations.some((v) => v.includes('cf-ipcountry'))).toBe(true);
+      expect(violations.some((v) => v.includes('allowProxyHeader'))).toBe(true);
       expect(violations.some((v) => v.includes('x-vercel-forwarded-for'))).toBe(true);
       expect(violations.some((v) => v.includes('cf-connecting-ip'))).toBe(true);
       expect(violations.some((v) => v.includes('x-real-ip'))).toBe(true);

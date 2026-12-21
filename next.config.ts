@@ -1,9 +1,9 @@
 /**
  * @module next.config
  * @scope Next.js application security headers, strict fallback Content-Security-Policy (paired with per-request nonces in `src/proxy.ts`), zero-remote image allowlist, and collection view rewrites.
- * @invariant Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src`, strip `'unsafe-eval'` outside `isDev`, emit `no-store`/`no-referrer` headers on `/auth/verify`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]`.
- * @rationale Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP at the Next.js platform boundary blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across static assets and API routes while `src/proxy.ts` layers per-request `'nonce-...' 'strict-dynamic'` CSP onto HTML document responses.
- * @adr ADR-022, ADR-073, ADR-080
+ * @invariant Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src` on `/(.*)`, path-scoped `publicIsrCspHeader` (`script-src 'self' 'unsafe-inline'`) strictly on the 6 zero-auth read-only `(public)` hub prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`), strip `'unsafe-eval'` outside `isDev`, emit `Cross-Origin-Resource-Policy: cross-origin` + `s-maxage=604800` on static `/og/site.png`, emit `no-store`/`no-referrer` headers on `/auth/verify`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]` and enabling `experimental.globalNotFound` for dual root layouts.
+ * @rationale Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP on `/(.*)` blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across all authenticated/interactive routes (`(app)` layered with per-request `'nonce-...' 'strict-dynamic'` via `src/proxy.ts`), while narrowly scoping `publicIsrCspHeader` to cookie-free read-only `(public)` discovery hubs unlocks 24h Vercel Edge ISR HTML caching.
+ * @adr ADR-022, ADR-073, ADR-080, ADR-092
  */
 
 import type { NextConfig } from 'next';
@@ -66,6 +66,9 @@ function resolveSupabaseConnectSrc(): string {
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  experimental: {
+    globalNotFound: true,
+  },
   env: {
     NEXT_PUBLIC_GITHUB_REPO: resolveBuildGitRepoUrl(),
   },
@@ -114,6 +117,21 @@ const nextConfig: NextConfig = {
       base-uri 'self';
     `.replace(/\s{2,}/g, ' ').trim();
 
+    const publicIsrCspHeader = `
+      default-src 'self';
+      script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval' " : ''}https://challenges.cloudflare.com;
+      style-src 'self' 'unsafe-inline';
+      font-src 'self' data:;
+      img-src 'self' data: blob:;
+      worker-src 'self' blob:;
+      connect-src ${connectSrc};
+      frame-src 'self' https://challenges.cloudflare.com;
+      object-src 'none';
+      frame-ancestors 'none';
+      form-action 'self';
+      base-uri 'self';
+    `.replace(/\s{2,}/g, ' ').trim();
+
     const headersList: { key: string; value: string }[] = [
       { key: 'Content-Security-Policy', value: cspHeader },
       { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
@@ -131,10 +149,41 @@ const nextConfig: NextConfig = {
       });
     }
 
+    const publicIsrPrefixes = [
+      '/genres',
+      '/collections',
+      '/authors',
+      '/eras',
+      '/popular',
+      '/languages',
+    ];
+
+    const publicIsrHeaderRules = publicIsrPrefixes.flatMap((prefix) => [
+      {
+        source: prefix,
+        headers: [{ key: 'Content-Security-Policy', value: publicIsrCspHeader }],
+      },
+      {
+        source: `${prefix}/:path*`,
+        headers: [{ key: 'Content-Security-Policy', value: publicIsrCspHeader }],
+      },
+    ]);
+
     return [
       {
         source: '/(.*)',
         headers: headersList,
+      },
+      ...publicIsrHeaderRules,
+      {
+        source: '/og/site.png',
+        headers: [
+          { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
+          },
+        ],
       },
       {
         source: '/auth/verify',

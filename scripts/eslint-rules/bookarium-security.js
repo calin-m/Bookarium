@@ -2814,6 +2814,10 @@ const rules = {
       const isTestFile = isTestOrMockFile(filename);
       const isRuntimeSrcFile =
         !isTestFile && (filename.includes('/src/') || filename.startsWith('src/'));
+      const isCatalogSyncScript =
+        !isTestFile && filename.endsWith('scripts/sync-gutenberg-catalog.js');
+      const OFFICIAL_PG_FEED_HTTPS_URL_RE =
+        /^https:\/\/www\.gutenberg\.org\/cache\/epub\/feeds\/(?:pg_catalog\.csv\.gz|rdf-files\.tar\.bz2)$/;
       const pkBoundedVars = new Set();
 
       function exprHasPrimaryKeyInCall(exprNode) {
@@ -3071,10 +3075,13 @@ const rules = {
             const rawUrl = extractStaticUrlString(urlArg);
 
             if (!isTestFile && /^https?:\/\/(?:www\.)?gutenberg\.org\b/i.test(rawUrl)) {
+              if (isCatalogSyncScript && OFFICIAL_PG_FEED_HTTPS_URL_RE.test(rawUrl)) {
+                return;
+              }
               context.report({
                 node: urlArg,
                 message:
-                  'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
+                  'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime, official /cache/epub/feeds/ (pg_catalog.csv.gz | rdf-files.tar.bz2) in sync-gutenberg-catalog.js, or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
               });
             } else if (
               !isTestFile &&
@@ -3097,10 +3104,13 @@ const rules = {
           const rawUrl = extractStaticUrlString(urlArg);
 
           if (!isTestFile && /^https?:\/\/(?:www\.)?gutenberg\.org\b/i.test(rawUrl)) {
+            if (isCatalogSyncScript && OFFICIAL_PG_FEED_HTTPS_URL_RE.test(rawUrl)) {
+              return;
+            }
             context.report({
               node: urlArg,
               message:
-                'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
+                'Project Gutenberg policy violation (Rule 2/4): direct fetch() to www.gutenberg.org is forbidden. Use Cloudflare R2 at runtime, official /cache/epub/feeds/ (pg_catalog.csv.gz | rdf-files.tar.bz2) in sync-gutenberg-catalog.js, or official rsync (ftp.ibiblio.org <-> aleph.gutenberg.org via scripts/lib/gutenberg-rsync.js) for CLI syncs.',
             });
           } else if (
             !isTestFile &&

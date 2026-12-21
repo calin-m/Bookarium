@@ -1168,7 +1168,7 @@ describe('bookshelf-cloud-sync', () => {
       languages: ['en'],
       copyright: false,
       media_type: 'Text',
-      formats: { 'image/jpeg': '/api/books/content?id=1342&type=cover' },
+      formats: { 'image/jpeg': '/covers/1342.jpg' },
       download_count: 50000,
     };
     const merged = mergeCloudBookWithLocal(

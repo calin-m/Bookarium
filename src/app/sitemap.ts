@@ -1,9 +1,9 @@
 /**
  * @module src/app/sitemap
- * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List, Author, Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
- * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, verified `catalog_taxonomies` reading lists/categories/authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
- * @rationale Caching and bounding the dynamic sitemap prevents search-engine sitemap fetches from triggering repeated full-catalog scans, avoids Google Search Console `lastmod` churn warnings, and guarantees zero copyright-restricted URLs enter the index.
- * @adr ADR-016, ADR-036, ADR-080, ADR-089, ADR-090, ADR-091
+ * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List (`book_count >= SITEMAP_MIN_COLLECTION_BOOKS`), Author (top `SITEMAP_MAX_AUTHORS`), Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
+ * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, collections with `book_count >= SITEMAP_MIN_COLLECTION_BOOKS`, and top `SITEMAP_MAX_AUTHORS` verified authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+ * @rationale Bounding the sitemap to top `SITEMAP_TOP_BOOKS_LIMIT` classics, high-density collections, and flagship authors concentrates crawl budget on highest-demand pages and executes a single Supabase query per 24h refresh instead of five.
+ * @adr ADR-016, ADR-036, ADR-080, ADR-089, ADR-090, ADR-091, ADR-092
  */
 
 import type { MetadataRoute } from 'next';
@@ -17,7 +17,9 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 
 export const revalidate = 86400;
-export const SITEMAP_TOP_BOOKS_LIMIT = 5000;
+export const SITEMAP_TOP_BOOKS_LIMIT = 1000;
+export const SITEMAP_MAX_AUTHORS = 150;
+export const SITEMAP_MIN_COLLECTION_BOOKS = 15;
 const SITEMAP_PAGE_SIZE = 1000;
 
 export const FEATURED_CLASSIC_BOOK_IDS = [
@@ -117,10 +119,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
   const seenCollectionSlugs = new Set<string>();
   const uniqueCollections = [...readingLists, ...categories].filter((item) => {
+    if (item.book_count < SITEMAP_MIN_COLLECTION_BOOKS) return false;
     if (seenCollectionSlugs.has(item.slug)) return false;
     seenCollectionSlugs.add(item.slug);
     return true;
   });
+  const topAuthors = [...authors]
+    .sort((a, b) => b.book_count - a.book_count)
+    .slice(0, SITEMAP_MAX_AUTHORS);
 
   const entries: MetadataRoute.Sitemap = [
     {
@@ -173,7 +179,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),
-    ...authors.map((author) => ({
+    ...topAuthors.map((author) => ({
       url: `${baseUrl}${ROUTES.AUTHOR(author.slug)}`,
       changeFrequency: 'weekly' as const,
       priority: 0.8,

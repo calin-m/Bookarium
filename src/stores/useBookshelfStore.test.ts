@@ -1307,7 +1307,7 @@ describe('useBookshelfStore', () => {
             languages: ['en'],
             copyright: false,
             media_type: 'Text',
-            formats: { 'image/jpeg': '/api/books/content?id=7742&type=cover' },
+            formats: { 'image/jpeg': '/covers/7742.jpg' },
             download_count: 100,
           },
         ],
@@ -1337,7 +1337,7 @@ describe('useBookshelfStore', () => {
         chapterPage: 2,
         bookTitle: 'Barchester Towers',
         bookAuthors: ['Trollope, Anthony, 1815-1882'],
-        coverUrl: '/api/books/content?id=7742&type=cover',
+        coverUrl: '/covers/7742.jpg',
       });
       expect(useReaderStore.getState().readingPositions[7742]?.bookmarkRow).toBeUndefined();
     });
@@ -2172,7 +2172,7 @@ describe('useBookshelfStore', () => {
           languages: ['en'],
           copyright: false,
           media_type: 'Text',
-          formats: { 'image/jpeg': '/api/books/content?id=700&type=cover' },
+          formats: { 'image/jpeg': '/covers/700.jpg' },
           download_count: 100,
         },
         {
@@ -2191,7 +2191,7 @@ describe('useBookshelfStore', () => {
       ]);
 
       expect(useBookshelfStore.getState().savedBooks[0].formats['image/jpeg']).toBe(
-        '/api/books/content?id=700&type=cover'
+        '/covers/700.jpg'
       );
       expect(useBookshelfStore.getState().savedBooks[1].formats['image/jpeg']).toBe(customCover);
       expect(updateSpy).not.toHaveBeenCalled();
@@ -2267,7 +2267,7 @@ describe('useBookshelfStore', () => {
       );
       await useBookshelfStore.persist.rehydrate();
       expect(useBookshelfStore.getState().savedBooks[0].formats['image/jpeg']).toBe(
-        '/api/books/content?id=1342&type=cover'
+        '/covers/1342.jpg'
       );
       expect(useBookshelfStore.getState().cloudBookshelfItems[0]).toEqual({
         bookshelf_id: 'shelf-def',

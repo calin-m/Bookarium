@@ -1,7 +1,7 @@
 /**
  * @module src/lib/adapters/book.adapter
  * @scope Pure bidirectional DTO adapters (`toCanonicalBook`, `toCatalogBook`, `toCatalogBookFromCloudRow`, `toCloudBookInsert`, `sanitizeCatalogBookCover`, `normalizeCloudCoverUrl`) reconciling catalog DTOs, lean relational rows, and domain `Book` entities.
- * @invariant Strip derivable R2 proxy paths, Gutenberg mirror URLs (`GUTENBERG_COVER_HOSTS`), and transient `blob:`/`data:` URIs inside `normalizeCloudCoverUrl`, rewrite legacy mirror covers to same-origin R2 defaults via `sanitizeCatalogBookCover` and `resolveBookCoverUrl`, preserve `authorDetails` lifespans idempotently, and emit metadata-free `(user_id, book_id[, bookshelf_id])` inserts via `toCloudBookInsert`.
+ * @invariant Strip derivable R2 cover paths (`/covers/<id>.jpg` and legacy `/api/books/content`), Gutenberg mirror URLs (`GUTENBERG_COVER_HOSTS`), and transient `blob:`/`data:` URIs inside `normalizeCloudCoverUrl`, rewrite legacy mirror covers to same-origin R2 defaults via `sanitizeCatalogBookCover` and `resolveBookCoverUrl`, preserve `authorDetails` lifespans idempotently, and emit metadata-free `(user_id, book_id[, bookshelf_id])` inserts via `toCloudBookInsert`.
  * @rationale Keeping cloud rows normalized to IDs while deriving uniform R2 covers and preserving verified author lifespans in memory prevents metadata bloat and external Gutenberg hotlinking across local and cloud collections.
  * @adr ADR-070, ADR-071, ADR-084, ADR-087, ADR-088
  */
@@ -20,6 +20,8 @@ import { parseLifespansFromName } from '@/lib/copyright-engine';
 
 export { GUTENBERG_COVER_HOSTS };
 
+const DERIVABLE_R2_COVER_PATH_PATTERN = /^\/covers\/\d{1,8}\.jpg$/i;
+
 /**
  * Strips derivable Project Gutenberg cover URLs, same-origin R2 cover proxy paths, and transient
  * client `blob:` / `data:` URIs down to `null` before cloud persistence while keeping custom URLs intact.
@@ -33,10 +35,12 @@ export function normalizeCloudCoverUrl(url?: string | null): string | null {
     return null;
   }
 
+  const trimmedPathname = trimmed.split('?')[0];
   if (
     trimmed === API_ENDPOINTS.INTERNAL_API_CONTENT ||
     trimmed.startsWith(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?`) ||
-    trimmed.startsWith(`${API_ENDPOINTS.INTERNAL_API_CONTENT}/`)
+    trimmed.startsWith(`${API_ENDPOINTS.INTERNAL_API_CONTENT}/`) ||
+    DERIVABLE_R2_COVER_PATH_PATTERN.test(trimmedPathname)
   ) {
     return null;
   }
@@ -47,7 +51,8 @@ export function normalizeCloudCoverUrl(url?: string | null): string | null {
     if (
       isHttp &&
       (GUTENBERG_COVER_HOSTS.has(parsed.hostname.toLowerCase()) ||
-        parsed.pathname === API_ENDPOINTS.INTERNAL_API_CONTENT)
+        parsed.pathname === API_ENDPOINTS.INTERNAL_API_CONTENT ||
+        DERIVABLE_R2_COVER_PATH_PATTERN.test(parsed.pathname))
     ) {
       return null;
     }
@@ -422,7 +427,7 @@ export function toCatalogBookFromCloudRow(item: CloudBookRow): CatalogBook {
 
 /**
  * Normalizes a persisted `CatalogBook` cover format (`formats['image/jpeg']`) from Project Gutenberg
- * mirror hosts to same-origin R2 (`/api/books/content?id=<id>&type=cover`), returning the same
+ * mirror hosts to same-origin R2 (`/covers/<id>.jpg`), returning the same
  * object reference when no rewrite is needed.
  */
 export function sanitizeCatalogBookCover(book: CatalogBook): CatalogBook {

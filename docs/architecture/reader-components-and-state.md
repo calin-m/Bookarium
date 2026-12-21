@@ -1,8 +1,8 @@
 # Focus Reader, Components, Zustand State & Domain Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-13`  
-> **Topology Health**: `363` Modules Analyzed • `1811` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-21`  
+> **Topology Health**: `369` Modules Analyzed • `1818` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
         Segmentation --> VirtualPages
     end
 
-    subgraph ReaderView ["Dedicated Focus Reader (src/app/read/[id]/page.tsx -> BookReaderClient.tsx • useReaderBookIdentity • useReaderCloudSync • useReaderKeyboardShortcuts • useReaderSurfaceAnnotations • useReaderHabitTelemetry)"]
+    subgraph ReaderView ["Dedicated Focus Reader (src/app/(app)/read/[id]/page.tsx -> BookReaderClient.tsx • useReaderBookIdentity • useReaderCloudSync • useReaderKeyboardShortcuts • useReaderSurfaceAnnotations • useReaderHabitTelemetry)"]
         Toolbar["Top Editorial Reader Bar & Sliding Tray (ReaderHeader • Share Action + Desktop lg: Tools • Tactile Slide)"]
         SubHeader["Sub-Header Status Ribbon (ReaderSubHeaderRibbon • AnimatePresence)"]
         ContentArea["Book Page Rendering Area (ReaderSurface • EpubContentRenderer • data-epub-nonprose • container-scoped epub- anchors • useHighlightAdjustSession • useRowBookmarkController • useReaderTextSelection • ReaderAnnotatedProse • ReaderPageCurlOverlay • reader-bookmark-geometry.ts)"]
@@ -196,7 +196,7 @@ flowchart LR
 
 ## 🧩 Component Catalog & Props Interface Matrix
 
-Auto-extracted dynamically from **155 Production UI Components** using Babel AST:
+Auto-extracted dynamically from **156 Production UI Components** using Babel AST:
 
 | Component | Category | Exported Props Interface | Primary Props & Signals | Module Link |
 | :--- | :--- | :--- | :--- | :--- |
@@ -232,6 +232,7 @@ Auto-extracted dynamically from **155 Production UI Components** using Babel AST
 | **`TurnstileChallengePanel`** | Auth | `TurnstileChallengePanelProps` | `siteKey`, `panelTestId`, `widgetTestId`, `variant`, `promptText`, `errorMessage`, `widgetActive`, `mountKey`, `widgetRef`, `onToken`, `onError`, `onCancel`, `containerClassName`, `promptCentered`, `theme` | [`src/components/auth/TurnstileChallengePanel.tsx`](../../src/components/auth/TurnstileChallengePanel.tsx) |
 | **`TurnstileWidget`** | Auth | `TurnstileWidgetProps` | `active`, `mountKey`, `theme`, `testId`, `className`, `onTokenChange`, `onLoadError` | [`src/components/auth/TurnstileWidget.tsx`](../../src/components/auth/TurnstileWidget.tsx) |
 | **`ReadingStatusSelector`** | Bookshelf | `ReadingStatusSelectorProps` | `status`, `onChange`, `bookId`, `bookTitle`, `size`, `showClear`, `className` | [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx) |
+| **`PublicShellClient`** | Layout | _Autonomous_ | None (Self-Contained) | [`src/components/layout/PublicShellClient.tsx`](../../src/components/layout/PublicShellClient.tsx) |
 | **`ContentCrossfade`** | Motion | `ContentCrossfadeProps` | `transitionKey`, `children`, `variant`, `className`, `style`, `dataTestId` | [`src/components/motion/ContentCrossfade.tsx`](../../src/components/motion/ContentCrossfade.tsx) |
 | **`motion-config`** | Motion | _Autonomous_ | None (Self-Contained) | [`src/components/motion/motion-config.ts`](../../src/components/motion/motion-config.ts) |
 | **`MotionReveal`** | Motion | `MotionRevealProps` | `children`, `delay`, `className`, `staggerChild`, `disabled` | [`src/components/motion/MotionReveal.tsx`](../../src/components/motion/MotionReveal.tsx) |
@@ -310,7 +311,7 @@ Auto-extracted dynamically from **155 Production UI Components** using Babel AST
 | **`ReaderFooter`** | Reader | `ReaderFooterProps` | `globalPage`, `totalBookPages`, `chapterTitle`, `chapterPage`, `chapterPageCount`, `onPrevPage`, `onNextPage`, `onPageJump`, `isPrevDisabled`, `isNextDisabled`, `readingMode`, `theme`, `currentChapterIndex`, `totalChapters`, `onSelectChapter`, `onToggleToc`, `onToggleControls`, `onToggleSearch`, `onToggleSpeech`, `onToggleAnnotations`, `onToggleTranslations`, `onThemeChange`, `isTocOpen`, `isControlsOpen`, `isSearchOpen`, `isSpeechOpen`, `isAnnotationsOpen`, `isTranslationsOpen`, `isSelectionPopoverOpen`, `annotationsCount`, `hasPinnedBookmark`, `isHidden` | [`src/components/reader/ReaderFooter.tsx`](../../src/components/reader/ReaderFooter.tsx) |
 | **`ReaderHeader`** | Reader | `ReaderHeaderProps` | `title`, `author`, `bookId`, `progress`, `onBack`, `isTocOpen`, `onToggleToc`, `isSearchOpen`, `onToggleSearch`, `isControlsOpen`, `onToggleControls`, `isTranslationsOpen`, `onToggleTranslations`, `isSpeechOpen`, `onToggleSpeech`, `isAnnotationsOpen`, `onToggleAnnotations`, `annotationsCount`, `hasPinnedBookmark`, `theme`, `totalChapters`, `currentChapterIndex`, `onThemeChange`, `resumeNotice`, `onRestart`, `onDismissResume`, `translations`, `isTranslationsLoading`, `onSelectTranslation`, `symposiumCompanion`, `symposiumMilestoneNotice`, `onDismissSymposiumMilestone`, `isHidden` | [`src/components/reader/ReaderHeader.tsx`](../../src/components/reader/ReaderHeader.tsx) |
 | **`ReaderHighlightAdjustOverlay`** | Reader | `ReaderHighlightAdjustOverlayProps` | `annotation`, `draftStart`, `draftEnd`, `totalTextLength`, `draftText`, `occurrenceCount`, `hasChanged`, `canExpandSentence`, `canExpandParagraph`, `isMaxLengthReached`, `startBox`, `endBox`, `containerSize`, `draggingEdge`, `theme`, `onStartDrag`, `onStepWord`, `onStepRow`, `onExpandSentence`, `onExpandParagraph`, `onSave`, `onCancel` | [`src/components/reader/ReaderHighlightAdjustOverlay.tsx`](../../src/components/reader/ReaderHighlightAdjustOverlay.tsx) |
-| **`ReaderLanguageDrawer`** | Reader | `ReaderLanguageDrawerProps` | `isOpen`, `onClose`, `translations`, `onSelectTranslation`, `theme` | [`src/components/reader/ReaderLanguageDrawer.tsx`](../../src/components/reader/ReaderLanguageDrawer.tsx) |
+| **`ReaderLanguageDrawer`** | Reader | `ReaderLanguageDrawerProps` | `isOpen`, `onClose`, `translations`, `isLoading`, `onSelectTranslation`, `theme` | [`src/components/reader/ReaderLanguageDrawer.tsx`](../../src/components/reader/ReaderLanguageDrawer.tsx) |
 | **`ReaderLoadingView`** | Reader | `ReaderLoadingViewProps` | `activeTheme`, `bookTitle`, `bookAuthor`, `subjects`, `openingHook`, `primaryGenreHub`, `primaryAuthorHub`, `collectionLinks`, `translations`, `relatedBooks` | [`src/components/reader/ReaderLoadingView.tsx`](../../src/components/reader/ReaderLoadingView.tsx) |
 | **`ReaderPageCurlOverlay`** | Reader | `ReaderPageCurlOverlayProps` | `direction`, `theme`, `fontFamily`, `fontSize`, `lineHeight`, `brightness`, `surfaceClassName`, `outgoingScrollTop`, `viewportFrameRef`, `contentOffsetRef`, `articlePaddingClass`, `columnWidthClass`, `variant`, `curlBehavior`, `externalProgress`, `externalAnchorY`, `underlayContent`, `outgoingBookmarkRow`, `underlayBookmarkRow`, `dataTestId`, `onComplete`, `children` | [`src/components/reader/ReaderPageCurlOverlay.tsx`](../../src/components/reader/ReaderPageCurlOverlay.tsx) |
 | **`ReaderRowBookmark`** | Reader | `ReaderRowBookmarkProps` | `bookmarkElRef`, `effectiveStartRow`, `effectiveEndRow`, `bookmarkSpanRows`, `estimatedMaxBookmarkRows`, `lineStepPx`, `isBookmarkActive`, `isDraggingBookmark`, `getMaxBookmarkRows`, `computeRowFromClientY`, `onStartDrag`, `onEmitRowChange` | [`src/components/reader/ReaderRowBookmark.tsx`](../../src/components/reader/ReaderRowBookmark.tsx) |

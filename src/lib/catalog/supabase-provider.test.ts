@@ -87,7 +87,7 @@ describe('SupabaseCatalogProvider', () => {
       expect(mapped.media_type).toBe('Text');
       expect(mapped.formats).toEqual({
         'text/plain; charset=utf-8': '/api/books/content?id=1342',
-        'image/jpeg': '/api/books/content?id=1342&type=cover',
+        'image/jpeg': '/covers/1342.jpg',
       });
       expect(mapped.download_count).toBe(54321);
 
@@ -134,7 +134,7 @@ describe('SupabaseCatalogProvider', () => {
       expect(mapped.media_type).toBe('Text');
       expect(mapped.formats).toEqual({
         'text/plain; charset=utf-8': '/api/books/content?id=9999',
-        'image/jpeg': '/api/books/content?id=9999&type=cover',
+        'image/jpeg': '/covers/9999.jpg',
       });
       expect(mapped.download_count).toBe(0);
     });

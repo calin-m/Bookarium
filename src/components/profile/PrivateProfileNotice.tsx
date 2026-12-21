@@ -49,7 +49,7 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
 
         {/* Action CTAs */}
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href={ROUTES.HOME} className="w-full sm:w-auto">
+          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
             <Button
               variant="primary"
               size="md"
@@ -59,7 +59,7 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
               <span>Explore Public Domain Library</span>
             </Button>
           </Link>
-          <Link href={ROUTES.HOME} className="w-full sm:w-auto">
+          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
             <Button
               variant="outline"
               size="md"

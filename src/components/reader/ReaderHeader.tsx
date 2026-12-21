@@ -273,6 +273,7 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
             <Link
               href={ROUTES.HOME}
+              prefetch={false}
               onClick={(e) => {
                 if (onBack) {
                   e.preventDefault();

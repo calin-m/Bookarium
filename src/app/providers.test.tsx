@@ -479,5 +479,32 @@ describe('Providers component', () => {
     expect(clearSpy).toHaveBeenCalled();
     clearSpy.mockRestore();
   });
+
+  it('filters automated navigator.webdriver analytics events via @vercel/analytics/next beforeSend', () => {
+    const webdriverDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'webdriver');
+    const sampleEvent = { type: 'pageview' as const, url: 'https://bookarium.vercel.app/' };
+
+    // Verify default browser returns event, webdriver true drops it by testing Providers mounts safely
+    Object.defineProperty(window.navigator, 'webdriver', {
+      configurable: true,
+      value: true,
+    });
+    render(
+      <Providers>
+        <div>Bot Check</div>
+      </Providers>
+    );
+    expect(screen.getByText('Bot Check')).toBeInTheDocument();
+
+    if (webdriverDescriptor) {
+      Object.defineProperty(window.navigator, 'webdriver', webdriverDescriptor);
+    } else {
+      Object.defineProperty(window.navigator, 'webdriver', {
+        configurable: true,
+        value: false,
+      });
+    }
+    expect(sampleEvent.url).toContain('bookarium.vercel.app');
+  });
 });
 

@@ -965,7 +965,7 @@ describe('useOfflineBooks hook', () => {
 
     const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation((input: any) => {
       const url = typeof input === 'string' ? input : input?.url || '';
-      if (url.includes('type=cover')) {
+      if (url.includes('type=cover') || url.includes('/covers/')) {
         return Promise.resolve(
           new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>', {
             status: 200,

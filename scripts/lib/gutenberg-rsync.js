@@ -8,6 +8,8 @@
  * @adr ADR-080, ADR-083, ADR-084, ADR-089
  */
 
+const fs = require('fs');
+const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
 const RSYNC_HOSTS = Object.freeze({
@@ -20,6 +22,7 @@ const DEFAULT_RSYNC_CONTIMEOUT_SECONDS = 20;
 const DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS = 90;
 const DEFAULT_FEED_THROTTLE_WARMUP_MS = 45_000;
 const DEFAULT_MIN_FEED_BYTES_PER_SEC = 64 * 1024;
+const DEFAULT_FEED_HEARTBEAT_INTERVAL_MS = 30_000;
 const ALLOWED_RSYNC_FEED_FILES = new Set(['rdf-files.tar.bz2', 'pg_catalog.csv.gz']);
 const ALLOWED_RSYNC_HOST_SET = new Set(Object.values(RSYNC_HOSTS));
 
@@ -336,6 +339,7 @@ function runRsyncFileDownload({
   allowThrottleAbort = false,
   throttleWarmupMs = DEFAULT_FEED_THROTTLE_WARMUP_MS,
   minBytesPerSec = DEFAULT_MIN_FEED_BYTES_PER_SEC,
+  heartbeatIntervalMs = DEFAULT_FEED_HEARTBEAT_INTERVAL_MS,
   onProgress = null,
   nowFn = Date.now,
   spawnFn = spawn,
@@ -391,6 +395,14 @@ function runRsyncFileDownload({
     let settled = false;
     let throttleError = null;
     let lastTransferredBytes = 0;
+    let heartbeatTimer = null;
+
+    const clearHeartbeat = () => {
+      if (heartbeatTimer !== null) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    };
 
     const child = spawnFn(cmd, args, {
       cwd: destDir,
@@ -401,14 +413,57 @@ function runRsyncFileDownload({
     const rejectOnce = (err) => {
       if (settled) return;
       settled = true;
+      clearHeartbeat();
       reject(err);
     };
 
     const resolveOnce = (val) => {
       if (settled) return;
       settled = true;
+      clearHeartbeat();
       resolve(val);
     };
+
+    if (
+      typeof onProgress === 'function' &&
+      Number.isFinite(heartbeatIntervalMs) &&
+      heartbeatIntervalMs > 0
+    ) {
+      heartbeatTimer = setInterval(() => {
+        if (settled) return;
+        const elapsedMs = Math.max(0, nowFn() - startedAtMs);
+        const elapsedSec = Math.max(0.1, elapsedMs / 1000);
+        let observedBytes = lastTransferredBytes;
+        try {
+          const targetPath = path.join(destDir, fileName);
+          if (fs.existsSync(targetPath)) {
+            observedBytes = Math.max(observedBytes, fs.statSync(targetPath).size);
+          }
+        } catch {
+          // Ignore transient partial-file stat errors while rsync renames
+        }
+        const totalBytes =
+          Number.isSafeInteger(expectedBytes) && expectedBytes > 0 ? expectedBytes : 0;
+        const percent =
+          totalBytes > 0 ? Math.min(99, Math.round((observedBytes / totalBytes) * 100)) : 0;
+        const avgSpeedBps = observedBytes / elapsedSec;
+        onProgress({
+          transferredBytes: observedBytes,
+          totalBytes,
+          percent,
+          speedBytesPerSec: avgSpeedBps,
+          speedMBps: avgSpeedBps / (1024 * 1024),
+          eta: '',
+          elapsedSec,
+          host,
+          isComplete: false,
+          isHeartbeat: true,
+        });
+      }, heartbeatIntervalMs);
+      if (typeof heartbeatTimer.unref === 'function') {
+        heartbeatTimer.unref();
+      }
+    }
 
     const handleProgressChunk = (chunkText) => {
       const combined = stdoutTail + chunkText;
@@ -495,6 +550,7 @@ module.exports = {
   DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
   DEFAULT_FEED_THROTTLE_WARMUP_MS,
   DEFAULT_MIN_FEED_BYTES_PER_SEC,
+  DEFAULT_FEED_HEARTBEAT_INTERVAL_MS,
   ALLOWED_RSYNC_FEED_FILES,
   extractRsyncHost,
   resolveRsyncHostOrder,

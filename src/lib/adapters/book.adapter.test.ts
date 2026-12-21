@@ -218,7 +218,7 @@ describe('book.adapter', () => {
         book_authors: ['Mary Shelley'],
         cover_url: 'https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg',
       };
-      expect(toCatalogBookFromCloudRow(legacyRow).formats['image/jpeg']).toBe('/api/books/content?id=84&type=cover');
+      expect(toCatalogBookFromCloudRow(legacyRow).formats['image/jpeg']).toBe('/covers/84.jpg');
 
       const row = {
         book_id: 99,
@@ -230,7 +230,7 @@ describe('book.adapter', () => {
       const result = toCatalogBookFromCloudRow(row);
       expect(result.id).toBe(99);
       expect(result.authors).toEqual([]);
-      expect(result.formats['image/jpeg']).toBe('/api/books/content?id=99&type=cover');
+      expect(result.formats['image/jpeg']).toBe('/covers/99.jpg');
       expect(result.formats['text/plain; charset=utf-8']).toBe('/api/books/content?id=99');
     });
   });
@@ -275,7 +275,7 @@ describe('book.adapter', () => {
       const reconstructedLean = toCatalogBookFromCloudRow({ book_id: 1342 });
       expect(reconstructedLean.title).toBe('Volume #1342');
       expect(reconstructedLean.authors).toEqual([]);
-      expect(reconstructedLean.formats['image/jpeg']).toBe('/api/books/content?id=1342&type=cover');
+      expect(reconstructedLean.formats['image/jpeg']).toBe('/covers/1342.jpg');
     });
 
     it('omits bookshelf_id when not provided', () => {
@@ -308,6 +308,8 @@ describe('book.adapter', () => {
         ).toBeNull();
       }
 
+      expect(normalizeCloudCoverUrl('/covers/1342.jpg')).toBeNull();
+      expect(normalizeCloudCoverUrl('https://bookarium.app/covers/1342.jpg')).toBeNull();
       expect(normalizeCloudCoverUrl('/api/books/content?id=1342&type=cover')).toBeNull();
       expect(normalizeCloudCoverUrl('https://bookarium.app/api/books/content?id=1342&type=cover')).toBeNull();
       expect(normalizeCloudCoverUrl('blob:https://bookarium.app/temp-uuid')).toBeNull();
@@ -508,7 +510,7 @@ describe('book.adapter', () => {
         { name: 'Mary Shelley (1797-1851)', birth_year: 1797, death_year: 1851 },
       ]);
       expect(result.languages).toEqual(['en']);
-      expect(result.formats['image/jpeg']).toBe('/api/books/content?id=84&type=cover');
+      expect(result.formats['image/jpeg']).toBe('/covers/84.jpg');
       expect(result.formats['application/epub+zip']).toBeUndefined();
       expect(result.formats['text/html']).toBeUndefined();
       expect(result.formats['text/plain; charset=utf-8']).toBe('/api/books/content?id=84');

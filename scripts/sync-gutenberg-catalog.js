@@ -8,10 +8,10 @@
  *
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
- * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives strictly via `rsync`-only `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking and `ftp.ibiblio.org` tie-break priority; reject retired `--feed-source` and zero HTTP/HTTPS PG requests), pipe live `rsync --progress` speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), verify `downloadedBytes === expectedBytes` against `--list-only` metadata alongside HTML-header rejection, wire `SHA-256` digest computation, and fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
+ * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
  * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
- * @rationale Replaces throttled/stalled HTTPS catalog fetches with pure port-873 `rsync` transfers prioritizing fast, current `ftp.ibiblio.org` with automatic `--list-only` freshness verification and `aleph.gutenberg.org` failover, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps all bulk and weekly ingestion off `www.gutenberg.org` and PGLAF HTTP servers, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
+ * @rationale Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089, ADR-091
  *
  * Usage:
@@ -35,6 +35,7 @@ const {
   escapeMarkdownCell,
   appendStepSummary,
   computeLifespanBounds,
+  formatBookariumUserAgent,
 } = require('./lib/cli-common');
 const {
   MAX_R2_BOOK_BYTES,
@@ -1034,8 +1035,323 @@ async function acquireFeedViaRsyncToTempDir({
   }
 }
 
+const OFFICIAL_PG_FEED_URLS = Object.freeze({
+  'rdf-files.tar.bz2': 'https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2',
+  'pg_catalog.csv.gz': 'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz',
+});
+const FEED_SOURCE_OPTIONS = new Set(['auto', 'https', 'rsync']);
+const MAX_OFFICIAL_FEED_BYTES = 512 * 1024 * 1024;
+const DEFAULT_HTTPS_FEED_IDLE_TIMEOUT_MS = 60_000;
+
+function resolveOfficialPgFeedUrl(fileName) {
+  const key = String(fileName || '').trim();
+  if (!Object.prototype.hasOwnProperty.call(OFFICIAL_PG_FEED_URLS, key)) {
+    throw new Error(
+      `Unsupported official Project Gutenberg feed file "${fileName}". Expected rdf-files.tar.bz2 or pg_catalog.csv.gz.`
+    );
+  }
+  return OFFICIAL_PG_FEED_URLS[key];
+}
+
+function resolveCatalogFeedSource(feedSource = 'auto') {
+  const normalized = String(feedSource || 'auto').trim().toLowerCase();
+  if (!FEED_SOURCE_OPTIONS.has(normalized)) {
+    throw new Error(
+      `Unsupported --feed-source "${feedSource}". Expected auto, https, or rsync.`
+    );
+  }
+  return normalized;
+}
+
+async function fetchFeedViaOfficialHttps({
+  fileName,
+  destDir,
+  fetchFn = fetch,
+  timeoutMs = DEFAULT_HTTPS_FEED_IDLE_TIMEOUT_MS,
+  maxBytes = MAX_OFFICIAL_FEED_BYTES,
+  onProgress = null,
+  nowFn = Date.now,
+  logger = null,
+}) {
+  const url = resolveOfficialPgFeedUrl(fileName);
+  const destPath = path.join(destDir, fileName);
+  const startedAtMs = nowFn();
+  const effectiveTimeoutMs =
+    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : DEFAULT_HTTPS_FEED_IDLE_TIMEOUT_MS;
+  const effectiveMaxBytes =
+    typeof maxBytes === 'number' && Number.isFinite(maxBytes) && maxBytes > 0
+      ? maxBytes
+      : MAX_OFFICIAL_FEED_BYTES;
+
+  if (logger && typeof logger.log === 'function') {
+    logger.log(`🌐 Fetching ${fileName} via official PG HTTPS feed (${url})...`);
+  }
+
+  const controller = new AbortController();
+  let idleTimer = null;
+  const resetIdleTimer = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      controller.abort(
+        new Error(`Official HTTPS feed timed out after ${Math.round(effectiveTimeoutMs / 1000)}s`)
+      );
+    }, effectiveTimeoutMs);
+    if (typeof idleTimer.unref === 'function') idleTimer.unref();
+  };
+
+  let fileStream = null;
+  let reader = null;
+  try {
+    resetIdleTimer();
+    const res = await fetchFn(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': formatBookariumUserAgent('Bookarium-Gatekeeper/1.0'),
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    resetIdleTimer();
+
+    if (!res || res.status !== 200) {
+      throw new Error(`Official PG feed returned HTTP ${res ? res.status : 'unknown'} for ${fileName}`);
+    }
+    if (res.url && typeof res.url === 'string') {
+      const parsedFinalUrl = new URL(res.url);
+      if (parsedFinalUrl.protocol !== 'https:') {
+        throw new Error(`Refusing non-HTTPS redirect target "${res.url}" for ${fileName}`);
+      }
+    }
+
+    const rawContentLength = res.headers && typeof res.headers.get === 'function'
+      ? res.headers.get('content-length')
+      : null;
+    const expectedBytes =
+      rawContentLength && /^\d+$/.test(rawContentLength.trim())
+        ? Number.parseInt(rawContentLength.trim(), 10)
+        : 0;
+    if (expectedBytes > effectiveMaxBytes) {
+      throw new Error(
+        `Official PG feed ${fileName} exceeds max size (${expectedBytes} > ${effectiveMaxBytes} bytes)`
+      );
+    }
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      throw new Error(`Official PG feed response body is unavailable for ${fileName}`);
+    }
+
+    fileStream = fs.createWriteStream(destPath);
+    const streamErrorPromise = new Promise((_, reject) => {
+      fileStream.once('error', reject);
+    });
+    streamErrorPromise.catch(() => {});
+
+    reader = res.body.getReader();
+    let downloadedBytes = 0;
+
+    while (true) {
+      resetIdleTimer();
+      const { done, value } = await Promise.race([reader.read(), streamErrorPromise]);
+      if (done) break;
+      const chunk = Buffer.from(value);
+      downloadedBytes += chunk.byteLength;
+      if (downloadedBytes > effectiveMaxBytes) {
+        throw new Error(
+          `Official PG feed ${fileName} exceeded max size (${downloadedBytes} > ${effectiveMaxBytes} bytes)`
+        );
+      }
+      if (!fileStream.write(chunk)) {
+        await Promise.race([
+          new Promise((resolve) => fileStream.once('drain', resolve)),
+          streamErrorPromise,
+        ]);
+      }
+      if (typeof onProgress === 'function') {
+        const elapsedSec = Math.max(0.1, (nowFn() - startedAtMs) / 1000);
+        const speedBytesPerSec = downloadedBytes / elapsedSec;
+        const percent =
+          expectedBytes > 0 ? Math.min(100, Math.round((downloadedBytes / expectedBytes) * 100)) : 0;
+        onProgress({
+          transferredBytes: downloadedBytes,
+          totalBytes: expectedBytes,
+          percent,
+          speedBytesPerSec,
+          speedMBps: speedBytesPerSec / (1024 * 1024),
+          eta: '',
+          elapsedSec,
+          host: 'www.gutenberg.org',
+          isComplete: expectedBytes > 0 && downloadedBytes >= expectedBytes,
+        });
+      }
+    }
+
+    await new Promise((resolve, reject) => {
+      fileStream.once('error', reject);
+      fileStream.end(resolve);
+    });
+    fileStream = null;
+
+    if (downloadedBytes <= 0) {
+      throw new Error(`Official PG feed returned empty file for ${fileName}`);
+    }
+    if (expectedBytes > 0 && downloadedBytes !== expectedBytes) {
+      throw new Error(
+        `Truncated HTTPS transfer for ${fileName}: got ${downloadedBytes} of ${expectedBytes} expected bytes`
+      );
+    }
+    if (isFileLeadingBytesHtml(destPath)) {
+      throw new Error(`Official PG feed returned HTML outage payload for ${fileName}`);
+    }
+
+    const archiveSha256 = await computeFileSha256Hex(destPath);
+    const mtimeLabel =
+      res.headers && typeof res.headers.get === 'function'
+        ? res.headers.get('last-modified') || null
+        : null;
+    return {
+      archivePath: destPath,
+      archiveSha256,
+      downloadedBytes,
+      expectedBytes: expectedBytes || null,
+      mtimeLabel,
+      transport: 'https',
+      host: 'www.gutenberg.org',
+      url,
+    };
+  } catch (err) {
+    if (reader && typeof reader.cancel === 'function') {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore reader cancel cleanup error
+      }
+    }
+    if (fileStream) {
+      fileStream.destroy();
+    }
+    if (fs.existsSync(destPath)) {
+      try {
+        fs.rmSync(destPath, { force: true });
+      } catch {
+        // Ignore partial cleanup error
+      }
+    }
+    throw err;
+  } finally {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+    }
+  }
+}
+
+async function acquireCatalogFeedToTempDir({
+  fileName,
+  feedSource = 'auto',
+  rsyncHost = 'auto',
+  hostOrder = null,
+  transferEngine = null,
+  contimeoutSeconds = DEFAULT_RSYNC_CONTIMEOUT_SECONDS,
+  timeoutSeconds = DEFAULT_RSYNC_TRANSFER_TIMEOUT_SECONDS,
+  retryDelayMs = FEED_RETRY_DELAY_MS,
+  throttleWarmupMs = FEED_THROTTLE_WARMUP_MS,
+  minBytesPerSec = MIN_FEED_BYTES_PER_SEC,
+  httpsTimeoutMs = DEFAULT_HTTPS_FEED_IDLE_TIMEOUT_MS,
+  httpsMaxBytes = MAX_OFFICIAL_FEED_BYTES,
+  fetchFn = fetch,
+  httpsDownloadFn = fetchFeedViaOfficialHttps,
+  rsyncFetchFn = fetchFeedViaRsync,
+  sleepFn = sleepMs,
+  probeFn = probeRsyncFeedMetadata,
+  rankFn = rankFeedHostsByFreshness,
+  downloadFn = runRsyncFileDownload,
+  nowFn = Date.now,
+  spawnFn = spawn,
+  spawnSyncFn = spawnSync,
+  onProgress = null,
+  logger = null,
+}) {
+  const mode = resolveCatalogFeedSource(feedSource);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-feed-'));
+  const cleanup = () => {
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup failure
+    }
+  };
+
+  try {
+    if (mode === 'auto' || mode === 'https') {
+      try {
+        const meta = await httpsDownloadFn({
+          fileName,
+          destDir: tempDir,
+          fetchFn,
+          timeoutMs: httpsTimeoutMs,
+          maxBytes: httpsMaxBytes,
+          onProgress,
+          nowFn,
+          logger,
+        });
+        return {
+          ...meta,
+          transportSource: meta.url || resolveOfficialPgFeedUrl(fileName),
+          tempDir,
+          cleanup,
+        };
+      } catch (httpsErr) {
+        if (mode === 'https') {
+          throw httpsErr;
+        }
+        const partialPath = path.join(tempDir, fileName);
+        if (fs.existsSync(partialPath)) {
+          fs.rmSync(partialPath, { force: true });
+        }
+        if (logger && typeof logger.warn === 'function') {
+          logger.warn(
+            `  ⚠ Warning: Official HTTPS feed failed for ${fileName} (${httpsErr.message || httpsErr}); failing over to multi-host rsync...`
+          );
+        }
+      }
+    }
+
+    const meta = await rsyncFetchFn({
+      fileName,
+      destDir: tempDir,
+      rsyncHost,
+      hostOrder,
+      transferEngine,
+      contimeoutSeconds,
+      timeoutSeconds,
+      retryDelayMs,
+      throttleWarmupMs,
+      minBytesPerSec,
+      sleepFn,
+      probeFn,
+      rankFn,
+      downloadFn,
+      nowFn,
+      spawnFn,
+      spawnSyncFn,
+      onProgress,
+      logger,
+    });
+    return {
+      ...meta,
+      transportSource: `rsync://${meta.host}`,
+      tempDir,
+      cleanup,
+    };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
 async function streamGutenbergRdfCatalogSignals(options = {}) {
   const logger = options.logger || console;
+  const feedSource = options.feedSource || 'auto';
   const rsyncHost = options.rsyncHost || 'auto';
   const hostOrder =
     Array.isArray(options.hostOrder) && options.hostOrder.length > 0
@@ -1052,9 +1368,10 @@ async function streamGutenbergRdfCatalogSignals(options = {}) {
   let acquired = null;
   try {
     const startMs = Date.now();
-    const acquireFn = options.acquireArchiveFn || acquireFeedViaRsyncToTempDir;
+    const acquireFn = options.acquireArchiveFn || acquireCatalogFeedToTempDir;
     acquired = await acquireFn({
       fileName: 'rdf-files.tar.bz2',
+      feedSource,
       rsyncHost,
       hostOrder,
       transferEngine: options.transferEngine,
@@ -1146,6 +1463,7 @@ async function streamGutenbergCatalog(onRecord, catalogOptions = {}) {
   const options =
     catalogOptions && typeof catalogOptions === 'object' ? catalogOptions : {};
   const logger = options.logger || null;
+  const feedSource = options.feedSource || 'auto';
   const rsyncHost = options.rsyncHost || 'auto';
   const hostOrder =
     Array.isArray(options.hostOrder) && options.hostOrder.length > 0
@@ -1156,9 +1474,10 @@ async function streamGutenbergCatalog(onRecord, catalogOptions = {}) {
 
   let acquired = null;
   try {
-    const acquireFn = options.acquireArchiveFn || acquireFeedViaRsyncToTempDir;
+    const acquireFn = options.acquireArchiveFn || acquireCatalogFeedToTempDir;
     acquired = await acquireFn({
       fileName: 'pg_catalog.csv.gz',
+      feedSource,
       rsyncHost,
       hostOrder,
       transferEngine: options.transferEngine,
@@ -2100,6 +2419,11 @@ async function main() {
   const autoFallback = !args.includes('--no-auto-fallback');
   const formatOptions = { formats: parsedFormats, autoFallback };
   const feedSourceArg = args.find((a) => a === '--feed-source' || a.startsWith('--feed-source='));
+  const feedSource = feedSourceArg
+    ? feedSourceArg.startsWith('--feed-source=')
+      ? feedSourceArg.slice('--feed-source='.length).trim().toLowerCase()
+      : ''
+    : 'auto';
   const rsyncHostArg = args.find((a) => a.startsWith('--rsync-host='));
   const rsyncHost = rsyncHostArg
     ? rsyncHostArg.slice('--rsync-host='.length).trim().toLowerCase() || 'auto'
@@ -2109,7 +2433,7 @@ async function main() {
     console.log(`
 Bookarium Catalog Synchronization Engine
 ========================================
-Downloads Project Gutenberg's official catalog dumps via rsync (::gutenberg-epub/feeds/) and syncs metadata to Supabase.
+Downloads Project Gutenberg's official catalog dumps (https://www.gutenberg.org/cache/epub/feeds/ primary with rsync ::gutenberg-epub/feeds/ failover) and syncs metadata to Supabase.
 
 Options:
   --dry-run             Stream and parse catalog without mutating Supabase
@@ -2119,7 +2443,8 @@ Options:
   --cache-file=PATH     Load/save compressed catalog snapshot cache (.json.gz) for in-RAM diffing
   --require-checksum    Fail closed if .sha256 sidecar for catalog snapshot cache is missing or invalid
   --diff-output=PATH    Write Two-Tier quote pool diff JSON (quote-diff.json) for sync-featured-quotes.js
-  --rsync-host=HOST     Mirror order: auto (ftp.ibiblio.org -> aleph.gutenberg.org with --list-only freshness check), aleph, or ibiblio
+  --feed-source=MODE    Feed transport: auto (official HTTPS primary -> rsync failover), https, or rsync
+  --rsync-host=HOST     Mirror failover order: auto (ftp.ibiblio.org -> aleph.gutenberg.org with --list-only freshness check), aleph, or ibiblio
   --update-existing     Force full overwrite of all existing records (default: smart exact-diff update preserving quotes)
   --no-prune            Skip withdrawn-book reconciliation at the end of a full sync
   --force-prune         Override the 500-book per-run safety cap during withdrawn-book pruning
@@ -2129,15 +2454,10 @@ Options:
     process.exit(0);
   }
 
-  if (feedSourceArg) {
-    console.error(
-      '✖ Error: --feed-source has been retired along with HTTPS feed downloads. Use --rsync-host=auto|aleph|ibiblio instead.'
-    );
-    process.exit(1);
-  }
-
+  let resolvedFeedSource;
   let rsyncHostOrder;
   try {
+    resolvedFeedSource = resolveCatalogFeedSource(feedSourceArg ? feedSource : 'auto');
     rsyncHostOrder = resolveCatalogRsyncHosts(rsyncHost);
   } catch (err) {
     console.error(`✖ Error: ${err.message}`);
@@ -2154,7 +2474,9 @@ Options:
   console.log(
     `• Strategy:    ${shouldUpdateExisting ? 'FORCE OVERWRITE (Rebuild all records)' : 'SMART EXACT-DIFF (Insert new + update changed metadata & download_count, preserving quotes)'}`
   );
-  console.log(`• Transport:   rsync-only (${rsyncHost}: ${rsyncHostOrder.join(' -> ')})`);
+  console.log(
+    `• Transport:   ${resolvedFeedSource === 'rsync' ? `rsync-only (${rsyncHost}: ${rsyncHostOrder.join(' -> ')})` : resolvedFeedSource === 'https' ? 'official /cache/epub/feeds/ HTTPS' : `official /cache/epub/feeds/ HTTPS -> rsync failover (${rsyncHostOrder.join(' -> ')})`}`
+  );
   console.log(`• Batch Size:  ${batchSize} books/request`);
   if (cacheFilePath) console.log(`• Cache File:  ${cacheFilePath}`);
   if (diffOutputPath) console.log(`• Diff Output: ${diffOutputPath}`);
@@ -2206,6 +2528,7 @@ Options:
   };
   if (!noRdf && !limit) {
     rdfSignals = await streamGutenbergRdfCatalogSignals({
+      feedSource: resolvedFeedSource,
       rsyncHost,
       logger: console,
     });
@@ -2337,6 +2660,7 @@ Options:
         }
       },
       {
+        feedSource: resolvedFeedSource,
         rsyncHost,
         logger: console,
         shouldStop: () => isAborted,
@@ -3036,6 +3360,14 @@ module.exports = {
   parseRdfDownloadCountsStream,
   parseRdfArchiveFile,
   parseCsvArchiveFile,
+  OFFICIAL_PG_FEED_URLS,
+  FEED_SOURCE_OPTIONS,
+  MAX_OFFICIAL_FEED_BYTES,
+  DEFAULT_HTTPS_FEED_IDLE_TIMEOUT_MS,
+  resolveOfficialPgFeedUrl,
+  resolveCatalogFeedSource,
+  fetchFeedViaOfficialHttps,
+  acquireCatalogFeedToTempDir,
   fetchFeedViaRsync,
   acquireFeedViaRsyncToTempDir,
   streamGutenbergRdfCatalogSignals,

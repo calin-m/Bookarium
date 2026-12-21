@@ -29,9 +29,71 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(res.status).toBe(200);
   });
 
-  it('exports valid matcher config', () => {
+  it('exports valid matcher config excluding stateless CDN covers, OG cards, content streams, public ISR hubs, and public JSON APIs', () => {
     expect(config.matcher).toBeDefined();
     expect(config.matcher.length).toBeGreaterThan(0);
+
+    const rawPattern = config.matcher[0];
+    const matcherRegex = new RegExp(`^${rawPattern}$`);
+    expect(matcherRegex.test('/')).toBe(true);
+    expect(matcherRegex.test('/read/1342')).toBe(true);
+    expect(matcherRegex.test('/account')).toBe(true);
+    expect(matcherRegex.test('/privacy')).toBe(true);
+    expect(matcherRegex.test('/copyright')).toBe(true);
+    expect(matcherRegex.test('/u/scholar')).toBe(true);
+    expect(matcherRegex.test('/auth/verify')).toBe(true);
+
+    expect(matcherRegex.test('/api/books/content')).toBe(false);
+    expect(matcherRegex.test('/genres')).toBe(false);
+    expect(matcherRegex.test('/genres/gothic')).toBe(false);
+    expect(matcherRegex.test('/collections')).toBe(false);
+    expect(matcherRegex.test('/collections/detective-fiction')).toBe(false);
+    expect(matcherRegex.test('/authors')).toBe(false);
+    expect(matcherRegex.test('/authors/jane-austen')).toBe(false);
+    expect(matcherRegex.test('/eras')).toBe(false);
+    expect(matcherRegex.test('/eras/victorian')).toBe(false);
+    expect(matcherRegex.test('/popular')).toBe(false);
+    expect(matcherRegex.test('/popular/page/2')).toBe(false);
+    expect(matcherRegex.test('/languages/en')).toBe(false);
+    expect(matcherRegex.test('/covers/1342.jpg')).toBe(false);
+    expect(matcherRegex.test('/og/books/1342.png')).toBe(false);
+    expect(matcherRegex.test('/og/site.png')).toBe(false);
+    expect(matcherRegex.test('/api/books')).toBe(false);
+    expect(matcherRegex.test('/api/books/taxonomies')).toBe(false);
+    expect(matcherRegex.test('/api/books/translations')).toBe(false);
+    expect(matcherRegex.test('/api/profiles/card')).toBe(false);
+  });
+
+  it('rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests', async () => {
+    const botReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' },
+    });
+    const botRes = await proxy(botReq);
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('cache-control')).toBe('public, max-age=86400, s-maxage=86400');
+
+    // Unchanged geo cookie skips redundant Set-Cookie response header
+    vi.stubEnv('NODE_ENV', 'production');
+    const unchangedGeoReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
+      headers: {
+        'x-vercel-ip-country': 'FR',
+        cookie: `${GEO_COOKIE_NAME}=FR`,
+      },
+    });
+    const unchangedGeoRes = await proxy(unchangedGeoReq);
+    expect(unchangedGeoRes.cookies.get(GEO_COOKIE_NAME)).toBeUndefined();
+    expect(unchangedGeoRes.headers.get('x-bookarium-country')).toBe('FR');
+
+    // Search engine crawlers never receive Set-Cookie on HTML routes
+    const googlebotReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
+      headers: {
+        'x-vercel-ip-country': 'US',
+        'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      },
+    });
+    const googlebotRes = await proxy(googlebotReq);
+    expect(googlebotRes.cookies.get(GEO_COOKIE_NAME)).toBeUndefined();
+    vi.unstubAllEnvs();
   });
 
   it('detects country from x-vercel-ip-country and stamps cookie and header', async () => {
@@ -65,7 +127,7 @@ describe('Root Proxy (Next.js 16)', () => {
 
     const req = new NextRequest('https://bookarium.vercel.app/catalog', {
       headers: {
-        cookie: `${GEO_COOKIE_NAME}=GB`,
+        'x-vercel-ip-country': 'GB',
       },
     });
     const res = await proxy(req);
@@ -74,6 +136,16 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(geoCookie?.value).toBe('GB');
     expect(geoCookie?.secure).toBe(true);
     expect(res.headers.get('x-bookarium-country')).toBe('GB');
+
+    // Subsequent request with matching geo cookie preserves country without re-emitting Set-Cookie
+    const sameCookieReq = new NextRequest('https://bookarium.vercel.app/catalog', {
+      headers: {
+        cookie: `${GEO_COOKIE_NAME}=GB`,
+      },
+    });
+    const sameCookieRes = await proxy(sameCookieReq);
+    expect(sameCookieRes.cookies.get(GEO_COOKIE_NAME)).toBeUndefined();
+    expect(sameCookieRes.headers.get('x-bookarium-country')).toBe('GB');
 
     vi.unstubAllEnvs();
   });
@@ -279,7 +351,7 @@ describe('Root Proxy (Next.js 16)', () => {
     });
     expect((await proxy(sameOriginFetchReq)).status).toBe(200);
 
-    const ogCardReq = new NextRequest('https://bookarium.vercel.app/api/books/content?id=1342&type=card', {
+    const ogCardReq = new NextRequest('https://bookarium.vercel.app/og/books/1342.png', {
       headers: {
         'sec-fetch-dest': 'image',
         'sec-fetch-site': 'cross-site',
