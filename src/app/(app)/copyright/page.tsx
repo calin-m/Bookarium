@@ -270,6 +270,13 @@ export default function CopyrightPage() {
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
                 >
                   Privacy Architecture
+                </Link>{' '}
+                and{' '}
+                <Link
+                  href={ROUTES.TERMS}
+                  className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
+                >
+                  Terms of Service
                 </Link>
                 .
               </p>

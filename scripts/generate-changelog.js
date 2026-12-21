@@ -9,6 +9,24 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.165',
+    date: '2026-12-21',
+    title: 'SSR Catalog Total Count Parity, PostgreSQL MVCC Bloat Prevention & CI AST Timeout Headroom',
+    sections: {
+      Added: [
+        'Add versioned Terms of Service page (`/terms`, `ROUTES.TERMS`, `SITE_CONFIG.TOS_VERSION = \'2026-12\'`), required clickwrap Sign-Up agreement checkbox in `AuthModal.tsx` (recording `tos_accepted_version` in Supabase Auth `options.data` via `auth-credentials-actions.ts`, passive Google OAuth sign-up notice), cross-links across `Footer.tsx`, `/privacy`, `/copyright`, `robots.ts`, and `sitemap.ts`, and Pass 5/7 parity checks in `sast-validators.js` and `verify-build.js` (`ADR-044`, `ADR-092`).',
+      ],
+      Fixed: [
+        'Request `{ count: \'estimated\' }` inside `querySsrHomeCatalogRaw` (`bookarium-ssr-home-catalog-v3` in `src/lib/catalog/seo-hub-data.ts`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` to eliminate the Page 1 `32`-volume count jump to `/api/books`; keep planner `count` stable across non-exhausted pages in `SupabaseCatalogProvider.searchBooks` (`!sqlExhausted`) instead of subtracting per-page `totalFiltered`; and raise the full-codebase standalone AST security audit timeout in `scripts/eslint-rules/bookarium-security.test.ts` from `30s` to `90s` for 2-vCPU CI coverage runs (`ADR-080`, `ADR-090`, `ADR-092`).',
+        'Add scoped `semver` overrides (`semver@^6.0.0` → `^6.3.2` and `semver@^7.0.0` → `^7.8.6`) in `package.json` and matching `overridePurposeMap` entries in `scripts/generate-architecture-matrix.js` to patch transitive `eslint-config-next` dev-dependency ReDoS advisory `GHSA-rfgr-cjwv-66j6` with zero runtime bundle impact (`ADR-080`).',
+      ],
+      Improved: [
+        'Add `hasSignificantDownloadCountChange` (`0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas) in `scripts/sync-gutenberg-catalog.js` and tighten `public.books` storage parameters (`autovacuum_vacuum_scale_factor = 0.05`, `autovacuum_analyze_scale_factor = 0.02`) in `supabase/schema.sql` to curb weekly MVCC heap and GIN index bloat while keeping PostgreSQL `n_live_tup` planner estimates accurate (`ADR-087`).',
+        'Co-locate Vercel serverless execution in `vercel.json` from `iad1` to `dub1` (matching Supabase `eu-west-1` to eliminate cross-Atlantic query latency) and add `ignoreCommand` to skip redundant preview builds on `dependabot/*` branches (`ADR-080`, `ADR-092`).',
+      ],
+    },
+  },
+  {
     version: '2.9.164',
     date: '2026-12-21',
     title: 'Vercel Quota Rescue (Phases 1 & 2) — Dual-Layout Hub ISR, Proxy Isolation, Global-PD Caching & Bounded Crawl-Budget SEO',

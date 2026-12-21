@@ -26,11 +26,11 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `398` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `223` (**56%** coverage; `29` Tier-1 + `47` Tier-2 + `76` Tier-3 + `63` Tier-4 = `215` Protected)
-- **Extracted Module Invariants**: `291`
+- **Total Scanned Executable Modules**: `400` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `224` (**56%** coverage; `29` Tier-1 + `48` Tier-2 + `76` Tier-3 + `63` Tier-4 = `216` Protected)
+- **Extracted Module Invariants**: `292`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `175` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `176` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage |
 | :--- | :---: | :---: | :---: | :---: |
@@ -39,7 +39,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% |
 | **React Hooks & Queries** | `52` | `31` | `21` | 59.6% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
-| **App Router Pages & Layouts** | `43` | `29` | `14` | 67.4% |
+| **App Router Pages & Layouts** | `45` | `30` | `15` | 66.7% |
 | **UI & Feature Components** | `156` | `32` | `124` | 20.5% |
 | **Config & Type Contracts** | `19` | `12` | `7` | 63.2% |
 | **CLI Pipelines & Governance** | `27` | `19` | `8` | 70.4% |
@@ -281,7 +281,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, and other-device sign-out actions for `useAuthStore`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
+  - Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
 - **Design Rationale (`@rationale`)**:
   - Separating stateless credential & identity flows from `useAuthStore` keeps Rule-9 account deletion, session revocation (`revokeSession`), guest device wiping, and store teardown isolated and auditable in `useAuthStore.ts`.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md)
@@ -479,7 +479,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`, `fetchSsrBookTranslations`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` / `public.book_translations` B-Tree / GIN indexes.
 - **Behavioral Invariants (`@invariant`)**:
-  - Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
+  - Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v3`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
 - **Design Rationale (`@rationale`)**:
   - Bounding SSR queries to 32-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-036](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
@@ -499,7 +499,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-037](DECISIONS.md), [ADR-038](DECISIONS.md), [ADR-043](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-087](DECISIONS.md)
 - **AST Blast Radius**: 4 runtime, 2 type-only ([`src/app/api/books/route.ts`](../src/app/api/books/route.ts), [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts), [`src/hooks/usePublicScholarProfile.ts`](../src/hooks/usePublicScholarProfile.ts), [`src/lib/catalog/seo-hub-data.ts`](../src/lib/catalog/seo-hub-data.ts), [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*)
 - **Cross-Boundary Coupling**: DB Tables: `public.book_translations`, `public.books`
-- **Test Contract**: [`src/lib/catalog/supabase-provider.test.ts`](../src/lib/catalog/supabase-provider.test.ts) (46 tests)
+- **Test Contract**: [`src/lib/catalog/supabase-provider.test.ts`](../src/lib/catalog/supabase-provider.test.ts) (47 tests)
 
 #### [`src/lib/catalog/supabase-query-builder.ts`](../src/lib/catalog/supabase-query-builder.ts) *(Tier-1 Protected)*
 
@@ -1029,7 +1029,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing palette definitions, word wrapping, archival border ornaments, Web Intent URL formatting, and Base64URL codecs prevents UI or cryptographic drift between book Reading Cards and Scholar Sanctuary Profile Cards.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 25 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), …)
+- **AST Blast Radius**: 26 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/share-card-primitives.test.ts`](../src/lib/share-card-primitives.test.ts) (5 tests)
 
@@ -1699,7 +1699,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/workers/gutenberg.worker.test.ts`](../src/workers/gutenberg.worker.test.ts) (4 tests)
 
 
-### Layer: App Router Pages & Layouts (29 Contracted)
+### Layer: App Router Pages & Layouts (30 Contracted)
 
 #### [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>) *(Tier-2 Protected)*
 
@@ -1765,7 +1765,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Statutory privacy, ePrivacy cookie exemption, local-first storage, Rule-9 3-tier erasure, and global framework compliance disclosure page (`/privacy`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Disclose zero third-party ad/behavioral trackers, enumerate every first-party cookie (`sb-*-auth-token`, `bookarium-client-ip-sync`, `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference`), align 3-tier deletion disclosures across all `12` user tables (including `deletion challenge & invite throttle telemetry`), `bookarium-app-shell-*` Cache Storage, IndexedDB `offline_books` (including local taxonomy `subjects`/`bookshelves`/`languages`), and `15 public tables (16 total including internal migrations)`, and keep Turnstile placement synchronized across sign-in, sign-up, magic-link, password reset/update, email verification resend, and account deletion request/confirmation resend forms.
+  - Disclose zero third-party ad/behavioral trackers, enumerate every first-party cookie (`sb-*-auth-token`, `bookarium-client-ip-sync`, `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference`), disclose `tos_accepted_version` auth metadata and cross-link `ROUTES.TERMS`, align 3-tier deletion disclosures across all `12` user tables (including `deletion challenge & invite throttle telemetry`), `bookarium-app-shell-*` Cache Storage, IndexedDB `offline_books` (including local taxonomy `subjects`/`bookshelves`/`languages`), and `15 public tables (16 total including internal migrations)`, and keep Turnstile placement synchronized across sign-in, sign-up, magic-link, password reset/update, email verification resend, and account deletion request/confirmation resend forms.
 - **Design Rationale (`@rationale`)**:
   - Keeping `/privacy` copy synchronized with live schemas, cookies, and teardown hooks maintains Rule-9 deletion parity and Pass 5 `auditLegalDocumentationParity` compliance.
 - **Governing Decisions (`@adr`)**: [ADR-033](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-073](DECISIONS.md)
@@ -1796,6 +1796,18 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
 - **Test Contract**: [`src/app/(app)/read/[id]/reader-layout-utils.test.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.test.ts>) (25 tests)
+
+#### [`src/app/(app)/terms/page.tsx`](<../src/app/(app)/terms/page.tsx>) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Terms of Service disclosure page (`/terms`) covering guest vs. optional account terms, PGLAF non-affiliation, 13+ eligibility, acceptable use, user content ownership, MIT software vs. public-domain licensing, and contact channels.
+- **Behavioral Invariants (`@invariant`)**:
+  - Display `SITE_CONFIG.TOS_VERSION`, cross-link `ROUTES.PRIVACY`, `ROUTES.COPYRIGHT`, and `ROUTES.ACCOUNT + '?tab=security'`, disclose Project Gutenberg / PGLAF non-affiliation and the 13+ digital age of consent requirement, keep card/pill borders aligned on `border-border` (never `border-primary/20`), and route private inquiries via `SITE_CONFIG.LEGAL_CONTACT_FORM` with `SITE_CONFIG.GITHUB_REPO` fallback.
+- **Design Rationale (`@rationale`)**:
+  - Providing clear, versioned Terms of Service alongside explicit sign-up clickwrap protects both readers and instance operators while separating MIT software rights from public-domain literary works.
+- **Governing Decisions (`@adr`)**: [ADR-044](DECISIONS.md), [ADR-092](DECISIONS.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/terms/page.test.tsx`](<../src/app/(app)/terms/page.test.tsx>) (4 tests)
 
 #### [`src/app/(app)/u/[username]/layout.tsx`](<../src/app/(app)/u/[username]/layout.tsx>) *(Tier-3 Protected)*
 
@@ -2030,7 +2042,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 - **Intended Scope (`@scope`)**: Search engine and crawler `robots.txt` directive generator partitioning legitimate Search/AI-Search bots from bulk AI training and SEO harvesting crawlers (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` from `@/lib/api-utils`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Allow canonical public routes (`/`, `/privacy`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/read/`, `/u/`, `/covers/`, `/og/site.png`) and legitimate Search/AI-Search crawlers under `*`, move `/og/books/` to explicit social-unfurler allowlisting (`Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Discordbot`, `Slackbot`, `WhatsApp`, `TelegramBot`, `Applebot`) while disallowing `/og/books/` and `/*?*s=*` on general `*` crawlers, disallow faceted catalog query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account`, and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS`.
+  - Allow canonical public routes (`/`, `/privacy`, `/terms`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/read/`, `/u/`, `/covers/`, `/og/site.png`) and legitimate Search/AI-Search crawlers under `*`, move `/og/books/` to explicit social-unfurler allowlisting (`Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Discordbot`, `Slackbot`, `WhatsApp`, `TelegramBot`, `Applebot`) while disallowing `/og/books/` and `/*?*s=*` on general `*` crawlers, disallow faceted catalog query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account`, and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS`.
 - **Design Rationale (`@rationale`)**:
   - Blocking combinatorial search query permutations, duplicate share-token `?s=` URLs for general crawlers, and bulk AI-training/SEO scrapers sourced from a single `DISALLOWED_SCRAPER_BOT_USER_AGENTS` registry shields serverless functions, Supabase PostgreSQL, and Cloudflare R2 egress without harming organic Search discoverability.
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-086](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md), [ADR-092](DECISIONS.md)
@@ -2217,7 +2229,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-011](DECISIONS.md), [ADR-055](DECISIONS.md), [ADR-061](DECISIONS.md), [ADR-072](DECISIONS.md), [ADR-080](DECISIONS.md)
-- **AST Blast Radius**: 6 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/privacy/page.tsx`](<../src/app/(app)/privacy/page.tsx>), …)
+- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/privacy/page.tsx`](<../src/app/(app)/privacy/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
 - **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../src/components/presentation/Navbar.test.tsx) (45 tests)
 
@@ -2514,13 +2526,13 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/config/routes.ts`](../src/config/routes.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Single source of truth (`ROUTES`) for static navigation views, indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_PROFILE_CARD`).
+- **Intended Scope (`@scope`)**: Single source of truth (`ROUTES`) for static navigation views, legal pages (`PRIVACY`, `TERMS`, `COPYRIGHT`), indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_PROFILE_CARD`).
 - **Behavioral Invariants (`@invariant`)**:
   - Normalize and URL-encode handles and hub params in `PUBLIC_PROFILE`, `GENRE`, `COLLECTION`, `AUTHOR`, `ERA`, and `LANGUAGE`, bound paginated route builders cleanly, keep `/covers/<id>.jpg`, `/og/books/<id>.png`, and `/og/site.png` synchronized with root crawler handlers, and map `'catalog'` cleanly to `'/'` inside `VIEW`.
 - **Design Rationale (`@rationale`)**:
   - Centralizing route templates prevents broken internal links across App Router transitions, crawlers, discovery hubs, share cards, and ESLint open-redirect exemptions (`no-tainted-request-sink`).
 - **Governing Decisions (`@adr`)**: [ADR-016](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-082](DECISIONS.md), [ADR-090](DECISIONS.md), [ADR-091](DECISIONS.md)
-- **AST Blast Radius**: 69 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/auth/verify/page.tsx`](<../src/app/(app)/auth/verify/page.tsx>), [`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), …)
+- **AST Blast Radius**: 71 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/auth/verify/page.tsx`](<../src/app/(app)/auth/verify/page.tsx>), [`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/routes.test.ts`](../src/config/routes.test.ts) (5 tests)
 
@@ -2533,7 +2545,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Centralizing canonical URLs, User-Agent construction, and storage keys prevents split-brain SSR/CSR origin drift, unencrypted scheme leaks, and broken localStorage key references across stores and layouts.
 - **Governing Decisions (`@adr`)**: [ADR-005](DECISIONS.md), [ADR-016](DECISIONS.md), [ADR-042](DECISIONS.md), [ADR-080](DECISIONS.md), [ADR-090](DECISIONS.md)
-- **AST Blast Radius**: 57 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/loading.tsx`](<../src/app/(app)/loading.tsx>), …)
+- **AST Blast Radius**: 60 runtime, 0 type-only ([`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>), [`src/app/(app)/copyright/page.tsx`](<../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>), [`src/app/(app)/loading.tsx`](<../src/app/(app)/loading.tsx>), …)
 - **Cross-Boundary Coupling**: Env Vars: `BOOKARIUM_REPO_URL`, `GUTENBERG_CONTACT_EMAIL`, `NEXT_PUBLIC_GITHUB_REPO`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_LEGAL_CONTACT_FORM`, `NEXT_PUBLIC_SITE_URL`
 - **Test Contract**: [`src/config/site-config.test.ts`](../src/config/site-config.test.ts) (6 tests)
 
@@ -2791,7 +2803,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
 - **Behavioral Invariants (`@invariant`)**:
   - Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
-  - Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+  - Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
   - Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
 - **Design Rationale (`@rationale`)**:
   - Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
@@ -2826,17 +2838,17 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (175 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (176 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
-### High-Coupling Priority Candidates (21 Modules, Score >= 8)
+### High-Coupling Priority Candidates (22 Modules, Score >= 8)
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
 | `25` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `12` / `1` | Pure / internal |
+| `24` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `12` / `0` | Pure / internal |
 | `22` | [`src/components/presentation/DiscoveryHubView.tsx`](../src/components/presentation/DiscoveryHubView.tsx) | UI & Feature Components | `9` / `0` | API Calls: `/covers/[file]` |
-| `22` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `11` / `0` | Pure / internal |
 | `16` | [`src/components/profile/ScholarIdentityLink.tsx`](../src/components/profile/ScholarIdentityLink.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
 | `16` | [`src/components/ui/BrandLogo.tsx`](../src/components/ui/BrandLogo.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
 | `14` | [`src/config/accolades-config.ts`](../src/config/accolades-config.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
@@ -2852,6 +2864,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `9` | [`src/hooks/useCursorTooltip.ts`](../src/hooks/useCursorTooltip.ts) | React Hooks & Queries | `3` / `0` | Pure / internal |
 | `9` | [`src/hooks/useTouchDevice.ts`](../src/hooks/useTouchDevice.ts) | React Hooks & Queries | `3` / `0` | Pure / internal |
 | `8` | [`src/components/presentation/CollectionEmptyState.tsx`](../src/components/presentation/CollectionEmptyState.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
+| `8` | [`src/components/ui/BackToTop.tsx`](../src/components/ui/BackToTop.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/Textarea.tsx`](../src/components/ui/Textarea.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `2` | Pure / internal |
 | `8` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `3` | Pure / internal |
@@ -2869,6 +2882,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `7` | [`src/hooks/useVisualViewportKeyboard.ts`](../src/hooks/useVisualViewportKeyboard.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
 | `6` | [`src/app/(app)/copyright/layout.tsx`](<../src/app/(app)/copyright/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
 | `6` | [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
+| `6` | [`src/app/(app)/terms/layout.tsx`](<../src/app/(app)/terms/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
 | `6` | [`src/components/presentation/CollectionBottomDock.tsx`](../src/components/presentation/CollectionBottomDock.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CollectionFilterDrawer.tsx`](../src/components/presentation/CollectionFilterDrawer.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/CollectionFloatingSearch.tsx`](../src/components/presentation/CollectionFloatingSearch.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
@@ -2878,7 +2892,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `6` | [`src/components/profile/PublicProfileView.tsx`](../src/components/profile/PublicProfileView.tsx) | UI & Feature Components | `1` / `4` | Leaf / pure |
 | `6` | [`src/components/reader/DeleteAnnotationModal.tsx`](../src/components/reader/DeleteAnnotationModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/AmbientCapsuleDock.tsx`](../src/components/ui/AmbientCapsuleDock.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
-| `6` | [`src/components/ui/BackToTop.tsx`](../src/components/ui/BackToTop.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/OfflineToggleIconButton.tsx`](../src/components/ui/OfflineToggleIconButton.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/Pagination.tsx`](../src/components/ui/Pagination.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/SectionHeader.tsx`](../src/components/ui/SectionHeader.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |

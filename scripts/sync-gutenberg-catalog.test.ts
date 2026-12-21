@@ -437,6 +437,46 @@ describe('sync-gutenberg-catalog parser', () => {
           languages: ['en', 'fr'],
         })
       ).toBe(true);
+
+      // Ignore minor weekly download_count jitter to avoid MVCC heap & GIN index bloat
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 12 },
+          { ...baseBook, download_count: 13 }
+        )
+      ).toBe(false);
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 500 },
+          { ...baseBook, download_count: 520 }
+        )
+      ).toBe(false);
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 2000 },
+          { ...baseBook, download_count: 2060 }
+        )
+      ).toBe(false);
+
+      // Persist meaningful download_count transitions (0<->non-zero, >=50 & >=5%, or >=500)
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 0 },
+          { ...baseBook, download_count: 1 }
+        )
+      ).toBe(true);
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 100 },
+          { ...baseBook, download_count: 150 }
+        )
+      ).toBe(true);
+      expect(
+        hasCatalogMetadataChanged(
+          { ...baseBook, download_count: 54000 },
+          { ...baseBook, download_count: 55420 }
+        )
+      ).toBe(true);
     });
 
     it('deduplicates duplicate book IDs within a batch and filters out unchanged rows while stripping quotes and retired formats/media_type/content', async () => {

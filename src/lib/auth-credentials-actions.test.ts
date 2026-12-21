@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { User, UserIdentity } from '@supabase/supabase-js';
 import { createAuthCredentialsActions } from './auth-credentials-actions';
+import { SITE_CONFIG } from '@/config/site-config';
 import type { AuthState } from '@/stores/useAuthStore';
 import {
   clearConsumedRecoveryMarker,
@@ -126,6 +127,17 @@ describe('auth-credentials-actions', () => {
     const signUpRes = await state.signUpWithPassword('new@bookarium.org', 'secret123', 'Ada');
     expect(signUpRes.needsEmailConfirmation).toBe(true);
     expect(signUpRes.error).toBeNull();
+    expect(mockSignUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          data: {
+            full_name: 'Ada',
+            display_name: 'Ada',
+            tos_accepted_version: SITE_CONFIG.TOS_VERSION,
+          },
+        }),
+      })
+    );
   });
 
   it('dispatches verification resends, OTP magic links, and OAuth link/unlink with anti-lockout guard', async () => {

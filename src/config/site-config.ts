@@ -128,6 +128,7 @@ export const SITE_CONFIG = {
 
   // Support, Inquiries & Legal Intake (Configurable via NEXT_PUBLIC_LEGAL_CONTACT_FORM)
   LEGAL_CONTACT_FORM: process.env.NEXT_PUBLIC_LEGAL_CONTACT_FORM || '',
+  TOS_VERSION: '2026-12',
 
   // Public Domain Partners & Upstream Archives
   PROJECT_GUTENBERG: 'https://www.gutenberg.org',

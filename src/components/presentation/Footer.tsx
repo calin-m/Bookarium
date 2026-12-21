@@ -6,13 +6,34 @@ import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { FOOTER_COLLECTION_SLUGS } from '@/lib/seo-hubs';
 
+const EXPLORE_LINKS = [
+  { href: ROUTES.POPULAR, label: 'Most Popular Classics' },
+  { href: ROUTES.GENRES, label: 'All Genres & Languages' },
+  { href: ROUTES.COLLECTIONS, label: 'Curated Reading Lists' },
+  { href: ROUTES.AUTHORS, label: 'Classic Authors' },
+  { href: ROUTES.ERAS, label: 'Historical Eras' },
+] as const;
+
+const LEGAL_LINKS = [
+  { href: ROUTES.PRIVACY, label: 'Privacy & Data Architecture' },
+  { href: ROUTES.TERMS, label: 'Terms of Service' },
+  { href: ROUTES.COPYRIGHT, label: 'Copyright & Licensing' },
+] as const;
+
+const CREDIT_LINKS = [
+  { href: SITE_CONFIG.PROJECT_GUTENBERG, label: 'Project Gutenberg Archive' },
+  { href: SITE_CONFIG.WIKIDATA, label: 'Wikidata Knowledge Graph' },
+  { href: SITE_CONFIG.FIGMA_BOOKSAW, label: 'Booksaw UI Template (CC BY 4.0)' },
+  { href: SITE_CONFIG.GOOGLE_ANTIGRAVITY, label: 'Google Antigravity (AI Co-Engineer)' },
+] as const;
+
 export const Footer: React.FC = () => {
   return (
     <footer className="w-full border-t border-border bg-muted text-foreground pt-10 sm:pt-14 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5 transition-colors duration-theme">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-10">
-          
-          {/* Col 1: About Brand */}
+
+          {/* Col 1: Brand & Origin */}
           <div className="space-y-4">
             <a
               href={SITE_CONFIG.GITHUB_REPO}
@@ -35,164 +56,105 @@ export const Footer: React.FC = () => {
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
               A free online library of 78,000+ classic public domain books from Project Gutenberg—read in your browser or save copies for offline reading, with no accounts or paywalls.
             </p>
-            <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>100% Public Domain</span>
-            </div>
-          </div>
-
-          {/* Col 2: Open Data Sources & Design Foundation */}
-          <div>
-            <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
-              Sources & Credits
-            </h4>
-            <ul className="space-y-1 sm:space-y-2 text-xs text-muted-foreground font-mono">
-              <li>
-                <a
-                  href={SITE_CONFIG.PROJECT_GUTENBERG}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1"
-                >
-                  Project Gutenberg Archive <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_CONFIG.WIKIDATA}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1"
-                >
-                  Wikidata Knowledge Graph <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_CONFIG.FIGMA_BOOKSAW}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1"
-                >
-                  Booksaw UI Template (CC BY 4.0) <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_CONFIG.GOOGLE_ANTIGRAVITY}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1"
-                >
-                  Google Antigravity (AI Co-Engineer) <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Popular Genres */}
-          <div>
-            <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
-              Preserved Collections
-            </h4>
-            <ul className="space-y-1.5 text-xs text-muted-foreground font-sans">
-              {FOOTER_COLLECTION_SLUGS.map((col) => (
-                <li key={col.slug}>
-                  <Link
-                    href={ROUTES.GENRE(col.slug)}
-                    prefetch={false}
-                    className="hover:text-primary transition-colors inline-block py-0.5 underline-offset-4 hover:underline"
-                  >
-                    {col.anchorText}
-                  </Link>
-                </li>
-              ))}
-              <li className="pt-1">
-                <Link
-                  href={ROUTES.GENRES}
-                  prefetch={false}
-                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
-                >
-                  All Genres & Languages →
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={ROUTES.COLLECTIONS}
-                  prefetch={false}
-                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
-                >
-                  Curated Reading Lists →
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={ROUTES.AUTHORS}
-                  prefetch={false}
-                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
-                >
-                  Classic Authors →
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={ROUTES.ERAS}
-                  prefetch={false}
-                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
-                >
-                  Historical Eras →
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={ROUTES.POPULAR}
-                  prefetch={false}
-                  className="font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 underline-offset-4 hover:underline"
-                >
-                  Most Popular Classics →
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 4: Legal & Public Domain Manifesto */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
-              100% Legal & Open
-            </h4>
-            <p className="text-xs text-muted-foreground leading-relaxed font-sans">
-              All works on Bookarium are filtered per country against regional public domain statutes so protected titles are withheld locally. Zero DRM, no subscriptions, zero ad tracking.
-            </p>
-            <div className="pt-1 flex flex-col gap-1">
-              <Link
-                href={ROUTES.PRIVACY}
-                prefetch={false}
-                className="text-xs font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 underline-offset-4 hover:underline py-1"
-              >
-                Privacy & Data Architecture →
-              </Link>
-              <Link
-                href={ROUTES.COPYRIGHT}
-                prefetch={false}
-                className="text-xs font-mono text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 underline-offset-4 hover:underline py-1"
-              >
-                Copyright & Licensing →
-              </Link>
-            </div>
-            <div className="pt-1 space-y-1.5">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
-                Zero API Keys Required • Public Domain Preservation
-              </span>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>100% Public Domain • Zero API Keys Required</span>
+              </div>
               <p className="text-[11px] font-sans text-muted-foreground leading-snug">
                 Independent open-source reader • Not affiliated with or endorsed by Project Gutenberg (PGLAF).
               </p>
             </div>
           </div>
 
+          {/* Col 2: Explore Hubs */}
+          <div>
+            <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
+              Explore
+            </h2>
+            <ul className="space-y-1 text-xs text-muted-foreground font-sans">
+              {EXPLORE_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    prefetch={false}
+                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Col 3: Featured Genres */}
+          <div>
+            <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
+              Featured Genres
+            </h2>
+            <ul className="space-y-1 text-xs text-muted-foreground font-sans">
+              {FOOTER_COLLECTION_SLUGS.map((col) => (
+                <li key={col.slug}>
+                  <Link
+                    href={ROUTES.GENRE(col.slug)}
+                    prefetch={false}
+                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                  >
+                    {col.anchorText}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Col 4: Legal & Governance */}
+          <div className="space-y-3">
+            <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
+              Legal & Governance
+            </h2>
+            <ul className="space-y-1 text-xs text-muted-foreground font-sans">
+              {LEGAL_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    prefetch={false}
+                    className="text-foreground hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground leading-relaxed font-sans pt-1">
+              All works on Bookarium are filtered per country against regional public domain statutes so protected titles are withheld locally. Zero DRM, no subscriptions, zero ad tracking.
+            </p>
+          </div>
+
+        </div>
+
+        {/* Slim Attribution Strip */}
+        <div className="mt-8 pt-4 border-t border-border/60 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-x-4 text-xs text-muted-foreground">
+          <span className="font-mono font-bold uppercase tracking-wider text-foreground shrink-0 text-[11px]">
+            Sources & Credits:
+          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans">
+            {CREDIT_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1 underline-offset-4 hover:underline"
+              >
+                <span>{item.label}</span>
+                <ExternalLink className="w-3 h-3 text-muted-foreground shrink-0" />
+              </a>
+            ))}
+          </div>
         </div>
 
         {/* Bottom Copyright Strip */}
-        <div className="mt-8 pt-4 sm:pt-5 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 text-xs font-mono text-muted-foreground">
+        <div className="mt-4 pt-4 sm:pt-5 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 text-xs font-mono text-muted-foreground">
           <div className="text-center sm:text-left">
             © {new Date().getFullYear()}{' '}
             <a

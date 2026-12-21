@@ -9,7 +9,7 @@
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
  * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
- * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+ * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089, ADR-091
@@ -1545,6 +1545,23 @@ function areContributorArraysEqual(arrA, arrB) {
   return true;
 }
 
+const DOWNLOAD_COUNT_SIGNIFICANT_MIN_ABS_DELTA = 50;
+const DOWNLOAD_COUNT_SIGNIFICANT_MIN_REL_DELTA = 0.05;
+const DOWNLOAD_COUNT_SIGNIFICANT_ALWAYS_ABS_DELTA = 500;
+
+function hasSignificantDownloadCountChange(existingCount, incomingCount) {
+  if (typeof incomingCount !== 'number') return false;
+  const prev = existingCount ?? 0;
+  if (prev === incomingCount) return false;
+  if ((prev === 0) !== (incomingCount === 0)) return true;
+  const absDelta = Math.abs(incomingCount - prev);
+  if (absDelta >= DOWNLOAD_COUNT_SIGNIFICANT_ALWAYS_ABS_DELTA) return true;
+  return (
+    absDelta >= DOWNLOAD_COUNT_SIGNIFICANT_MIN_ABS_DELTA &&
+    absDelta / Math.max(1, prev) >= DOWNLOAD_COUNT_SIGNIFICANT_MIN_REL_DELTA
+  );
+}
+
 function hasCatalogMetadataChanged(existingRow, incomingBook) {
   if (!existingRow || !incomingBook) return true;
   if ((existingRow.title || '') !== (incomingBook.title || '')) return true;
@@ -1552,10 +1569,7 @@ function hasCatalogMetadataChanged(existingRow, incomingBook) {
   if ((existingRow.content_format || 'txt') !== (incomingBook.content_format || 'txt')) return true;
   if ((existingRow.max_author_death_year ?? null) !== (incomingBook.max_author_death_year ?? null)) return true;
   if ((existingRow.min_author_birth_year ?? null) !== (incomingBook.min_author_birth_year ?? null)) return true;
-  if (
-    typeof incomingBook.download_count === 'number' &&
-    (existingRow.download_count ?? 0) !== incomingBook.download_count
-  ) {
+  if (hasSignificantDownloadCountChange(existingRow.download_count, incomingBook.download_count)) {
     return true;
   }
   if (!areStringArraysEqual(existingRow.languages, incomingBook.languages)) return true;
@@ -3375,6 +3389,7 @@ module.exports = {
   streamGutenbergCatalog,
   areStringArraysEqual,
   areContributorArraysEqual,
+  hasSignificantDownloadCountChange,
   hasCatalogMetadataChanged,
   deduplicateBatchById,
   isTransientDatabaseTimeout,

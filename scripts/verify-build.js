@@ -2458,6 +2458,7 @@ function pass5AdrValidation() {
       try {
         const { auditLegalDocumentationParity } = require('./lib/sast-validators');
         const privacyPagePath = path.join(rootDir, 'src', 'app', '(app)', 'privacy', 'page.tsx');
+        const termsPagePath = path.join(rootDir, 'src', 'app', '(app)', 'terms', 'page.tsx');
         const copyrightPagePath = path.join(rootDir, 'src', 'app', '(app)', 'copyright', 'page.tsx');
         const deleteModalPath = path.join(
           rootDir,
@@ -2471,6 +2472,9 @@ function pass5AdrValidation() {
         const legalParityIssues = auditLegalDocumentationParity({
           privacySource: fs.existsSync(privacyPagePath)
             ? fs.readFileSync(privacyPagePath, 'utf-8')
+            : '',
+          termsSource: fs.existsSync(termsPagePath)
+            ? fs.readFileSync(termsPagePath, 'utf-8')
             : '',
           copyrightSource: fs.existsSync(copyrightPagePath)
             ? fs.readFileSync(copyrightPagePath, 'utf-8')
@@ -3083,6 +3087,16 @@ async function probeCompiledNextServer(rootDirPath) {
           forbidStackTraces: true,
         },
         response: await sendLoopbackHttpProbe(port, '/privacy'),
+      },
+      {
+        spec: {
+          path: '/terms',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: await sendLoopbackHttpProbe(port, '/terms'),
       },
       {
         spec: {

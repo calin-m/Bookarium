@@ -118,6 +118,7 @@ export const AuthModal: React.FC = () => {
   } = useCooldownTimer();
   const [honeypot, setHoneypot] = useState('');
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [prevIsAuthModalOpen, setPrevIsAuthModalOpen] = useState(isAuthModalOpen);
 
@@ -136,6 +137,7 @@ export const AuthModal: React.FC = () => {
     resetResendCooldown();
     setHoneypot('');
     setCaptchaToken(null);
+    setAgreedToTerms(false);
     setResendNotice(null);
   }, [resetResendCooldown, setCopiedPasswordKey]);
 
@@ -273,6 +275,10 @@ export const AuthModal: React.FC = () => {
         }
         if (password !== confirmPassword) {
           setError('Passwords do not match.');
+          return;
+        }
+        if (!agreedToTerms) {
+          setError('Please agree to the Terms of Service and confirm you meet the minimum age requirement.');
           return;
         }
         const { error: err, needsEmailConfirmation, user: signedUpUser } = tokenArg
@@ -499,6 +505,28 @@ export const AuthModal: React.FC = () => {
                   <span>Continue with Google</span>
                 </Button>
 
+                {authModalView === 'sign_up' && (
+                  <p className="text-[10px] text-muted-foreground text-center leading-snug font-sans -mt-1">
+                    Continuing with Google creates an account under our{' '}
+                    <Link
+                      href={ROUTES.TERMS}
+                      onClick={closeAuthModal}
+                      className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+                    >
+                      Terms of Service
+                    </Link>{' '}
+                    and{' '}
+                    <Link
+                      href={ROUTES.PRIVACY}
+                      onClick={closeAuthModal}
+                      className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+                    >
+                      Privacy Architecture
+                    </Link>
+                    .
+                  </p>
+                )}
+
                 <div className="relative flex items-center justify-center">
                   <div className="w-full border-t border-border" />
                   <span className="bg-card px-3 text-[10px] font-mono uppercase tracking-widest text-muted-foreground shrink-0">
@@ -680,24 +708,51 @@ export const AuthModal: React.FC = () => {
             </Button>
 
             {authModalView === 'sign_up' && (
-              <p className="text-[11px] text-muted-foreground text-center pt-0.5 sm:pt-2 leading-snug sm:leading-relaxed font-sans">
-                By creating an account, you confirm that you are at least 13 years of age (or the digital age of consent in your jurisdiction) and agree to our{' '}
-                <Link
-                  href={ROUTES.PRIVACY}
-                  onClick={closeAuthModal}
-                  className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+              <div className="flex items-start gap-2.5 pt-0.5 sm:pt-1.5">
+                <input
+                  id="auth-tos-agreement"
+                  type="checkbox"
+                  checked={agreedToTerms}
+                  onChange={(e) => {
+                    setAgreedToTerms(e.target.checked);
+                    if (e.target.checked && error?.includes('Terms of Service')) {
+                      setError(null);
+                    }
+                  }}
+                  aria-required="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                />
+                <label
+                  htmlFor="auth-tos-agreement"
+                  className="text-[11px] text-muted-foreground leading-snug sm:leading-relaxed font-sans cursor-pointer"
                 >
-                  Privacy Architecture
-                </Link>{' '}
-                and{' '}
-                <Link
-                  href={ROUTES.COPYRIGHT}
-                  onClick={closeAuthModal}
-                  className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
-                >
-                  Copyright Governance
-                </Link>.
-              </p>
+                  I confirm that I am at least 13 years of age (or the digital age of consent in my jurisdiction) and agree to the{' '}
+                  <Link
+                    href={ROUTES.TERMS}
+                    onClick={closeAuthModal}
+                    className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+                  >
+                    Terms of Service
+                  </Link>
+                  ,{' '}
+                  <Link
+                    href={ROUTES.PRIVACY}
+                    onClick={closeAuthModal}
+                    className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+                  >
+                    Privacy Architecture
+                  </Link>
+                  , and{' '}
+                  <Link
+                    href={ROUTES.COPYRIGHT}
+                    onClick={closeAuthModal}
+                    className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
+                  >
+                    Copyright Governance
+                  </Link>
+                  .
+                </label>
+              </div>
             )}
           </form>
 

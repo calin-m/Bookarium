@@ -780,12 +780,56 @@ describe('SupabaseCatalogProvider', () => {
 
       expect(result.results).toHaveLength(4);
       expect(result.results.map((b) => b.id)).toEqual([101, 102, 106, 107]);
+      expect(result.count).toBe(4);
       expect(result.next).toBe('/api/books?page=2');
       expect(callCount).toBe(2);
       expect(builder.range).toHaveBeenNthCalledWith(1, 0, 4);
       expect(builder.range).toHaveBeenNthCalledWith(2, 5, 36);
       expect(selectMock).toHaveBeenNthCalledWith(1, CATALOG_METADATA_COLUMNS, { count: 'estimated' });
       expect(selectMock).toHaveBeenNthCalledWith(2, CATALOG_METADATA_COLUMNS);
+    });
+
+    it('keeps estimated total count stable when runtime filtering occurs and SQL is not exhausted', async () => {
+      const restrictedRow: DatabaseBook = { ...sampleDbRows[1], id: 201, title: 'Restricted Volume' };
+      const initialBatch: DatabaseBook[] = [
+        { ...sampleDbRows[0], id: 202, title: 'Valid 1' },
+        restrictedRow,
+        { ...sampleDbRows[0], id: 203, title: 'Valid 2' },
+        { ...sampleDbRows[0], id: 204, title: 'Valid 3' },
+        { ...sampleDbRows[0], id: 205, title: 'Valid 4' },
+      ];
+      // Return a full 32-row backfill batch (fetchBatch = max(deficit * 2, 32)) so sqlExhausted stays false
+      const backfillBatch: DatabaseBook[] = Array.from({ length: 32 }, (_, idx) => ({
+        ...sampleDbRows[0],
+        id: 300 + idx,
+        title: `Backfill ${idx + 1}`,
+      }));
+
+      let callCount = 0;
+      const builder: any = {
+        eq: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        textSearch: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
+        overlaps: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        lte: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
+        then: vi.fn((resolve) => {
+          callCount++;
+          resolve({ data: callCount === 1 ? initialBatch : backfillBatch, count: 100, error: null });
+        }),
+      };
+      const client = { from: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue(builder) }) };
+      const provider = new SupabaseCatalogProvider(client as any);
+
+      const result = await provider.searchBooks({ page: 1, limit: 4, country: 'GB' });
+      expect(result.totalFiltered).toBe(1);
+      expect(result.results).toHaveLength(4);
+      expect(result.next).toBe('/api/books?page=2');
+      expect(result.count).toBe(100);
     });
 
     it('handles pool === "quotes" by querying candidate pool, slicing quotes to 2 spreads, and sorting deterministically', async () => {

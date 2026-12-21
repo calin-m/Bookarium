@@ -1134,6 +1134,10 @@ jobs:
         path.join(ROOT_DIR, 'src/app/(app)/privacy/page.tsx'),
         'utf-8'
       );
+      const termsSource = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/app/(app)/terms/page.tsx'),
+        'utf-8'
+      );
       const copyrightSource = fs.readFileSync(
         path.join(ROOT_DIR, 'src/app/(app)/copyright/page.tsx'),
         'utf-8'
@@ -1149,6 +1153,7 @@ jobs:
       expect(
         sastValidators.auditLegalDocumentationParity({
           privacySource,
+          termsSource,
           copyrightSource,
           deleteModalSource,
           swCacheName: swMeta.cacheName,
@@ -1159,6 +1164,20 @@ jobs:
           cdnCoverSeconds: runtimeSpec.routeCache.contentCover.sMaxAge,
         })
       ).toEqual([]);
+      expect(
+        sastValidators.auditLegalDocumentationParity({
+          privacySource,
+          termsSource: 'export default function TermsPage() { return null; }',
+          copyrightSource,
+          deleteModalSource,
+          swCacheName: swMeta.cacheName,
+          maxCachedCovers: runtimeSpec.caches.maxCachedCovers,
+          coverCacheTtlDays: runtimeSpec.caches.coverCacheTtlDays,
+          defaultOfflineStorageLimitMb: runtimeSpec.stores.defaultOfflineStorageLimitMb,
+          cdnTextSeconds: runtimeSpec.routeCache.contentText.sMaxAge,
+          cdnCoverSeconds: runtimeSpec.routeCache.contentCover.sMaxAge,
+        }).join('\n')
+      ).toContain('Terms documentation drift in src/app/(app)/terms/page.tsx');
     });
 
     it('detects SW/cache/cookie/CDN TTL drift, bare 300 duration false-positives, missing offlineStorageLimitMb, and missing AccountDeleteModal warnings', () => {

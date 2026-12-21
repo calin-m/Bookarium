@@ -67,7 +67,9 @@ describe('seo-hub-data SSR discovery gateways', () => {
       content_format: 'txt',
     };
 
-    const mockAbortSignal = vi.fn().mockResolvedValue({ data: [sampleRow], error: null });
+    const mockAbortSignal = vi
+      .fn()
+      .mockResolvedValue({ data: [sampleRow], count: 45498, error: null });
     const mockLimit = vi.fn().mockReturnValue({ abortSignal: mockAbortSignal });
     const mockOrder = vi.fn().mockReturnValue({ limit: mockLimit });
     const mockLte = vi.fn().mockReturnValue({ order: mockOrder });
@@ -81,12 +83,15 @@ describe('seo-hub-data SSR discovery gateways', () => {
 
     const homeUs = await fetchSsrHomeCatalogData('US');
     expect(homeUs?.results).toHaveLength(1);
+    expect(homeUs?.count).toBe(45498);
     expect(homeUs?.jurisdictionRule).toBe('US_PUBLIC_DOMAIN');
     expect(homeUs?.latencyMs).toBeGreaterThanOrEqual(1);
+    expect(mockSelect).toHaveBeenCalledWith(expect.any(String), { count: 'estimated' });
     expect(mockOrder).toHaveBeenCalledWith('id', { ascending: false });
 
     const homeFr = await fetchSsrHomeCatalogData('FR');
     expect(homeFr?.results).toHaveLength(1);
+    expect(homeFr?.count).toBe(45498);
     expect(homeFr?.jurisdictionRule).toBe('LIFE_70');
     expect(homeFr?.latencyMs).toBeGreaterThanOrEqual(1);
     expect(mockLte).toHaveBeenCalledWith('max_author_death_year', expect.any(Number));

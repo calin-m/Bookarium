@@ -2,8 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": [
-    "iad1"
+    "dub1"
   ],
+  "ignoreCommand": "[ \"$VERCEL_ENV\" = \"preview\" ] && case \"$VERCEL_GIT_COMMIT_REF\" in dependabot/*) exit 0;; esac; exit 1",
   "functions": {
     "src/app/api/**/*.ts": {
       "maxDuration": 30

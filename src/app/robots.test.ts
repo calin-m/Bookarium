@@ -22,6 +22,7 @@ describe('robots() route handler', () => {
 
     expect(allowed).toContain('/');
     expect(allowed).toContain('/privacy');
+    expect(allowed).toContain('/terms');
     expect(allowed).toContain('/copyright');
     expect(allowed).toContain('/genres/');
     expect(allowed).toContain('/collections/');

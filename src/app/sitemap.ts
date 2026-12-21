@@ -165,6 +165,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     },
     {
+      url: `${baseUrl}${ROUTES.TERMS}`,
+      changeFrequency: 'monthly',
+      priority: 0.5,
+    },
+    {
       url: `${baseUrl}${ROUTES.COPYRIGHT}`,
       changeFrequency: 'monthly',
       priority: 0.5,

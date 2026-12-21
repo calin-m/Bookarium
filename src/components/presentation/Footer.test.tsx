@@ -7,7 +7,10 @@ describe('Footer component', () => {
   it('should render legal manifesto, links, and attribution', () => {
     render(<Footer />);
     expect(screen.getAllByText(/100% Public Domain/i)[0]).toBeInTheDocument();
-    expect(screen.getByText(/Sources & Credits/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^Explore$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^Featured Genres$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^Legal & Governance$/i })).toBeInTheDocument();
+    expect(screen.getByText(/Sources & Credits:/i)).toBeInTheDocument();
     expect(screen.getByText(/Project Gutenberg Archive/i)).toBeInTheDocument();
     expect(screen.queryByText(/Gutendex/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Wikidata Knowledge Graph/i)).toBeInTheDocument();
@@ -50,6 +53,10 @@ describe('Footer component', () => {
     const privacyLink = screen.getByRole('link', { name: /Privacy & Data Architecture/i });
     expect(privacyLink).toHaveAttribute('href', '/privacy');
     expect(privacyLink).toHaveClass('py-1');
+
+    const termsLink = screen.getByRole('link', { name: /Terms of Service/i });
+    expect(termsLink).toHaveAttribute('href', '/terms');
+    expect(termsLink).toHaveClass('py-1');
 
     const copyrightLink = screen.getByRole('link', { name: /Copyright & Licensing/i });
     expect(copyrightLink).toHaveAttribute('href', '/copyright');

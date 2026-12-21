@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-credentials-actions
  * @scope Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, and other-device sign-out actions for `useAuthStore`.
- * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
+ * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
  * @rationale Separating stateless credential & identity flows from `useAuthStore` keeps Rule-9 account deletion, session revocation (`revokeSession`), guest device wiping, and store teardown isolated and auditable in `useAuthStore.ts`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086
  */
@@ -9,6 +9,7 @@
 import type { AuthError, UserIdentity } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { ROUTES } from '@/config/routes';
+import { SITE_CONFIG } from '@/config/site-config';
 import { buildAuthRedirectUrl, sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
 import {
   clearConsumedRecoveryMarker,
@@ -115,6 +116,7 @@ export function createAuthCredentialsActions(
             data: {
               full_name: fullName || '',
               display_name: fullName || '',
+              tos_accepted_version: SITE_CONFIG.TOS_VERSION,
             },
             emailRedirectTo: redirectTo,
             ...(captchaToken ? { captchaToken } : {}),

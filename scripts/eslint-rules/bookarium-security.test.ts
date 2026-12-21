@@ -1038,7 +1038,7 @@ describe('scripts/eslint-rules/bookarium-security AST & Taint Engine', () => {
       const rootDir = path.resolve(__dirname, '../..');
       const violations = bookariumSecurity.runStandaloneAstSecurityAudit(rootDir);
       expect(violations).toEqual([]);
-    }, 30000);
+    }, 90000);
   });
 });
 

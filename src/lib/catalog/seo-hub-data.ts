@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/seo-hub-data
  * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`, `fetchSsrBookTranslations`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` / `public.book_translations` B-Tree / GIN indexes.
- * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
+ * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v3`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding SSR queries to 32-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
  */
@@ -115,6 +115,7 @@ function mapAndFilterRowsForJurisdiction(
 
 interface CachedHomeCatalogBatch {
   rows: DatabaseBook[];
+  totalCount: number | null;
   latencyMs: number;
 }
 
@@ -125,7 +126,7 @@ async function querySsrHomeCatalogRaw(
   const supabase = createClient();
   const baseQuery = supabase
     .from('books')
-    .select(CATALOG_METADATA_COLUMNS)
+    .select(CATALOG_METADATA_COLUMNS, { count: 'estimated' })
     .eq('copyright', false)
     .neq('content_format', 'none');
 
@@ -135,7 +136,7 @@ async function querySsrHomeCatalogRaw(
     new Date().getFullYear()
   );
 
-  const { data, error } = await filteredQuery
+  const { data, count, error } = await filteredQuery
     .order('id', { ascending: false })
     .limit(SSR_HUB_BOOK_LIMIT)
     .abortSignal(AbortSignal.timeout(4000));
@@ -149,13 +150,14 @@ async function querySsrHomeCatalogRaw(
 
   return {
     rows: (data || []) as unknown as DatabaseBook[],
+    totalCount: typeof count === 'number' ? count : null,
     latencyMs: Math.max(1, Math.round(elapsedMs)),
   };
 }
 
 const fetchCachedHomeCatalogRows = createOptionalDataCache(
   querySsrHomeCatalogRaw,
-  ['bookarium-ssr-home-catalog-v2'],
+  ['bookarium-ssr-home-catalog-v3'],
   { revalidate: 86400, tags: ['catalog', 'seo-home'] }
 );
 
@@ -176,14 +178,15 @@ export async function fetchSsrHomeCatalogData(
   try {
     const cachedBatch = await fetchCachedHomeCatalogRows(rule);
     const rawRows = Array.isArray(cachedBatch) ? cachedBatch : cachedBatch.rows;
+    const cachedTotalCount = Array.isArray(cachedBatch) ? null : (cachedBatch.totalCount ?? null);
     const cachedLatencyMs = Array.isArray(cachedBatch) ? undefined : cachedBatch.latencyMs;
     const filtered = mapAndFilterRowsForJurisdiction(rawRows, normalizedCountry);
     if (filtered.length === 0) {
       return null;
     }
     return {
-      count: filtered.length,
-      next: filtered.length >= SSR_HUB_BOOK_LIMIT ? '/api/books?page=2&sort=descending' : null,
+      count: cachedTotalCount !== null ? Math.max(filtered.length, cachedTotalCount) : filtered.length,
+      next: rawRows.length >= SSR_HUB_BOOK_LIMIT ? '/api/books?page=2&sort=descending' : null,
       previous: null,
       results: filtered,
       source: 'supabase',

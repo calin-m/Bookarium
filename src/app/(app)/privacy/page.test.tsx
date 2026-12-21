@@ -91,6 +91,11 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/4\. Cloud Sync & Account Data/i)).toBeInTheDocument();
     expect(screen.getByText(/GDPR Article 6\(1\)\(b\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Created on Sign-Up \(Account & Profile Initialization\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/tos_accepted_version/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Terms of Service$/i })).toHaveAttribute(
+      'href',
+      ROUTES.TERMS
+    );
     expect(screen.getByText(/Full Name/i)).toBeInTheDocument();
     expect(screen.getByText(/display_name/i)).toBeInTheDocument();
     expect(screen.getAllByText(/is_public = false/i)).toHaveLength(2);

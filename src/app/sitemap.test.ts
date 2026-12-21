@@ -61,6 +61,10 @@ describe('sitemap() route handler', () => {
     expect(privacyEntry).toBeDefined();
     expect(privacyEntry?.priority).toBe(0.5);
 
+    const termsEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/terms`);
+    expect(termsEntry).toBeDefined();
+    expect(termsEntry?.priority).toBe(0.5);
+
     const copyrightEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/copyright`);
     expect(copyrightEntry).toBeDefined();
     expect(copyrightEntry?.priority).toBe(0.5);

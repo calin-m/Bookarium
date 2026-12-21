@@ -7,6 +7,7 @@ import {
 } from './useAuthStore';
 
 import { clearConsumedRecoveryMarker, readConsumedRecoverySentAt } from '@/lib/auth-recovery';
+import { SITE_CONFIG } from '@/config/site-config';
 
 const mockSignInWithPassword = vi.fn();
 const mockSignUp = vi.fn();
@@ -155,6 +156,7 @@ describe('useAuthStore', () => {
           data: {
             full_name: 'New User',
             display_name: 'New User',
+            tos_accepted_version: SITE_CONFIG.TOS_VERSION,
           },
         }),
       })

@@ -3033,6 +3033,7 @@ function stripJsxAndScriptComments(source) {
  */
 function auditLegalDocumentationParity({
   privacySource = '',
+  termsSource,
   copyrightSource = '',
   deleteModalSource = '',
   swCacheName = '',
@@ -3184,6 +3185,27 @@ function auditLegalDocumentationParity({
     }
   }
 
+  if (termsSource !== undefined) {
+    const cleanTermsSource = stripJsxAndScriptComments(termsSource);
+    if (typeof termsSource !== 'string' || termsSource.trim().length === 0) {
+      violations.push('src/app/(app)/terms/page.tsx is missing or empty.');
+    } else {
+      for (const requiredToken of [
+        'SITE_CONFIG.TOS_VERSION',
+        'ROUTES.PRIVACY',
+        'ROUTES.COPYRIGHT',
+        'PGLAF',
+        '13 years of age',
+      ]) {
+        if (!cleanTermsSource.includes(requiredToken)) {
+          violations.push(
+            `Terms documentation drift in src/app/(app)/terms/page.tsx: missing required clause "${requiredToken}".`
+          );
+        }
+      }
+    }
+  }
+
   return violations;
 }
 
@@ -3266,6 +3288,7 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           '/read/1342',
           '/account',
           '/privacy',
+          '/terms',
           '/copyright',
           '/u/scholar',
           '/auth/verify',

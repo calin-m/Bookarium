@@ -616,7 +616,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               : sqlExhausted
                 ? from + pageResults.length
                 : count !== null && count !== undefined
-                  ? Math.max(from + pageResults.length, estimatedAdjusted)
+                  ? Math.max(from + pageResults.length, count)
                   : from + pageResults.length;
           const latencyMs = Date.now() - startTime;
 

@@ -39,6 +39,7 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(matcherRegex.test('/read/1342')).toBe(true);
     expect(matcherRegex.test('/account')).toBe(true);
     expect(matcherRegex.test('/privacy')).toBe(true);
+    expect(matcherRegex.test('/terms')).toBe(true);
     expect(matcherRegex.test('/copyright')).toBe(true);
     expect(matcherRegex.test('/u/scholar')).toBe(true);
     expect(matcherRegex.test('/auth/verify')).toBe(true);

@@ -1001,6 +1001,13 @@ BEGIN
   END IF;
 END $$;
 
+-- Tighten autovacuum/autoanalyze thresholds on the 78k+ catalog table to prevent MVCC heap bloat
+-- and keep planner n_live_tup estimates accurate after weekly catalog syncs.
+ALTER TABLE public.books SET (
+  autovacuum_vacuum_scale_factor = 0.05,
+  autovacuum_analyze_scale_factor = 0.02
+);
+
 -- Trigger to automatically populate and maintain search_vector on insert/update
 -- Guards UPDATE with IS DISTINCT FROM so download_count-only upserts never recompute
 -- to_tsvector() or dirty the idx_books_search_vector GIN index.

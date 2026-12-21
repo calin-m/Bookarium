@@ -3,7 +3,7 @@
  * Provides type-safe internal route builders, view targets, and canonical paths.
  *
  * @module src/config/routes
- * @scope Single source of truth (`ROUTES`) for static navigation views, indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_PROFILE_CARD`).
+ * @scope Single source of truth (`ROUTES`) for static navigation views, legal pages (`PRIVACY`, `TERMS`, `COPYRIGHT`), indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_PROFILE_CARD`).
  * @invariant Normalize and URL-encode handles and hub params in `PUBLIC_PROFILE`, `GENRE`, `COLLECTION`, `AUTHOR`, `ERA`, and `LANGUAGE`, bound paginated route builders cleanly, keep `/covers/<id>.jpg`, `/og/books/<id>.png`, and `/og/site.png` synchronized with root crawler handlers, and map `'catalog'` cleanly to `'/'` inside `VIEW`.
  * @rationale Centralizing route templates prevents broken internal links across App Router transitions, crawlers, discovery hubs, share cards, and ESLint open-redirect exemptions (`no-tainted-request-sink`).
  * @adr ADR-016, ADR-080, ADR-082, ADR-090, ADR-091
@@ -23,6 +23,7 @@ export const ROUTES = {
   AUTH_CALLBACK: '/auth/callback',
   AUTH_VERIFY: '/auth/verify',
   PRIVACY: '/privacy',
+  TERMS: '/terms',
   COPYRIGHT: '/copyright',
 
   // View Clean Path Targets (FAVORITES retained as legacy alias -> Bookshelf Favorites shelf)

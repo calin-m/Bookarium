@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import CollectionsDirectoryPage, { metadata } from './page';
 import { fetchCatalogTaxonomiesByKind } from '@/lib/catalog/seo-hub-data';
 
@@ -55,10 +55,9 @@ describe('CollectionsDirectoryPage (/collections)', () => {
       'href',
       '/collections/literature'
     );
-    expect(screen.getByRole('link', { name: 'Classic Authors' })).toHaveAttribute(
-      'href',
-      '/authors'
-    );
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Classic Authors' })
+    ).toHaveAttribute('href', '/authors');
 
     const breadcrumbScript = document.getElementById('collections-breadcrumb-jsonld');
     const breadcrumb = JSON.parse(breadcrumbScript?.textContent || '{}');

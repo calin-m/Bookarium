@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 21 Dec 2026 21:09:16 GMT  
+**Last Generated**: Mon, 21 Dec 2026 23:00:39 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 382 passed  
-**Total Verified Tests**: 3513 passed  
+**Total Test Suites**: 384 passed  
+**Total Verified Tests**: 3521 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **382/382 test suites passed** (3513 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3521 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 215 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 216 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.89%** (24091/24864) — *Target: $\ge$ 95%*
-- **Statements**: **95.59%** (25789/26976) — *Target: $\ge$ 95%*
-- **Functions**: **95.71%** (4844/5061) — *Target: $\ge$ 92%*
-- **Branches**: **87.85%** (24079/27407) — *Target: $\ge$ 85%*
+- **Lines**: **96.89%** (24113/24886) — *Target: $\ge$ 95%*
+- **Statements**: **95.59%** (25810/26998) — *Target: $\ge$ 95%*
+- **Functions**: **95.71%** (4851/5068) — *Target: $\ge$ 92%*
+- **Branches**: **87.85%** (24095/27425) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (382 Suites / 3513 Tests)
+## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3521 Tests)
 
-### 🚀 App Routes & Pages (57 Suites · 319 Tests)
+### 🚀 App Routes & Pages (59 Suites · 325 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -266,6 +266,24 @@
 - ✔ `bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions`
 - ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
 - ✔ `matches book bookshelves strictly against verified collection taxonomies`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/terms/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `exposes accurate terms metadata, canonical url, and Twitter summary card`
+- ✔ `renders children transparently without modifying DOM tree`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/terms/page.test.tsx</code></b> (4 tests)</summary>
+
+- ✔ `renders header, version badge, all 7 section headings, and solid border-border styling`
+- ✔ `cross-links privacy, copyright, account security, and jump-to-section anchors`
+- ✔ `surfaces configured external legal contact form when NEXT_PUBLIC_LEGAL_CONTACT_FORM is active`
+- ✔ `navigates via Navbar and supports BackToTop scroll behavior`
 
 </details>
 
@@ -2599,14 +2617,15 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (17 Suites · 221 Tests)
+### 🔐 Authentication, Security, Policy & SAST (17 Suites · 222 Tests)
 
 <details>
-<summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (29 tests)</summary>
+<summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (30 tests)</summary>
 
 - ✔ `renders nothing when isAuthModalOpen is false`
 - ✔ `renders Sign In view with email and password inputs`
 - ✔ `renders Sign Up view with inputs and create button`
+- ✔ `requires checking the Terms of Service checkbox on Sign Up and resets it when the modal reopens`
 - ✔ `submits valid Sign Up credentials to auth store`
 - ✔ `renders email verification screen and navigates to sign in when email confirmation is required`
 - ✔ `validates password mismatch on Sign Up`
@@ -3450,7 +3469,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 586 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 587 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3682,7 +3701,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (46 tests)</summary>
+<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (47 tests)</summary>
 
 - ✔ `returns true when valid non-placeholder URL and key are set`
 - ✔ `returns false when NEXT_PUBLIC_SUPABASE_URL contains placeholder`
@@ -3712,6 +3731,7 @@
 - ✔ `filters by non-empty quotes JSONB column and excludes sentinel-only or quoteless rows when hasQuotes is true`
 - ✔ `caches searchBooks results for 5 minutes and pre-warms globalThis bookMetadataCache`
 - ✔ `automatically backfills toward limit + 1 when runtime copyright filtering withholds rows and SQL has not reached EOF`
+- ✔ `keeps estimated total count stable when runtime filtering occurs and SQL is not exhausted`
 - ✔ `handles pool === "quotes" by querying candidate pool, slicing quotes to 2 spreads, and sorting deterministically`
 - ✔ `handles pool === "quotes" with native PostgREST quote0 and quote1 aliased projection`
 - ✔ `excludes books flagged with copyright === true from pool === "quotes"`

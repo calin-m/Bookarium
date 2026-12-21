@@ -88,11 +88,60 @@ describe('AuthModal Component', () => {
     expect(screen.getByPlaceholderText('reader@bookarium.org')).toBeInTheDocument();
     expect(screen.getAllByPlaceholderText('••••••••••••')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Create Account/i })).toBeInTheDocument();
-    expect(
-      screen.getByText(/By creating an account, you confirm that you are at least 13 years of age/i)
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Privacy Architecture/i })).toHaveAttribute('href', '/privacy');
+    const tosCheckbox = screen.getByRole('checkbox', {
+      name: /I confirm that I am at least 13 years of age/i,
+    });
+    expect(tosCheckbox).not.toBeChecked();
+    expect(tosCheckbox).toHaveAttribute('aria-required', 'true');
+    expect(screen.getAllByRole('link', { name: /Terms of Service/i })[0]).toHaveAttribute('href', '/terms');
+    expect(screen.getAllByRole('link', { name: /Privacy Architecture/i })[0]).toHaveAttribute('href', '/privacy');
     expect(screen.getByRole('link', { name: /Copyright Governance/i })).toHaveAttribute('href', '/copyright');
+    expect(screen.getByText(/Continuing with Google creates an account under our/i)).toBeInTheDocument();
+  });
+
+  it('requires checking the Terms of Service checkbox on Sign Up and resets it when the modal reopens', async () => {
+    const mockSetError = vi.fn();
+
+    const mockStoreState = {
+      user: null,
+      isAuthModalOpen: true,
+      authModalView: 'sign_up' as const,
+      error: null as string | null,
+      closeAuthModal: vi.fn(),
+      setAuthModalView: vi.fn(),
+      setError: mockSetError,
+      signUpWithPassword: mockSignUpWithPassword,
+    };
+    (useAuthStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => mockStoreState);
+
+    const { rerender } = render(<AuthModal />);
+
+    fireEvent.change(screen.getByPlaceholderText('Jane Austen'), { target: { value: 'Jane Doe' } });
+    fireEvent.change(screen.getByPlaceholderText('reader@bookarium.org'), { target: { value: 'jane@example.com' } });
+    const pwdInputs = screen.getAllByPlaceholderText('••••••••••••');
+    fireEvent.change(pwdInputs[0], { target: { value: 'secret123' } });
+    fireEvent.change(pwdInputs[1], { target: { value: 'secret123' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+    expect(mockSetError).toHaveBeenCalledWith(
+      'Please agree to the Terms of Service and confirm you meet the minimum age requirement.'
+    );
+    expect(mockSignUpWithPassword).not.toHaveBeenCalled();
+
+    const tosCheckbox = screen.getByRole('checkbox', {
+      name: /I confirm that I am at least 13 years of age/i,
+    });
+    fireEvent.click(tosCheckbox);
+    expect(tosCheckbox).toBeChecked();
+
+    // Closing and reopening modal must reset agreedToTerms back to false
+    mockStoreState.isAuthModalOpen = false;
+    rerender(<AuthModal />);
+    mockStoreState.isAuthModalOpen = true;
+    rerender(<AuthModal />);
+    expect(
+      screen.getByRole('checkbox', { name: /I confirm that I am at least 13 years of age/i })
+    ).not.toBeChecked();
   });
 
   it('submits valid Sign Up credentials to auth store', async () => {
@@ -117,6 +166,7 @@ describe('AuthModal Component', () => {
     const pwdInputs = screen.getAllByPlaceholderText('••••••••••••');
     fireEvent.change(pwdInputs[0], { target: { value: 'secret123' } });
     fireEvent.change(pwdInputs[1], { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that I am at least 13 years of age/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
     await waitFor(() => {
@@ -148,6 +198,7 @@ describe('AuthModal Component', () => {
     const pwdInputs = screen.getAllByPlaceholderText('••••••••••••');
     fireEvent.change(pwdInputs[0], { target: { value: 'secret123' } });
     fireEvent.change(pwdInputs[1], { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that I am at least 13 years of age/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
 
@@ -750,6 +801,7 @@ describe('AuthModal Component', () => {
       const pwdInputs = screen.getAllByPlaceholderText('••••••••••••');
       fireEvent.change(pwdInputs[0], { target: { value: 'StrongPass123!' } });
       fireEvent.change(pwdInputs[1], { target: { value: 'StrongPass123!' } });
+      fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that I am at least 13 years of age/i }));
 
       // Submitting before Turnstile callback resolves should block submission
       fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));

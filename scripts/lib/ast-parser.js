@@ -1583,8 +1583,8 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     NEXT_PUBLIC_LEGAL_CONTACT_FORM: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
-      fallback: 'Falls back to the repository GitHub Issue Tracker (`SITE_CONFIG.GITHUB_ISSUES_URL`) on `/copyright`.',
-      purpose: 'Optional external intake URL for confidential territorial copyright or DMCA inquiries.',
+      fallback: 'Falls back to the repository GitHub Issue Tracker (`SITE_CONFIG.GITHUB_ISSUES_URL`) on `/copyright`, `/privacy`, and `/terms`.',
+      purpose: 'Optional external intake URL for confidential territorial copyright, privacy, Terms of Service, or DMCA inquiries.',
     },
     NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
@@ -2634,6 +2634,7 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/public-profile-queries.ts',
   'src/components/pwa/ServiceWorkerRegister.tsx',
   'src/app/(app)/privacy/page.tsx',
+  'src/app/(app)/terms/page.tsx',
   'src/app/(app)/copyright/page.tsx',
   'src/app/api/books/content/jurisdiction-gate.ts',
   'src/components/account/AccountDeleteModal.tsx',
