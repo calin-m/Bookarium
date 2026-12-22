@@ -876,14 +876,8 @@ describe('useReaderSession', () => {
       result.current.handleRestart();
     });
 
-    expect(useReaderStore.getState().readingPositions[912]).toMatchObject({
-      chapterIndex: 0,
-      chapterPage: 1,
-      globalPage: 1,
-      bookTitle: 'Direct Client Navigation Volume',
-      bookAuthors: ['Austen, Jane (1775-1817)'],
-      coverUrl: '/api/books/content?id=912&type=cover',
-    });
+    expect(useReaderStore.getState().readingPositions[912]).toBeUndefined();
+    expect(useReaderStore.getState().readingProgress[912]).toBe(0);
   });
 
   it('tracks bidirectional pageTurnDirection and navigation-only pageTurnCount without firing on layout reflow', () => {

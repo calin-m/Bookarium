@@ -155,6 +155,7 @@ export function useReaderSession({
 }: UseReaderSessionOptions): UseReaderSessionReturn {
   const setProgress = useReaderStore((s) => s.setProgress);
   const saveReadingPosition = useReaderStore((s) => s.saveReadingPosition);
+  const clearReadingPosition = useReaderStore((s) => s.clearReadingPosition);
   const getReadingPosition = useReaderStore((s) => s.getReadingPosition);
   const storedPosition = useReaderStore((s) =>
     numericId > 0 ? s.readingPositions[numericId] : undefined
@@ -932,30 +933,15 @@ export function useReaderSession({
     });
     setPinnedBookmark(null);
     setResumeNotice(null);
-    if (numericId > 0) {
-      const currentUserId = useAuthStore.getState().user?.id;
-      useBookshelfStore
-        .getState()
-        .setReadingStatus(numericId, 'currently_reading', currentUserId);
-      const resolvedMeta = bookMetadataRef.current;
-      saveReadingPosition(
-        numericId,
-        {
-          chapterIndex: 0,
-          chapterPage: 1,
-          globalPage: 1,
-          ...(resolvedMeta?.bookTitle ? { bookTitle: resolvedMeta.bookTitle } : {}),
-          ...(resolvedMeta?.bookAuthors?.length
-            ? { bookAuthors: resolvedMeta.bookAuthors }
-            : {}),
-          ...(resolvedMeta?.coverUrl ? { coverUrl: resolvedMeta.coverUrl } : {}),
-          lastReadAt: new Date().toISOString(),
-        },
-        currentUserId
-      );
-      setProgress(numericId, 0);
-    }
-  }, [numericId, saveReadingPosition, setProgress, activeChapterIndex, currentChapterPage]);
+      if (numericId > 0) {
+        const currentUserId = useAuthStore.getState().user?.id;
+        useBookshelfStore
+          .getState()
+          .setReadingStatus(numericId, 'currently_reading', currentUserId);
+        void clearReadingPosition(numericId, currentUserId);
+        setProgress(numericId, 0);
+      }
+  }, [numericId, clearReadingPosition, setProgress, activeChapterIndex, currentChapterPage]);
 
   const handlePageJump = useCallback((targetPage: number) => {
     hasUserModifiedSessionRef.current = true;

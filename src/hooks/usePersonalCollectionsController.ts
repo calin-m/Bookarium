@@ -461,13 +461,13 @@ export function usePersonalCollectionsController({
   const handleConfirmClearCollection = useCallback(async () => {
     if (confirmClearType === 'shelf') {
       if (isViewingFavorites) {
-        useBookshelfStore.getState().clearFavoriteBooks();
+        await useBookshelfStore.getState().clearFavoriteBooks();
       } else if (isViewingDownloaded && removeAllOfflineBooks) {
         await removeAllOfflineBooks(currentShelfBooks);
       } else if (!isViewingGeneral && activeShelf && !activeShelf.is_default) {
         await useBookshelfStore.getState().clearCustomShelfBooks(activeShelf.id);
       } else {
-        clearSavedBooks();
+        await clearSavedBooks();
       }
     }
     setConfirmClearType(null);

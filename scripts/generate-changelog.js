@@ -9,6 +9,21 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.166',
+    date: '2026-12-22',
+    title: 'Security & Cache-Safety Hardening, Offline PWA/Sync Fixes & Ingestion Pipeline Guards',
+    sections: {
+      Security: [
+        'Prevent shared CDN cache-poisoning and jurisdiction bypasses across Edge boundaries (`src/proxy.ts`, `src/app/api/books/content/{jurisdiction-gate,metadata-cache}.ts`, `src/lib/catalog/query-parser.ts`, `src/lib/country-resolver.ts`): return `Cache-Control: private, no-store, max-age=0` on disallowed-bot `403` denials, replace the shared `consumeBookMetadataStatus` side-channel map with direct `resolveBookMetadataStatus()` results to eliminate concurrent US fail-open races, require `copyright !== true` + `US` + `MX` clearance before collapsing `Vary` to `Accept-Encoding`, gate `include_restricted_metadata=true` strictly on `Boolean(ids)`, and trust `x-vercel-ip-country` strictly on `VERCEL=1` or non-Cloudflare dev/test runs (`ADR-036`, `ADR-073`, `ADR-080`, `ADR-092`).',
+      ],
+      Fixed: [
+        'Preserve anonymous root `/` HTML inside `clearServiceWorkerAppShellCaches(false)` on non-wipe sign-out while resetting `hasWarmedReaderShellForSession` (`resetReaderShellWarmup`) in `src/hooks/useOfflineBooks.ts` so offline PWA launches remain intact while `wipeDeviceStorage: true` continues full cache erasure; and sync `clearFavoriteBooks`, `clearSavedBooks`, and custom-shelf-only `toggleSaveBook` removals to Supabase with offline outbox fallbacks (`src/stores/useAuthStore.ts`, `src/stores/useBookshelfStore.ts`, `src/hooks/usePersonalCollectionsController.ts`, `ADR-080`, `ADR-089`).',
+        'Move client-side `sign_up` validation above `try/finally { resetTurnstileWidget() }` and place the Terms of Service checkbox above the submit button in `src/components/auth/AuthModal.tsx` so validation errors never wipe solved Turnstile tokens; call `clearReadingPosition()` inside `useReaderSession.handleRestart()` so restarts clear remote `reading_progress` instead of snapping back on reload; and clear the 40ms inter-sentence `timeoutRef` across `useReaderSpeech` controls (`pause`, `skipNext`, `skipPrev`, `setRate`, `setVoice`, `speakSentence`) (`ADR-080`, `ADR-090`).',
+        'Preserve cached `download_count` during RDF outages / `--no-rdf`, keep existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped sub-threshold rows so weekly deltas accumulate accurately, deduplicate `byFormat` updates in `reconcileFormatsFromReport()` (`scripts/sync-gutenberg-catalog.js`), and add the Pass 3 `richSuspiciousZeroTransfer` exit `23`/`24` guard in `scripts/sync-r2-assets.js` (`ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.165',
     date: '2026-12-21',
     title: 'SSR Catalog Total Count Parity, PostgreSQL MVCC Bloat Prevention & CI AST Timeout Headroom',

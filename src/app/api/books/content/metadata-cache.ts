@@ -52,7 +52,6 @@ const bookNotFoundLruCache = new BoundedLruCache<number, number>({
   globalKey: '__bookariumBookNotFoundLruCache',
   isExpired: (expiresAt, now) => now > expiresAt,
 });
-const latestBookMetadataStatus = new Map<number, BookMetadataResolution['status']>();
 const bookContentLruCache = new BoundedLruCache<number, CachedBookContentEntry>({
   maxEntries: MAX_CACHED_BOOKS,
   globalKey: '__bookariumContentLruCache',
@@ -166,7 +165,6 @@ function enrichWithFeaturedLifespans(bookId: number, book: GenericBookInput): Ge
 export function clearBookMetadataCache(): void {
   bookMetadataCache.clear();
   bookNotFoundLruCache.clear();
-  latestBookMetadataStatus.clear();
   bookContentLruCache.clear();
   bookContentGzipLruCache.clear();
 }
@@ -178,14 +176,6 @@ export function setBookMetadataCache(bookId: number, metadata: CachedMetadata): 
 
 export function getBookMetadataCache(bookId: number): CachedMetadata | undefined {
   return bookMetadataCache.peek(bookId);
-}
-
-export function consumeBookMetadataStatus(
-  bookId: number
-): BookMetadataResolution['status'] | null {
-  const status = latestBookMetadataStatus.get(bookId) ?? null;
-  latestBookMetadataStatus.delete(bookId);
-  return status;
 }
 
 /**
@@ -286,13 +276,6 @@ export async function resolveBookMetadataStatus(
  */
 export async function resolveBookMetadata(bookId: number): Promise<GenericBookInput | null> {
   const resolution = await resolveBookMetadataStatus(bookId);
-  latestBookMetadataStatus.set(bookId, resolution.status);
-  if (latestBookMetadataStatus.size > MAX_METADATA_CACHE_ENTRIES) {
-    const oldestKey = latestBookMetadataStatus.keys().next().value;
-    if (oldestKey !== undefined) {
-      latestBookMetadataStatus.delete(oldestKey);
-    }
-  }
   return resolution.status === 'found' ? resolution.book : null;
 }
 

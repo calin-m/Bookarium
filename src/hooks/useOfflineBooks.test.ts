@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useOfflineBooks, resetOfflineBooksCache } from './useOfflineBooks';
+import { useOfflineBooks, resetOfflineBooksCache, resetReaderShellWarmup } from './useOfflineBooks';
 import { mockBooks } from '@/mocks/handlers';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 
@@ -1090,6 +1090,13 @@ describe('useOfflineBooks hook', () => {
       });
       await waitFor(() => expect(result.current.offlineBookIds).toEqual([1342, 84]));
       expect(postMessageMock).toHaveBeenCalledTimes(1);
+
+      // Resetting reader shell warmup allows re-warming after sign-out without clearing offline books
+      resetReaderShellWarmup();
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('bookarium:offline-updated'));
+      });
+      await waitFor(() => expect(postMessageMock).toHaveBeenCalledTimes(2));
     } finally {
       if (originalOnLineDescriptor) {
         Object.defineProperty(navigator, 'onLine', originalOnLineDescriptor);

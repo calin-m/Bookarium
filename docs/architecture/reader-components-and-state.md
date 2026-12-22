@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-21`  
-> **Topology Health**: `371` Modules Analyzed • `1827` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `371` Modules Analyzed • `1828` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -377,7 +377,7 @@ Zustand client-side state stores programmatically verified across **10 State Mod
 
 ### 4. `useBookshelfStore` ([`src/stores/useBookshelfStore.ts`](../../src/stores/useBookshelfStore.ts))
 * **Storage Key**: `STORAGE_KEYS.BOOKSHELF` (localStorage)
-* **Role & State**: Personal library collections, reading queue, history, custom named shelves, batched offline book clearing (`clearSavedBooks`, `clearCustomShelfBooks`), local placeholder-to-authentic title (`Volume #<id>`), author, subject/format & R2 cover self-healing (`enrichSavedBooks`, `syncFavoriteBooks`), cycle-free in-memory lookup pool registration (`registerLocalBookPoolResolver` via `findBestBookInPools`), atomic selector hooks (`useIsBookSaved`, `useIsBookFavorite`, `useHydratedBookshelfCounts`, `useBookRating`, `useReadingStatus`), deletion tombstones, ratings & statuses (`executeSyncCurationMutation`), and delegated cloud reconciliation via [`src/lib/bookshelf-cloud-sync.ts`](../../src/lib/bookshelf-cloud-sync.ts), [`src/lib/bookshelf-outbox.ts`](../../src/lib/bookshelf-outbox.ts), and [`src/lib/bookshelf-shelf-crud.ts`](../../src/lib/bookshelf-shelf-crud.ts).
+* **Role & State**: Personal library collections, reading queue, history, custom named shelves, batched offline book clearing (`clearSavedBooks`, `clearFavoriteBooks`, `clearCustomShelfBooks`), local placeholder-to-authentic title (`Volume #<id>`), author, subject/format & R2 cover self-healing (`enrichSavedBooks`, `syncFavoriteBooks`), cycle-free in-memory lookup pool registration (`registerLocalBookPoolResolver` via `findBestBookInPools`), atomic selector hooks (`useIsBookSaved`, `useIsBookFavorite`, `useHydratedBookshelfCounts`, `useBookRating`, `useReadingStatus`), deletion tombstones, ratings & statuses (`executeSyncCurationMutation`), and delegated cloud reconciliation via [`src/lib/bookshelf-cloud-sync.ts`](../../src/lib/bookshelf-cloud-sync.ts), [`src/lib/bookshelf-outbox.ts`](../../src/lib/bookshelf-outbox.ts), and [`src/lib/bookshelf-shelf-crud.ts`](../../src/lib/bookshelf-shelf-crud.ts).
 
 ### 5. `useFellowshipStore` ([`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts))
 * **Storage Key**: `bookarium-fellowship-storage` (localStorage)

@@ -27,7 +27,9 @@ describe('asset-renders OpenGraph card and jurisdiction gate helpers', () => {
   });
 
   it('enforces HTTP 451 and non-US 503 fail-closed jurisdiction gates cleanly', async () => {
-    vi.spyOn(metadataCache, 'resolveBookMetadata').mockResolvedValueOnce(null);
+    vi.spyOn(metadataCache, 'resolveBookMetadataStatus').mockResolvedValueOnce({
+      status: 'unconfigured',
+    });
     const unavailableReq = new NextRequest('http://localhost:3000/og/books/1342.png', {
       headers: { 'x-vercel-ip-country': 'DE' },
     });
@@ -41,11 +43,14 @@ describe('asset-renders OpenGraph card and jurisdiction gate helpers', () => {
       expect(gate503.response.status).toBe(503);
     }
 
-    vi.spyOn(metadataCache, 'resolveBookMetadata').mockResolvedValueOnce({
-      id: 9001,
-      title: 'Restricted Work',
-      authors: [{ name: 'Author, Modern', birth_year: 1940, death_year: 2010 }],
-      copyright: true,
+    vi.spyOn(metadataCache, 'resolveBookMetadataStatus').mockResolvedValueOnce({
+      status: 'found',
+      book: {
+        id: 9001,
+        title: 'Restricted Work',
+        authors: [{ name: 'Author, Modern', birth_year: 1940, death_year: 2010 }],
+        copyright: true,
+      },
     });
     const restrictedReq = new NextRequest('http://localhost:3000/og/books/9001.png', {
       headers: { 'x-vercel-ip-country': 'US' },

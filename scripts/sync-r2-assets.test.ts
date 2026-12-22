@@ -1540,6 +1540,50 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
         expect(budgetSummary.knownUnrecoverableTextsCount).toBe(0);
         expect(budgetPutKeys).toContain('/bookarium-test-bucket/books/101.epub');
         expect(budgetPutKeys).toContain('/bookarium-test-bucket/books/102.html.zip');
+
+        // Pass 3 suspicious zero-transfer exit 23 across >= 10 books skips unrecoverable cooldowns
+        const zeroBooks = Array.from({ length: 10 }, (_, idx) => ({
+          id: 500 + idx,
+          title: `Zero Transfer ${idx}`,
+          copyright: false,
+          download_count: 100 - idx,
+          pg_formats: ['epub'],
+        }));
+        const zeroSnapPath = path.join(tmpDir, 'zero-rich-snap.json.gz');
+        const zeroStatePath = path.join(tmpDir, 'zero-rich-state.json');
+        fs.writeFileSync(zeroSnapPath, zlib.gzipSync(JSON.stringify(zeroBooks)));
+        const zeroState = {
+          missingCovers: {},
+          missingTexts: Object.fromEntries(zeroBooks.map((b) => [String(b.id), '2026-11-18T10:00:00.000Z'])),
+          oversizedTexts: {},
+          unrecoverableTexts: {},
+        };
+        fs.writeFileSync(zeroStatePath, JSON.stringify(zeroState));
+        const zeroSpawn = vi.fn(() => {
+          const proc = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          process.nextTick(() => proc.emit('close', 23));
+          return proc;
+        });
+        const zeroSummary = await syncR2Assets.runR2AssetSync(
+          {
+            cacheFile: zeroSnapPath,
+            stateFile: zeroStatePath,
+            source: 'rsync',
+            rsyncHost: 'ibiblio',
+          },
+          {
+            env: TEST_R2_ENV,
+            fetchFn: vi.fn(async () => new Response('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>', { status: 200 })),
+            spawnFn: zeroSpawn,
+            richBatchSize: 10,
+            logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+          }
+        );
+        expect(zeroSummary.failedCount).toBeGreaterThanOrEqual(10);
+        const persistedState = JSON.parse(fs.readFileSync(zeroStatePath, 'utf8'));
+        expect(Object.keys(persistedState.unrecoverableTexts || {})).toHaveLength(0);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }

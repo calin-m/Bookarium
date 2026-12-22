@@ -236,6 +236,10 @@ export function useReaderSpeech({
 
   // Internal speaking function for a single sentence
   const speakSentence = useCallback((index: number) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const allSentences = sentencesRef.current;
 
@@ -292,6 +296,8 @@ export function useReaderSpeech({
       // Natural micro-pause between sentences
       const delay = 40;
       timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null;
+        if (!isPlayingRef.current || isPausedRef.current) return;
         speakSentenceRef.current(targetIndex + 1);
       }, delay);
     };
@@ -348,6 +354,10 @@ export function useReaderSpeech({
   }, [speakSentence, populateVoices]);
 
   const pause = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.pause();
       isPausedRef.current = true;
@@ -372,6 +382,10 @@ export function useReaderSpeech({
   }, [play]);
 
   const skipNext = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     const isAtEnd = currentIndexRef.current >= sentencesRef.current.length - 1;
     if (isAtEnd) {
       if (onNextPageRef.current) {
@@ -388,6 +402,10 @@ export function useReaderSpeech({
   }, [speakSentence]);
 
   const skipPrev = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     const isAtStart = currentIndexRef.current <= 0;
     if (isAtStart) {
       if (onPreviousPageRef.current) {
@@ -413,6 +431,10 @@ export function useReaderSpeech({
   }, [normalizedDefaultRate]);
 
   const setRate = useCallback((newRate: number) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     hasUserModifiedRateRef.current = true;
     rateRef.current = newRate;
     setRateState(newRate);
@@ -426,6 +448,10 @@ export function useReaderSpeech({
   }, [speakSentence, onRateChange]);
 
   const setVoice = useCallback((voiceOrUri: SpeechSynthesisVoice | string) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     const nextVoice =
       typeof voiceOrUri === 'string'
         ? availableVoices.find((v) => v.voiceURI === voiceOrUri || v.name === voiceOrUri) || null

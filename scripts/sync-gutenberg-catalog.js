@@ -9,7 +9,7 @@
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
  * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
- * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+ * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat while preserving the existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped rows so sub-threshold weekly deltas accumulate accurately and preserving cached `download_count` when RDF counts are absent — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089, ADR-091
@@ -249,6 +249,8 @@ function normalizeCsvRow(row, rdfSignalsOrCountsMap = null, cachedBook = null) {
   if (downloadCountsMap instanceof Map && downloadCountsMap.size > 0) {
     const rawCount = downloadCountsMap.get(id);
     record.download_count = typeof rawCount === 'number' && rawCount >= 0 ? rawCount : 0;
+  } else if (typeof cachedBook?.download_count === 'number' && cachedBook.download_count >= 0) {
+    record.download_count = cachedBook.download_count;
   }
 
   return record;
@@ -1708,7 +1710,7 @@ async function filterChangedOrNewBooks(supabase, batch, shouldForceOverwrite = f
     }
   }
 
-  return { toUpsert, insertedCount, updatedCount, unchangedCount };
+  return { toUpsert, insertedCount, updatedCount, unchangedCount, existingById };
 }
 
 async function reconcileBatchWithoutRdfRights({
@@ -2594,8 +2596,10 @@ Options:
     }
 
     let wroteRows = 0;
+    const upsertedIds = new Set();
+    let existingByIdForSnapshot = null;
     if (!isDryRun && supabase && toSend.length > 0) {
-      const { toUpsert, insertedCount, updatedCount, unchangedCount } = await filterChangedOrNewBooks(
+      const { toUpsert, insertedCount, updatedCount, unchangedCount, existingById } = await filterChangedOrNewBooks(
         supabase,
         toSend,
         shouldUpdateExisting,
@@ -2604,8 +2608,14 @@ Options:
             cachedSnapshot.loaded && !shouldUpdateExisting ? cachedSnapshot.booksById : null,
         }
       );
+      existingByIdForSnapshot = existingById instanceof Map ? existingById : null;
       if (toUpsert.length > 0) {
         wroteRows = toUpsert.length;
+        for (const row of toUpsert) {
+          if (row && Number.isInteger(row.id)) {
+            upsertedIds.add(row.id);
+          }
+        }
         await upsertBatch(supabase, toUpsert, 3, false);
       }
       totalInserted += insertedCount;
@@ -2615,6 +2625,16 @@ Options:
     for (const b of toSend) {
       const cacheEntry = extractCacheableBookRecord(b);
       if (cacheEntry) {
+        if (
+          existingByIdForSnapshot &&
+          !upsertedIds.has(cacheEntry.id) &&
+          existingByIdForSnapshot.has(cacheEntry.id)
+        ) {
+          const existingRow = existingByIdForSnapshot.get(cacheEntry.id);
+          if (typeof existingRow?.download_count === 'number' && existingRow.download_count >= 0) {
+            cacheEntry.download_count = existingRow.download_count;
+          }
+        }
         nextSnapshotBooksById.set(cacheEntry.id, cacheEntry);
       }
     }
@@ -2999,8 +3019,10 @@ async function reconcileFormatsFromReport(
       }
     }
     updatesById.set(item.id, fmt);
+  }
+  for (const [id, fmt] of updatesById.entries()) {
     const list = byFormat.get(fmt) || [];
-    list.push(item.id);
+    list.push(id);
     byFormat.set(fmt, list);
   }
 

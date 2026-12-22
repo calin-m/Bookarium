@@ -5,7 +5,6 @@ import {
   clearBookContentCache,
   resolveBookMetadata,
   resolveBookMetadataStatus,
-  consumeBookMetadataStatus,
   setBookMetadataCache,
   getBookMetadataCache,
   getCachedBookContent,
@@ -357,8 +356,7 @@ describe('metadata-cache', () => {
     } as never);
 
     try {
-      expect(await resolveBookMetadata(987654)).toBeNull();
-      expect(consumeBookMetadataStatus(987654)).toBe('unavailable');
+      expect(await resolveBookMetadataStatus(987654)).toEqual({ status: 'unavailable' });
 
       expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });
       expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });

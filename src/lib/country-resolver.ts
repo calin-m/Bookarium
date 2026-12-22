@@ -207,14 +207,20 @@ export function resolveClientCountryWithSource(
   }
 
   // --- Tier 3: Platform Edge IP Country Headers (Vercel, Cloudflare [opt-in non-Vercel], Next.js Edge geo) ---
-  // On Vercel (`VERCEL=1`) or without explicit `TRUST_CLOUDFLARE_HEADERS=true` opt-in, ignore `cf-ipcountry`
-  // so spoofed client headers cannot poison CDN caches or bypass territorial copyright gates.
-  const cfCountry =
-    process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
-      ? request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2)
-      : undefined;
+  // Trust `x-vercel-ip-country` strictly on Vercel (`VERCEL=1`) or non-production dev/test runs without
+  // `TRUST_CLOUDFLARE_HEADERS=true`; ignore `cf-ipcountry` unless non-Vercel Cloudflare opt-in is enabled.
+  const trustCloudflareHeaders =
+    process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
+  const trustVercelGeoHeader =
+    process.env.VERCEL === '1' || (process.env.NODE_ENV !== 'production' && !trustCloudflareHeaders);
+  const cfCountry = trustCloudflareHeaders
+    ? request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2)
+    : undefined;
+  const vercelCountry = trustVercelGeoHeader
+    ? request.headers.get('x-vercel-ip-country')?.trim().toUpperCase().slice(0, 2)
+    : undefined;
   const edgeCountry =
-    request.headers.get('x-vercel-ip-country')?.trim().toUpperCase().slice(0, 2) ||
+    vercelCountry ||
     cfCountry ||
     ((request as unknown as { geo?: { country?: string } }).geo?.country?.trim().toUpperCase().slice(0, 2));
 
@@ -290,23 +296,25 @@ export function resolveClientCountry(
 
 export function resolveVaryCountryHeader(): string {
   return process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
-    ? 'x-vercel-ip-country, cf-ipcountry, Accept-Encoding'
+    ? 'cf-ipcountry, Accept-Encoding'
     : 'x-vercel-ip-country, Accept-Encoding';
 }
 
 /**
  * Resolves the SSR country from Next.js `headers()` and `cookies()` stores
- * in `x-vercel-ip-country` -> trusted non-Vercel `cf-ipcountry` -> `x-bookarium-country` -> `GEO_COOKIE_NAME` -> `'US'` order.
+ * in trusted platform edge header (`x-vercel-ip-country` on Vercel / dev, or opt-in non-Vercel `cf-ipcountry`) -> `x-bookarium-country` -> `GEO_COOKIE_NAME` -> `'US'` order.
  */
 export function resolveCountryFromHeaderAndCookieStore(
   headerStore: Pick<Headers, 'get'>,
   cookieStoreOrValue?: { get(name: string): { value: string } | undefined } | string | null
 ): string {
+  const trustCloudflareHeaders =
+    process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
+  const trustVercelGeoHeader =
+    process.env.VERCEL === '1' || (process.env.NODE_ENV !== 'production' && !trustCloudflareHeaders);
   const edgeHeaderCountry =
-    headerStore.get('x-vercel-ip-country') ||
-    (process.env.VERCEL !== '1' && process.env.TRUST_CLOUDFLARE_HEADERS === 'true'
-      ? headerStore.get('cf-ipcountry')
-      : null) ||
+    (trustVercelGeoHeader ? headerStore.get('x-vercel-ip-country') : null) ||
+    (trustCloudflareHeaders ? headerStore.get('cf-ipcountry') : null) ||
     headerStore.get('x-bookarium-country');
   if (edgeHeaderCountry) {
     return normalizeCountryCode(edgeHeaderCountry);

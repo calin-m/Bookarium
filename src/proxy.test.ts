@@ -65,13 +65,13 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(matcherRegex.test('/api/profiles/card')).toBe(false);
   });
 
-  it('rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests', async () => {
+  it('rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with non-cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests', async () => {
     const botReq = new NextRequest('https://bookarium.vercel.app/read/1342', {
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' },
     });
     const botRes = await proxy(botReq);
     expect(botRes.status).toBe(403);
-    expect(botRes.headers.get('cache-control')).toBe('public, max-age=86400, s-maxage=86400');
+    expect(botRes.headers.get('cache-control')).toBe('private, no-store, max-age=0');
 
     // Unchanged geo cookie skips redundant Set-Cookie response header
     vi.stubEnv('NODE_ENV', 'production');
@@ -125,6 +125,7 @@ describe('Root Proxy (Next.js 16)', () => {
 
   it('falls back to existing cookie when no IP headers are present in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '1');
 
     const req = new NextRequest('https://bookarium.vercel.app/catalog', {
       headers: {

@@ -158,6 +158,10 @@ function cancelScheduledCoverBackfill(): void {
   }
 }
 
+export function resetReaderShellWarmup(): void {
+  hasWarmedReaderShellForSession = false;
+}
+
 export function resetOfflineBooksCache(): void {
   storeResetVersion += 1;
   syncEpoch += 1;

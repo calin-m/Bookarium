@@ -1792,6 +1792,43 @@ describe('sync-gutenberg-catalog parser', () => {
         expect(summaryMd).toContain('`txt`: 0 · `epub`: 1 · `html_zip`: 0 · `none`: 1');
         expect(summaryMd).toContain(res.finalCacheSha256!);
         expect(appendFormatReconciliationStepSummary(null, { stepSummaryPath: summaryPath })).toBe(false);
+
+        // Deduplicates repeated IDs before issuing DB updates (last-write-wins: 101 -> html_zip)
+        const dupReportPath = path.join(tmpDir, 'r2-format-dup.json');
+        fs.writeFileSync(
+          dupReportPath,
+          JSON.stringify({
+            formats: [
+              { id: 101, content_format: 'none' },
+              { id: 101, content_format: 'html_zip' },
+            ],
+          }),
+          'utf8'
+        );
+        const updateFormatsSeen: string[] = [];
+        const dupSupabase = {
+          from: () => ({
+            update: (payload: { content_format: string }) => {
+              updateFormatsSeen.push(payload.content_format);
+              return { in: async () => ({ error: null }) };
+            },
+          }),
+        };
+        const dupRes = await reconcileFormatsFromReport(dupReportPath, {
+          supabase: dupSupabase,
+          minCatalogSize: 1,
+          logger: { log: vi.fn(), warn: vi.fn() },
+        });
+        expect(updateFormatsSeen).toEqual(['html_zip']);
+        expect(dupRes.updated).toBe(1);
+
+        // normalizeCsvRow preserves cachedBook.download_count when RDF downloadCounts map is empty
+        const preserved = normalizeCsvRow(
+          ['1342', 'Text', '2026-01-01', 'Pride and Prejudice', 'en', 'Austen, Jane, 1775-1817', '', '', ''],
+          { downloadCounts: new Map() },
+          { id: 1342, download_count: 54321, copyright: false }
+        );
+        expect(preserved?.download_count).toBe(54321);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }

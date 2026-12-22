@@ -901,4 +901,37 @@ describe('useReaderSpeech', () => {
     expect(result.current.currentSentenceIndex).toBe(1);
     expect(lastUtterance.text).toBe('Sentence two.');
   });
+
+  it('cancels pending 40ms inter-sentence timer when pause(), skipNext(), or skipPrev() is invoked', () => {
+    const { result } = renderHook(() =>
+      useReaderSpeech({
+        text: 'Sentence one. Sentence two. Sentence three.',
+      })
+    );
+
+    act(() => {
+      result.current.play(0);
+    });
+    expect(speakMock).toHaveBeenCalledTimes(1);
+
+    // Pause during the 40ms gap must NOT resume on sentence 2
+    act(() => {
+      lastUtterance?.onend?.();
+      result.current.pause();
+      vi.advanceTimersByTime(100);
+    });
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.isPaused).toBe(true);
+    expect(speakMock).toHaveBeenCalledTimes(1);
+
+    // skipNext during the 40ms gap must not get overwritten by targetIndex + 1
+    act(() => {
+      result.current.play(0);
+      lastUtterance?.onend?.();
+      result.current.skipNext();
+      vi.advanceTimersByTime(100);
+    });
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(speakMock).toHaveBeenCalledTimes(3);
+  });
 });

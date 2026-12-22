@@ -123,7 +123,7 @@ describe('parseCatalogQuery', () => {
     expect(options.ids).toBe('1342,863');
   });
 
-  it('parses include_restricted_metadata and has_quotes flags', () => {
+  it('parses include_restricted_metadata and has_quotes flags (ignoring include_restricted_metadata without ids)', () => {
     const req = new NextRequest(
       'http://localhost:3000/api/books?ids=31635&include_restricted_metadata=true&has_quotes=true'
     );
@@ -132,6 +132,13 @@ describe('parseCatalogQuery', () => {
     expect(options.ids).toBe('31635');
     expect(options.includeRestrictedMetadata).toBe(true);
     expect(options.hasQuotes).toBe(true);
+
+    const unscopedReq = new NextRequest(
+      'http://localhost:3000/api/books?search=pride&include_restricted_metadata=true'
+    );
+    const unscopedOptions = parseCatalogQuery(unscopedReq);
+    expect(unscopedOptions.ids).toBeUndefined();
+    expect(unscopedOptions.includeRestrictedMetadata).toBeUndefined();
   });
 
   it('automatically expands default limit up to 100 when ids batch exceeds 32 items and limit is omitted', () => {

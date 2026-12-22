@@ -55,11 +55,14 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
     );
     expect(badParam.status).toBe(400);
 
-    vi.spyOn(metadataCache, 'resolveBookMetadata').mockResolvedValueOnce({
-      id: 7777,
-      title: 'Protected Contemporary Volume',
-      authors: [{ name: 'Writer, Modern', birth_year: 1950, death_year: 2015 }],
-      copyright: true,
+    vi.spyOn(metadataCache, 'resolveBookMetadataStatus').mockResolvedValueOnce({
+      status: 'found',
+      book: {
+        id: 7777,
+        title: 'Protected Contemporary Volume',
+        authors: [{ name: 'Writer, Modern', birth_year: 1950, death_year: 2015 }],
+        copyright: true,
+      },
     });
     const res451 = await GET(
       new NextRequest('http://localhost:3000/og/books/7777.png'),
@@ -79,7 +82,7 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
     );
     expect(res429.status).toBe(429);
 
-    const metaSpy = vi.spyOn(metadataCache, 'resolveBookMetadata');
+    const metaSpy = vi.spyOn(metadataCache, 'resolveBookMetadataStatus');
     metaSpy.mockClear();
     const res307 = await GET(
       new NextRequest('http://localhost:3000/og/books/1342.png?s=tampered_invalid'),
@@ -92,7 +95,7 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
   });
 
   it('fails closed with 503 no-store if an unexpected exception occurs during card resolution', async () => {
-    vi.spyOn(metadataCache, 'resolveBookMetadata').mockRejectedValueOnce(
+    vi.spyOn(metadataCache, 'resolveBookMetadataStatus').mockRejectedValueOnce(
       new Error('Unexpected metadata failure')
     );
 

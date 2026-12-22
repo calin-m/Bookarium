@@ -257,6 +257,21 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
+    if (authModalView === 'sign_up') {
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      if (!agreedToTerms) {
+        setError('Please agree to the Terms of Service and confirm you meet the minimum age requirement.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -269,18 +284,6 @@ export const AuthModal: React.FC = () => {
           await syncWithCloud(signedInUser.id);
         }
       } else if (authModalView === 'sign_up') {
-        if (password.length < MIN_PASSWORD_LENGTH) {
-          setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
-          return;
-        }
-        if (password !== confirmPassword) {
-          setError('Passwords do not match.');
-          return;
-        }
-        if (!agreedToTerms) {
-          setError('Please agree to the Terms of Service and confirm you meet the minimum age requirement.');
-          return;
-        }
         const { error: err, needsEmailConfirmation, user: signedUpUser } = tokenArg
           ? await signUpWithPassword(email, password, fullName, tokenArg)
           : await signUpWithPassword(email, password, fullName);
@@ -696,17 +699,6 @@ export const AuthModal: React.FC = () => {
               className="pt-1 flex justify-center"
             />
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              isLoading={isSubmitting}
-              className="w-full h-9 sm:h-10 font-mono text-xs uppercase tracking-wider font-bold"
-            >
-              <span>{AUTH_VIEW_CONFIG[authModalView].submitLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-            </Button>
-
             {authModalView === 'sign_up' && (
               <div className="flex items-start gap-2.5 pt-0.5 sm:pt-1.5">
                 <input
@@ -754,6 +746,17 @@ export const AuthModal: React.FC = () => {
                 </label>
               </div>
             )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              isLoading={isSubmitting}
+              className="w-full h-9 sm:h-10 font-mono text-xs uppercase tracking-wider font-bold"
+            >
+              <span>{AUTH_VIEW_CONFIG[authModalView].submitLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+            </Button>
           </form>
 
           {/* View Switchers */}

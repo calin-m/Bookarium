@@ -2183,6 +2183,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
 
                   const richResults = new Array(richChunk.length).fill(null);
                   const richUploadTasks = [];
+                  let anyRichFileFound = false;
 
                   for (let k = 0; k < richChunk.length; k++) {
                     const item = richChunk[k];
@@ -2213,6 +2214,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                         fsImpl,
                         MAX_R2_ARCHIVE_BYTES
                       );
+                      if (archiveRead.status === 'ok' || archiveRead.status === 'too_large') {
+                        anyRichFileFound = true;
+                      }
                       const rawArchive = archiveRead.status === 'ok' ? archiveRead.buffer : null;
                       if (
                         rawArchive &&
@@ -2250,6 +2254,16 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                   }
 
                   await runWithConcurrency(richUploadTasks, options.concurrency);
+
+                  const richSuspiciousZeroTransfer =
+                    (richRes?.exitCode === 23 || richRes?.exitCode === 24) &&
+                    richChunk.length >= 10 &&
+                    !anyRichFileFound;
+                  if (richSuspiciousZeroTransfer) {
+                    logger.log(
+                      `    ⚠ Pass 3 rich rsync exited ${richRes.exitCode} with 0 files across ${richChunk.length} items — skipping cooldown/format updates (treating as transient mirror failure).`
+                    );
+                  }
 
                   for (let k = 0; k < richChunk.length; k++) {
                     const item = richChunk[k];
@@ -2291,6 +2305,13 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                         });
                         logger.log(`    ❌ #${item.id} (${safeTitle}): rich upload error (${richOutcome.error})`);
                       }
+                    } else if (richSuspiciousZeroTransfer) {
+                      summary.failedCount++;
+                      recordChanged(item, {
+                        textOutcome: '⚠ rich rsync transient failure',
+                        note: `exit ${richRes.exitCode} (0 files)`,
+                      });
+                      logger.log(`    ⚠ #${item.id} (${safeTitle}): rich rsync zero-transfer exit ${richRes.exitCode}; will retry next run`);
                     } else {
                       syncState.unrecoverableTexts[idKey] = new Date(nowFn()).toISOString();
                       syncState.missingTexts[idKey] = new Date(nowFn()).toISOString();

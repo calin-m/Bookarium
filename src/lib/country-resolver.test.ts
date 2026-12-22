@@ -98,6 +98,7 @@ describe('country-resolver', () => {
   describe('resolveClientCountry - Production Mode', () => {
     beforeEach(() => {
       vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('VERCEL', '1');
     });
 
     afterEach(() => {
@@ -135,7 +136,7 @@ describe('country-resolver', () => {
       expect(resolveClientCountry(req)).toBe('GB');
     });
 
-    it('ignores spoofed cf-ipcountry by default and honors it only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel', () => {
+    it('ignores spoofed cf-ipcountry by default and ignores x-vercel-ip-country when TRUST_CLOUDFLARE_HEADERS=true outside Vercel', () => {
       const req = new NextRequest('https://bookarium.vercel.app/catalog', {
         headers: {
           'cf-ipcountry': 'DE',
@@ -146,6 +147,13 @@ describe('country-resolver', () => {
 
       vi.stubEnv('VERCEL', '');
       vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
+      const spoofedReq = new NextRequest('https://bookarium.vercel.app/catalog', {
+        headers: {
+          'x-vercel-ip-country': 'US',
+          'cf-ipcountry': 'DE',
+        },
+      });
+      expect(resolveClientCountry(spoofedReq)).toBe('DE');
       expect(resolveClientCountry(req)).toBe('DE');
       vi.unstubAllEnvs();
     });

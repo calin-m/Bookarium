@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 21 Dec 2026 23:00:39 GMT  
+**Last Generated**: Tue, 22 Dec 2026 00:21:32 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 384 passed  
-**Total Verified Tests**: 3521 passed  
+**Total Verified Tests**: 3523 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3521 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3523 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 216 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.89%** (24113/24886) — *Target: $\ge$ 95%*
-- **Statements**: **95.59%** (25810/26998) — *Target: $\ge$ 95%*
-- **Functions**: **95.71%** (4851/5068) — *Target: $\ge$ 92%*
-- **Branches**: **87.85%** (24095/27425) — *Target: $\ge$ 85%*
+- **Lines**: **96.83%** (24171/24960) — *Target: $\ge$ 95%*
+- **Statements**: **95.54%** (25870/27076) — *Target: $\ge$ 95%*
+- **Functions**: **95.72%** (4860/5077) — *Target: $\ge$ 92%*
+- **Branches**: **87.84%** (24152/27494) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3521 Tests)
+## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3523 Tests)
 
 ### 🚀 App Routes & Pages (59 Suites · 325 Tests)
 
@@ -477,9 +477,9 @@
 <summary><b><code>src/app/api/books/content/jurisdiction-gate.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `collapses Vary to Accept-Encoding for globally cleared Life+100 classics`
-- ✔ `preserves country Vary header when metadata is null or borderline modern`
-- ✔ `fails closed with 503 on unavailable metadata status`
-- ✔ `returns 404 on confirmed missing metadata`
+- ✔ `preserves country Vary header when metadata is null, borderline modern, or copyright: true even with old authors`
+- ✔ `fails closed with 503 on unavailable metadata status (including concurrent US callers)`
+- ✔ `returns 404 on confirmed missing metadata (including concurrent US callers)`
 - ✔ `returns 503 for non-US caller when metadata is unconfigured/null`
 - ✔ `returns 451 when restricted in caller jurisdiction and allows when cleared`
 
@@ -2841,7 +2841,7 @@
 - ✔ `calls updateSession with the incoming request`
 - ✔ `gracefully falls back to NextResponse.next when updateSession throws`
 - ✔ `exports valid matcher config excluding stateless CDN covers, OG cards, content streams, public ISR hubs, and public JSON APIs`
-- ✔ `rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests`
+- ✔ `rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with non-cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests`
 - ✔ `detects country from x-vercel-ip-country and stamps cookie and header`
 - ✔ `respects development query parameter override ?country=DE`
 - ✔ `falls back to existing cookie when no IP headers are present in production`
@@ -2943,7 +2943,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 380 Tests)
+### ⚡ Zustand State Stores & Sync Engines (24 Suites · 381 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (10 tests)</summary>
@@ -3265,7 +3265,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useBookshelfStore.test.ts</code></b> (54 tests)</summary>
+<summary><b><code>src/stores/useBookshelfStore.test.ts</code></b> (55 tests)</summary>
 
 - ✔ `should initialize with empty collections`
 - ✔ `should toggle save book in bookshelf`
@@ -3321,6 +3321,7 @@
 - ✔ `heals legacy Gutenberg cover URLs locally and strips retired cloud fields in onRehydrateStorage`
 - ✔ `heals placeholder Volume #<id> titles in savedBooks, recentBooks, and favoriteBooks via enrichSavedBooks and syncFavoriteBooks`
 - ✔ `supports numeric toggleFavoriteBook upsert/fallback and queues DELETE_BOOK on clearCustomShelfBooks error`
+- ✔ `removes custom-shelf-only books via toggleSaveBook and syncs clearFavoriteBooks/clearSavedBooks deletions to Supabase`
 
 </details>
 
@@ -3680,7 +3681,7 @@
 - ✔ `parses valid numeric page and limit while defaulting invalid values`
 - ✔ `truncates long search/topic queries, bounds language & id arrays, and validates mime_type and era ranges`
 - ✔ `parses author year bounds, sort directions, and mime_type`
-- ✔ `parses include_restricted_metadata and has_quotes flags`
+- ✔ `parses include_restricted_metadata and has_quotes flags (ignoring include_restricted_metadata without ids)`
 - ✔ `automatically expands default limit up to 100 when ids batch exceeds 32 items and limit is omitted`
 - ✔ `parses comma-separated languages into string array`
 - ✔ `parses pool=quotes parameter with 48 default and strict DEFAULT_QUOTE_POOL_LIMIT ceiling`
@@ -3790,7 +3791,7 @@
 - ✔ `strictly ignores ?country=XX query override in production`
 - ✔ `strictly ignores DEV_COUNTRY environment variable in production`
 - ✔ `prioritizes x-vercel-ip-country edge header`
-- ✔ `ignores spoofed cf-ipcountry by default and honors it only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel`
+- ✔ `ignores spoofed cf-ipcountry by default and ignores x-vercel-ip-country when TRUST_CLOUDFLARE_HEADERS=true outside Vercel`
 - ✔ `supports downstream x-bookarium-country header when allowProxyHeader is enabled and rejects it when disabled`
 - ✔ `falls back to cookie if no edge IP headers exist in production`
 - ✔ `defaults to US when zero signals exist in production`
@@ -4370,7 +4371,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 443 Tests)
+### 🔄 Hooks & React Query (52 Suites · 444 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4671,7 +4672,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (30 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSpeech.test.ts</code></b> (31 tests)</summary>
 
 - ✔ `returns true for high-definition neural, natural, and voiceURI network voices`
 - ✔ `returns false for standard mechanical or missing voice names and normalizes locales`
@@ -4703,6 +4704,7 @@
 - ✔ `keeps sentence refs aligned right after chapter text expansion and avoids redundant voice partition updates when voices are unchanged`
 - ✔ `reconciles text changes before passive effects so immediate commit-phase play(startIndex) is never overwritten to sentence 0`
 - ✔ `sets playing state synchronously in resume() before immediate onend and honors manual rate overrides over async defaultRate`
+- ✔ `cancels pending 40ms inter-sentence timer when pause(), skipNext(), or skipPrev() is invoked`
 
 </details>
 

@@ -1500,7 +1500,7 @@ describe('useBookshelfStore', () => {
       expect(useBookshelfStore.getState().deletedBookIds[book.id]).toBeUndefined();
 
       // 6. Test clearSavedBooks records tombstones
-      useBookshelfStore.getState().clearSavedBooks();
+      await useBookshelfStore.getState().clearSavedBooks();
       expect(useBookshelfStore.getState().savedBooks).toHaveLength(0);
       expect(useBookshelfStore.getState().deletedBookIds[book.id]).toBeDefined();
 
@@ -1591,9 +1591,10 @@ describe('useBookshelfStore', () => {
       expect(useBookshelfStore.getState().favoriteBookIds).toContain(book.id);
       expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeUndefined();
 
-      // 6. Test clearFavoriteBooks resets IDs and records sync time
-      useBookshelfStore.getState().clearFavoriteBooks();
+      // 6. Test clearFavoriteBooks records tombstones, resets IDs, and records sync time
+      await useBookshelfStore.getState().clearFavoriteBooks('user-1');
       expect(useBookshelfStore.getState().favoriteBookIds).toHaveLength(0);
+      expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeDefined();
       expect(useBookshelfStore.getState().lastFavoritesSyncAt).toBeDefined();
 
       // 7. Test clearBookshelf resets all
@@ -2390,6 +2391,80 @@ describe('useBookshelfStore', () => {
           expect.objectContaining({
             type: 'DELETE_BOOK',
             payload: { bookshelf_id: 'shelf-custom', book_id: 84, user_id: 'user-shelf-err' },
+          }),
+        ])
+      );
+
+      useAuthStore.setState({ user: null });
+    });
+
+    it('removes custom-shelf-only books via toggleSaveBook and syncs clearFavoriteBooks/clearSavedBooks deletions to Supabase', async () => {
+      const book = mockBooks[0];
+      useAuthStore.setState({ user: { id: 'user-bulk-1' } as any });
+
+      const deleteMock = vi.fn(() => {
+        const chain: any = {
+          eq: vi.fn(() => chain),
+          then: (resolve: (v: unknown) => unknown) => resolve({ error: null }),
+        };
+        return chain;
+      });
+      mockFrom.mockImplementation(() => ({
+        delete: deleteMock,
+      }));
+
+      // 1. toggleSaveBook removes book stored only on a custom shelf
+      useBookshelfStore.setState({
+        savedBooks: [book],
+        cloudBookshelves: [
+          { id: 'shelf-gen', user_id: 'user-bulk-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
+          { id: 'shelf-custom', user_id: 'user-bulk-1', name: 'Sci-Fi', is_default: false, created_at: '', updated_at: '' },
+        ],
+        cloudBookshelfItems: [
+          { bookshelf_id: 'shelf-custom', user_id: 'user-bulk-1', book_id: book.id, created_at: '' },
+        ],
+        activeBookshelfId: null,
+      });
+
+      await useBookshelfStore.getState().toggleSaveBook(book, 'user-bulk-1');
+      expect(useBookshelfStore.getState().savedBooks).toHaveLength(0);
+      expect(useBookshelfStore.getState().cloudBookshelfItems).toHaveLength(0);
+      expect(mockFrom).toHaveBeenCalledWith('bookshelf_items');
+
+      // 2. clearSavedBooks clears cloudBookshelfItems for default shelf and deletes remotely
+      useBookshelfStore.setState({
+        savedBooks: [book],
+        cloudBookshelves: [
+          { id: 'shelf-gen', user_id: 'user-bulk-1', name: 'General', is_default: true, created_at: '', updated_at: '' },
+        ],
+        cloudBookshelfItems: [
+          { bookshelf_id: 'shelf-gen', user_id: 'user-bulk-1', book_id: book.id, created_at: '' },
+        ],
+      });
+      mockFrom.mockClear();
+      await useBookshelfStore.getState().clearSavedBooks('user-bulk-1');
+      expect(useBookshelfStore.getState().cloudBookshelfItems).toHaveLength(0);
+      expect(mockFrom).toHaveBeenCalledWith('bookshelf_items');
+
+      // 3. clearFavoriteBooks queues DELETE_FAVORITE on remote failure
+      useBookshelfStore.setState({
+        favoriteBooks: [book],
+        favoriteBookIds: [book.id],
+        deletedFavoriteBookIds: {},
+        outbox: [],
+      });
+      mockFrom.mockImplementation(() => ({
+        delete: () => ({
+          eq: vi.fn().mockResolvedValue({ error: { message: 'offline' } }),
+        }),
+      }));
+      await useBookshelfStore.getState().clearFavoriteBooks('user-bulk-1');
+      expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeDefined();
+      expect(useBookshelfStore.getState().outbox).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'DELETE_FAVORITE',
+            payload: { user_id: 'user-bulk-1', book_id: book.id },
           }),
         ])
       );

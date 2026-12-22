@@ -817,7 +817,24 @@ describe('AuthModal Component', () => {
         capturedOptions.callback?.('turnstile-verified-token-123');
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+      // Unchecking ToS before submit triggers validation without resetting solved Turnstile token
+      const tosCheckbox = screen.getByRole('checkbox', {
+        name: /I confirm that I am at least 13 years of age/i,
+      });
+      const submitBtn = screen.getByRole('button', { name: /Create Account/i });
+      expect(
+        tosCheckbox.compareDocumentPosition(submitBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      fireEvent.click(tosCheckbox);
+      fireEvent.click(submitBtn);
+      expect(setError).toHaveBeenCalledWith(
+        'Please agree to the Terms of Service and confirm you meet the minimum age requirement.'
+      );
+      expect(mockTurnstileReset).not.toHaveBeenCalled();
+
+      fireEvent.click(tosCheckbox);
+      fireEvent.click(submitBtn);
 
       await waitFor(() => {
         expect(mockSignUpWithPassword).toHaveBeenCalledWith(
