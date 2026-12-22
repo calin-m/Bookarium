@@ -187,7 +187,7 @@ export function searchCuratedCatalogFallback(options: CatalogQueryOptions): Cata
   }
 
   const page = Math.max(1, options.page || 1);
-  const limit = Math.max(1, Math.min(100, options.limit || 32));
+  const limit = Math.max(1, Math.min(100, options.limit || 24));
   const from = (page - 1) * limit;
   const pageResults = sorted.slice(from, from + limit);
 

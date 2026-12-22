@@ -105,7 +105,7 @@ export function parseFiltersFromUrl(
 
   const rawSize = sp?.get('size');
   let parsedSize: number | undefined = undefined;
-  if (rawSize === '8' || rawSize === '16' || rawSize === '32') {
+  if (rawSize === '6' || rawSize === '12' || rawSize === '24') {
     parsedSize = parseInt(rawSize, 10);
   }
 
@@ -118,7 +118,7 @@ export function parseFiltersFromUrl(
     sort: (sp?.get('sort') as CatalogSortOption) || 'descending',
     format: sp?.get('format') || sp?.get('mime_type') || '',
     page: validPage || 1,
-    size: parsedSize || 16,
+    size: parsedSize || 12,
     explicitSize: parsedSize,
     view: pathView || queryView || 'catalog',
     requestedShelfId,
@@ -179,12 +179,12 @@ export function useCatalogFilters() {
   const [viewMode, setViewMode] = useState<CatalogViewMode>('grid');
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
-  const pageSize = explicitPageSize ?? (isMobile ? 8 : 16);
+  const pageSize = explicitPageSize ?? 12;
   const [prevPageSize, setPrevPageSize] = useState(pageSize);
   const [prevHasMounted, setPrevHasMounted] = useState(hasMounted);
 
-  // Translate page coordinates only on post-hydration breakpoint changes so SSR (16) -> mobile
-  // client (8) snapshot convergence on refresh preserves URL ?page=N without doubling it.
+  // Translate page coordinates only when an implicit breakpoint transition alters pageSize
+  // outside handlePageSizeChange/popstate (kept safe if explicit pageSize updates without prevPageSize).
   if (!prevHasMounted && hasMounted) {
     setPrevHasMounted(true);
     if (prevPageSize !== pageSize) {
@@ -230,7 +230,7 @@ export function useCatalogFilters() {
       if (format) searchParams.set('format', format);
       if (page > 1) searchParams.set('page', String(page));
 
-      const defaultSize = isMobile ? 8 : 16;
+      const defaultSize = 12;
       if (explicitPageSize && explicitPageSize !== defaultSize) {
         searchParams.set('size', String(explicitPageSize));
       }
@@ -245,7 +245,7 @@ export function useCatalogFilters() {
     } catch {
       // Safe fallback in test or sandboxed environments
     }
-  }, [search, topic, bookshelf, language, era, sort, format, page, explicitPageSize, isMobile, activeView, hasMounted]);
+  }, [search, topic, bookshelf, language, era, sort, format, page, explicitPageSize, activeView, hasMounted]);
 
   // Support browser Back/Forward navigation popstate
   useEffect(() => {
@@ -266,6 +266,7 @@ export function useCatalogFilters() {
       setFormat(parsed.format);
       setPage(parsed.page);
       setExplicitPageSize(parsed.explicitSize ?? null);
+      setPrevPageSize(parsed.explicitSize ?? 12);
       setActiveView(parsed.view);
       if (parsed.requestedShelfId === FAVORITES_SHELF_ID) {
         setFavoritesShortcutSeq((n) => n + 1);
@@ -295,7 +296,7 @@ export function useCatalogFilters() {
   }, [selectedEraObjs]);
 
   const queryParams = useMemo<CatalogQueryParams>(() => {
-    const subPagesPerBatch = Math.max(1, Math.floor(32 / pageSize));
+    const subPagesPerBatch = Math.max(1, Math.floor(24 / pageSize));
     const apiPage = Math.floor((page - 1) / subPagesPerBatch) + 1;
     const parsedIds = parseBookIdSearchQuery(search);
 

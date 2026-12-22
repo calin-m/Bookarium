@@ -86,13 +86,15 @@ describe('BookGrid component', () => {
     expect(handleClear).toHaveBeenCalledTimes(1);
   });
 
-  it('should render book cards and trigger pagination', () => {
+  it('should render book cards and trigger pagination and hover/focus prefetch', () => {
     const handlePageChange = vi.fn();
+    const handlePrefetchNext = vi.fn();
     render(
       <BookGrid
         books={mockBooks}
         page={2}
         onPageChange={handlePageChange}
+        onPrefetchNextPage={handlePrefetchNext}
         hasNextPage={true}
       />
     );
@@ -105,6 +107,9 @@ describe('BookGrid component', () => {
     expect(handlePageChange).toHaveBeenCalledWith(1);
 
     const nextBtn = screen.getByLabelText('Next page');
+    fireEvent.mouseEnter(nextBtn);
+    fireEvent.focus(nextBtn);
+    expect(handlePrefetchNext).toHaveBeenCalledTimes(2);
     fireEvent.click(nextBtn);
     expect(handlePageChange).toHaveBeenCalledWith(3);
   });

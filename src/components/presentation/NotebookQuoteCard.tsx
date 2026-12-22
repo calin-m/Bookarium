@@ -268,7 +268,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   <span className="flex items-center gap-1 font-bold">
                     <Feather className="w-3 h-3" />
                     <span>
-                      Fellow Reflection (
+                      Fellow&apos;s Note (
                       <ScholarIdentityLink
                         username={ann.fellowUsername}
                         isPublic={ann.fellowIsPublic}
@@ -292,7 +292,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <MessageSquare className="w-3 h-3 text-primary" />
-                    Personal Reflection
+                    My Note
                   </span>
                   <button
                     type="button"
@@ -317,7 +317,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   data-testid={`notebook-fellow-note-textarea-${ann.id}`}
                   value={ownNoteDraft}
                   onChange={(e) => setOwnNoteDraft(e.target.value)}
-                  placeholder="Write your reflection or personal note..."
+                  placeholder="Write your note..."
                   rows={3}
                   autoFocus
                 />
@@ -426,13 +426,13 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
               <span className="flex items-center gap-1">
                 <MessageSquare className="w-3 h-3 text-primary" />
-                Personal Reflection
+                My Note
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleStartEditInternal}
-                  aria-label="Edit personal reflection"
+                  aria-label="Edit note"
                   className="text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
                 >
                   Edit
@@ -443,7 +443,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onRequestDeleteReflection(ann)}
-                  aria-label="Delete personal reflection"
+                  aria-label="Delete note"
                   data-testid={`delete-reflection-btn-${ann.id}`}
                   className="text-muted-foreground hover:text-destructive hover:underline cursor-pointer transition-colors"
                 >
@@ -460,7 +460,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             className="inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors pt-1 cursor-pointer"
           >
             <Edit3 className="w-3 h-3" />
-            <span>Add a personal note...</span>
+            <span>Add a note...</span>
           </button>
         )}
 
@@ -474,7 +474,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
               <span className="flex items-center gap-1 font-bold">
                 <Feather className="w-3 h-3" />
                 <span>
-                  Fellow Reflection (
+                  Fellow&apos;s Note (
                   <ScholarIdentityLink
                     username={pairedFellowAnnotation.fellowUsername}
                     isPublic={pairedFellowAnnotation.fellowIsPublic}
@@ -528,7 +528,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   className="p-1.5 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 flex items-center gap-1 text-[11px] font-medium select-none"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>In My Notes</span>
+                  <span>In My Notebook</span>
                 </span>
                 <span className="text-border select-none" aria-hidden="true">
                   ·
@@ -541,10 +541,10 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   }}
                   data-testid={`notebook-add-fellow-note-btn-${ann.id}`}
                   className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px] cursor-pointer"
-                  title={matchingOwnAnnotation.note ? 'Edit your personal note' : 'Add your personal note'}
+                  title={matchingOwnAnnotation.note ? 'Edit your note' : 'Add your note'}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>{matchingOwnAnnotation.note ? 'Edit My Note' : '+ Add My Note'}</span>
+                  <span>{matchingOwnAnnotation.note ? 'Edit Note' : '+ Add Note'}</span>
                 </button>
               </div>
             ) : (
@@ -554,10 +554,10 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   onClick={() => onSaveFellowAsOwn(ann as FellowAnnotation)}
                   data-testid={`notebook-save-fellow-btn-${ann.id}`}
                   className="p-1.5 rounded hover:bg-primary/10 text-primary transition-colors flex items-center gap-1 text-[11px] font-medium cursor-pointer"
-                  title="Save passage to your own notes"
+                  title="Save highlight to your Notebook"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Save to My Notes</span>
+                  <span>Save Highlight</span>
                 </button>
                 <span className="text-border select-none" aria-hidden="true">
                   ·
@@ -570,10 +570,10 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   }}
                   data-testid={`notebook-add-fellow-note-btn-${ann.id}`}
                   className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px] cursor-pointer"
-                  title="Add personal note to this passage"
+                  title="Add a note to this highlight"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>+ Add My Note</span>
+                  <span>+ Add Note</span>
                 </button>
               </div>
             )
@@ -587,8 +587,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 onClick={handleStartEditInternal}
                 data-testid={`edit-quote-btn-${ann.id}`}
                 className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px] cursor-pointer"
-                title="Edit personal reflection and color"
-                aria-label="Edit personal reflection and color"
+                title="Edit note and highlight color"
+                aria-label="Edit note and highlight color"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Edit</span>
@@ -600,8 +600,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 onClick={() => onRequestDeleteAnnotation(ann)}
                 data-testid={`delete-quote-btn-${ann.id}`}
                 className="p-1.5 rounded hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
-                title="Delete passage"
-                aria-label="Delete passage"
+                title="Delete highlight"
+                aria-label="Delete highlight"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>

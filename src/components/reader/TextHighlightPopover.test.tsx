@@ -527,7 +527,7 @@ describe('TextHighlightPopover', () => {
     expect(screen.getByText(/Fellow scholar note on Hamlet/i)).toBeInTheDocument();
 
     // When existingAnnotationId is present, In My Notes badge is shown and redundant edit button is removed
-    expect(screen.getByTestId('fellow-popover-saved-badge')).toHaveTextContent('In My Notes');
+    expect(screen.getByTestId('fellow-popover-saved-badge')).toHaveTextContent('In My Notebook');
     expect(screen.queryByTestId('fellow-popover-add-own-note-btn')).not.toBeInTheDocument();
 
     // Switching back to My Note tab via the overlap switcher displays personal note in Read Mode with Edit button
@@ -613,7 +613,7 @@ describe('TextHighlightPopover', () => {
     expect(adjustBtn).toHaveAttribute('aria-label', 'Adjust highlight selection boundaries');
     expect(adjustBtn).toHaveAttribute('title', 'Adjust selection boundaries');
     expect(screen.getByTestId('highlight-color-yellow')).toHaveAttribute('title', 'Highlight with Canary Yellow');
-    expect(screen.getByTestId('highlight-add-note-btn')).toHaveAttribute('title', 'Add personal note');
+    expect(screen.getByTestId('highlight-add-note-btn')).toHaveAttribute('title', 'Add note');
     expect(screen.getByTestId('highlight-copy-btn')).toHaveAttribute('title', 'Copy quote to clipboard');
     expect(screen.getByTestId('highlight-delete-btn')).toHaveAttribute('title', 'Remove highlight');
     expect(screen.getByLabelText('Close selection menu')).toHaveAttribute('title', 'Close selection menu');

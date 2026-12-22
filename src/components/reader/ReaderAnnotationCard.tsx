@@ -168,7 +168,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
               <button
                 type="button"
                 data-testid={`annotation-delete-btn-${item.id}`}
-                aria-label="Delete annotation"
+                aria-label="Delete highlight"
                 onClick={() => onRequestDelete(item as Annotation)}
                 className={`p-1.5 rounded-md ${activeTheme.textMuted} hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 sepia:hover:text-rose-300 transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
               >
@@ -219,7 +219,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
             data-testid="annotation-edit-textarea"
             value={editingNoteText}
             onChange={(e) => onChangeEditingNoteText(e.target.value)}
-            placeholder="Enter personal note..."
+            placeholder="Write your note..."
             rows={2}
             autoFocus
           />
@@ -289,7 +289,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
               data-testid={`drawer-reply-textarea-${item.id}`}
               value={savingFellowText}
               onChange={(e) => onChangeSavingFellowText(e.target.value)}
-              placeholder="Write your personal note to save with this highlight..."
+              placeholder="Write a note to save with this highlight..."
               rows={2}
               autoFocus
             />
@@ -326,7 +326,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 select-none"
               >
                 <Check className="w-3 h-3" />
-                <span>In My Notes</span>
+                <span>In My Notebook</span>
               </span>
             ) : (
               <button
@@ -338,7 +338,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
                 className={`inline-flex items-center gap-1 text-[11px] font-medium ${activeTheme.iconAccent} hover:underline cursor-pointer rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
               >
                 <Check className="w-3 h-3" />
-                <span>Save to My Notes</span>
+                <span>Save Highlight</span>
               </button>
             )}
             <span className="opacity-40 select-none">•</span>
@@ -349,7 +349,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
               className={`inline-flex items-center gap-1 text-[11px] font-medium ${activeTheme.textMuted} hover:opacity-100 transition-opacity cursor-pointer rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
             >
               <Edit3 className="w-3 h-3" />
-              <span>{item.matchingOwnAnnotation?.note ? 'Edit My Note' : '+ Add My Note'}</span>
+              <span>{item.matchingOwnAnnotation?.note ? 'Edit Note' : '+ Add Note'}</span>
             </button>
           </div>
         )

@@ -70,7 +70,7 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
   latencyMs,
   catalogSource,
   isError = false,
-  pageSize = 16,
+  pageSize = 12,
   onPageSizeChange,
   isHeaderVisible = true,
   isVisible = true,
@@ -115,7 +115,7 @@ export const StickyCatalogToolbar: React.FC<StickyCatalogToolbarProps> = ({
     commitPageJump(jumpPageInput);
   };
 
-  const pageSizes = [8, 16];
+  const pageSizes = [6, 12, 24];
 
   return (
     <>

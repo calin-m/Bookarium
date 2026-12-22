@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.167] - 2026-12-22
+### *Unified Highlight & Note Naming Taxonomy & Mobile Notebook Source Filter Fix*
+
+### Improved
+- Standardize user-facing copy across Notebook, Reader Drawer, Text Highlight Popover, Delete modals, and search placeholders (`src/config/views.config.ts`, `src/components/reader/{TextHighlightPopover,ReaderAnnotationCard,ReaderAnnotationsDrawer,DeleteAnnotationModal}.tsx`, `src/components/presentation/{NotebookView,NotebookQuoteCard}.tsx`, `src/components/presentation/notebook/{NotebookFilterStrip,NotebookVolumeGroup}.tsx`) on a clean 2-term taxonomy — **Highlight** (the saved colored passage) and **Note** (optional written commentary): unify fellow saving to `Save Highlight` -> `In My Notebook`, commentary actions/headers to `+ Add Note` / `Edit Note` / `My Note` / `Fellow's Note`, source filters to `All / My / Fellows' Highlights`, drawer title to `Highlights & Notes`, and clear/delete CTAs to `Clear All Highlights` / `Delete Highlight?` / `Delete Note?` (`ADR-060`, `ADR-080`).
+- Retire legacy Gutendex `32`-book batches in favor of **`24`-book API/SSR batches** (`query-parser.ts`, `supabase-provider.ts`, `curated-fallback.ts`, `seo-hub-data.ts` `bookarium-ssr-home-catalog-v4`) and **`6 / 12 / 24`** client page sizes with a unified **`12`** default across mobile, tablet, and desktop (`useCatalogFilters.ts`, `StickyCatalogToolbar.tsx`, `BookGrid.tsx`, `HomeClient.tsx`) so `2`-, `3`-, and `4`-column grids fill cleanly with zero orphan slots or `768px` orientation page jumps; fix `isApproachingBatchEnd` for 1-subpage (`24`) batches, wire `onPrefetchNextPage` to **Next** button hover/focus, and restrict idle prefetching to unfiltered default browsing (`usePrefetchNextPage` `enableIdlePrefetch`) (`ADR-080`, `ADR-090`, `ADR-092`).
+
+### Fixed
+- Fix the mobile Notebook filter drawer source ID (`'own'` -> `'mine'`) in `src/components/presentation/NotebookView.tsx` so selecting **My Highlights** on mobile properly matches `MarginaliaSourceFilter` (`ADR-060`).
+
+
 ## [2.9.166] - 2026-12-22
 ### *Security & Cache-Safety Hardening, Offline PWA/Sync Fixes & Ingestion Pipeline Guards*
 

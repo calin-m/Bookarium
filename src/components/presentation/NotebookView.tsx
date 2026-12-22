@@ -312,9 +312,9 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
 
   const drawerMarginaliaOptions = useMemo(
     () => [
-      { id: 'all', label: 'All Passages', count: annotations.length + fellowAnnotations.length },
-      { id: 'own', label: 'My Notes', count: annotations.length },
-      { id: 'fellows', label: "Fellows' Notes", count: fellowAnnotations.length },
+      { id: 'all', label: 'All Highlights', count: annotations.length + fellowAnnotations.length },
+      { id: 'mine', label: 'My Highlights', count: annotations.length },
+      { id: 'fellows', label: "Fellows' Highlights", count: fellowAnnotations.length },
     ],
     [annotations.length, fellowAnnotations.length]
   );
@@ -337,8 +337,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           title="Literary Notebook"
           subtitle={
             annotations.length > 0
-              ? `You have preserved ${annotations.length} passage${annotations.length === 1 ? '' : 's'} across ${uniqueBookCount} literary volume${uniqueBookCount === 1 ? '' : 's'}.`
-              : 'You have 0 passages preserved in your notebook'
+              ? `You have saved ${annotations.length} highlight${annotations.length === 1 ? '' : 's'} across ${uniqueBookCount} literary volume${uniqueBookCount === 1 ? '' : 's'}.`
+              : 'You have 0 highlights saved in your Notebook'
           }
         >
           {annotations.length > 0 && (
@@ -350,7 +350,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
                 className="text-destructive border-border hover:border-destructive hover:bg-destructive/10 gap-1.5 text-xs font-mono uppercase"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Clear All Notes
+                Clear All Highlights
               </Button>
             </div>
           )}
@@ -363,7 +363,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           iconContainerClassName="bg-amber-500/10 text-amber-500"
           headingAs="h2"
           title="Your Notebook is Empty"
-          description="When reading any volume in the catalog, select inspiring sentences to highlight them in editorial pastel shades and jot down your personal reflections."
+          description="When reading any volume in the catalog, select inspiring sentences to highlight them in editorial pastel shades and jot down your notes."
           onExploreCatalog={onBrowseCatalog}
         />
       ) : (
@@ -373,7 +373,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           <CollectionToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            searchPlaceholder="Search quotes, reflections, books, authors, or #ID..."
+            searchPlaceholder="Search highlights, notes, books, authors, or #ID..."
             searchTypewriter={NOTEBOOK_SEARCH_TYPEWRITER}
             searchAriaLabel="Search quotes"
             searchTestId="notebook-search-input"
@@ -532,13 +532,13 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         isOpen={isConfirmClearOpen}
         onClose={() => setIsConfirmClearOpen(false)}
         onConfirm={handleConfirmClearAll}
-        title="Clear All Saved Notes & Highlights?"
-        heading="Are you sure you want to clear all notes and highlights?"
-        description={`This will permanently remove all ${annotations.length} highlighted passages and notes across your entire library. This action cannot be undone.`}
+        title="Clear All Highlights?"
+        heading="Are you sure you want to clear all highlights and notes?"
+        description={`This will permanently remove all ${annotations.length} highlights and attached notes across your entire library. This action cannot be undone.`}
         confirmLabel={
           <>
             <Trash2 className="w-3.5 h-3.5" />
-            Clear Everything
+            Clear All Highlights
           </>
         }
         maxWidth="md"
@@ -557,8 +557,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           }
         }}
         annotation={annotationToDelete}
-        title="Delete Saved Note & Highlight?"
-        description="This will remove the highlight and any attached personal reflections from your commonplace book. This action cannot be undone."
+        title="Delete Highlight?"
+        description="This removes this highlight and any attached note from your Notebook. This action cannot be undone."
       />
 
       {/* Delete Single Personal Reflection Confirmation Modal */}
@@ -566,13 +566,13 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         isOpen={reflectionToDelete !== null}
         onClose={() => setReflectionToDelete(null)}
         onConfirm={handleConfirmDeleteReflection}
-        title="Delete Personal Reflection?"
-        heading="Are you sure you want to delete your personal reflection?"
-        description="This will remove only your written personal reflection. The highlighted book passage will remain safely preserved in your commonplace notebook."
+        title="Delete Note?"
+        heading="Are you sure you want to delete your note?"
+        description="This removes only your written note. The highlight will remain safely preserved in your Notebook."
         confirmLabel={
           <>
             <Trash2 className="w-3.5 h-3.5" />
-            Delete Reflection
+            Delete Note
           </>
         }
         maxWidth="md"
@@ -583,7 +583,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         {reflectionToDelete?.note && (
           <div className="mt-2 p-3 rounded-lg bg-muted/40 border border-border text-xs">
             <span className="font-mono text-[10px] uppercase text-primary block mb-1">
-              Reflection to be deleted:
+              Note to be deleted:
             </span>
             <p className="font-sans text-foreground/90 whitespace-pre-wrap line-clamp-4">
               {reflectionToDelete.note}
@@ -599,7 +599,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         contentAnchorId="notebook-content-anchor"
-        searchPlaceholder="Search notes, quotes, or #ID..."
+        searchPlaceholder="Search highlights, notes, or #ID..."
         searchTypewriter={NOTEBOOK_MOBILE_SEARCH_TYPEWRITER}
         searchAriaLabel="Search notebook"
         clearAriaLabel="Clear notebook search"
@@ -610,12 +610,12 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         isOpen={isFilterDrawerOpen}
         onClose={() => setIsFilterDrawerOpen(false)}
         title="Notebook Filters & Sort"
-        subtitle={activeFilterCount > 0 ? `${activeFilterCount} active filters` : 'Marginalia source and sort order'}
+        subtitle={activeFilterCount > 0 ? `${activeFilterCount} active filters` : 'Highlight source and sort order'}
         activeFilterCount={activeFilterCount}
         shelfOptions={drawerMarginaliaOptions}
         selectedShelfId={marginaliaSourceFilter}
         onSelectShelf={(id) => setMarginaliaSourceFilter(id as MarginaliaSourceFilter)}
-        shelfSectionTitle="Marginalia Source"
+        shelfSectionTitle="Highlight Source"
         viewMode={groupMode === 'volume' ? 'book' : 'chronological'}
         onViewModeChange={(mode) => setGroupMode(mode === 'book' ? 'volume' : 'chronological')}
         sortOptions={
@@ -626,7 +626,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
         selectedSort={currentNotebookBaseSort}
         onSortChange={handleNotebookBaseSortChange}
         sortSectionTitle={
-          groupMode === 'volume' ? 'Sort Volume Groups' : 'Sort Quotes Chronologically'
+          groupMode === 'volume' ? 'Sort Volume Groups' : 'Sort Highlights Chronologically'
         }
         sortDirection={currentNotebookSortDir}
         onDirectionToggle={handleNotebookDirectionToggle}

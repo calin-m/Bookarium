@@ -19,6 +19,7 @@ interface CatalogPaginationBarProps {
   hasNextPage: boolean;
   isDisabled?: boolean;
   onPageChange?: (page: number) => void;
+  onPrefetchNextPage?: () => void;
 }
 
 const CatalogPaginationBar: React.FC<CatalogPaginationBarProps> = ({
@@ -26,6 +27,7 @@ const CatalogPaginationBar: React.FC<CatalogPaginationBarProps> = ({
   hasNextPage,
   isDisabled = false,
   onPageChange,
+  onPrefetchNextPage,
 }) => (
   <div
     data-testid="catalog-pagination-bar"
@@ -54,6 +56,8 @@ const CatalogPaginationBar: React.FC<CatalogPaginationBarProps> = ({
       size="sm"
       disabled={isDisabled || !hasNextPage}
       onClick={!isDisabled && onPageChange ? () => onPageChange(page + 1) : undefined}
+      onMouseEnter={!isDisabled && hasNextPage ? onPrefetchNextPage : undefined}
+      onFocus={!isDisabled && hasNextPage ? onPrefetchNextPage : undefined}
       className={
         isDisabled ? 'gap-1.5 text-xs font-medium opacity-50 cursor-not-allowed' : 'gap-1.5 text-xs font-medium'
       }
@@ -72,6 +76,7 @@ export interface BookGridProps {
   onRetry?: () => void;
   page?: number;
   onPageChange?: (page: number) => void;
+  onPrefetchNextPage?: () => void;
   hasNextPage?: boolean;
   onDownloadClick?: (book: CatalogBook) => void;
   onRemoveOfflineClick?: (book: CatalogBook) => void;
@@ -100,6 +105,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
   onRetry,
   page = 1,
   onPageChange,
+  onPrefetchNextPage,
   hasNextPage = true,
   onDownloadClick,
   onRemoveOfflineClick,
@@ -118,7 +124,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
   showShelfControls,
   isViewingFavorites = false,
   onTopicClick,
-  pageSize = 16,
+  pageSize = 12,
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<BookViewMode>(initialViewMode);
   const activeViewMode = controlledViewMode ?? internalViewMode;
@@ -245,6 +251,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
       page={page}
       hasNextPage={hasNextPage}
       onPageChange={onPageChange}
+      onPrefetchNextPage={onPrefetchNextPage}
     />
   ) : null;
 

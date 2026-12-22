@@ -45,20 +45,25 @@ describe('StickyCatalogToolbar component', () => {
         activeFilterCount={0}
         activeFilterChips={[]}
         onClearAllFilters={vi.fn()}
-        pageSize={16}
+        pageSize={12}
         onPageSizeChange={handlePageSizeChange}
       />
     );
 
     expect(screen.getByText('Show:')).toBeInTheDocument();
-    const size8Btn = screen.getByLabelText('Show 8 books per page');
-    const size16Btn = screen.getByLabelText('Show 16 books per page');
+    const size6Btn = screen.getByLabelText('Show 6 books per page');
+    const size12Btn = screen.getByLabelText('Show 12 books per page');
+    const size24Btn = screen.getByLabelText('Show 24 books per page');
 
-    expect(size16Btn).toHaveAttribute('aria-pressed', 'true');
-    expect(size8Btn).toHaveAttribute('aria-pressed', 'false');
+    expect(size12Btn).toHaveAttribute('aria-pressed', 'true');
+    expect(size6Btn).toHaveAttribute('aria-pressed', 'false');
+    expect(size24Btn).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(size8Btn);
-    expect(handlePageSizeChange).toHaveBeenCalledWith(8);
+    fireEvent.click(size6Btn);
+    expect(handlePageSizeChange).toHaveBeenCalledWith(6);
+
+    fireEvent.click(size24Btn);
+    expect(handlePageSizeChange).toHaveBeenCalledWith(24);
   });
 
   it('should trigger filter opening, remove individual chips, and clear all filters', () => {

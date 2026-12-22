@@ -30,7 +30,7 @@ describe('NotebookVolumeGroup', () => {
       'Open Pride and Prejudice in Focus Reader'
     );
     expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
-    expect(screen.getByText('1 quote')).toBeInTheDocument();
+    expect(screen.getByText('1 highlight')).toBeInTheDocument();
     expect(screen.getByText('First quote')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Pride and Prejudice'));

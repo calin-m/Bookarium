@@ -624,7 +624,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     expect(screen.getByTestId('annotations-drawer-panel')).toBeInTheDocument();
 
     // Close notes drawer
-    const closeBtn = screen.getByRole('button', { name: /Close Notes & Highlights/i });
+    const closeBtn = screen.getByRole('button', { name: /Close Highlights & Notes/i });
     fireEvent.click(closeBtn);
     expect(screen.queryByTestId('annotations-drawer-panel')).not.toBeInTheDocument();
   });
@@ -819,7 +819,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     });
 
     expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
-    const confirmBtn = screen.getByRole('button', { name: /Delete Note/i });
+    const confirmBtn = within(screen.getByTestId('delete-single-note-dialog')).getByRole('button', { name: /Delete Highlight/i });
     await act(async () => {
       fireEvent.click(confirmBtn);
     });
@@ -2076,7 +2076,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.1');
       expect(screen.getByTestId('annotation-item-fellow-ch1-p1')).toBeInTheDocument();
       expect(screen.queryByTestId('annotation-item-fellow-ch1-p2')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /Close Notes & Highlights/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Close Highlights & Notes/i }));
 
       // Flip forward to Page 2 -> Spoiler Shield unlocks Page 2 in Notes & Highlights
       fireEvent.click(screen.getByLabelText('Next Page'));

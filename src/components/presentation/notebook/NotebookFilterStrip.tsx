@@ -70,7 +70,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
                 : 'border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/50'
             }`}
           >
-            <span>All Marginalia</span>
+            <span>All Highlights</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-muted text-foreground">
               {pairedAllCount}
             </span>
@@ -85,7 +85,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
                 : 'border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/50'
             }`}
           >
-            <span>My Marginalia</span>
+            <span>My Highlights</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-muted text-foreground">
               {ownCount}
             </span>
@@ -100,7 +100,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
                 : 'border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300 sepia:text-amber-300 hover:border-amber-500'
             }`}
           >
-            <span>Fellows&apos; Marginalia</span>
+            <span>Fellows&apos; Highlights</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500/20 text-inherit">
               {fellowCount}
             </span>

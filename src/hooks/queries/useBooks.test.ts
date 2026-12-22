@@ -398,6 +398,25 @@ describe('useBooks hook', () => {
       })
     );
 
+    // enableIdlePrefetch: false suppresses speculative idle prefetch while keeping manual callback active
+    prefetchSpy.mockClear();
+    const { result: manualHook } = renderHook(
+      () => usePrefetchNextPage({ search: 'Shelley', page: 1 }, true, { enableIdlePrefetch: false }),
+      { wrapper: TestWrapper }
+    );
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(prefetchSpy).not.toHaveBeenCalled();
+    act(() => {
+      manualHook.current();
+    });
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: ['books', { search: 'Shelley', page: 2 }, 'US'],
+      })
+    );
+
     prefetchSpy.mockRestore();
     vi.useRealTimers();
   });

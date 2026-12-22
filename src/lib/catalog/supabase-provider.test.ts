@@ -784,7 +784,7 @@ describe('SupabaseCatalogProvider', () => {
       expect(result.next).toBe('/api/books?page=2');
       expect(callCount).toBe(2);
       expect(builder.range).toHaveBeenNthCalledWith(1, 0, 4);
-      expect(builder.range).toHaveBeenNthCalledWith(2, 5, 36);
+      expect(builder.range).toHaveBeenNthCalledWith(2, 5, 28);
       expect(selectMock).toHaveBeenNthCalledWith(1, CATALOG_METADATA_COLUMNS, { count: 'estimated' });
       expect(selectMock).toHaveBeenNthCalledWith(2, CATALOG_METADATA_COLUMNS);
     });

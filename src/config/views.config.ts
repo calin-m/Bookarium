@@ -84,13 +84,13 @@ export const BOOKMARKS_SEARCH_TYPEWRITER: TypewriterPlaceholderConfig = {
 };
 
 export const NOTEBOOK_SEARCH_TYPEWRITER: TypewriterPlaceholderConfig = {
-  prefix: 'Search notes by ',
-  terms: ['quote', 'reflection', 'book title', 'author', '#ID'],
+  prefix: 'Search highlights by ',
+  terms: ['quote', 'note', 'book title', 'author', '#ID'],
 };
 
 export const NOTEBOOK_MOBILE_SEARCH_TYPEWRITER: TypewriterPlaceholderConfig = {
-  prefix: 'Search notes by ',
-  terms: ['quote', 'reflection', 'title', 'author', '#ID'],
+  prefix: 'Search highlights by ',
+  terms: ['quote', 'note', 'title', 'author', '#ID'],
 };
 
 export const HIGHLIGHT_BIO_SEARCH_TYPEWRITER: TypewriterPlaceholderConfig = {

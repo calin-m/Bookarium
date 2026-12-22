@@ -397,7 +397,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 select-none px-1"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>In My Notes</span>
+                  <span>In My Notebook</span>
                 </span>
               </div>
             ) : (
@@ -425,7 +425,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer active:scale-95 ${pillBtnSurfaceClass}`}
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-primary" />
-                  <span>+ Add My Note</span>
+                  <span>+ Add Note</span>
                 </button>
               </div>
             )}
@@ -457,8 +457,8 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 <button
                   type="button"
                   data-testid="highlight-add-note-btn"
-                  aria-label="Add or edit personal note"
-                  title={existingNote ? 'View or edit personal note' : 'Add personal note'}
+                  aria-label="Add or edit note"
+                  title={existingNote ? 'View or edit note' : 'Add note'}
                   onClick={() => {
                     if (isNoteExpanded && !existingNote) {
                       setIsNoteExpanded(false);
@@ -538,7 +538,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                       data-testid="highlight-note-textarea"
                       value={noteText}
                       onChange={(e) => setNoteText(e.target.value)}
-                      placeholder="Add your note or reflection..."
+                      placeholder="Add a note..."
                       rows={2}
                       className={`resize-none ${
                         theme === 'sepia'
@@ -580,7 +580,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                       data-testid="highlight-note-display"
                       onClick={() => setIsEditingNote(true)}
                       className={`text-xs font-serif italic leading-relaxed text-inherit border rounded-lg p-2.5 select-text cursor-pointer hover:border-primary-500/40 transition-colors ${subSurfaceClass}`}
-                      title="Click to edit reflection"
+                      title="Click to edit note"
                     >
                       &ldquo;{existingNote}&rdquo;
                     </p>

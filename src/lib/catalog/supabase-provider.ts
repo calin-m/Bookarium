@@ -455,7 +455,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     }
 
     const page = Math.max(1, options.page || 1);
-    const limit = Math.max(1, Math.min(100, options.limit || 32));
+    const limit = Math.max(1, Math.min(100, options.limit || 24));
     const from = (page - 1) * limit;
 
     if (from >= MAX_CATALOG_OFFSET || !isSupportedR2MimeTypeFilter(options.mimeType)) {
@@ -560,7 +560,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             while (finalResults.length < targetValidCount && iterations < MAX_BACKFILL_ITERATIONS) {
               iterations++;
               const deficit = targetValidCount - finalResults.length;
-              const fetchBatch = Math.max(deficit * 2, 32);
+              const fetchBatch = Math.max(deficit * 2, 24);
               const backfillQuery = buildCatalogSearchQuery(
                 supabase,
                 options,

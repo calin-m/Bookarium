@@ -327,7 +327,7 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   });
 
   // Windowed Chunk Sub-Pagination Calculations
-  const subPagesPerBatch = Math.max(1, Math.floor(32 / pageSize));
+  const subPagesPerBatch = Math.max(1, Math.floor(24 / pageSize));
   const subIndex = (page - 1) % subPagesPerBatch;
   const sliceStart = subIndex * pageSize;
   const sliceEnd = sliceStart + pageSize;
@@ -336,11 +336,14 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
     ? hasNextOfflinePage
     : hasNextSubPage || Boolean(booksData?.next);
 
-  // Predictive Next-Page Prefetching (triggers when approaching next upstream 32-batch)
-  const isApproachingBatchEnd = subIndex >= Math.max(1, subPagesPerBatch - 2);
+  // Predictive Next-Page Prefetching (triggers when approaching next upstream 24-batch)
+  const isUnfilteredDefaultBrowse =
+    !search && !topic && !bookshelf && !language && !era && !format;
+  const isApproachingBatchEnd = subIndex >= Math.max(0, subPagesPerBatch - 1);
   const prefetchNextPage = usePrefetchNextPage(
     queryParams,
-    !isOffline && activeView === 'catalog' && isApproachingBatchEnd && Boolean(booksData?.next)
+    !isOffline && activeView === 'catalog' && isApproachingBatchEnd && Boolean(booksData?.next),
+    { enableIdlePrefetch: isUnfilteredDefaultBrowse }
   );
 
   const pendingPageScrollRef = React.useRef<number | null>(null);
@@ -830,6 +833,14 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
                 page={page}
                 pageSize={pageSize}
                 onPageChange={activeView === 'catalog' ? handlePageChange : undefined}
+                onPrefetchNextPage={
+                  activeView === 'catalog' &&
+                  !isOffline &&
+                  !hasNextSubPage &&
+                  Boolean(booksData?.next)
+                    ? prefetchNextPage
+                    : undefined
+                }
                 hasNextPage={hasNextPage}
                 onDownloadClick={handleGridDownloadClick}
                 onPreviewClick={handleGridPreviewClick}

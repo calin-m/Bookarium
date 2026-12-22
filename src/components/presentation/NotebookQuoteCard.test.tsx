@@ -91,7 +91,7 @@ describe('NotebookQuoteCard', () => {
       <NotebookQuoteCard {...defaultProps} isEditing={false} onSaveNote={handleSaveNote} />
     );
 
-    fireEvent.click(screen.getByLabelText('Edit personal reflection'));
+    fireEvent.click(screen.getByLabelText('Edit note'));
     expect(defaultProps.onStartEdit).toHaveBeenCalledWith(mockAnnotation);
 
     // Re-render in editing mode
@@ -174,7 +174,7 @@ describe('NotebookQuoteCard', () => {
     const noNoteAnn: Annotation = { ...mockAnnotation, note: undefined };
     render(<NotebookQuoteCard {...defaultProps} annotation={noNoteAnn} isEditing={false} />);
 
-    const addBtn = screen.getByText('Add a personal note...');
+    const addBtn = screen.getByText('Add a note...');
     expect(addBtn).toBeInTheDocument();
     fireEvent.click(addBtn);
     expect(defaultProps.onStartEdit).toHaveBeenCalledWith(noNoteAnn);
@@ -198,8 +198,8 @@ describe('NotebookQuoteCard', () => {
     expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-1')).toHaveTextContent(
       'Clara Vance (@clara_v)'
     );
-    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
-      'Fellow Reflection (Clara Vance (@clara_v))'
+    expect(screen.getByText(/Fellow's Note \(/)).toHaveTextContent(
+      "Fellow's Note (Clara Vance (@clara_v))"
     );
     expect(screen.queryByTestId('edit-quote-btn-fellow-ann-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('delete-quote-btn-fellow-ann-1')).not.toBeInTheDocument();
@@ -215,8 +215,8 @@ describe('NotebookQuoteCard', () => {
     expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-placeholder')).toHaveTextContent(
       'Clara Vance'
     );
-    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
-      'Fellow Reflection (Clara Vance)'
+    expect(screen.getByText(/Fellow's Note \(/)).toHaveTextContent(
+      "Fellow's Note (Clara Vance)"
     );
 
     // Rerender with empty fellowDisplayName to assert @fellowUsername fallback and public profile link
@@ -227,8 +227,8 @@ describe('NotebookQuoteCard', () => {
       fellowIsPublic: true,
     };
     rerender(<NotebookQuoteCard {...defaultProps} annotation={anonymousFellowAnn} />);
-    expect(screen.getByText(/Fellow Reflection \(/)).toHaveTextContent(
-      'Fellow Reflection (@clara_v)'
+    expect(screen.getByText(/Fellow's Note \(/)).toHaveTextContent(
+      "Fellow's Note (@clara_v)"
     );
     const badgeLink = screen
       .getByTestId('notebook-fellow-badge-fellow-ann-2')
@@ -282,7 +282,7 @@ describe('NotebookQuoteCard', () => {
     ).toHaveTextContent('A timeless classical satire on matrimonial economics.');
     expect(
       screen.getByTestId('notebook-paired-fellow-note-fellow-ann-paired')
-    ).toHaveTextContent('Fellow Reflection (Clara Vance (@clara_v))');
+    ).toHaveTextContent("Fellow's Note (Clara Vance (@clara_v))");
     // Private fellow renders plain span (zero dead-end profile link)
     expect(
       screen.getByTestId('notebook-fellow-badge-fellow-ann-paired').querySelector('a')
@@ -314,7 +314,7 @@ describe('NotebookQuoteCard', () => {
 
     const fellowBox = screen.getByTestId('notebook-paired-fellow-note-fellow-no-note');
     expect(fellowBox).toBeInTheDocument();
-    expect(fellowBox).toHaveTextContent('Fellow Reflection (Clara Vance (@clara_v))');
+    expect(fellowBox).toHaveTextContent("Fellow's Note (Clara Vance (@clara_v))");
     expect(fellowBox).toHaveTextContent('Also saved and highlighted in this Literary Symposium.');
   });
 
@@ -337,7 +337,7 @@ describe('NotebookQuoteCard', () => {
     );
 
     const saveBtn = screen.getByTestId('notebook-save-fellow-btn-fellow-ann-saveable');
-    expect(saveBtn).toHaveTextContent('Save to My Notes');
+    expect(saveBtn).toHaveTextContent('Save Highlight');
 
     await act(async () => {
       fireEvent.click(saveBtn);
@@ -374,14 +374,14 @@ describe('NotebookQuoteCard', () => {
 
     // Save to My Notes should NOT be present; In My Notes badge should be rendered
     expect(screen.queryByTestId('notebook-save-fellow-btn-fellow-ann-with-match')).not.toBeInTheDocument();
-    expect(screen.getByTestId('notebook-fellow-saved-badge-fellow-ann-with-match')).toHaveTextContent('In My Notes');
+    expect(screen.getByTestId('notebook-fellow-saved-badge-fellow-ann-with-match')).toHaveTextContent('In My Notebook');
 
-    // Matching personal reflection should be displayed
+    // Matching personal note should be displayed
     expect(screen.getByTestId('notebook-matching-own-note-fellow-ann-with-match')).toHaveTextContent('My stoic meditation');
 
-    // Action button says Edit My Note
+    // Action button says Edit Note
     const editBtn = screen.getByTestId('notebook-add-fellow-note-btn-fellow-ann-with-match');
-    expect(editBtn).toHaveTextContent('Edit My Note');
+    expect(editBtn).toHaveTextContent('Edit Note');
 
     // Click Edit My Note to open textarea pre-filled with existing note
     fireEvent.click(editBtn);

@@ -81,7 +81,7 @@ export function NotebookVolumeGroup<T>({
           ) : null}
         </div>
         <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
-          {group.items.length} quote{group.items.length === 1 ? '' : 's'}
+          {group.items.length} highlight{group.items.length === 1 ? '' : 's'}
         </span>
       </div>
 

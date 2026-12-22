@@ -19,7 +19,7 @@ describe('parseCatalogQuery', () => {
     const options = parseCatalogQuery(req);
 
     expect(options.page).toBe(1);
-    expect(options.limit).toBe(32);
+    expect(options.limit).toBe(24);
     expect(options.country).toBe('US');
     expect(options.search).toBeUndefined();
     expect(options.topic).toBeUndefined();
@@ -80,7 +80,7 @@ describe('parseCatalogQuery', () => {
     const invalidReq = new NextRequest('http://localhost:3000/api/books?page=-1&limit=9999');
     const invalidOptions = parseCatalogQuery(invalidReq);
     expect(invalidOptions.page).toBe(1);
-    expect(invalidOptions.limit).toBe(32);
+    expect(invalidOptions.limit).toBe(24);
 
     const cappedPageReq = new NextRequest('http://localhost:3000/api/books?page=999999');
     expect(parseCatalogQuery(cappedPageReq).page).toBe(MAX_CATALOG_PAGE);

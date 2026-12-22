@@ -58,7 +58,7 @@ describe('NotebookView component', () => {
 
     const emptyHeading = screen.getByRole('heading', { name: 'Your Notebook is Empty' });
     expect(emptyHeading).toBeInTheDocument();
-    expect(screen.getByText('You have 0 passages preserved in your notebook')).toBeInTheDocument();
+    expect(screen.getByText('You have 0 highlights saved in your Notebook')).toBeInTheDocument();
     const emptyCard = emptyHeading.closest('div');
     expect(emptyCard).toHaveClass('bg-card', 'rounded-2xl', 'p-12', 'max-w-lg');
     expect(emptyCard).not.toHaveClass('my-12');
@@ -88,7 +88,7 @@ describe('NotebookView component', () => {
     expect(screen.getByRole('region', { name: /Literary Commonplace Notebook/i })).toHaveClass('py-6', 'sm:py-12');
     expect(screen.getByText('MARGINALIA & REFLECTIONS')).toBeInTheDocument();
     expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
-    expect(screen.getByText('You have preserved 1 passage across 1 literary volume.')).toBeInTheDocument();
+    expect(screen.getByText('You have saved 1 highlight across 1 literary volume.')).toBeInTheDocument();
     expect(screen.getAllByText('Pride and Prejudice').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/by Jane Austen/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/It is a truth universally acknowledged/i)).toBeInTheDocument();
@@ -352,7 +352,7 @@ describe('NotebookView component', () => {
     render(<NotebookView />);
 
     // Click edit note
-    const editBtn = screen.getByLabelText('Edit personal reflection');
+    const editBtn = screen.getByLabelText('Edit note');
     fireEvent.click(editBtn);
 
     const textarea = screen.getByTestId(`edit-note-textarea-${ann.id}`);
@@ -364,7 +364,7 @@ describe('NotebookView component', () => {
     expect(screen.queryByTestId(`edit-note-textarea-${ann.id}`)).not.toBeInTheDocument();
 
     // Edit and save
-    fireEvent.click(screen.getByLabelText('Edit personal reflection'));
+    fireEvent.click(screen.getByLabelText('Edit note'));
     const textareaAgain = screen.getByTestId(`edit-note-textarea-${ann.id}`);
     fireEvent.change(textareaAgain, { target: { value: 'Updated reflection note' } });
 
@@ -402,8 +402,8 @@ describe('NotebookView component', () => {
     const dialog = screen.getByTestId('delete-reflection-dialog');
     expect(dialog).toBeInTheDocument();
     expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-transparent', 'backdrop-blur-none');
-    expect(screen.getByText('Delete Personal Reflection?')).toBeInTheDocument();
-    expect(screen.getByText(/This will remove only your written personal reflection/i)).toBeInTheDocument();
+    expect(screen.getByText('Delete Note?')).toBeInTheDocument();
+    expect(screen.getByText(/This removes only your written note/i)).toBeInTheDocument();
 
     // Cancel first
     const cancelBtn = within(dialog).getByRole('button', { name: /Cancel/i });
@@ -421,7 +421,7 @@ describe('NotebookView component', () => {
       expect(screen.queryByText('Deep thoughts on this passage')).not.toBeInTheDocument();
     });
     expect(screen.getByText(/Passage with reflection to delete/i)).toBeInTheDocument();
-    expect(screen.getByText('Add a personal note...')).toBeInTheDocument();
+    expect(screen.getByText('Add a note...')).toBeInTheDocument();
     expect(useAnnotationStore.getState().annotations[0].note).toBeUndefined();
   });
 
@@ -440,7 +440,7 @@ describe('NotebookView component', () => {
     render(<NotebookView />);
 
     // Enter edit mode
-    fireEvent.click(screen.getByLabelText('Edit personal reflection'));
+    fireEvent.click(screen.getByLabelText('Edit note'));
     expect(screen.getByTestId(`edit-note-textarea-${ann.id}`)).toBeInTheDocument();
 
     // Click Delete Note in editor toolbar
@@ -460,7 +460,7 @@ describe('NotebookView component', () => {
     });
     expect(screen.queryByText('Note to delete from editor')).not.toBeInTheDocument();
     expect(screen.getByText(/Passage edited then deleted/i)).toBeInTheDocument();
-    expect(screen.getByText('Add a personal note...')).toBeInTheDocument();
+    expect(screen.getByText('Add a note...')).toBeInTheDocument();
   });
 
   it('allows copying quote with formatted academic citation', async () => {
@@ -534,10 +534,11 @@ describe('NotebookView component', () => {
     const deleteBtn = screen.getByTestId(`delete-quote-btn-${ann.id}`);
     fireEvent.click(deleteBtn);
 
-    expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
-    expect(screen.getByText('Delete Saved Note & Highlight?')).toBeInTheDocument();
+    const dialog = screen.getByTestId('delete-single-note-dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Delete Highlight?')).toBeInTheDocument();
 
-    const confirmBtn = screen.getByRole('button', { name: /Delete Note/i });
+    const confirmBtn = within(dialog).getByRole('button', { name: /Delete Highlight/i });
     await act(async () => {
       fireEvent.click(confirmBtn);
     });
@@ -592,14 +593,15 @@ describe('NotebookView component', () => {
     });
 
     render(<NotebookView />);
-    expect(screen.getByText('Clear All Notes')).toBeInTheDocument();
+    expect(screen.getByText('Clear All Highlights')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Clear All Notes'));
-    expect(screen.getByText('Clear All Saved Notes & Highlights?')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Clear All Highlights'));
+    const clearDialog = screen.getByTestId('clear-all-notes-dialog');
+    expect(screen.getByText('Clear All Highlights?')).toBeInTheDocument();
     expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-transparent', 'backdrop-blur-none');
 
     // Confirm clear
-    const confirmBtn = screen.getByRole('button', { name: /Clear Everything/i });
+    const confirmBtn = within(clearDialog).getByRole('button', { name: /Clear All Highlights/i });
     fireEvent.click(confirmBtn);
 
     expect(useAnnotationStore.getState().annotations).toHaveLength(0);
@@ -618,8 +620,8 @@ describe('NotebookView component', () => {
     });
 
     render(<NotebookView />);
-    fireEvent.click(screen.getByText('Clear All Notes'));
-    expect(screen.getByText('Clear All Saved Notes & Highlights?')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Clear All Highlights'));
+    expect(screen.getByText('Clear All Highlights?')).toBeInTheDocument();
 
     const cancelBtn = screen.getByRole('button', { name: /Cancel/i });
     fireEvent.click(cancelBtn);
@@ -641,7 +643,7 @@ describe('NotebookView component', () => {
 
     render(<NotebookView />);
 
-    const addNoteBtn = screen.getByText('Add a personal note...');
+    const addNoteBtn = screen.getByText('Add a note...');
     fireEvent.click(addNoteBtn);
 
     const textarea = screen.getByTestId(`edit-note-textarea-${ann.id}`);
@@ -1665,16 +1667,16 @@ describe('NotebookView component', () => {
       // In All mode: should be merged into 1 card, showing both badges and both reflections
       const cards = screen.getAllByTestId(/^notebook-quote-card-/);
       expect(cards).toHaveLength(1);
-      expect(screen.getByTestId('notebook-source-all')).toHaveTextContent('All Marginalia1');
+      expect(screen.getByTestId('notebook-source-all')).toHaveTextContent('All Highlights1');
       expect(screen.getByTestId('notebook-fellow-badge-fellow-ann-overlap')).toBeInTheDocument();
       expect(screen.getByText('My reflection on society.')).toBeInTheDocument();
       expect(screen.getByText('Clara reflection on marriage.')).toBeInTheDocument();
       expect(screen.getByTestId('notebook-paired-fellow-note-fellow-ann-overlap')).toBeInTheDocument();
 
-      // In Fellows mode: displays the fellow's standalone card with In My Notes badge and matching reflection
+      // In Fellows mode: displays the fellow's standalone card with In My Notebook badge and matching note
       fireEvent.click(screen.getByTestId('notebook-source-fellows'));
       expect(screen.getAllByTestId(/^notebook-quote-card-/)).toHaveLength(1);
-      expect(screen.getByTestId('notebook-fellow-saved-badge-fellow-ann-overlap')).toHaveTextContent('In My Notes');
+      expect(screen.getByTestId('notebook-fellow-saved-badge-fellow-ann-overlap')).toHaveTextContent('In My Notebook');
       expect(screen.getByText('My reflection on society.')).toBeInTheDocument();
       expect(screen.getByText('Clara reflection on marriage.')).toBeInTheDocument();
 
@@ -2306,7 +2308,7 @@ describe('NotebookView component', () => {
 
       // Toggle floating search via mobile dock and dismiss via Escape
       fireEvent.click(screen.getByTestId('collection-dock-search-btn'));
-      const searchInputs = screen.getAllByPlaceholderText('Search notes, quotes, or #ID...');
+      const searchInputs = screen.getAllByPlaceholderText('Search highlights, notes, or #ID...');
       fireEvent.change(searchInputs[searchInputs.length - 1], { target: { value: 'fearless' } });
       expect(screen.getByText(/Beware; for I am fearless/i)).toBeInTheDocument();
       expect(screen.queryByText(/single man in possession/i)).not.toBeInTheDocument();
@@ -2338,9 +2340,10 @@ describe('NotebookView component', () => {
       fireEvent.click(within(drawer).getByTestId('filter-direction-asc-btn'));
       fireEvent.click(within(drawer).getByTestId('filter-viewmode-book-btn'));
 
-      if (within(drawer).queryByTestId('filter-shelf-mine')) {
-        fireEvent.click(within(drawer).getByTestId('filter-shelf-mine'));
-      }
+      const mobileMineBtn = within(drawer).getByTestId('filter-shelf-mine');
+      expect(mobileMineBtn).toHaveTextContent('My Highlights');
+      fireEvent.click(mobileMineBtn);
+      expect(useAnnotationStore.getState().marginaliaSourceFilter).toBe('mine');
 
       // Reset all filters & close drawer
       fireEvent.click(within(drawer).getByTestId('collection-filter-reset-btn'));

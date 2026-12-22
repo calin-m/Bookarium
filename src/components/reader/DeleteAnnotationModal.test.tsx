@@ -21,8 +21,8 @@ describe('DeleteAnnotationModal', () => {
 
     expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
     expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-transparent', 'backdrop-blur-none');
-    expect(screen.getByText('Delete Saved Note & Highlight?')).toBeInTheDocument();
-    expect(screen.getByText(/Are you sure you want to delete this saved quote\?/i)).toBeInTheDocument();
+    expect(screen.getByText('Delete Highlight?')).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to delete this highlight\?/i)).toBeInTheDocument();
     expect(screen.getByText(/Life is what happens/i)).toBeInTheDocument();
     expect(screen.getByText('Inspirational quote')).toBeInTheDocument();
   });
@@ -42,7 +42,7 @@ describe('DeleteAnnotationModal', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onConfirm when Delete Note button is clicked', () => {
+  it('calls onConfirm when Delete Highlight button is clicked', () => {
     const handleConfirm = vi.fn();
     render(
       <DeleteAnnotationModal
@@ -53,7 +53,7 @@ describe('DeleteAnnotationModal', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Delete Note/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Highlight/i }));
     expect(handleConfirm).toHaveBeenCalledTimes(1);
   });
 

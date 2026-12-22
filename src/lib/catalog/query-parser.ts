@@ -99,12 +99,12 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
   const rawPool = (searchParams.get('pool') || '').trim().toLowerCase();
   const pool = rawPool === 'quotes' ? ('quotes' as const) : undefined;
 
-  // Limit / batch size (default 32 / max 100 for catalog, fixed 48 ceiling for quote pool)
+  // Limit / batch size (default 24 / max 100 for catalog, fixed 48 ceiling for quote pool)
   const rawLimitParam = searchParams.get('limit');
   const rawLimit = rawLimitParam !== null ? parseInt(rawLimitParam, 10) : NaN;
   const maxLimit = pool === 'quotes' ? DEFAULT_QUOTE_POOL_LIMIT : 100;
   const defaultLimit =
-    pool === 'quotes' ? DEFAULT_QUOTE_POOL_LIMIT : idCount > 32 ? Math.min(100, idCount) : 32;
+    pool === 'quotes' ? DEFAULT_QUOTE_POOL_LIMIT : idCount > 24 ? Math.min(100, idCount) : 24;
   const limit =
     Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= maxLimit ? rawLimit : defaultLimit;
 

@@ -222,7 +222,7 @@ describe('seo-hub-data SSR discovery gateways', () => {
 
     const page2Genre = await fetchGenreHubBooks('gothic', 'US', 2);
     expect(page2Genre.length).toBeGreaterThanOrEqual(1);
-    expect(mockRange).toHaveBeenCalledWith(32, 63);
+    expect(mockRange).toHaveBeenCalledWith(24, 47);
 
     const collectionBooks = await fetchCollectionHubBooks('Gothic Fiction', 'US', 1);
     expect(collectionBooks.length).toBeGreaterThanOrEqual(1);

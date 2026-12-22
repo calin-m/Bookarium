@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 22 Dec 2026 00:21:32 GMT  
+**Last Generated**: Tue, 22 Dec 2026 10:02:37 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 384 passed  
-**Total Verified Tests**: 3523 passed  
+**Total Verified Tests**: 3519 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3523 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3519 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 216 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.83%** (24171/24960) — *Target: $\ge$ 95%*
-- **Statements**: **95.54%** (25870/27076) — *Target: $\ge$ 95%*
-- **Functions**: **95.72%** (4860/5077) — *Target: $\ge$ 92%*
-- **Branches**: **87.84%** (24152/27494) — *Target: $\ge$ 85%*
+- **Lines**: **96.81%** (24167/24963) — *Target: $\ge$ 95%*
+- **Statements**: **95.51%** (25865/27079) — *Target: $\ge$ 95%*
+- **Functions**: **95.74%** (4861/5077) — *Target: $\ge$ 92%*
+- **Branches**: **87.83%** (24168/27516) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3523 Tests)
+## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3519 Tests)
 
 ### 🚀 App Routes & Pages (59 Suites · 325 Tests)
 
@@ -796,7 +796,7 @@
 - ✔ `should render empty state when no books exist`
 - ✔ `should render unified editorial empty state with Explore Catalog CTA for empty favorites shelf`
 - ✔ `should render Clear Search without Explore Catalog on catalog empty search results`
-- ✔ `should render book cards and trigger pagination`
+- ✔ `should render book cards and trigger pagination and hover/focus prefetch`
 - ✔ `should switch between editorial grid and bookshelf rack views with tactile page-turn transition`
 - ✔ `should forward onPreviewClick to BookCard`
 - ✔ `applies responsive active preview classes when activePreviewBookId matches`
@@ -1364,9 +1364,9 @@
 - ✔ `navigates to /account when swiping left on mobile while on Bookmarks view`
 - ✔ `swipes right on Catalog to wrap around to Account page with backward directional slide parameter`
 - ✔ `mounts with animate-view-slide-right when ?dir=backward is in URL and settles cleanly on animationEnd`
-- ✔ `allows user to toggle between 8 and 16 books per page via toolbar`
+- ✔ `allows user to toggle between 6, 12, and 24 books per page via toolbar`
 - ✔ `prevents search execution on 1-character query in HeroSearch on catalog page`
-- ✔ `triggers predictive prefetching when approaching batch end on sub-page 3 (size 8)`
+- ✔ `triggers predictive prefetching when approaching batch end on sub-page 4 (size 6) and on size 24 single-page batches`
 - ✔ `E2E Journey: full catalog search -> preview open -> reader launch -> shelf curation`
 - ✔ `should dynamically filter bookshelf books with smart multi-word search in arbitrary order`
 - ✔ `should dynamically filter Favorites virtual shelf books and show empty search feedback`
@@ -1751,7 +1751,7 @@
 
 - ✔ `renders correctly when open with quote text and note preview`
 - ✔ `calls onClose when Cancel button is clicked`
-- ✔ `calls onConfirm when Delete Note button is clicked`
+- ✔ `calls onConfirm when Delete Highlight button is clicked`
 - ✔ `supports custom title, headline, description, confirmLabel, and confirmTestId overrides`
 - ✔ `applies optional reader theme surface tokens and standalone backdrop override when supplied`
 
@@ -4371,7 +4371,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 444 Tests)
+### 🔄 Hooks & React Query (52 Suites · 440 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
@@ -4803,7 +4803,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useCatalogFilters.test.ts</code></b> (35 tests)</summary>
+<summary><b><code>src/hooks/useCatalogFilters.test.ts</code></b> (31 tests)</summary>
 
 - ✔ `initializes with default catalog filters and page 1`
 - ✔ `updates search and resets page to 1`
@@ -4821,13 +4821,9 @@
 - ✔ `sanitizes invalid page numbers to default page 1`
 - ✔ `correctly maps route pathname to view mode`
 - ✔ `parses size parameter with valid values and safe fallback`
-- ✔ `maps client sub-pages to upstream 32-batch apiPage`
-- ✔ `translates reading position when switching pageSize between 8 and 16`
-- ✔ `defaults to pageSize 8 on mobile viewports (<768px)`
-- ✔ `normalizes page coordinates and prevents redundant API query changes when resizing from mobile to desktop`
-- ✔ `normalizes page coordinates and preserves batch index when resizing from desktop to mobile`
-- ✔ `preserves higher batch coordinates (batch 2) across mobile-to-desktop resize`
-- ✔ `does not spuriously translate mobile URL ?page=2 on initial SSR-to-mobile hydration commit while keeping post-mount resize translation`
+- ✔ `maps client sub-pages to upstream 24-batch apiPage`
+- ✔ `translates reading position when switching pageSize between 6, 12, and 24`
+- ✔ `keeps unified default pageSize 12 on mobile viewports (<768px) and across resizes`
 - ✔ `does not alter page or pageSize when explicit size override is set`
 - ✔ `synchronizes catalog pagination to URL as /?page=2 when on catalog view`
 - ✔ `omits catalog pagination parameter when navigating from catalog page 2 to /bookshelf`

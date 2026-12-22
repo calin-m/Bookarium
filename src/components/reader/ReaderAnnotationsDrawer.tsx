@@ -224,10 +224,10 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
       <ReaderDrawerShell
         isOpen={isOpen}
         onClose={onClose}
-        title={`Notes & Highlights (${combinedSourceAnnotations.length})`}
+        title={`Highlights & Notes (${combinedSourceAnnotations.length})`}
         titleIcon={<Highlighter className={`w-5 h-5 ${activeTheme.iconAccent}`} />}
         theme={theme}
-        ariaLabel="Annotations and highlights drawer"
+        ariaLabel="Highlights and notes drawer"
         panelTestId="annotations-drawer-panel"
       >
         <div className="flex flex-col flex-1 min-h-0 gap-3">
@@ -239,7 +239,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
               data-testid="annotations-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search quotes or notes..."
+              placeholder="Search highlights or notes..."
               className={`w-full pl-9 pr-4 py-2 text-base sm:text-xs rounded-lg border ${activeTheme.pill} focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-all font-sans`}
             />
           </div>
@@ -296,9 +296,9 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 title={
                   effectiveSpoilerShield
                     ? shieldBoundary.chapterPage !== undefined
-                      ? `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundary.chapterIndex + 1}, Page ${shieldBoundary.chapterPage}`
-                      : `Spoiler Shield ON: Hiding Fellow notes beyond Section ${shieldBoundary.chapterIndex + 1}`
-                    : 'Spoiler Shield OFF: Showing all Fellow notes across the entire volume'
+                      ? `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}, Page ${shieldBoundary.chapterPage}`
+                      : `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}`
+                    : 'Spoiler Shield OFF: Showing all Fellow highlights across the entire volume'
                 }
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
                   effectiveSpoilerShield
@@ -465,8 +465,8 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
       }}
       annotation={itemToDelete}
       theme={theme}
-      title="Delete Saved Highlight & Note?"
-      description="This will remove the highlight and any attached personal reflection from your saved notes. This action cannot be undone."
+      title="Delete Highlight?"
+      description="This removes this highlight and any attached note from your Notebook. This action cannot be undone."
     />
 
     {/* Clear Silk Bookmark Confirmation Modal (Rendered outside drawer transform hierarchy) */}

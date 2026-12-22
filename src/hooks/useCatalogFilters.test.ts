@@ -31,7 +31,7 @@ describe('useCatalogFilters', () => {
     expect(result.current.era).toBe('');
     expect(result.current.sort).toBe('descending');
     expect(result.current.page).toBe(1);
-    expect(result.current.pageSize).toBe(16);
+    expect(result.current.pageSize).toBe(12);
     expect(result.current.activeView).toBe('catalog');
     expect(result.current.viewMode).toBe('grid');
     expect(result.current.activeFilterChips).toEqual([]);
@@ -256,10 +256,11 @@ describe('parseFiltersFromUrl', () => {
   });
 
   it('parses size parameter with valid values and safe fallback', () => {
-    expect(parseFiltersFromUrl('/', new URLSearchParams('size=8')).size).toBe(8);
-    expect(parseFiltersFromUrl('/', new URLSearchParams('size=16')).size).toBe(16);
-    expect(parseFiltersFromUrl('/', new URLSearchParams('size=invalid')).size).toBe(16);
-    expect(parseFiltersFromUrl('/', new URLSearchParams('')).size).toBe(16);
+    expect(parseFiltersFromUrl('/', new URLSearchParams('size=6')).size).toBe(6);
+    expect(parseFiltersFromUrl('/', new URLSearchParams('size=12')).size).toBe(12);
+    expect(parseFiltersFromUrl('/', new URLSearchParams('size=24')).size).toBe(24);
+    expect(parseFiltersFromUrl('/', new URLSearchParams('size=invalid')).size).toBe(12);
+    expect(parseFiltersFromUrl('/', new URLSearchParams('')).size).toBe(12);
   });
 });
 
@@ -270,14 +271,14 @@ describe('windowed chunk sub-pagination in useCatalogFilters', () => {
     (window as unknown as { location: URL }).location = new URL('http://localhost:3000/');
   });
 
-  it('maps client sub-pages to upstream 32-batch apiPage', () => {
+  it('maps client sub-pages to upstream 24-batch apiPage', () => {
     const { result } = renderHook(() => useCatalogFilters());
 
     act(() => {
-      result.current.setPageSize(8);
+      result.current.setPageSize(6);
     });
 
-    // When pageSize = 8, subPagesPerBatch = 4
+    // When pageSize = 6, subPagesPerBatch = 4
     // Client pages 1..4 map to upstream apiPage 1
     act(() => {
       result.current.setPage(1);
@@ -308,42 +309,30 @@ describe('windowed chunk sub-pagination in useCatalogFilters', () => {
     expect(result.current.queryParams.page).toBe(3);
   });
 
-  it('translates reading position when switching pageSize between 8 and 16', () => {
+  it('translates reading position when switching pageSize between 6, 12, and 24', () => {
     const { result } = renderHook(() => useCatalogFilters());
 
     act(() => {
-      result.current.setPageSize(8);
-      result.current.setPage(5); // first book index is (5 - 1) * 8 = 32
+      result.current.setPageSize(6);
+      result.current.setPage(5); // first book index is (5 - 1) * 6 = 24
     });
 
-    // Switching to size 16 should place book 32 on page 3: Math.floor(32 / 16) + 1 = 3
+    // Switching to size 12 should place book 24 on page 3: Math.floor(24 / 12) + 1 = 3
     act(() => {
-      result.current.setPageSize(16);
+      result.current.setPageSize(12);
     });
     expect(result.current.page).toBe(3);
-    expect(result.current.pageSize).toBe(16);
+    expect(result.current.pageSize).toBe(12);
+
+    // Switching to size 24 places book 24 on page 2: Math.floor(24 / 24) + 1 = 2
+    act(() => {
+      result.current.setPageSize(24);
+    });
+    expect(result.current.page).toBe(2);
+    expect(result.current.pageSize).toBe(24);
   });
 
-  it('defaults to pageSize 8 on mobile viewports (<768px)', () => {
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(max-width: 767px)',
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-
-    const { result } = renderHook(() => useCatalogFilters());
-    expect(result.current.pageSize).toBe(8);
-
-    window.matchMedia = originalMatchMedia;
-  });
-
-  it('normalizes page coordinates and prevents redundant API query changes when resizing from mobile to desktop', () => {
+  it('keeps unified default pageSize 12 on mobile viewports (<768px) and across resizes', () => {
     const originalMatchMedia = window.matchMedia;
     let isMobile = true;
     let listeners: Array<() => void> = [];
@@ -364,167 +353,23 @@ describe('windowed chunk sub-pagination in useCatalogFilters', () => {
     }));
 
     const { result } = renderHook(() => useCatalogFilters());
-    expect(result.current.pageSize).toBe(8);
+    expect(result.current.pageSize).toBe(12);
 
-    // Navigate to mobile page 3 (first book index: (3 - 1) * 8 = 16)
     act(() => {
       result.current.setPage(3);
     });
     expect(result.current.page).toBe(3);
-    expect(result.current.queryParams.page).toBe(1);
-
-    // Simulate device rotation / window resize to desktop (>=768px)
-    act(() => {
-      isMobile = false;
-      listeners.forEach((cb) => cb());
-    });
-
-    // Book 16 on desktop (pageSize = 16) maps to desktop page 2: Math.floor(16 / 16) + 1 = 2
-    expect(result.current.pageSize).toBe(16);
-    expect(result.current.page).toBe(2);
-    // Crucially: queryParams.page remains 1 (no extraneous network fetch)
-    expect(result.current.queryParams.page).toBe(1);
-
-    window.matchMedia = originalMatchMedia;
-  });
-
-  it('normalizes page coordinates and preserves batch index when resizing from desktop to mobile', () => {
-    const originalMatchMedia = window.matchMedia;
-    let isMobile = false;
-    let listeners: Array<() => void> = [];
-
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(max-width: 767px)' ? isMobile : !isMobile,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: (_event: string, cb: () => void) => {
-        listeners.push(cb);
-      },
-      removeEventListener: (_event: string, cb: () => void) => {
-        listeners = listeners.filter((l) => l !== cb);
-      },
-      dispatchEvent: vi.fn(),
-    }));
-
-    const { result } = renderHook(() => useCatalogFilters());
-    expect(result.current.pageSize).toBe(16);
-
-    // Navigate to desktop page 2 (first book index: (2 - 1) * 16 = 16)
-    act(() => {
-      result.current.setPage(2);
-    });
-    expect(result.current.page).toBe(2);
-    expect(result.current.queryParams.page).toBe(1);
-
-    // Simulate resize to mobile (<768px)
-    act(() => {
-      isMobile = true;
-      listeners.forEach((cb) => cb());
-    });
-
-    // Book 16 on mobile (pageSize = 8) maps to mobile page 3: Math.floor(16 / 8) + 1 = 3
-    expect(result.current.pageSize).toBe(8);
-    expect(result.current.page).toBe(3);
-    expect(result.current.queryParams.page).toBe(1);
-
-    window.matchMedia = originalMatchMedia;
-  });
-
-  it('preserves higher batch coordinates (batch 2) across mobile-to-desktop resize', () => {
-    const originalMatchMedia = window.matchMedia;
-    let isMobile = true;
-    let listeners: Array<() => void> = [];
-
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(max-width: 767px)' ? isMobile : !isMobile,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: (_event: string, cb: () => void) => {
-        listeners.push(cb);
-      },
-      removeEventListener: (_event: string, cb: () => void) => {
-        listeners = listeners.filter((l) => l !== cb);
-      },
-      dispatchEvent: vi.fn(),
-    }));
-
-    const { result } = renderHook(() => useCatalogFilters());
-
-    // Mobile page 5 is in batch 2: subPagesPerBatch = 4, apiPage = Math.floor((5 - 1) / 4) + 1 = 2
-    act(() => {
-      result.current.setPage(5);
-    });
-    expect(result.current.page).toBe(5);
     expect(result.current.queryParams.page).toBe(2);
 
-    // Resize to desktop
+    // Rotating tablet / crossing 768px must NOT flip pageSize or rewrite page number
     act(() => {
       isMobile = false;
       listeners.forEach((cb) => cb());
     });
-
-    // First book index is (5 - 1) * 8 = 32. On desktop: Math.floor(32 / 16) + 1 = 3
-    expect(result.current.pageSize).toBe(16);
+    expect(result.current.pageSize).toBe(12);
     expect(result.current.page).toBe(3);
-    // Desktop page 3 apiPage: Math.floor((3 - 1) / 2) + 1 = 2 (still batch 2!)
     expect(result.current.queryParams.page).toBe(2);
 
-    window.matchMedia = originalMatchMedia;
-  });
-
-  it('does not spuriously translate mobile URL ?page=2 on initial SSR-to-mobile hydration commit while keeping post-mount resize translation', () => {
-    const originalMatchMedia = window.matchMedia;
-    let isMobile = false;
-    let listeners: Array<() => void> = [];
-
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(max-width: 767px)' ? isMobile : !isMobile,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: (_event: string, cb: () => void) => {
-        listeners.push(cb);
-      },
-      removeEventListener: (_event: string, cb: () => void) => {
-        listeners = listeners.filter((l) => l !== cb);
-      },
-      dispatchEvent: vi.fn(),
-    }));
-
-    delete (window as unknown as { location?: unknown }).location;
-    (window as unknown as { location: URL }).location = new URL('http://localhost:3000/?page=2');
-    mockHasMountedOverride = false;
-
-    const { result, rerender } = renderHook(() => useCatalogFilters());
-    expect(result.current.pageSize).toBe(16);
-    expect(result.current.page).toBe(2);
-
-    // Client hydration commit flips hasMounted (false -> true) AND isMobile (false -> true) simultaneously
-    act(() => {
-      mockHasMountedOverride = true;
-      isMobile = true;
-      rerender();
-    });
-
-    expect(result.current.pageSize).toBe(8);
-    expect(result.current.page).toBe(2);
-
-    // Subsequent viewport resize to desktop AFTER mount still translates page 2 (indices 8..15) -> desktop page 1
-    act(() => {
-      isMobile = false;
-      listeners.forEach((cb) => cb());
-    });
-    expect(result.current.pageSize).toBe(16);
-    expect(result.current.page).toBe(1);
-
-    mockHasMountedOverride = null;
-    delete (window as unknown as { location?: unknown }).location;
-    (window as unknown as { location: URL }).location = new URL('http://localhost:3000/');
     window.matchMedia = originalMatchMedia;
   });
 
@@ -791,7 +636,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
       value: {
         ...originalLocation,
         pathname: '/favorites',
-        search: '?search=Austen&topic=fiction&languages=en&era=victorian&sort=ascending&format=text/html&page=2&size=8',
+        search: '?search=Austen&topic=fiction&languages=en&era=victorian&sort=ascending&format=text/html&page=2&size=6',
       },
       configurable: true,
       writable: true,
@@ -807,8 +652,8 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     expect(result.current.era).toBe('victorian');
     expect(result.current.sort).toBe('ascending');
     expect(result.current.format).toBe('text/html');
-    expect(result.current.page).toBe(3);
-    expect(result.current.pageSize).toBe(8);
+    expect(result.current.page).toBe(2);
+    expect(result.current.pageSize).toBe(6);
     expect(result.current.activeView).toBe('bookshelf');
     expect(result.current.favoritesShortcutSeq).toBeGreaterThanOrEqual(1);
 

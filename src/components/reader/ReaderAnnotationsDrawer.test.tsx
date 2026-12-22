@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { ReaderAnnotationsDrawer } from './ReaderAnnotationsDrawer';
 import type { Annotation } from '@/stores/useAnnotationStore';
@@ -43,7 +43,7 @@ describe('ReaderAnnotationsDrawer', () => {
     render(<ReaderAnnotationsDrawer {...defaultProps} />);
 
     expect(screen.getByTestId('annotations-drawer-panel')).toBeInTheDocument();
-    expect(screen.getByText(/Notes & Highlights \(2\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Highlights & Notes \(2\)/)).toBeInTheDocument();
     expect(screen.getByTestId('annotation-item-ann-1')).toBeInTheDocument();
     expect(screen.getByTestId('annotation-item-ann-2')).toBeInTheDocument();
     expect(screen.getByText('Famous opening quote')).toBeInTheDocument();
@@ -125,10 +125,11 @@ describe('ReaderAnnotationsDrawer', () => {
 
     fireEvent.click(screen.getByTestId('annotation-delete-btn-ann-1'));
 
-    expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
-    expect(screen.getByText('Delete Saved Highlight & Note?')).toBeInTheDocument();
+    const dialog = screen.getByTestId('delete-single-note-dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Delete Highlight?')).toBeInTheDocument();
 
-    const confirmBtn = screen.getByRole('button', { name: /Delete Note/i });
+    const confirmBtn = within(dialog).getByRole('button', { name: /Delete Highlight/i });
     fireEvent.click(confirmBtn);
 
     expect(onDeleteAnnotation).toHaveBeenCalledWith('ann-1');
@@ -355,8 +356,8 @@ describe('ReaderAnnotationsDrawer', () => {
     const saveBtn = screen.getByTestId('drawer-save-fellow-note-btn-fellow-standalone-1');
     const replyBtn = screen.getByTestId('drawer-reply-fellow-note-btn-fellow-standalone-1');
 
-    expect(saveBtn).toHaveTextContent('Save to My Notes');
-    expect(replyBtn).toHaveTextContent('+ Add My Note');
+    expect(saveBtn).toHaveTextContent('Save Highlight');
+    expect(replyBtn).toHaveTextContent('+ Add Note');
 
     // 1-Click Save to My Notes
     fireEvent.click(saveBtn);
@@ -412,11 +413,11 @@ describe('ReaderAnnotationsDrawer', () => {
 
     // Save to My Notes should NOT be rendered; In My Notes badge should be shown instead
     expect(screen.queryByTestId('drawer-save-fellow-note-btn-fellow-1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('drawer-fellow-saved-badge-fellow-1')).toHaveTextContent('In My Notes');
+    expect(screen.getByTestId('drawer-fellow-saved-badge-fellow-1')).toHaveTextContent('In My Notebook');
 
-    // Because own note already exists, button says Edit My Note
+    // Because own note already exists, button says Edit Note
     const editBtn = screen.getByTestId('drawer-reply-fellow-note-btn-fellow-1');
-    expect(editBtn).toHaveTextContent('Edit My Note');
+    expect(editBtn).toHaveTextContent('Edit Note');
 
     // Clicking Edit My Note pre-fills textarea with existing personal reflection
     fireEvent.click(editBtn);
@@ -448,7 +449,7 @@ describe('ReaderAnnotationsDrawer', () => {
     );
 
     // Header keeps annotation count unchanged while bookmark card renders pinned first with proprietary leather-brown badge
-    expect(screen.getByText(/Notes & Highlights \(2\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Highlights & Notes \(2\)/)).toBeInTheDocument();
     expect(screen.getByTestId('filter-color-bookmark')).toHaveTextContent('Bookmark(1)');
     expect(screen.getByTestId('drawer-bookmark-item')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-bookmark-badge')).toHaveTextContent('Bookmark');

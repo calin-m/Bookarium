@@ -278,7 +278,12 @@ export function useBooks(params: UseBooksParams = {}, options: UseBooksOptions =
  * Predictive Next-Page Prefetcher
  * Background prefetches page N+1 during browser idle time or on user hover for 0ms transitions.
  */
-export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = true) {
+export function usePrefetchNextPage(
+  params: UseBooksParams = {},
+  hasNextPage = true,
+  options: { enableIdlePrefetch?: boolean } = {}
+) {
+  const enableIdlePrefetch = options.enableIdlePrefetch ?? true;
   const queryClient = useQueryClient();
   const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   const currentPage = params.page || 1;
@@ -329,7 +334,7 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
   ]);
 
   useEffect(() => {
-    if (!hasNextPage || typeof window === 'undefined') return;
+    if (!hasNextPage || !enableIdlePrefetch || typeof window === 'undefined') return;
 
     // Use requestIdleCallback if available, or fallback to setTimeout
     const prefetch = () => {
@@ -352,7 +357,7 @@ export function usePrefetchNextPage(params: UseBooksParams = {}, hasNextPage = t
       const timer = setTimeout(prefetch, 400);
       return () => clearTimeout(timer);
     }
-  }, [queryClient, nextParams, hasNextPage, effectiveCountry]);
+  }, [queryClient, nextParams, hasNextPage, enableIdlePrefetch, effectiveCountry]);
 
   // Return manual prefetch trigger (e.g. for onMouseEnter on Next button)
   return React.useCallback(() => {

@@ -554,16 +554,20 @@ describe('Home page integration', () => {
     expect(transitionContainer).not.toHaveClass('animate-view-slide-right');
   });
 
-  it('allows user to toggle between 8 and 16 books per page via toolbar', () => {
+  it('allows user to toggle between 6, 12, and 24 books per page via toolbar', () => {
     renderHome();
 
-    const size8Btn = screen.getByLabelText('Show 8 books per page');
-    expect(size8Btn).toBeInTheDocument();
-    fireEvent.click(size8Btn);
+    const size6Btn = screen.getByLabelText('Show 6 books per page');
+    expect(size6Btn).toBeInTheDocument();
+    fireEvent.click(size6Btn);
 
-    const size16Btn = screen.getByLabelText('Show 16 books per page');
-    expect(size16Btn).toBeInTheDocument();
-    fireEvent.click(size16Btn);
+    const size12Btn = screen.getByLabelText('Show 12 books per page');
+    expect(size12Btn).toBeInTheDocument();
+    fireEvent.click(size12Btn);
+
+    const size24Btn = screen.getByLabelText('Show 24 books per page');
+    expect(size24Btn).toBeInTheDocument();
+    fireEvent.click(size24Btn);
   });
 
   it('prevents search execution on 1-character query in HeroSearch on catalog page', () => {
@@ -578,17 +582,28 @@ describe('Home page integration', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Please enter at least 2 characters to search/i);
   });
 
-  it('triggers predictive prefetching when approaching batch end on sub-page 3 (size 8)', () => {
+  it('triggers predictive prefetching when approaching batch end on sub-page 4 (size 6) and on size 24 single-page batches', () => {
     delete (window as any).location;
-    (window as any).location = new URL('http://localhost:3000/?page=3&size=8');
+    (window as any).location = new URL('http://localhost:3000/?page=4&size=6');
 
-    renderHome();
+    const { unmount } = renderHome();
 
-    // At page=3, size=8, subIndex is (3-1)%4 = 2.
-    // isApproachingBatchEnd = 2 >= max(1, 4-2) = 2 >= 2 is true.
+    // At page=4, size=6, subIndex is (4-1)%4 = 3 -> batch end (3 >= 3) with unfiltered idle prefetch enabled
     expect(mockUsePrefetchNextPage).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1 }),
-      true
+      true,
+      { enableIdlePrefetch: true }
+    );
+    unmount();
+
+    // At page=1, size=24, subPagesPerBatch=1, subIndex=0 -> 0 >= 0 is true (was dead-coded under old rule)
+    mockUsePrefetchNextPage.mockClear();
+    (window as any).location = new URL('http://localhost:3000/?page=1&size=24');
+    renderHome();
+    expect(mockUsePrefetchNextPage).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1 }),
+      true,
+      { enableIdlePrefetch: true }
     );
 
     (window as any).location = new URL('http://localhost:3000/');
@@ -782,21 +797,21 @@ describe('Home page integration', () => {
 
     renderHome();
 
-    // Default pageSize is 16 on desktop; click 8 to change page size
-    const size8Btn = screen.getByRole('button', { name: 'Show 8 books per page' });
-    const size16Btn = screen.getByRole('button', { name: 'Show 16 books per page' });
+    // Default pageSize is 12 across viewports; click 6 to change page size
+    const size6Btn = screen.getByRole('button', { name: 'Show 6 books per page' });
+    const size12Btn = screen.getByRole('button', { name: 'Show 12 books per page' });
 
-    expect(size16Btn).toHaveAttribute('aria-pressed', 'true');
-    expect(size8Btn).toHaveAttribute('aria-pressed', 'false');
+    expect(size12Btn).toHaveAttribute('aria-pressed', 'true');
+    expect(size6Btn).toHaveAttribute('aria-pressed', 'false');
 
     act(() => {
-      fireEvent.click(size8Btn);
+      fireEvent.click(size6Btn);
     });
 
     // Verify scrollIntoView was triggered on catalog-section
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-    expect(size8Btn).toHaveAttribute('aria-pressed', 'true');
-    expect(size16Btn).toHaveAttribute('aria-pressed', 'false');
+    expect(size6Btn).toHaveAttribute('aria-pressed', 'true');
+    expect(size12Btn).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('smoothly scrolls to catalog-section when filters are applied via Show Results', () => {
