@@ -116,9 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.167)
+## 🛠️ Latest Improvements (v2.9.168)
 
-- Fix the mobile Notebook filter drawer source ID (`'own'` -> `'mine'`) in `src/components/presentation/NotebookView.tsx` so selecting **My Highlights** on mobile properly matches `MarginaliaSourceFilter` (`ADR-060`).
+- Restore `78` accidentally-overwritten `- **Status**:` lines in `docs/DECISIONS.md` (`ADR-001`–`ADR-080` minus retired `ADR-023` and `ADR-039`, removing the unrelated `public.books.content` boilerplate prefix while preserving all `7` evolution suffixes and `ADR-037`'s provider supersession note) and align active literal claims (`bookarium-app-shell-v10`, `16` live RLS tables, `25` explicit indexes, and `24`-book / `6-12-24` pagination follow-up notes) across `ADR-039`, `ADR-064`, `ADR-069`, `ADR-079`, and the Decommissioned Decisions Ledger (`ADR-037`, `ADR-039`, `ADR-069`, `ADR-079`, `ADR-091`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->

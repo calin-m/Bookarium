@@ -1,79 +1,79 @@
 # Architectural Decision Records (ADRs)
 
 ## ADR-001: Next.js 16 App Router & React 19 Adoption
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Bookarium requires high-performance server rendering, streaming capabilities, and optimal client-side caching for a seamless reading experience. The application was initialized with Next.js 15 and subsequently upgraded to Next.js 16 (`next: ^16.3.3`) in commit `24f38a5`.
 - **Decision**: Adopt Next.js 16 App Router with React 19, server components for skeleton shells, and client components for interactive reader/filters.
 - **Consequences**: Fast initial load, modern React concurrent features, zero API keys required, alignment with latest Next.js proxy conventions.
 
 ## ADR-002: Public Domain & Multi-Jurisdictional Copyright Enforcement
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Extended by `ADR-036` multi-jurisdictional Berne gatekeeper & `ADR-080` RDF `<dcterms:rights>` gating)*
+- **Status**: Accepted *(Extended by `ADR-036` multi-jurisdictional Berne gatekeeper & `ADR-080` RDF `<dcterms:rights>` gating)*
 - **Context**: The application must only serve books that are legally in the public domain under applicable law (`copyright=false` US baseline and regional Berne terms — distinct from author `CC0 1.0` waivers reserved strictly for Wikidata bibliographic metadata).
 - **Decision**: All catalog API queries unconditionally include `copyright=false`. The API route handler and database providers filter out any content flagged with restrictive copyrights (subsequently unified under the multi-jurisdictional Berne engine across Supabase PostgreSQL and bundled curated fallback after Gutendex retirement in `ADR-080`, with upfront UI per-country filtering and local-law notices aligned in `v2.9.130`).
 - **Consequences**: Safe legal compliance, free open access without copyright friction.
 
 ## ADR-003: Zustand for Offline Bookshelf and Reader State
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Users should retain their reading positions, bookmarks, favorites, and theme preferences without requiring authentication or remote databases.
 - **Decision**: Use Zustand with `persist` middleware backed by `localStorage`.
 - **Consequences**: Zero latency, 100% offline persistence for client reading state.
 
 ## ADR-004: TanStack React Query for Server Data Caching
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Refined in `ADR-086` for aligned `60m` `useBookContent` `gcTime`, country-keyed translations, and read-only extracted-passage reuse)*
+- **Status**: Accepted *(Refined in `ADR-086` for aligned `60m` `useBookContent` `gcTime`, country-keyed translations, and read-only extracted-passage reuse)*
 - **Context**: Catalog metadata and book text requests should be cached client-side to prevent redundant network round-trips.
 - **Decision**: Use TanStack React Query (`QueryProvider` in `src/app/providers.tsx`) with a global `staleTime` of 5 minutes, `gcTime` of 30 minutes, `refetchOnWindowFocus: false`, `retry: 1`, and per-hook overrides where appropriate (e.g., `60m` `useBookContent`, `15m` `useBookTranslations`, and `networkMode: 'always'` for IndexedDB offline content queries).
 - **Consequences**: Smooth browsing with minimal load on origin database and edge caches.
 
 ## ADR-005: Supabase Authentication & Cloud Bookshelf Synchronization with Progressive Enhancement
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Users want to optionally register to sync custom bookshelves, reading progress, and preferences across devices without compromising the zero-barrier guest experience.
 - **Decision**: Adopt Supabase (PostgreSQL with Row Level Security and `@supabase/ssr`) via an Offline-First Progressive Enhancement pattern. Guest users read and save books locally via Zustand (`localStorage`). When signed in, local collections auto-migrate into PostgreSQL with bi-directional cloud sync. Server-side session refreshes in `src/proxy.ts` and `src/lib/supabase/middleware.ts` are isolated strictly to real document navigations (skipping `/auth/*`, `/sw.js`, `/manifest.webmanifest`, Next.js `<Link>` prefetches, and `x-bookarium-sw-precache: 1` Service Worker app-shell warm requests) while guarding `setAll` against empty `Max-Age=0` cookie deletions from losing parallel server refreshes and preserving `sessionData.session.user` across transient reload/network errors in `useAuthStore.initializeAuth`. Client sign-out (`useAuthStore.signOut(scope = 'local')`) defaults to `'local'` scope so signing out in one browser/origin does not invalidate active refresh tokens on separate devices or parallel environments (avoiding spurious `403 GET /user — Session not found` errors), while dedicated `'others'` (`signOutOtherDevices`), per-session revocation (`revokeSession`), and `'global'` (`signOut('global')` and `deleteAccount()`) paths remain available for intentional cross-device session management; all local session teardowns (`resetClientAuthState`, `verifyActiveCloudSession`, and `onAuthStateChange`) execute coalesced store resets paired with durable `STORAGE_KEYS.PENDING_STORE_CLEANUP` (`bookarium-pending-store-cleanup`) recovery so interrupted browser/dev reloads never leave stranded local collections behind `user: null` while preserving anonymous guest state and IndexedDB `offline_books` downloads on non-destructive sign-outs *(hardened in `v2.9.149` with monotonic `authTransitionSeq` + `activeCleanupPromise` continuation ordering in `initializeAuth()`, `toAuthError` `try/catch` normalization across `auth-credentials-actions.ts` and `requestAccountDeletion()`, and ownership-scoped `user_id` `DELETE_BOOK` outbox actions in `bookshelf-outbox.ts` and `useBookshelfStore.clearCustomShelfBooks()`)*.
 - **Consequences**: Cross-device synchronization, custom named bookshelves, zero friction for guest readers, rock-solid Google OAuth chunked-cookie (`sb-*-auth-token.0`/`.1`) session persistence across deployments and page reloads, isolated single-browser sign-out by default, and robust RLS security.
 
 ## ADR-006: Recessed Wall-Alcove Bookshelves & Fine-Press Cloth Book Spines
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Evolved in `ADR-080` Item 125 for built-in recessed wall alcoves, uninterrupted timber sills, pull-forward hover enlargement, 8 Light/Dark/Sepia CSS-variable cloth swatches, genre-driven 5-material textures, adjacent swatch & texture de-duplication, 4 fine-press finishes, 3D depth slivers, `resolveShelfRowLayout` multi-directional/loose-pocket leaning w/ jitter-free hit-buffers, and cover-enriched plumb `0°` previews)*
+- **Status**: Accepted *(Evolved in `ADR-080` Item 125 for built-in recessed wall alcoves, uninterrupted timber sills, pull-forward hover enlargement, 8 Light/Dark/Sepia CSS-variable cloth swatches, genre-driven 5-material textures, adjacent swatch & texture de-duplication, 4 fine-press finishes, 3D depth slivers, `resolveShelfRowLayout` multi-directional/loose-pocket leaning w/ jitter-free hit-buffers, and cover-enriched plumb `0°` previews)*
 - **Context**: Flat card grids for saved books feel generic and lack the physical, tactile atmosphere of an authentic personal library.
 - **Decision**: Architect a built-in architectural bookshelf bay featuring inset recessed plaster/study wall alcoves (`.shelf-wall-recess` inside `.shelf-ambient-niche`), theme-matched uninterrupted timber sills with horizontal wood grain and heel contact shadows (`.shelf-wood-ledge`, `.shelf-contact-shadow`: matte honey-oak in Light, smoked dark walnut in Dark, rich oiled walnut in Sepia — without metal brackets or shelf-name plaques), flush-packed (`1px` seam) fine-press bindings computed by `resolveSpineGenreFamily` and `resolveShelfRowLayout` across 8 theme-adaptive CSS-variable cloth swatches (`.spine-swatch-*`), 5 genre-paired pure-CSS materials (`.spine-texture-vellum`, `.spine-texture-laid-paper`, `.spine-texture-buckram`, `.spine-texture-canvas`, `.spine-texture-leather`) with per-book pattern offsets, adjacent swatch & material de-duplication, and subtle print-run tone variance across 4 finishes (`fine-press`, `debossed-groove`, `classic-rule` w/ `.spine-woven-headband`, `quarter-bound` w/ `.spine-quarter-band`), width-proportional top-to-bottom `[writing-mode:vertical-rl]` typography without volume numerals or plain-text `TXT` clutter, `3.5px` cover-board/page depth slivers (`.spine-board-edge`, `.spine-board-edge-left`) and neighbor shadows, multi-directional end/loose-pocket leans plus `±0.5°` standing micro-settling isolated inside `.spine-lean-body` (drawing forward cleanly `-translate-y-1 scale-[1.07]` along the resting angle on hover via stationary `::before` wedge hit-buffers to prevent cursor-escape oscillation while straight-drawing on `isActive`), `.spine-pull-transition` (`cubic-bezier(0.22, 1, 0.36, 1)`), and `ResizeObserver`-driven responsive capacity packing (`6..18` books).
 - **Consequences**: Cohesive built-in editorial library aesthetic harmonious with `BookCard` and `BookmarkCard` across Light, Dark, and Sepia rooms, zero horizontal overflow clipping on mobile, zero resting cover egress, jitter-free plumb `0°` desktop hover previews, and smooth touch action-sheet ergonomics.
 
 ## ADR-007: Single-Source Type-Safe Route Registry & Configuration Singletons
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Scattered hardcoded URL strings (`'/'`, `'/profile'`, `'/read/' + id`, `'view=bookshelf'`) and localStorage key strings across components caused maintenance overhead and typo vulnerabilities during route refactors.
 - **Decision**: Centralize all internal routing paths, dynamic route builders, canonical site links, and persistent storage keys into immutable, type-safe singletons: `ROUTES` (`src/config/routes.ts`) and `SITE_CONFIG` / `STORAGE_KEYS` (`src/config/site-config.ts`).
 - **Consequences**: Compile-time route validation, effortless route renaming (e.g. `/profile` $\to$ `/account`), zero magic strings across the codebase.
 
 ## ADR-008: Order-Independent Multi-Token Search, Exact `#ID` Lookup & Reusable Typewriter Search Input
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Extended `v2.9.99` to support exact `#ID` lookups across all catalog/collection search bars, reusable typewriter placeholder cycling via `TypewriterInput` / `TypewriterPlaceholder.tsx`, and click-to-copy `#<id>` `BookCard` pills)*
+- **Status**: Accepted *(Extended `v2.9.99` to support exact `#ID` lookups across all catalog/collection search bars, reusable typewriter placeholder cycling via `TypewriterInput` / `TypewriterPlaceholder.tsx`, and click-to-copy `#<id>` `BookCard` pills)*
 - **Context**: Personal Bookshelf and Favorites collections require instant, zero-network-latency filtering where multi-word queries work in arbitrary order (e.g. `"austen pride"` vs `"Pride and Prejudice by Jane Austen"`), scholars frequently know a volume's exact Project Gutenberg ID (`#1342`, `#7`) or copy it directly from Catalog and Favorites book cards, unprefixed numbers (e.g. `"1984"`) must continue matching book titles rather than hijacking IDs, and narrow mobile search bars truncate multi-field static placeholders or risk overlapping adjacent action buttons.
 - **Decision**: Implement an order-independent multi-token client search engine and pure `#ID` parser (`parseBookIdSearchQuery`, `resolvePureBookIdSet` capped at `MAX_ID_SEARCH_BATCH = 100` in `src/lib/smart-search.ts`) integrated across `HeroSearch.tsx`, `CollectionToolbar.tsx`, `CollectionFloatingSearch.tsx`, `BookmarksView.tsx`, `NotebookView.tsx`, and `HighlightBioPickerModal.tsx`. The text matcher strips Unicode diacritics via NFD, normalizes punctuation, and enforces AND-matching across title, authors, translators, subjects, bookshelves, and languages, while pure `#ID` queries (`#1342`, `#7`, `#1342, #84`) route Catalog API requests (`useCatalogFilters.ts` and `query-parser.ts`) onto Primary Key `.in('id', ...)` scans (`books_pkey`) and match exact book IDs across Offline Catalog, Bookshelf, Favorites, Bookmarks, Notebook, and the Highlight Bio Picker. Search inputs compose one shared `TypewriterInput` / `TypewriterPlaceholder` primitive (`src/components/ui/TypewriterPlaceholder.tsx`, returning a bare passthrough `<input>` when unconfigured so non-search modal/auth inputs keep untouched DOM/stacking) paired with `views.config.ts` presets, `compactPrefix` mobile labels (`< 640px`), `relative isolate` + `z-10` icon/button isolation, and generous `pr-28 sm:pr-32` (`pr-36 sm:pr-40` filled) right clearance on `HeroSearch.tsx`. Complementing `#ID` discovery, `BookCard.tsx` replaces default `CC0 / Free` and reading-status labels in its bottom-right metadata slot with a compact click-to-copy `#<id>` button (`useCopyFeedback<'book-id'>(COPY_FEEDBACK_DURATION_MS)` copying `#<id>` directly for `#ID`-mode search paste while keeping Title+Author canonical `/read/<id>` link copying intact, preserving `Protected ({country})` / `Not Downloaded` priority overrides, and scoping interactive Favorites/Bookshelf rating/status preview clicks exclusively to the left rating/reads wrapper).
 - **Consequences**: `O(log N)` primary-key ID lookups on live Catalog, 0ms client/offline filtering without substring ID collisions (`#134` vs `#1342`) or `1984` title regressions, single-digit `#ID` discovery (`#7`), 1-click `#<id>` clipboard copy directly from Catalog and Favorites cards without accidental modal openings, zero duplicated typewriter overlay state across all 6 search components, zero text/button overlap down to `320px`, and accessible reduced-motion static placeholder fallbacks.
 
 ## ADR-009: Stepped Directional Scroll with User-Configurable Sticky Preferences
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Long catalog browsing sessions require maximum screen estate without jarring header flickering or abrupt margin gaps upon docking.
 - **Decision**: Implement session-isolated 3-state stepped continuous scroll in `useScrollDirection` (arrival dock guard, top-toolbar synchronization, physical slide translations) paired with user preference persistence (`Smart Auto-Hide` vs `Always Fixed` in `usePreferencesStore`).
 - **Consequences**: Smooth GPU-accelerated transform translations (`transition-transform duration-300`), zero layout gaps on filter docking, personalized reading controls.
 
 ## ADR-010: Universal Multi-Language Translations & Reader Handoff Engine
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Classic public domain works (e.g., *Don Quixote*, *The Odyssey*, *Les Misérables*, *Faust*) exist in multiple international translations and bilingual editions across the 78,000+ volume Gutenberg catalog.
 - **Decision**: Implement `useBookTranslations` to aggregate, match, and group international editions and bilingual translations using TanStack Query caching, paired with an interactive `<Globe />` dropdown in the Reader navigation header for 1-click seamless reading handoff *(hardened in `v2.9.149` via `TRANSLATIONS_QUERY_TIMEOUT_MS = 4000` `.abortSignal()` query bounds, multi-`work_id` `seenEditionBookIds` deduplication, and fail-closed `CatalogProviderError` `503`/`504 no-store` responses in `/api/books/translations/route.ts` so Edge PoPs never cache outage payloads as `200 []`)*.
 - **Consequences**: Universal access across 20+ international languages directly inside the reader without returning to search.
 
 ## ADR-011: Zero-CLS Header Hydration & Dynamic Active Icon Fill Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Hydrating localStorage counts and auth status during SSR $\to$ client transition caused visible Cumulative Layout Shift (CLS) and horizontal element repositioning.
 - **Decision**: Lock responsive bounding boxes 1:1 between skeleton placeholders and client buttons, and replace variable-width text number badges with dynamic SVG icon fills (`fill-primary` on Bookmark, `fill-destructive` on Heart) when items exist.
 - **Consequences**: Mathematical Zero Cumulative Layout Shift (CLS = 0), clean minimalist editorial aesthetic, zero text/icon overlap.
 
 ## ADR-012: Unified Portaled Drawer Architecture & Mutual Exclusivity for Reader Modals
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: In-reader tools (Table of Contents, Full-Text Search, Typography & Appearance Controls, and Language Editions) had divergent rendering mechanisms—some rendered via `createPortal`, while others were rendered inline within header JSX. Furthermore, uncoordinated modal state allowed overlapping dialog backdrops that blocked toolbar interactions, trapped clicks, and inadvertently dismissed the mobile drawer tray.
 - **Decision**: Elevate the portaled reader tool dialogs (`ReaderTocDrawer`, `ReaderSearchDrawer`, `ReaderControls`, `ReaderLanguageDrawer`, plus subsequent `ReaderAnnotationsDrawer` and `DownloadDrawer`) into dedicated components (`createPortal(..., document.body)`). Centralize modal visibility at the parent reader page level with strict mutual exclusivity (opening one closes the others, while re-clicking toggles closed). Elevate the reader header to `z-[10000]` so toolbar triggers remain interactive above modal backdrops, and decouple drawer lifecycle so the mobile tray only retracts upon explicit handle action.
 - **Consequences**: Deterministic modal exclusivity, zero backdrop event interception, unified theme-aware palette tokens across all 3 reading modes (Light, Sepia, Dark), seamless page-flipping during tool navigation, and 100% co-located test coverage.
 
 ## ADR-013: Headless Continue Reading Ledger, Authentic Telemetry & Two-Way Metadata Synchronization
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: The application required a dedicated, tactile Bookmarks & Continue Reading ledger (`/?view=bookmarks`) to allow readers to immediately resume active public domain volumes. Prior to this decision, volumes accessed directly via URL (e.g. `/read/55179`) had active reading positions saved in `useReaderStore`, but lacked cached book metadata in `useBookshelfStore`, causing bookmark cards to render generic Gutenberg fallbacks (`Gutenberg Volume #55179` and `Public Domain Author`). Furthermore, books added to user bookshelves without any active reading telemetry were appearing on bookmarks with contradictory "Never opened" badges, and clearing reading progress conflated reading telemetry with user bookshelf curation.
 - **Decision**: Architect a headless, provider-agnostic ledger hook (`useContinueReadingLedger.ts`) governed by four core principles:
   1. **Strict Telemetry Enrollment**: A book is enrolled into the ledger strictly when active reading coordinates exist (`readingPositions` map entry) or progress is greater than zero (`readingProgress > 0`), ensuring zero unopened books appear on the Bookmarks page.
@@ -83,7 +83,7 @@
 - **Consequences**: 100% authentic title and author presentation across all active volumes, mathematical zero "Never opened" artifacts on bookmarks, clean decoupling between user library curation and reader coordinates, and fluid, warm route transitions across reading sessions.
 
 ## ADR-014: Deletion Tombstones, Cloud Reading Progress Synchronization & Persistent Worker Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: 
   1. Multi-device cloud sync: Deleting a book on one client allowed remote Supabase records or secondary devices to resurrect the deleted volume as a "ghost" on subsequent sync cycles.
   2. Reading progress cloud sync: Reading coordinates were previously persisted solely in browser `localStorage`, preventing readers from seamlessly continuing reading across desktop, tablet, and mobile devices.
@@ -99,13 +99,13 @@
 - **Consequences**: Zero ghost volume resurrections across devices, cross-device reading continuity for authenticated users with zero disruption to guest mode, zero Web Worker spawning lag on slider tweaks, clean touch text selection ergonomics, and 100% co-located test coverage across 120 test suites (906 tests).
 
 ## ADR-015: Adoption of Privacy-First Vercel Web Analytics and Real User Speed Insights
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Bookarium required operational visibility into aggregate reader volume, referring domains, popular catalog genres, and real-world Core Web Vitals (LCP, INP, CLS) across diverse mobile and desktop devices. However, commercial analytics networks (e.g. Google Analytics, Meta Pixels, Mixpanel) rely on intrusive tracking cookies, persistent cross-site device fingerprinting, and advertising profiling—violating Bookarium's foundational commitment to digital sovereignty and requiring disruptive cookie consent banners under the EU ePrivacy Directive (Article 5(3)).
 - **Decision**: Adopt cookie-free `@vercel/analytics` (`<Analytics />`) and `@vercel/speed-insights` (`<SpeedInsights />`) in the root application layout (`src/app/layout.tsx`). Telemetry operates via Vercel Inc. as a processor on ephemeral cryptographic session hashes (derived from incoming request IP, User-Agent, and a daily-rotating salt) discarded automatically within 24 hours without writing tracking cookies, persistent `localStorage` identifiers, or permanent IP profiles. Edge infrastructure (Vercel WAF/firewall and endpoint rate limiters) separately inspects request IPs transiently for DDoS/abuse mitigation and short-lived operational security logs under GDPR Article 6(1)(f), while `next/font/google` self-hosts fonts at build time. Environment identifiers are managed strictly on Vercel's infrastructure during production deployment, ensuring zero credentials exist in git, and `src/app/privacy/page.tsx` + `src/components/presentation/Footer.tsx` document this behavior transparently.
 - **Consequences**: Aggregate visibility into site health, traffic volume, and real-world Core Web Vitals alongside full GDPR/ePrivacy transparency; lightweight ~1.5KB deferred scripts; 100% compliant with EU ePrivacy Article 5(3) cookie-banner exemptions; zero private credentials in git; zero advertising or cross-site tracking.
 
 ## ADR-016: Technical SEO Architecture, Dynamic OpenGraph & Upstream Rate-Shielding
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Bookarium indexes over 78,000+ public domain literary classics, but previously lacked search engine crawl directives, canonical sitemaps, rich social preview cards (OpenGraph / Twitter), and book-specific metadata on `/read/[id]`. Consequently, links shared on social messaging platforms (Discord, Twitter/X, LinkedIn, WhatsApp) lacked cover images or synopses, and search engines could not index individual literary volumes. Furthermore, opening the catalog to crawlers carried the risk of search engine bots spidering infinite keyword and filter permutations (`?search=*`, `?topic=*`), which could overload catalog API endpoints and upstream public domain origins.
 - **Decision**: Architect a comprehensive, non-breaking technical SEO and rate-shielding engine governed by four core principles:
   1. **Crawler Parameter Disallowance (`robots.ts`)**: Explicitly instruct search engine bots via `robots.ts` to disallow crawling on query parameters (`/*?*search=*`, `/*?*topic=*`, `/*?*languages=*`) and private account/API routes (`/api/*`, `/auth/*`, `/account`), strictly restricting crawling to clean canonical paths (`/`, `/privacy`, `/read/`).
@@ -119,7 +119,7 @@
 - **Consequences**: Archival-grade search engine discoverability across the top 5,000 public-domain volumes, clean crawler-accessible cover/OG image URLs with zero `404` schema assets, authentic SSR `/read/[id]` content + HTTP `404`/`noindex` protection against soft-404s, protected Vercel/Supabase/R2 quotas via `24h` Data Cache and `30d` Edge cover caching, zero visual UI or client transition regression, zero leaked plain-text `/api/books/content` exposure, 0 XSS vulnerabilities, and 100% co-located test coverage across all SEO route handlers and utilities.
 
 ## ADR-017: Canonical Gutenberg Heading Normalization & Reading Coordinate Harmonization
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: 
   1. **Gutenberg Chapter Segmentation Mismatch**: In Project Gutenberg books featuring front-matter Tables of Contents, naive fixed-length 10-character string slicing (`.slice(0, 10)`) caused character alignment failures between TOC listings and body headings. For double-digit chapters (e.g. `CHAPTER 10`), the 10-character slice was `"chapter 10"`, matching the body heading. However, for single-digit chapters (Chapters 1–9), the TOC slice included a trailing space (e.g. `"chapter 1 "`, length 10) while the standalone body heading had no space (`"chapter 1"`, length 9). Because `"chapter 1 "` !== `"chapter 1"`, single-digit TOC lines were never deduplicated, leaking into the volume as 9 empty phantom chapters with only 30–50 characters of text (as seen in Jules Verne's *A Journey to the Centre of the Earth*, `read/18857`). Furthermore, chapter display titles in the Table of Contents drawer remained bare numbers (`CHAPTER 1`) even when the front-matter TOC contained descriptive subtitles, or Roman numeral listings like `I. THE HIRED CAR 1` (as seen in Louis Tracy's *Cynthia's Chauffeur*, `read/31472`).
   2. **Reading Coordinates Discrepancy**: In `BookmarkCard.tsx`, the card displayed `volume.chapterPage` (chapter-relative page) and added `+ 1` to `chapterIndex`, while `ReaderFooter.tsx` displayed `volume.globalPage` (book-wide page) and `useReaderSession.ts` indexed Section 0 as Preamble and Section 1 as Chapter 1. Consequently, a user reading Chapter 1 on Global Page 3 saw "Chapter 2 • Page 2" on the bookmark card, but "Page 3 of 150" upon clicking Resume.
@@ -135,7 +135,7 @@
 - **Consequences**: Complete elimination of phantom TOC ghost chapters on Verne/Wells/Doyle masterworks; exactly 44 authentic chapters produced for `read/18857`; rich, commercial-grade chapter titles with authentic subtitles across both Roman and Arabic numeral books (`read/31472`); mathematical 0% drift across parser documentation; 100% preservation of multi-part books and unnumbered anthologies; unified reading coordinates across all UI surfaces; opt-in italic preservation cleanly shared between `.html` and `.epub` exporters without reader pagination drift; and elimination of server-side rendering latency on cold reader route transitions.
 
 ## ADR-018: Browser-Native Web Speech Synthesis Narration Engine
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Readers requested synchronized audio narration for classic books. Commercial cloud text-to-speech APIs (e.g. ElevenLabs, Google Cloud TTS, Amazon Polly) require paid API keys, expose user reading telemetry to external networks, introduce audio streaming latency, and violate Rule 4 (Zero API Key Requirement & Public Domain Integrity).
 - **Decision**: Architect a zero-cost, zero-key audio narration subsystem (`src/hooks/reader/useReaderSpeech.ts`) utilizing the browser's native `window.speechSynthesis` API:
   1. **Dynamic Voice Discovery**: Enforce asynchronous speech voice discovery across OS synthesis engines (macOS, Windows, iOS, Android, Linux) with language-matching filters.
@@ -148,7 +148,7 @@
 - **Consequences**: 100% offline-capable, zero-cost audio narration; zero API keys or external server dependencies; accurate, annotation-safe synchronization across plain-text and EPUB editions (retained when paused and kept in view above controls); instant bookmark- and scroll-aware playback anchoring without unsolicited page jumps; crisp, distortion-free corner geometry when minimizing and expanding the narration bar across desktop, tablet, and mobile; 100% test coverage with MSW and simulated `SpeechSynthesis` mock suites.
 
 ## ADR-019: Commonplace Book, Scholar Annotations & Mobile PWA Manifest
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Readers of literary classics actively highlight passages, record reflections, and compile commonplace notes. Modifying or injecting annotations directly into raw Gutenberg text strings risks corrupting source text and breaking virtual pagination column layouts. Furthermore, mobile readers desired an installable, app-like reading experience without app store gatekeepers.
 - **Decision**: Architect an offline-first Commonplace Book and scholar annotation subsystem:
   1. **Non-Destructive Text Selection**: Capture text selections via `window.getSelection()` and record relative character offsets within chapters, preserving source text purity.
@@ -158,7 +158,7 @@
 - **Consequences**: Rich scholar tools and marginalia without modifying book source text; instant multi-book commonplace compilation; offline note-taking; installable mobile PWA experience; 100% co-located unit test coverage across annotation stores and UI components.
 
 ## ADR-020: Unabridged Offline Book Storage via Native IndexedDB Engine & LRU Eviction
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Refined in `ADR-082`, `ADR-086`, and `ADR-089` for `cover_cache` LRU, single-transaction dual-store reads, `{ cache: 'force-cache' }` reuse, and binary `archiveBlob` storage limits)*
+- **Status**: Accepted *(Refined in `ADR-082`, `ADR-086`, and `ADR-089` for `cover_cache` LRU, single-transaction dual-store reads, `{ cache: 'force-cache' }` reuse, and binary `archiveBlob` storage limits)*
 - **Context**: Bookarium's offline-first architecture allows readers to read without active internet connectivity. However, browser `localStorage` enforces a strict 5MB quota shared across all keys, making it impossible to store unabridged plain-text volumes (which typically span 500KB to 3MB each). Attempting to store multiple unabridged books in `localStorage` triggers `QuotaExceededError` crashes.
 - **Decision**: Architect a native, zero-dependency `IndexedDB` storage engine (`src/lib/offline-storage.ts`) dedicated to full book texts:
   1. **Dedicated Versioned Database**: Create a versioned IndexedDB database (`bookarium-offline-db` -> subsequently evolved to `BookariumOfflineDB` v2 in `ADR-080` Item 85 with `offline_books` and `300`-entry `cover_cache` object stores).
@@ -168,7 +168,7 @@
 - **Consequences**: Readers can store dozens of unabridged classic masterworks directly in browser storage; zero risk of blowing the 5MB `localStorage` quota; instant sub-millisecond reader loading for downloaded volumes; fully functional offline reader.
 
 ## ADR-021: Clean Path URL Architecture via Next.js Edge Rewrites
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Originally, Bookarium switched views using query parameters (`/?view=bookshelf`, `/?view=favorites`, `/?view=notebook`, `/?view=bookmarks`). Query parameter URLs feel unpolished, look cluttered when shared, and conflict with standard SEO canonical URL patterns. However, migrating to separate Next.js route directories (`/bookshelf/page.tsx`, etc.) would cause full React unmount/remount cycles during navigation, destroying filter states, audio speech playback, and search results.
 - **Decision**: Implement a Clean Path URL architecture using Next.js `rewrites()` in `next.config.ts`:
   1. **Edge Rewrites**: Rewrite clean top-level paths (`/catalog`, `/bookshelf`, `/notebook`, `/bookmarks`, and legacy alias `/favorites` opening Bookshelf's virtual `Favorites` shelf) to the root page (`/`) at the Next.js routing layer.
@@ -177,7 +177,7 @@
 - **Consequences**: Commercial-grade, clean, human-readable URLs for all library views; zero unmount/remount cycle overhead for client SPA state; 100% backward compatibility for existing bookmarks and shared links.
 
 ## ADR-022: API Proxy Hardening, Anti-SSRF Allowlisting & Sliding-Window Rate Limiting
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Transport scope evolved: Gutendex `/api/books` dependency retired in `ADR-080` Item 67 and runtime Project Gutenberg `/api/books/content` proxy retired in `ADR-084` in favor of private Cloudflare R2 via `isAllowedR2EndpointUrl`)*
+- **Status**: Accepted *(Transport scope evolved: Gutendex `/api/books` dependency retired in `ADR-080` Item 67 and runtime Project Gutenberg `/api/books/content` proxy retired in `ADR-084` in favor of private Cloudflare R2 via `isAllowedR2EndpointUrl`)*
 - **Context**: Bookarium originally proxied requests to public Project Gutenberg / Gutendex servers via `/api/books` and `/api/books/content` to circumvent CORS restrictions. Without strict defensive controls, open proxy endpoints can be exploited for Server-Side Request Forgery (SSRF), path traversal, or distributed denial-of-service against upstream volunteer infrastructure, triggering upstream IP bans.
 - **Decision**: Implement multi-layered security barriers on API proxy routes:
   1. **Anti-SSRF Allowlist**: Strictly constrain content fetch URLs to canonical Gutenberg endpoint templates (`https://www.gutenberg.org/ebooks/${id}.txt.utf-8` and `/cache/epub/${id}/pg${id}.txt`), completely rejecting arbitrary user-supplied target URLs *(runtime PG proxying subsequently retired completely in `ADR-084`; `/api/books/content` now strictly validates private R2 endpoints via `isAllowedR2EndpointUrl`)*.
@@ -197,7 +197,7 @@
 - **Consequences**: Eliminates untrusted client-side JSON payload ingestion, Last-Write-Wins (`updatedAt`) future-timestamp poisoning against cloud outboxes, and forged book metadata spoofing on public scholar profiles while maintaining 100% offline-first reading and seamless multi-device cloud synchronization.
 
 ## ADR-024: Zero-Latency Client Navigation Fast-Path & Decoupled Crawler Metadata
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Originally, in commit `b73cd94`, `/read/[id]/layout.tsx` served OpenGraph/Twitter cards and Schema.org JSON-LD via an outbound external API request that suffered multi-second latency spikes on client transitions (subsequently replaced cleanly with dedicated Supabase `public.books` and bundled `FEATURED_HERO_BOOKS` fixtures when Gutendex was retired in `ADR-080`). Even against Supabase, internal client navigation (`router.push('/read/[id]')`) previously incurred unnecessary server metadata work even though the client reader already possessed the book in memory.
 - **Decision**: Architect a bifurcated metadata resolution and rendering strategy in `src/app/read/[id]/layout.tsx`:
   1. **Client-Side Navigation Detection (Fast-Path)**: Inspect incoming request headers via `headers()` for Next.js internal transition flags (`rsc === '1'`, `next-router-state-tree`, `accept: text/x-component`). When detected, immediately bypass outbound network calls and generate instant fallback metadata in 0ms using multi-tier static fixtures (`FEATURED_HERO_BOOKS`) and synthetic volume identifiers.
@@ -207,7 +207,7 @@
 - **Consequences**: Restores authentic 0ms instant transitions when opening books from Bookmarks, Favorites, Bookshelf, and Catalog; eliminates Next.js server stalls on `/read/[id]`; preserves 100% SEO, social sharing cards, and Schema.org compliance for external search crawlers.
 
 ## ADR-025: Completed Reading State Latch, Native Inset Search Architecture & Library Navigation Streamlining
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Readers who completed a volume (100% progress) and resumed it from Bookmarks or Catalog previously encountered state regressions where reading progress and status could revert to "in-progress" or calculate inaccurate progress offsets.
   2. The Catalog hero search bar relied on a compound flex container simulating `:focus-within` around both the text input and the submit button, creating visual inconsistency and an unnatural focus glow compared to the native `<input>`-centric search bars across Bookshelf, Favorites, Bookmarks, and Notebooks.
@@ -236,7 +236,7 @@
   - Maximum fault isolation and granular regression prevention with test suites expanded to > 1,000 unit and integration tests across 127 suites, strictly maintaining >= 80% coverage on all metrics (Rule 3) *(subsequently scaled to `287` suites and `95/95/92/85` V8 floors)*.
 
 ## ADR-026: Enterprise Polymorphism, Encapsulation & Code Redundancy Elimination
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: An enterprise audit of code polymorphism, encapsulation, and code redundancy revealed duplicated code and missing domain abstractions across multiple subsystems:
   1. Data Layer: Repetitive Gutenberg format dictionary parsing and Supabase cloud row conversion were scattered across `useBookshelfStore.ts`, and offline sync command processing relied on a 40-line `if-else` ladder.
   2. Presentation Layer & Navigation: `Navbar.tsx` manually repeated 5 copy-pasted `<button>` blocks with identical active class logic, while `src/app/page.tsx` contained over 12 nested ternaries to switch section headers, search placeholders, and empty states.
@@ -259,7 +259,7 @@
   - Test suite expanded to 1,051 tests across 133 suites with 100% pass rate and zero TypeScript compiler errors.
 
 ## ADR-027: Reading Habit Telemetry, Annual Goals, and Extensible Accolade Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Milestone 3, Point 3 requires tracking daily reading activity timestamps to compute consecutive reading streaks, estimated hours read, and annual reading challenge goals in the Account dashboard. Furthermore, the product roadmap envisions a seamless future expansion into Literary Accolades (Milestone 4) and a Community Hub (Milestone 5). Reading session telemetry must be captured without reader latency, without intrusive popups, and must operate 100% offline-first (Rule 4) with optional Supabase cloud sync and strict RLS (Rule 9).
 - **Decision**:
   1. **Deterministic Analytics Engine (`src/lib/reading-analytics.ts`)**: Implement pure mathematical algorithms for consecutive reading streaks (`calculateStreak`), longest streak, 7-day calendar activity indicators, reading duration formatting, and annual challenge progress (`calculateAnnualGoalProgress`). Provide a 1-day grace period where yesterday's active streak remains valid until midnight today. Define extensible `ReadingSessionTelemetry` types ready to feed Milestone 4 accolade rules.
@@ -274,7 +274,7 @@
   - Extensible event foundation ready to unlock Milestone 4 literary accolades and Milestone 5 community sharing without database rewrites.
 
 ## ADR-028: Analytical Table of Contents Deduplication & Cross-Reference Protection Invariants
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: 19th-century Victorian literature on Project Gutenberg (e.g. Austin Bidwell's *Bidwell's Travels, from Wall Street to London Prison*, `read/24739`) often features extensive "Analytical" or "Descriptive" Tables of Contents where each chapter entry contains a detailed 200–600 character narrative synopsis ending with a printed original book page number. Because these synopses exceed standard heading lengths (`TOC_MAX_HEADING_LENGTH: 180`), and because 50+ chapter analytical TOCs span up to 25,000–30,000 bytes (exceeding previous `TOC_SEARCH_WINDOW_BYTES: 9000`), the parser previously treated each TOC entry as an independent 1-page chapter, resulting in double-chapter parsing (50 synopsis chapters + 50 real chapters = 100 chapters). Furthermore, any fix in the chapter segmentation engine had to guarantee 100% non-breaking safety for all existing books and strictly protect against false-positive suppression from in-body chapter cross-references.
 - **Decision**:
   1. **Expanded TOC Search Window**: Expand `TOC_SEARCH_WINDOW_BYTES` in `GUTENBERG_PARSER_CONFIG` from `9000` to `45000` bytes to fully encompass large analytical tables of contents across Victorian and multi-volume masterworks.
@@ -291,7 +291,7 @@
   - Guaranteed mathematical immunity protecting authentic narrative chapters from suppression when referenced in subsequent body text, footnotes, or appendices.
 
 ## ADR-029: Dual Immersion Telemetry (Reading vs. Listening) & 5-Minute Active Streak Threshold
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: In ADR-027, reading session telemetry was established with a 2-minute idle detection guard and visibility change flush. However, two behavioral and qualitative gaps were identified:
   1. Background Tab Reading vs. Narration: When a user left the reader tab to work or browse in another tab, the browser tab became hidden (`document.visibilityState === 'hidden'`), immediately pausing reading time tracking. While this is correct for visual reading (preventing phantom reading time accumulation), it disrupted the user journey for Text-to-Speech (TTS) narration (`useReaderSpeech`). Users listening to audio narration naturally switch tabs or keep the reader in the background while listening, causing their listening immersion time to be completely discarded.
   2. Streak Qualification Standard: Previously, any positive reading activity (even 1 second) instantly qualified the daily streak. Opening a book for a split second accidentally granted a daily streak badge without any genuine literary immersion, diluting habit formation and streak integrity.
@@ -308,7 +308,7 @@
   - 100% backward-compatible, offline-first, and zero-error test suite co-evolution across stores, hooks, cards, and types.
 
 ## ADR-030: Deterministic Literary Accolades, Tactile Ex-Libris Bookplates & Showcase Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Milestone 4, Point 1 specifies the creation of a deterministic Literary Accolades & Ex-Libris Bookplate system. Bookarium readers need tangible, classical recognition for reading milestones, streaks, temporal era exploration, scholarship, and audio immersion. The system must operate 100% offline-first for guest readers, sync seamlessly to Supabase with granular Row Level Security (Rule 9) when authenticated, and embody Bookarium's tactile skeuomorphic design language (classical woodcut borders, Latin mottos, wax-seal stamp celebrations, 3D perspective mouse tilt, and mobile haptic feedback).
 - **Decision**:
   1. **Canonical Accolade Catalog (`src/config/accolades-config.ts`, `src/types/accolades.types.ts`)**: Define 10 literary accolades across 5 thematic categories (Streaks, Immersion, Exploration, Scholarship, Curation) and 4 visual tiers (Parchment Bronze, Specular Silver, Gilded Gold, Obsidian Masterwork), each equipped with authentic Latin mottos (e.g. *Nulla Dies Sine Linea*, *Per Aspera Ad Astra*, *Labor Omnia Vincit*, *Ex Oriente Lux*, *Tempus Fugit*).
@@ -327,7 +327,7 @@
   - Milestone 4 Point 1 fully achieved and verified on the living roadmap.
 
 ## ADR-031: Global Encapsulation, Polymorphic Strategy Dispatching & Layout DRY Refactoring
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: As Bookarium expanded with interactive annotations, multiple reading themes, 3D preview physics, and complex account analytics, several subsystems exhibited code bloat and tight coupling:
   1. `NotebookView.tsx` exceeded 970 lines, mixing catalog filtering, pagination, citation clipboard writing, color swatch popovers, reflection draft editing, and deletion modals in a monolithic component.
   2. The delete annotation confirmation dialog was duplicated with identical logic across `ReaderAnnotationsDrawer.tsx`, `NotebookView.tsx`, and `read/[id]/page.tsx`.
@@ -360,7 +360,7 @@
   - Zero test regressions; test suite expanded to 147 test suites, 1,176 tests, maintaining >92% test coverage.
 
 ## ADR-032: Canonical 4-Tier Reading Challenge Ladder, Anti-Tamper Progression & Accolade Visual Stabilization
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: 
   1. The previous Annual Reading Challenge in `AccountHabitsCard.tsx` allowed arbitrary user editing of the annual target (e.g. setting goal = 1), enabling readers to trivially trigger the highest Masterwork accolade (*The Laureate's Crown*) without genuine literary reading effort.
   2. The Ex-Libris Accolades compendium lacked intermediate curation honors between starting the library and the pinnacle 52-volume Masterwork award.
@@ -391,7 +391,7 @@
   - All 147 test suites (1,179 tests) passing with >92% test coverage.
 
 ## ADR-033: Opt-In Public Scholar Profiles, Zero-PII Privacy Architecture & Dynamic Social Metadata
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Bookarium previously restricted all reading milestones, streaks, and Ex-Libris bookplates to private local sessions. Readers lacked a dignified, classical way to share their reading journeys, literary mottos, and curated public domain bookshelves (Milestone 4, Point 2).
   2. Publicly discoverable profiles present privacy and account enumeration risks if not strictly governed by an opt-in model and zero-PII data isolation.
@@ -430,7 +430,7 @@
   - Full test co-location and anti-regression coverage maintained across all new components, stores, and route handlers.
 
 ## ADR-034: Next.js 16 Route Handler Strict Typing, SSRF Validation Separation & Test Performance Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Next.js 16 App Router strictly validates route exports in `src/app/**/route.ts` against HTTP handler signatures (`GET`, `POST`, etc.), disallowing ancillary utility exports such as `isSafeUpstreamUrl` and `sanitizeUpstreamUrl`.
   2. JSDOM simulation overhead across 154 parallel test suites caused thread thrashing, high worker latency, and test suite bloat (taking ~32s+).
@@ -454,7 +454,7 @@
   - Overall test suite speedup of ~25% across all 154 suites (1,245 tests) while maintaining >92% test coverage.
 
 ## ADR-035: Authoritative Cloud Synchronization, Next.js 16 Edge Proxy Migration & Zero-CLS Syncing Indicator
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) *(Refined in `ADR-086` for opt-in passive `useAuthStore` `minSyncIntervalMs` profile sync deduplication)*
+- **Status**: Accepted *(Refined in `ADR-086` for opt-in passive `useAuthStore` `minSyncIntervalMs` profile sync deduplication)*
 - **Context**:
   1. Peer-to-peer merge between browser `localStorage` and Supabase caused race conditions where books deleted on another device were re-uploaded and resurrected as ghosts.
   2. Next.js 16 edge middleware (`src/middleware.ts`) experienced unhandled fetch errors on network timeout/offline states, crashing route transitions.
@@ -475,7 +475,7 @@
   - Route navigation resiliency on offline and flaky connections.
 
 ## ADR-036: Airtight Jurisdictional Copyright Governance, Regional Streaming Gatekeeper (HTTP 451) & Edge Geo-Context Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Project Gutenberg operates under US copyright law (17 U.S.C. § 304), clearing works published on or before 1930 (as of 2026). However, in international jurisdictions governed by the Berne Convention, copyright extends based on author and translator lifespans:
      - European Union (EU 27), UK, Canada, Australia, New Zealand, Japan: **Life + 70** (author/translator death year $\le 1955$).
@@ -504,7 +504,7 @@
   - Full conformance with Next.js 16 App Router compiler validation.
 
 ## ADR-037: Dedicated Supabase PostgreSQL Catalog via Strangler Fig Pattern (Phase 1: Provider Seam Refactoring)
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active) (Provider Seam Retained; Legacy `gutendex-provider.ts` Retired & Superseded by `curated-fallback.ts` in ADR-080)
+- **Status**: Partially Superseded (Provider Seam Retained; Legacy `gutendex-provider.ts` Retired & Superseded by `curated-fallback.ts` in ADR-080)
 - **Context**:
   1. Bookarium originally relied on the public Gutendex REST API for catalog metadata queries, author lifespans, and book discovery, which posed external availability risks and lacked custom database indexes.
   2. Introducing `ICatalogProvider` and `query-parser.ts` via the Strangler Fig pattern paved the way for a dedicated Supabase PostgreSQL catalog (`public.books`) — culminating in full Gutendex retirement and zero-network bundled curated fallback (`src/lib/catalog/curated-fallback.ts`) under `ADR-080` (Decision Item 67).
@@ -524,7 +524,7 @@
   - Full architectural decoupling of catalog query parsing, upstream transport, error translation, and HTTP delivery.
 
 ## ADR-038: Dedicated Supabase PostgreSQL Catalog via Strangler Fig Pattern (Phase 2: Schema Co-Evolution, Ingestion Pipeline & Dual Provider Fallback)
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Phase 1 established the canonical catalog provider abstraction (`ICatalogProvider`, `CatalogQueryOptions`, `CatalogQueryResult`) and decoupled query parsing from route handling.
   2. To achieve dedicated database independence, sub-50ms search latency, and zero dependency on third-party API availability, Bookarium requires a native PostgreSQL catalog in Supabase.
@@ -568,7 +568,7 @@
      - Added an optional `content TEXT` column to `public.books` using idempotent DDL (`ALTER TABLE public.books ADD COLUMN IF NOT EXISTS content TEXT;`) *(subsequently retired in `ADR-087` Item 6 once plain text moved strictly to private Cloudflare R2)*.
      - Synchronized TypeScript types (`Row`, `Insert`, `Update`) and documented in `README.md`.
   2. **Bandwidth-Shielded Catalog Queries (`src/lib/catalog/supabase-provider.ts`)**:
-     - Defined `CATALOG_METADATA_COLUMNS` explicitly omitting `content` from catalog queries, guaranteeing that 32-book catalog searches transfer zero plain-text bytes over the wire.
+     - Defined `CATALOG_METADATA_COLUMNS` explicitly omitting `content` from catalog queries, guaranteeing that 32-book catalog searches transfer zero plain-text bytes over the wire *(subsequently refined to 24-book batches in `v2.9.167`)*.
   3. **Multi-Tier Regional Copyright Gatekeeper (`src/app/api/books/content/metadata-cache.ts`)**:
      - Upgraded `resolveBookMetadata` to check dedicated Supabase `public.books` first (verifying author lifespans in <15ms without external requests), with bundled `FEATURED_HERO_BOOKS` fallback and `HTTP 451` enforcement (originally also fixing the trailing slash on the legacy Gutendex fallback before its complete retirement in `ADR-080`).
   4. **Multi-Tier Content Streaming & Safe Mirror Redundancy (`src/app/api/books/content/route.ts`, `url-validator.ts`)**:
@@ -581,7 +581,7 @@
   - Active `CATALOG_METADATA_COLUMNS` projection isolation and Supabase-backed regional `HTTP 451` gatekeeping (`Decision` items 2 and 3) continue protecting catalog queries and non-US reader routes with sub-15ms metadata verification and zero catalog text bloat.
 
 ## ADR-040: Autonomous Full-Catalog Gutenberg Ingestion & Periodic GitHub Actions Synchronization
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Under ADR-037 and ADR-038, eliminating runtime reliance on third-party REST APIs (`gutendex.com`, subsequently decommissioned completely in `ADR-080`) required hosting the full ~72,000+ public domain catalog metadata natively inside Supabase PostgreSQL (`public.books`).
   2. Storing raw novel text for 72,000 books would consume ~36 GB, exceeding Supabase's 500 MB free quota by 70x. Conversely, storing metadata only (`title`, `authors`, `birth/death years`, `subjects`, `bookshelves`, `languages`, `formats URLs` — with `formats` subsequently retired in `ADR-087` Item 5) requires $\approx 1.4\text{ KB}$ per row ($\approx 100\text{ MB}$ total), utilizing only $\approx 20\%$ of the free database tier.
@@ -611,7 +611,7 @@
   - Complete elimination of third-party search availability dependencies.
 
 ## ADR-041: Declarative Copyright Subsystem Encapsulation & Unified Presentation Isolation
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Previously, copyright status calculations were scattered across 8 separate presentation components (`BookCard`, `BookPreviewModal`, `BookmarkCard`, `BookshelfRack`, `DownloadDrawer`, `BookshelfMobileModal`, `BookshelfSpine`, `NotebookView`). Each component manually subscribed to `useJurisdictionStore`, extracted author lifespans, executed `isBookPublicDomainInJurisdiction`, and formatted ad-hoc warning badges.
   2. This violated the Single Responsibility and DRY principles, creating maintenance friction whenever jurisdictional rules or badge styling changed.
@@ -633,7 +633,7 @@
   - 100% adherence to international public domain copyright boundaries.
 
 ## ADR-042: Synchronized Dynamic SSR, Jurisdictional Edge Cookie Seeding & Zero-Flash Pre-Hydration Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. On initial page load, visitors experienced an abrupt visual flash/swap: the Featured Hero Book displayed *Frankenstein* (Book #0) and the Classic of the Day displayed *Pride and Prejudice* (Book #1342) before abruptly jumping post-hydration to the actual hourly and daily books.
   2. This occurred because `HeroSearch.tsx` defined `getHourlyServerSnapshot = () => 0` and `idx = hasMounted ? (hourlyIndex % heroList.length) : 0`, while `EditorialQuoteSection.tsx` returned a static fallback when `!hasMounted`.
@@ -655,7 +655,7 @@
   - Zero React 19 hydration mismatch warnings across all supported geographic jurisdictions.
 
 ## ADR-043: Supabase PostgreSQL Query Statement Timeout Resolution via Estimated Planner Statistics
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. In `src/lib/catalog/supabase-provider.ts`, catalog searches executed against Supabase PostgreSQL `public.books` (78,086 rows) were intermittently timing out with PostgreSQL error `57014 (canceling statement due to statement timeout)` during peak load.
   2. Investigation revealed that the queries requested `{ count: 'exact' }`, forcing PostgreSQL to perform expensive sequential scans across tens of thousands of rows on every search query to calculate an exact total count.
@@ -671,7 +671,7 @@
   - Rock-solid primary Supabase catalog performance without degrading to upstream mirrors.
 
 ## ADR-044: Multi-Jurisdiction Copyright Governance, Digital Age Consent & Content Safety Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. Bookarium curates public domain literature across international borders. However, public domain definitions vary significantly across jurisdictions:
      - United States: Works published before 1930 (expanded annually under the Sonny Bono Copyright Term Extension Act) are public domain.
@@ -712,7 +712,7 @@
   - Safe, informed reading discovery with zero arbitrary censorship of historical literature.
 
 ## ADR-045: Literary Notebook Dynamic Font-Reflow Deep Linking, Transparent Dialogs & Smart Reading Milestones
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Literary Notebook Deep Linking Desynchronization**:
      - When scholars clicked "Read Passage" from the Literary Commonplace Notebook (`/notebook`) or selected an annotation inside the Reader Annotations Drawer, the reader route (`/read/[id]`) routinely failed to land on the correct passage or section.
@@ -753,7 +753,7 @@
   - Protection against accidental data loss and accidental reading progress overwrite.
 
 ## ADR-046: Mobile Floating Bottom Capsule Dock, Adaptive Bottom Sheet Filters & 2-Column Catalog Density
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Mobile Vertical Thumb Zone & Reachability Friction**:
      - Squeezing catalog filter triggers, view mode switchers, and pagination into a sticky top toolbar (`StickyCatalogToolbar`) on mobile viewports (< 640px) forced repetitive, awkward thumb reaches into the upper screen zone and consumed valuable reading estate immediately below the fixed navigation bar.
@@ -782,7 +782,7 @@
   - 100% non-breaking desktop preservation.
 
 ## ADR-047: Atomic Filter Staging, Multi-Dimensional Touch-Chip Multi-Selection & Immediate Fetch Feedback Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Immediate Execution Database Thrash**:
      - Previously, every chip tap or selection inside `AdvancedFilterDrawer` triggered an immediate state setter, firing a separate network request to `/api/books` and the database for each filter change. Readers selecting an era, topic, format, and language generated 4 sequential database calls before even viewing results.
@@ -819,7 +819,7 @@
   - 100% co-located test coverage co-evolved across all affected components, hooks, and catalog providers.
 
 ## ADR-048: Catalog Filter Bar Top-Margin Scroll Docking, Segmented Split-Button Quick Clear & Show Results Smooth Navigation
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Premature Scroll Stop (`scroll-mt-32`)**:
      - Adding `scroll-mt-32` (`scroll-margin-top: 8rem` / 128px) to `#catalog-section` in commit `df63527` inadvertently caused `scrollIntoView({ block: 'start' })` to halt scrolling 128px before the catalog section reached the top of the viewport. This left the sticky filter bar floating ~76px below the top (leaving an awkward ~12px gap under the 64px fixed Navbar with the bottom of HeroSearch exposed), preventing the filter bar from docking cleanly at the top margin.
@@ -844,7 +844,7 @@
   - 100% test coverage with zero regressions across all 169 test suites.
 
 ## ADR-049: Unified Collection Toolbar, Strict 2-Row Mobile Ergonomics, Multi-Shelf Pagination & Viewport-Aware Scroll Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Inconsistent Collection Controls & Visual Fragmentation**:
      - User personal collections (Bookshelf, Favorites *(consolidated as a virtual shelf inside Bookshelf in `ADR-080` Item 130)*, Bookmarks, and Notebook) each used divergent control primitives. Bookshelf and Favorites used a detached standalone `CollectionSearchBar` floating above separate rows; Bookmarks used an unstyled sub-bar; and Notebook featured an integrated card container (`bg-card border border-border rounded-xl shadow-booksaw`).
@@ -880,7 +880,7 @@
   - 100% authentic co-located test coverage across 175 test suites with zero regressions.
 
 ## ADR-050: Mobile Catalog Dock Inactivity Auto-Fade (1.4s), Biomechanical Touch-Swipe Ergonomics (Zero False Negatives) & Directional View Slide Transitions
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Mobile Floating Bottom Capsule Dock Visual Obstruction**:
      - On mobile screens, when users scrolled past 300px on the Catalog view, the floating bottom capsule dock (`[data-testid="mobile-catalog-dock"]`) was permanently rendered at full opacity. While convenient for quick navigation, keeping the dock continuously visible blocked reading content and book cards during prolonged browsing.
@@ -924,7 +924,7 @@
   - 100% test pass rate maintained across all 175 test suites with zero regressions.
 
 ## ADR-051: Continuous Circular Carousel Navigation, Scoped Tactile Media Queries & Cross-Route Directional Slide Handoff
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Post-Swipe Delayed Repaint Artifact ("Draws Back In")**:
      - During horizontal swipe navigation on mobile and tactile tablets, child elements carrying `className="animate-page-turn"` (`#book-grid-content`, `[data-testid="shelf-content-container"]`, `#notebook-content-anchor`, `bookmarks-filter`) had their animation overridden with `animation: none !important` via a parent transition selector.
@@ -956,7 +956,7 @@
   - 100% test pass rate maintained across all 175 test suites.
 
 ## ADR-052: Full-Surface Tactile Mobile Swiping, Unbiased Button/Link Gesture Tracking & Synthetic Click Cancellation
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Overzealous Touch Suppression**:
      - `useMobileViewSwipe.ts` previously aborted any touch beginning on `button` or `a` elements (`touchStartRef.current = null`).
@@ -983,7 +983,7 @@
   - Zero test regressions across all test suites.
 
 ## ADR-053: Semantic Book Tag Normalization, Zero-Truncation Single-Row Card Protection & Interactive Unabridged Taxonomy Popovers
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Ugly Character-Level Truncation**:
      - Book tags in `BookCard.tsx` called `extractBookTags(book.subjects, 2, 20)`, slicing raw Library of Congress Subject Headings (LCSH) at 20 characters with ellipsis (`...`).
@@ -1036,7 +1036,7 @@
   - 100% test pass rate maintained with comprehensive co-located tests.
 
 ## ADR-054: Root Body Modal Portaling, Clean Transform Keyframes, Transparent Collection Modals & Dual-Surface Speech Bar Isolation
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Containing Block Clipping on `position: fixed` Modals**:
      - Under the W3C CSS Transforms specification, any ancestor element with a non-`none` `transform` or `will-change: transform` establishes a local containing block for `position: fixed` descendants, clipping modals to the scrolled section rather than the browser viewport.
@@ -1059,7 +1059,7 @@
   - Consistent transparent modal presentation across all personal collection views.
 
 ## ADR-055: Reader Circles, Literary Symposiums (Dual Reading), Filter-First Shared Marginalia & Evolved 4-Tab Account Workspace Architecture
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Intimate Collective Reading vs. Social Clutter**:
      - Scholars want to read the same public domain volume together (**Dual / Collective Reading**) and see each other's highlighted passages and marginalia reflections in context, while clearly differentiating their own notes from a companion's notes.
@@ -1109,7 +1109,7 @@
   - Granular per-book RLS privacy guarantees and full territorial copyright compliance.
 
 ## ADR-056: Non-Breaking Tailwind CSS v4 Oxide Migration & Zero-Vulnerability Supply-Chain Overrides (`tinyglobby`)
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Dormant Transitive Glob Dependencies (`GHSA-vfj7-8cjw-p6xm`)**:
      - Legacy file-globbing libraries (`braces@3.0.3`, `micromatch@4.0.8`, `fast-glob@3.3.3`, and `chokidar@3.6.0`) triggered 7 high-severity `npm audit` warnings due to stack-exhaustion regular expression patterns in `braces`.
@@ -1131,7 +1131,7 @@
 
 
 ## ADR-057: App Router Route Handler Type Isolation, Upstream Mirror Header Defensiveness, and Webpack Build Stability
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Next.js 16 App Router Route Handler Type Isolation (`TS2344`)**:
      - Next.js strictly requires that App Router `route.ts` modules only export valid HTTP request handlers (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`) and route segment options.
@@ -1164,7 +1164,7 @@
   - Browser tabs render clean rounded icons with zero white border artifacts.
 
 ## ADR-058: WCAG 2.2 AA Modal Focus Management, TypeScript Strictness (no-explicit-any), RSC Static Architecture, Overlay Code-Splitting, and Phase 5 Monolith Decomposition
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **WCAG 2.2 AA Modal Ergonomics & ARIA Collision Resistance**:
      - Generic `Modal.tsx`, `ReaderDrawerShell.tsx`, and `AuthModal.tsx` lacked keyboard focus trapping (`Tab` / `Shift+Tab`) and active element restoration upon dismissal, causing keyboard focus to escape the modal layer into the background DOM or reset focus to document body on close.
@@ -1225,7 +1225,7 @@
 
 
 ## ADR-059: Layered Dual-Band Overlapping Highlights, Privacy-Preserving Fellow Scholar Attribution, and Next.js 16.4.3 Compatibility
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Overlapping Marginalia Visual Disambiguation**:
      - When a reader and a Fellow Scholar in a Literary Symposium highlighted intersecting text ranges, the previous flat rendering combined them into a single continuous dashed underline, rendering sub-phrase boundaries invisible and repeating trailing fellow attribution badges across each fragmented segment.
@@ -1258,7 +1258,7 @@
   - Full compatibility with Next.js 16.4.3 across all 7 verification quality gateways.
 
 ## ADR-060: Color-Nuanced Overlap Rings, Unified Symposium Marginalia Cards, 1-Click Fellow Saving, and Zero-CLS Reader Theme Cycling
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Overlapping Highlight Border Nuance**:
      - In `ReaderSurface.tsx`, the inner highlight of overlapping personal and fellow annotations used a generic `ring-1 ring-inset` class that defaulted to black in day/sepia modes and white in dark mode. Readers requested a nuanced border that harmonizes with the highlight's individual color palette (yellow, amber, mint, rose).
@@ -1375,7 +1375,7 @@
   - All test suites pass with zero `act(...)` warnings and `>= 85%` coverage across every metric.
 
 ## ADR-061: Tier-Adaptive Gliding Active Underline Bar in Navbar
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**: Top navigation tabs (`Catalog`, `Bookshelf`, `Favorites`, `Notebook`, `Bookmarks`) historically applied isolated CSS `border-b-2` bottom borders on active buttons. While functional, tab switching produced abrupt visual pop-in/pop-out transitions without spatial continuity. Replacing this with a blunt flat `h-0.5` bar or artificial glow degraded the sophisticated upward-tapered corner arcs inherent in the original `h-8 rounded border-b-2` button geometry.
 - **Decision**: Architect a Tier-Adaptive Gliding Active Underline Cradle in `src/components/presentation/Navbar.tsx` leveraging `usePerformanceTier` and canonical theme border tokens:
   1. **Exact Original Resting Shape (`h-8 rounded border-b-2`, Zero Glow)**: The shared indicator renders as an `inset-y-0 left-0 h-8 pointer-events-none border-b-2 rounded ${activeTheme.navActiveBorder}` box. At rest, the browser miters the 2px bottom border along the 4px corner arcs, producing an upward-tapered cradle that is 100% pixel-identical to the original button underline, with zero drop-shadow/glow noise.
@@ -1393,7 +1393,7 @@
   - Full test co-location with 32 unit tests covering fallback, gliding, directional bridging, resizing, and tier transitions, plus verified ribbon marker tests on BookmarkCard.
 
 ## ADR-062: Unified Personal Collection 'Downloaded' Filtering, Smart Bookshelf & BookmarkCard/Spine De-Duplication
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. *BookmarkCard Ribbon Top Detachment*: The notched silk bookmark ribbon marker on `BookmarkCard` historically applied `group-hover:translate-y-0.5`. On card hover, this translated the entire SVG downwards by 2px from `top: 0`, detaching the top border of the ribbon from the card border and leaving an awkward gap.
   2. *Redundant Downloaded Badge on BookmarkCard & BookshelfSpine Hover Modal*: Both `BookmarkCard` and the desktop hover modal on `BookshelfSpine` featured an interactive `Downloaded / Remove` pill in their top meta rows in addition to the dedicated 4-state offline toggle button in their bottom action bars, creating visual clutter and duplicate interaction targets. In addition, the bottom offline button in `BookshelfSpine` used `group-hover/offline-btn:inline` without flex centering, causing the button to elongate vertically on hover, and the spine hover modal lacked bottom cursor leeway across its `mb-3` gap.
@@ -1428,7 +1428,7 @@
   - Comprehensive co-located test coverage across 8 test suites with 100% passing tests and strict type safety.
 
 ## ADR-063: Zero-CLS Layout Stabilization, Bookmarks Card Hover/Focus Release, Mobile Rating Anti-Overlap & Default Catalog Sort Optimization
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. *Bookshelf Shelf-Switching CLS*: Switching to an empty custom shelf previously unmounted `SectionHeader` controls and `CollectionToolbar` (due to being gated on `collectionCount > 0`), causing a `~134px` layout snap. Shelf buttons also toggled borders and font-weights, causing 2px box-model jitter, and keying `shelf-content-container` on book count triggered unnecessary remounts.
   2. *Codebase-Wide CLS Reflows*: Pagination numbered pills toggled `1px` border only when active, creating reflows. StickyCatalogToolbar filter capsule shifted height by 2px between active and inactive states. Filter drawer facet chips, underline tabs (`BookmarksView`, `AccountAccoladesCard`, `src/app/account/page.tsx`, `AccountPreferencesSection`, `AccountSymposiumSection`), annotation color pills, and hero topic chips toggled between `font-semibold` / `font-bold`, causing horizontal text reflow on state transitions.
@@ -1459,9 +1459,9 @@
   - Complete test coverage co-evolved across all affected modules with 222 passing tests.
 
 ## ADR-064: Catalog Pagination Smooth-Scroll Stabilization, Header Brand Page-1 Reset & Unified API Telemetry Pill
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
-  1. *Catalog Pagination Scroll Snapping & Aborted Smooth Scroll*: When paginating across a 32-book API batch boundary (e.g. Page 2 to Page 3 at 16 books/page) where `isFetching` became true, `BookGrid` unmounted all 16 (or 32) book cards and the bottom pagination bar, replacing them with a fixed 8 skeleton cards. Shrinking the grid height by ~1,200px while the user was at the bottom of the page caused browser scroll-clamping and aborted ongoing smooth `scrollIntoView` animations.
+  1. *Catalog Pagination Scroll Snapping & Aborted Smooth Scroll*: When paginating across a 32-book API batch boundary (e.g. Page 2 to Page 3 at 16 books/page) *(subsequently refined to 24-book batches / 6-12-24 pagination in `v2.9.167`)* where `isFetching` became true, `BookGrid` unmounted all 16 (or 32) book cards and the bottom pagination bar, replacing them with a fixed 8 skeleton cards. Shrinking the grid height by ~1,200px while the user was at the bottom of the page caused browser scroll-clamping and aborted ongoing smooth `scrollIntoView` animations.
   2. *Header Brand Logo & Active Tab Stuck on Deep Pages*: When a user navigated to a deep page (e.g. Page 5) and clicked the Bookarium brand logo in `Navbar`, the catalog remained on Page 5 because `useCatalogFilters` maintained `page` in local React state (bypassed by native `window.history.replaceState`), which immediately re-stamped `/?page=5` into the URL. Furthermore, clicking the already-active navigation tab button in `Navbar` did not reset pagination back to Page 1.
   3. *Redundant 2-Pill Toolbar Telemetry*: In `StickyCatalogToolbar`, the live status ("Live" with green pulsing dot or "Offline") and the response time ("85ms" with Zap icon) were displayed as two separate adjacent badges, occupying unnecessary horizontal space on tablet and desktop viewports.
 - **Decision**:
@@ -1494,7 +1494,7 @@
   - Strict type safety and 100% test coverage maintained across `BookGrid.test.tsx`, `Navbar.test.tsx`, `StickyCatalogToolbar.test.tsx`, `LiteraryQuotes.test.tsx`, `EditorialQuoteSection.test.tsx`, `Footer.test.tsx`, and `page.test.tsx`.
 
 ## ADR-065: Tablet Bookshelf Spine Modal, Dedicated Bookmark Resume CTA & Hermetic CI Navigation Physics
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. *Tablet Bookshelf Spine Tap Navigation*: On tablet viewports ($640\text{px} \le \text{width} < 1024\text{px}$, such as iPads), tapping a 3D book spine on the Bookshelf rack previously bypassed curation controls and directly launched the Reader (`/read/[id]`) because the modal breakpoint was locked to mobile (`< 640px`), and CSS `:hover` states do not persist on touch screens. Tablet readers had no way to rate, move shelves, download offline, or remove books from the spine rack.
   2. *BookmarkCard Accidental Reader Launches*: In the Reading Ledger (`BookmarkCard.tsx`), clicking either the book cover thumbnail or the book title text directly launched the Reader via `handleResume()`. This conflicted with user expectations for card activation/focus and precluded future expansion of cover/title interactions (e.g., expanding detailed volume metadata or opening inspection modals).
@@ -1517,7 +1517,7 @@
   - 100% test coverage maintained across `BookshelfRack.test.tsx`, `BookshelfSpine.test.tsx`, `BookmarkCard.test.tsx`, and `Navbar.test.tsx`.
 
 ## ADR-066: Dedicated Favorites Cover Grid, Tablet Notebook Toolbar Collision Elimination & Unified Active-Shelf Clear Action
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. *Catalog ViewMode Leaking into Favorites*: When switching Catalog from Cover Grid to 3D Bookshelf Spine view (`viewMode = 'shelf'`), `BookGrid` in `page.tsx` evaluated `viewMode={activeView === 'bookshelf' ? 'shelf' : viewMode}`, unintentionally forcing `Favorites` into the 3D wooden spine rack without a toggle in `Favorites` to switch back. This also bypassed the custom Favorites empty state (`activeViewMode !== 'shelf' && books.length === 0`), showing a generic catalog empty rack.
   2. *Tablet Notebook Search/Controls Row Flex Collision*: In `CollectionToolbar.tsx`, the layout switched from stacked (`flex-col`) to a single row at `md:flex-row` ($768\text{px}$). In `NotebookView.tsx`, the `By Book` and `Chronological` mode buttons revealed text labels at `sm:inline` ($640\text{px}$), requiring $\sim 215\text{px}$. On tablet viewports ($768\text{px}$), the combined width of Search Input ($\text{min-w } 220\text{px}$) and controls cluster ($\text{Sort} \sim 230\text{px} + \text{Toggle} \sim 215\text{px} + \text{Pagination} \sim 95\text{px} = 560\text{px}$) exceeded container width ($696\text{px}$). Because the controls container was `sm:justify-end min-w-0` while all children were `flex-shrink: 0`, the controls cluster overflowed leftward directly on top of the Search input box.
@@ -1547,7 +1547,7 @@
 ## ADR-067: 7-Pillar SAST & OWASP Security Suite Extension & Zero-Warning ESLint Gate Enforcement
 
 - **Date**: 2026-10-25
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **ESLint Zero-Warning Gate**: Previously, `"lint": "eslint ."` in `package.json` executed without `--max-warnings 0`, allowing `@typescript-eslint/no-unused-vars` warnings in `BookPreviewModal.tsx`, `BookPreviewModal.test.tsx`, `useOfflineBooks.test.ts`, and `page.test.tsx` to exit with code `0` locally while surfacing warning annotations in GitHub Actions CI.
   2. **SAST & OWASP Security Suite Accuracy**: `Pass 0.5` and `Pass 0.75` in `scripts/verify-build.js` checked 5 token patterns and 5 basic pillars (`npm audit`, literal `fetch` regex, `dangerouslySetInnerHTML`/`eval`, literal `redirect('http...')`, and `MIT` + `b.copyright !== true`), and `Pass 0.75` was omitted from `scripts/generate-quality-report.js` telemetry. Extending the suite to statically verify Bookarium's full OWASP security surface (client-bundle privilege isolation, API route rate limiting, redirect-hop SSRF validation, DOM XSS sinks, dynamic auth redirect sanitization, PostgreSQL Row-Level Security & `SECURITY DEFINER` `search_path` isolation in `supabase/schema.sql`, and OWASP HTTP headers in `next.config.ts`) increases security assurance in a 100% deterministic, non-breaking way.
@@ -1576,7 +1576,7 @@
 ## ADR-068: Interactive In-Page Row-Snapping Bookmark, Non-Overlapping Margin Geometry, Tablet Single-Column Notebook Layout & Global Symposium Marginalia Sync
 
 - **Date**: 2026-10-25
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Row-Level Bookmark Precision Inside the Reader**: Previously, `BookReadingPosition` in `useReaderStore.ts` persisted `chapterIndex`, `chapterPage`, `globalPage`, and `lastReadAt`, allowing scholars to resume at the exact page of a chapter. However, long virtual pages (`5600` characters) contain dozens of lines of text, leaving readers without an in-page physical marker to track the exact line where they paused. Providing a permanently visible, tactile silk bookmark tab along the left margin of the reading page that rests at the top (Line 1 / `bookmarkRow = 0`) on any newly turned page and can be dragged or clicked with discrete line-height row snapping (`fontSize * lineHeight`) via mouse, touch, or keyboard gives readers an authentic physical bookmark experience.
   2. **Non-Overlapping Bookmark Margin Geometry**: In initial prototypes, the bookmark tab was anchored via `-left-5 sm:-left-9`. Because the tab rendered an icon, text label (`L1`–`L999`), and padding (`42px`–`52px` wide), its right edge crossed into the text column (`x >= 0`), obscuring starting letters and punctuation on smaller screens or narrow column settings. A fail-safe geometric anchor is required so the ribbon tab and row guide line reside strictly within the left margin gutter across all screen viewports (`320px` mobile up to `4K` desktop).
@@ -1621,7 +1621,7 @@
 ## ADR-069: Offline-First PWA Resilience, Adaptive Offline Catalog, Bi-Directional Offline Store Sync & Project Gutenberg Policy Compliance
 
 - **Date**: 2026-10-26
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Offline Indicator & Catalog Offline Experience**: When a reader disconnected from Wi-Fi or cellular data, the navbar Account icon gave no visual indication of offline state, and the Catalog continued attempting network queries or rendered empty/error states. Furthermore, guests clicking Sign In offline were blocked by an authentication modal instead of accessing their local offline preferences, habits, and accolades.
   2. **Mobile/Tablet PWA & Reader Offline Launch Failures**: Launching the PWA offline or opening a cached book offline on mobile/tablet could fail with `"A Disturbance in the Library"` due to four compounding edge cases:
@@ -1650,7 +1650,7 @@
      - Unified undownloaded offline volumes (`isUnavailableOffline = isNetworkOffline && !isOffline`) with copyright-restricted volumes (`isRestricted`) across all viewports (Option 1A + Option 2A): applied `opacity-65 grayscale-[35%]` cover/spine dimming, `Not Downloaded` status badges (rendered once on the Volume Header in `NotebookView.tsx` without duplicating on every `NotebookQuoteCard`), `Unavailable Offline` notice banners, and disabled `"Read"` / `"Resume"`, `"Save Offline"`, `"Get"` / `<Download />` format drawer triggers, and Notebook `"Read Passage"` / volume header navigation when offline and not cached.
   3. **Mobile/Tablet PWA, Reader & Collection Offline Hardening (`src/components/pwa/ServiceWorkerRegister.tsx`, `public/sw.js`, `src/hooks/useOfflineBooks.ts`, `src/hooks/queries/useBookContent.ts`, `src/app/read/[id]/page.tsx`, `src/hooks/useCollectionAutoHeal.ts`, `src/hooks/queries/useBookTranslations.ts`, `src/hooks/reader/useContinueReadingLedger.ts`, `src/components/presentation/NotebookView.tsx`)**:
      - Updated `ServiceWorkerRegister.tsx` to invoke registration immediately when `document.readyState === 'complete'`, warm active `/_next/static/` script/style URLs via `CACHE_URLS` *(originally `'/', '/account', '/read/1342'`, subsequently trimmed in `v2.9.161` under `ADR-091` to the `'/'` App Shell + lazy `/read/*` caching)*, and preload Reader, Account, and Modal chunks; unified `BookReaderPage` in `src/app/page.tsx` via a shared `React.lazy(loadBookReaderPage)` loader; and updated `ServiceWorkerRegister.test.tsx` to use root-relative `/_next/static/...` asset URLs to satisfy CodeQL `js/functionality-from-untrusted-source`.
-     - Updated `public/sw.js` (progressed through `bookarium-app-shell-v8` in `v2.9.154` to **`bookarium-app-shell-v9`** in `v2.9.161` / `ADR-091`, superseding `v7` and eager `/account` + `/read/1342` install precaching) to enforce `type === 'basic'` same-origin response checks and `no-store`/`private` cache-control opt-outs, bound extracted HTML asset warmups (`MAX_EXTRACTED_HTML_ASSETS = 40` + Step-3 dynamic eviction), never return cached HTML documents for Next.js `_rsc` Flight requests, pre-cache `'/'` + lazy `/read/*` shells on visit, and extract/cache `/_next/static/` JS/CSS/font bundles referenced inside cached HTML documents (`extractStaticAssetUrlsFromHtml` / `warmStaticAssetsFromHtmlResponse`).
+     - Updated `public/sw.js` (progressed through `bookarium-app-shell-v8` in `v2.9.154` and `bookarium-app-shell-v9` in `v2.9.161` / `ADR-091` to **`bookarium-app-shell-v10`**, superseding `v7` and eager `/account` + `/read/1342` install precaching) to enforce `type === 'basic'` same-origin response checks and `no-store`/`private` cache-control opt-outs, bound extracted HTML asset warmups (`MAX_EXTRACTED_HTML_ASSETS = 40` + Step-3 dynamic eviction), never return cached HTML documents for Next.js `_rsc` Flight requests, pre-cache `'/'` + lazy `/read/*` shells on visit, and extract/cache `/_next/static/` JS/CSS/font bundles referenced inside cached HTML documents (`extractStaticAssetUrlsFromHtml` / `warmStaticAssetsFromHtmlResponse`).
      - Added `networkMode: 'always'` to `useBookContent.ts` so TanStack Query v5 always executes `fetchBookContent` (reading from IndexedDB) even when `navigator.onLine === false`, and prioritized `pathnameBookId` in `src/app/read/[id]/page.tsx` when resolving `/read/[id]` from the cached reader shell.
      - Gated background network queries (`useBooks`, `useBookPassageShuffle`, fellowship/annotation cloud sync, translations, and collection auto-heal) across `read/[id]/page.tsx`, `BookPreviewModal.tsx`, `NotebookView.tsx`, `useContinueReadingLedger.ts`, `useBookTranslations.ts`, and `useCollectionAutoHeal.ts` when `isOffline`, while enriching local metadata resolution with `offlineBooks`.
   4. **Offline-First Account Hub & Bi-Directional Store Synchronization (`src/stores/useAuthStore.ts`, `src/stores/useReaderStore.ts`, `src/stores/useAccoladesStore.ts`, `src/stores/useBookshelfStore.ts`, `src/lib/bookshelf-cloud-sync.ts`, `src/stores/useFellowshipStore.ts`, `src/lib/sync-utils.ts`, `src/app/account/page.tsx`, `src/components/account/AccountPublicProfileSection.tsx`, `src/components/account/AccountSymposiumSection.tsx`, `src/components/account/AccountSecuritySection.tsx`)**:
@@ -1674,7 +1674,7 @@
 ## ADR-070: Reading Ledger Offline Author Preservation, Merge Guardrails & IndexedDB Self-Healing
 
 - **Date**: 2026-10-26
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. On the Reading Ledger / Bookmarks page (`/bookmarks`), books saved for offline reading could display `"Anonymous"` as author after a hard page refresh (F5), even though they had previously shown the authentic author name during active catalog navigation and reader sessions. The issue did not affect the Favorites page.
   2. Root cause investigation revealed a 4-part architectural failure:
@@ -1713,7 +1713,7 @@
 ## ADR-071: Bookshelf Cloud-Sync Metadata Preservation, Atomic Store Selectors, Cross-Layer Habit Telemetry & Viewport Ergonomics
 
 - **Date**: 2026-10-28
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Bookshelf Cloud-Sync Metadata Loss, Mount-Time Sync Storm & Re-Render Cascade**:
      - `fromCloudItemToBook` in `src/lib/adapters/book.adapter.ts` reconstructs a slim `GutendexBook` from Supabase's 6-column `bookshelf_items` / `user_favorites` tables (`subjects: []`, `bookshelves: []`, `translators: []`, `download_count: 0`, and cover-only `formats`, with `birth_year: null` / `death_year: null` if `book_authors` lacked parenthetical dates) *(historical context prior to `ADR-088` `CatalogBook` rename and `ADR-087` Item 8 snapshot-column retirement)*. During `executeBookshelfCloudSync` (`src/lib/bookshelf-cloud-sync.ts`), overwriting `savedBooks` and `favoriteBooks` directly with `reconstructedBooks` wiped rich local metadata cached in `localStorage` until `useCollectionAutoHeal` re-fetched `/api/books?ids=...`.
@@ -1745,7 +1745,7 @@
 ## ADR-072: Full-Stack Schema Parity, Outbox Snapshot Concurrency Guards, Complete Session Teardown & Client-Side Portability Retirement
 
 - **Date**: 2026-10-28
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Schema Drift & RLS Status Update Tightening (`supabase/schema.sql`)**:
      - `public.bookshelf_items` in `supabase/schema.sql` omitted the `cover_url TEXT` column even though `src/types/database.types.ts` and `toCloudBookInsert()` in `src/lib/adapters/book.adapter.ts` include `cover_url` on every shelf insert and upsert (`PGRST204` risk on fresh schema installations) *(both the column and snapshot writes were subsequently retired in `ADR-087` Item 8 once shelf hydration moved to `fetchCatalogBooksByIds`)*.
@@ -1786,7 +1786,7 @@
 ## ADR-073: Custom ESLint AST Security Plugin, Intra-Procedural Request Taint Analysis & Pre-Commit Supply-Chain Hygiene Gates
 
 - **Date**: 2026-10-31
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Regex-Only Limitations & Delayed Security Feedback (`scripts/verify-build.js`, `eslint.config.mjs`)**:
      - Prior to this decision, `Pass 0.5` and `Pass 0.75` (`Pillars 2, 3, 4`) in `scripts/verify-build.js` relied on single-line regular expressions and file-level `.includes()` checks for SSRF, DOM XSS, open redirects, and `SUPABASE_SERVICE_ROLE_KEY` leaks, while `eslint.config.mjs` only configured `eslint-config-next` and `@typescript-eslint/no-explicit-any`.
@@ -1871,7 +1871,7 @@
 ## ADR-074: Dynamic Spread-1 Passage Extraction, ASCII Border & Colophon Filtering, Newest Releases Proofreader Filtering & Truthful Bibliographic Placeholders
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Generic Quote Bleed**: `getBookPassages()` in `src/config/featured-books.ts` previously returned fallback spreads populated with generic reading aphorisms from other famous authors (*"A room without books is like a body without a soul"*, *"Once you learn to read, you will be forever free"*, *"There is no friend as loyal as a book"*). This caused arbitrary catalog books to display quotes having nothing to do with their actual content.
   2. **Spread-1 Priority Inversion**: In `useBookPassageShuffle.ts`, the initial open spread unconditionally prioritized `curatedPassages[0]` over `dynamicPassages[0]`. Because `curatedPassages[0]` was never empty due to the generic fallback pool, Spread 1 remained permanently locked on generic reading aphorisms even after `useBookContent` had successfully fetched and parsed the volume's unabridged text.
@@ -1898,7 +1898,7 @@
 ## ADR-075: Tactile Bookshelf Spine Physics & Touch Selection Choreography
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Missing Tactile Feedback on Touch Devices**: On desktop, hovering a mouse cursor over a book spine on the bookshelf applies CSS `:hover` transforms (`group-hover:scale-105 group-hover:shadow-[0_16px_32px_-6px_rgba(0,0,0,0.65)] origin-bottom transition-all duration-300 ease-out`), creating the physical sensation of stepping forward and drawing the volume out from the bookcase.
   2. **Abrupt Modal Overlays on Touch & Tablets**: Touch screens (smartphones, iPads, tablets, and touchscreen laptops) do not have persistent cursor hover. When tapping a spine, `BookshelfRack` immediately opened `BookshelfMobileModal` without any active state on the spine element itself. As a result, the volume on the shelf underneath never physically elevated or drew forward, and when the user dismissed the modal, the volume never animated back into the shelf slot.
@@ -1915,7 +1915,7 @@
 ## ADR-076: Mathematical Horizontal Alignment & Symmetric Shadow Physics for 3D Book Preview Spread
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Landscape Tablet Off-Center Shift**: In `BookPreviewModal.tsx`, when viewed on horizontal/landscape tablets (viewports 1024px to 1279px or height $\le 860\text{px}$), the open 3D book spread appeared shifted approximately 42px too far to the left, despite being perfectly centered when closed.
   2. **Mathematical Scale-Multiplication Root Cause**: In `src/app/globals.css`, `translateX` for the open book rig was set to `calc(var(--preview-card-width, 285px) * 0.37)` on tablets and `0.42` on desktop under the erroneous assumption that the translation offset needed to be multiplied by the child scale factor ($0.5 \times 0.74 = 0.37$). Because CSS `translateX` operates in the parent coordinate space rather than local scaled space, shifting by only 37% instead of 50% left the spine 42px to the left of the screen center.
@@ -1933,7 +1933,7 @@
 ## ADR-077: Scholar Sanctuary Ledger & Header Streak Badge in Account Identity Card
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Cramped Statistics Strip on Compact Screens**: In `AccountIdentityCard.tsx`, library counters (`Shelved`, `Favorites`, `Notes`, `Shelves`, `Bookmarks`) and the reading streak pill (`🔥 0d Streak`) were rendered inside an overcrowded pill grid / horizontal strip (`identity-ribbon-stat-strip`). On mobile viewports (<400px), labels like `Bookmarks` and `Favorites` suffered from awkward word-wrapping or truncation.
   2. **Mixed Conceptual Categorization**: The reading streak represents a temporal habit and gamification achievement, yet was mixed horizontally into the same grid row as persistent library collection counts.
@@ -1951,7 +1951,7 @@
 ## ADR-078: Babel 8 AST Engine, ESLint 10 Flat Config & Core Dependency Upgrades
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Babel 8 Major Release & `ImportExpression` AST Shift**: `@babel/parser` v8 (`8.0.8`) and `@babel/traverse` v8 (`8.0.8`) transitioned to native ES modules (loaded via Node 22/24 `require(esm)`), bundled first-party TypeScript definitions (obsoleting `@types/babel__traverse`), and aligned dynamic `import('...')` nodes with the ESTree `ImportExpression` specification (`node.source.value`) instead of Babel 7's `CallExpression(callee: Import)`.
   2. **ESLint 10 Major Release & Core Ecosystem Bumps**: ESLint v10 (`10.13.0`) finalized flat-config-only execution (`eslint.config.mjs`) and property-based `RuleContext` APIs (`context.filename`, `context.sourceCode`), alongside new releases of `@tanstack/react-query` (`5.105.0`), `zustand` (`5.0.16`), and `postcss` (`8.5.32`).
@@ -1971,9 +1971,9 @@
 ## ADR-079: 360-Degree Living Architecture Topology — Event Bus, Sequence Workflows, External Boundaries, Resilience, Deployment & AST Env Dependency Mapping
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
-  1. **Structural Inventory vs. Dynamic/Operational Architecture Gap**: While `docs/ARCHITECTURE.md` comprehensively mapped structural inventories (100% of `src/` components, hooks, stores, domain utilities, routes, configs, types, 14 historical [`15` live RLS] PostgreSQL tables, 6 triggers/RPCs [later `17` SQL RPC/trigger functions (`17` table row triggers) + `1` `rls_auto_enable()` auto-RLS event guard], 22 indexes [later `23` explicit indexes across `15` RLS tables and `10` Zustand stores], PWA assets, and CLI pipelines), an architectural completeness audit identified 9 operational and behavioral dimensions that were not explicitly modeled:
+  1. **Structural Inventory vs. Dynamic/Operational Architecture Gap**: While `docs/ARCHITECTURE.md` comprehensively mapped structural inventories (100% of `src/` components, hooks, stores, domain utilities, routes, configs, types, 14 historical [`16` live RLS = `15` `public.*` + `supabase_migrations.schema_migrations`] PostgreSQL tables, 6 triggers/RPCs [later `17` SQL RPC/trigger functions (`17` table row triggers) + `1` `rls_auto_enable()` auto-RLS event guard], 22 historical [`25` live explicit] indexes across `16` RLS tables and `10` Zustand stores, PWA assets, and CLI pipelines), an architectural completeness audit identified 9 operational and behavioral dimensions that were not explicitly modeled:
      - Cross-store reactive event bus (`bookarium-offline-updated`, `supabase.auth.onAuthStateChange`, `online`/`offline` listeners, `beforeinstallprompt`, BroadcastChannel/Worker IPC) and inter-store state mutations.
      - Client storage persistence keys (`localStorage` keys across `9` persistent stores + unpersisted `useJurisdictionStore`, `IndexedDB` `BookariumOfflineDB`, SSR cookies), conflict-resolution strategies (`LWW`, `MAX(...)`, union-minus-tombstone), and 3-layer (subsequently 4-layer) GDPR Account Erasure parity.
      - Temporal runtime execution sequence diagrams (`sequenceDiagram`) across cold boot + 7-store outbox reconciliation, Focus Reader launch + `HTTP 451` gatekeeping + multi-mirror failover *(subsequently strict private Cloudflare R2 under `ADR-084`)* + Web Worker AST segmentation, and offline mutation queueing + reconnect replay.
@@ -1995,9 +1995,9 @@
      - Migrated the 13-row `Enterprise Security & Resiliency Architecture` matrix from `README.md` to `SECURITY.md` (`## 🛡️ Enterprise Defense-in-Depth & Resiliency Matrix`), replacing it in `README.md` with a clean callout link.
      - Upgraded `syncReadmeArchitectureDiagrams(...)` to synchronize Diagram 1 (`End-to-End System Context & Data Flow`) + an executive directory table linking to all interactive diagrams across `docs/ARCHITECTURE.md` and `docs/architecture/*.md` into `README.md` (`<!-- BEGIN:architecture-diagrams --> ... <!-- END:architecture-diagrams -->`).
   3. **Pass 5 Living Architecture, `.env.example`, 14-Table RLS & Diagram Directory Parity Gate (`scripts/verify-build.js`)**:
-     - Extended `pass5AdrValidation()` to verify that all 6 new 360-degree architectural sections and every environment variable key declared in `.env.example` are documented across the architecture corpus (`docs/ARCHITECTURE.md` + `docs/architecture/*.md`), that `README.md` contains Diagram 1 and the full diagram directory table, and updated Pillar 6 in `scripts/verify-build.js` to verify RLS across all 14 database tables (`13` public + `1` migration ledger; later expanded to `15` live tables = `14` `public.*` + `1` migration ledger under `ADR-087`).
+     - Extended `pass5AdrValidation()` to verify that all 6 new 360-degree architectural sections and every environment variable key declared in `.env.example` are documented across the architecture corpus (`docs/ARCHITECTURE.md` + `docs/architecture/*.md`), that `README.md` contains Diagram 1 and the full diagram directory table, and updated Pillar 6 in `scripts/verify-build.js` to verify RLS across all 14 database tables at introduction (`13` public + `1` migration ledger; subsequently expanded to `16` live RLS tables = `15` `public.*` + `1` migration ledger).
   4. **Dynamic Service Worker Version & SQL Stored Function Extraction, Quote Pool / Storage Matrix Parity & Stage 4 Co-Evolution Rule (`scripts/lib/ast-parser.js`, `scripts/generate-architecture-matrix.js`, `scripts/verify-build.js`, `AGENTS.md`, `.agents/AGENTS.md`)**:
-     - Added `extractServiceWorkerMetadata(rootDir)` in `scripts/lib/ast-parser.js` to dynamically parse `CACHE_NAME` (`bookarium-app-shell-v7`) and its version tag (`v7`) from `public/sw.js`, eliminating hardcoded version drift across architecture diagrams, directory tables, worker catalogs, and `README.md` sync blocks.
+     - Added `extractServiceWorkerMetadata(rootDir)` in `scripts/lib/ast-parser.js` to dynamically parse `CACHE_NAME` (initially `bookarium-app-shell-v7` / `v7`; currently `bookarium-app-shell-v10` / `v10`) from `public/sw.js`, eliminating hardcoded version drift across architecture diagrams, directory tables, worker catalogs, and `README.md` sync blocks.
      - Upgraded `extractDatabaseCatalog(rootDirPath)` in `scripts/generate-architecture-matrix.js` to programmatically parse `CREATE OR REPLACE FUNCTION public.<name>`, `CREATE TRIGGER`, `CREATE POLICY`, and `ADD CONSTRAINT chk_*` from `supabase/schema.sql`, dynamically rendering stored procedures/triggers and exact policy/constraint/script counts.
      - Expanded the API Route Matrix, Query-to-Index Execution Plan, Client Storage & SSR Cookie Matrix, and Failure Mode Matrix (Scenario 11) to encompass the `/api/books?pool=quotes` 48-volume 2-spread Edge gateway (`503 no-store` DB-down guard + `< 3` spread deep backfill), the `bookarium-quote-enriched-books-v1` and `bookarium-extracted-passages-v1` `localStorage` caches, and the `bookarium-theme-preference` and `bookarium-auth-hint` SSR cookies.
      - Extended `Pass 5` in `scripts/verify-build.js` to enforce live `public/sw.js` `CACHE_NAME` / version parity and 1:1 `supabase/schema.sql` stored function documentation parity, and strengthened **Rule 1 (Inter-Reference Impact Matrix & Stage 4)** in `AGENTS.md` and `.agents/AGENTS.md` to require updating `scripts/generate-architecture-matrix.js` and `scripts/lib/ast-parser.js` during Stage 4 whenever existing modules evolve in behavior.
@@ -2018,7 +2018,7 @@
 ## ADR-080: Fluid Multi-Resolution Kinematics, Touch-Safe Dismissal, Catalog-Unified Multi-Quote Spreads & Zero-Pull Homepage Gutenberg Shield for 3D Hero Book
 
 - **Date**: 2026-11-01
-- **Status**: Partially Superseded (Retired Mechanisms (`public.books.content`, Tier-2 PG Mirrors & `--with-content`) Superseded by ADR-084 & ADR-087; Metadata Gatekeeper Remains Active)
+- **Status**: Accepted
 - **Context**:
   1. **Leftward Drift & Column Collision Across Varied Tablet Viewports**: In horizontal tablet viewports (standard iPad $1024\times 768$, Lenovo Tab Plus 2K $2000\times 1200$ with CSS width $\sim 1142\text{px}$–$1250\text{px}$, iPad Air $1180\text{px}$, iPad Pro $1194\text{px}$), the standing 3D hero book (`HeroFeaturedBook3D.tsx`) suffered from horizontal displacement. The 3D open-cover hinge flips the front cover $-180^\circ$ around its left spine. Under a previous `translateX(-15px)` setting and static `scale(0.70)`, the open 2-page spread center shifted $127\text{px}$ to the left, encroaching $111\text{px}$ into the left editorial search column on $1024\text{px}$ viewports while leaving $118\text{px}$ of empty dead space on the right. Conversely, on modern 2K tablets like the Lenovo Tab Plus, a static single-breakpoint scale left substantial unused column space.
   2. **Failure to Close on Tablet Tap / Outside Tap**: The DOM stage container (`.hero-3d-stage`) is $320\text{px}$ wide. Tapping to the right of the visible book hit empty flex containers without click handlers. Furthermore, on touchscreens, tap synthesizes `mouseenter`, which re-opened the book via `handleHoverChange` resetting `'closed'` state to `'auto'`.
@@ -2577,5 +2577,5 @@
 | **Direct Client `public.profiles` `INSERT` & `DELETE` RLS Policies** (`"Users can insert their own profile"`, `"Users can delete their own profile"`) | `ADR-073`, `ADR-087` | `ADR-087` (Item 16) | Revoked direct client `INSERT`, `UPDATE`, and `DELETE` table grants on `public.profiles` (replacing `UPDATE` with a 14-column allowlisted `GRANT UPDATE` and extending `enforce_profile_immutability()` to `BEFORE INSERT OR UPDATE`), dropping client `INSERT`/`DELETE` RLS policies cleanly in favor of `public.handle_new_user()` trigger provisioning and challenge-bound `public.delete_current_user()` account deletion. |
 | **Top-Level `Favorites` Navigation Tab, `shelfFavoritesOnly` Drawer Switch & Duplicate Favorites Sort Constants** (`activeView === 'favorites'`, `FAVORITES_SORT_OPTIONS`, `FAVORITES_BASE_SORT_OPTIONS`, `BOOKSHELF_DRAWER_SORT_OPTIONS`, `favoritesPage`) | `ADR-021`, `ADR-049`, `ADR-062`, `ADR-066` (Item 1), `ADR-080` (Items 75, 76) | `ADR-080` (Item 130) | Replaced the standalone 5th navigation tab, legacy `'favorites'` sort preset, and orthogonal drawer switch with an always-visible `Favorites (N)` virtual shelf (`FAVORITES_SHELF_ID = '__favorites__'`) inside Bookshelf positioned between `General` and `Downloaded`, lifted `<BookshelfShelfControls />`, a device-local `[Grid \| Shelf]` toggle (`bookshelfViewMode`), and unified sorting w/ `Popularity` and `0%` Date-Added progress tie-breaking while normalizing `/favorites`, `/?view=favorites`, and `/?view=likes` onto Bookshelf's `Favorites` shelf. |
 | **Root `apple-touch-icon` OpenGraph Image, `"Read Free"`-Only Reader Titles, Dual Reader `<h1>`, Synthetic `sitemap.ts` `new Date()` & Unlinked Footer Collections** | `ADR-016` (Items 2–7) | `ADR-090` | Upgraded social unfurls to stateless `1200×630` `/og/site.png` (`summary_large_image`), added word-boundary-capped `"Read Free Online"` / `"free online, EPUB & HTML"` SERP metadata, suppressed JSON-LD on `noindex` reader pages, replaced synthetic `sitemap.ts` timestamps & unverified rows, consolidated `/read/[id]` onto a single `<h1>` + crawlable `<Link>` navigation & `"More in this Collection"` recommendations, hydrated `/` initial catalog cards on the server (`HomeClient.tsx`), and converted Footer collection labels into links across `52` indexable `/genres/[slug]` & `/languages/[code]` discovery hubs. |
-| **Eager `/account` & `/read/1342` Service Worker Install Precaching (`bookarium-app-shell-v8`) & Exact `:00` Sunday Cron (`0 2 * * 0`)** | `ADR-069`, `ADR-080` (Items 25, 52, 91) | `ADR-091` | Trimmed Service Worker `install` precaching in `public/sw.js` (`bookarium-app-shell-v9`) and `ServiceWorkerRegister.tsx` strictly to `'/'` + lazy `/read/*` warmups to eliminate cold-load origin route traffic, and shifted `.github/workflows/catalog-sync.yml` to off-minute Sunday scheduling (`17 2 * * 0`). |
+| **Eager `/account` & `/read/1342` Service Worker Install Precaching (`bookarium-app-shell-v8`) & Exact `:00` Sunday Cron (`0 2 * * 0`)** | `ADR-069`, `ADR-080` (Items 25, 52, 91) | `ADR-091` | Trimmed Service Worker `install` precaching in `public/sw.js` (`bookarium-app-shell-v9`, subsequently bumped to `bookarium-app-shell-v10`) and `ServiceWorkerRegister.tsx` strictly to `'/'` + lazy `/read/*` warmups to eliminate cold-load origin route traffic, and shifted `.github/workflows/catalog-sync.yml` to off-minute Sunday scheduling (`17 2 * * 0`). |
 | **Monolithic Dynamic Root `src/app/layout.tsx`, Legacy `GET /api/books/content?type=card` Alias & Default Unshared `/og/books/<id>.png` Metadata** | `ADR-016`, `ADR-080`, `ADR-090`, `ADR-091` | `ADR-092` | Replaced single dynamic `force-dynamic` root layout forcing uncached SSR on read-only hubs with dual `(app)` / `(public)` root layouts (`revalidate = 86400` ISR hubs), retired legacy `type=card` on `/api/books/content` (-22 MB `next/og`/`sharp` trace, consolidated onto `/og/books/[file]`), and switched unshared `/read/[id]` OG/JSON-LD defaults to `/covers/<id>.jpg` or static `/og/site.png`. |
