@@ -3,9 +3,9 @@
  * @scope Two-tier edition discovery hook (`useBookTranslations`) resolving alternate language editions
  *        via relational `/api/books/translations` links with root-title + author-surname fallback lookup.
  * @invariant Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists, and hydrate SSR-resolved editions (`initialTranslations`) without firing client API calls while `enabled` is false.
- * @invariant Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, preserving ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
+ * @invariant Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, preserve `isOriginal` relational metadata on Tier-1 options, honor `enableFallbackSearch: false` opt-outs (e.g. `CompendiumBookDossier`) to skip noisy Tier-2 searches, and retain ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
  * @rationale Combines exact Wikidata FRBR links from Supabase with deterministic catalog search fallback so unseeded or locally tested books still surface sibling translations reliably.
- * @adr ADR-010, ADR-038, ADR-086
+ * @adr ADR-010, ADR-038, ADR-086, ADR-093
  */
 
 import { useMemo } from 'react';
@@ -23,6 +23,7 @@ export interface BookTranslationOption {
   languageCode: string;
   languageLabel: string;
   isCurrent: boolean;
+  isOriginal?: boolean;
 }
 
 export interface UseBookTranslationsResult {
@@ -112,10 +113,11 @@ export interface InitialTranslationSeed {
   bookId: number;
   title: string;
   languageCode: string;
+  isOriginal?: boolean;
 }
 
 function buildRelationalTranslationOptions(
-  results: Array<{ bookId: number; title: string; languageCode: string }>,
+  results: Array<{ bookId: number; title: string; languageCode: string; isOriginal?: boolean }>,
   activeId: number,
   currentLangs: string[],
   title?: string
@@ -126,6 +128,7 @@ function buildRelationalTranslationOptions(
     languageCode: r.languageCode,
     languageLabel: resolveLanguageLabel(r.languageCode),
     isCurrent: r.bookId === activeId,
+    ...(typeof r.isOriginal === 'boolean' ? { isOriginal: r.isOriginal } : {}),
   }));
 
   if (!options.some((o) => o.isCurrent)) {
@@ -162,8 +165,10 @@ export function useBookTranslations(
   currentBookId?: number,
   currentBookLanguages?: string[],
   enabled = true,
-  initialTranslations?: InitialTranslationSeed[]
+  initialTranslations?: InitialTranslationSeed[],
+  options?: { enableFallbackSearch?: boolean }
 ): UseBookTranslationsResult {
+  const enableFallbackSearch = options?.enableFallbackSearch ?? true;
   const titleKeywords = useMemo(() => extractSignificantTitleKeywords(title || ''), [title]);
   const authorSurname = useMemo(() => extractAuthorSurname(author || ''), [author]);
   const currentLangs = useMemo(() => {
@@ -190,7 +195,15 @@ export function useBookTranslations(
   const {
     data: dbData,
     isLoading: isDbLoading,
-  } = useQuery<{ results: { bookId: number; title: string; languageCode: string; isCurrent: boolean }[] }>({
+  } = useQuery<{
+    results: {
+      bookId: number;
+      title: string;
+      languageCode: string;
+      isCurrent: boolean;
+      isOriginal?: boolean;
+    }[];
+  }>({
     queryKey: ['db-book-translations', currentBookId, effectiveCountry],
     queryFn: async () => {
       if (!currentBookId || currentBookId <= 0) return { results: [] };
@@ -229,7 +242,13 @@ export function useBookTranslations(
       return res.json();
     },
     enabled: Boolean(
-      enabled && !isDbLoading && !hasDbEditions && searchQuery && currentBookId && currentBookId > 0
+      enabled &&
+        enableFallbackSearch &&
+        !isDbLoading &&
+        !hasDbEditions &&
+        searchQuery &&
+        currentBookId &&
+        currentBookId > 0
     ),
     staleTime: 1000 * 60 * 30,
     gcTime: 1000 * 60 * 60,
@@ -255,7 +274,7 @@ export function useBookTranslations(
       return buildRelationalTranslationOptions(seededDbEditions, activeId, currentLangs, title);
     }
 
-    // TIER 2: Fallback to client-side AST logic gates
+    // TIER 2: Fallback to client-side AST logic gates (skipped cleanly when enableFallbackSearch is false)
     const map = new Map<string, BookTranslationOption>();
 
     // 1. Always ensure all languages of the current book edition are present as base entries
@@ -268,6 +287,10 @@ export function useBookTranslations(
         languageLabel: resolveLanguageLabel(code),
         isCurrent: true,
       });
+    }
+
+    if (!enableFallbackSearch) {
+      return Array.from(map.values());
     }
 
     // 2. Process search results to discover editions in other languages
@@ -334,12 +357,12 @@ export function useBookTranslations(
       if (!a.isCurrent && b.isCurrent) return 1;
       return a.languageLabel.localeCompare(b.languageLabel);
     });
-  }, [hasDbEditions, dbData, seededDbEditions, astData, currentBookId, title, author, currentLangs, authorSurname, titleKeywords]);
+  }, [hasDbEditions, dbData, seededDbEditions, astData, currentBookId, title, author, currentLangs, authorSurname, titleKeywords, enableFallbackSearch]);
 
   return {
     translations,
     currentLanguage: resolvedCurrentLang,
-    isLoading: isDbLoading || (!hasDbEditions && isAstLoading),
-    isError: Boolean(isAstError),
+    isLoading: isDbLoading || (enableFallbackSearch && !hasDbEditions && isAstLoading),
+    isError: Boolean(enableFallbackSearch && isAstError),
   };
 }

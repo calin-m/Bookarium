@@ -30,6 +30,7 @@ describe('robots() route handler', () => {
     expect(allowed).toContain('/eras/');
     expect(allowed).toContain('/popular');
     expect(allowed).toContain('/languages/');
+    expect(allowed).toContain('/compendium');
     expect(allowed).toContain('/read/');
     expect(allowed).toContain('/u/');
     expect(allowed).toContain('/covers/');
@@ -53,6 +54,9 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/*?*pool=*');
     expect(disallowed).toContain('/*?*author_year_start=*');
     expect(disallowed).toContain('/*?*author_year_end=*');
+    expect(disallowed).toContain('/*?*author=*');
+    expect(disallowed).toContain('/*?*tab=*');
+    expect(disallowed).toContain('/*?*book=*');
     expect(disallowed).toContain('/*?*country=*');
     expect(disallowed).toContain('/*?*s=*');
     expect(disallowed).toContain('/bookshelf');

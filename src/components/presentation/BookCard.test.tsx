@@ -39,7 +39,7 @@ describe('BookCard component', () => {
 
     const titleEl = screen.getByText('Pride and Prejudice');
     expect(titleEl).toBeInTheDocument();
-    expect(titleEl).toHaveClass('min-h-[2.1rem]', 'sm:min-h-[2.75rem]');
+    expect(titleEl.closest('h3')).toHaveClass('min-h-[2.1rem]', 'sm:min-h-[2.75rem]');
     expect(screen.getByText('Jane Austen')).toBeInTheDocument();
     expect(screen.getByText(/65\.4k reads/i)).toBeInTheDocument();
   });
@@ -753,7 +753,7 @@ describe('BookCard component', () => {
     networkSpy.mockRestore();
   });
 
-  it('copies book share link when clicking unified Title + Author block without triggering card navigation', () => {
+  it('separates clickable Title (/read/:id), clickable Author (/compendium?author=...), and standalone Copy Link button', () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -763,14 +763,20 @@ describe('BookCard component', () => {
     const book = mockBooks[0];
     render(<BookCard book={book} />);
 
-    const copyBlock = screen.getByTestId(`book-card-copy-meta-${book.id}`);
-    expect(copyBlock).toHaveAttribute('data-copy-book-id', String(book.id));
-    expect(copyBlock).toHaveAttribute(
+    const titleLink = screen.getByRole('link', { name: 'Pride and Prejudice' });
+    expect(titleLink).toHaveAttribute('href', `/read/${book.id}`);
+
+    const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
+    expect(authorLink).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane');
+
+    const copyBtn = screen.getByTestId(`book-card-copy-meta-${book.id}`);
+    expect(copyBtn).toHaveAttribute('data-copy-book-id', String(book.id));
+    expect(copyBtn).toHaveAttribute(
       'data-tooltip',
       'Pride and Prejudice — by Jane Austen'
     );
 
-    fireEvent.click(copyBlock);
+    fireEvent.click(copyBtn);
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/1342$/));
     expect(screen.getByTestId(`copy-book-link-indicator-${book.id}`)).toHaveTextContent(
       'Copied!'

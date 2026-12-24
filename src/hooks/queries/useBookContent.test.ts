@@ -533,6 +533,44 @@ describe('useBookContent hook', () => {
     await expect(fetchBookContent(undefined, 9101)).rejects.toThrow(LegalRestrictionError);
     useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
   });
+
+  it('detects corrupted binary book payloads accurately via isCorruptedBinaryBookText without false positives on Unicode prose', async () => {
+    const { isCorruptedBinaryBookText } = await import('./useBookContent');
+
+    expect(isCorruptedBinaryBookText('')).toBe(false);
+    expect(isCorruptedBinaryBookText('It is a truth universally acknowledged — café, naïve, œuvre, «bonjour».')).toBe(false);
+    expect(isCorruptedBinaryBookText(`Clean prose with one stray \uFFFD symbol. ${'word '.repeat(60)}`)).toBe(false);
+    expect(isCorruptedBinaryBookText('\x1f\uFFFD\x08\x00pf\uFFFD\uFFFD')).toBe(true);
+    expect(isCorruptedBinaryBookText('\uFFFD'.repeat(20) + 'abcde')).toBe(true);
+    expect(isCorruptedBinaryBookText('abc\x00def\x00ghi\x00jkl')).toBe(true);
+  });
+
+  it('auto-heals corrupted IndexedDB cache entries by re-fetching clean UTF-8 text and rejects corrupted network payloads', async () => {
+    const { getOfflineBookRecord } = await import('@/lib/offline-storage');
+    const corruptedGzipText = '\x1f\uFFFD\x08\x00' + '\uFFFD'.repeat(40);
+
+    vi.mocked(getOfflineBookRecord).mockResolvedValueOnce({
+      bookId: 1342,
+      title: 'Pride and Prejudice',
+      text: corruptedGzipText,
+      downloadedAt: new Date().toISOString(),
+      byteSize: 512,
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+    });
+
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('Clean UTF-8 chapter text', { status: 200 }));
+    expect(await fetchBookContent(undefined, 1342)).toBe('Clean UTF-8 chapter text');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    vi.mocked(getOfflineBookRecord).mockResolvedValueOnce(null);
+    fetchSpy.mockResolvedValueOnce(new Response(corruptedGzipText, { status: 200 }));
+    await expect(fetchBookContent(undefined, 1342)).rejects.toThrow(
+      /Received corrupted binary book content from upstream\./
+    );
+    fetchSpy.mockRestore();
+  });
 });
 
 

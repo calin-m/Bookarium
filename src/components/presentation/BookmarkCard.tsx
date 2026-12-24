@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Trash2, Bookmark as BookmarkIcon, RotateCcw, Lock, AlertTriangle, Handshake, WifiOff, Heart, Library, Download } from 'lucide-react';
 import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import {
   CopyBookLinkIndicator,
-  CopyBookLinkBlock,
+  handleCopyBookLinkClick,
 } from '@/components/ui/CursorTooltip';
 import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
@@ -27,7 +28,8 @@ import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useCoverPalette } from '@/hooks/useCoverPalette';
-import { formatAuthorNames, formatRelativeTime } from '@/lib/utils';
+import { isPlaceholderAuthor } from '@/lib/book-metadata';
+import { formatAuthorName, formatAuthorNames, formatRelativeTime } from '@/lib/utils';
 
 const SymposiumInviteModal = dynamic(
   () => import('@/components/symposium/SymposiumInviteModal').then((mod) => mod.SymposiumInviteModal),
@@ -355,36 +357,74 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
               </div>
             </div>
 
-            <CopyBookLinkBlock
-              bookId={book.id}
-              testId={`bookmark-card-copy-meta-${book.id}`}
-              tooltipText={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-              ariaLabel={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-              className="rounded-md -mx-1 px-1 py-0.5 pr-4 hover:bg-muted/50"
-            >
+            <div className="rounded-md -mx-1 px-1 py-0.5 pr-4">
               <h3 className="font-serif font-bold text-base text-foreground leading-snug line-clamp-2 min-h-[2.75rem] transition-colors">
                 {isRestricted || isUnavailableOffline ? (
-                  <span className="opacity-85 group-hover/copy:text-primary transition-colors">
+                  <span className="opacity-85">
                     {book.title}
                   </span>
                 ) : (
-                  <span
-                    className={
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleResume();
+                    }}
+                    className={`text-left w-full line-clamp-2 cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs ${
                       isActive
                         ? 'text-primary'
-                        : 'group-hover:text-primary group-hover/copy:text-primary transition-colors'
-                    }
+                        : 'group-hover:text-primary'
+                    }`}
                   >
-                    {book.title}
-                  </span>
+                    <span className={isActive ? 'text-primary' : undefined}>
+                      {book.title}
+                    </span>
+                  </button>
                 )}
               </h3>
 
-              <p className="font-sans text-xs text-muted-foreground flex items-center min-w-0 mt-1">
-                <span className="truncate">{formatAuthorNames(book.authors) || 'Anonymous'}</span>
-                <CopyBookLinkIndicator bookId={book.id} />
-              </p>
-            </CopyBookLinkBlock>
+              <div className="font-sans text-xs text-muted-foreground flex items-center min-w-0 mt-1 gap-0.5">
+                <p className="truncate min-w-0">
+                  {Array.isArray(book.authors) && book.authors.length > 0 ? (
+                    book.authors.map((author, idx) => {
+                      const rawName = author?.trim() || '';
+                      const label = formatAuthorName(rawName) || 'Anonymous';
+                      const canLink = Boolean(rawName && !isPlaceholderAuthor(rawName) && !isNetworkOffline);
+                      return (
+                        <React.Fragment key={`${rawName}-${idx}`}>
+                          {idx > 0 ? ', ' : null}
+                          {canLink ? (
+                            <Link
+                              href={ROUTES.COMPENDIUM_AUTHOR(rawName)}
+                              prefetch={false}
+                              onClick={(e) => e.stopPropagation()}
+                              className="hover:text-primary hover:underline underline-offset-2 transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
+                            >
+                              {label}
+                            </Link>
+                          ) : (
+                            <span>{label}</span>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  ) : (
+                    <span>Anonymous</span>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  data-testid={`bookmark-card-copy-meta-${book.id}`}
+                  data-copy-book-id={book.id}
+                  data-tooltip={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
+                  aria-label={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
+                  onClick={(e) => handleCopyBookLinkClick(e, book.id)}
+                  className="group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']"
+                >
+                  <CopyBookLinkIndicator bookId={book.id} />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

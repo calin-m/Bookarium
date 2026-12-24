@@ -9,7 +9,6 @@ import {
   signR2HeadRequest,
   fetchR2CoverBytes,
   headR2CoverExists,
-  fetchR2BookGzipBytes,
   fetchR2BookText,
   fetchR2BookArchiveStream,
   headR2AvailableArchiveFormat,
@@ -656,35 +655,5 @@ describe('r2-client', () => {
       })
     );
     expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
-  });
-
-  it('fetches and verifies raw .txt.gz bytes for gzip passthrough while rejecting HTML/invalid gzip headers', async () => {
-    expect(await fetchR2BookGzipBytes(0)).toEqual({ status: 'error' });
-    expect(await fetchR2BookGzipBytes(1342)).toEqual({ status: 'unconfigured' });
-
-    stubValidR2Env();
-    const validGz = zlib.gzipSync(Buffer.from('Pride and Prejudice', 'utf8'));
-    vi.spyOn(global, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array(validGz), {
-          status: 200,
-          headers: { 'Content-Type': 'application/gzip' },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), {
-          status: 200,
-          headers: { 'Content-Type': 'application/octet-stream' },
-        })
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 404 }));
-
-    const okGz = await fetchR2BookGzipBytes(1342);
-    expect(okGz.status).toBe('ok');
-    if (okGz.status === 'ok') {
-      expect(zlib.gunzipSync(Buffer.from(okGz.bytes)).toString('utf8')).toBe('Pride and Prejudice');
-    }
-    expect(await fetchR2BookGzipBytes(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookGzipBytes(1342)).toEqual({ status: 'not_found' });
   });
 });

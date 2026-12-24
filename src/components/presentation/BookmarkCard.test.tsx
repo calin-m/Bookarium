@@ -97,7 +97,7 @@ describe('BookmarkCard', () => {
     expect(useReaderStore.getState().currentBook?.id).toBe(1342);
   });
 
-  it('does not trigger onResume on cover thumbnail or title click, preserving clicks for card activation', () => {
+  it('triggers onResume on Title click while keeping cover thumbnail clicks reserved for card activation', () => {
     const handleResume = vi.fn();
     const handleActivate = vi.fn();
     render(<BookmarkCard volume={mockVolume} onResume={handleResume} onActivate={handleActivate} />);
@@ -107,9 +107,16 @@ describe('BookmarkCard', () => {
     expect(handleResume).not.toHaveBeenCalled();
     expect(handleActivate).toHaveBeenCalledWith(1342);
 
-    const title = screen.getByText('Pride and Prejudice');
-    fireEvent.click(title);
-    expect(handleResume).not.toHaveBeenCalled();
+    handleActivate.mockClear();
+    const titleBtn = screen.getByRole('button', { name: 'Pride and Prejudice' });
+    fireEvent.click(titleBtn);
+    expect(handleResume).toHaveBeenCalledWith(1342);
+    expect(handleActivate).not.toHaveBeenCalled();
+
+    const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
+    expect(authorLink).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane');
+    fireEvent.click(authorLink);
+    expect(handleActivate).not.toHaveBeenCalled();
   });
 
   it('falls back to router.push when onResume is not provided', () => {

@@ -3,7 +3,7 @@
  * @scope Primary view navigation config (`NAV_ITEMS`, `NAVBAR_VIEW_CONFIG`), collection view strategies (`VIEW_CONTENT_CONFIG`), and search bar typewriter presets (`TypewriterPlaceholderConfig`, `CATALOG_SEARCH_TYPEWRITER`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`, `READER_SEARCH_TYPEWRITER`, `READER_TOC_TYPEWRITER`).
  * @invariant Keep `NAV_ITEMS` view keys and `VIEW_CONTENT_CONFIG` strategies declarative without hardcoded dynamic counts, include `#ID` as a cycling keyword across every global and personal collection typewriter preset (`CATALOG_SEARCH_TYPEWRITER`, `bookshelf`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`), and supply compact mobile prefixes where desktop prefixes exceed small-screen widths.
  * @rationale Centralizing navigation metadata, view copy strategies, and typewriter placeholder specs eliminates divergent placeholder copy and hardcoded conditional ternaries across pages, toolbars, and mobile drawers.
- * @adr ADR-008, ADR-079, ADR-080, ADR-081
+ * @adr ADR-008, ADR-079, ADR-080, ADR-081, ADR-093
  */
 
 import { Compass, Library, Highlighter, Bookmark, type LucideIcon } from 'lucide-react';
@@ -11,7 +11,7 @@ import { LIBRARY_THEMES } from '@/config/library-tokens';
 import type { SortOption } from '@/config/catalog-filters';
 
 export type NavViewId = 'catalog' | 'bookshelf' | 'notebook' | 'bookmarks';
-export type ViewId = NavViewId | 'account';
+export type ViewId = NavViewId | 'account' | 'compendium';
 
 export interface NavItemConfig {
   readonly id: NavViewId;
@@ -62,6 +62,7 @@ export const NAVBAR_VIEW_CONFIG: Record<ViewId, { label: string; activeColor: st
   notebook: { label: 'Notebook', activeColor: LIBRARY_THEMES.notebook.navActiveText },
   bookmarks: { label: 'Bookmarks', activeColor: LIBRARY_THEMES.bookmarks.navActiveText },
   account: { label: 'Account', activeColor: 'text-primary' },
+  compendium: { label: 'Compendium', activeColor: 'text-primary' },
 };
 
 export interface TypewriterPlaceholderConfig {

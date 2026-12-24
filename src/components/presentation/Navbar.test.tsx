@@ -30,7 +30,15 @@ describe('Navbar component', () => {
     const brandText = screen.getByText(/Bookarium/i);
     expect(brandText).toBeInTheDocument();
     expect(brandText).toHaveClass('min-[375px]:inline', 'text-xs');
-    expect(screen.getByRole('button', { name: 'Catalog' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    const catalogBtn = within(nav).getByRole('button', { name: 'Catalog' });
+    const compendiumLink = within(nav).getByRole('link', { name: 'Compendium' });
+    expect(catalogBtn).toBeInTheDocument();
+    expect(compendiumLink).toHaveAttribute('href', '/compendium');
+    expect(compendiumLink.querySelector('svg.lucide-scroll-text')).toBeInTheDocument();
+    expect(catalogBtn.compareDocumentPosition(compendiumLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.children[0]).toBe(catalogBtn);
+    expect(nav.children[1]).toBe(compendiumLink);
     expect(screen.getByLabelText('Bookshelf')).toBeInTheDocument();
     expect(screen.queryByLabelText('Favorites')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Notebook')).toBeInTheDocument();
@@ -349,6 +357,11 @@ describe('Navbar component', () => {
     expect(subtitle).toHaveTextContent('Bookmarks');
     expect(subtitle).toHaveClass('text-indigo-600');
 
+    rerender(<Navbar activeView="compendium" />);
+    subtitle = screen.getByTestId('navbar-active-view-subtitle');
+    expect(subtitle).toHaveTextContent('Compendium');
+    expect(subtitle).toHaveClass('text-primary');
+
     rerender(<Navbar activeView="account" />);
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
     expect(subtitle).toHaveTextContent('Account');
@@ -359,6 +372,9 @@ describe('Navbar component', () => {
     render(<Navbar activeView="catalog" />);
     const catalogBtn = screen.getByRole('button', { name: 'Catalog' });
     expect(catalogBtn.querySelector('span')).toHaveClass('hidden', 'lg:inline');
+
+    const compendiumLink = screen.getByRole('link', { name: 'Compendium' });
+    expect(compendiumLink.querySelector('span')).toHaveClass('hidden', 'lg:inline');
 
     const bookshelfBtn = screen.getByRole('button', { name: 'Bookshelf' });
     expect(bookshelfBtn.querySelector('span')).toHaveClass('hidden', 'lg:inline');
@@ -778,7 +794,15 @@ describe('Navbar component', () => {
       expect(indicator).toHaveClass('rounded');
     });
 
-    it('fades out with opacity-0 and scale-x-50 when activeView is account', () => {
+    it('falls back to border-primary and sets aria-current on Compendium when unmeasured', () => {
+      render(<Navbar activeView="compendium" />);
+      expect(screen.queryByTestId('navbar-active-indicator')).not.toBeInTheDocument();
+      const compendiumLink = screen.getByRole('link', { name: 'Compendium' });
+      expect(compendiumLink).toHaveAttribute('aria-current', 'page');
+      expect(compendiumLink).toHaveClass('border-primary', 'text-primary');
+    });
+
+    it('keeps gliding indicator visible with border-primary on compendium and fades out on account', () => {
       Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
         configurable: true,
         get() {
@@ -795,8 +819,14 @@ describe('Navbar component', () => {
       const { rerender } = render(<Navbar activeView="catalog" />);
       expect(screen.getByTestId('navbar-active-indicator')).toHaveClass('opacity-100');
 
+      rerender(<Navbar activeView="compendium" />);
+      let indicator = screen.getByTestId('navbar-active-indicator');
+      expect(indicator).toHaveClass('opacity-100', 'border-primary');
+      expect(screen.getByRole('link', { name: 'Compendium' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('link', { name: 'Compendium' })).toHaveClass('border-transparent', 'text-primary');
+
       rerender(<Navbar activeView="account" />);
-      const indicator = screen.getByTestId('navbar-active-indicator');
+      indicator = screen.getByTestId('navbar-active-indicator');
       expect(indicator).toHaveClass('opacity-0', 'scale-x-50');
     });
 

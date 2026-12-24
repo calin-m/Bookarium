@@ -1,9 +1,9 @@
 /**
  * @module src/app/sitemap
  * @scope 24-hour ISR dynamic XML sitemap indexing core views, legal manifests, indexable Genre, Reading List (`book_count >= SITEMAP_MIN_COLLECTION_BOOKS`), Author (top `SITEMAP_MAX_AUTHORS`), Era, Popular, and Language discovery hubs, priority curated classics, and the top `SITEMAP_TOP_BOOKS_LIMIT` US public-domain volumes.
- * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, collections with `book_count >= SITEMAP_MIN_COLLECTION_BOOKS`, and top `SITEMAP_MAX_AUTHORS` verified authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
+ * @invariant Query strictly US public-domain volumes (`copyright = false`, `content_format != 'none'`, validated via `isBookPublicDomainInJurisdiction(..., 'US')`, ordered by `download_count DESC` up to `SITEMAP_TOP_BOOKS_LIMIT`) inside `createOptionalDataCache` (`revalidate = 86400`), deduplicate against `FEATURED_CLASSIC_BOOK_IDS` and `FEATURED_HERO_BOOKS`, include `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/compendium`, all `GENRE_HUBS`, `LANGUAGE_HUBS`, `ERA_HUBS`, collections with `book_count >= SITEMAP_MIN_COLLECTION_BOOKS`, and top `SITEMAP_MAX_AUTHORS` verified authors, emit authentic database `updated_at` timestamps only when available (zero synthetic rolling `new Date()` timestamps), and fall back gracefully to curated classics whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding the sitemap to top `SITEMAP_TOP_BOOKS_LIMIT` classics, high-density collections, and flagship authors concentrates crawl budget on highest-demand pages and executes a single Supabase query per 24h refresh instead of five.
- * @adr ADR-016, ADR-036, ADR-080, ADR-089, ADR-090, ADR-091, ADR-092
+ * @adr ADR-016, ADR-036, ADR-080, ADR-089, ADR-090, ADR-091, ADR-092, ADR-093
  */
 
 import type { MetadataRoute } from 'next';
@@ -158,6 +158,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${baseUrl}${ROUTES.POPULAR}`,
       changeFrequency: 'weekly',
       priority: 0.9,
+    },
+    {
+      url: `${baseUrl}${ROUTES.COMPENDIUM}`,
+      changeFrequency: 'weekly',
+      priority: 0.85,
     },
     {
       url: `${baseUrl}${ROUTES.PRIVACY}`,

@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Thu, 24 Dec 2026 17:57:05 GMT  
+**Last Generated**: Thu, 24 Dec 2026 22:37:32 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 384 passed  
-**Total Verified Tests**: 3520 passed  
+**Total Test Suites**: 392 passed  
+**Total Verified Tests**: 3561 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **384/384 test suites passed** (3520 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **392/392 test suites passed** (3561 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 92 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 216 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 218 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.81%** (24167/24963) — *Target: $\ge$ 95%*
-- **Statements**: **95.51%** (25864/27079) — *Target: $\ge$ 95%*
-- **Functions**: **95.74%** (4861/5077) — *Target: $\ge$ 92%*
-- **Branches**: **87.82%** (24167/27516) — *Target: $\ge$ 85%*
+- **Lines**: **96.8%** (24898/25719) — *Target: $\ge$ 95%*
+- **Statements**: **95.53%** (26639/27885) — *Target: $\ge$ 95%*
+- **Functions**: **95.64%** (5069/5300) — *Target: $\ge$ 92%*
+- **Branches**: **87.8%** (25062/28543) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (384 Suites / 3520 Tests)
+## 🧪 Comprehensive Test Suite Catalog (392 Suites / 3561 Tests)
 
-### 🚀 App Routes & Pages (59 Suites · 325 Tests)
+### 🚀 App Routes & Pages (61 Suites · 331 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -114,6 +114,23 @@
 - ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
 - ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
 - ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/compendium/layout.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `defines canonical metadata pointing to /compendium`
+- ✔ `renders children directly`
+
+</details>
+
+<details>
+<summary><b><code>src/app/(app)/compendium/page.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `hydrates 24h-cached taxonomies on cold SSR document loads`
+- ✔ `skips SSR taxonomy fetches on client RSC transitions`
+- ✔ `degrades gracefully when SSR taxonomy fetch throws`
 
 </details>
 
@@ -575,12 +592,13 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `rejects unexpected query params and invalid taxonomy kinds with 400 no-store`
 - ✔ `enforces booksApiRateLimiter with 429 fail-closed headers`
 - ✔ `returns curated Mode-0 fallback taxonomies with no-store headers when Supabase is unconfigured`
 - ✔ `serves live Supabase rows with 24h Edge cache headers, falls back to no-store when empty, and returns 503 no-store on errors`
+- ✔ `serves repeated live requests from L4 cache and coalesces concurrent cold misses into one query`
 
 </details>
 
@@ -717,7 +735,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (48 Suites · 670 Tests)
+### 🎨 Catalog & Presentation (48 Suites · 671 Tests)
 
 <details>
 <summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (24 tests)</summary>
@@ -781,7 +799,7 @@
 - ✔ `renders interactive #ID pill instead of reading status badges, handles direct tag clicks, restricted cover clicks, and favorite/bookshelf tooltips`
 - ✔ `renders interactive Downloaded badge on cover when isOffline is true and handles click`
 - ✔ `dims cover, shows Not Downloaded status, and disables Read and Get buttons when network is offline and book is not cached, while keeping them active when cached`
-- ✔ `copies book share link when clicking unified Title + Author block without triggering card navigation`
+- ✔ `separates clickable Title (/read/:id), clickable Author (/compendium?author=...), and standalone Copy Link button`
 - ✔ `copies #ID pill on click across catalog and favorites without opening preview, and reverts feedback after 1800ms`
 - ✔ `extracts stage halo and metadata top-spill CSS variables on image load and suppresses them when blocked or failed`
 - ✔ `keeps overlay actions outside the cover button, renders keyboard topic buttons, and closes tag popover on Escape`
@@ -814,7 +832,7 @@
 
 - ✔ `renders book metadata, formatted author names, unified copy tooltip, progress bar, and reading coordinates`
 - ✔ `triggers onResume callback and warms reader store when Resume button is clicked`
-- ✔ `does not trigger onResume on cover thumbnail or title click, preserving clicks for card activation`
+- ✔ `triggers onResume on Title click while keeping cover thumbnail clicks reserved for card activation`
 - ✔ `falls back to router.push when onResume is not provided`
 - ✔ `does not render redundant top offline badge and keeps top meta row focused on reading status`
 - ✔ `applies active styling, highlights title, and triggers onActivate on card click`
@@ -1451,7 +1469,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (45 tests)</summary>
+<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (46 tests)</summary>
 
 - ✔ `should render brand and navigation items with responsive title classes`
 - ✔ `should fill highlighter icon when annotations are saved in notebook`
@@ -1491,7 +1509,8 @@
 - ✔ `glides directly in a single phase without elongating width when moving right on high tier`
 - ✔ `glides directly in a single phase without elongating width when moving left on high tier`
 - ✔ `applies direct target rect without bridge phase on medium tier`
-- ✔ `fades out with opacity-0 and scale-x-50 when activeView is account`
+- ✔ `falls back to border-primary and sets aria-current on Compendium when unmeasured`
+- ✔ `keeps gliding indicator visible with border-primary on compendium and fades out on account`
 - ✔ `re-measures on window resize event`
 - ✔ `disables gliding indicator and stays on fallback border when prefers-reduced-motion is active`
 - ✔ `opens the hover quick-menu on mouse enter, closes after 150ms on mouse leave, and triggers signOut on Sign Out click`
@@ -3470,7 +3489,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (52 Suites · 587 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (53 Suites · 592 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3765,6 +3784,18 @@
 </details>
 
 <details>
+<summary><b><code>src/lib/compendium-utils.test.ts</code></b> (6 tests)</summary>
+
+- ✔ `partitions author bibliography cleanly including nobility suffixes`
+- ✔ `finds overlapping contemporaries and excludes self or undated entries`
+- ✔ `extracts initial letter and filters/sorts authors and taxonomies`
+- ✔ `builds a 4-rule Public Domain Passport for both cleared and restricted books`
+- ✔ `formats MLA, APA, Chicago, and BibTeX citations cleanly including translator metadata`
+- ✔ `buckets dated authors chronologically into canonical centuries and excludes undated records`
+
+</details>
+
+<details>
 <summary><b><code>src/lib/content-advisory.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `returns false for clean public domain classical literature`
@@ -4048,7 +4079,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/r2-client.test.ts</code></b> (14 tests)</summary>
+<summary><b><code>src/lib/r2-client.test.ts</code></b> (13 tests)</summary>
 
 - ✔ `validates R2 env configuration and rejects malformed account IDs or bucket names`
 - ✔ `generates deterministic AWS Signature V4 GET request headers for private R2 paths`
@@ -4063,7 +4094,6 @@
 - ✔ `probes R2 fallback archive formats in preference order via headR2AvailableArchiveFormat`
 - ✔ `cancels unread error bodies, keeps externalSignal live during archive streaming, and enforces per-chunk idle timeouts`
 - ✔ `enforces isAllowedR2EndpointUrl SSRF allowlist and rejects non-JPEG cover payloads`
-- ✔ `fetches and verifies raw .txt.gz bytes for gzip passthrough while rejecting HTML/invalid gzip headers`
 
 </details>
 
@@ -4371,10 +4401,10 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 440 Tests)
+### 🔄 Hooks & React Query (52 Suites · 443 Tests)
 
 <details>
-<summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (21 tests)</summary>
+<summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (23 tests)</summary>
 
 - ✔ `should fetch book text content from URL`
 - ✔ `should return sample text when neither url nor bookId is provided`
@@ -4397,6 +4427,8 @@
 - ✔ `aligns React Query gcTime with staleTime on BOOK_CONTENT_CACHE_TTL_MS`
 - ✔ `scopes React Query cache keys by effectiveCountry so jurisdiction override switches never serve stale text`
 - ✔ `enforces HTTP 451 on offline books when a translator died within the regional copyright term`
+- ✔ `detects corrupted binary book payloads accurately via isCorruptedBinaryBookText without false positives on Unicode prose`
+- ✔ `auto-heals corrupted IndexedDB cache entries by re-fetching clean UTF-8 text and rejects corrupted network payloads`
 
 </details>
 
@@ -4461,10 +4493,11 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `fetches live pre-aggregated taxonomies from /api/books/taxonomies and populates defaults safely`
 - ✔ `falls back deterministically to curated taxonomy lists on HTTP 503 or invalid JSON`
+- ✔ `hydrates synchronously from initialData with zero /api/books/taxonomies requests within 12h staleTime`
 
 </details>
 
@@ -5387,7 +5420,63 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (48 Suites · 203 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (53 Suites · 229 Tests)
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumArchivePanels.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `supports default pagination (Prev/Jump/Next/pageSize) and Load More switching in footer`
+- ✔ `renders chronological Timeline buckets, Century Jump Bar, and author drill-down`
+- ✔ `handles Prev, focus/blur/invalid jump clamping, BCE/single-date lifespans, and empty timeline buckets`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumBookDossier.test.tsx</code></b> (4 tests)</summary>
+
+- ✔ `returns null when bookId is null`
+- ✔ `renders book metadata, formats, contributors, subjects, copyright passport, and copies citations`
+- ✔ `closes when clicking the backdrop overlay`
+- ✔ `exercises translator links, multilingual editions, citation tabs, favorites/bookshelf, offline toggle, formats drawer, and cold fetch`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumBottomDock.test.tsx</code></b> (5 tests)</summary>
+
+- ✔ `hides cleanly when Book Dossier dialog is open`
+- ✔ `toggles floating Search popover, syncs query, clears, and dismisses with Escape`
+- ✔ `opens slide-in filter drawer with active badge count and supports Quick Sort toggle`
+- ✔ `switches to Back to Directory button in Author view`
+- ✔ `mutes Scroll to top at top of page and scrolls smoothly when scrolled down`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumClient.test.tsx</code></b> (10 tests)</summary>
+
+- ✔ `renders Directory Explorer with activeView="compendium", filters authors client-side, and navigates via history.pushState (0 RSC pushes)`
+- ✔ `synchronizes active tab, author, and book dossier on browser popstate navigation`
+- ✔ `defaults to 24-item Pagination, supports Next/page-jump, Load More toggle, type-in minBooks, and slide-in drawer`
+- ✔ `shows loading state while useBooks serves placeholder data on author switch`
+- ✔ `switches directory tabs and renders reading lists cleanly`
+- ✔ `renders author bibliography view with contemporaries and offline notice when offline`
+- ✔ `switches to Timeline tab via history.pushState with 0 RSC pushes`
+- ✔ `exercises all directory tabs, inline Escape/clear controls, Era/Sort dropdowns, A-Z jump bar, and Quick Sort dock toggles`
+- ✔ `exercises author bibliography book tiles, related works, sort dropdown, contemporary switch, dock quick sort, and back-to-directory`
+- ✔ `shows error notice when author bibliography query fails`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumFilterDrawer.test.tsx</code></b> (4 tests)</summary>
+
+- ✔ `renders nothing when closed`
+- ✔ `stages numeric minBooks, era, sort, letter, browsing mode, and page size before applying`
+- ✔ `adapts sections for Timeline, Reading Lists, and Author Bibliography views`
+- ✔ `exercises Era radio, clear minBooks, Reading Lists sort, Timeline period, and Bibliography sort draft controls`
+
+</details>
 
 <details>
 <summary><b><code>src/components/layout/PublicShellClient.test.tsx</code></b> (1 tests)</summary>
@@ -5863,7 +5952,7 @@
 - ✔ `contains all 4 primary navigation items`
 - ✔ `has valid labels, titles, and icons for each nav item`
 - ✔ `assigns correct countKey for collections`
-- ✔ `has label and activeColor configuration for all views including account`
+- ✔ `has label and activeColor configuration for all views including account and compendium`
 - ✔ `correctly calculates catalog titles and subtitles`
 - ✔ `correctly formats bookshelf content`
 

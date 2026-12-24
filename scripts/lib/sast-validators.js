@@ -3290,6 +3290,7 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           '/privacy',
           '/terms',
           '/copyright',
+          '/compendium',
           '/u/scholar',
           '/auth/verify',
         ];

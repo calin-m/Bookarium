@@ -1,9 +1,9 @@
 /**
  * @module src/hooks/queries/useCatalogTaxonomies
  * @scope TanStack React Query hook (`useCatalogTaxonomies`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, and Top Authors from `/api/books/taxonomies`.
- * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), `staleTime` aligned to 12 hours, and non-blocking retry guards so `AdvancedFilterDrawer` opens instantaneously even offline or in Mode 0.
+ * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 12 hours (`staleTime`, zero duplicate network fetches on mount), and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
  * @rationale Hydrating catalog drawer facets from `/api/books/taxonomies` keeps UI category and reading-list options 100% synchronized with live `public.books` rows at zero runtime `GROUP BY` cost.
- * @adr ADR-080, ADR-091
+ * @adr ADR-080, ADR-091, ADR-093
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -47,11 +47,22 @@ export async function fetchCatalogTaxonomiesClient(
   };
 }
 
-export function useCatalogTaxonomies(options: { enabled?: boolean } = {}) {
+export interface UseCatalogTaxonomiesOptions {
+  enabled?: boolean;
+  initialData?: CatalogTaxonomiesResponse | null;
+}
+
+export function useCatalogTaxonomies(options: UseCatalogTaxonomiesOptions = {}) {
+  const validInitialData =
+    options.initialData && options.initialData.authors.length > 0
+      ? options.initialData
+      : undefined;
+
   return useQuery<CatalogTaxonomiesResponse>({
     queryKey: ['catalog-taxonomies'],
     queryFn: ({ signal }) => fetchCatalogTaxonomiesClient(signal),
     enabled: options.enabled ?? true,
+    initialData: validInitialData,
     staleTime: 1000 * 60 * 60 * 12,
     gcTime: 1000 * 60 * 60 * 24,
     retry: 1,

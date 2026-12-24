@@ -1,0 +1,449 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/mocks/server';
+import { CompendiumClient } from './CompendiumClient';
+import type { CatalogTaxonomiesResponse } from '@/types/catalog.types';
+import * as useBooksModule from '@/hooks/queries/useBooks';
+
+const mockPush = vi.fn();
+let currentSearchParams = new URLSearchParams();
+let mockIsOffline = false;
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+  useSearchParams: () => currentSearchParams,
+}));
+
+vi.mock('@/hooks/useNetworkStatus', () => ({
+  useNetworkStatus: () => ({ isOffline: mockIsOffline }),
+}));
+
+vi.mock('@/components/presentation/Navbar', () => ({
+  Navbar: ({ activeView }: { activeView?: string }) => (
+    <nav data-testid="mock-navbar" data-active-view={activeView}>
+      Navbar
+    </nav>
+  ),
+}));
+
+vi.mock('@/components/presentation/Footer', () => ({
+  Footer: () => <footer data-testid="mock-footer">Footer</footer>,
+}));
+
+vi.mock('@/components/compendium/CompendiumBookDossier', () => ({
+  CompendiumBookDossier: ({ bookId }: { bookId: number | null }) =>
+    bookId ? <div data-testid="mock-dossier">Dossier #{bookId}</div> : null,
+}));
+
+const sampleTaxonomies: CatalogTaxonomiesResponse = {
+  authors: [
+    {
+      kind: 'author',
+      slug: 'jane-austen',
+      raw_value: 'Austen, Jane',
+      label: 'Jane Austen',
+      book_count: 10,
+      us_book_count: 10,
+      birth_year: 1775,
+      death_year: 1817,
+    },
+    {
+      kind: 'author',
+      slug: 'mary-shelley',
+      raw_value: 'Shelley, Mary Wollstonecraft',
+      label: 'Mary Wollstonecraft Shelley',
+      book_count: 8,
+      us_book_count: 8,
+      birth_year: 1797,
+      death_year: 1851,
+    },
+  ],
+  readingLists: [
+    {
+      kind: 'reading_list',
+      slug: 'harvard-classics',
+      raw_value: 'Harvard Classics',
+      label: 'Harvard Classics',
+      book_count: 50,
+      us_book_count: 50,
+    },
+  ],
+  categories: [
+    {
+      kind: 'category',
+      slug: 'fiction',
+      raw_value: 'Category: Fiction',
+      label: 'Fiction',
+      book_count: 500,
+      us_book_count: 500,
+    },
+  ],
+  source: 'supabase',
+};
+
+function renderWithQuery(ui: React.ReactElement, client?: QueryClient) {
+  const queryClient = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+describe('CompendiumClient', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    currentSearchParams = new URLSearchParams();
+    mockIsOffline = false;
+    window.history.replaceState(null, '', '/compendium');
+  });
+
+  it('renders Directory Explorer with activeView="compendium", filters authors client-side, and navigates via history.pushState (0 RSC pushes)', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let taxonomyFetchCount = 0;
+    server.use(
+      http.get('/api/books/taxonomies', () => {
+        taxonomyFetchCount += 1;
+        return HttpResponse.json(sampleTaxonomies);
+      })
+    );
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />, queryClient);
+
+    expect(screen.getByTestId('mock-navbar')).toHaveAttribute('data-active-view', 'compendium');
+    expect(screen.getByText('Jane Austen')).toBeInTheDocument();
+    expect(screen.getByText('Mary Wollstonecraft Shelley')).toBeInTheDocument();
+    expect(queryClient.getQueryData(['catalog-taxonomies'])).toEqual(sampleTaxonomies);
+    expect(taxonomyFetchCount).toBe(0);
+
+    fireEvent.change(screen.getByLabelText('Filter authors'), { target: { value: 'Austen' } });
+    // Staged inline filter commits on form submit ("Filter" button or Enter)
+    expect(screen.getByText('Mary Wollstonecraft Shelley')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.getByText('Jane Austen')).toBeInTheDocument();
+    expect(screen.queryByText('Mary Wollstonecraft Shelley')).not.toBeInTheDocument();
+    expect(screen.getByTestId('compendium-filter-count-badge')).toHaveTextContent('1 / 2');
+
+    fireEvent.click(screen.getByText('Jane Austen'));
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/compendium?author=Austen%2C+Jane');
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
+  });
+
+  it('synchronizes active tab, author, and book dossier on browser popstate navigation', () => {
+    const originalSearch = window.location.search;
+    try {
+      renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+      expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+
+      act(() => {
+        window.location.search = '?author=Austen%2C+Jane&book=1342';
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+
+      act(() => {
+        window.location.search = '?tab=reading_lists';
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(screen.getByRole('link', { name: /Harvard Classics/i })).toHaveAttribute(
+        'href',
+        '/collections/harvard-classics'
+      );
+    } finally {
+      window.location.search = originalSearch;
+    }
+  });
+
+  it('defaults to 24-item Pagination, supports Next/page-jump, Load More toggle, type-in minBooks, and slide-in drawer', () => {
+    const manyAuthors = Array.from({ length: 30 }, (_, idx) => ({
+      kind: 'author' as const,
+      slug: `author-${idx}`,
+      raw_value: `Author ${idx}`,
+      label: `Author ${String(idx).padStart(3, '0')}`,
+      book_count: 100 - idx,
+      us_book_count: 100 - idx,
+    }));
+
+    renderWithQuery(
+      <CompendiumClient
+        initialTaxonomies={{
+          ...sampleTaxonomies,
+          authors: manyAuthors,
+        }}
+      />
+    );
+
+    // Default pagination: 24 per page
+    expect(screen.getByText('Showing 1–24 of 30')).toBeInTheDocument();
+    expect(screen.getByText('Author 000')).toBeInTheDocument();
+    expect(screen.queryByText('Author 024')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('compendium-next-page-btn'));
+    expect(screen.getByText('Showing 25–30 of 30')).toBeInTheDocument();
+    expect(screen.getByText('Author 024')).toBeInTheDocument();
+
+    const jumpInput = screen.getByTestId('compendium-page-jump-input');
+    fireEvent.change(jumpInput, { target: { value: '1' } });
+    fireEvent.submit(jumpInput.closest('form')!);
+    expect(screen.getByText('Showing 1–24 of 30')).toBeInTheDocument();
+
+    // Toggle to Load More mode
+    fireEvent.click(screen.getByTestId('compendium-mode-load-more-btn'));
+    expect(screen.getByTestId('compendium-show-more-btn')).toHaveTextContent('Show more (6 remaining)');
+    fireEvent.click(screen.getByTestId('compendium-show-more-btn'));
+    expect(screen.getByText('Author 024')).toBeInTheDocument();
+
+    // Type-in numeric minBooks filter commits on form submit (Filter button or Enter)
+    fireEvent.change(screen.getByTestId('compendium-min-books-input'), {
+      target: { value: '95' },
+    });
+    fireEvent.submit(screen.getByTestId('compendium-filter-form'));
+    expect(screen.getByText('Showing 1–6 of 6')).toBeInTheDocument();
+
+    // Quick-clear resets committed filters
+    fireEvent.click(screen.getByTestId('compendium-clear-filters-btn'));
+    expect(screen.getByText('Showing 1–30 of 30')).toBeInTheDocument();
+
+    // Slide-in filter drawer opens from bottom dock pill button (not duplicated in top bar)
+    expect(screen.queryByTestId('compendium-open-filters-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('compendium-dock-filters-btn'));
+    expect(screen.getByTestId('compendium-filter-drawer')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('compendium-drawer-min-books-input'), {
+      target: { value: '95' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-filter-apply-btn'));
+    expect(screen.getByText('Showing 1–6 of 6')).toBeInTheDocument();
+  });
+
+  it('shows loading state while useBooks serves placeholder data on author switch', () => {
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane');
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: { results: [], count: 0, source: 'supabase' },
+      isLoading: false,
+      isPlaceholderData: true,
+      isError: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+    expect(screen.getByText(/Loading works for Jane Austen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No exact author matches/i)).not.toBeInTheDocument();
+  });
+
+  it('switches directory tabs and renders reading lists cleanly', () => {
+    currentSearchParams = new URLSearchParams('tab=reading_lists');
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    expect(screen.getByRole('link', { name: /Harvard Classics/i })).toHaveAttribute(
+      'href',
+      '/collections/harvard-classics'
+    );
+  });
+
+  it('renders author bibliography view with contemporaries and offline notice when offline', () => {
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane&book=1342');
+    mockIsOffline = true;
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
+    expect(screen.getByTestId('compendium-offline-banner')).toBeInTheDocument();
+    expect(screen.getByText(/Mary Wollstonecraft Shelley/)).toBeInTheDocument();
+    expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+    expect(screen.queryByTestId('compendium-bottom-dock')).not.toBeInTheDocument();
+  });
+
+  it('switches to Timeline tab via history.pushState with 0 RSC pushes', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState');
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/compendium?tab=timeline');
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByTestId('compendium-timeline-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('compendium-timeline-author-jane-austen')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quotes Anthology' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('compendium-bottom-dock')).toBeInTheDocument();
+  });
+
+  it('exercises all directory tabs, inline Escape/clear controls, Era/Sort dropdowns, A-Z jump bar, and Quick Sort dock toggles', () => {
+    renderWithQuery(
+      <CompendiumClient
+        initialTaxonomies={{
+          ...sampleTaxonomies,
+          authors: [
+            ...sampleTaxonomies.authors,
+            {
+              kind: 'author',
+              slug: 'birth-only',
+              raw_value: 'Writer, Birth',
+              label: 'Birth Writer',
+              book_count: 5,
+              us_book_count: 5,
+              birth_year: 1900,
+              death_year: null,
+            },
+            {
+              kind: 'author',
+              slug: 'death-only',
+              raw_value: 'Writer, Death',
+              label: 'Death Writer',
+              book_count: 4,
+              us_book_count: 4,
+              birth_year: null,
+              death_year: 1850,
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText(/b\. 1900/)).toBeInTheDocument();
+    expect(screen.getByText(/d\. 1850/)).toBeInTheDocument();
+
+    // Era + Author Sort CollectionSortDropdown + Filter submit + clear minBooks
+    fireEvent.change(screen.getByTestId('compendium-era-select'), {
+      target: { value: 'victorian' },
+    });
+    fireEvent.change(screen.getByTestId('compendium-author-sort-select'), {
+      target: { value: 'name_asc' },
+    });
+    fireEvent.change(screen.getByTestId('compendium-min-books-input'), {
+      target: { value: '5' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear minimum books' }));
+
+    // A-Z jump bar filtering & reset
+    fireEvent.click(screen.getByRole('button', { name: 'J' }));
+    expect(screen.getByText('Jane Austen')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'J' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+
+    // Escape clears search input
+    const searchInput = screen.getByTestId('compendium-search-input');
+    fireEvent.change(searchInput, { target: { value: 'Austen' } });
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    expect(searchInput).toHaveValue('');
+
+    // Clear search button
+    fireEvent.change(searchInput, { target: { value: 'Shelley' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(searchInput).toHaveValue('');
+
+    // Bottom dock quick sort toggle on Authors
+    fireEvent.click(screen.getByTestId('compendium-dock-sort-btn'));
+    fireEvent.click(screen.getByTestId('compendium-dock-sort-btn'));
+
+    // Reading Lists tab + taxonomy sort + Quick Sort toggle
+    fireEvent.click(screen.getByRole('button', { name: 'Reading Lists' }));
+    expect(screen.getByRole('link', { name: /Harvard Classics/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('compendium-taxonomy-sort-select'), {
+      target: { value: 'name_asc' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    fireEvent.click(screen.getByTestId('compendium-dock-sort-btn'));
+
+    // Categories, Genres, Languages, and Historical Eras tabs
+    fireEvent.click(screen.getByRole('button', { name: 'Categories' }));
+    expect(screen.getByRole('link', { name: /Fiction/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Genres' }));
+    fireEvent.change(screen.getByTestId('compendium-search-input'), {
+      target: { value: 'Science' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.getByRole('link', { name: /Science Fiction/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Languages' }));
+    fireEvent.change(screen.getByTestId('compendium-search-input'), {
+      target: { value: 'French' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.getByRole('link', { name: /Français/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Historical Eras' }));
+    expect(screen.queryByTestId('compendium-filter-form')).not.toBeInTheDocument();
+  });
+
+  it('exercises author bibliography book tiles, related works, sort dropdown, contemporary switch, dock quick sort, and back-to-directory', () => {
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane');
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: {
+        results: [
+          {
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: {},
+            download_count: 50000,
+            content_format: 'txt',
+          },
+          {
+            id: 9001,
+            title: 'Biography of Jane Austen',
+            authors: [{ name: 'Biographer, A.', birth_year: 1820, death_year: 1890 }],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: {},
+            download_count: 100,
+            content_format: 'epub',
+          },
+        ],
+        count: 2,
+        source: 'supabase',
+      },
+      isLoading: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    // Sort bibliography via CollectionSortDropdown & dock Quick Sort
+    fireEvent.change(screen.getByTestId('compendium-bib-sort-select'), {
+      target: { value: 'descending' },
+    });
+    fireEvent.click(screen.getByTestId('compendium-dock-sort-btn'));
+
+    // Open book dossier from tile
+    fireEvent.click(screen.getByTestId('compendium-book-item-1342'));
+    expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+    expect(screen.getByTestId('compendium-book-item-9001')).toBeInTheDocument();
+
+    // Switch to contemporary author
+    fireEvent.click(screen.getByRole('button', { name: /Mary Wollstonecraft Shelley/i }));
+    expect(screen.getByRole('heading', { name: 'Mary Wollstonecraft Shelley' })).toBeInTheDocument();
+
+    // Return to directory via Back to Directory
+    fireEvent.click(screen.getAllByRole('button', { name: /Back to Directory/i })[0]);
+    expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+  });
+
+  it('shows error notice when author bibliography query fails', () => {
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane');
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPlaceholderData: false,
+      isError: true,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+    expect(screen.getByText(/Unable to load works right now/i)).toBeInTheDocument();
+  });
+});

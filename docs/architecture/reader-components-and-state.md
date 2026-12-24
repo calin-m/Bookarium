@@ -1,8 +1,8 @@
 # Focus Reader, Components, Zustand State & Domain Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-22`  
-> **Topology Health**: `371` Modules Analyzed • `1828` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-24`  
+> **Topology Health**: `379` Modules Analyzed • `1898` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -130,7 +130,7 @@ flowchart TD
         Header["SectionHeader ('Continue Reading & Bookmarks')\n• Eyebrow, Flank lines, Clear Bookmarks modal\n• Mark as Finished modal (conditional bookmark-reset notice)"]
         Search["CollectionToolbar\n(Search, Sort & Status Filter)"]
         Tabs["Status Filter Options (All, In Progress, Completed, On Hold, Downloaded)"]
-        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• Cover-biased radial aura & 135deg fade (Light/Dark-Sepia oklch)\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Shared resolveBookSymposiumState indicator + Title/Author Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
+        Cards["BookmarkCard.tsx (Visual Ledger)\n• Top silk ribbon (origin-top scale-y-110) & compact status pill\n• Cover-biased radial aura & 135deg fade (Light/Dark-Sepia oklch)\n• 2-col archival grid (~580px width) & mobile scroll focus (<1024px)\n• Shared resolveBookSymposiumState indicator + clickable Title (Resume), Author (/compendium?author=) & inline Link Copy (300ms Tooltip & Copied!)\n• Reading coordinates & Line X badge"]
         CardActions["Card Controls & Focus Release\n• Format downloads (DownloadDrawer) & Favorite/Bookshelf curation\n• 4-state square offline button & eviction modal\n• Status dropdown (Finished bookmark reset modal) & cursor-exit release"]
         ResumeAction["Dedicated 1-Click Resume / Read Again CTA & Pre-Mounted DownloadDrawer\n• Seed useReaderStore.openReader(book) [Warm Cache]\n• router.push('/read/' + id)"]
     end
@@ -196,7 +196,7 @@ flowchart LR
 
 ## 🧩 Component Catalog & Props Interface Matrix
 
-Auto-extracted dynamically from **156 Production UI Components** using Babel AST:
+Auto-extracted dynamically from **161 Production UI Components** using Babel AST:
 
 | Component | Category | Exported Props Interface | Primary Props & Signals | Module Link |
 | :--- | :--- | :--- | :--- | :--- |
@@ -232,6 +232,11 @@ Auto-extracted dynamically from **156 Production UI Components** using Babel AST
 | **`TurnstileChallengePanel`** | Auth | `TurnstileChallengePanelProps` | `siteKey`, `panelTestId`, `widgetTestId`, `variant`, `promptText`, `errorMessage`, `widgetActive`, `mountKey`, `widgetRef`, `onToken`, `onError`, `onCancel`, `containerClassName`, `promptCentered`, `theme` | [`src/components/auth/TurnstileChallengePanel.tsx`](../../src/components/auth/TurnstileChallengePanel.tsx) |
 | **`TurnstileWidget`** | Auth | `TurnstileWidgetProps` | `active`, `mountKey`, `theme`, `testId`, `className`, `onTokenChange`, `onLoadError` | [`src/components/auth/TurnstileWidget.tsx`](../../src/components/auth/TurnstileWidget.tsx) |
 | **`ReadingStatusSelector`** | Bookshelf | `ReadingStatusSelectorProps` | `status`, `onChange`, `bookId`, `bookTitle`, `size`, `showClear`, `className` | [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx) |
+| **`CompendiumArchivePanels`** | Compendium | `CompendiumPaginationFooterProps` | `totalItems`, `browseMode`, `currentPage`, `pageSize`, `visibleCount`, `onPageChange`, `onPageSizeChange`, `onBrowseModeChange`, `onShowMore` | [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx) |
+| **`CompendiumBookDossier`** | Compendium | `CompendiumBookDossierProps` | `bookId`, `initialBook`, `onClose`, `onSelectBook`, `onSelectAuthor` | [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx) |
+| **`CompendiumBottomDock`** | Compendium | `CompendiumBottomDockProps` | `isVisible`, `isDossierOpen`, `isAuthorView`, `activeTab`, `query`, `onQueryChange`, `onBackToDirectory`, `isFiltersOpen`, `onOpenFilters`, `activeFilterCount`, `showFiltersButton`, `showQuickSortButton`, `quickSortLabel`, `onQuickSortToggle`, `threshold`, `idleTimeoutMs` | [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx) |
+| **`CompendiumClient`** | Compendium | `CompendiumClientProps` | `initialTaxonomies` | [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx) |
+| **`CompendiumFilterDrawer`** | Compendium | `CompendiumFilterDrawerProps` | `isOpen`, `onClose`, `isAuthorView`, `activeTab`, `selectedEraId`, `selectedLetter`, `minBooksInput`, `authorSort`, `taxonomySort`, `bibSort`, `selectedTimelineBucketId`, `timelineBuckets`, `browseMode`, `pageSize`, `onApply`, `onResetAll` | [`src/components/compendium/CompendiumFilterDrawer.tsx`](../../src/components/compendium/CompendiumFilterDrawer.tsx) |
 | **`PublicShellClient`** | Layout | _Autonomous_ | None (Self-Contained) | [`src/components/layout/PublicShellClient.tsx`](../../src/components/layout/PublicShellClient.tsx) |
 | **`ContentCrossfade`** | Motion | `ContentCrossfadeProps` | `transitionKey`, `children`, `variant`, `className`, `style`, `dataTestId` | [`src/components/motion/ContentCrossfade.tsx`](../../src/components/motion/ContentCrossfade.tsx) |
 | **`motion-config`** | Motion | _Autonomous_ | None (Self-Contained) | [`src/components/motion/motion-config.ts`](../../src/components/motion/motion-config.ts) |

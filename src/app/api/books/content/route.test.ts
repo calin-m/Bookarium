@@ -1116,7 +1116,7 @@ describe('GET /api/books/content', () => {
       );
       expect(unverifiedAfterVerifiedCap.status).toBe(429);
 
-      // Gzip passthrough when client sends Accept-Encoding: gzip (Tier 1 R2 + Tier 0 compressed LRU hit)
+      // Plain decompressed UTF-8 response even when client sends Accept-Encoding: gzip (Tier 1 R2 + Tier 0 text LRU hit)
       bookContentRateLimiter.reset();
       bookContentUnverifiedRateLimiter.reset();
       clearBookContentCache();
@@ -1135,27 +1135,27 @@ describe('GET /api/books/content', () => {
         })
       );
 
-      const gzipRes = await GET(
+      const utf8Res = await GET(
         new NextRequest('http://localhost:3000/api/books/content?id=1342', {
-          headers: { 'accept-encoding': 'gzip, deflate, br', 'sec-fetch-site': 'same-origin' },
+          headers: { 'accept-encoding': 'gzip, deflate, br, zstd', 'sec-fetch-site': 'same-origin' },
         })
       );
-      expect(gzipRes.status).toBe(200);
-      expect(gzipRes.headers.get('Content-Encoding')).toBe('gzip');
-      expect(gzipRes.headers.get('Content-Type')).toContain('text/plain');
-      expect(gzipRes.headers.get('X-Bookarium-Source')).toBe('r2');
-      const gzipBody = Buffer.from(await gzipRes.arrayBuffer());
-      expect(zlib.gunzipSync(gzipBody).toString('utf8')).toBe(sampleBookText);
+      expect(utf8Res.status).toBe(200);
+      expect(utf8Res.headers.get('Content-Encoding')).toBeNull();
+      expect(utf8Res.headers.get('Content-Type')).toContain('text/plain');
+      expect(utf8Res.headers.get('X-Bookarium-Source')).toBe('r2');
+      expect(await utf8Res.text()).toBe(sampleBookText);
       expect(r2FetchSpy).toHaveBeenCalledTimes(1);
 
-      // Second gzip request serves from compressed LRU cache without upstream fetch
-      const cachedGzipRes = await GET(
+      // Second request serves clean UTF-8 from bookContentLruCache without upstream fetch
+      const cachedRes = await GET(
         new NextRequest('http://localhost:3000/api/books/content?id=1342', {
           headers: { 'accept-encoding': 'gzip', 'sec-fetch-site': 'same-origin' },
         })
       );
-      expect(cachedGzipRes.status).toBe(200);
-      expect(cachedGzipRes.headers.get('Content-Encoding')).toBe('gzip');
+      expect(cachedRes.status).toBe(200);
+      expect(cachedRes.headers.get('Content-Encoding')).toBeNull();
+      expect(await cachedRes.text()).toBe(sampleBookText);
       expect(r2FetchSpy).toHaveBeenCalledTimes(1);
     });
   });

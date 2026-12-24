@@ -3,9 +3,9 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `activeView === 'account'`.
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
  * @rationale Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
- * @adr ADR-005, ADR-055, ADR-072, ADR-080
+ * @adr ADR-005, ADR-055, ADR-072, ADR-080, ADR-093
  */
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react';
@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { motionTokens } from '@/components/motion/motion-config';
-import { User as UserIcon, LogOut, ShieldCheck, Users, Globe } from 'lucide-react';
+import { User as UserIcon, LogOut, ShieldCheck, Users, Globe, ScrollText } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { useHydratedBookshelfCounts } from '@/stores/useBookshelfStore';
@@ -171,32 +171,36 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const { allowHeavyMotion } = usePerformanceTier();
   const navRef = useRef<HTMLElement | null>(null);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tabRefs = useRef<Record<string, HTMLElement | null>>({});
   const [indicatorRect, setIndicatorRect] = useState<{ left: number; width: number } | null>(null);
 
   const activeNavItem = NAV_ITEMS.find((item) => item.id === activeView);
-  const activeTheme = activeNavItem ? LIBRARY_THEMES[activeNavItem.themeKey] : LIBRARY_THEMES.catalog;
+  const activeTabId: NavViewId | 'compendium' | null =
+    activeNavItem?.id ?? (activeView === 'compendium' ? 'compendium' : null);
+  const activeTheme = activeNavItem
+    ? LIBRARY_THEMES[activeNavItem.themeKey]
+    : LIBRARY_THEMES.catalog;
 
   useIsomorphicLayoutEffect(() => {
     if (!allowHeavyMotion) return;
-    if (activeView === 'account') return;
+    if (!activeTabId) return;
 
-    const activeEl = tabRefs.current[activeView];
+    const activeEl = tabRefs.current[activeTabId];
     if (!activeEl) return;
     const targetLeft = activeEl.offsetLeft;
     const targetWidth = activeEl.offsetWidth;
     if (targetWidth === 0) return;
 
     setIndicatorRect({ left: targetLeft, width: targetWidth });
-  }, [activeView, allowHeavyMotion]);
+  }, [activeTabId, allowHeavyMotion]);
 
   // Window resize and container ResizeObserver
   useEffect(() => {
     if (!allowHeavyMotion) return;
 
     const handleResize = () => {
-      if (activeView === 'account') return;
-      const activeEl = tabRefs.current[activeView];
+      if (!activeTabId) return;
+      const activeEl = tabRefs.current[activeTabId];
       if (activeEl && activeEl.offsetWidth > 0) {
         setIndicatorRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
       }
@@ -216,7 +220,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         observer.disconnect();
       }
     };
-  }, [activeView, allowHeavyMotion]);
+  }, [activeTabId, allowHeavyMotion]);
 
   const isGlidingActive = Boolean(allowHeavyMotion && indicatorRect && indicatorRect.width > 0);
 
@@ -301,37 +305,60 @@ export const Navbar: React.FC<NavbarProps> = ({
               const count = item.countKey ? counts[item.countKey] : 0;
               const isFilled = Boolean(hasMounted && item.countKey && count > 0);
               const Icon = item.icon;
+              const isCompendiumActive = activeView === 'compendium';
 
               return (
-                <button
-                  key={item.id}
-                  ref={(el) => {
-                    tabRefs.current[item.id] = el;
-                  }}
-                  type="button"
-                  onClick={() => {
-                    if (onViewChange) {
-                      onViewChange(item.id);
-                    } else {
-                      router.push(ROUTES.VIEW(item.id));
-                    }
-                  }}
-                  title={item.title}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isActive
-                      ? `${theme.navActiveText} ${isGlidingActive ? 'border-transparent' : theme.navActiveBorder}`
-                      : 'text-muted-foreground hover:text-foreground border-transparent'
-                  }`}
-                  aria-label={item.label}
-                >
-                  <Icon
-                    className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isFilled ? theme.navFill : 'fill-transparent'
+                <React.Fragment key={item.id}>
+                  <button
+                    ref={(el) => {
+                      tabRefs.current[item.id] = el;
+                    }}
+                    type="button"
+                    onClick={() => {
+                      if (onViewChange) {
+                        onViewChange(item.id);
+                      } else {
+                        router.push(ROUTES.VIEW(item.id));
+                      }
+                    }}
+                    title={item.title}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isActive
+                        ? `${theme.navActiveText} ${isGlidingActive ? 'border-transparent' : theme.navActiveBorder}`
+                        : 'text-muted-foreground hover:text-foreground border-transparent'
                     }`}
-                  />
-                  <span className="hidden lg:inline">{item.label}</span>
-                </button>
+                    aria-label={item.label}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isFilled ? theme.navFill : 'fill-transparent'
+                      }`}
+                    />
+                    <span className="hidden lg:inline">{item.label}</span>
+                  </button>
+
+                  {item.id === 'catalog' && (
+                    <Link
+                      href={ROUTES.COMPENDIUM}
+                      prefetch={false}
+                      ref={(el) => {
+                        tabRefs.current['compendium'] = el;
+                      }}
+                      title="Compendium"
+                      aria-label="Compendium"
+                      aria-current={isCompendiumActive ? 'page' : undefined}
+                      className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isCompendiumActive
+                          ? `${LIBRARY_THEMES.catalog.navActiveText} ${isGlidingActive ? 'border-transparent' : LIBRARY_THEMES.catalog.navActiveBorder}`
+                          : 'text-muted-foreground hover:text-foreground border-transparent'
+                      }`}
+                    >
+                      <ScrollText className="w-3.5 h-3.5 shrink-0 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+                      <span className="hidden lg:inline">Compendium</span>
+                    </Link>
+                  )}
+                </React.Fragment>
               );
             })}
 
@@ -341,7 +368,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 data-testid="navbar-active-indicator"
                 aria-hidden="true"
                 className={`absolute inset-y-0 left-0 h-8 pointer-events-none border-b-2 rounded transition-[transform,width,border-color,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  activeView === 'account' ? 'opacity-0 scale-x-50' : 'opacity-100'
+                  !activeTabId ? 'opacity-0 scale-x-50' : 'opacity-100'
                 } ${activeTheme.navActiveBorder}`}
                 style={{
                   transform: `translate3d(${indicatorRect?.left ?? 0}px, 0, 0)`,

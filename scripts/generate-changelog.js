@@ -9,6 +9,24 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.170',
+    date: '2026-12-24',
+    title: 'Literary Compendium Reference Atlas, Interactive Book Dossier & Card Title/Author Navigation',
+    sections: {
+      Added: [
+        'Launch the `/compendium` Literary Compendium Reference Atlas under `src/app/(app)/compendium/` (`layout.tsx`, 24h `unstable_cache`-hydrated `page.tsx`, `CompendiumClient.tsx`, `CompendiumBookDossier.tsx`, `src/lib/compendium-utils.ts`), uniting a client-side 7-tab Directory & Archive Explorer (default `24`-item pagination `12/24/48` + optional `Load More` & numeric type-in `minBooks`), `?author=` bibliography views (Works vs. Related + contemporaries + `isPlaceholderData` guard), zero-RSC `window.history.pushState` (+ `popstate`) navigation, `useCatalogTaxonomies({ initialData })` 12h cache sharing, and an accessible `?book=` Bibliographic Dossier with cover, formats, authors & translators, relational translations (`isOriginal`), lazy passages, 4-rule Public Domain Passport, and MLA/APA/Chicago/BibTeX citations (`ADR-093`, `ADR-090`, `ADR-092`).',
+        'Add Phase 3 Timeline archive view (`CompendiumArchivePanels.tsx`, `buildAuthorTimelineBuckets`), slide-in `<CompendiumFilterDrawer />` (`BottomSheetDrawerShell`), and floating `<CompendiumBottomDock />` (`AmbientCapsuleDock` + `useAmbientDockScrollState`): 100% client-side chronological `Timeline` with century jump bar & lifespan bars, dual-mode `CompendiumPaginationFooter`, and frosted bottom dock triggering the drawer, Search/Back, Quick Sort, and Back to Top (`ADR-080`, `ADR-093`).',
+      ],
+      Changed: [
+        'Unwrap `CopyBookLinkBlock` on both `BookmarkCard.tsx` and `BookCard.tsx` into WCAG 2.2 AA sibling controls — clickable Title (Resume / `/read/[id]`, non-interactive when restricted or offline), clickable Author(s) linking to `/compendium?author=<Name>`, and an inline standalone Copy Link button — add a standalone `Compendium` `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` in `Navbar.tsx` with gliding-underline support (leaving `NAV_ITEMS`, mobile swipe order, and `Footer.tsx` `EXPLORE_LINKS` unchanged), index bare `/compendium` in `sitemap.ts` while disallowing `/*?*author=*`, `/*?*tab=*`, and `/*?*book=*` in `robots.ts` (`ADR-080`, `ADR-093`).',
+      ],
+      Fixed: [
+        'Raise unfiltered `/api/books/taxonomies` limit from `1000` to `2000` with a 5-minute L4 `BoundedLruCache` (`__bookariumTaxonomiesCache`) and `coalesceInFlightWithLeader` cold-miss coalescing, unify `formatAuthorDisplayName`/`normalizeAuthorSlug` in `src/lib/seo-hubs.ts` with `scripts/sync-gutenberg-catalog.js` (stripping nobility suffixes and parentheticals), align `ERA_INTRO_COPY` keys with `LITERARY_ERAS`, expose bounded optional `limit` on `UseBooksParams`, preserve `isOriginal` in `useBookTranslations`, and add `enableFallbackSearch` opt-out for Book Dossier (`ADR-093`).',
+        'Fix reader garbled UTF-8 replacement-character mojibake caused by double-compressed raw `Content-Encoding: gzip` passthrough on `GET /api/books/content`: remove `fetchR2BookGzipBytes`, `R2BookGzipFetchResult`, and `bookContentGzipLruCache` across `route.ts`, `metadata-cache.ts`, and `r2-client.ts` so decompressed UTF-8 text is compressed cleanly by Next.js / Vercel Edge, and add `isCorruptedBinaryBookText` in `useBookContent.ts` to reject corrupted binary network payloads and auto-heal corrupted cached IndexedDB entries.',
+      ],
+    },
+  },
+  {
     version: '2.9.169',
     date: '2026-12-23',
     title: 'Active/Archive ADR Architecture, Pass 5 Guardrails & Canonical Consolidation',

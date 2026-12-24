@@ -76,6 +76,7 @@ describe('Footer component', () => {
       'href',
       '/popular'
     );
+    expect(screen.queryByRole('link', { name: /Literary Compendium/i })).not.toBeInTheDocument();
   });
 
   it('should apply responsive footer padding and centered copyright text alignment', () => {

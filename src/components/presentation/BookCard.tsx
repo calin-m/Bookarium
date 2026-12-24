@@ -9,7 +9,7 @@ import { useCursorTooltip } from '@/hooks/useCursorTooltip';
 import {
   CursorTooltip,
   CopyBookLinkIndicator,
-  CopyBookLinkBlock,
+  handleCopyBookLinkClick,
   COPY_FEEDBACK_DURATION_MS,
 } from '@/components/ui/CursorTooltip';
 import {
@@ -27,7 +27,8 @@ import {
   Check,
 } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
-import { extractBookFormats, formatAuthorNames, formatDownloadCount } from '@/lib/utils';
+import { isPlaceholderAuthor } from '@/lib/book-metadata';
+import { extractBookFormats, formatAuthorName, formatAuthorNames, formatDownloadCount } from '@/lib/utils';
 import { resolveBookTags } from '@/lib/book-tags';
 import {
   useBookshelfStore,
@@ -435,22 +436,67 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
           />
         </div>
 
-        {/* Top Header: Title & Author */}
-        <CopyBookLinkBlock
-          bookId={book.id}
-          testId={`book-card-copy-meta-${book.id}`}
-          tooltipText={`${book.title} — by ${authorNames}`}
-          ariaLabel={`Copy link to ${book.title} by ${authorNames}`}
-          className="relative z-10 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
-        >
-          <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary group-hover/copy:text-primary transition-colors text-balance">
-            {book.title}
+        {/* Top Header: Title, Author & Copy Link */}
+        <div className="relative z-10 rounded-md -mx-1 px-1 py-0.5">
+          <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary transition-colors text-balance">
+            {isRestricted || isUnavailableOffline ? (
+              <span className="opacity-85">{book.title}</span>
+            ) : (
+              <Link
+                href={ROUTES.READ(book.id)}
+                prefetch={false}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useReaderStore.getState().openReader(book);
+                }}
+                className="line-clamp-2 hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+              >
+                {book.title}
+              </Link>
+            )}
           </h3>
-          <p className="text-[11px] sm:text-xs text-muted-foreground font-sans flex items-center min-w-0 mt-0.5">
-            <span className="truncate">{authorNames}</span>
-            <CopyBookLinkIndicator bookId={book.id} />
-          </p>
-        </CopyBookLinkBlock>
+          <div className="text-[11px] sm:text-xs text-muted-foreground font-sans flex items-center min-w-0 mt-0.5 gap-0.5">
+            <p className="truncate min-w-0">
+              {Array.isArray(book.authors) && book.authors.length > 0 ? (
+                book.authors.map((author, idx) => {
+                  const rawName = author?.name?.trim() || '';
+                  const label = formatAuthorName(rawName) || 'Anonymous';
+                  const canLink = Boolean(rawName && !isPlaceholderAuthor(rawName) && !isNetworkOffline);
+                  return (
+                    <React.Fragment key={`${rawName}-${idx}`}>
+                      {idx > 0 ? ', ' : null}
+                      {canLink ? (
+                        <Link
+                          href={ROUTES.COMPENDIUM_AUTHOR(rawName)}
+                          prefetch={false}
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:text-primary hover:underline underline-offset-2 transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
+                        >
+                          {label}
+                        </Link>
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                    </React.Fragment>
+                  );
+                })
+              ) : (
+                <span>Anonymous</span>
+              )}
+            </p>
+            <button
+              type="button"
+              data-testid={`book-card-copy-meta-${book.id}`}
+              data-copy-book-id={book.id}
+              data-tooltip={`${book.title} — by ${authorNames}`}
+              aria-label={`Copy link to ${book.title} by ${authorNames}`}
+              onClick={(e) => handleCopyBookLinkClick(e, book.id)}
+              className="group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']"
+            >
+              <CopyBookLinkIndicator bookId={book.id} />
+            </button>
+          </div>
+        </div>
 
         {/* Bottom Section: Tag Pills anchored directly above Divider Line & Footer */}
         <div className="relative z-20 space-y-1.5 sm:space-y-2">

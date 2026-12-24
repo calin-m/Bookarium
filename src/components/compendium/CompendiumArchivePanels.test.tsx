@@ -1,0 +1,294 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import {
+  CompendiumPaginationFooter,
+  CompendiumTimelinePanel,
+} from './CompendiumArchivePanels';
+import type { CompendiumTimelineBucket } from '@/lib/compendium-utils';
+
+const sampleBuckets: CompendiumTimelineBucket[] = [
+  {
+    id: 'c18',
+    label: '18th Century',
+    rangeLabel: '1700–1799',
+    startYear: 1700,
+    endYear: 1799,
+    authors: [
+      {
+        kind: 'author',
+        slug: 'jane-austen',
+        raw_value: 'Austen, Jane',
+        label: 'Jane Austen',
+        book_count: 10,
+        us_book_count: 10,
+        birth_year: 1775,
+        death_year: 1817,
+      },
+    ],
+  },
+  {
+    id: 'c19',
+    label: '19th Century',
+    rangeLabel: '1800–1899',
+    startYear: 1800,
+    endYear: 1899,
+    authors: [
+      {
+        kind: 'author',
+        slug: 'leo-tolstoy',
+        raw_value: 'Tolstoy, Leo, graf',
+        label: 'Leo Tolstoy',
+        book_count: 42,
+        us_book_count: 42,
+        birth_year: 1828,
+        death_year: 1910,
+      },
+    ],
+  },
+];
+
+describe('CompendiumArchivePanels', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('supports default pagination (Prev/Jump/Next/pageSize) and Load More switching in footer', () => {
+    const onPageChange = vi.fn();
+    const onPageSizeChange = vi.fn();
+    const onBrowseModeChange = vi.fn();
+    const onShowMore = vi.fn();
+
+    const { rerender } = render(
+      <CompendiumPaginationFooter
+        totalItems={60}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        onBrowseModeChange={onBrowseModeChange}
+        onShowMore={onShowMore}
+      />
+    );
+
+    expect(screen.getByText('Showing 1–24 of 60')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('compendium-next-page-btn'));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    const jumpInput = screen.getByTestId('compendium-page-jump-input');
+    fireEvent.change(jumpInput, { target: { value: '3' } });
+    fireEvent.submit(jumpInput.closest('form')!);
+    expect(onPageChange).toHaveBeenCalledWith(3);
+
+    fireEvent.click(screen.getByTestId('compendium-page-size-12'));
+    expect(onPageSizeChange).toHaveBeenCalledWith(12);
+
+    fireEvent.click(screen.getByTestId('compendium-mode-load-more-btn'));
+    expect(onBrowseModeChange).toHaveBeenCalledWith('load_more');
+
+    rerender(
+      <CompendiumPaginationFooter
+        totalItems={60}
+        browseMode="load_more"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        onBrowseModeChange={onBrowseModeChange}
+        onShowMore={onShowMore}
+      />
+    );
+    expect(screen.getByTestId('compendium-show-more-btn')).toHaveTextContent('Show more (36 remaining)');
+    fireEvent.click(screen.getByTestId('compendium-show-more-btn'));
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders chronological Timeline buckets, Century Jump Bar, and author drill-down', () => {
+    const onSelectBucket = vi.fn();
+    const onOpenAuthor = vi.fn();
+    const onShowMore = vi.fn();
+
+    const { rerender } = render(
+      <CompendiumTimelinePanel
+        buckets={sampleBuckets}
+        selectedBucketId=""
+        onSelectBucket={onSelectBucket}
+        browseMode="load_more"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={1}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={onShowMore}
+        onOpenAuthor={onOpenAuthor}
+      />
+    );
+
+    expect(screen.getByTestId('compendium-timeline-author-jane-austen')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-timeline-author-leo-tolstoy')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /19th Century \(1\)/i }));
+    expect(onSelectBucket).toHaveBeenCalledWith('c19');
+
+    fireEvent.click(screen.getByTestId('compendium-show-more-btn'));
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <CompendiumTimelinePanel
+        buckets={sampleBuckets}
+        selectedBucketId="c19"
+        onSelectBucket={onSelectBucket}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={onShowMore}
+        onOpenAuthor={onOpenAuthor}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('compendium-timeline-author-leo-tolstoy'));
+    expect(onOpenAuthor).toHaveBeenCalledWith('Tolstoy, Leo, graf');
+  });
+
+  it('handles Prev, focus/blur/invalid jump clamping, BCE/single-date lifespans, and empty timeline buckets', () => {
+    const onPageChange = vi.fn();
+    const { rerender } = render(
+      <CompendiumPaginationFooter
+        totalItems={0}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={onPageChange}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId('compendium-pagination-footer')).not.toBeInTheDocument();
+
+    rerender(
+      <CompendiumPaginationFooter
+        totalItems={72}
+        browseMode="pagination"
+        currentPage={2}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={onPageChange}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId('compendium-prev-page-btn'));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    const jumpInput = screen.getByTestId('compendium-page-jump-input');
+    fireEvent.focus(jumpInput);
+    fireEvent.change(jumpInput, { target: { value: 'abc' } });
+    fireEvent.blur(jumpInput);
+    expect(jumpInput).toHaveValue('2');
+
+    // Empty timeline buckets state
+    rerender(
+      <CompendiumTimelinePanel
+        buckets={[]}
+        selectedBucketId=""
+        onSelectBucket={vi.fn()}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/No dated authors match these filters/i)).toBeInTheDocument();
+
+    // BCE, birth-only, death-only, and All Periods button
+    const onSelectBucket = vi.fn();
+    rerender(
+      <CompendiumTimelinePanel
+        buckets={[
+          {
+            id: 'antiquity',
+            label: 'Antiquity',
+            rangeLabel: 'Before 500',
+            startYear: -1000,
+            endYear: 500,
+            authors: [
+              {
+                kind: 'author',
+                slug: 'homer',
+                raw_value: 'Homer',
+                label: 'Homer',
+                book_count: 15,
+                us_book_count: 15,
+                birth_year: -800,
+                death_year: -701,
+              },
+              {
+                kind: 'author',
+                slug: 'death-only',
+                raw_value: 'Death Only',
+                label: 'Death Only',
+                book_count: 4,
+                us_book_count: 4,
+                birth_year: null,
+                death_year: 400,
+              },
+              {
+                kind: 'author',
+                slug: 'birth-only',
+                raw_value: 'Birth Only',
+                label: 'Birth Only',
+                book_count: 3,
+                us_book_count: 3,
+                birth_year: -400,
+                death_year: null,
+              },
+              {
+                kind: 'author',
+                slug: 'undated',
+                raw_value: 'Undated',
+                label: 'Undated',
+                book_count: 2,
+                us_book_count: 2,
+                birth_year: null,
+                death_year: null,
+              },
+            ],
+          },
+        ]}
+        selectedBucketId="antiquity"
+        onSelectBucket={onSelectBucket}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/800 BCE–701 BCE/)).toBeInTheDocument();
+    expect(screen.getByText(/d\. 400/)).toBeInTheDocument();
+    expect(screen.getByText(/b\. 400 BCE/)).toBeInTheDocument();
+    expect(screen.getByText(/Dates unknown/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All Periods' }));
+    expect(onSelectBucket).toHaveBeenCalledWith('');
+  });
+});

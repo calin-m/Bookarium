@@ -2673,6 +2673,8 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/app/sitemap.ts',
   'src/app/(app)/read/[id]/layout.tsx',
   'src/app/(app)/u/[username]/layout.tsx',
+  'src/app/(app)/compendium/page.tsx',
+  'src/lib/compendium-utils.ts',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
   'src/app/api/books/content/cover-asset.ts',

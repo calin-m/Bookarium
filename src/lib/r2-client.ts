@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
- * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), bounded raw gzip passthrough (`fetchR2BookGzipBytes`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), raw gzip payloads (`fetchR2BookGzipBytes` <= `MAX_R2_BOOK_BYTES` with `0x1F 0x8B` gzip header verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
@@ -40,12 +40,6 @@ export type R2CoverFetchResult =
 
 export type R2BookTextFetchResult =
   | { status: 'ok'; text: string }
-  | { status: 'not_found' }
-  | { status: 'unconfigured' }
-  | { status: 'error' };
-
-export type R2BookGzipFetchResult =
-  | { status: 'ok'; bytes: ArrayBuffer }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
   | { status: 'error' };
@@ -703,36 +697,6 @@ export async function headR2AvailableArchiveFormat(
   }
 
   return null;
-}
-
-export async function fetchR2BookGzipBytes(
-  bookId: number,
-  signal?: AbortSignal
-): Promise<R2BookGzipFetchResult> {
-  if (!isValidR2BookId(bookId)) {
-    return { status: 'error' };
-  }
-
-  const result = await fetchSignedR2Object(
-    `books/${Math.trunc(bookId)}.txt.gz`,
-    MAX_R2_BOOK_BYTES,
-    signal
-  );
-  if (result.status !== 'ok') {
-    return result;
-  }
-
-  const view = new Uint8Array(result.bytes);
-  if (
-    view.byteLength < 18 ||
-    view[0] !== 0x1f ||
-    view[1] !== 0x8b ||
-    isHtmlPayload(result.contentType, '')
-  ) {
-    return { status: 'error' };
-  }
-
-  return { status: 'ok', bytes: result.bytes };
 }
 
 export async function fetchR2BookText(

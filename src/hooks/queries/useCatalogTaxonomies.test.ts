@@ -92,4 +92,62 @@ describe('useCatalogTaxonomies hook & client loader', () => {
     expect(fallbackMalformed.source).toBe('cache');
     expect(fallbackMalformed.categories.length).toBeGreaterThan(0);
   });
+
+  it('hydrates synchronously from initialData with zero /api/books/taxonomies requests within 12h staleTime', async () => {
+    let fetchCount = 0;
+    server.use(
+      http.get('/api/books/taxonomies', () => {
+        fetchCount += 1;
+        return HttpResponse.json({
+          categories: [],
+          readingLists: [],
+          authors: [],
+          source: 'supabase',
+        });
+      })
+    );
+
+    const seededData = {
+      categories: [
+        {
+          kind: 'category' as const,
+          slug: 'fiction',
+          raw_value: 'Category: Fiction',
+          label: 'Fiction',
+          book_count: 500,
+          us_book_count: 500,
+        },
+      ],
+      readingLists: [
+        {
+          kind: 'reading_list' as const,
+          slug: 'harvard-classics',
+          raw_value: 'Harvard Classics',
+          label: 'Harvard Classics',
+          book_count: 50,
+          us_book_count: 50,
+        },
+      ],
+      authors: [
+        {
+          kind: 'author' as const,
+          slug: 'jane-austen',
+          raw_value: 'Austen, Jane',
+          label: 'Jane Austen',
+          book_count: 10,
+          us_book_count: 10,
+        },
+      ],
+      source: 'supabase' as const,
+    };
+
+    const { result } = renderHook(() => useCatalogTaxonomies({ initialData: seededData }), {
+      wrapper: createWrapper(),
+    });
+
+    expect(result.current.data).toEqual(seededData);
+    expect(result.current.isStale).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(fetchCount).toBe(0);
+  });
 });

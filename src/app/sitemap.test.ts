@@ -41,7 +41,7 @@ describe('sitemap() route handler', () => {
     expect(genresDirEntry).toBeDefined();
     expect(genresDirEntry?.priority).toBe(0.9);
 
-    for (const dirPath of ['/collections', '/authors', '/eras', '/popular']) {
+    for (const dirPath of ['/collections', '/authors', '/eras', '/popular', '/compendium']) {
       expect(entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}${dirPath}`)).toBeDefined();
     }
 

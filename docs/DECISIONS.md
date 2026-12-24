@@ -13,10 +13,11 @@
 | [`decisions/adr-066-079.md`](decisions/adr-066-079.md) | `ADR-066–ADR-079` | 7 | 115.4 KB | Offline PWA, Outbox Sync, 9-Rule AST SAST & 360° Architecture |
 | [`decisions/adr-080-084.md`](decisions/adr-080-084.md) | `ADR-080–ADR-084` | 5 | 335.2 KB | 3D Hero/Catalog, System Contracts & Private R2 Delivery |
 | [`decisions/adr-085-092.md`](decisions/adr-085-092.md) | `ADR-085–ADR-092` | 7 | 89.5 KB | Active Era — Pipelines, Caching, PG Quotas, Rich Formats & ISR Hubs |
+| [`decisions/adr-093-110.md`](decisions/adr-093-110.md) | `ADR-093–ADR-110` | 1 | 5.6 KB | Active Era — Literary Compendium Reference Atlas & Card Navigation |
 
 ---
 
-## ✅ Active ADR Index (50 Canonical ADRs)
+## ✅ Active ADR Index (51 Canonical ADRs)
 
 | ID | Title | Status | Slice |
 | :--- | :--- | :--- | :--- |
@@ -70,6 +71,7 @@
 | `ADR-090` | SSR Homepage Catalog Hydration, Indexable Genre & Language Discovery Hubs, Site OG Card & Reader Semantic SEO Architecture | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-091` | Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-092` | Dual Route-Group Rendering Architecture (`(app)` Nonce-CSP Dynamic vs. `(public)` ISR), Content-Route Proxy Isolation & Bounded Crawl-Budget SEO | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
+| `ADR-093` | Literary Compendium Reference Atlas, Interactive Author/Book Dossier & Card Title/Author Navigation | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
 
 ---
 

@@ -364,16 +364,16 @@ export interface EraHubDefinition {
 const ERA_INTRO_COPY: Record<string, string> = {
   antiquity:
     'Read surviving masterpieces of Classical Antiquity free online—including Greek epics, Roman philosophy, historiography, drama, and ancient political thought written through 500 CE.',
-  medieval:
-    'Explore Medieval literature (501–1500) in unabridged public domain editions, spanning chivalric chronicles, Arthurian romance, scholastic philosophy, and early vernacular poetry.',
-  'early-modern':
-    'Discover Renaissance and Early Modern classics (1501–1700), from Elizabethan drama and baroque essays to the birth of modern science and early prose fiction.',
+  'middle-ages':
+    'Explore Medieval literature (500–1400) in unabridged public domain editions, spanning chivalric chronicles, Arthurian romance, scholastic philosophy, and early vernacular poetry.',
+  renaissance:
+    'Discover Renaissance and Early Modern classics (1400–1650), from Elizabethan drama and baroque essays to the birth of modern science and early prose fiction.',
   enlightenment:
-    'Browse 18th-century Enlightenment philosophy, political treatises, satire, epistolary novels, and foundational economics authored between 1701 and 1800.',
-  '19th-century':
-    'Dive into the golden age of 19th-century literature (1801–1900)—Victorian novels, Gothic horror, Romantic poetry, Russian realism, and early science fiction free to read online.',
-  'early-20th-century':
-    'Read early 20th-century public domain works (1901–1940) cleared by copyright cutoffs, featuring modernist fiction, Edwardian adventure, jazz-age satire, and cosmic horror.',
+    'Browse Enlightenment philosophy, political treatises, satire, epistolary novels, and foundational economics authored between 1650 and 1800.',
+  victorian:
+    'Dive into the golden age of 19th-century literature (1800–1900)—Victorian novels, Gothic horror, Romantic poetry, Russian realism, and early science fiction free to read online.',
+  'early-20th':
+    'Read early 20th-century public domain works (1900–1928) cleared by copyright cutoffs, featuring modernist fiction, Edwardian adventure, jazz-age satire, and cosmic horror.',
 };
 
 export const ERA_HUBS: readonly EraHubDefinition[] = LITERARY_ERAS.filter(
@@ -413,39 +413,58 @@ export interface AuthorHubMatch {
   rawName: string;
 }
 
-const AUTHOR_SUFFIX_PATTERN = /^(?:jr\.?|sr\.?|ii|iii|iv|v|phd|md|esq\.?)$/i;
+const AUTHOR_LINEAGE_SUFFIX_PATTERN = /^(?:jr\.?|sr\.?|père|fils|ii|iii|iv|v|phd|md|esq\.?)$/i;
+const AUTHOR_NOBILITY_SUFFIX_PATTERN = /^(?:graf|comte|baron|sir|saint|st\.?)$/i;
 const PLACEHOLDER_AUTHOR_NAMES = new Set(['anonymous', 'unknown', 'various']);
 
 /**
- * Converts raw catalog `"Last, First"` strings into natural `"First Last"` display labels.
+ * Converts raw catalog `"Last, First"` strings into natural `"First Last"` display labels,
+ * matching `sync-gutenberg-catalog.js` `formatTaxonomyLabel('author', ...)` by stripping
+ * parenthetical/bracketed qualifiers and nobility suffixes (e.g. `"Tolstoy, Leo, graf"` -> `"Leo Tolstoy"`).
  */
 export function formatAuthorDisplayName(rawName?: string | null): string {
-  const cleaned = (rawName ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return '';
-  const commaIdx = cleaned.indexOf(',');
-  if (commaIdx > 0 && commaIdx < cleaned.length - 1) {
-    const lastPart = cleaned.slice(0, commaIdx).trim();
-    const firstPart = cleaned.slice(commaIdx + 1).trim();
-    if (firstPart && !AUTHOR_SUFFIX_PATTERN.test(firstPart)) {
-      return `${firstPart} ${lastPart}`.replace(/\s+/g, ' ').trim();
+  const withoutParens = (rawName ?? '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\[[^\]]*\]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[,;]+$/, '')
+    .trim();
+  if (!withoutParens) return '';
+  if (!withoutParens.includes(',')) return withoutParens;
+  const parts = withoutParens
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 3) {
+    const last = parts[parts.length - 1];
+    if (AUTHOR_LINEAGE_SUFFIX_PATTERN.test(last)) {
+      const suffix = parts.pop();
+      return `${parts.slice(1).join(' ')} ${parts[0]}, ${suffix}`.replace(/\s+/g, ' ').trim();
     }
+    if (AUTHOR_NOBILITY_SUFFIX_PATTERN.test(last)) {
+      parts.pop();
+    }
+  } else if (parts.length === 2 && AUTHOR_LINEAGE_SUFFIX_PATTERN.test(parts[1])) {
+    return `${parts[0]}, ${parts[1]}`.replace(/\s+/g, ' ').trim();
   }
-  return cleaned;
+  return parts.reverse().join(' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
- * Generates deterministic URL-safe author slugs so `"Austen, Jane"` and `"Jane Austen"`
- * canonicalize identically (`"jane-austen"`).
+ * Generates deterministic URL-safe author slugs so `"Austen, Jane"`, `"Jane Austen"`,
+ * and `"Tolstoy, Leo, graf"` canonicalize identically to `public.catalog_taxonomies.slug`.
  */
 export function normalizeAuthorSlug(rawName?: string | null): string {
   const display = formatAuthorDisplayName(rawName);
   if (!display) return '';
   return display
-    .normalize('NFKD')
+    .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/&/g, ' ')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
 }
 
 /**

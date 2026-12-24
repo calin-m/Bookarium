@@ -40,13 +40,14 @@ describe('views.config', () => {
   });
 
   describe('NAVBAR_VIEW_CONFIG', () => {
-    it('has label and activeColor configuration for all views including account', () => {
+    it('has label and activeColor configuration for all views including account and compendium', () => {
       const expectedViews: Array<keyof typeof NAVBAR_VIEW_CONFIG> = [
         'catalog',
         'bookshelf',
         'notebook',
         'bookmarks',
         'account',
+        'compendium',
       ];
       for (const viewId of expectedViews) {
         const entry = NAVBAR_VIEW_CONFIG[viewId];
@@ -56,6 +57,8 @@ describe('views.config', () => {
       }
       expect(NAVBAR_VIEW_CONFIG.account.label).toBe('Account');
       expect(NAVBAR_VIEW_CONFIG.account.activeColor).toBe('text-primary');
+      expect(NAVBAR_VIEW_CONFIG.compendium.label).toBe('Compendium');
+      expect(NAVBAR_VIEW_CONFIG.compendium.activeColor).toBe('text-primary');
     });
   });
 

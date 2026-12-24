@@ -9,6 +9,7 @@ describe('GET /api/books/taxonomies', () => {
     vi.unstubAllEnvs();
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    (globalThis as { __bookariumTaxonomiesCache?: Map<string, unknown> }).__bookariumTaxonomiesCache?.clear();
   });
 
   afterEach(() => {
@@ -134,6 +135,7 @@ describe('GET /api/books/taxonomies', () => {
     expect(liveBody.readingLists).toHaveLength(1);
     expect(liveBody.authors).toHaveLength(1);
 
+    (globalThis as { __bookariumTaxonomiesCache?: Map<string, unknown> }).__bookariumTaxonomiesCache?.clear();
     const emptyRes = await GET(
       new NextRequest('https://bookarium.example/api/books/taxonomies', {
         headers: { 'x-forwarded-for': '198.51.100.16' },
@@ -151,5 +153,74 @@ describe('GET /api/books/taxonomies', () => {
     );
     expect(errorRes.status).toBe(503);
     expect(errorRes.headers.get('cache-control')).toContain('no-store');
+    expect(
+      (globalThis as { __bookariumTaxonomiesCache?: Map<string, unknown> }).__bookariumTaxonomiesCache?.size ?? 0
+    ).toBe(0);
+  });
+
+  it('serves repeated live requests from L4 cache and coalesces concurrent cold misses into one query', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const sampleRows = [
+      {
+        kind: 'author',
+        slug: 'jane-austen',
+        raw_value: 'Austen, Jane',
+        label: 'Jane Austen',
+        book_count: 12,
+        us_book_count: 12,
+      },
+    ];
+
+    let resolveQuery: ((val: { data: typeof sampleRows; error: null }) => void) | null = null;
+    const mockAbortSignal = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveQuery = resolve;
+        })
+    );
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              limit: vi.fn().mockReturnValue({
+                abortSignal: mockAbortSignal,
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const req1 = GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.20' },
+      })
+    );
+    const req2 = GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.21' },
+      })
+    );
+
+    resolveQuery!({ data: sampleRows, error: null });
+    const [res1, res2] = await Promise.all([req1, req2]);
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(mockAbortSignal).toHaveBeenCalledTimes(1);
+
+    // Third request within TTL hits the L4 BoundedLruCache without calling Supabase again
+    const res3 = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'x-forwarded-for': '198.51.100.22' },
+      })
+    );
+    expect(res3.status).toBe(200);
+    expect(res3.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(mockAbortSignal).toHaveBeenCalledTimes(1);
   });
 });

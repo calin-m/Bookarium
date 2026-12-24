@@ -47,6 +47,7 @@ export interface UseBooksParams {
   bookshelf?: string;
   languages?: string;
   page?: number;
+  limit?: number;
   copyright?: boolean;
   authorYearStart?: number;
   authorYearEnd?: number;
@@ -161,6 +162,10 @@ export async function fetchBooks(
   }
   if (params.page && params.page > 1) {
     searchParams.set('page', String(params.page));
+  }
+  if (typeof params.limit === 'number' && Number.isFinite(params.limit)) {
+    const boundedLimit = Math.min(100, Math.max(1, Math.trunc(params.limit)));
+    searchParams.set('limit', String(boundedLimit));
   }
   if (params.authorYearStart !== undefined) {
     searchParams.set('author_year_start', String(params.authorYearStart));
