@@ -4,7 +4,7 @@
  * @invariant Cap showcased bookplates strictly at `MAX_PINNED_ACCOLADES` (`3`), attach non-blocking error handlers to background `evaluateAndUnlock` upserts, gate `accoladesSyncController.markSynced()` strictly on zero-error cloud upserts while preserving pending offline pin mutations (`pendingPinUpdates`) until flush succeeds (`flushPendingPinUpdates(userId)`), and coalesce sync via `accoladesSyncController` (`createUserSyncController`).
  * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `accoladesSyncController` on explicit unlocks/pins (`invalidateAccoladesSyncCooldown`).
  * @rationale Coalescing sync flights via `accoladesSyncController` and flushing `pendingPinUpdates` before sign-out prevents celebration loops or un-pinned showcase regressions when switching devices after offline milestones.
- * @adr ADR-027, ADR-030, ADR-032, ADR-080, ADR-086
+ * @adr ADR-027, ADR-030, ADR-080, ADR-086
  */
 
 import { create } from 'zustand';

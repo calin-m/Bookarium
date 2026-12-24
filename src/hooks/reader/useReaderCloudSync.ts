@@ -5,7 +5,7 @@
  * @scope Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), and `fellowAnnotationsCount` self-healing identity enrichment.
  * @invariant Pass `{ minSyncIntervalMs: 15_000, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 15-second cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
  * @rationale Isolating Focus Reader cloud orchestration into a dedicated hook prevents overlapping all-books and per-book marginalia queries inside `BookReaderClient.tsx`.
- * @adr ADR-060, ADR-080, ADR-086
+ * @adr ADR-055, ADR-080, ADR-086
  */
 
 import { useEffect } from 'react';

@@ -5,7 +5,7 @@
  * @scope Pure theme-mode icon primitive (`ThemeIcon`) mapping `'light'`, `'sepia'`, and `'dark'` to Day/Coffee/Moon Lucide icons with contrast-tuned tones (`'cycle'`, `'surface'`, `'surface-light'`, `'monochrome'`).
  * @invariant Render tone-specific contrast classes (omitting color accents in `'monochrome'` mode) and forward optional `ariaHidden` without owning or mutating theme store state.
  * @rationale Decoupling theme iconography and contrast rules prevents visual drift across navbar toggles, monochrome share pills, and reader appearance controls.
- * @adr ADR-011, ADR-060
+ * @adr ADR-055, ADR-080
  */
 
 import React from 'react';

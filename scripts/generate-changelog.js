@@ -1,13 +1,24 @@
 const fs = require('fs');
 const path = require('path');
+const { loadDecisionsCorpus } = require('./lib/ast-parser');
 
 const rootDir = path.resolve(__dirname, '..');
 const changelogPath = path.join(rootDir, 'CHANGELOG.md');
-const adrPath = path.join(rootDir, 'docs', 'DECISIONS.md');
 const readmePath = path.join(rootDir, 'README.md');
 
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
+  {
+    version: '2.9.169',
+    date: '2026-12-23',
+    title: 'Active/Archive ADR Architecture, Pass 5 Guardrails & Canonical Consolidation',
+    sections: {
+      Changed: [
+        'Centralize ADR parsing behind a shared `loadDecisionsCorpus()` helper in `scripts/lib/ast-parser.js` (mirroring `loadArchitectureCorpus()` across active `docs/decisions/*.md` and `docs/decisions/archive/*.md`, computing `latestAdrId` via `Math.max`, and exposing `activeAdrSet`/`archivedAdrSet`), migrate all 4 readers (`verify-build.js`, `generate-changelog.js`, `generate-architecture-matrix.js`, `generate-quality-report.js`), deep-link `docs/SYSTEM_CONTRACTS.md` directly to slice files, and add Pass 5 active-only `@adr`, Hub-table parity, bulk-status boilerplate, and grandfathered future-ADR hygiene guards (`ADR-015`, `ADR-021`, `ADR-079`, `ADR-081`).',
+        'Consolidate Bookarium\'s `92` ADRs into **`50` active canonical ADRs** (`docs/decisions/*.md`) and **`42` archived tombstones** (`docs/decisions/archive/archived-{001-045,046-088}.md`, preserving verbatim history and `1..92` contiguity) behind a compact `docs/DECISIONS.md` Hub Index + Decommissioned Ledger, repoint all `53` affected JSDoc `@adr` headers (plus `ADR-021` on `next.config.ts`), add Point-in-Time/`*(retired)*` annotations, and align Rules `0`, `1`, `7`, and `8` in `AGENTS.md`/`.agents/AGENTS.md` on the 3-part ADR lifecycle (`ADR-021`, `ADR-079`, `ADR-081`).',
+      ],
+    },
+  },
   {
     version: '2.9.168',
     date: '2026-12-22',
@@ -3104,20 +3115,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   }
 
   // Link ADRs if available
-  if (fs.existsSync(adrPath)) {
-    const adrContent = fs.readFileSync(adrPath, 'utf-8');
-    const adrMatches = [...adrContent.matchAll(/## (ADR-\d+: [^\n]+)/g)].map((m) => m[1]);
-    if (adrMatches.length > 0) {
-      content += `---
+  const decisionsCorpus = loadDecisionsCorpus(rootDir);
+  if (decisionsCorpus.adrCount > 0) {
+    content += `---
 
 ## Architectural Decision Records (ADRs)
 The following key architectural decisions are recorded in [\`docs/DECISIONS.md\`](docs/DECISIONS.md):
 `;
-      for (const adr of adrMatches) {
-        content += `- **${adr}**\n`;
-      }
-      content += '\n';
+    for (const adr of decisionsCorpus.adrs) {
+      content += `- **${adr.heading}**\n`;
     }
+    content += '\n';
   }
 
   const nextContent = content.trim() + '\n';

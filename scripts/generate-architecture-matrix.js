@@ -29,6 +29,7 @@ const {
   REQUIRED_GOVERNANCE_DOCS,
   GENERATOR_LOOKUP_MAP_COUNT,
   PROTECTED_CONTRACTED_MODULES,
+  loadDecisionsCorpus,
 } = require('./lib/ast-parser');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -846,13 +847,9 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath) {
 }
 
 function extractRepositoryTopologyAndDocsCatalog(rootDirPath, counts = {}) {
-  let adrCount = 88;
-  const adrFilePath = path.join(rootDirPath, 'docs', 'DECISIONS.md');
-  if (fs.existsSync(adrFilePath)) {
-    const adrMatches = fs.readFileSync(adrFilePath, 'utf8').match(/## ADR-\d+:/g);
-    if (adrMatches) adrCount = adrMatches.length;
-  }
-  const adrRangeEnd = `ADR-${String(adrCount).padStart(3, '0')}`;
+  const decisionsCorpus = loadDecisionsCorpus(rootDirPath);
+  const adrCount = decisionsCorpus.adrCount || 88;
+  const adrRangeEnd = decisionsCorpus.latestAdrId || `ADR-${String(adrCount).padStart(3, '0')}`;
 
   const directories = [
     { path: 'src/app/', role: 'Next.js 16 App Router dual root layouts (`(app)` dynamic strict-nonce shell & `(public)` 24h Edge-cached ISR shell), global 404/error boundaries (`global-not-found.tsx`, `global-error.tsx`), 13 `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/[code]`), metadata routes (`manifest.ts`, `robots.ts`, `sitemap.ts`), global providers (`providers.tsx`), edge/crawler asset handlers (`/covers/[file]`, `/og/books/[file]`), and serverless API route handlers (`/api/books/**`, `/api/profiles/card`, `/auth/callback`).' },
@@ -867,7 +864,7 @@ function extractRepositoryTopologyAndDocsCatalog(rootDirPath, counts = {}) {
     { path: 'public/', role: `Progressive Web App Service Worker (\`public/sw.js\` \`${counts.swVersionLabel || 'v10'}\`), static OpenGraph card (\`public/og/site.png\`), and multi-resolution soaring open book brand emblem icons (\`favicon.ico\`, \`icon.svg\`, \`public/icons/*.png\`).` },
     { path: 'supabase/', role: `Idempotent PostgreSQL schema (\`schema.sql\`) with ${counts.dbTableCount || 16} tables, ${counts.dbPolicyCount || 50} RLS policies, ${counts.dbFunctionCount || 17} functions/guards, and ${counts.dbIndexCount || 25} explicit indexes, plus offline SQL seeds (\`seed_books.sql\`, \`seed_translations.sql\`).` },
     { path: 'scripts/', role: `${counts.nodeScriptCount || 27} Node.js CLI automation, Babel AST documentation compilation (\`lib/ast-parser.js\`, \`lib/mermaid-validator.js\`, \`lib/schema-workflow-parser.js\`, \`lib/cli-common.js\`), stateless SAST verification (\`lib/sast-validators.js\`), shared zero-dependency R2 SigV4 transport (\`lib/r2-sigv4.js\`), shared Project Gutenberg \`rsync\` engine (\`lib/gutenberg-rsync.js\`), TTY/CI progress telemetry (\`lib/cli-progress.js\`), custom ESLint AST & request-taint security rules (\`eslint-rules/bookarium-security.js\`, \`eslint-rules/security-taint-helpers.js\`), 7-Gateway verification (\`verify-build.js\`), Gutenberg catalog streaming (\`sync-gutenberg-catalog.js\`), Cloudflare R2 delta syncing & read-only content scanning (\`sync-r2-assets.js\`, \`scan-r2-content.js\`), R2-only featured quotes extraction (\`sync-featured-quotes.js\`), and Wikidata FRBR translation clustering (\`ingest-translations.js\`) tools, plus offline authority cache (\`scripts/data/\`) and CLI test suites.` },
-    { path: 'docs/', role: `Living architectural hub (\`ARCHITECTURE.md\`) + 7 modular subsystem docs in \`docs/architecture/\`, ${adrCount} Architecture Decision Records (\`DECISIONS.md\`), AST-compiled parser & behavioral contract specifications (\`GUTENBERG_PARSER.md\`, \`SYSTEM_CONTRACTS.md\`), CI/CD runbook (\`PIPELINE_GUIDE.md\`), GitHub Actions operator runbook (\`GITHUB_ACTIONS.md\`), infrastructure tiers & platform guardrails guide (\`INFRASTRUCTURE.md\`), and live 7-Gateway quality telemetry (\`QUALITY_AUDIT_REPORT.md\`, \`quality-audit-results.json\`).` },
+    { path: 'docs/', role: `Living architectural hub (\`ARCHITECTURE.md\`) + 7 modular subsystem docs in \`docs/architecture/\`, ${adrCount} Architecture Decision Records (\`DECISIONS.md\` Hub Index: ${decisionsCorpus.activeAdrs.length} active across ${decisionsCorpus.subDocs.length} slices in \`docs/decisions/\` + ${decisionsCorpus.archivedAdrs.length} archived in \`docs/decisions/archive/\`), AST-compiled parser & behavioral contract specifications (\`GUTENBERG_PARSER.md\`, \`SYSTEM_CONTRACTS.md\`), CI/CD runbook (\`PIPELINE_GUIDE.md\`), GitHub Actions operator runbook (\`GITHUB_ACTIONS.md\`), infrastructure tiers & platform guardrails guide (\`INFRASTRUCTURE.md\`), and live 7-Gateway quality telemetry (\`QUALITY_AUDIT_REPORT.md\`, \`quality-audit-results.json\`).` },
     { path: '.github/workflows/ & .husky/', role: 'Automated GitHub Actions CI/CD, security scanning & release publisher (`ci.yml`, `codeql.yml`, `dependency-review.yml`, `release.yml`, all 40-char commit-SHA pinned), unified Sunday sequential catalog/R2/translation/quote ingestion (`catalog-sync.yml` with permanent `catalog-cache` GitHub Release snapshot & `quote-diff.json` handoff), automated `catalog-cache` Git tag advancement (`catalog-tag-sync.yml`), on-demand manual maintenance, R2 backfill, R2 content scan & cache purge workflows (`r2-sync.yml`, `r2-content-scan.yml`, `translations-sync.yml`, `quotes-sync.yml`, `cache-purge.yml`), GitHub collaboration/automation templates (`ISSUE_TEMPLATE/*.yml`, `pull_request_template.md`, `dependabot.yml`, `FUNDING.yml`, `.github/assets/README.md`), plus Husky pre-commit quality gates.' },
   ];
 
@@ -901,7 +898,7 @@ function extractRepositoryTopologyAndDocsCatalog(rootDirPath, counts = {}) {
   const livingDocs = [
     { file: 'README.md', mode: 'Hybrid (Curated + Script-Synced)', generator: '`scripts/generate-architecture-matrix.js`, `scripts/generate-changelog.js`, & `scripts/generate-quality-report.js`', role: 'Primary project overview, system architecture diagrams, Supabase setup guide, and live test/coverage/release blocks.' },
     { file: 'docs/ARCHITECTURE.md', mode: '100% AST-Generated (Hub + `docs/architecture/` Slices)', generator: '`scripts/generate-architecture-matrix.js`', role: 'Modular 360° repository architecture suite: hub `docs/ARCHITECTURE.md` (Telemetry, End-to-End Diagram 1, Subsystem TOC & Gateway overview) linking 7 focused `docs/architecture/*.md` specifications housing Diagrams 2–17, event/state-flow bus, sequence workflows, SEO crawler/metadata routing, integration/failure/caching/env matrices, component/store/hook/utility/config/type catalogs, database schema & indexes, testing harness, and AST dependency topology.' },
-    { file: 'docs/DECISIONS.md', mode: 'Append-Only Governance Ledger', generator: '`_Append-Only Ledger_ (Validated in Pass 5)`', role: `Sequential Architectural Decision Records (ADR-001 through ${adrRangeEnd}) documenting context, trade-offs, and consequences.` },
+    { file: 'docs/DECISIONS.md', mode: 'Active/Archive Hub Ledger (`docs/decisions/` + `archive/`)', generator: '`_Append-Only Ledger_ (Validated in Pass 5)`', role: `Active/Archive Hub Index + Decommissioned Decisions Ledger tracking ${decisionsCorpus.activeAdrs.length} canonical active ADRs in \`docs/decisions/*.md\` and ${decisionsCorpus.archivedAdrs.length} archived tombstones in \`docs/decisions/archive/*.md\` (ADR-001 through ${adrRangeEnd}).` },
     { file: 'docs/GUTENBERG_PARSER.md', mode: '100% AST-Generated', generator: '`scripts/generate-parser-docs.js`', role: 'Technical reference for Gutenberg plain-text segmentation, paragraph reflow, virtual pagination, passage extraction, standalone HTML5/EPUB 3 export pipelines, and rich `.epub`/`.html.zip` archive sanitization & cross-conversion (`src/lib/epub/`).' },
     { file: 'docs/SYSTEM_CONTRACTS.md', mode: '100% AST-Generated', generator: '`scripts/generate-contracts-docs.js`', role: 'Code-level `@scope`, `@invariant`, `@rationale`, and `@adr` behavioral contracts, AST blast radius, cross-boundary touchpoints, and priority contract queue across all `src/` and `scripts/` modules.' },
     { file: 'docs/QUALITY_AUDIT_REPORT.md', mode: '100% Telemetry-Generated', generator: '`scripts/generate-quality-report.js`', role: `Human-readable 7-Gateway audit summary, V8 coverage metrics, and collapsible catalog of all ${auditTotals.suites} test suites and ${auditTotals.tests} tests.` },

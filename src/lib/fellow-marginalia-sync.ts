@@ -3,7 +3,7 @@
  * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
  * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed and per-book fetches via `coalesceInFlight`.
  * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
- * @adr ADR-019, ADR-055, ADR-059, ADR-068, ADR-080
+ * @adr ADR-019, ADR-055, ADR-068, ADR-080
  */
 
 import { createClient } from '@/lib/supabase/client';

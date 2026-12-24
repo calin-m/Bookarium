@@ -4,7 +4,7 @@
  * @invariant Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers and honor `preferredVoiceURI` across compatible/sorted pools.
  * @invariant Segment raw prose into trimmed non-empty `SpeechSentenceSpan` records preserving canonical text + raw `{ start, end }` bounds, and resolve start indices deterministically in strict priority order (active silk bookmark -> scroll viewport offset -> page start `0`).
  * @rationale Deterministic voice scoring, raw offset preservation, and pure start-index resolution prevent robotic default narrators and keep Read Aloud anchored to bookmarks or visible lines without DOM coupling.
- * @adr ADR-018, ADR-054
+ * @adr ADR-018
  */
 
 import { findAllCanonicalTextSpans } from './reader-annotator';

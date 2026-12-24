@@ -4,7 +4,7 @@
  * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` and `bookContentGzipLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS` / `> MAX_CACHEABLE_BOOK_GZIP_BYTES`) payloads cleanly.
  * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
  * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
- * @adr ADR-036, ADR-039, ADR-070, ADR-082, ADR-084, ADR-086
+ * @adr ADR-036, ADR-070, ADR-082, ADR-084, ADR-086
  */
 
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';

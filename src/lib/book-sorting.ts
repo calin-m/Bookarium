@@ -4,7 +4,7 @@
  * @invariant Expose unified `BOOKSHELF_BASE_SORT_OPTIONS` (`Date Added`, `Title`, `Author`, `Progress`, `Popularity`, `Downloaded`) across all shelves (`General`, `Favorites`, `Downloaded`, custom shelves), and fall back to Date Added order when `readingProgress` entries tie or are unread (`0%`).
  * @invariant Overlay locally cached IndexedDB `blob:` cover URLs onto `formats['image/jpeg']` via `mergeDownloadedShelfBooks`, preserving `savedBooks` order first (filtered by `isBookOffline`) followed by any additional offline volumes.
  * @rationale Consolidating `Favorites` into an always-visible virtual shelf (`FAVORITES_SHELF_ID`) and housing virtual-shelf IDs in Layer 3 keeps sorting consistent across Shelf/Card modes while preventing Layer 3/4 stores and hooks from importing Layer 5 components.
- * @adr ADR-062, ADR-066, ADR-071, ADR-080
+ * @adr ADR-080, ADR-087
  */
 
 import type { CatalogBook } from '@/types/book.types';

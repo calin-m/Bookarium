@@ -5,7 +5,7 @@
  * @scope Timed clipboard copy-confirmation hook (`useCopyFeedback`) exposing `copiedKey`, `setCopiedKey`, `triggerCopied`, and `copyWithFeedback`.
  * @invariant Clear pending confirmation reset timers on repeated triggers or unmount so transient `"Copied"` feedback never leaks stale state across modal lifecycles.
  * @rationale Centralizing clipboard write and temporary visual acknowledgment prevents orphaned timeouts across citation, passage, and link share controls.
- * @adr ADR-058, ADR-060
+ * @adr ADR-055, ADR-058
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';

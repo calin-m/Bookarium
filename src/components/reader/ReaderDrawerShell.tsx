@@ -5,7 +5,7 @@
  * @scope Portaled theme-aware reader drawer frame (`ReaderDrawerShell`) wrapping backdrop click, focus trapping (`useDialogFocusTrap`), and mobile sheet swipe dismissal.
  * @invariant Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
  * @rationale Unifying reader overlay portaling, focus trapping, and touch-sheet dismissal prevents z-index stacking bugs and duplicate drag physics across TOC, search, settings, and annotation drawers.
- * @adr ADR-012, ADR-050, ADR-058
+ * @adr ADR-012, ADR-058, ADR-080
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';

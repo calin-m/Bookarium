@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.169] - 2026-12-23
+### *Active/Archive ADR Architecture, Pass 5 Guardrails & Canonical Consolidation*
+
+### Changed
+- Centralize ADR parsing behind a shared `loadDecisionsCorpus()` helper in `scripts/lib/ast-parser.js` (mirroring `loadArchitectureCorpus()` across active `docs/decisions/*.md` and `docs/decisions/archive/*.md`, computing `latestAdrId` via `Math.max`, and exposing `activeAdrSet`/`archivedAdrSet`), migrate all 4 readers (`verify-build.js`, `generate-changelog.js`, `generate-architecture-matrix.js`, `generate-quality-report.js`), deep-link `docs/SYSTEM_CONTRACTS.md` directly to slice files, and add Pass 5 active-only `@adr`, Hub-table parity, bulk-status boilerplate, and grandfathered future-ADR hygiene guards (`ADR-015`, `ADR-021`, `ADR-079`, `ADR-081`).
+- Consolidate Bookarium's `92` ADRs into **`50` active canonical ADRs** (`docs/decisions/*.md`) and **`42` archived tombstones** (`docs/decisions/archive/archived-{001-045,046-088}.md`, preserving verbatim history and `1..92` contiguity) behind a compact `docs/DECISIONS.md` Hub Index + Decommissioned Ledger, repoint all `53` affected JSDoc `@adr` headers (plus `ADR-021` on `next.config.ts`), add Point-in-Time/`*(retired)*` annotations, and align Rules `0`, `1`, `7`, and `8` in `AGENTS.md`/`.agents/AGENTS.md` on the 3-part ADR lifecycle (`ADR-021`, `ADR-079`, `ADR-081`).
+
+
 ## [2.9.168] - 2026-12-22
 ### *ADR Status Metadata Restoration & Literal Drift Cleanup*
 

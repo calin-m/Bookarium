@@ -4,7 +4,7 @@
  * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
  * @invariant Slice overlapping personal and fellow marginalia into non-overlapping `AnnotationSpan` segments while filtering PII (`isFellowAnnotation`) cleanly, honoring `priorityAnnotationId` precedence during live crop previews, and keeping adjusted selections word-aligned and clamped cleanly within `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]`.
  * @rationale Character-index-mapped canonical search and pure boundary-snapping helpers prevent annotation orphaning across reflow changes and keep interactive highlight resizing and Read Aloud spans deterministic and zero-DOM.
- * @adr ADR-018, ADR-019, ADR-059, ADR-060, ADR-080
+ * @adr ADR-018, ADR-019, ADR-055, ADR-080
  */
 
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';

@@ -341,6 +341,38 @@ interface ArchitectureCorpus {
   combinedContent: string;
 }
 
+interface DecisionsCorpusEntry {
+  num: number;
+  id: string;
+  heading: string;
+  title: string;
+  statusLine: string;
+  isRetired: boolean;
+  archived: boolean;
+  block: string;
+  relPath: string;
+}
+
+interface DecisionsCorpus {
+  indexRel: string;
+  indexExists: boolean;
+  indexContent: string;
+  subDocs: ArchitectureDocEntry[];
+  archiveDocs: ArchitectureDocEntry[];
+  allDocs: ArchitectureDocEntry[];
+  combinedContent: string;
+  adrs: DecisionsCorpusEntry[];
+  activeAdrs: DecisionsCorpusEntry[];
+  archivedAdrs: DecisionsCorpusEntry[];
+  adrCount: number;
+  maxNum: number;
+  latestAdrId: string | null;
+  validAdrSet: Set<string>;
+  retiredAdrSet: Set<string>;
+  activeAdrSet: Set<string>;
+  archivedAdrSet: Set<string>;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const astParser = require('./ast-parser.js') as {
   analyzeDependencyGraph: (srcDir: string, rootDir: string) => Map<string, AstModuleNode>;
@@ -390,6 +422,7 @@ const astParser = require('./ast-parser.js') as {
   getDeterministicTextOrBinaryBytes: (absPath: string, relPath: string) => number;
   validateMermaidDiagramsInMarkdown: (markdownText: string, relPath?: string) => string[];
   loadArchitectureCorpus: (rootDirPath: string) => ArchitectureCorpus;
+  loadDecisionsCorpus: (rootDirPath: string) => DecisionsCorpus;
 };
 
 const tempDirs: string[] = [];
@@ -1820,5 +1853,114 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'npm',
       'github-actions',
     ]);
+  });
+
+  it('loadDecisionsCorpus loads single-file and multi-file ADR slices and computes latestAdrId via Math.max', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-decisions-corpus-'));
+    try {
+      // Missing docs/DECISIONS.md and docs/decisions/ returns safe empty corpus
+      const emptyCorpus = astParser.loadDecisionsCorpus(tmpRoot);
+      expect(emptyCorpus.indexExists).toBe(false);
+      expect(emptyCorpus.adrCount).toBe(0);
+      expect(emptyCorpus.maxNum).toBe(0);
+      expect(emptyCorpus.latestAdrId).toBeNull();
+      expect(emptyCorpus.validAdrSet.size).toBe(0);
+      expect(emptyCorpus.retiredAdrSet.size).toBe(0);
+
+      // Single-file docs/DECISIONS.md
+      const docsDir = path.join(tmpRoot, 'docs');
+      fs.mkdirSync(docsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(docsDir, 'DECISIONS.md'),
+        [
+          '# ADRs',
+          '',
+          '## ADR-001: First Decision',
+          '- **Status**: Accepted',
+          '- **Context**: ctx',
+          '- **Decision**: dec',
+          '- **Consequences**: con',
+          '',
+          '## ADR-002: Retired Decision',
+          '- **Status**: Retired & Superseded by ADR-010',
+          '- **Context**: ctx',
+          '- **Decision**: dec',
+          '- **Consequences**: con',
+        ].join('\n'),
+        'utf-8'
+      );
+
+      const single = astParser.loadDecisionsCorpus(tmpRoot);
+      expect(single.indexExists).toBe(true);
+      expect(single.subDocs).toHaveLength(0);
+      expect(single.adrCount).toBe(2);
+      expect(single.maxNum).toBe(2);
+      expect(single.latestAdrId).toBe('ADR-002');
+      expect([...single.validAdrSet]).toEqual(['ADR-001', 'ADR-002']);
+      expect([...single.retiredAdrSet]).toEqual(['ADR-002']);
+
+      // Multi-file docs/decisions/*.md slices with gap verifies Math.max !== count
+      const sliceDir = path.join(docsDir, 'decisions');
+      fs.mkdirSync(sliceDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(sliceDir, 'b-later.md'),
+        [
+          '## ADR-010: Tenth Decision',
+          '- **Status**: Accepted',
+          '- **Context**: ctx',
+          '- **Decision**: dec',
+          '- **Consequences**: con',
+        ].join('\n'),
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(sliceDir, 'a-middle.md'),
+        [
+          '## ADR-005: Fifth Decision',
+          '- **Status**: Accepted',
+          '- **Context**: ctx',
+          '- **Decision**: dec',
+          '- **Consequences**: con',
+        ].join('\n'),
+        'utf-8'
+      );
+
+      const multi = astParser.loadDecisionsCorpus(tmpRoot);
+      expect(multi.subDocs.map((d) => d.name)).toEqual(['a-middle.md', 'b-later.md']);
+      expect(multi.archiveDocs).toHaveLength(0);
+      expect(multi.adrCount).toBe(4);
+      expect(multi.maxNum).toBe(10);
+      expect(multi.latestAdrId).toBe('ADR-010');
+      expect(multi.adrs.map((a) => a.id)).toEqual(['ADR-001', 'ADR-002', 'ADR-005', 'ADR-010']);
+      expect(multi.adrs.find((a) => a.id === 'ADR-005')?.relPath).toBe('docs/decisions/a-middle.md');
+
+      // Archived slice under docs/decisions/archive/*.md separates active vs archived sets
+      const archiveDir = path.join(sliceDir, 'archive');
+      fs.mkdirSync(archiveDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(archiveDir, 'archived-012.md'),
+        [
+          '## ADR-012: Archived Decision',
+          '- **Status**: Superseded by ADR-010',
+          '- **Context**: ctx',
+          '- **Decision**: dec',
+          '- **Consequences**: con',
+        ].join('\n'),
+        'utf-8'
+      );
+
+      const withArchive = astParser.loadDecisionsCorpus(tmpRoot);
+      expect(withArchive.archiveDocs.map((d) => d.name)).toEqual(['archived-012.md']);
+      expect(withArchive.adrCount).toBe(5);
+      expect(withArchive.maxNum).toBe(12);
+      expect(withArchive.latestAdrId).toBe('ADR-012');
+      expect(withArchive.activeAdrs.map((a) => a.id)).toEqual(['ADR-001', 'ADR-002', 'ADR-005', 'ADR-010']);
+      expect(withArchive.archivedAdrs.map((a) => a.id)).toEqual(['ADR-012']);
+      expect(withArchive.activeAdrSet.has('ADR-012')).toBe(false);
+      expect(withArchive.archivedAdrSet.has('ADR-012')).toBe(true);
+      expect(withArchive.validAdrSet.has('ADR-012')).toBe(true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

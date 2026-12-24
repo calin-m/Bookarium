@@ -6,11 +6,11 @@
  * and dependency topologies with mathematical zero-drift.
  *
  * @module scripts/lib/ast-parser
- * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance & architecture corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`), `.env.example` consumer discovery (`src/`, root JS/TS config files `next.config.ts`/`vitest.config.mts`/`eslint.config.mjs`/`postcss.config.mjs`, `public/sw.js`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
+ * @scope Central Babel 8 AST, SQL, YAML & config static analysis engine compiling module dependency graphs, cross-boundary coupling catalogs (incl. internal routes, SSR cookies, and cache wrappers), `@scope`/`@invariant` contracts (across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`), SQL<->TS entities (incl. `userScopedTables` cascade targets), live runtime/CI specs (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), shared governance, architecture & decisions corpus registries (`REQUIRED_GOVERNANCE_DOCS`, `GENERATOR_LOOKUP_MAP_COUNT`, `loadArchitectureCorpus`, `loadDecisionsCorpus`), `.env.example` consumer discovery (`src/`, root JS/TS config files `next.config.ts`/`vitest.config.mts`/`eslint.config.mjs`/`postcss.config.mjs`, `public/sw.js`, `scripts/` incl. `lib/` & `eslint-rules/`, workflows), and Markdown Mermaid diagram syntax/cycle validation.
  * @invariant Separate runtime edges from `_(type)_` edges cleanly (`analyzeDependencyGraph`) with OS-independent codepoint sorting (`compareCodepoint`) across dependency graphs, cross-boundary catalogs, and pending contract queues, detect import cycles (`hasCycles` strictly matches `cycles.length > 0`), normalize LF byte counts for text assets (`getDeterministicTextOrBinaryBytes`), classify all Next.js App Router HTTP `route.ts` handlers alongside `src/proxy.ts` under `'Edge Proxy & API Routes'`, resolve `process.env`, defaulted parameter (`env = process.env`/`loadEnv`), and local `loadEnv()` variable bindings cleanly across `scripts/` (`collectScriptFiles`), extract declared constants/thresholds/triggers read-only from configs/sources/workflows (`extractRuntimeSpecConstants`, `extractWorkflowTriggerBranches`, `extractWorkflowSpecCatalog`), and surface Babel syntax parse failures (`getAstParseErrors`) rather than silently swallowing broken modules.
- * @invariant Audit all `generate-architecture-matrix.js` and `ast-parser.js` lookup registries (`GENERATOR_LOOKUP_MAP_COUNT` registries via `findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture corpus deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
+ * @invariant Audit all `generate-architecture-matrix.js` and `ast-parser.js` lookup registries (`GENERATOR_LOOKUP_MAP_COUNT` registries via `findOrphanedGeneratorLookupKeys`), load the hub-and-subdoc living architecture and decisions corpora deterministically (`loadArchitectureCorpus` spanning `docs/ARCHITECTURE.md` and `docs/architecture/*.md`; `loadDecisionsCorpus` spanning `docs/DECISIONS.md`, active `docs/decisions/*.md` slices, and `docs/decisions/archive/*.md` tombstones returning `activeAdrSet`/`archivedAdrSet` with `Math.max`-derived `latestAdrId`), reject fatal Mermaid subgraph cycles, unquoted special-char edge labels, HTML-swallowed tags, undeclared endpoints, and strictly orphan nodes via quote-aware linear tokenization (`validateMermaidDiagramsInMarkdown` / `splitMermaidEdgeChainSegments`), enforce placeholder guards in JSDoc contract tags (`parseJsDocContractTags`), and expose `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`).
  * @rationale Providing one shared AST engine across `docs:sync` generators and `Pass 5` guarantees that architecture diagrams, contract docs, schema parity, and CI verification never diverge on different parsers or regexes.
- * @adr ADR-078, ADR-079, ADR-081, ADR-084
+ * @adr ADR-079, ADR-081, ADR-084
  */
 
 const fs = require('fs');
@@ -3479,6 +3479,129 @@ function loadArchitectureCorpus(rootDirPath) {
   };
 }
 
+/**
+ * Loads `docs/DECISIONS.md`, active slices under `docs/decisions/*.md`, and archived
+ * slices under `docs/decisions/archive/*.md` in deterministic codepoint order,
+ * returning combined `adrs`/`validAdrSet` alongside `activeAdrSet`/`archivedAdrSet`
+ * and computing `latestAdrId` via `Math.max` rather than array length.
+ */
+function loadDecisionsCorpus(rootDirPath) {
+  const indexRel = 'docs/DECISIONS.md';
+  const indexAbs = path.join(rootDirPath, indexRel);
+  const indexExists = fs.existsSync(indexAbs);
+  const indexContent = indexExists ? fs.readFileSync(indexAbs, 'utf-8') : '';
+
+  const readMarkdownDir = (absDir, relPrefix, archived) => {
+    const out = [];
+    if (fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
+      const entries = fs
+        .readdirSync(absDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+        .sort((a, b) => compareCodepoint(a.name, b.name));
+      for (const entry of entries) {
+        const relPath = `${relPrefix}/${entry.name}`;
+        const absPath = path.join(absDir, entry.name);
+        out.push({
+          name: entry.name,
+          relPath,
+          absPath,
+          archived,
+          content: fs.readFileSync(absPath, 'utf-8'),
+        });
+      }
+    }
+    return out;
+  };
+
+  const subDirAbs = path.join(rootDirPath, 'docs', 'decisions');
+  const subDocs = readMarkdownDir(subDirAbs, 'docs/decisions', false);
+  const archiveDocs = readMarkdownDir(path.join(subDirAbs, 'archive'), 'docs/decisions/archive', true);
+
+  const allDocs = [
+    ...(indexExists
+      ? [{ name: 'DECISIONS.md', relPath: indexRel, absPath: indexAbs, archived: false, content: indexContent }]
+      : []),
+    ...subDocs,
+    ...archiveDocs,
+  ];
+  const combinedContent = allDocs.map((d) => d.content).join('\n\n');
+
+  const adrs = [];
+  for (const doc of allDocs) {
+    const blocks = doc.content.split(/(?=^## ADR-\d+:)/m).filter((b) => /^## ADR-\d+:/.test(b));
+    for (const block of blocks) {
+      const headingMatch = block.match(/^## (ADR-(\d+):\s*([^\r\n]+))/);
+      if (!headingMatch) continue;
+      const num = parseInt(headingMatch[2], 10);
+      const id = `ADR-${String(num).padStart(3, '0')}`;
+      const statusMatch = block.match(/^-\s*\*\*Status\*\*:\s*([^\r\n]*)/m);
+      const statusLine = statusMatch ? statusMatch[1].trim() : '';
+      const isRetired = /^Retired\b/i.test(statusLine);
+      adrs.push({
+        num,
+        id,
+        heading: headingMatch[1].trim(),
+        title: headingMatch[3].trim(),
+        statusLine,
+        isRetired,
+        archived: doc.archived,
+        block,
+        relPath: doc.relPath,
+      });
+    }
+  }
+
+  adrs.sort((a, b) => a.num - b.num || compareCodepoint(a.relPath, b.relPath));
+
+  const validAdrSet = new Set();
+  const retiredAdrSet = new Set();
+  const activeAdrs = [];
+  const archivedAdrs = [];
+  const activeAdrSet = new Set();
+  const archivedAdrSet = new Set();
+  let maxNum = 0;
+  for (const entry of adrs) {
+    if (entry.num > 0) {
+      validAdrSet.add(entry.id);
+      if (entry.isRetired) {
+        retiredAdrSet.add(entry.id);
+      }
+      if (entry.archived) {
+        archivedAdrs.push(entry);
+        archivedAdrSet.add(entry.id);
+      } else {
+        activeAdrs.push(entry);
+        activeAdrSet.add(entry.id);
+      }
+      if (entry.num > maxNum) {
+        maxNum = entry.num;
+      }
+    }
+  }
+
+  const latestAdrId = maxNum > 0 ? `ADR-${String(maxNum).padStart(3, '0')}` : null;
+
+  return {
+    indexRel,
+    indexExists,
+    indexContent,
+    subDocs,
+    archiveDocs,
+    allDocs,
+    combinedContent,
+    adrs,
+    activeAdrs,
+    archivedAdrs,
+    adrCount: adrs.length,
+    maxNum,
+    latestAdrId,
+    validAdrSet,
+    retiredAdrSet,
+    activeAdrSet,
+    archivedAdrSet,
+  };
+}
+
 const REQUIRED_GOVERNANCE_DOCS = Object.freeze([
   'README.md',
   'SECURITY.md',
@@ -4800,5 +4923,6 @@ module.exports = {
   REQUIRED_GOVERNANCE_DOCS,
   GENERATOR_LOOKUP_MAP_COUNT,
   loadArchitectureCorpus,
+  loadDecisionsCorpus,
 };
 

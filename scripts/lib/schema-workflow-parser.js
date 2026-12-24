@@ -3,7 +3,7 @@
  * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`) parsers extracted from `scripts/lib/ast-parser.js`.
  * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers, functions via balanced parenthesis scanning, and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
  * @rationale Moving non-Babel SQL DDL and YAML workflow scanners out of `ast-parser.js` into a standalone helper cuts monolith size while consolidating schema column extraction and multi-cron parsing across generators and verifiers.
- * @adr ADR-078, ADR-081
+ * @adr ADR-081
  */
 
 const fs = require('fs');

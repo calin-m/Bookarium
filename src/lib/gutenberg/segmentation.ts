@@ -4,7 +4,7 @@
  * @invariant Preserve Project Gutenberg `preBody` (`1.E.1` opening header) and `postBody` (`Colophon & License` closing notice) with `preserveVerbatimTypography: true` (preventing `--` or `_` mutations inside legal text) — keeping `preBody` prominently at the start of Section `0` (`Title & Preamble` on segmented books and `Complete Volume` on single-section books without shifting `chapterIndex: 0`) and `postBody` in `Colophon & License` — while suppressing front-matter TOC false chapter splits via linear non-backtracking heading/TOC regexes.
  * @invariant Keep `chapter.content` unmodified while stripping duplicate top headings inside `stripDuplicateLeadingChapterHeading` so virtual page boundaries and canonical text offsets never shift.
  * @rationale Project Gutenberg terms require retaining license notices in distributed e-texts, while display-only heading stripping and non-overlapping blank-line regex anchors prevent redundant stacked chapter banners and ReDoS backtracking without invalidating saved page coordinates or annotations.
- * @adr ADR-017, ADR-028, ADR-069, ADR-089
+ * @adr ADR-017, ADR-069, ADR-089
  */
 
 import { GUTENBERG_PARSER_CONFIG, type ChapterSection } from './types';

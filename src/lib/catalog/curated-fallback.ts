@@ -3,7 +3,7 @@
  * @scope Keyless Mode 0/offline catalog search fallback (`searchCuratedCatalogFallback`) backed by bundled `FEATURED_HERO_BOOKS` fixtures.
  * @invariant Enforce `isBookPublicDomainInJurisdiction` filtering before applying `ids`, `search` (`length >= 2`), `topic`, `languages`, author era, MIME, or quote-pool predicates unless `includeRestrictedMetadata` is explicitly enabled, never performing network or Supabase I/O.
  * @rationale Keeps fresh developer sandboxes, CI smoke tests, and unconfigured previews functional and legally compliant in every Berne/US jurisdiction without upstream DB credentials.
- * @adr ADR-037, ADR-040, ADR-084
+ * @adr ADR-038, ADR-040, ADR-084
  */
 
 import type { CatalogQueryOptions, CatalogQueryResult } from '@/types/catalog.types';

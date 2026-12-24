@@ -6,7 +6,7 @@
  * @invariant Merge metadata non-regressively inside `setOrMergeBook` using `isPlaceholderTitle`, `hasAuthenticAuthors`, and `hasLifespan` checks so offline or partial records never replace verified titles or author lifespans with fallback placeholders.
  * @invariant Hydrate remaining incomplete IDs only once mounted (`hasMounted`) via session-tracked `attemptedMissingIds` deduplication, support exact `#ID` volume matching alongside metadata filtering, and expose accurate tab counts (`all`, `in_progress`, `completed`, `on_hold`, `downloaded`).
  * @rationale Reading ledgers combine data stored before and after metadata healing; prioritizing verified author lifespans preserves offline reading accuracy and non-US copyright clearance.
- * @adr ADR-008, ADR-013, ADR-070, ADR-071
+ * @adr ADR-008, ADR-013, ADR-070, ADR-087
  */
 
 import { useState, useMemo, useCallback, useEffect } from 'react';

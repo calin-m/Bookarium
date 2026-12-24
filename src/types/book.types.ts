@@ -5,7 +5,7 @@
  * @scope Core domain TypeScript contracts (`Author`, `BookContentFormat`, `BookPassage`, `CatalogBook`, `CatalogResponse`, `ReadingStatus`, `BookCuration`, `Book`, `LedgerFilter`, `ActiveReadingVolume`).
  * @invariant Preserve optional contributor lifespan bounds (`birth_year`, `death_year`) on `Author`, nullable PostgreSQL `copyright` flags and `BookContentFormat` format discriminators on `CatalogBook` and `Book`, and finite progress/bookmark coordinates on `ActiveReadingVolume`.
  * @rationale Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
- * @adr ADR-036, ADR-071, ADR-087, ADR-088
+ * @adr ADR-036, ADR-087
  */
 
 export interface Author {

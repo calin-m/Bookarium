@@ -1,9 +1,9 @@
 /**
  * @module scripts/verify-build
  * @scope 7-Gateway Closed-Loop Quality Engine orchestrating secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
- * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+ * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, relative Markdown link validity, dynamic `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
- * @adr ADR-073, ADR-078, ADR-079, ADR-081
+ * @adr ADR-073, ADR-079, ADR-081
  */
 
 const fs = require('fs');
@@ -19,6 +19,7 @@ const {
   extractSqlSchemaEntities,
   extractWorkflowSpecCatalog,
   loadArchitectureCorpus,
+  loadDecisionsCorpus,
   PROTECTED_CONTRACTED_MODULES,
   REQUIRED_GOVERNANCE_DOCS,
 } = require('./lib/ast-parser');
@@ -974,47 +975,122 @@ function pass5AdrValidation() {
   }
 
   // 2. Contiguous ADR Sequence & 4-Part Schema Validation
-  const adrPath = path.join(rootDir, 'docs', 'DECISIONS.md');
-  if (!fs.existsSync(adrPath)) {
+  const decisionsCorpus = loadDecisionsCorpus(rootDir);
+  if (!decisionsCorpus.indexExists) {
     logFail('Missing docs/DECISIONS.md');
     return false;
   }
-  const content = fs.readFileSync(adrPath, 'utf-8');
-  const matches = content.match(/## ADR-(\d+):/g);
-  if (!matches || matches.length === 0) {
+  if (decisionsCorpus.adrCount === 0) {
     logFail('No valid ADR records found in docs/DECISIONS.md');
     return false;
   }
 
-  const adrBlocks = content.split(/(?=^## ADR-\d+:)/m).filter((b) => /^## ADR-\d+:/.test(b));
   const requiredAdrFields = ['- **Status**:', '- **Context**:', '- **Decision**:', '- **Consequences**:'];
-  const validAdrSet = new Set();
-  const retiredAdrSet = new Set();
+  const {
+    adrs: adrEntries,
+    validAdrSet,
+    retiredAdrSet,
+    activeAdrSet,
+    archivedAdrSet,
+  } = decisionsCorpus;
+  const partialSupersededCounts = new Map();
 
-  adrBlocks.forEach((block, index) => {
-    const idMatch = block.match(/^## ADR-(\d+):/);
-    const num = idMatch ? parseInt(idMatch[1], 10) : -1;
-    if (num > 0) {
-      const adrId = `ADR-${String(num).padStart(3, '0')}`;
-      validAdrSet.add(adrId);
-      if (/^-\s*\*\*Status\*\*:\s*Retired\b/mi.test(block)) {
-        retiredAdrSet.add(adrId);
-      }
-    }
+  adrEntries.forEach((entry, index) => {
+    const { num, id, block, relPath, statusLine } = entry;
     const expectedNum = index + 1;
     if (num !== expectedNum) {
       docViolations.push(
-        `Non-contiguous ADR numbering in docs/DECISIONS.md: expected ADR-${String(expectedNum).padStart(3, '0')}, found ADR-${String(num).padStart(3, '0')}.`
+        `Non-contiguous ADR numbering in ${relPath}: expected ADR-${String(expectedNum).padStart(3, '0')}, found ADR-${String(num).padStart(3, '0')}.`
       );
     }
     for (const field of requiredAdrFields) {
       if (!block.includes(field)) {
         docViolations.push(
-          `ADR-${String(num).padStart(3, '0')} in docs/DECISIONS.md is missing required schema field "${field}".`
+          `ADR-${String(num).padStart(3, '0')} in ${relPath} is missing required schema field "${field}".`
+        );
+      }
+    }
+    if (/^Partially Superseded\b/i.test(statusLine)) {
+      partialSupersededCounts.set(statusLine, (partialSupersededCounts.get(statusLine) || 0) + 1);
+    }
+    // Grandfathered hygiene bounds for new ADRs (ADR-093+ only; leaves ADR-001..ADR-092 untouched)
+    if (num >= 93) {
+      const byteLen = Buffer.byteLength(block, 'utf8');
+      if (byteLen > 25 * 1024) {
+        docViolations.push(
+          `${id} in ${relPath} is ${(byteLen / 1024).toFixed(1)} KB (exceeds 25 KB hard cap for ADR-093+). Keep ADRs focused on decision rationale and split distinct subsystems.`
+        );
+      } else if (byteLen > 12 * 1024) {
+        console.log(
+          `${colors.yellow}⚠ [ADVISORY] ${id} in ${relPath} is ${(byteLen / 1024).toFixed(1)} KB (> 12 KB guideline for ADR-093+).${colors.reset}`
+        );
+      }
+      const maxLineLen = block.split(/\r?\n/).reduce((mx, ln) => Math.max(mx, ln.length), 0);
+      if (maxLineLen > 3000) {
+        docViolations.push(
+          `${id} in ${relPath} contains a single line of ${maxLineLen} chars (exceeds 3,000-char limit for ADR-093+).`
+        );
+      }
+      const versionTags = block.match(/\bv\d+\.\d+\.\d+\b/g) || [];
+      if (versionTags.length >= 3) {
+        docViolations.push(
+          `${id} in ${relPath} contains ${versionTags.length} inline vX.Y.Z version tags (limit < 3 for ADR-093+ — log tactical patches in CHANGELOG.md instead).`
         );
       }
     }
   });
+
+  // Bulk-status corruption guard (prevents accidental mass find-and-replace across > 3 ADRs)
+  for (const [statusText, count] of partialSupersededCounts.entries()) {
+    if (count > 3) {
+      docViolations.push(
+        `Suspicious duplicate "Partially Superseded" status across ${count} ADRs ("${statusText.slice(0, 120)}...") — verify intentionality or restore individual ADR statuses.`
+      );
+    }
+  }
+
+  // Hub table <-> corpus parity check (active & archived index sections in docs/DECISIONS.md)
+  if (decisionsCorpus.subDocs.length > 0 || decisionsCorpus.archiveDocs.length > 0) {
+    const extractSectionTableIds = (headingPrefix) => {
+      const idx = decisionsCorpus.indexContent.indexOf(headingPrefix);
+      if (idx === -1) return null;
+      const tail = decisionsCorpus.indexContent.slice(idx);
+      const nextHeading = tail.slice(headingPrefix.length).search(/\r?\n## /);
+      const section = nextHeading === -1 ? tail : tail.slice(0, headingPrefix.length + nextHeading);
+      return new Set([...section.matchAll(/^\|\s*`(ADR-\d{3})`\s*\|/gm)].map((m) => m[1]));
+    };
+
+    const activeHubIds = extractSectionTableIds('## ✅ Active ADR Index');
+    const archivedHubIds = extractSectionTableIds('## 📦 Archived ADR Index');
+    if (!activeHubIds) {
+      docViolations.push('docs/DECISIONS.md is missing "## ✅ Active ADR Index" table section.');
+    } else {
+      for (const id of activeAdrSet) {
+        if (!activeHubIds.has(id)) {
+          docViolations.push(`Active ADR "${id}" is missing from docs/DECISIONS.md Active ADR Index table.`);
+        }
+      }
+      for (const id of activeHubIds) {
+        if (!activeAdrSet.has(id)) {
+          docViolations.push(`docs/DECISIONS.md Active ADR Index lists "${id}", which is not in active docs/decisions/*.md.`);
+        }
+      }
+    }
+    if (!archivedHubIds) {
+      docViolations.push('docs/DECISIONS.md is missing "## 📦 Archived ADR Index" table section.');
+    } else {
+      for (const id of archivedAdrSet) {
+        if (!archivedHubIds.has(id)) {
+          docViolations.push(`Archived ADR "${id}" is missing from docs/DECISIONS.md Archived ADR Index table.`);
+        }
+      }
+      for (const id of archivedHubIds) {
+        if (!archivedAdrSet.has(id)) {
+          docViolations.push(`docs/DECISIONS.md Archived ADR Index lists "${id}", which is not in docs/decisions/archive/*.md.`);
+        }
+      }
+    }
+  }
 
   // 3. 100% Co-Located Test Suite Verification (Rule 3 / Rule 5)
   const coLocatedDirs = [
@@ -1379,6 +1455,10 @@ function pass5AdrValidation() {
         } else if (retiredAdrSet.has(adrId)) {
           docViolations.push(
             `Retired @adr reference "${adrId}" in "${mod.file}" (marked Status: Retired in docs/DECISIONS.md — update to active governing ADR).`
+          );
+        } else if (archivedAdrSet.has(adrId)) {
+          docViolations.push(
+            `Archived/Superseded @adr reference "${adrId}" in "${mod.file}" (lives in docs/decisions/archive/ — repoint to active canonical ADR).`
           );
         }
       }
@@ -2266,10 +2346,14 @@ function pass5AdrValidation() {
       }
     }
 
+    const hasDirtyDecisions = [...dirtyFiles].some((f) =>
+      /^docs\/(?:DECISIONS\.md|decisions\/(?:archive\/)?.*\.md)$/.test(f)
+    );
+
     if (
       modifiedContractedFiles.length > 0 &&
       !dirtyFiles.has('docs/SYSTEM_CONTRACTS.md') &&
-      !dirtyFiles.has('docs/DECISIONS.md') &&
+      !hasDirtyDecisions &&
       !dirtyFiles.has('scripts/generate-changelog.js')
     ) {
       console.log(
@@ -2287,7 +2371,7 @@ function pass5AdrValidation() {
     } else if (
       hasEditedExistingBehavior &&
       !dirtyFiles.has('scripts/generate-architecture-matrix.js') &&
-      !dirtyFiles.has('docs/DECISIONS.md') &&
+      !hasDirtyDecisions &&
       !dirtyFiles.has('scripts/generate-changelog.js')
     ) {
       console.log(
@@ -2612,8 +2696,8 @@ function pass5AdrValidation() {
         docViolations.push(`Failed to validate RELEASES in scripts/generate-changelog.js: ${err.message}`);
       }
 
-      if (matches.length > 0 && topChangelogBlock) {
-        const latestAdrId = `ADR-${String(matches.length).padStart(3, '0')}`;
+      if (decisionsCorpus.latestAdrId && topChangelogBlock) {
+        const latestAdrId = decisionsCorpus.latestAdrId;
         const changelogFull = fs.existsSync(changelogPath)
           ? fs.readFileSync(changelogPath, 'utf-8')
           : '';
@@ -2668,7 +2752,7 @@ function pass5AdrValidation() {
   }
 
   logPass(
-    `Validated ${matches.length} sequential ADRs, ${requiredDocs.length} governance docs, semantic command/metric parity, placeholder guards, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% co-located tests.`
+    `Validated ${decisionsCorpus.adrCount} sequential ADRs, ${requiredDocs.length} governance docs, semantic command/metric parity, placeholder guards, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% co-located tests.`
   );
   return true;
 }

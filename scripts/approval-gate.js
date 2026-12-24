@@ -8,7 +8,7 @@
  * @scope Governance pre-commit gate validating `.agents/hooks.json` schema completeness (`preCommit`, `prePush`, `postBuild`), npm script bindings against `package.json`, and static `.husky/pre-commit` hook integrity.
  * @invariant Require non-empty `preCommit`, `prePush`, and `postBuild` arrays inside `.agents/hooks.json`, fail closed (`exit 1`) on any command outside `/^npm\s+(?:run\s+([a-z0-9:_-]+)|test)$/i` or any `npm run <script>` entry absent from `package.json`, and fail closed via `validatePreCommitHookContent` if `.husky/pre-commit` is missing or its stripped non-comment lines contain exit-code masking (`||`, `;`, background `&`, `exit 0`, `set +e`, `true`, negated `!`) or lack anchored unquoted gate invocations for both `approval-gate.js` and `verify-build.js` (`set -e` required when multi-line).
  * @rationale Prevents silent hook bypasses when npm scripts are renamed, `.agents/hooks.json` becomes malformed, or `.husky/pre-commit` loses pre-commit gate bindings.
- * @adr ADR-078, ADR-081
+ * @adr ADR-081
  */
 
 const fs = require('fs');

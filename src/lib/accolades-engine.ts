@@ -3,7 +3,7 @@
  * @scope Deterministic literary accolades and Ex-Libris bookplate evaluation engine (`evaluateAccolades`, `buildAccoladeContext`, `determineBookEra`, `isAncientBook`, `getAccoladeById`, `formatAccoladeProgress`).
  * @invariant Evaluate accolade criteria purely from sanitized `AccoladeEvaluationContext` inputs without side effects or network I/O, derive historical eras deterministically from contributor lifespans (`death_year` / `birth_year`) with subject/bookshelf/language fallbacks (`determineBookEra`), and never clamp progress fractions outside `[0, target]`.
  * @rationale Keeping accolade criteria purely deterministic over local reading, shelf, streak, and annotation state lets guests and signed-in scholars unlock Ex-Libris honors identically offline and across devices.
- * @adr ADR-030, ADR-032
+ * @adr ADR-027, ADR-030
  */
 
 import {

@@ -4,7 +4,7 @@
  * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` holds.
  * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `habitsSyncController` whenever debounce timers or dirty updates are pending, flush pending edits cleanly on voluntary sign-out via `flushPendingSync(userId)`, and reset timers cleanly on factory resets.
  * @rationale Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while `habitsSyncController` coalescing, pre-sign-out flushing, and strict ISO date filtering protect native `DATE[]` storage against malformed or lost telemetry.
- * @adr ADR-027, ADR-029, ADR-032, ADR-080, ADR-086, ADR-087
+ * @adr ADR-027, ADR-080, ADR-086, ADR-087
  */
 
 import { create } from 'zustand';

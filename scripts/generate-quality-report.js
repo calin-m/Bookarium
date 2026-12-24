@@ -7,6 +7,7 @@ const {
   REQUIRED_GOVERNANCE_DOCS,
   GENERATOR_LOOKUP_MAP_COUNT,
   PROTECTED_CONTRACTED_MODULES,
+  loadDecisionsCorpus,
 } = require('./lib/ast-parser');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -17,7 +18,6 @@ const srcDir = path.join(rootDir, 'src');
 const covSummaryPath = path.join(rootDir, 'coverage', 'coverage-summary.json');
 const reportMdPath = path.join(rootDir, 'docs', 'QUALITY_AUDIT_REPORT.md');
 const resultsJsonPath = path.join(rootDir, 'docs', 'quality-audit-results.json');
-const adrPath = path.join(rootDir, 'docs', 'DECISIONS.md');
 const testResultsPath = path.join(rootDir, 'coverage', 'test-results.json');
 
 // 1. Coverage Metrics
@@ -75,12 +75,8 @@ if (fs.existsSync(covSummaryPath)) {
 }
 
 // 2. Live ADR Count
-let adrCount = 88;
-if (fs.existsSync(adrPath)) {
-  const adrContent = fs.readFileSync(adrPath, 'utf-8');
-  const adrMatches = adrContent.match(/## ADR-\d+:/g);
-  if (adrMatches) adrCount = adrMatches.length;
-}
+const decisionsCorpus = loadDecisionsCorpus(rootDir);
+const adrCount = decisionsCorpus.adrCount || 88;
 
 // 2b. Live ESLint 10 & Knip Quality Audit Inspection
 let eslintErrors = 0;
@@ -457,6 +453,8 @@ const governanceDocSyncTargets = [
     relFile: '.agents/AGENTS.md',
     replacements: [
       [/across all executable files \(`\d+` suites\)/g, `across all executable files (\`${totalSuitesCount}\` suites)`],
+      [/Anti-Regression \(`\d+` Suites\)/g, `Anti-Regression (\`${totalSuitesCount}\` Suites)`],
+      [/\(`\d+` Tier-1\.\.Tier-4 modules\)/g, `(\`${PROTECTED_CONTRACTED_MODULES.length}\` Tier-1..Tier-4 modules)`],
       [/\b\d+-Suite\b/g, `${totalSuitesCount}-Suite`],
       [/\b\d+-suite\b/g, `${totalSuitesCount}-suite`],
       [/\b\d+-Rule AST Request-Taint Suite/g, `${securityRuleCount}-Rule AST Request-Taint Suite`],

@@ -9,6 +9,7 @@ const {
   extractEnvironmentDependencyCatalog,
   extractTestsFromSourceAst,
   extractBehavioralContractsCatalog,
+  loadDecisionsCorpus,
 } = require('./lib/ast-parser');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -248,6 +249,11 @@ function computePriorityScore(mod, ctx) {
 function generateContractsMarkdown() {
   const contracts = extractBehavioralContractsCatalog(srcDir, rootDir);
   const contextByFile = buildModuleContextIndex();
+  const decisionsCorpus = loadDecisionsCorpus(rootDir);
+  const adrRelLinkMap = new Map(
+    decisionsCorpus.adrs.map((entry) => [entry.id, entry.relPath.replace(/^docs\//, '')])
+  );
+  const formatAdrLink = (adr) => `[${adr}](${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
   const lines = [];
 
   lines.push(
@@ -366,7 +372,7 @@ function generateContractsMarkdown() {
           }
         }
         if (mc.adrs.length > 0) {
-          const adrLinks = mc.adrs.map((adr) => `[${adr}](DECISIONS.md)`).join(', ');
+          const adrLinks = mc.adrs.map(formatAdrLink).join(', ');
           lines.push(`- **Governing Decisions (` + '`@adr`' + `)**: ${adrLinks}`);
         }
       }
@@ -415,7 +421,7 @@ function generateContractsMarkdown() {
             descParts.push(`**Why**: ${sym.rationales.join(' • ')}`);
           }
           if (sym.adrs.length > 0) {
-            const symAdrLinks = sym.adrs.map((adr) => `[${adr}](DECISIONS.md)`).join(', ');
+            const symAdrLinks = sym.adrs.map(formatAdrLink).join(', ');
             descParts.push(`*(${symAdrLinks})*`);
           }
           const visTag = sym.exported ? '' : ' *(internal)*';

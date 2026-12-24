@@ -3,7 +3,7 @@
  * @scope Bidirectional sort-option decomposition, resolution, and deterministic comparators for Scholar Notebook views (`decomposeVolumeSort`, `resolveVolumeSort`, `decomposeChronoSort`).
  * @invariant Treat `'downloaded'` as a directionless (`isDirectionDisabled: true`) primary sort bucket while mapping `title`, `author`, `count`, `recent`, and `date` cleanly between ascending and descending tokens.
  * @rationale Decoupling base sort dimensions from toggleable direction arrows keeps tablet and desktop collection toolbars synchronized across highlight, quote, and bookmark tabs.
- * @adr ADR-049, ADR-068
+ * @adr ADR-068, ADR-080
  */
 
 import type { SortOption } from '@/components/presentation/CollectionSortDropdown';
