@@ -372,4 +372,107 @@ describe('seo-hub-data SSR discovery gateways', () => {
     expect(await fetchPopularBooks('US', 2)).toEqual([]);
     expect((await fetchPopularBooks('US', 1)).length).toBeGreaterThan(0);
   });
+
+  it('routes non-English language hubs and collection hubs through query_books_by_facet with PGRST202 fallback while keeping English on direct table scans', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const rpcAbort = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 1342,
+          title: 'Collection Match',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: [],
+          bookshelves: ['Punch'],
+          languages: ['en'],
+          copyright: false,
+          download_count: 500,
+          content_format: 'txt',
+          total_count: null,
+        },
+      ],
+      error: null,
+    });
+    const rpcSpy = vi.fn().mockReturnValue({ abortSignal: rpcAbort });
+
+    const tableAbort = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 11,
+          title: 'Alice in Wonderland',
+          authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          download_count: 1000,
+          content_format: 'txt',
+        },
+      ],
+      error: null,
+    });
+    const fromSpy = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            overlaps: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({ abortSignal: tableAbort }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+
+    vi.spyOn(supabaseClientModule, 'createClient').mockImplementation(
+      () =>
+        ({ rpc: rpcSpy, from: fromSpy }) as unknown as ReturnType<
+          typeof supabaseClientModule.createClient
+        >
+    );
+
+    const collectionBooks = await fetchCollectionHubBooks('Punch', 'US', 1);
+    expect(rpcSpy).toHaveBeenCalledWith(
+      'query_books_by_facet',
+      expect.objectContaining({
+        p_bookshelves: ['Punch'],
+        p_languages: null,
+        p_offset: 0,
+        p_include_total: false,
+      })
+    );
+    expect(collectionBooks.map((b) => b.id)).toEqual([1342]);
+
+    const frBooks = await fetchLanguageHubBooks('fr', 'US');
+    expect(rpcSpy).toHaveBeenCalledWith(
+      'query_books_by_facet',
+      expect.objectContaining({
+        p_languages: ['fr'],
+        p_bookshelves: null,
+        p_include_total: false,
+      })
+    );
+    expect(frBooks.map((b) => b.id)).toEqual([1342]);
+
+    rpcSpy.mockClear();
+    const enBooks = await fetchLanguageHubBooks('en', 'US');
+    expect(rpcSpy).not.toHaveBeenCalled();
+    expect(fromSpy).toHaveBeenCalledWith('books');
+    expect(enBooks.map((b) => b.id)).toEqual([11]);
+
+    // PGRST202 falls back transparently to direct table scan
+    rpcSpy.mockReturnValueOnce({
+      abortSignal: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: 'PGRST202', message: 'Function missing' },
+      }),
+    });
+    const fallbackBooks = await fetchLanguageHubBooks('de', 'US');
+    expect(rpcSpy).toHaveBeenCalledTimes(1);
+    expect(fallbackBooks.map((b) => b.id)).toEqual([11]);
+  });
 });

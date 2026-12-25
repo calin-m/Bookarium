@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/seo-hub-data
  * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` B-Tree / GIN indexes.
- * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
+ * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection hubs routed via GIN-first `public.query_books_by_facet`), `idx_books_languages` (non-English language hubs routed via GIN-first `public.query_books_by_facet` with transparent `PGRST202` fallback), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular & English hub), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding SSR queries to 24-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
  */
@@ -9,7 +9,7 @@
 import { cache } from 'react';
 import type { CatalogBook, CatalogResponse } from '@/types/book.types';
 import type { CatalogTaxonomyItem, TaxonomyKind } from '@/types/catalog.types';
-import type { DatabaseBook } from '@/types/database.types';
+import type { Database, DatabaseBook } from '@/types/database.types';
 import { cookies, headers } from 'next/headers';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import {
@@ -80,6 +80,8 @@ function getCuratedHeroCatalogBooks(countryCode: string): CatalogBook[] {
   ).filter((book) => isBookPublicDomainInJurisdiction(book, countryCode).isAllowed);
 }
 
+import type { CatalogFacetRpcParams } from './supabase-query-builder';
+
 function applyNonUsJurisdictionFilter<T extends { lte: (col: string, val: number) => T }>(
   query: T,
   rule: JurisdictionRule,
@@ -91,6 +93,43 @@ function applyNonUsJurisdictionFilter<T extends { lte: (col: string, val: number
   const termYears = getJurisdictionTermYears(rule);
   const cutoffYear = currentYear - termYears - 1;
   return query.lte('max_author_death_year', cutoffYear);
+}
+
+async function queryFacetHubBooksWithFallback(
+  supabase: ReturnType<typeof createClient>,
+  rpcParams: CatalogFacetRpcParams,
+  runFallbackQuery: () => PromiseLike<{
+    data: unknown;
+    error: { message?: string } | null;
+  }>,
+  errorLabel: string
+): Promise<DatabaseBook[]> {
+  if (typeof supabase.rpc === 'function') {
+    const rpcBuilder = supabase.rpc('query_books_by_facet', rpcParams);
+    const executable =
+      rpcBuilder && typeof rpcBuilder.abortSignal === 'function'
+        ? rpcBuilder.abortSignal(AbortSignal.timeout(4000))
+        : rpcBuilder;
+    const { data, error } = await executable;
+    if (!error) {
+      const rows = (Array.isArray(data)
+        ? data
+        : []) as Database['public']['Functions']['query_books_by_facet']['Returns'];
+      return rows.map((row) => {
+        const { total_count: _total, ...bookRow } = row;
+        return bookRow as unknown as DatabaseBook;
+      });
+    }
+    if (error.code !== 'PGRST202') {
+      throw new Error(error.message || errorLabel);
+    }
+  }
+
+  const { data, error } = await runFallbackQuery();
+  if (error) {
+    throw new Error(error.message || errorLabel);
+  }
+  return (data || []) as unknown as DatabaseBook[];
 }
 
 function mapAndFilterRowsForJurisdiction(
@@ -295,23 +334,48 @@ async function queryLanguageHubBooksRaw(
   if (!hub) return [];
 
   const supabase = createClient();
-  const baseQuery = supabase
-    .from('books')
-    .select(CATALOG_METADATA_COLUMNS)
-    .eq('copyright', false)
-    .neq('content_format', 'none')
-    .overlaps('languages', [hub.code]);
+  const currentYear = new Date().getFullYear();
+  const runFallbackQuery = () => {
+    const baseQuery = supabase
+      .from('books')
+      .select(CATALOG_METADATA_COLUMNS)
+      .eq('copyright', false)
+      .neq('content_format', 'none')
+      .overlaps('languages', [hub.code]);
 
-  const filteredQuery = applyNonUsJurisdictionFilter(
-    baseQuery,
-    jurisdictionRule,
-    new Date().getFullYear()
-  );
+    const filteredQuery = applyNonUsJurisdictionFilter(baseQuery, jurisdictionRule, currentYear);
 
-  const { data, error } = await filteredQuery
-    .order('download_count', { ascending: false })
-    .limit(SSR_HUB_BOOK_LIMIT)
-    .abortSignal(AbortSignal.timeout(4000));
+    return filteredQuery
+      .order('download_count', { ascending: false })
+      .limit(SSR_HUB_BOOK_LIMIT)
+      .abortSignal(AbortSignal.timeout(4000));
+  };
+
+  if (hub.code !== 'en') {
+    const pMaxDeathYear =
+      jurisdictionRule !== 'US_PUBLIC_DOMAIN'
+        ? currentYear - getJurisdictionTermYears(jurisdictionRule) - 1
+        : null;
+    return queryFacetHubBooksWithFallback(
+      supabase,
+      {
+        p_languages: [hub.code],
+        p_bookshelves: null,
+        p_max_death_year: pMaxDeathYear,
+        p_min_death_year: null,
+        p_max_birth_year: null,
+        p_content_formats: null,
+        p_sort: 'popular',
+        p_limit: SSR_HUB_BOOK_LIMIT,
+        p_offset: 0,
+        p_include_total: false,
+      },
+      runFallbackQuery,
+      `Failed to load language hub books for ${code}.`
+    );
+  }
+
+  const { data, error } = await runFallbackQuery();
 
   if (error) {
     throw new Error(error.message || `Failed to load language hub books for ${code}.`);
@@ -478,30 +542,47 @@ async function queryCollectionHubBooksRaw(
 ): Promise<DatabaseBook[]> {
   if (!rawValue) return [];
   const supabase = createClient();
-  const baseQuery = supabase
-    .from('books')
-    .select(CATALOG_METADATA_COLUMNS)
-    .eq('copyright', false)
-    .neq('content_format', 'none')
-    .overlaps('bookshelves', [rawValue]);
+  const currentYear = new Date().getFullYear();
+  const pMaxDeathYear =
+    jurisdictionRule !== 'US_PUBLIC_DOMAIN'
+      ? currentYear - getJurisdictionTermYears(jurisdictionRule) - 1
+      : null;
+  const runFallbackQuery = () => {
+    const baseQuery = supabase
+      .from('books')
+      .select(CATALOG_METADATA_COLUMNS)
+      .eq('copyright', false)
+      .neq('content_format', 'none')
+      .overlaps('bookshelves', [rawValue]);
 
-  const filteredQuery = applyNonUsJurisdictionFilter(
-    baseQuery,
-    jurisdictionRule,
-    new Date().getFullYear()
+    const filteredQuery = applyNonUsJurisdictionFilter(baseQuery, jurisdictionRule, currentYear);
+
+    const ordered = filteredQuery.order('download_count', { ascending: false });
+    const paged =
+      page > 1
+        ? ordered.range((page - 1) * SSR_HUB_BOOK_LIMIT, page * SSR_HUB_BOOK_LIMIT - 1)
+        : ordered.limit(SSR_HUB_BOOK_LIMIT);
+
+    return paged.abortSignal(AbortSignal.timeout(4000));
+  };
+
+  return queryFacetHubBooksWithFallback(
+    supabase,
+    {
+      p_languages: null,
+      p_bookshelves: [rawValue],
+      p_max_death_year: pMaxDeathYear,
+      p_min_death_year: null,
+      p_max_birth_year: null,
+      p_content_formats: null,
+      p_sort: 'popular',
+      p_limit: SSR_HUB_BOOK_LIMIT,
+      p_offset: Math.max(0, (page - 1) * SSR_HUB_BOOK_LIMIT),
+      p_include_total: false,
+    },
+    runFallbackQuery,
+    `Failed to load collection hub books (${rawValue}).`
   );
-
-  const ordered = filteredQuery.order('download_count', { ascending: false });
-  const paged =
-    page > 1
-      ? ordered.range((page - 1) * SSR_HUB_BOOK_LIMIT, page * SSR_HUB_BOOK_LIMIT - 1)
-      : ordered.limit(SSR_HUB_BOOK_LIMIT);
-
-  const { data, error } = await paged.abortSignal(AbortSignal.timeout(4000));
-  if (error) {
-    throw new Error(error.message || `Failed to load collection hub books (${rawValue}).`);
-  }
-  return (data || []) as unknown as DatabaseBook[];
 }
 
 const fetchCachedCollectionHubRows = createOptionalDataCache(

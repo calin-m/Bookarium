@@ -2193,6 +2193,119 @@ describe('SupabaseCatalogProvider', () => {
       expect(merged).toHaveLength(1);
       expect(merged[0].isOriginal).toBe(true);
     });
+
+    it('routes pure bookshelf and non-English language queries via query_books_by_facet RPC and falls back on PGRST202', async () => {
+      const rpcMock = vi.fn().mockResolvedValueOnce({
+        data: [
+          {
+            id: 70001,
+            title: 'Az arany ember',
+            authors: [{ name: 'Jókai, Mór', birth_year: 1825, death_year: 1904 }],
+            translators: [],
+            subjects: ['Fiction'],
+            bookshelves: ['Hungarian'],
+            languages: ['hu'],
+            copyright: false,
+            download_count: 150,
+            content_format: 'txt',
+            total_count: 654,
+          },
+          {
+            id: 70003,
+            title: 'Egri csillagok',
+            authors: [{ name: 'Gárdonyi, Géza', birth_year: 1863, death_year: 1922 }],
+            translators: [],
+            subjects: ['Fiction'],
+            bookshelves: ['Hungarian'],
+            languages: ['hu'],
+            copyright: false,
+            download_count: 120,
+            content_format: 'txt',
+            total_count: 654,
+          },
+        ],
+        error: null,
+      });
+      const fromMock = vi.fn();
+      const provider = new SupabaseCatalogProvider({ rpc: rpcMock, from: fromMock } as never);
+
+      const rpcResult = await provider.searchBooks({
+        page: 1,
+        limit: 1,
+        languages: ['hu'],
+        country: 'US',
+      });
+      expect(rpcMock).toHaveBeenCalledWith('query_books_by_facet', {
+        p_languages: ['hu'],
+        p_bookshelves: null,
+        p_max_death_year: null,
+        p_min_death_year: null,
+        p_max_birth_year: null,
+        p_content_formats: null,
+        p_sort: 'popular',
+        p_limit: 2,
+        p_offset: 0,
+        p_include_total: true,
+      });
+      expect(fromMock).not.toHaveBeenCalled();
+      expect(rpcResult.count).toBe(654);
+      expect(rpcResult.results.map((b) => b.id)).toEqual([70001]);
+
+      // Transparent PGRST202 fallback to direct table query when RPC is not yet deployed
+      const fallbackRange = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 70002,
+            title: 'Punch Issue 1',
+            authors: [{ name: 'Various', birth_year: 1800, death_year: 1880 }],
+            translators: [],
+            subjects: [],
+            bookshelves: ['Punch'],
+            languages: ['en'],
+            copyright: false,
+            download_count: 80,
+            content_format: 'txt',
+          },
+          {
+            id: 70004,
+            title: 'Punch Issue 2',
+            authors: [{ name: 'Various', birth_year: 1800, death_year: 1880 }],
+            translators: [],
+            subjects: [],
+            bookshelves: ['Punch'],
+            languages: ['en'],
+            copyright: false,
+            download_count: 75,
+            content_format: 'txt',
+          },
+        ],
+        count: 493,
+        error: null,
+      });
+      const fallbackOrder = vi.fn().mockReturnValue({ range: fallbackRange });
+      const fallbackOverlaps = vi.fn().mockReturnValue({ order: fallbackOrder });
+      const fallbackNeq = vi.fn().mockReturnValue({ overlaps: fallbackOverlaps });
+      const fallbackEq = vi.fn().mockReturnValue({ neq: fallbackNeq });
+      const fallbackSelect = vi.fn().mockReturnValue({ eq: fallbackEq });
+      const fallbackRpc = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Not found' } });
+
+      const fallbackProvider = new SupabaseCatalogProvider({
+        rpc: fallbackRpc,
+        from: vi.fn(() => ({ select: fallbackSelect })),
+      } as never);
+      const fallbackResult = await fallbackProvider.searchBooks({
+        page: 1,
+        limit: 1,
+        bookshelf: 'Punch',
+        country: 'US',
+      });
+      expect(fallbackRpc).toHaveBeenCalledTimes(1);
+      expect(fallbackOverlaps).toHaveBeenCalledWith('bookshelves', ['Punch']);
+      expect(fallbackResult.count).toBe(493);
+      expect(fallbackResult.results.map((b) => b.id)).toEqual([70002]);
+    });
   });
 });
 

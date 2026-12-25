@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203569%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203572%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.11-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-96.57%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.56%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3569 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3572 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,11 +116,9 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.172)
+## 🛠️ Latest Improvements (v2.9.173)
 
-- **Cut GoTrue Auth RPS and passive PostgREST fan-outs**: stop stamping `CLIENT_IP_SYNC=1` on hourly SSR token rotations in `src/lib/supabase/middleware.ts` (reserved for `/auth/callback` sign-in), stretch idle `auth.getUser()` heartbeat to `SESSION_HEARTBEAT_INTERVAL_MS = 600_000` with `SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000` and cross-tab `BroadcastChannel` `'session-verified'` timestamp sharing in `useAuthStore.ts`, raise `VISIBILITY_SYNC_COOLDOWN_MS` to `300_000` forwarding `{ minSyncIntervalMs }` in `providers.tsx`, batch routine `useHabitsStore.ts` immersion writes on a `300_000ms` leading window (keeping `60s` local saves, `2s` streak-unlock flushes, and `pagehide`/unmount `useReadingTimer` exit flushes), and debounce `reading_progress` writes via `POSITION_SYNC_DEBOUNCE_MS = 12_000` (`ADR-080`, `ADR-086`).
-- Replace all `12` user-table `.select('*')` queries with explicit slim column projections across `bookshelf-cloud-sync.ts`, `reader-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellow-marginalia-sync.ts`, `fellowship-cloud-sync.ts`, `useFellowshipStore.ts`, `useHabitsStore.ts`, and `useAccoladesStore.ts` (omitting unused `user_accolades.metadata` JSONB and `id`), tighten `MAX_CATALOG_PAGE = 1500` / `MAX_CATALOG_OFFSET = 48_000`, and align the `3` remaining quote-pool scans (`supabase-provider.ts`, `useBooks.ts`, `sync-featured-quotes.js`) on `.eq('copyright', false).neq('content_format', 'none')` (`ADR-080`, `ADR-087`, `ADR-091`).
-- **Apply zero-downtime PostgreSQL tuning in `supabase/schema.sql`**: move all `9` `trg_*_row_quota` triggers from `BEFORE INSERT` to `AFTER INSERT` (`v_current_count > v_max_rows`, eliminating advisory locks and `EXISTS` probes on `ON CONFLICT DO UPDATE`), set `autovacuum_vacuum_scale_factor = 0.05` / `autovacuum_analyze_scale_factor = 0.02` on `reading_progress` and `user_reading_habits`, refactor `get_fellow_profiles(UUID[])` onto a single-pass `CROSS JOIN LATERAL`, widen `idx_bookshelf_items_user_id` to `(user_id, book_id)`, and retire redundant `idx_books_download_count` (`25 -> 24` explicit indexes; Expand-and-Contract `Step 2 — [RUN AFTER PUSH]`) (`ADR-087`).
+- **Add read-only `STABLE SECURITY INVOKER` RPC `public.query_books_by_facet(...)` (`supabase/schema.sql`, `src/types/database.types.ts`) forcing `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (`download_count + 0`, `id + 0`) to eliminate `SQLSTATE 57014` (`anon` 3s timeout) on rare languages (e.g. `hu`**: `3,120 ms` → `1.9–13.7 ms`) and small bookshelves (e.g. `Punch`: `1.6 ms`, `Science Fiction` `Life+70`: `2.8 ms`, `Category: Journals`: `5.2 ms`), wired via `buildCatalogFacetRpcParams` across `supabase-provider.ts` and `seo-hub-data.ts` (keeping English/unfiltered browse on `idx_books_readable_download_count`) with zero new indexes, zero `0028`/`0029` linter warnings, and transparent `PGRST202` fallback (`ADR-080`, `ADR-087`, `ADR-091`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -349,7 +347,7 @@ DEV_COUNTRY=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `50` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `24` explicit indexes, and `17` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
+3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `50` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `24` explicit indexes, and `18` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|

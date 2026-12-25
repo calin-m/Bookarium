@@ -1141,6 +1141,191 @@ CREATE POLICY "Service role can manage catalog books"
   USING (true)
   WITH CHECK (true);
 
+-- GIN-First Facet Query RPC (eliminates SQLSTATE 57014 statement timeouts on rare languages & small bookshelves)
+-- Forces idx_books_bookshelves / idx_books_languages Bitmap Index Scan via (+ 0) sort barrier instead of
+-- walking idx_books_readable_download_count under LIMIT startup-cost heuristics.
+-- SECURITY INVOKER honors public.books RLS directly and produces zero 0028/0029 SECURITY DEFINER warnings.
+CREATE OR REPLACE FUNCTION public.query_books_by_facet(
+  p_languages TEXT[] DEFAULT NULL,
+  p_bookshelves TEXT[] DEFAULT NULL,
+  p_max_death_year INTEGER DEFAULT NULL,
+  p_min_death_year INTEGER DEFAULT NULL,
+  p_max_birth_year INTEGER DEFAULT NULL,
+  p_content_formats TEXT[] DEFAULT NULL,
+  p_sort TEXT DEFAULT 'popular',
+  p_limit INTEGER DEFAULT 24,
+  p_offset INTEGER DEFAULT 0,
+  p_include_total BOOLEAN DEFAULT false
+)
+RETURNS TABLE (
+  id INTEGER,
+  title TEXT,
+  authors JSONB,
+  translators JSONB,
+  subjects TEXT[],
+  bookshelves TEXT[],
+  languages TEXT[],
+  copyright BOOLEAN,
+  download_count INTEGER,
+  content_format TEXT,
+  total_count BIGINT
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 24), 1), 101);
+  v_offset INTEGER := LEAST(GREATEST(COALESCE(p_offset, 0), 0), 48000);
+  v_sort TEXT := CASE
+    WHEN p_sort IN ('descending', 'ascending') THEN p_sort
+    ELSE 'popular'
+  END;
+  v_languages TEXT[] := CASE
+    WHEN p_languages IS NOT NULL AND COALESCE(array_ndims(p_languages), 0) = 1 THEN p_languages[1:5]
+    ELSE NULL
+  END;
+  v_bookshelves TEXT[] := CASE
+    WHEN p_bookshelves IS NOT NULL AND COALESCE(array_ndims(p_bookshelves), 0) = 1 THEN p_bookshelves[1:5]
+    ELSE NULL
+  END;
+  v_formats TEXT[] := CASE
+    WHEN p_content_formats IS NOT NULL AND COALESCE(array_ndims(p_content_formats), 0) = 1 THEN p_content_formats[1:5]
+    ELSE NULL
+  END;
+  v_has_languages BOOLEAN := COALESCE(cardinality(v_languages), 0) > 0;
+  v_has_bookshelves BOOLEAN := COALESCE(cardinality(v_bookshelves), 0) > 0;
+  v_has_formats BOOLEAN := COALESCE(cardinality(v_formats), 0) > 0;
+  v_include_total BOOLEAN := COALESCE(p_include_total, false);
+BEGIN
+  IF v_has_bookshelves THEN
+    IF v_include_total THEN
+      RETURN QUERY
+      SELECT
+        b.id,
+        b.title,
+        b.authors,
+        b.translators,
+        b.subjects,
+        b.bookshelves,
+        b.languages,
+        b.copyright,
+        b.download_count,
+        b.content_format,
+        COUNT(*) OVER() AS total_count
+      FROM public.books b
+      WHERE b.copyright = false
+        AND b.content_format <> 'none'
+        AND b.bookshelves && v_bookshelves
+        AND (NOT v_has_languages OR b.languages && v_languages)
+        AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+        AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+        AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
+      ORDER BY
+        CASE WHEN v_sort = 'popular' THEN (b.download_count + 0) END DESC,
+        CASE WHEN v_sort = 'descending' THEN (b.id + 0) END DESC,
+        CASE WHEN v_sort = 'ascending' THEN (b.id + 0) END ASC
+      LIMIT v_limit
+      OFFSET v_offset;
+    ELSE
+      RETURN QUERY
+      SELECT
+        b.id,
+        b.title,
+        b.authors,
+        b.translators,
+        b.subjects,
+        b.bookshelves,
+        b.languages,
+        b.copyright,
+        b.download_count,
+        b.content_format,
+        NULL::BIGINT AS total_count
+      FROM public.books b
+      WHERE b.copyright = false
+        AND b.content_format <> 'none'
+        AND b.bookshelves && v_bookshelves
+        AND (NOT v_has_languages OR b.languages && v_languages)
+        AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+        AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+        AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
+      ORDER BY
+        CASE WHEN v_sort = 'popular' THEN (b.download_count + 0) END DESC,
+        CASE WHEN v_sort = 'descending' THEN (b.id + 0) END DESC,
+        CASE WHEN v_sort = 'ascending' THEN (b.id + 0) END ASC
+      LIMIT v_limit
+      OFFSET v_offset;
+    END IF;
+  ELSIF v_has_languages THEN
+    IF v_include_total THEN
+      RETURN QUERY
+      SELECT
+        b.id,
+        b.title,
+        b.authors,
+        b.translators,
+        b.subjects,
+        b.bookshelves,
+        b.languages,
+        b.copyright,
+        b.download_count,
+        b.content_format,
+        COUNT(*) OVER() AS total_count
+      FROM public.books b
+      WHERE b.copyright = false
+        AND b.content_format <> 'none'
+        AND b.languages && v_languages
+        AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+        AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+        AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
+      ORDER BY
+        CASE WHEN v_sort = 'popular' THEN (b.download_count + 0) END DESC,
+        CASE WHEN v_sort = 'descending' THEN (b.id + 0) END DESC,
+        CASE WHEN v_sort = 'ascending' THEN (b.id + 0) END ASC
+      LIMIT v_limit
+      OFFSET v_offset;
+    ELSE
+      RETURN QUERY
+      SELECT
+        b.id,
+        b.title,
+        b.authors,
+        b.translators,
+        b.subjects,
+        b.bookshelves,
+        b.languages,
+        b.copyright,
+        b.download_count,
+        b.content_format,
+        NULL::BIGINT AS total_count
+      FROM public.books b
+      WHERE b.copyright = false
+        AND b.content_format <> 'none'
+        AND b.languages && v_languages
+        AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+        AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+        AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
+      ORDER BY
+        CASE WHEN v_sort = 'popular' THEN (b.download_count + 0) END DESC,
+        CASE WHEN v_sort = 'descending' THEN (b.id + 0) END DESC,
+        CASE WHEN v_sort = 'ascending' THEN (b.id + 0) END ASC
+      LIMIT v_limit
+      OFFSET v_offset;
+    END IF;
+  ELSE
+    RETURN;
+  END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.query_books_by_facet(TEXT[], TEXT[], INTEGER, INTEGER, INTEGER, TEXT[], TEXT, INTEGER, INTEGER, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.query_books_by_facet(TEXT[], TEXT[], INTEGER, INTEGER, INTEGER, TEXT[], TEXT, INTEGER, INTEGER, BOOLEAN) TO anon, authenticated;
+
 -- ============================================================================
 -- 9b. Pre-Aggregated Catalog Taxonomies (Categories, Reading Lists & Authors)
 -- Updated weekly during GitHub Actions catalog:sync (< 150 KB, zero runtime GROUP BY)

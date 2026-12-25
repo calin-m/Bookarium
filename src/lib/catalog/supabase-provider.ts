@@ -3,7 +3,7 @@
  * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), and query builders (`supabase-query-builder.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`) and `coalesceInFlightWithLeader` cold-miss coalescing.
  * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS via `catalog-mappers.ts`.
  * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (enforcing `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout`, deduplicating multi-`work_id` editions, and propagating `getBookTranslations` errors via `CatalogProviderError` `503`/`504` so Edge caches never poison with `[]`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` (`bounded-lru.ts`).
- * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`bookshelf`/`languages`/`era`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`160_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
+ * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`bookshelf`/`languages`/`era`), route pure bookshelf and non-English language facet probes through `public.query_books_by_facet(...)` (transparently falling back on `PGRST202`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`48_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
  * @rationale Keeping SQL query builders, mappers, and hydrators modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087
  */
@@ -49,7 +49,11 @@ import {
   fetchCatalogBooksByIds,
   type EdgeFirstBookHydrationOptions,
 } from './book-hydrator';
-import { buildCatalogSearchQuery, filterCatalogBatch } from './supabase-query-builder';
+import {
+  buildCatalogFacetRpcParams,
+  buildCatalogSearchQuery,
+  filterCatalogBatch,
+} from './supabase-query-builder';
 
 export {
   isSupabaseConfigured,
@@ -512,13 +516,55 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
         const supabase = this.getSupabase();
 
         try {
-          const executeInitialProbe = async () => {
+          const runFacetOrTableQuery = async (
+            offset: number,
+            batchLimit: number,
+            includeCount: boolean
+          ): Promise<{ data: DatabaseBook[]; count: number | null }> => {
+            const facetParams = buildCatalogFacetRpcParams(
+              options,
+              jurisdictionRule,
+              currentYear,
+              offset,
+              batchLimit,
+              includeCount
+            );
+            if (facetParams && typeof supabase.rpc === 'function') {
+              const rpcRes = await supabase.rpc('query_books_by_facet', facetParams);
+              if (!rpcRes.error) {
+                const rpcRows = (Array.isArray(rpcRes.data)
+                  ? rpcRes.data
+                  : []) as Database['public']['Functions']['query_books_by_facet']['Returns'];
+                const cleanedRows = rpcRows.map((row) => {
+                  const { total_count: _total, ...bookRow } = row;
+                  return bookRow as unknown as DatabaseBook;
+                });
+                const resolvedCount = includeCount
+                  ? rpcRows.length > 0 && rpcRows[0].total_count !== null
+                    ? Number(rpcRows[0].total_count)
+                    : offset === 0
+                      ? 0
+                      : null
+                  : null;
+                return { data: cleanedRows, count: resolvedCount };
+              }
+              if (rpcRes.error.code !== 'PGRST202') {
+                const isTimeout = isStatementTimeoutError(rpcRes.error);
+                throw new CatalogProviderError(
+                  `Supabase Catalog query error: ${rpcRes.error.message}`,
+                  isTimeout ? 504 : 500,
+                  'supabase'
+                );
+              }
+            }
+
             const res = await buildCatalogSearchQuery(
               supabase,
               options,
               jurisdictionRule,
-              currentYear
-            ).range(from, from + limit);
+              currentYear,
+              includeCount ? undefined : { includeCount: false }
+            ).range(offset, offset + batchLimit - 1);
             if (res.error) {
               const isTimeout = isStatementTimeoutError(res.error);
               throw new CatalogProviderError(
@@ -527,8 +573,14 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
                 'supabase'
               );
             }
-            return res;
+            return {
+              data: (res.data || []) as unknown as DatabaseBook[],
+              count: res.count ?? null,
+            };
           };
+
+          const executeInitialProbe = async () =>
+            runFacetOrTableQuery(from, limit + 1, true);
 
           let initialProbe;
           try {
@@ -546,7 +598,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           this.lastHealthCheckTime = Date.now();
           this.lastHealthCheckResult = true;
 
-          const rawRows: DatabaseBook[] = (data || []) as unknown as DatabaseBook[];
+          const rawRows: DatabaseBook[] = data;
           const initialBatch = filterCatalogBatch(rawRows, options, country, currentYear);
           const finalResults = [...initialBatch.validBooks];
           let totalFiltered = initialBatch.restrictedCount;
@@ -571,24 +623,17 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               iterations++;
               const deficit = targetValidCount - finalResults.length;
               const fetchBatch = Math.max(deficit * 2, 24);
-              const backfillQuery = buildCatalogSearchQuery(
-                supabase,
-                options,
-                jurisdictionRule,
-                currentYear,
-                { includeCount: false }
-              ).range(nextOffset, nextOffset + fetchBatch - 1);
-
-              const { data: backfillData, error: backfillError } = await backfillQuery;
-              if (backfillError) {
+              let rawBackfill: DatabaseBook[];
+              try {
+                const backfillRes = await runFacetOrTableQuery(nextOffset, fetchBatch, false);
+                rawBackfill = backfillRes.data;
+              } catch {
                 break;
               }
-              if (!backfillData || backfillData.length === 0) {
+              if (rawBackfill.length === 0) {
                 sqlExhausted = true;
                 break;
               }
-
-              const rawBackfill = backfillData as unknown as DatabaseBook[];
               const backfillBatch = filterCatalogBatch(rawBackfill, options, country, currentYear);
               totalFiltered += backfillBatch.restrictedCount;
               totalSentinelFiltered += backfillBatch.sentinelCount;

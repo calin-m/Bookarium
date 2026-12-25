@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/supabase-query-builder
- * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`) and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
- * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
+ * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`), GIN-first facet RPC parameter builder (`buildCatalogFacetRpcParams`), and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
+ * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, route pure bookshelf and non-English language facet queries through `buildCatalogFacetRpcParams` (`public.query_books_by_facet`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
  * @adr ADR-036, ADR-038, ADR-080, ADR-086, ADR-087, ADR-089, ADR-091
  */
@@ -23,21 +23,20 @@ import {
   matchesBookMimeTypeFilter,
 } from './catalog-mappers';
 
-/**
- * Constructs the base Supabase query with all filters and ordering applied (without range).
- */
-export function buildCatalogSearchQuery(
-  supabase: SupabaseClient<Database>,
-  options: CatalogQueryOptions,
-  jurisdictionRule: string,
-  currentYear: number,
-  queryConfig?: { includeCount?: boolean }
-) {
-  const selectedColumns = options.hasQuotes
-    ? CATALOG_WITH_QUOTES_COLUMNS
-    : CATALOG_METADATA_COLUMNS;
+export interface CatalogFacetRpcParams {
+  p_languages: string[] | null;
+  p_bookshelves: string[] | null;
+  p_max_death_year: number | null;
+  p_min_death_year: number | null;
+  p_max_birth_year: number | null;
+  p_content_formats: string[] | null;
+  p_sort: 'popular' | 'descending' | 'ascending';
+  p_limit: number;
+  p_offset: number;
+  p_include_total: boolean;
+}
 
-  // Full-text search and topic filtering on GIN search_vector (title + authors + subjects + bookshelves)
+function parseFacetFilterInputs(options: CatalogQueryOptions) {
   const cleanSearch =
     options.search && options.search.trim().length >= 2 ? options.search.trim() : null;
   const cleanTopic =
@@ -52,7 +51,6 @@ export function buildCatalogSearchQuery(
         .filter(Boolean)
         .slice(0, 5)
     : [];
-
   const mimeTokens = options.mimeType
     ? options.mimeType
         .split(',')
@@ -70,6 +68,91 @@ export function buildCatalogSearchQuery(
         mappedFormats.push('html_zip');
     }
   }
+  return { cleanSearch, topicTerms, bookshelfList, includesCoverMime, mappedFormats };
+}
+
+/**
+ * Builds parameters for the GIN-first `public.query_books_by_facet(...)` RPC when a catalog query
+ * filters by bookshelf or non-English language(s) without FTS/ID/quote predicates, preventing
+ * PostgreSQL's `LIMIT` startup-cost heuristic from walking `idx_books_readable_download_count`
+ * into `anon`'s 3s `statement_timeout`. Returns `null` when direct PostgREST querying is optimal.
+ */
+export function buildCatalogFacetRpcParams(
+  options: CatalogQueryOptions,
+  jurisdictionRule: string,
+  currentYear: number,
+  from: number,
+  limit: number,
+  includeTotal: boolean
+): CatalogFacetRpcParams | null {
+  const { cleanSearch, topicTerms, bookshelfList, includesCoverMime, mappedFormats } =
+    parseFacetFilterInputs(options);
+
+  if (
+    cleanSearch ||
+    topicTerms.length > 0 ||
+    options.ids ||
+    options.hasQuotes ||
+    options.includeRestrictedMetadata ||
+    includesCoverMime
+  ) {
+    return null;
+  }
+
+  const languages =
+    Array.isArray(options.languages) && options.languages.length > 0
+      ? options.languages.slice(0, 5)
+      : [];
+  const hasBookshelves = bookshelfList.length > 0;
+  const hasNonEnglishLanguage = languages.length > 0 && !languages.includes('en');
+
+  if (!hasBookshelves && !hasNonEnglishLanguage) {
+    return null;
+  }
+
+  const pMaxDeathYear =
+    jurisdictionRule !== 'US_PUBLIC_DOMAIN'
+      ? currentYear - getJurisdictionTermYears(jurisdictionRule as JurisdictionRule) - 1
+      : null;
+
+  const pSort: CatalogFacetRpcParams['p_sort'] =
+    options.sort === 'descending'
+      ? 'descending'
+      : options.sort === 'ascending'
+        ? 'ascending'
+        : 'popular';
+
+  return {
+    p_languages: languages.length > 0 ? languages : null,
+    p_bookshelves: hasBookshelves ? bookshelfList : null,
+    p_max_death_year: pMaxDeathYear,
+    p_min_death_year: options.authorYearStart !== undefined ? options.authorYearStart : null,
+    p_max_birth_year: options.authorYearEnd !== undefined ? options.authorYearEnd : null,
+    p_content_formats: mappedFormats.length > 0 ? mappedFormats : null,
+    p_sort: pSort,
+    p_limit: Math.max(1, Math.min(101, limit)),
+    p_offset: Math.max(0, from),
+    p_include_total: includeTotal,
+  };
+}
+
+/**
+ * Constructs the base Supabase query with all filters and ordering applied (without range).
+ */
+export function buildCatalogSearchQuery(
+  supabase: SupabaseClient<Database>,
+  options: CatalogQueryOptions,
+  jurisdictionRule: string,
+  currentYear: number,
+  queryConfig?: { includeCount?: boolean }
+) {
+  const selectedColumns = options.hasQuotes
+    ? CATALOG_WITH_QUOTES_COLUMNS
+    : CATALOG_METADATA_COLUMNS;
+
+  // Full-text search and topic filtering on GIN search_vector (title + authors + subjects + bookshelves)
+  const { cleanSearch, topicTerms, bookshelfList, mappedFormats } =
+    parseFacetFilterInputs(options);
 
   const hasSelectiveFilters = Boolean(
     cleanSearch ||

@@ -606,6 +606,33 @@ export interface Database {
           display_name: string | null;
         }[];
       };
+      query_books_by_facet: {
+        Args: {
+          p_languages?: string[] | null;
+          p_bookshelves?: string[] | null;
+          p_max_death_year?: number | null;
+          p_min_death_year?: number | null;
+          p_max_birth_year?: number | null;
+          p_content_formats?: string[] | null;
+          p_sort?: string | null;
+          p_limit?: number | null;
+          p_offset?: number | null;
+          p_include_total?: boolean | null;
+        };
+        Returns: {
+          id: number;
+          title: string;
+          authors: Json;
+          translators: Json;
+          subjects: string[];
+          bookshelves: string[];
+          languages: string[];
+          copyright: boolean;
+          download_count: number;
+          content_format: 'txt' | 'epub' | 'html_zip' | 'none';
+          total_count: number | null;
+        }[];
+      };
       request_account_deletion_challenge: {
         Args: Record<string, never>;
         Returns: string;

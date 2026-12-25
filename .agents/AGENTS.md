@@ -90,7 +90,7 @@ Keep `docs/decisions/*.md` strictly for live canonical ADRs (`activeAdrSet`) and
 
 ## 2. Live 6-Layer System Architecture Reference
 
-For the complete live component, Zustand store (`10` stores = `9` persisted + `useJurisdictionStore`), TanStack hook, Edge route, PostgreSQL (`16` RLS tables, **24 explicit indexes**, `17` functions), Service Worker (`bookarium-app-shell-v10`), and 7-Gateway catalogs plus **Diagrams `1`–`17`**, consult the AST-generated specifications (kept 100% drift-free via `npm run docs:sync` & `Pass 5`):
+For the complete live component, Zustand store (`10` stores = `9` persisted + `useJurisdictionStore`), TanStack hook, Edge route, PostgreSQL (`16` RLS tables, **24 explicit indexes**, `18` functions), Service Worker (`bookarium-app-shell-v10`), and 7-Gateway catalogs plus **Diagrams `1`–`17`**, consult the AST-generated specifications (kept 100% drift-free via `npm run docs:sync` & `Pass 5`):
 
 - **Architecture Hub & C4 Diagram 1**: [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md)
 - **Modular Subsystem Slices (`Diagrams 2–17`)**: [`docs/architecture/reader-components-and-state.md`](../docs/architecture/reader-components-and-state.md) · [`event-bus-and-runtime-flows.md`](../docs/architecture/event-bus-and-runtime-flows.md) · [`routes-hooks-and-engines.md`](../docs/architecture/routes-hooks-and-engines.md) · [`database-and-pipelines.md`](../docs/architecture/database-and-pipelines.md) · [`integrations-failure-and-ops.md`](../docs/architecture/integrations-failure-and-ops.md) · [`security-and-fellowship.md`](../docs/architecture/security-and-fellowship.md) · [`ast-topology-and-tooling.md`](../docs/architecture/ast-topology-and-tooling.md)
