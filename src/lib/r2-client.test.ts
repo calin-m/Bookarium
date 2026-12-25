@@ -10,6 +10,7 @@ import {
   fetchR2CoverBytes,
   headR2CoverExists,
   fetchR2BookText,
+  fetchR2BookTextStream,
   fetchR2BookArchiveStream,
   headR2AvailableArchiveFormat,
   MAX_R2_COVER_BYTES,
@@ -655,5 +656,62 @@ describe('r2-client', () => {
       })
     );
     expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+  });
+
+  it('fetchR2BookTextStream validates gzip magic and non-HTML text before streaming and respects maxCacheChars', async () => {
+    expect(await fetchR2BookTextStream(0)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'unconfigured' });
+
+    vi.stubEnv('R2_ACCOUNT_ID', validEnv.R2_ACCOUNT_ID);
+    vi.stubEnv('R2_BUCKET_NAME', validEnv.R2_BUCKET_NAME);
+    vi.stubEnv('R2_ACCESS_KEY_ID', validEnv.R2_ACCESS_KEY_ID);
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', validEnv.R2_SECRET_ACCESS_KEY);
+
+    const sampleText = 'It is a truth universally acknowledged, that a single man in possession of a good fortune.';
+    const gzipped = zlib.gzipSync(Buffer.from(sampleText, 'utf8'));
+    const htmlGzipped = zlib.gzipSync(Buffer.from('<!doctype html><html><body>Outage</body></html>', 'utf8'));
+    const onCompleteText = vi.fn();
+    const skippedCacheCallback = vi.fn();
+
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(htmlGzipped), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(gzipped), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(gzipped), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(gzipped), { status: 200 }));
+
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'not_found' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+
+    const okRes = await fetchR2BookTextStream(1342, undefined, {
+      maxCacheChars: 500,
+      onCompleteText,
+    });
+    expect(okRes.status).toBe('ok');
+    if (okRes.status === 'ok') {
+      const streamed = await new Response(okRes.stream).text();
+      expect(streamed).toBe(sampleText);
+    }
+    expect(onCompleteText).toHaveBeenCalledWith(sampleText);
+
+    // Oversized past maxCacheChars still streams completely while skipping cache buffering
+    const uncachedRes = await fetchR2BookTextStream(1342, undefined, {
+      maxCacheChars: 10,
+      onCompleteText: skippedCacheCallback,
+    });
+    expect(uncachedRes.status).toBe('ok');
+    if (uncachedRes.status === 'ok') {
+      expect(await new Response(uncachedRes.stream).text()).toBe(sampleText);
+    }
+    expect(skippedCacheCallback).not.toHaveBeenCalled();
+
+    // Stream cancellation cleans up cleanly without throwing
+    const cancelRes = await fetchR2BookTextStream(1342);
+    expect(cancelRes.status).toBe('ok');
+    if (cancelRes.status === 'ok') {
+      await cancelRes.stream.cancel();
+    }
   });
 });

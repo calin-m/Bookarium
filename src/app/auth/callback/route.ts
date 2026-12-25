@@ -30,6 +30,8 @@ import {
 
 const MAX_AUTH_TOKEN_LENGTH = 512;
 
+export const maxDuration = 15;
+
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
   'signup',
   'email',

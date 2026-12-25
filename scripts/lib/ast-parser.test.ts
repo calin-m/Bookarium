@@ -1782,7 +1782,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       authCallback: 15,
     });
     expect(liveSpec.hooks.readingFlushIntervalMs).toBe(60000);
-    expect(liveSpec.hooks.visibilitySyncCooldownMs).toBe(60000);
+    expect(liveSpec.hooks.visibilitySyncCooldownMs).toBe(300000);
     expect(liveSpec.performanceTier).toEqual({
       lowMaxCores: 2,
       lowMaxMemoryGb: 2,

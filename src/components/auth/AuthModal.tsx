@@ -512,7 +512,7 @@ export const AuthModal: React.FC = () => {
                   <p className="text-[10px] text-muted-foreground text-center leading-snug font-sans -mt-1">
                     Continuing with Google creates an account under our{' '}
                     <Link
-                      href={ROUTES.TERMS}
+                      href={ROUTES.TERMS} prefetch={false}
                       onClick={closeAuthModal}
                       className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
                     >
@@ -520,7 +520,7 @@ export const AuthModal: React.FC = () => {
                     </Link>{' '}
                     and{' '}
                     <Link
-                      href={ROUTES.PRIVACY}
+                      href={ROUTES.PRIVACY} prefetch={false}
                       onClick={closeAuthModal}
                       className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
                     >
@@ -720,7 +720,7 @@ export const AuthModal: React.FC = () => {
                 >
                   I confirm that I am at least 13 years of age (or the digital age of consent in my jurisdiction) and agree to the{' '}
                   <Link
-                    href={ROUTES.TERMS}
+                    href={ROUTES.TERMS} prefetch={false}
                     onClick={closeAuthModal}
                     className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
                   >
@@ -728,7 +728,7 @@ export const AuthModal: React.FC = () => {
                   </Link>
                   ,{' '}
                   <Link
-                    href={ROUTES.PRIVACY}
+                    href={ROUTES.PRIVACY} prefetch={false}
                     onClick={closeAuthModal}
                     className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
                   >
@@ -736,7 +736,7 @@ export const AuthModal: React.FC = () => {
                   </Link>
                   , and{' '}
                   <Link
-                    href={ROUTES.COPYRIGHT}
+                    href={ROUTES.COPYRIGHT} prefetch={false}
                     onClick={closeAuthModal}
                     className="text-foreground underline underline-offset-2 hover:text-primary transition-colors"
                   >

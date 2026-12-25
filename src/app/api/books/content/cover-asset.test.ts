@@ -46,7 +46,7 @@ describe('cover-asset standalone R2 cover streaming helpers', () => {
     const okRes = await fetchR2CoverAssetResponse(1342);
     expect(okRes.status).toBe(200);
     expect(okRes.headers.get('Cache-Control')).toBe(CONTENT_COVER_CACHE_CONTROL);
-    expect(okRes.headers.get('Vercel-Cache-Tag')).toBe('covers');
+    expect(okRes.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:1342');
     expect(okRes.headers.get('X-Bookarium-Source')).toBe('r2');
 
     const missRes = await fetchR2CoverAssetResponse(1342);

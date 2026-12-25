@@ -13,7 +13,11 @@ import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
 import { sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
-import { MAX_HUB_PAGE, buildDiscoveryHubStructuredData } from '@/lib/seo-hubs';
+import {
+  MAX_HUB_PAGE,
+  buildDiscoveryHubStructuredData,
+  pickVerifiedAuthorsForBooks,
+} from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
   fetchCatalogTaxonomiesByKind,
@@ -110,6 +114,7 @@ export default async function CollectionPaginatedPage({
     fetchCatalogTaxonomiesByKind(taxonomy.kind),
     fetchCatalogTaxonomiesByKind('author'),
   ]);
+  const matchedVerifiedAuthors = pickVerifiedAuthorsForBooks(books, verifiedAuthors);
 
   if (books.length === 0) {
     notFound();
@@ -156,7 +161,7 @@ export default async function CollectionPaginatedPage({
         filterCatalogHref={`/?bookshelf=${encodeURIComponent(taxonomy.raw_value)}`}
         filterCatalogLabel={`Filter "${taxonomy.label}" in Catalog`}
         siblingLinks={siblingLinks}
-        verifiedAuthors={verifiedAuthors}
+        verifiedAuthors={matchedVerifiedAuthors}
         pagination={{
           currentPage: parsedPage,
           maxPage: MAX_HUB_PAGE,

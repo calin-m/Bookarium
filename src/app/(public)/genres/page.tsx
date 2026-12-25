@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/genres/page
- * @scope 24h ISR canonical SEO directory listing all `32` public-domain literary genres (`GENRE_HUBS`) and `20` classic languages (`LANGUAGE_HUBS`) with `CollectionPage` + `BreadcrumbList` Schema.org JSON-LD.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, expose every curated genre slug and BCP-47 language code directly as crawlable `<Link>` elements inside ISR HTML, bind canonical `/genres` plus `/og/site.png` social metadata, and emit strict XSS-safe `serializeJsonLd` scripts via React text children.
+ * @scope Build-time static canonical SEO directory listing all `32` public-domain literary genres (`GENRE_HUBS`) and `20` classic languages (`LANGUAGE_HUBS`) with `CollectionPage` + `BreadcrumbList` Schema.org JSON-LD.
+ * @invariant Export `revalidate = false` (zero runtime DB dependency), remain free of `cookies()`/`headers()`/`force-dynamic`, expose every curated genre slug and BCP-47 language code directly as crawlable `<Link>` elements inside static HTML, bind canonical `/genres` plus `/og/site.png` social metadata, and emit strict XSS-safe `serializeJsonLd` scripts via React text children.
  * @rationale Providing a single Edge-cached indexable collection directory anchors internal PageRank distribution across all 52 topical hubs with zero per-hit Fluid CPU.
  * @adr ADR-016, ADR-090, ADR-092
  */
@@ -22,7 +22,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Footer } from '@/components/presentation/Footer';
 
 const DIRECTORY_TITLE = `Browse Free Classic Books by Genre & Language`;
-export const revalidate = 86400;
+export const revalidate = false;
 const DIRECTORY_DESCRIPTION = `Explore 32 literary genres and 20 classic languages in Bookarium's 78,000+ public domain library. Read classic books free online or download EPUB, HTML & plain text.`;
 
 export const metadata: Metadata = {

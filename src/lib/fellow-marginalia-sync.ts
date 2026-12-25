@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellow-marginalia-sync
  * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
- * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed and per-book fetches via `coalesceInFlight`.
+ * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, select explicit slim `user_annotations` columns (no `select('*')`), scope queries to active/completed symposium `(book_id, user_id)` pairs via `.in()` when `options.scope` is supplied (short-circuiting to `[]` with zero queries when empty) with bounded `.range()` pagination (`PAGE_SIZE = 1000`, cap `5000`), pass `getLastUserSyncAt` from `annotationSyncController` to enforce zero-cycle `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) gating alongside per-user and per-book cooldown maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`), and coalesce full-feed and per-book fetches via `coalesceInFlight`.
  * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
  * @adr ADR-019, ADR-055, ADR-068, ADR-080
  */
@@ -35,6 +35,9 @@ export type FellowMarginaliaSetState = (
     | Partial<FellowMarginaliaSlice>
     | ((state: FellowMarginaliaSlice) => Partial<FellowMarginaliaSlice>)
 ) => void;
+
+const FELLOW_ANNOTATIONS_SELECT_COLUMNS =
+  'id, user_id, book_id, chapter_index, chapter_page, selected_text, color, note, created_at, updated_at';
 
 const inFlightAllFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
 const inFlightBookFellowAnnotationSyncs = new Map<string, Promise<FellowAnnotation[]>>();
@@ -429,15 +432,94 @@ export async function executeResolveStaleFellowProfiles(
   }
 }
 
+export interface FellowMarginaliaQueryScope {
+  bookIds?: number[];
+  partnerIds?: string[];
+}
+
+export interface FellowMarginaliaFetchOptions {
+  minSyncIntervalMs?: number;
+  scope?: FellowMarginaliaQueryScope;
+}
+
+const FELLOW_MARGINALIA_PAGE_SIZE = 1000;
+const FELLOW_MARGINALIA_MAX_ROWS = 5000;
+
+/**
+ * Extracts deduplicated active/completed symposium `bookIds` and partner `userIds`
+ * so fellow marginalia queries drive `idx_user_annotations_user_book` / `idx_user_annotations_book_user`
+ * instead of scanning the full `public.user_annotations` table.
+ */
+export function buildFellowMarginaliaScope(
+  symposiums: SymposiumSessionRow[],
+  currentUserId: string,
+  bookId?: number
+): { bookIds: number[]; partnerIds: string[] } {
+  const bookIdSet = new Set<number>();
+  const partnerIdSet = new Set<string>();
+  for (const symp of symposiums) {
+    if (symp.status !== 'active' && symp.status !== 'completed') continue;
+    if (bookId !== undefined && symp.book_id !== bookId) continue;
+    if (symp.host_id !== currentUserId && symp.fellow_id !== currentUserId) continue;
+    if (Number.isInteger(symp.book_id) && symp.book_id > 0) {
+      bookIdSet.add(symp.book_id);
+    }
+    const partnerId = symp.host_id === currentUserId ? symp.fellow_id : symp.host_id;
+    if (partnerId && partnerId !== currentUserId) {
+      partnerIdSet.add(partnerId);
+    }
+  }
+  return {
+    bookIds: Array.from(bookIdSet),
+    partnerIds: Array.from(partnerIdSet),
+  };
+}
+
+async function fetchPaginatedFellowRows(
+  buildBaseQuery: () => unknown
+): Promise<{ data: Record<string, unknown>[]; error: unknown }> {
+  const aggregated: Record<string, unknown>[] = [];
+  for (let offset = 0; offset < FELLOW_MARGINALIA_MAX_ROWS; offset += FELLOW_MARGINALIA_PAGE_SIZE) {
+    const query = buildBaseQuery() as {
+      range?: (from: number, to: number) => PromiseLike<{ data?: unknown; error?: unknown }>;
+    };
+    const isPaginated = typeof query?.range === 'function';
+    const res = isPaginated
+      ? await query.range!(offset, offset + FELLOW_MARGINALIA_PAGE_SIZE - 1)
+      : await (query as unknown as PromiseLike<{ data?: unknown; error?: unknown }>);
+    if (res?.error) {
+      return { data: aggregated, error: res.error };
+    }
+    const page = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
+    aggregated.push(...page);
+    if (!isPaginated || page.length < FELLOW_MARGINALIA_PAGE_SIZE) {
+      break;
+    }
+  }
+  return { data: aggregated, error: null };
+}
+
 export function executeFetchAllFellowAnnotations(
   currentUserId: string | undefined,
   fellowScholarsMap: Record<string, FellowScholarIdentityEntry> | undefined,
-  options: { minSyncIntervalMs?: number } | undefined,
+  options: FellowMarginaliaFetchOptions | undefined,
   get: FellowMarginaliaGetState,
   set: FellowMarginaliaSetState,
   getLastUserSyncAt: (userId: string) => number | undefined
 ): Promise<FellowAnnotation[]> {
   if (!currentUserId) return Promise.resolve([]);
+  const scopeBookIds = options?.scope?.bookIds;
+  const scopePartnerIds = options?.scope?.partnerIds;
+  if (
+    (Array.isArray(scopeBookIds) && scopeBookIds.length === 0) ||
+    (Array.isArray(scopePartnerIds) && scopePartnerIds.length === 0)
+  ) {
+    if (get().fellowAnnotations.length > 0) {
+      set({ fellowAnnotations: [] });
+    }
+    lastAllFellowSyncByUser.set(currentUserId, Date.now());
+    return Promise.resolve([]);
+  }
   const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
   if (minSyncIntervalMs > 0 && !inFlightAllFellowAnnotationSyncs.has(currentUserId)) {
     const now = Date.now();
@@ -463,15 +545,30 @@ export function executeFetchAllFellowAnnotations(
         ) {
           return get().fellowAnnotations;
         }
-        const { data, error } = await supabase
-          .from('user_annotations')
-          .select('*')
-          .neq('user_id', currentUserId)
-          .order('created_at', { ascending: false });
+        const { data: rows, error } = await fetchPaginatedFellowRows(() => {
+          let query = supabase
+            .from('user_annotations')
+            .select(FELLOW_ANNOTATIONS_SELECT_COLUMNS)
+            .neq('user_id', currentUserId);
+          if (
+            Array.isArray(scopeBookIds) &&
+            scopeBookIds.length > 0 &&
+            typeof (query as { in?: unknown }).in === 'function'
+          ) {
+            query = query.in('book_id', scopeBookIds);
+          }
+          if (
+            Array.isArray(scopePartnerIds) &&
+            scopePartnerIds.length > 0 &&
+            typeof (query as { in?: unknown }).in === 'function'
+          ) {
+            query = query.in('user_id', scopePartnerIds);
+          }
+          return query.order('created_at', { ascending: false });
+        });
 
         if (error) throw error;
 
-        const rows = (data || []) as Record<string, unknown>[];
         const resolvedMap = await resolveFellowIdentityMap(
           rows,
           currentUserId,
@@ -502,12 +599,16 @@ export async function executeFetchFellowAnnotationsForBook(
   bookId: number,
   currentUserId: string | undefined,
   fellowScholarsMap: Record<string, FellowScholarIdentityEntry> | undefined,
-  options: { minSyncIntervalMs?: number } | undefined,
+  options: FellowMarginaliaFetchOptions | undefined,
   get: FellowMarginaliaGetState,
   set: FellowMarginaliaSetState,
   getLastUserSyncAt: (userId: string) => number | undefined
 ): Promise<FellowAnnotation[]> {
   if (!currentUserId || !bookId) return [];
+  const scopePartnerIds = options?.scope?.partnerIds;
+  if (Array.isArray(scopePartnerIds) && scopePartnerIds.length === 0) {
+    return [];
+  }
   const minSyncIntervalMs = options?.minSyncIntervalMs ?? 0;
   const fellowKey = `${currentUserId}:${bookId}`;
   if (minSyncIntervalMs > 0) {
@@ -533,16 +634,24 @@ export async function executeFetchFellowAnnotationsForBook(
         ) {
           return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
         }
-        const { data, error } = await supabase
-          .from('user_annotations')
-          .select('*')
-          .eq('book_id', bookId)
-          .neq('user_id', currentUserId)
-          .order('created_at', { ascending: false });
+        const { data: rows, error } = await fetchPaginatedFellowRows(() => {
+          let query = supabase
+            .from('user_annotations')
+            .select(FELLOW_ANNOTATIONS_SELECT_COLUMNS)
+            .eq('book_id', bookId)
+            .neq('user_id', currentUserId);
+          if (
+            Array.isArray(scopePartnerIds) &&
+            scopePartnerIds.length > 0 &&
+            typeof (query as { in?: unknown }).in === 'function'
+          ) {
+            query = query.in('user_id', scopePartnerIds);
+          }
+          return query.order('created_at', { ascending: false });
+        });
 
         if (error) throw error;
 
-        const rows = (data || []) as Record<string, unknown>[];
         const resolvedMap = await resolveFellowIdentityMap(
           rows,
           currentUserId,

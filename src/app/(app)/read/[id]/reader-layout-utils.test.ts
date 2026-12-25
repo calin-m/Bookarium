@@ -421,10 +421,10 @@ describe('reader-layout-utils', () => {
     setServerMetadataCache(1342, { id: 1342, title: 'Pride and Prejudice' } as CatalogBook);
     const g = globalThis as typeof globalThis & {
       __bookariumServerMetadataCache?: Map<number, CatalogBook>;
-      __bookariumConfirmedNotFoundIds?: Set<number>;
+      __bookariumConfirmedNotFoundIds?: Map<number, number>;
     };
     expect(g.__bookariumServerMetadataCache).toBe(serverMetadataCache);
-    expect(g.__bookariumConfirmedNotFoundIds).toBeInstanceOf(Set);
+    expect(g.__bookariumConfirmedNotFoundIds).toBeInstanceOf(Map);
     clearServerMetadataCache();
     expect(g.__bookariumServerMetadataCache?.size).toBe(0);
     clearConfirmedNotFoundCache();

@@ -431,5 +431,27 @@ describe('profile-layout-utils', () => {
         status: 'unavailable',
       });
     });
+
+    it('returns private_or_missing cleanly via sentinel without throwing', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co');
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+      vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                abortSignal: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MockSupabaseClient);
+
+      expect(await fetchPublicScholarCardPayload('ghost_handle')).toEqual({
+        status: 'private_or_missing',
+      });
+    });
   });
 });

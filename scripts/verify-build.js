@@ -307,6 +307,7 @@ function pass05SecretScanner() {
     'NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL',
     'GITHUB_REPOSITORY',
     'GITHUB_STEP_SUMMARY',
+    'GITHUB_OUTPUT',
     'VERCEL_GIT_REPO_OWNER',
     'VERCEL_GIT_REPO_SLUG',
   ]);
@@ -3981,9 +3982,31 @@ function validateSqlSchemaSecurity(
         'Missing indexed public profile lookup RPC public.get_public_profile_by_username(TEXT) in supabase/schema.sql (M-11).'
       );
     }
-    if (!/WHERE\s+id\s*=\s*NEW\.id\s+AND\s+user_id\s*=\s*NEW\.user_id/i.test(cleanSql)) {
+    const quotaTriggerTables = [
+      ['trg_bookshelves_row_quota', 'bookshelves'],
+      ['trg_bookshelf_items_row_quota', 'bookshelf_items'],
+      ['trg_user_favorites_row_quota', 'user_favorites'],
+      ['trg_user_annotations_row_quota', 'user_annotations'],
+      ['trg_user_accolades_row_quota', 'user_accolades'],
+      ['trg_reading_progress_row_quota', 'reading_progress'],
+      ['trg_user_book_curation_row_quota', 'user_book_curation'],
+      ['trg_reader_circles_row_quota', 'reader_circles'],
+      ['trg_symposium_sessions_row_quota', 'symposium_sessions'],
+    ];
+    for (const [triggerName, tableName] of quotaTriggerTables) {
+      const afterInsertRe = new RegExp(
+        `CREATE\\s+TRIGGER\\s+${triggerName}\\s+AFTER\\s+INSERT\\s+ON\\s+public\\.${tableName}\\b`,
+        'i'
+      );
+      if (!afterInsertRe.test(cleanSql)) {
+        rlsViolations.push(
+          `Quota trigger "${triggerName}" on public.${tableName} must fire AFTER INSERT (avoiding BEFORE INSERT advisory locks and EXISTS probes on ON CONFLICT DO UPDATE).`
+        );
+      }
+    }
+    if (!/IF\s+v_current_count\s*>\s*v_max_rows\s+THEN/i.test(cleanSql)) {
       rlsViolations.push(
-        'enforce_user_row_quota() must scope user_annotations existence check with AND user_id = NEW.user_id (INFO-3).'
+        'enforce_user_row_quota() must enforce strict v_current_count > v_max_rows under AFTER INSERT triggers.'
       );
     }
   }

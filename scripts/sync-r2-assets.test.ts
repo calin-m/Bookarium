@@ -848,8 +848,8 @@ describe('sync-r2-assets CLI & SigV4 R2 engine', () => {
 
         expect(forceSummary.catalogSource).toBe('supabase');
         expect(forceSummary.textsUploaded).toBe(1);
-        expect(forceSummary.purgeTags).toEqual(['book-content']);
-        expect(fs.readFileSync(purgeFile, 'utf8')).toBe('book-content');
+        expect(forceSummary.purgeTags).toEqual(['book:1342']);
+        expect(fs.readFileSync(purgeFile, 'utf8')).toBe('book:1342');
         expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to read existing _meta/r2-sync-state.json.gz'));
         expect(forceLogs.some((line) => line.includes('+1 texts'))).toBe(true);
       } finally {

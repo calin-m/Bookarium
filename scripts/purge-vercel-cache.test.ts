@@ -11,6 +11,7 @@ describe('purge-vercel-cache pipeline', () => {
     expect(purgeCache.parsePurgeCliArgs([])).toEqual({
       tags: ['catalog', 'quotes', 'translations'],
       target: 'production',
+      hardDelete: false,
       dryRun: false,
       maxRetries: 2,
     });
@@ -19,12 +20,14 @@ describe('purge-vercel-cache pipeline', () => {
       purgeCache.parsePurgeCliArgs([
         '--tags=quotes, translations, invalid tag!, quotes',
         '--target=preview',
+        '--hard-delete',
         '--dry-run',
         '--max-retries=4',
       ])
     ).toEqual({
       tags: ['quotes', 'translations'],
       target: 'preview',
+      hardDelete: true,
       dryRun: true,
       maxRetries: 4,
     });
@@ -38,16 +41,22 @@ describe('purge-vercel-cache pipeline', () => {
     });
   });
 
-  it('constructs canonical dangerously-delete-by-tags URLs with optional teamId and rejects empty projectId', () => {
+  it('constructs canonical invalidate-by-tags (default) and dangerously-delete-by-tags (--hard-delete) URLs with optional teamId and rejects empty projectId', () => {
     expect(() => purgeCache.buildVercelCachePurgeUrl('')).toThrow(
       /VERCEL_PROJECT_ID is required/
     );
 
     expect(purgeCache.buildVercelCachePurgeUrl('prj_123abc')).toBe(
-      'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName=prj_123abc'
+      'https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName=prj_123abc'
     );
 
     expect(purgeCache.buildVercelCachePurgeUrl('prj_123abc', 'team_456def')).toBe(
+      'https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName=prj_123abc&teamId=team_456def'
+    );
+
+    expect(
+      purgeCache.buildVercelCachePurgeUrl('prj_123abc', 'team_456def', { hardDelete: true })
+    ).toBe(
       'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName=prj_123abc&teamId=team_456def'
     );
   });
@@ -111,7 +120,7 @@ describe('purge-vercel-cache pipeline', () => {
     }
   });
 
-  it('sends authenticated POST requests to dangerously-delete-by-tags and retries transient 429/5xx errors', async () => {
+  it('sends authenticated POST requests to invalidate-by-tags by default (and batches > 16 tags) and retries transient 429/5xx errors', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-purge-ok-'));
     const summaryPath = path.join(tmpDir, 'summary.md');
     const logger = { log: vi.fn(), error: vi.fn() };
@@ -152,14 +161,15 @@ describe('purge-vercel-cache pipeline', () => {
         status: 200,
         tags: ['catalog', 'quotes', 'translations'],
         target: 'production',
-        url: 'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName=prj_bookarium&teamId=team_hobby_scope',
+        hardDelete: false,
+        url: 'https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName=prj_bookarium&teamId=team_hobby_scope',
         attempts: 3,
       });
 
       expect(fetchFn).toHaveBeenCalledTimes(3);
       const [calledUrl, init] = fetchFn.mock.calls[0];
       expect(calledUrl).toBe(
-        'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName=prj_bookarium&teamId=team_hobby_scope'
+        'https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName=prj_bookarium&teamId=team_hobby_scope'
       );
       expect(init.method).toBe('POST');
       expect(init.headers.Authorization).toBe('Bearer sample-bearer-secret-99');
@@ -176,7 +186,7 @@ describe('purge-vercel-cache pipeline', () => {
       const summaryMd = fs.readFileSync(summaryPath, 'utf8');
       expect(summaryMd).toContain('## 🧹 Vercel Edge Cache Purge');
       expect(summaryMd).toContain('| Status | Purged |');
-      expect(summaryMd).toContain('HTTP 200 after 3 attempt(s).');
+      expect(summaryMd).toContain('HTTP 200 (SWR invalidate) across 1 batch(es) after 3 attempt(s).');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -219,5 +229,29 @@ describe('purge-vercel-cache pipeline', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('[Edge Cache Purge] Failed: Vercel Edge Cache purge failed with HTTP 403')
     );
+  });
+
+  it('chunks requests at MAX_TAGS_PER_PURGE_REQUEST (16) and supports --hard-delete endpoint', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const tags = Array.from({ length: 20 }, (_, i) => `book:${i + 1}`);
+    const res = await purgeCache.purgeVercelEdgeCache(
+      { tags, hardDelete: true, retryDelayMs: 0 },
+      {
+        env: {
+          VERCEL_API_TOKEN: 'sample-bearer-secret-99',
+          VERCEL_PROJECT_ID: 'prj_bookarium',
+        },
+        fetchFn,
+        logger: { log: vi.fn(), error: vi.fn() },
+        stepSummaryPath: '',
+      }
+    );
+
+    expect(res.purged).toBe(true);
+    expect(res.hardDelete).toBe(true);
+    expect(res.url).toContain('/dangerously-delete-by-tags');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).tags).toHaveLength(16);
+    expect(JSON.parse(fetchFn.mock.calls[1][1].body).tags).toHaveLength(4);
   });
 });

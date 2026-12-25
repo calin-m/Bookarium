@@ -641,7 +641,13 @@ export async function fetchQuoteEnrichedBooks(
 
       const scanResults = await Promise.all(
         idScanSpecs.map(async (spec) => {
-          const idSelect = supabase.from('books').select('id');
+          let idSelect = supabase.from('books').select('id');
+          if (idSelect && typeof idSelect.eq === 'function') {
+            idSelect = idSelect.eq('copyright', false);
+          }
+          if (idSelect && typeof idSelect.neq === 'function') {
+            idSelect = idSelect.neq('content_format', 'none');
+          }
           if (idSelect && typeof idSelect.order === 'function') {
             const ordered = idSelect.order(spec.col, { ascending: false });
             if (ordered && typeof ordered.limit === 'function') {

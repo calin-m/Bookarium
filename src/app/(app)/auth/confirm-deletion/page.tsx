@@ -169,12 +169,12 @@ export default function ConfirmDeletionPage() {
               </p>
             </div>
             <div className="flex items-center justify-center gap-3 pt-2">
-              <Link href={ROUTES.ACCOUNT}>
+              <Link href={ROUTES.ACCOUNT} prefetch={false}>
                 <Button variant="primary" size="md" className="font-mono text-xs uppercase">
                   Go to Account
                 </Button>
               </Link>
-              <Link href={ROUTES.HOME}>
+              <Link href={ROUTES.HOME} prefetch={false}>
                 <Button variant="outline" size="md" className="font-mono text-xs uppercase">
                   Return Home
                 </Button>
@@ -241,7 +241,7 @@ export default function ConfirmDeletionPage() {
                 <Mail className="w-3.5 h-3.5" />
                 <span>Send Verification Email</span>
               </Button>
-              <Link href={ROUTES.ACCOUNT} className="w-full sm:w-auto">
+              <Link href={ROUTES.ACCOUNT} prefetch={false} className="w-full sm:w-auto">
                 <Button variant="outline" size="md" className="w-full sm:w-auto font-mono text-xs uppercase">
                   Return to Account
                 </Button>
@@ -286,7 +286,7 @@ export default function ConfirmDeletionPage() {
             )}
 
             <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
-              <Link href={ROUTES.ACCOUNT} className="w-full sm:w-auto">
+              <Link href={ROUTES.ACCOUNT} prefetch={false} className="w-full sm:w-auto">
                 <Button variant="outline" size="md" className="w-full sm:w-auto font-mono text-xs uppercase">
                   <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
                   <span>Cancel & Keep Account</span>

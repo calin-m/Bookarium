@@ -19,7 +19,11 @@ import {
 import { resolveBookMetadataStatus } from './metadata-cache';
 
 export type CardJurisdictionResult =
-  | { allowed: true; metadata: GenericBookInput | null }
+  | {
+      allowed: true;
+      metadata: GenericBookInput | null;
+      contentFormat?: 'txt' | 'epub' | 'html_zip' | 'none' | null;
+    }
   | { allowed: false; response: NextResponse };
 
 export type AssetJurisdictionResult = CardJurisdictionResult;
@@ -121,6 +125,7 @@ export async function enforceBookAssetJurisdictionGate(
               Vary: resolveVaryCountryHeader(),
               'Cache-Control':
                 source === 'geo-cookie' ? 'private, no-store' : 'public, s-maxage=86400',
+              ...(source === 'geo-cookie' ? {} : { 'Vercel-Cache-Tag': `book-content,book:${bookId}` }),
               ...buildApiSecurityHeaders('same-origin'),
             },
           }
@@ -129,5 +134,11 @@ export async function enforceBookAssetJurisdictionGate(
     }
   }
 
-  return { allowed: true, metadata: resolvedMetadata };
+  return {
+    allowed: true,
+    metadata: resolvedMetadata,
+    ...(resolution.status === 'found' && resolution.contentFormat !== undefined
+      ? { contentFormat: resolution.contentFormat }
+      : {}),
+  };
 }

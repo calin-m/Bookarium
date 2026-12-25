@@ -12,10 +12,12 @@ import {
   resolveLocalCachedBook,
   hasMeaningfulReadingPosition,
   isEngagedReadingPosition,
+  POSITION_SYNC_DEBOUNCE_MS,
 } from './reader-cloud-sync';
 
 describe('reader-cloud-sync', () => {
   it('identifies ghost reading positions and ghost cloud rows', () => {
+    expect(POSITION_SYNC_DEBOUNCE_MS).toBe(12_000);
     expect(
       isGhostReadingPosition(
         { chapterIndex: 0, chapterPage: 1, globalPage: 1, lastReadAt: '2026-01-01' },

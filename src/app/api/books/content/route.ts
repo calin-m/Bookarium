@@ -3,7 +3,7 @@
  * @scope Multi-purpose non-OG book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), and legacy R2-backed cover JPEGs (`type=cover`), strictly isolated from `next/og` / `@img/sharp` / `resvg.wasm` (`src/proxy.ts`-excluded, guarded directly via `guardContentAssetRequest`).
  * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`: `id`, `type` only — `?s=` and `?url=` rejected with `400 no-store`) and unsupported `type` values (`SUPPORTED_CONTENT_TYPES`: `''`, `'cover'`, `'epub'`, `'html_zip'` — legacy `type=card` returns `400 no-store`) ahead of rate limiting, enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting headerless crawlers/Node probes), enforce mode-scoped and non-additive context-scoped rate limiters (checking `bookContentRateLimiter` first for all plain-text/archive requests plus `bookContentUnverifiedRateLimiter` when unverified, alongside `bookCoverRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), emit `resolveBookAssetVaryHeader(resolvedMetadata)` on `200` jurisdiction-filtered streams (`'Accept-Encoding'` for global `Life+100`-cleared volumes, `resolveVaryCountryHeader()` otherwise), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
  * @invariant Enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=epub|html_zip` requests via `enforceBookAssetJurisdictionGate` (`jurisdiction-gate.ts`), fail closed with `503` on transient configured DB outages across both US and international callers (`404` on confirmed missing rows) while bypassing `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: same-origin` on all responses.
- * @invariant Serve `type=cover`, plain decompressed UTF-8 text (`books/<id>.txt.gz` decompressed server-side so Next.js / Vercel Edge apply transport compression cleanly without double-encoding), and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, coalesce concurrent upstream R2 fetches per `bookId` inside `inFlightR2Fetches`, cache resolved text payloads in `bookContentLruCache`, and attach `Vercel-Cache-Tag` (`covers` on `200` cover responses, `book-content` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
+ * @invariant Serve `type=cover`, streamed decompressed UTF-8 text (`books/<id>.txt.gz` validated via `fetchR2BookTextStream` + `gunzipBounded` pre-header bomb check and emitted in `64 KiB` `ReadableStream` chunks so Next.js / Vercel Edge apply transport compression cleanly without double-encoding or buffering past Vercel's 4.5 MB limit), and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—short-circuiting R2 `HEAD` probes using projected `contentFormat` for `'epub' | 'html_zip' | 'none'` and enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat` only when format is unknown or `'txt'`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, cache resolved text payloads `<= MAX_CACHEABLE_BOOK_CHARS` in `bookContentLruCache`, and attach surgical `Vercel-Cache-Tag` (`covers,cover:<bookId>` on `200` cover responses, `book-content,book:<bookId>` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
  * @rationale Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, isolating `/api/books/content` from `next/og` sheds ~22 MB of serverless trace per deployment, excluding it from `src/proxy.ts` removes duplicate Fluid Compute invocations on CDN hits, and collapsing `Vary` on `Life+100`-cleared classics eliminates ~200× country cache fragmentation.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-084, ADR-087, ADR-089, ADR-092
  */
@@ -26,14 +26,13 @@ import {
   parsePositiveBookId,
 } from '@/lib/api-utils';
 import {
-  fetchR2BookText,
+  fetchR2BookTextStream,
   fetchR2BookArchiveStream,
   headR2AvailableArchiveFormat,
-  type R2BookTextFetchResult,
 } from '@/lib/r2-client';
-import { coalesceInFlight } from '@/lib/bounded-lru';
 
 import {
+  MAX_CACHEABLE_BOOK_CHARS,
   getCachedBookContent,
   setCachedBookContent,
 } from './metadata-cache';
@@ -48,11 +47,78 @@ export const maxDuration = 30;
 const ALLOWED_CONTENT_QUERY_KEYS = new Set(['id', 'type']);
 const DEV_ONLY_CONTENT_QUERY_KEYS = new Set(['country']);
 const SUPPORTED_CONTENT_TYPES = new Set(['', 'cover', 'epub', 'html_zip']);
-const inFlightR2Fetches = new Map<number, Promise<R2BookTextFetchResult>>();
+
+interface CoalescedR2TextStreamEntry {
+  promise: Promise<
+    | { status: 'ok' }
+    | { status: 'not_found' | 'unconfigured' | 'error' }
+  >;
+  remaining: ReadableStream<Uint8Array> | null;
+  waiters: number;
+}
+
+const inFlightR2TextStreams = new Map<number, CoalescedR2TextStreamEntry>();
+
+async function acquireCoalescedR2TextStream(
+  bookId: number,
+  signal: AbortSignal
+): Promise<
+  | { status: 'ok'; stream: ReadableStream<Uint8Array> }
+  | { status: 'not_found' | 'unconfigured' | 'error' }
+> {
+  let entry = inFlightR2TextStreams.get(bookId);
+  if (!entry) {
+    const newEntry: CoalescedR2TextStreamEntry = {
+      promise: Promise.resolve({ status: 'error' }),
+      remaining: null,
+      waiters: 0,
+    };
+    newEntry.promise = fetchR2BookTextStream(bookId, signal, {
+      maxCacheChars: MAX_CACHEABLE_BOOK_CHARS,
+      onCompleteText: (text) => setCachedBookContent(bookId, text, 'r2'),
+    }).then((result) => {
+      if (result.status === 'ok') {
+        newEntry.remaining = result.stream;
+        return { status: 'ok' as const };
+      }
+      return { status: result.status };
+    });
+    entry = newEntry;
+    inFlightR2TextStreams.set(bookId, entry);
+  }
+
+  entry.waiters++;
+  try {
+    const outcome = await entry.promise;
+    if (outcome.status !== 'ok' || !entry.remaining) {
+      return outcome.status === 'ok' ? { status: 'error' } : outcome;
+    }
+    if (entry.waiters === 1) {
+      const stream = entry.remaining;
+      entry.remaining = null;
+      return { status: 'ok', stream };
+    }
+    const [branch, rest] = entry.remaining.tee();
+    entry.remaining = rest;
+    return { status: 'ok', stream: branch };
+  } finally {
+    entry.waiters--;
+    if (entry.waiters === 0) {
+      if (inFlightR2TextStreams.get(bookId) === entry) {
+        inFlightR2TextStreams.delete(bookId);
+      }
+      if (entry.remaining) {
+        void entry.remaining.cancel().catch(() => {});
+        entry.remaining = null;
+      }
+    }
+  }
+}
 
 async function mapMissingBookTextError(
   bookId: number,
-  status: 'unconfigured' | 'not_found' | 'error'
+  status: 'unconfigured' | 'not_found' | 'error',
+  knownContentFormat?: 'txt' | 'epub' | 'html_zip' | 'none' | null
 ): Promise<NextResponse> {
   if (status === 'unconfigured') {
     return createNoStoreErrorResponse(
@@ -62,6 +128,27 @@ async function mapMissingBookTextError(
   }
 
   if (status === 'not_found') {
+    if (knownContentFormat === 'epub' || knownContentFormat === 'html_zip') {
+      return NextResponse.json(
+        {
+          error: 'Book text is not available in R2 asset storage.',
+          availableFormat: knownContentFormat,
+        },
+        {
+          status: 404,
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+            ...buildApiSecurityHeaders('same-origin'),
+          },
+        }
+      );
+    }
+    if (knownContentFormat === 'none') {
+      return createNoStoreErrorResponse(
+        'Book text is not available in R2 asset storage.',
+        404
+      );
+    }
     const availableFormat = await headR2AvailableArchiveFormat(bookId);
     if (availableFormat) {
       return NextResponse.json(
@@ -148,12 +235,14 @@ export async function GET(request: NextRequest) {
     // Jurisdictional Copyright Gatekeeper:
     // Verify public domain status across US (`copyright === true` -> 451) and international jurisdictions (`503` fail-closed when metadata unavailable), while bypassing metadata lookups on `type=cover`.
     let resolvedMetadata = null;
+    let knownContentFormat: 'txt' | 'epub' | 'html_zip' | 'none' | null | undefined;
     if (typeParam !== 'cover') {
       const gate = await enforceBookAssetJurisdictionGate(bookId, request, searchParams);
       if (!gate.allowed) {
         return gate.response;
       }
       resolvedMetadata = gate.metadata;
+      knownContentFormat = gate.contentFormat;
     }
     const assetVaryHeader = resolveBookAssetVaryHeader(resolvedMetadata);
 
@@ -165,7 +254,7 @@ export async function GET(request: NextRequest) {
         'Content-Type': 'image/jpeg',
         'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000',
         Vary: 'Accept-Encoding',
-        'Vercel-Cache-Tag': 'covers',
+        'Vercel-Cache-Tag': `covers,cover:${bookId}`,
         'X-Bookarium-Source': 'r2',
         ...buildApiSecurityHeaders('same-origin'),
       }));
@@ -202,7 +291,7 @@ export async function GET(request: NextRequest) {
         'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'",
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
         Vary: assetVaryHeader,
-        'Vercel-Cache-Tag': 'book-content',
+        'Vercel-Cache-Tag': `book-content,book:${bookId}`,
         'X-Bookarium-Source': 'r2',
         ...buildApiSecurityHeaders('same-origin'),
       };
@@ -225,7 +314,7 @@ export async function GET(request: NextRequest) {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
         'Vary': assetVaryHeader,
-        'Vercel-Cache-Tag': 'book-content',
+        'Vercel-Cache-Tag': `book-content,book:${bookId}`,
         ...buildApiSecurityHeaders('same-origin'),
       };
       if (cachedBook.source === 'r2') {
@@ -237,26 +326,19 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const r2Result = await coalesceInFlight(inFlightR2Fetches, bookId, () =>
-      fetchR2BookText(bookId)
-    );
+    const r2Result = await acquireCoalescedR2TextStream(bookId, request.signal);
 
     if (r2Result.status !== 'ok') {
-      return await mapMissingBookTextError(bookId, r2Result.status);
-    }
-    if (!r2Result.text) {
-      return await mapMissingBookTextError(bookId, 'error');
+      return await mapMissingBookTextError(bookId, r2Result.status, knownContentFormat);
     }
 
-    setCachedBookContent(bookId, r2Result.text, 'r2');
-
-    return new NextResponse(r2Result.text, {
+    return new NextResponse(r2Result.stream, {
       status: 200,
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
         'Vary': assetVaryHeader,
-        'Vercel-Cache-Tag': 'book-content',
+        'Vercel-Cache-Tag': `book-content,book:${bookId}`,
         'X-Bookarium-Source': 'r2',
         ...buildApiSecurityHeaders('same-origin'),
       },

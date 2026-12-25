@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203561%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203569%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.11-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-96.8%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.57%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3561 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3569 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,13 +116,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.170)
+## 🛠️ Latest Improvements (v2.9.172)
 
-- Launch the `/compendium` Literary Compendium Reference Atlas under `src/app/(app)/compendium/` (`layout.tsx`, 24h `unstable_cache`-hydrated `page.tsx`, `CompendiumClient.tsx`, `CompendiumBookDossier.tsx`, `src/lib/compendium-utils.ts`), uniting a client-side 7-tab Directory & Archive Explorer (default `24`-item pagination `12/24/48` + optional `Load More` & numeric type-in `minBooks`), `?author=` bibliography views (Works vs. Related + contemporaries + `isPlaceholderData` guard), zero-RSC `window.history.pushState` (+ `popstate`) navigation, `useCatalogTaxonomies({ initialData })` 12h cache sharing, and an accessible `?book=` Bibliographic Dossier with cover, formats, authors & translators, relational translations (`isOriginal`), lazy passages, 4-rule Public Domain Passport, and MLA/APA/Chicago/BibTeX citations (`ADR-093`, `ADR-090`, `ADR-092`).
-- **Add Phase 3 Timeline archive view (`CompendiumArchivePanels.tsx`, `buildAuthorTimelineBuckets`), slide-in `<CompendiumFilterDrawer />` (`BottomSheetDrawerShell`), and floating `<CompendiumBottomDock />` (`AmbientCapsuleDock` + `useAmbientDockScrollState`)**: 100% client-side chronological `Timeline` with century jump bar & lifespan bars, dual-mode `CompendiumPaginationFooter`, and frosted bottom dock triggering the drawer, Search/Back, Quick Sort, and Back to Top (`ADR-080`, `ADR-093`).
-- Unwrap `CopyBookLinkBlock` on both `BookmarkCard.tsx` and `BookCard.tsx` into WCAG 2.2 AA sibling controls — clickable Title (Resume / `/read/[id]`, non-interactive when restricted or offline), clickable Author(s) linking to `/compendium?author=<Name>`, and an inline standalone Copy Link button — add a standalone `Compendium` `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` in `Navbar.tsx` with gliding-underline support (leaving `NAV_ITEMS`, mobile swipe order, and `Footer.tsx` `EXPLORE_LINKS` unchanged), index bare `/compendium` in `sitemap.ts` while disallowing `/*?*author=*`, `/*?*tab=*`, and `/*?*book=*` in `robots.ts` (`ADR-080`, `ADR-093`).
-- Raise unfiltered `/api/books/taxonomies` limit from `1000` to `2000` with a 5-minute L4 `BoundedLruCache` (`__bookariumTaxonomiesCache`) and `coalesceInFlightWithLeader` cold-miss coalescing, unify `formatAuthorDisplayName`/`normalizeAuthorSlug` in `src/lib/seo-hubs.ts` with `scripts/sync-gutenberg-catalog.js` (stripping nobility suffixes and parentheticals), align `ERA_INTRO_COPY` keys with `LITERARY_ERAS`, expose bounded optional `limit` on `UseBooksParams`, preserve `isOriginal` in `useBookTranslations`, and add `enableFallbackSearch` opt-out for Book Dossier (`ADR-093`).
-- **Fix reader garbled UTF-8 replacement-character mojibake caused by double-compressed raw `Content-Encoding: gzip` passthrough on `GET /api/books/content`**: remove `fetchR2BookGzipBytes`, `R2BookGzipFetchResult`, and `bookContentGzipLruCache` across `route.ts`, `metadata-cache.ts`, and `r2-client.ts` so decompressed UTF-8 text is compressed cleanly by Next.js / Vercel Edge, and add `isCorruptedBinaryBookText` in `useBookContent.ts` to reject corrupted binary network payloads and auto-heal corrupted cached IndexedDB entries.
+- **Cut GoTrue Auth RPS and passive PostgREST fan-outs**: stop stamping `CLIENT_IP_SYNC=1` on hourly SSR token rotations in `src/lib/supabase/middleware.ts` (reserved for `/auth/callback` sign-in), stretch idle `auth.getUser()` heartbeat to `SESSION_HEARTBEAT_INTERVAL_MS = 600_000` with `SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000` and cross-tab `BroadcastChannel` `'session-verified'` timestamp sharing in `useAuthStore.ts`, raise `VISIBILITY_SYNC_COOLDOWN_MS` to `300_000` forwarding `{ minSyncIntervalMs }` in `providers.tsx`, batch routine `useHabitsStore.ts` immersion writes on a `300_000ms` leading window (keeping `60s` local saves, `2s` streak-unlock flushes, and `pagehide`/unmount `useReadingTimer` exit flushes), and debounce `reading_progress` writes via `POSITION_SYNC_DEBOUNCE_MS = 12_000` (`ADR-080`, `ADR-086`).
+- Replace all `12` user-table `.select('*')` queries with explicit slim column projections across `bookshelf-cloud-sync.ts`, `reader-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellow-marginalia-sync.ts`, `fellowship-cloud-sync.ts`, `useFellowshipStore.ts`, `useHabitsStore.ts`, and `useAccoladesStore.ts` (omitting unused `user_accolades.metadata` JSONB and `id`), tighten `MAX_CATALOG_PAGE = 1500` / `MAX_CATALOG_OFFSET = 48_000`, and align the `3` remaining quote-pool scans (`supabase-provider.ts`, `useBooks.ts`, `sync-featured-quotes.js`) on `.eq('copyright', false).neq('content_format', 'none')` (`ADR-080`, `ADR-087`, `ADR-091`).
+- **Apply zero-downtime PostgreSQL tuning in `supabase/schema.sql`**: move all `9` `trg_*_row_quota` triggers from `BEFORE INSERT` to `AFTER INSERT` (`v_current_count > v_max_rows`, eliminating advisory locks and `EXISTS` probes on `ON CONFLICT DO UPDATE`), set `autovacuum_vacuum_scale_factor = 0.05` / `autovacuum_analyze_scale_factor = 0.02` on `reading_progress` and `user_reading_habits`, refactor `get_fellow_profiles(UUID[])` onto a single-pass `CROSS JOIN LATERAL`, widen `idx_bookshelf_items_user_id` to `(user_id, book_id)`, and retire redundant `idx_books_download_count` (`25 -> 24` explicit indexes; Expand-and-Contract `Step 2 — [RUN AFTER PUSH]`) (`ADR-087`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -220,7 +218,7 @@ flowchart TD
     end
 
     subgraph InfraAndOps ["Cloud Persistence, Private R2 & Autonomous CLI Ops"]
-        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 25 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
+        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 24 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
         CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/*.jpg • books/*.txt.gz • *.epub • *.html.zip • _meta state)")]
         OpsPipelines["🔄 GitHub Actions & CLI Sync Engines\n(catalog-sync + Fault-Isolated R2/Trans/Quotes • Purge • 7-Gateway CI)"]
         ExternalSources["🏛️ Official PG rsync & Wikidata CC0\n(ftp.ibiblio.org ↔ aleph • SPARQL • CLI Only)"]
@@ -351,7 +349,7 @@ DEV_COUNTRY=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `50` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `25` explicit indexes, and `17` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
+3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `50` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `24` explicit indexes, and `17` stored RPC/trigger functions (`17` table row triggers) plus `1` conditional `rls_auto_enable()` hardening guard:
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|

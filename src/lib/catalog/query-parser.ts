@@ -17,7 +17,7 @@ import { parseBookIdSearchQuery } from '@/lib/smart-search';
  * while keeping payload transfer at ~22 KB and preventing bulk quote-pool harvesting.
  */
 export const DEFAULT_QUOTE_POOL_LIMIT = 48;
-export const MAX_CATALOG_PAGE = 5000;
+export const MAX_CATALOG_PAGE = 1500;
 export const MAX_SEARCH_LENGTH = 120;
 export const MAX_TOPIC_LENGTH = 120;
 export const MAX_BOOKSHELF_LENGTH = 180;

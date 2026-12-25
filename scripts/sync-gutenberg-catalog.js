@@ -1808,9 +1808,14 @@ async function upsertSingleWriteChunk(
   for (let attempt = 1; attempt <= retries; attempt++) {
     const writeStartMs = Date.now();
     try {
+      const updatedAtIso = new Date().toISOString();
+      const timestampedBatch = remainingBatch.map((row) => ({
+        ...row,
+        updated_at: updatedAtIso,
+      }));
       const { error } = await supabase
         .from('books')
-        .upsert(remainingBatch, {
+        .upsert(timestampedBatch, {
           onConflict: 'id',
           ignoreDuplicates,
         });
@@ -2525,13 +2530,24 @@ Options:
     : { loaded: false, booksById: new Map(), candidatePoolIds: new Set() };
 
   if (reconcileFormatsPath) {
-    await reconcileFormatsFromReport(reconcileFormatsPath, {
+    const recRes = await reconcileFormatsFromReport(reconcileFormatsPath, {
       supabase,
       cacheFilePath,
       requireChecksum,
       isDryRun,
       logger: console,
     });
+    if (process.env.GITHUB_OUTPUT && !isDryRun) {
+      try {
+        fs.appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `reconcile_mutated=${recRes && recRes.dbUpdated > 0 ? 'true' : 'false'}\n`,
+          'utf8'
+        );
+      } catch {
+        // Non-blocking GITHUB_OUTPUT write
+      }
+    }
     return;
   }
 
@@ -2834,6 +2850,23 @@ Options:
       taxonomiesSynced: taxonomyResult ? taxonomyResult.upsertedCount : null,
     });
 
+    if (process.env.GITHUB_OUTPUT && !isDryRun) {
+      const catalogMutated =
+        totalInserted > 0 ||
+        totalUpdated > 0 ||
+        Boolean(reconcileResult && reconcileResult.prunedCount > 0) ||
+        Boolean(taxonomyResult && taxonomyResult.prunedCount > 0);
+      try {
+        fs.appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `catalog_mutated=${catalogMutated ? 'true' : 'false'}\n`,
+          'utf8'
+        );
+      } catch {
+        // Non-blocking GITHUB_OUTPUT write
+      }
+    }
+
     if (!isDryRun && supabase) {
       let catalogTotal =
         reconcileResult && typeof reconcileResult.remainingCount === 'number' && reconcileResult.remainingCount > 0
@@ -2948,26 +2981,33 @@ async function fetchR2FormatSignals(env = process.env, logger = console) {
       method: 'GET',
       key: '_meta/r2-sync-state.json.gz',
     });
-    const { response, controller } = await fetchR2WithTimeout({
+    const req = await fetchR2WithTimeout({
       url: signed.url,
       method: 'GET',
       headers: signed.headers,
     });
-    if (response.ok) {
-      const gzBuf = await readBoundedBuffer(response, 8 * 1024 * 1024, controller);
-      if (gzBuf) {
-        const parsedState = JSON.parse(
-          zlib.gunzipSync(gzBuf, { maxOutputLength: 8 * 1024 * 1024 }).toString('utf8')
-        );
-        for (const idKey of Object.keys(parsedState?.oversizedTexts || {})) {
-          const parsed = parseInt(idKey, 10);
-          if (Number.isInteger(parsed) && parsed > 0) r2OversizedIds.add(parsed);
+    const { response, controller, clearTimer } = req;
+    try {
+      if (response.ok) {
+        const gzBuf = await readBoundedBuffer(response, 8 * 1024 * 1024, controller);
+        if (gzBuf) {
+          const parsedState = JSON.parse(
+            zlib.gunzipSync(gzBuf, { maxOutputLength: 8 * 1024 * 1024 }).toString('utf8')
+          );
+          for (const idKey of Object.keys(parsedState?.oversizedTexts || {})) {
+            const parsed = parseInt(idKey, 10);
+            if (Number.isInteger(parsed) && parsed > 0) r2OversizedIds.add(parsed);
+          }
+          for (const idKey of Object.keys(parsedState?.unrecoverableTexts || {})) {
+            const parsed = parseInt(idKey, 10);
+            if (Number.isInteger(parsed) && parsed > 0) r2UnrecoverableIds.add(parsed);
+          }
         }
-        for (const idKey of Object.keys(parsedState?.unrecoverableTexts || {})) {
-          const parsed = parseInt(idKey, 10);
-          if (Number.isInteger(parsed) && parsed > 0) r2UnrecoverableIds.add(parsed);
-        }
+      } else if (response.body && typeof response.body.cancel === 'function') {
+        await response.body.cancel().catch(() => {});
       }
+    } finally {
+      clearTimer?.();
     }
 
     if (logger) {
@@ -3323,11 +3363,27 @@ async function syncCatalogTaxonomies(supabase, taxonomyRows, options = {}) {
 
   let prunedCount = 0;
   if (pruneStale) {
-    const { data: existingRows, error: fetchError } = await supabase
-      .from('catalog_taxonomies')
-      .select('kind, slug');
-    if (fetchError) {
-      throw new Error(`Failed listing existing catalog_taxonomies rows: ${fetchError.message}`);
+    const PAGE_SIZE = 1000;
+    const MAX_TAXONOMY_ROWS = 10_000;
+    const existingRows = [];
+    for (let offset = 0; offset < MAX_TAXONOMY_ROWS; offset += PAGE_SIZE) {
+      const baseQuery = supabase
+        .from('catalog_taxonomies')
+        .select('kind, slug');
+      const orderedQuery =
+        typeof baseQuery.order === 'function'
+          ? baseQuery.order('kind', { ascending: true }).order('slug', { ascending: true })
+          : baseQuery;
+      const isPaginated = typeof orderedQuery.range === 'function';
+      const { data: pageRows, error: fetchError } = isPaginated
+        ? await orderedQuery.range(offset, offset + PAGE_SIZE - 1)
+        : await orderedQuery;
+      if (fetchError) {
+        throw new Error(`Failed listing existing catalog_taxonomies rows: ${fetchError.message}`);
+      }
+      const page = Array.isArray(pageRows) ? pageRows : [];
+      existingRows.push(...page);
+      if (!isPaginated || page.length < PAGE_SIZE) break;
     }
     const activeKeys = new Set(taxonomyRows.map((row) => `${row.kind}:${row.slug}`));
     const staleByKind = new Map();

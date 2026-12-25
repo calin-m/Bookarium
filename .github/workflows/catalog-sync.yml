@@ -185,6 +185,7 @@ jobs:
           INPUT_SYNC_EPUB: ${{ github.event.inputs.sync_epub }}
           INPUT_SYNC_HTML: ${{ github.event.inputs.sync_html }}
           INPUT_AUTO_FALLBACK_RICH_FORMAT: ${{ github.event.inputs.auto_fallback_rich_format }}
+          INPUT_RSYNC_HOST: ${{ github.event.inputs.rsync_host }}
         run: |
           set -euo pipefail
           if [ "$INPUT_SKIP_R2" = "true" ]; then
@@ -203,7 +204,7 @@ jobs:
           if [ "$SYNC_TXT" = "true" ]; then FORMATS_LIST+=("txt"); fi
           if [ "$SYNC_EPUB" = "true" ]; then FORMATS_LIST+=("epub"); fi
           if [ "$SYNC_HTML" = "true" ]; then FORMATS_LIST+=("html_zip"); fi
-          R2_ARGS=("--source=rsync" "--rsync-host=auto" "--max-minutes=25" "--purge-tags-file=r2-purge-tags.txt" "--format-report-out=r2-format-report.json")
+          R2_ARGS=("--source=rsync" "--rsync-host=${INPUT_RSYNC_HOST:-auto}" "--max-minutes=25" "--purge-tags-file=r2-purge-tags.txt" "--format-report-out=r2-format-report.json")
           if [ ${#FORMATS_LIST[@]} -gt 0 ]; then
             R2_ARGS+=("--formats=$(IFS=,; echo "${FORMATS_LIST[*]}")")
           else
@@ -351,27 +352,46 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
           STEP_CATALOG_OUTCOME: ${{ steps.catalog_sync.outcome }}
+          STEP_RECONCILE_OUTCOME: ${{ steps.reconcile_formats.outcome }}
           STEP_TRANS_OUTCOME: ${{ steps.trans_sync.outcome }}
           STEP_QUOTES_OUTCOME: ${{ steps.quotes_sync.outcome }}
+          CATALOG_MUTATED: ${{ steps.catalog_sync.outputs.catalog_mutated }}
+          RECONCILE_MUTATED: ${{ steps.reconcile_formats.outputs.reconcile_mutated }}
+          TRANS_MUTATED: ${{ steps.trans_sync.outputs.trans_mutated }}
+          QUOTES_MUTATED: ${{ steps.quotes_sync.outputs.quotes_mutated }}
         run: |
           set -euo pipefail
-          PURGE_TAGS=""
-          if [ "${STEP_CATALOG_OUTCOME:-}" = "success" ]; then
-            PURGE_TAGS="catalog,quotes"
-          elif [ "${STEP_QUOTES_OUTCOME:-}" = "success" ]; then
-            PURGE_TAGS="quotes"
+          SWR_TAGS=""
+          if [ "${STEP_CATALOG_OUTCOME:-}" = "success" ] && [ "${CATALOG_MUTATED:-true}" = "true" ]; then
+            SWR_TAGS="catalog,quotes"
+          elif [ "${STEP_RECONCILE_OUTCOME:-}" = "success" ] && [ "${RECONCILE_MUTATED:-true}" = "true" ]; then
+            SWR_TAGS="catalog"
           fi
-          if [ "${STEP_TRANS_OUTCOME:-}" = "success" ]; then
-            PURGE_TAGS="${PURGE_TAGS:+$PURGE_TAGS,}translations"
+          if [ "${STEP_QUOTES_OUTCOME:-}" = "success" ] && [ "${QUOTES_MUTATED:-true}" = "true" ]; then
+            case ",$SWR_TAGS," in
+              *,quotes,*) ;;
+              *) SWR_TAGS="${SWR_TAGS:+$SWR_TAGS,}quotes" ;;
+            esac
           fi
-          if [ -s "r2-purge-tags.txt" ]; then
-            R2_EXTRA_TAGS="$(tr -d ' \r\n' < r2-purge-tags.txt)"
-            if [ -n "$R2_EXTRA_TAGS" ]; then
-              PURGE_TAGS="${PURGE_TAGS:+$PURGE_TAGS,}$R2_EXTRA_TAGS"
+          if [ "${STEP_TRANS_OUTCOME:-}" = "success" ] && [ "${TRANS_MUTATED:-true}" = "true" ]; then
+            SWR_TAGS="${SWR_TAGS:+$SWR_TAGS,}translations"
+          fi
+          if [ -s "r2-swr-purge-tags.txt" ]; then
+            R2_SWR_TAGS="$(tr -d ' \r\n' < r2-swr-purge-tags.txt)"
+            if [ -n "$R2_SWR_TAGS" ]; then
+              SWR_TAGS="${SWR_TAGS:+$SWR_TAGS,}$R2_SWR_TAGS"
             fi
           fi
-          if [ -n "$PURGE_TAGS" ]; then
-            node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"
+          if [ -n "$SWR_TAGS" ]; then
+            node scripts/purge-vercel-cache.js --tags="$SWR_TAGS"
+          else
+            echo "No catalog, translation, quote, or new cover mutations detected; skipping SWR Edge cache purge cleanly."
+          fi
+          if [ -s "r2-purge-tags.txt" ]; then
+            R2_HARD_TAGS="$(tr -d ' \r\n' < r2-purge-tags.txt)"
+            if [ -n "$R2_HARD_TAGS" ]; then
+              node scripts/purge-vercel-cache.js --tags="$R2_HARD_TAGS" --hard-delete
+            fi
           fi
 
       - name: Verify Downstream Step Outcomes

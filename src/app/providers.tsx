@@ -3,7 +3,7 @@
 /**
  * @module src/app/providers
  * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `60_000ms` intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
  * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
@@ -12,6 +12,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import { MotionConfig } from 'framer-motion';
 import { CheckCircle2, X } from 'lucide-react';
 import {
@@ -33,7 +34,8 @@ const AuthModal = dynamic(
 
 export const AuthHintContext = React.createContext<boolean>(false);
 export const CspNonceContext = React.createContext<string | undefined>(undefined);
-export const VISIBILITY_SYNC_COOLDOWN_MS = 60_000;
+export const VISIBILITY_SYNC_COOLDOWN_MS = 300_000;
+export const SESSION_HEARTBEAT_INTERVAL_MS = 600_000;
 
 export function useAuthHint(): boolean {
   return React.useContext(AuthHintContext);
@@ -223,7 +225,7 @@ export function Providers({
         const now = Date.now();
         if (now - lastSyncTimeRef.current >= VISIBILITY_SYNC_COOLDOWN_MS) {
           lastSyncTimeRef.current = now;
-          syncAllStoresWithCloud(user.id);
+          syncAllStoresWithCloud(user.id, { minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS });
         }
       }
     };
@@ -244,7 +246,7 @@ export function Providers({
             if (document.visibilityState === 'visible') {
               void verifyActiveSessionValidity?.();
             }
-          }, 60_000)
+          }, SESSION_HEARTBEAT_INTERVAL_MS)
         : null;
 
     window.addEventListener('online', handleOnline);
@@ -293,6 +295,12 @@ export function Providers({
             {children}
             {hasOpenedAuthModal && <AuthModal />}
             <Analytics
+              beforeSend={(event) =>
+                typeof navigator !== 'undefined' && navigator.webdriver ? null : event
+              }
+            />
+            <SpeedInsights
+              sampleRate={0.1}
               beforeSend={(event) =>
                 typeof navigator !== 'undefined' && navigator.webdriver ? null : event
               }

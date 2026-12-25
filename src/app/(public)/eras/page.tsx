@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/eras/page
- * @scope 24h ISR canonical SEO directory listing all `6` historical `ERA_HUBS` spanning Classical Antiquity through the Early 20th Century with canonical links and Schema.org structured data.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, render every `ERA_HUBS` slice directly as crawlable `<Link href="/eras/[slug]">` cards in ISR HTML without dynamic runtime DB scans, linking cross-directory into `/genres`, `/collections`, `/authors`, and `/popular`.
+ * @scope Build-time static canonical SEO directory listing all `6` historical `ERA_HUBS` spanning Classical Antiquity through the Early 20th Century with canonical links and Schema.org structured data.
+ * @invariant Export `revalidate = false` (zero runtime DB dependency), remain free of `cookies()`/`headers()`/`force-dynamic`, render every `ERA_HUBS` slice directly as crawlable `<Link href="/eras/[slug]">` cards in static HTML without dynamic runtime DB scans, linking cross-directory into `/genres`, `/collections`, `/authors`, and `/popular`.
  * @rationale Edge-cached chronological hubs match educational/curriculum search queries cleanly with zero per-hit Fluid CPU.
  * @adr ADR-016, ADR-090, ADR-091, ADR-092
  */
@@ -18,7 +18,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Footer } from '@/components/presentation/Footer';
 
 const DIRECTORY_TITLE = 'Explore Classic Literature by Historical Era';
-export const revalidate = 86400;
+export const revalidate = false;
 const DIRECTORY_DESCRIPTION =
   'Trace public domain writing across six chronological eras—from Classical Antiquity and Medieval chronicles through the Renaissance, Enlightenment, Victorian Age, and early 20th century.';
 

@@ -20,7 +20,6 @@ import {
 import { SUPABASE_AUTH_COOKIE_PATTERN } from '@/lib/supabase/client';
 import { CSP_NONCE_HEADER, serializeJsonLd } from '@/lib/csp';
 import type { AppTheme } from '@/stores/useThemeStore';
-import { SpeedInsights } from '@vercel/speed-insights/next';
 import '../globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -245,7 +244,6 @@ export default async function RootLayout({
           cspNonce={cspNonce}
         >
           {children}
-          <SpeedInsights sampleRate={0.1} />
         </Providers>
       </body>
     </html>

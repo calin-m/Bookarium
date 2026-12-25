@@ -508,22 +508,32 @@ describe('sync-featured-quotes pipeline', () => {
 
     const mockSupabase = {
       from: vi.fn(() => ({
-        select: vi.fn(() => ({
-          neq: vi.fn(() => ({
-            order: vi.fn(() => ({
-              limit: vi.fn().mockResolvedValue({ data: [{ id: 1342 }], error: null }),
-            })),
-          })),
-          order: vi.fn((col: string) => ({
-            limit: vi
-              .fn()
-              .mockResolvedValue({
-                data: col === 'download_count' ? candidateRows : [],
+        select: vi.fn(() => {
+          const orderFor = (dataForPopular: unknown[]) =>
+            vi.fn((col: string) => ({
+              limit: vi.fn().mockResolvedValue({
+                data: col === 'download_count' ? dataForPopular : [],
                 error: null,
               }),
-          })),
-          in: vi.fn().mockResolvedValue({ data: candidateRows, error: null }),
-        })),
+            }));
+          const neqHandler = vi.fn((col: string) => ({
+            order:
+              col === 'quotes'
+                ? vi.fn(() => ({
+                    limit: vi.fn().mockResolvedValue({ data: [{ id: 1342 }], error: null }),
+                  }))
+                : orderFor(candidateRows),
+          }));
+          return {
+            eq: vi.fn(() => ({
+              neq: neqHandler,
+              order: orderFor(candidateRows),
+            })),
+            neq: neqHandler,
+            order: orderFor(candidateRows),
+            in: vi.fn().mockResolvedValue({ data: candidateRows, error: null }),
+          };
+        }),
         update: vi.fn(() => ({
           eq: updateEqMock,
           in: updateInMock,

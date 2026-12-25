@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   useAuthStore,
+  SESSION_VALIDITY_CHECK_COOLDOWN_MS,
   validateUsername,
   isDefinitiveAuthInvalidError,
   coalesceInFlightByUser,
@@ -1825,7 +1826,7 @@ describe('useAuthStore', () => {
   });
 
   describe('Active Device Session Hardening (verifyActiveSessionValidity & reconcileClientSessionOrigin)', () => {
-    it('enforces 10s cooldown, preserves transient errors offline/5xx, and tears down local state on 403 session_not_found', async () => {
+    it('enforces 5m cooldown, preserves transient errors offline/5xx, and tears down local state on 403 session_not_found', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-11-14T12:00:00Z'));
       const originalOnline = navigator.onLine;
@@ -1852,12 +1853,13 @@ describe('useAuthStore', () => {
         expect(await useAuthStore.getState().verifyActiveSessionValidity({ force: true })).toBe(true);
         expect(mockGetUser).toHaveBeenCalledTimes(1);
 
-        // 3. Immediate unforced call within 10s cooldown is skipped
+        // 3. Immediate unforced call within 5m cooldown is skipped
+        expect(SESSION_VALIDITY_CHECK_COOLDOWN_MS).toBe(300_000);
         expect(await useAuthStore.getState().verifyActiveSessionValidity()).toBe(true);
         expect(mockGetUser).toHaveBeenCalledTimes(1);
 
-        // 4. Advancing > 10s allows unforced check; transient 500 error preserves signed-in state
-        vi.advanceTimersByTime(10_500);
+        // 4. Advancing > 5m allows unforced check; transient 500 error preserves signed-in state
+        vi.advanceTimersByTime(SESSION_VALIDITY_CHECK_COOLDOWN_MS + 500);
         mockGetUser.mockResolvedValueOnce({
           data: { user: null },
           error: { status: 500, message: 'Upstream timeout' },

@@ -1,7 +1,7 @@
 /**
  * @module src/app/(app)/read/[id]/reader-layout-utils
- * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), volume metadata resolver with 24h cross-isolate Next.js Data Cache (`createOptionalDataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
- * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds`, and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, back cold Supabase, R2 `HEAD`, taxonomy, and translation lookups cleanly via 24h `unstable_cache` without caching transient errors, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+ * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), unified volume+cover+translations bundle with 24h cross-isolate Next.js Data Cache (`bookarium-reader-book-v3` via `createOptionalDataCache`, throwing `NotFoundMetadataSentinel` so missing IDs never persist in Data Cache), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), 5-minute TTL bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
+ * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds` (`CONFIRMED_NOT_FOUND_TTL_MS = 5m` TTL), and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, unify Supabase book metadata, R2 cover `HEAD`, and raw translation cluster editions inside a single `bookarium-reader-book-v3` Data Cache entry (throwing `NotFoundMetadataSentinel` on `!data` so nonexistent IDs never consume ISR Writes, R2 `HEAD` calls, or translation queries), filter raw translation editions synchronously per caller `requestCountry` via `isBookPublicDomainInJurisdiction`, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
  * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, isolate-memory taxonomy `Map` memoization removes repeated `unstable_cache` deserialization and `O(N)` map rebuilds per `/read/[id]` SSR hit, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
  * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087, ADR-090, ADR-091, ADR-092
  */
@@ -17,10 +17,8 @@ import {
   CATALOG_METADATA_COLUMNS,
 } from '@/lib/catalog/catalog-mappers';
 import {
-  addBoundedSetEntry,
   BoundedLruCache,
   getAnchoredMap,
-  getAnchoredSet,
 } from '@/lib/bounded-lru';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
@@ -41,9 +39,9 @@ import {
 } from '@/lib/seo-hubs';
 import {
   fetchCatalogTaxonomiesByKind,
-  fetchSsrBookTranslations,
   resolveSsrRequestCountry,
 } from '@/lib/catalog/seo-hub-data';
+import type { Author } from '@/types/book.types';
 import type { RelationalTranslationOption } from '@/lib/catalog/supabase-provider';
 import { ROUTES } from '@/config/routes';
 import { buildR2BookFormats, formatAuthorName } from '@/lib/utils';
@@ -57,6 +55,7 @@ export { isClientSideNavigation };
 
 export const MAX_SERVER_METADATA_CACHE_ENTRIES = 500;
 export const SERVER_METADATA_TTL_MS = 24 * 60 * 60 * 1000;
+export const CONFIRMED_NOT_FOUND_TTL_MS = 5 * 60 * 1000;
 export const MAX_SERP_DESCRIPTION_LENGTH = 158;
 export const MAX_READER_BOOK_ID = MAX_BOOK_ID;
 const SERVER_READER_SELECT_COLUMNS = `${CATALOG_METADATA_COLUMNS}, quote0:quotes->0`;
@@ -74,15 +73,27 @@ export const serverMetadataCache = serverMetadataLru.map;
 const serverMetadataExpiresAt = getAnchoredMap<number, number>(
   '__bookariumServerMetadataExpiresAt'
 );
+const readerBundleCache = new BoundedLruCache<
+  number,
+  { bundle: CachedReaderBundle; expiresAt: number }
+>({
+  maxEntries: MAX_SERVER_METADATA_CACHE_ENTRIES,
+  globalKey: '__bookariumReaderBundleCache',
+  isExpired: (entry, now) => now > entry.expiresAt,
+});
 
-const confirmedNotFoundIds = getAnchoredSet<number>('__bookariumConfirmedNotFoundIds');
+const confirmedNotFoundIds = new BoundedLruCache<number, number>({
+  maxEntries: MAX_SERVER_METADATA_CACHE_ENTRIES,
+  globalKey: '__bookariumConfirmedNotFoundIds',
+  isExpired: (expiresAt, now) => now > expiresAt,
+});
 
 function markConfirmedNotFound(bookId: number): void {
-  addBoundedSetEntry(confirmedNotFoundIds, bookId, MAX_SERVER_METADATA_CACHE_ENTRIES);
+  confirmedNotFoundIds.set(bookId, Date.now() + CONFIRMED_NOT_FOUND_TTL_MS);
 }
 
 export function isConfirmedMissingBook(bookId: number): boolean {
-  return confirmedNotFoundIds.has(bookId);
+  return confirmedNotFoundIds.get(bookId) !== undefined;
 }
 
 export function clearConfirmedNotFoundCache(): void {
@@ -129,10 +140,161 @@ export function setServerMetadataCache(bookId: number, book: CatalogBook): void 
 export function clearServerMetadataCache(): void {
   serverMetadataLru.clear();
   serverMetadataExpiresAt.clear();
+  readerBundleCache.clear();
   confirmedNotFoundIds.clear();
 }
 
-async function querySupabaseBookMetadataRaw(bookId: number): Promise<CatalogBook | null> {
+class NotFoundMetadataSentinel extends Error {
+  constructor(bookId: number) {
+    super(`BOOK_NOT_FOUND:${bookId}`);
+    this.name = 'NotFoundMetadataSentinel';
+  }
+}
+
+interface RawReaderTranslationEdition {
+  bookId: number;
+  title: string;
+  languageCode: string;
+  isOriginal: boolean;
+  isCurrent: boolean;
+  downloadCount: number;
+  copyright: boolean;
+  contentFormat: DatabaseBook['content_format'] | null;
+  authors: Author[];
+  translators: Author[];
+}
+
+interface CachedReaderBundle {
+  book: CatalogBook;
+  hasCover: boolean;
+  rawTranslations: RawReaderTranslationEdition[];
+}
+
+async function queryRawReaderTranslations(
+  supabase: ReturnType<typeof createClient>,
+  bookId: number
+): Promise<RawReaderTranslationEdition[]> {
+  try {
+    const { data: workMappings, error: workErr } = await supabase
+      .from('book_translations')
+      .select('work_id')
+      .eq('book_id', bookId)
+      .abortSignal(AbortSignal.timeout(2500));
+    if (workErr || !workMappings || workMappings.length === 0) {
+      return [];
+    }
+    const workIds = (workMappings as Array<{ work_id: string }>).map((w) => w.work_id);
+    const { data: clusterEditions, error: clusterErr } = await supabase
+      .from('book_translations')
+      .select('book_id, language, is_original')
+      .in('work_id', workIds)
+      .abortSignal(AbortSignal.timeout(2500));
+    if (clusterErr || !clusterEditions || clusterEditions.length === 0) {
+      return [];
+    }
+    const dedupedEditions = new Map<
+      number,
+      { book_id: number; language: string; is_original: boolean }
+    >();
+    for (const ed of clusterEditions as Array<{
+      book_id: number;
+      language: string;
+      is_original: boolean;
+    }>) {
+      const existing = dedupedEditions.get(ed.book_id);
+      if (!existing) {
+        dedupedEditions.set(ed.book_id, {
+          book_id: ed.book_id,
+          language: ed.language,
+          is_original: Boolean(ed.is_original),
+        });
+      } else if (ed.is_original && !existing.is_original) {
+        existing.is_original = true;
+      }
+    }
+    const editions = Array.from(dedupedEditions.values());
+    const editionBookIds = editions.map((e) => e.book_id);
+    const { data: books, error: booksErr } = await supabase
+      .from('books')
+      .select('id, title, download_count, copyright, content_format, authors, translators')
+      .in('id', editionBookIds)
+      .abortSignal(AbortSignal.timeout(2500));
+    if (booksErr || !books) {
+      return [];
+    }
+    const booksMap = new Map(
+      (
+        books as Array<{
+          id: number;
+          title: string;
+          download_count: number;
+          copyright?: boolean | null;
+          content_format?: DatabaseBook['content_format'] | null;
+          authors?: DatabaseBook['authors'] | null;
+          translators?: DatabaseBook['translators'] | null;
+        }>
+      ).map((b) => [b.id, b])
+    );
+    const out: RawReaderTranslationEdition[] = [];
+    for (const ed of editions) {
+      const b = booksMap.get(ed.book_id);
+      if (!b || b.copyright === true || b.content_format === 'none') continue;
+      out.push({
+        bookId: ed.book_id,
+        title: b.title,
+        languageCode: ed.language,
+        isOriginal: Boolean(ed.is_original),
+        isCurrent: ed.book_id === bookId,
+        downloadCount: b.download_count ?? 0,
+        copyright: b.copyright ?? false,
+        contentFormat: b.content_format ?? null,
+        authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
+        translators: Array.isArray(b.translators) ? (b.translators as unknown as Author[]) : [],
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function filterReaderTranslationsForCountry(
+  rawTranslations: RawReaderTranslationEdition[],
+  country: string
+): RelationalTranslationOption[] {
+  const allowed = rawTranslations.filter((ed) => {
+    if (ed.copyright === true || ed.contentFormat === 'none') return false;
+    return isBookPublicDomainInJurisdiction(
+      {
+        id: ed.bookId,
+        title: ed.title,
+        authors: ed.authors,
+        translators: ed.translators,
+        copyright: ed.copyright,
+      },
+      country
+    ).isAllowed;
+  });
+  allowed.sort((a, b) => {
+    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+    if (a.isOriginal !== b.isOriginal) return a.isOriginal ? -1 : 1;
+    return b.downloadCount - a.downloadCount;
+  });
+  return allowed.map((ed) => ({
+    bookId: ed.bookId,
+    title: ed.title,
+    languageCode: ed.languageCode,
+    isOriginal: ed.isOriginal,
+    isCurrent: ed.isCurrent,
+  }));
+}
+
+function isNotFoundMetadataError(err: unknown): boolean {
+  if (err instanceof NotFoundMetadataSentinel) return true;
+  return err instanceof Error && err.message.startsWith('BOOK_NOT_FOUND:');
+}
+
+async function querySupabaseReaderBundleRaw(bookId: number): Promise<CachedReaderBundle> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('books')
@@ -146,7 +308,7 @@ async function querySupabaseBookMetadataRaw(bookId: number): Promise<CatalogBook
   }
 
   if (!data) {
-    return null;
+    throw new NotFoundMetadataSentinel(bookId);
   }
 
   const row = data as unknown as DatabaseBook & { quote0?: BookPassage | null };
@@ -157,14 +319,67 @@ async function querySupabaseBookMetadataRaw(bookId: number): Promise<CatalogBook
       mapped.quotes = validPassages;
     }
   }
-  return mapped;
+
+  const shouldProbeExtended =
+    mapped.content_format !== 'none' &&
+    isBookPublicDomainInJurisdiction(mapped, 'US').isAllowed;
+
+  const [hasCover, rawTranslations] = shouldProbeExtended
+    ? await Promise.all([
+        isR2Configured()
+          ? headR2CoverExists(bookId).then((status) => status === 'ok')
+          : Promise.resolve(false),
+        queryRawReaderTranslations(supabase, bookId),
+      ])
+    : [false, [] as RawReaderTranslationEdition[]];
+
+  return {
+    book: mapped,
+    hasCover,
+    rawTranslations,
+  };
 }
 
-const fetchCachedSupabaseBookMetadata = createOptionalDataCache(
-  querySupabaseBookMetadataRaw,
-  ['bookarium-reader-book-v2'],
-  { revalidate: 86400, tags: ['books-metadata', 'catalog'] }
+const fetchCachedSupabaseReaderBundle = createOptionalDataCache(
+  querySupabaseReaderBundleRaw,
+  ['bookarium-reader-book-v3'],
+  { revalidate: 86400, tags: ['books-metadata', 'catalog', 'covers', 'translations'] }
 );
+
+const fetchReaderBundle = cache(async (bookId: number): Promise<{
+  bundle: CachedReaderBundle | null;
+  supabaseUnavailable: boolean;
+}> => {
+  if (!bookId || isNaN(bookId) || !isSupabaseConfigured()) {
+    return { bundle: null, supabaseUnavailable: false };
+  }
+  const cachedBundle = readerBundleCache.get(bookId);
+  if (cachedBundle) {
+    setServerMetadataCache(bookId, cachedBundle.bundle.book);
+    return { bundle: cachedBundle.bundle, supabaseUnavailable: false };
+  }
+  if (isConfirmedMissingBook(bookId)) {
+    return { bundle: null, supabaseUnavailable: false };
+  }
+  try {
+    const bundle = await fetchCachedSupabaseReaderBundle(bookId);
+    if (bundle?.book) {
+      setServerMetadataCache(bookId, bundle.book);
+      readerBundleCache.set(bookId, {
+        bundle,
+        expiresAt: Date.now() + SERVER_METADATA_TTL_MS,
+      });
+      return { bundle, supabaseUnavailable: false };
+    }
+    return { bundle: null, supabaseUnavailable: false };
+  } catch (err) {
+    if (isNotFoundMetadataError(err)) {
+      markConfirmedNotFound(bookId);
+      return { bundle: null, supabaseUnavailable: false };
+    }
+    return { bundle: null, supabaseUnavailable: true };
+  }
+});
 
 export const fetchBookData = cache(async (bookId: number): Promise<CatalogBook | null> => {
   if (!bookId || isNaN(bookId)) return null;
@@ -185,17 +400,13 @@ export const fetchBookData = cache(async (bookId: number): Promise<CatalogBook |
 
   let supabaseUnavailable = false;
 
-  // Tier 2: Cross-isolate 24h Data Cache -> Supabase PostgreSQL catalog
+  // Tier 2: Unified cross-isolate 24h Data Cache -> Supabase PostgreSQL catalog + R2 HEAD + raw translations
   if (isSupabaseConfigured()) {
-    try {
-      const book = await fetchCachedSupabaseBookMetadata(bookId);
-      if (book) {
-        setServerMetadataCache(bookId, book);
-        return book;
-      }
-    } catch {
-      supabaseUnavailable = true;
+    const { bundle, supabaseUnavailable: unavailable } = await fetchReaderBundle(bookId);
+    if (bundle?.book) {
+      return bundle.book;
     }
+    supabaseUnavailable = unavailable;
   }
 
   const featured = FEATURED_HERO_BOOKS.find((b) => b.id === bookId);
@@ -218,29 +429,23 @@ export const fetchBookData = cache(async (bookId: number): Promise<CatalogBook |
   return null;
 });
 
-async function queryR2CoverExistsRaw(bookId: number): Promise<boolean> {
-  const status = await headR2CoverExists(bookId);
-  if (status === 'ok') return true;
-  if (status === 'not_found' || status === 'unconfigured') return false;
-  throw new Error(`R2 cover HEAD status unavailable: ${status}`);
-}
-
-const fetchCachedR2CoverExists = createOptionalDataCache(
-  queryR2CoverExistsRaw,
-  ['bookarium-r2-cover-exists-v1'],
-  { revalidate: 86400, tags: ['covers'] }
-);
-
 /**
- * Checks with 24h Data Caching whether a book has a live JPEG cover stored in R2
+ * Checks via the unified `bookarium-reader-book-v3` Data Cache bundle (or direct R2 `HEAD`
+ * fallback in unconfigured modes) whether a book has a live JPEG cover stored in R2
  * so `Book.image` never emits broken `404` schema image URLs to search engines.
  */
 export const checkBookCoverAvailable = cache(async (bookId: number): Promise<boolean> => {
   if (!Number.isInteger(bookId) || bookId <= 0 || !isR2Configured()) {
     return false;
   }
+  if (isSupabaseConfigured()) {
+    const cachedBundle = readerBundleCache.get(bookId);
+    if (cachedBundle) {
+      return Boolean(cachedBundle.bundle.hasCover);
+    }
+  }
   try {
-    return await fetchCachedR2CoverExists(bookId);
+    return (await headR2CoverExists(bookId)) === 'ok';
   } catch {
     return false;
   }
@@ -667,22 +872,34 @@ export const resolveReaderLayoutContext = cache(
     const needsAuthors = Array.isArray(meta.authors) && meta.authors.length > 0;
     const needsCollections = Array.isArray(meta.bookshelves) && meta.bookshelves.length > 0;
 
-    const [hasVerifiedCover, translations, verifiedAuthors, collectionLookup] =
+    const [bundleResult, requestCountry, verifiedAuthors, collectionLookup] =
       shouldFetchExtendedSsr
         ? await Promise.all([
-            checkBookCoverAvailable(bookId),
-            resolveSsrRequestCountry().then((country) => fetchSsrBookTranslations(bookId, country)),
+            fetchReaderBundle(bookId),
+            resolveSsrRequestCountry(),
             needsAuthors ? getMemoizedVerifiedAuthors() : Promise.resolve([] as TaxonomyList),
             needsCollections
               ? getMemoizedCollectionLookup()
               : Promise.resolve(new Map<string, ReaderCollectionLink>()),
           ])
         : [
-            false,
-            [] as RelationalTranslationOption[],
+            { bundle: null, supabaseUnavailable: false },
+            'US',
             [] as TaxonomyList,
             new Map<string, ReaderCollectionLink>(),
           ];
+
+    const hasVerifiedCover = bundleResult.bundle
+      ? Boolean(bundleResult.bundle.hasCover)
+      : shouldFetchExtendedSsr
+        ? await checkBookCoverAvailable(bookId)
+        : false;
+    const translations = bundleResult.bundle
+      ? filterReaderTranslationsForCountry(
+          bundleResult.bundle.rawTranslations,
+          requestCountry
+        )
+      : ([] as RelationalTranslationOption[]);
 
     const primaryAuthorHub =
       resolveVerifiedAuthorHub(

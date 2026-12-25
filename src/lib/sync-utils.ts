@@ -22,6 +22,7 @@ import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
+import { buildFellowMarginaliaScope } from '@/lib/fellow-marginalia-sync';
 import {
   useFellowshipStore,
   hasReadableSymposiums,
@@ -113,9 +114,10 @@ export function syncAllStoresWithCloud(
     const settledSymposiums = useFellowshipStore.getState().symposiums;
     if (hasReadableSymposiums(settledSymposiums, userId)) {
       try {
+        const scope = buildFellowMarginaliaScope(settledSymposiums, userId);
         await useAnnotationStore
           .getState()
-          .fetchAllFellowAnnotations(userId, undefined, storeOptions);
+          .fetchAllFellowAnnotations(userId, undefined, { ...storeOptions, scope });
       } catch {
         // Non-blocking partial-failure isolation
       }

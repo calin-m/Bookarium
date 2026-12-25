@@ -1667,6 +1667,8 @@ describe('useAnnotationStore', () => {
 
   it('respects opt-in minSyncIntervalMs passive cooldown when clean and bypasses on dirty queues, explicit sync, or invalidation', async () => {
     vi.useFakeTimers();
+    const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
+    useFellowshipStore.setState({ symposiums: [] });
     const eqOrderMock = vi.fn().mockResolvedValue({ data: [], error: null });
     const neqOrderMock = vi.fn().mockResolvedValue({ data: [], error: null });
     mockSelect.mockImplementation(() => ({

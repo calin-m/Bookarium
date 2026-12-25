@@ -3037,7 +3037,7 @@ const rules = {
               context.report({
                 node,
                 message:
-                  '78k-Row Index Violation (Rule 10): Chaining .order("id") onto .order("download_count") breaks single-column index idx_books_download_count and triggers a 78,000-row sort. Perform id ASC tie-breaking in memory in JS.',
+                  '78k-Row Index Violation (Rule 10): Chaining .order("id") onto .order("download_count") breaks single-column index idx_books_readable_download_count and triggers a 78,000-row sort. Perform id ASC tie-breaking in memory in JS.',
               });
               return;
             }

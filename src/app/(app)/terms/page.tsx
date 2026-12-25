@@ -35,7 +35,7 @@ export default function TermsPage() {
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
-            href={ROUTES.HOME}
+            href={ROUTES.HOME} prefetch={false}
             className="inline-flex items-center gap-2 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -100,7 +100,7 @@ export default function TermsPage() {
               <code className="font-mono text-primary font-semibold">{SITE_CONFIG.TOS_VERSION}</code> (recorded as{' '}
               <code className="font-mono">tos_accepted_version</code> in authentication metadata) and acknowledging our{' '}
               <Link
-                href={ROUTES.PRIVACY}
+                href={ROUTES.PRIVACY} prefetch={false}
                 className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
               >
                 Privacy Architecture
@@ -135,7 +135,7 @@ export default function TermsPage() {
                 laws of your jurisdiction before reusing it outside personal reading. For full term rules, trademark
                 notices, and our notice &amp; takedown procedure, review{' '}
                 <Link
-                  href={ROUTES.COPYRIGHT}
+                  href={ROUTES.COPYRIGHT} prefetch={false}
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-0.5"
                 >
                   <span>Copyright &amp; Public Domain Governance</span>
@@ -175,6 +175,7 @@ export default function TermsPage() {
                 account and synced library at any time via{' '}
                 <Link
                   href={`${ROUTES.ACCOUNT}?tab=security`}
+                  prefetch={false}
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
                 >
                   Account Security
@@ -238,7 +239,7 @@ export default function TermsPage() {
               joining a mutual Symposium). This license terminates immediately when you delete the content or your account,
               as detailed in our{' '}
               <Link
-                href={ROUTES.PRIVACY}
+                href={ROUTES.PRIVACY} prefetch={false}
                 className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
               >
                 Privacy Architecture
@@ -266,7 +267,7 @@ export default function TermsPage() {
               ebooks. Hosted deployments rely on third-party infrastructure processors including Vercel, Supabase, and
               Cloudflare, as described in our{' '}
               <Link
-                href={ROUTES.PRIVACY}
+                href={ROUTES.PRIVACY} prefetch={false}
                 className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
               >
                 Privacy Architecture

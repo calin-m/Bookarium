@@ -13,6 +13,7 @@ export const MAX_SHARED_BOOK_METADATA_ENTRIES = 1000;
 
 export interface SharedBookMetadataCacheEntry {
   book: GenericBookInput;
+  contentFormat?: 'txt' | 'epub' | 'html_zip' | 'none' | null;
   expiresAt: number;
 }
 

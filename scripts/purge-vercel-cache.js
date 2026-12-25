@@ -13,7 +13,7 @@
  * @module scripts/purge-vercel-cache
  * @scope Post-ingestion and R2 CDN invalidation CLI purging tagged Vercel Edge Cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`).
  * @invariant Exit with status `0` cleanly (`skipped: true`) whenever `VERCEL_API_TOKEN` or `VERCEL_PROJECT_ID` is absent or `--dry-run` is active, so community forks and credential-free local runs never fail.
- * @invariant Allowlist cache tag formats strictly against `VALID_TAG_REGEX`, enforce `ALLOWED_PURGE_TARGETS` (`production` | `preview`), apply bounded `Retry-After` / exponential retries (`<= 5` retries) on `429`/`5xx`, and log unified `H2` status markdown (`## 🧹 Vercel Edge Cache Purge`) to `$GITHUB_STEP_SUMMARY`.
+ * @invariant Allowlist cache tag formats strictly against `VALID_TAG_REGEX`, enforce `ALLOWED_PURGE_TARGETS` (`production` | `preview`), default to SWR `invalidate-by-tags` (opt-in `--hard-delete` for `dangerously-delete-by-tags`), chunk requests at `MAX_TAGS_PER_PURGE_REQUEST = 16`, apply bounded `Retry-After` / exponential retries (`<= 5` retries) on `429`/`5xx`, and log unified `H2` status markdown (`## 🧹 Vercel Edge Cache Purge`) to `$GITHUB_STEP_SUMMARY`.
  * @rationale Prevents stale Vercel Edge cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`) after Sunday catalog/R2/quote/translation syncs or manual R2 overwrites/deletions while preserving zero-key fork safety and explicit CI observability.
  * @adr ADR-080, ADR-083, ADR-085
  */
@@ -21,21 +21,26 @@
 const fs = require('fs');
 const { escapeMarkdownCell, appendStepSummaryBestEffort } = require('./lib/cli-common');
 
-const VERCEL_EDGE_CACHE_PURGE_ENDPOINT =
+const VERCEL_EDGE_CACHE_INVALIDATE_ENDPOINT =
+  'https://api.vercel.com/v1/edge-cache/invalidate-by-tags';
+const VERCEL_EDGE_CACHE_HARD_DELETE_ENDPOINT =
   'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags';
+const VERCEL_EDGE_CACHE_PURGE_ENDPOINT = VERCEL_EDGE_CACHE_INVALIDATE_ENDPOINT;
 const DEFAULT_CACHE_TAGS = ['catalog', 'quotes', 'translations'];
 const DEFAULT_PURGE_TARGET = 'production';
 const ALLOWED_PURGE_TARGETS = new Set(['production', 'preview']);
 const VALID_TAG_REGEX = /^[a-z0-9][a-z0-9:_-]{0,63}$/i;
+const MAX_TAGS_PER_PURGE_REQUEST = 16;
 const PURGE_REQUEST_TIMEOUT_MS = 15_000;
 
 /**
- * Parses CLI flags (`--tags=a,b`, `--target=production|preview`, `--dry-run`, `--max-retries=N`).
+ * Parses CLI flags (`--tags=a,b`, `--target=production|preview`, `--hard-delete`, `--dry-run`, `--max-retries=N`).
  */
 function parsePurgeCliArgs(argv = []) {
   const options = {
     tags: [...DEFAULT_CACHE_TAGS],
     target: DEFAULT_PURGE_TARGET,
+    hardDelete: false,
     dryRun: false,
     maxRetries: 2,
   };
@@ -43,6 +48,8 @@ function parsePurgeCliArgs(argv = []) {
   for (const arg of argv) {
     if (arg === '--dry-run') {
       options.dryRun = true;
+    } else if (arg === '--hard-delete') {
+      options.hardDelete = true;
     } else if (arg.startsWith('--tags=')) {
       const rawTags = arg.slice('--tags='.length);
       const parsedTags = [];
@@ -72,15 +79,18 @@ function parsePurgeCliArgs(argv = []) {
 }
 
 /**
- * Constructs the canonical Vercel Edge Cache tag-deletion URL with encoded query parameters.
+ * Constructs the canonical Vercel Edge Cache invalidation/deletion URL with encoded query parameters.
  */
-function buildVercelCachePurgeUrl(projectId, teamId = '') {
+function buildVercelCachePurgeUrl(projectId, teamId = '', options = {}) {
   const cleanProjectId = typeof projectId === 'string' ? projectId.trim() : '';
   if (!cleanProjectId) {
     throw new Error('VERCEL_PROJECT_ID is required to build Vercel Edge Cache purge URL.');
   }
 
-  const url = new URL(VERCEL_EDGE_CACHE_PURGE_ENDPOINT);
+  const endpoint = options.hardDelete
+    ? VERCEL_EDGE_CACHE_HARD_DELETE_ENDPOINT
+    : VERCEL_EDGE_CACHE_INVALIDATE_ENDPOINT;
+  const url = new URL(endpoint);
   url.searchParams.set('projectIdOrName', cleanProjectId);
 
   const cleanTeamId = typeof teamId === 'string' ? teamId.trim() : '';
@@ -208,12 +218,16 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
     };
   }
 
-  const purgeUrl = buildVercelCachePurgeUrl(projectId, teamId);
+  const hardDelete = Boolean(options.hardDelete);
+  const endpoint = hardDelete
+    ? VERCEL_EDGE_CACHE_HARD_DELETE_ENDPOINT
+    : VERCEL_EDGE_CACHE_INVALIDATE_ENDPOINT;
+  const purgeUrl = buildVercelCachePurgeUrl(projectId, teamId, { hardDelete });
 
   if (options.dryRun) {
-    const details = `Dry run enabled — target endpoint verified (${VERCEL_EDGE_CACHE_PURGE_ENDPOINT}; project/team IDs redacted).`;
+    const details = `Dry run enabled — target endpoint verified (${endpoint}; project/team IDs redacted).`;
     logger.log(
-      `[Edge Cache Purge] Dry run — would purge tags [${tags.join(', ')}] on target "${target}".`
+      `[Edge Cache Purge] Dry run — would ${hardDelete ? 'hard-delete' : 'invalidate (SWR)'} tags [${tags.join(', ')}] on target "${target}".`
     );
     appendPurgeStepSummary(
       stepSummaryPath,
@@ -232,6 +246,7 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
       reason: 'dry-run',
       tags,
       target,
+      hardDelete,
       url: purgeUrl,
       attempts: 0,
     };
@@ -253,96 +268,121 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
       ? options.timeoutMs
       : PURGE_REQUEST_TIMEOUT_MS;
 
+  const tagBatches = [];
+  for (let i = 0; i < tags.length; i += MAX_TAGS_PER_PURGE_REQUEST) {
+    tagBatches.push(tags.slice(i, i + MAX_TAGS_PER_PURGE_REQUEST));
+  }
+
   let lastError = null;
-  let attempts = 0;
+  let totalAttempts = 0;
+  let lastStatus = 200;
 
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    attempts = attempt + 1;
-    let response = null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  for (let batchIdx = 0; batchIdx < tagBatches.length; batchIdx++) {
+    const batchTags = tagBatches[batchIdx];
+    let batchSucceeded = false;
+    let batchAttempts = 0;
 
-    try {
-      response = await fetchFn(purgeUrl, {
-        method: 'POST',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'User-Agent': 'Bookarium-EdgeCache-Purge/1.0',
-        },
-        body: JSON.stringify({ tags, target }),
-      });
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      batchAttempts = attempt + 1;
+      totalAttempts++;
+      let response = null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-      if (response && response.ok) {
-        const details = `HTTP ${response.status} after ${attempts} attempt(s).`;
-        logger.log(
-          `[Edge Cache Purge] Purged tags [${tags.join(', ')}] on "${target}" (${details}).`
-        );
-        appendPurgeStepSummary(
-          stepSummaryPath,
-          buildStepSummaryMarkdown({
-            statusLabel: 'Purged',
-            tags,
-            target,
-            details,
-          }),
-          logger,
-          fsImpl
-        );
-        return {
-          purged: true,
-          skipped: false,
-          status: response.status,
+      try {
+        response = await fetchFn(purgeUrl, {
+          method: 'POST',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'User-Agent': 'Bookarium-EdgeCache-Purge/1.0',
+          },
+          body: JSON.stringify({ tags: batchTags, target }),
+        });
+
+        if (response && response.ok) {
+          lastStatus = response.status;
+          batchSucceeded = true;
+          break;
+        }
+
+        const status = response ? response.status : 0;
+        let responseBody = '';
+        if (response && typeof response.text === 'function') {
+          try {
+            responseBody = String(await response.text()).replace(/\s+/g, ' ').trim().slice(0, 300);
+          } catch {
+            responseBody = '';
+          }
+        }
+
+        const isRetryableStatus = status === 429 || status >= 500;
+        const errMsg = `Vercel Edge Cache purge failed with HTTP ${status}${responseBody ? `: ${responseBody}` : ''}`;
+        lastError = new Error(errMsg);
+
+        if (isRetryableStatus && attempt < maxRetries) {
+          const delayMs = computeRetryDelayMs(response, attempt, baseRetryDelayMs);
+          logger.log(
+            `[Edge Cache Purge] Transient HTTP ${status} on batch ${batchIdx + 1}/${tagBatches.length} attempt ${batchAttempts}/${maxRetries + 1}; retrying in ${delayMs}ms...`
+          );
+          if (delayMs > 0) {
+            await sleepFn(delayMs);
+          }
+          continue;
+        }
+
+        break;
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (attempt < maxRetries) {
+          const delayMs = baseRetryDelayMs > 0 ? baseRetryDelayMs * Math.pow(2, attempt) : 0;
+          logger.log(
+            `[Edge Cache Purge] Network error on batch ${batchIdx + 1}/${tagBatches.length} attempt ${batchAttempts}/${maxRetries + 1} (${lastError.message}); retrying in ${delayMs}ms...`
+          );
+          if (delayMs > 0) {
+            await sleepFn(delayMs);
+          }
+          continue;
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (!batchSucceeded) {
+      totalAttempts = Math.max(totalAttempts, batchAttempts);
+      break;
+    }
+
+    if (batchIdx === tagBatches.length - 1) {
+      const details = `HTTP ${lastStatus} (${hardDelete ? 'hard-delete' : 'SWR invalidate'}) across ${tagBatches.length} batch(es) after ${totalAttempts} attempt(s).`;
+      logger.log(
+        `[Edge Cache Purge] ${hardDelete ? 'Hard-deleted' : 'Invalidated'} tags [${tags.join(', ')}] on "${target}" (${details}).`
+      );
+      appendPurgeStepSummary(
+        stepSummaryPath,
+        buildStepSummaryMarkdown({
+          statusLabel: hardDelete ? 'Hard-Deleted' : 'Purged',
           tags,
           target,
-          url: purgeUrl,
-          attempts,
-        };
-      }
-
-      const status = response ? response.status : 0;
-      let responseBody = '';
-      if (response && typeof response.text === 'function') {
-        try {
-          responseBody = String(await response.text()).replace(/\s+/g, ' ').trim().slice(0, 300);
-        } catch {
-          responseBody = '';
-        }
-      }
-
-      const isRetryableStatus = status === 429 || status >= 500;
-      const errMsg = `Vercel Edge Cache purge failed with HTTP ${status}${responseBody ? `: ${responseBody}` : ''}`;
-      lastError = new Error(errMsg);
-
-      if (isRetryableStatus && attempt < maxRetries) {
-        const delayMs = computeRetryDelayMs(response, attempt, baseRetryDelayMs);
-        logger.log(
-          `[Edge Cache Purge] Transient HTTP ${status} on attempt ${attempts}/${maxRetries + 1}; retrying in ${delayMs}ms...`
-        );
-        if (delayMs > 0) {
-          await sleepFn(delayMs);
-        }
-        continue;
-      }
-
-      break;
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      if (attempt < maxRetries) {
-        const delayMs = baseRetryDelayMs > 0 ? baseRetryDelayMs * Math.pow(2, attempt) : 0;
-        logger.log(
-          `[Edge Cache Purge] Network error on attempt ${attempts}/${maxRetries + 1} (${lastError.message}); retrying in ${delayMs}ms...`
-        );
-        if (delayMs > 0) {
-          await sleepFn(delayMs);
-        }
-        continue;
-      }
-      break;
-    } finally {
-      clearTimeout(timer);
+          details,
+        }),
+        logger,
+        fsImpl
+      );
+      return {
+        purged: true,
+        skipped: false,
+        status: lastStatus,
+        tags,
+        target,
+        hardDelete,
+        url: purgeUrl,
+        attempts: totalAttempts,
+      };
     }
   }
 
@@ -376,6 +416,9 @@ if (require.main === module) {
 
 module.exports = {
   VERCEL_EDGE_CACHE_PURGE_ENDPOINT,
+  VERCEL_EDGE_CACHE_INVALIDATE_ENDPOINT,
+  VERCEL_EDGE_CACHE_HARD_DELETE_ENDPOINT,
+  MAX_TAGS_PER_PURGE_REQUEST,
   DEFAULT_CACHE_TAGS,
   DEFAULT_PURGE_TARGET,
   parsePurgeCliArgs,

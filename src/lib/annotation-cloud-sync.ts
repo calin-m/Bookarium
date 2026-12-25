@@ -1,7 +1,7 @@
 /**
  * @module src/lib/annotation-cloud-sync
  * @scope Personal `user_annotations` cloud synchronization, outbox queueing/flushing, RFC 4122 UUID generation, and facade re-exports for `fellow-marginalia-sync`.
- * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, project explicit allowlisted columns in `ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION`, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
+ * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, select explicit slim `user_annotations` columns (no `select('*')`), project explicit allowlisted columns in `ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION`, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
  * @rationale Isolating personal annotation outbox/sync mechanics and fellow marginalia orchestration keeps `useAnnotationStore.ts` concise while preserving all existing public imports and spy boundaries.
  * @adr ADR-019, ADR-055, ADR-068, ADR-080, ADR-087
  */
@@ -22,9 +22,14 @@ import {
   hasReadableSymposiums,
   hasSyncedFellowshipForUser,
 } from '@/stores/useFellowshipStore';
-import { clearFellowMarginaliaCooldowns } from '@/lib/fellow-marginalia-sync';
+import {
+  buildFellowMarginaliaScope,
+  clearFellowMarginaliaCooldowns,
+  type FellowMarginaliaFetchOptions,
+} from '@/lib/fellow-marginalia-sync';
 
 export {
+  buildFellowMarginaliaScope,
   buildFellowScholarsMap,
   executeEnrichFellowAnnotations,
   executeFetchAllFellowAnnotations,
@@ -36,6 +41,7 @@ export {
   mapRowToFellowAnnotation,
   resolveFellowIdentityMap,
   setOrUpdateFellowMapEntry,
+  type FellowMarginaliaFetchOptions,
 } from '@/lib/fellow-marginalia-sync';
 
 export type HighlightColor = 'yellow' | 'amber' | 'mint' | 'rose' | 'sky' | 'lavender' | 'indigo';
@@ -86,7 +92,7 @@ export interface AnnotationSyncSlice {
       string,
       { username: string; display_name?: string | null; is_public?: boolean | null }
     >,
-    options?: { minSyncIntervalMs?: number }
+    options?: FellowMarginaliaFetchOptions
   ) => Promise<FellowAnnotation[]>;
 }
 
@@ -327,14 +333,34 @@ export function executeAnnotationCloudSync(
         // Flush any pending offline mutations first
         await get().flushOutbox(userId);
 
-        // Fetch cloud annotations
-        const { data, error } = await supabase
-          .from('user_annotations')
-          .select('*')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false });
-
-        if (error) throw error;
+        // Fetch cloud annotations (bounded pagination past PostgREST 1,000-row cap)
+        const PAGE_SIZE = 1000;
+        const MAX_ROWS = 5000;
+        const data: Record<string, unknown>[] = [];
+        for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+          const baseQuery = supabase
+            .from('user_annotations')
+            .select(
+              'id, user_id, book_id, chapter_index, chapter_page, selected_text, color, note, created_at, updated_at'
+            )
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false });
+          const isPaginated = typeof (baseQuery as { range?: unknown }).range === 'function';
+          const res = isPaginated
+            ? await (
+                baseQuery as unknown as {
+                  range: (
+                    from: number,
+                    to: number
+                  ) => PromiseLike<{ data?: unknown; error?: unknown }>;
+                }
+              ).range(offset, offset + PAGE_SIZE - 1)
+            : await baseQuery;
+          if (res?.error) throw res.error;
+          const page = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
+          data.push(...page);
+          if (!isPaginated || page.length < PAGE_SIZE) break;
+        }
 
         const pendingDeleteIds = new Set(
           get()
@@ -464,11 +490,19 @@ export function executeAnnotationCloudSync(
         // caller orchestrates fellow marginalia explicitly or synced fellowship confirmed none exist
         if (!options?.skipFellowAnnotations) {
           const fellowshipSynced = hasSyncedFellowshipForUser(userId);
+          const symposiums = useFellowshipStore.getState().symposiums;
           const canReadFellowMarginalia =
-            !fellowshipSynced ||
-            hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId);
+            !fellowshipSynced || hasReadableSymposiums(symposiums, userId);
           if (canReadFellowMarginalia) {
-            await get().fetchAllFellowAnnotations(userId, undefined, options);
+            const scope =
+              fellowshipSynced || symposiums.length > 0
+                ? buildFellowMarginaliaScope(symposiums, userId)
+                : undefined;
+            await get().fetchAllFellowAnnotations(
+              userId,
+              undefined,
+              scope ? { ...options, scope } : options
+            );
           } else if (get().fellowAnnotations.length > 0) {
             set({ fellowAnnotations: [] });
           }

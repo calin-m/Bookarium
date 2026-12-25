@@ -69,7 +69,7 @@ export {
   type EdgeFirstBookHydrationOptions,
 };
 
-export const MAX_CATALOG_OFFSET = 160_000;
+export const MAX_CATALOG_OFFSET = 48_000;
 
 /**
  * 12-hour cache lifetime (ms) for Quote Pool batches. Over 7 days (Sunday -> Sunday = 14 half-day windows),
@@ -117,6 +117,7 @@ interface CatalogQueryCacheEntry {
 
 interface TranslationQueryCacheEntry {
   results: RelationalTranslationOption[];
+  isGloballyPublicDomain: boolean;
   expiresAt: number;
 }
 
@@ -150,7 +151,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     isExpired: (entry, now) => entry.expiresAt <= now,
   });
   private inFlightCatalogQueries = new Map<string, Promise<CatalogQueryResult>>();
-  private inFlightTranslationQueries = new Map<string, Promise<RelationalTranslationOption[]>>();
+  private inFlightTranslationQueries = new Map<
+    string,
+    Promise<{ translations: RelationalTranslationOption[]; isGloballyPublicDomain: boolean }>
+  >();
   private lastHealthCheckTime = 0;
   private lastHealthCheckResult = false;
   public static readonly HEALTH_CACHE_TTL_MS = 60 * 1000; // 60 seconds
@@ -314,7 +318,13 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
 
           const scanResults = await Promise.all(
             idScanSpecs.map(async (spec) => {
-              const idSelect = supabase.from('books').select('id');
+              let idSelect = supabase.from('books').select('id');
+              if (idSelect && typeof idSelect.eq === 'function') {
+                idSelect = idSelect.eq('copyright', false);
+              }
+              if (idSelect && typeof idSelect.neq === 'function') {
+                idSelect = idSelect.neq('content_format', 'none');
+              }
               if (idSelect && typeof idSelect.order === 'function') {
                 const ordered = idSelect.order(spec.col, { ascending: false });
                 if (ordered && typeof ordered.limit === 'function') {
@@ -667,20 +677,41 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     bookId: number,
     country: string = 'US'
   ): Promise<RelationalTranslationOption[]> {
-    if (!bookId || bookId <= 0) return [];
+    const { translations } = await this.getBookTranslationsWithClearance(bookId, country);
+    return translations;
+  }
+
+  /**
+   * Same relational lookup as `getBookTranslations`, additionally reporting whether every
+   * readable non-copyrighted edition in the pre-country work cluster passes both `US` and
+   * `MX` (`Life+100`) so Edge CDN responses can safely collapse `Vary` to `Accept-Encoding`.
+   */
+  public async getBookTranslationsWithClearance(
+    bookId: number,
+    country: string = 'US'
+  ): Promise<{ translations: RelationalTranslationOption[]; isGloballyPublicDomain: boolean }> {
+    if (!bookId || bookId <= 0) {
+      return { translations: [], isGloballyPublicDomain: true };
+    }
 
     const now = Date.now();
     const jurisdictionRule = getJurisdictionRule(country);
     const cacheKey = `${bookId}:${jurisdictionRule}`;
     const cached = this.getTranslationCache().get(cacheKey, now);
     if (cached) {
-      return [...cached.results];
+      return {
+        translations: [...cached.results],
+        isGloballyPublicDomain: cached.isGloballyPublicDomain,
+      };
     }
 
     const { promise } = coalesceInFlightWithLeader(
       this.inFlightTranslationQueries,
       cacheKey,
-      async (): Promise<RelationalTranslationOption[]> => {
+      async (): Promise<{
+        translations: RelationalTranslationOption[];
+        isGloballyPublicDomain: boolean;
+      }> => {
         try {
           const supabase = this.getSupabase();
 
@@ -704,9 +735,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           if (!workMappings || workMappings.length === 0) {
             this.getTranslationCache().set(cacheKey, {
               results: [],
+              isGloballyPublicDomain: true,
               expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
             });
-            return [];
+            return { translations: [], isGloballyPublicDomain: true };
           }
 
           const workIds = (workMappings as { work_id: string }[]).map((w) => w.work_id);
@@ -731,9 +763,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           if (!clusterEditions || clusterEditions.length === 0) {
             this.getTranslationCache().set(cacheKey, {
               results: [],
+              isGloballyPublicDomain: true,
               expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
             });
-            return [];
+            return { translations: [], isGloballyPublicDomain: true };
           }
 
           const rawEditions = clusterEditions as {
@@ -786,8 +819,26 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           }[];
 
           // Filter out any edition that is under copyright, unarchived ('none'), or restricted in the caller's jurisdiction
-          const allowedBooks = typedBooks.filter((b) => {
-            if (b.copyright === true || b.content_format === 'none') return false;
+          const readableClusterBooks = typedBooks.filter(
+            (b) => b.copyright !== true && b.content_format !== 'none'
+          );
+          const isGloballyPublicDomain = readableClusterBooks.every((b) => {
+            const evalInput = {
+              id: b.id,
+              title: b.title,
+              authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
+              translators: Array.isArray(b.translators)
+                ? (b.translators as unknown as Author[])
+                : [],
+              copyright: b.copyright ?? false,
+            };
+            return (
+              isBookPublicDomainInJurisdiction(evalInput, 'US').isAllowed &&
+              isBookPublicDomainInJurisdiction(evalInput, 'MX').isAllowed
+            );
+          });
+
+          const allowedBooks = readableClusterBooks.filter((b) => {
             const evaluation = isBookPublicDomainInJurisdiction(
               {
                 id: b.id,
@@ -830,9 +881,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
 
           this.getTranslationCache().set(cacheKey, {
             results: sorted,
+            isGloballyPublicDomain,
             expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
           });
-          return sorted;
+          return { translations: sorted, isGloballyPublicDomain };
         } catch (err: unknown) {
           if (err instanceof CatalogProviderError) {
             throw err;
@@ -847,7 +899,10 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
     );
 
     const resolved = await promise;
-    return [...resolved];
+    return {
+      translations: [...resolved.translations],
+      isGloballyPublicDomain: resolved.isGloballyPublicDomain,
+    };
   }
 }
 

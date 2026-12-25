@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import type { SymposiumSessionRow } from '@/types/database.types';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { cleanBookTitle, isPlaceholderTitle, isPlaceholderAuthor } from '@/lib/book-metadata';
@@ -21,9 +22,11 @@ import {
   type Annotation,
   type FellowAnnotation,
   type AnnotationOutboxAction,
+  type FellowMarginaliaFetchOptions,
   MAX_ANNOTATION_TEXT_LENGTH,
   MAX_ANNOTATION_NOTE_LENGTH,
   appendAnnotationOutboxItem,
+  buildFellowMarginaliaScope,
   buildFellowScholarsMap,
   executeAnnotationCloudSync,
   executeDeleteCloudAnnotation,
@@ -73,7 +76,7 @@ export interface AnnotationState {
       string,
       { username: string; display_name?: string | null; is_public?: boolean | null }
     >,
-    options?: { minSyncIntervalMs?: number }
+    options?: FellowMarginaliaFetchOptions
   ) => Promise<FellowAnnotation[]>;
   fetchFellowAnnotationsForBook: (
     bookId: number,
@@ -82,7 +85,7 @@ export interface AnnotationState {
       string,
       { username: string; display_name?: string | null; is_public?: boolean | null }
     >,
-    options?: { minSyncIntervalMs?: number }
+    options?: FellowMarginaliaFetchOptions
   ) => Promise<FellowAnnotation[]>;
   enrichFellowAnnotations: (
     fellowScholarsMap?: Record<
@@ -196,16 +199,29 @@ export const useAnnotationStore = create<AnnotationState>()(
           getAnnotationLastSyncedAt
         ),
 
-      fetchFellowAnnotationsForBook: (bookId, currentUserId, fellowScholarsMap, options) =>
-        executeFetchFellowAnnotationsForBook(
+      fetchFellowAnnotationsForBook: (bookId, currentUserId, fellowScholarsMap, options) => {
+        const effectiveOptions =
+          options?.scope || !currentUserId
+            ? options
+            : (() => {
+                const symposiums = useFellowshipStore.getState().symposiums;
+                return symposiums.length > 0
+                  ? {
+                      ...options,
+                      scope: buildFellowMarginaliaScope(symposiums, currentUserId, bookId),
+                    }
+                  : options;
+              })();
+        return executeFetchFellowAnnotationsForBook(
           bookId,
           currentUserId,
           fellowScholarsMap,
-          options,
+          effectiveOptions,
           get,
           set,
           getAnnotationLastSyncedAt
-        ),
+        );
+      },
 
       queueOutboxAction: (action) => {
         appendAnnotationOutboxItem(set, action, true);

@@ -139,7 +139,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
           >
             Sign In / Sign Up
           </Button>
-          <Link href={ROUTES.HOME}>
+          <Link href={ROUTES.HOME} prefetch={false}>
             <Button variant="outline" size="md" className="font-mono text-xs uppercase">
               Browse Catalog
             </Button>

@@ -1,8 +1,8 @@
 /**
  * @module src/stores/useHabitsStore
  * @scope Reading streak telemetry (`MIN_STREAK_DURATION_SECONDS = 300`), daily activity calendar, annual reading goal tracking, unified immersion counters (`recordImmersionDuration`), and write-only pre-sign-out sync flushing (`flushPendingSync`).
- * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` holds.
- * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `habitsSyncController` whenever debounce timers or dirty updates are pending, flush pending edits cleanly on voluntary sign-out via `flushPendingSync(userId)`, and reset timers cleanly on factory resets.
+ * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` or `isPassiveDefaultRow` holds.
+ * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `habitsSyncController` whenever debounce timers or dirty updates are pending, batch routine immersion duration cloud flushes on a leading `HABITS_CLOUD_SYNC_DEBOUNCE_MS` (`300_000ms`) window while flushing streak-day unlocks quickly (`HABITS_STREAK_UNLOCK_DEBOUNCE_MS = 2_000ms`), select explicit slim `user_reading_habits` columns (no `select('*')`), flush pending edits cleanly on voluntary sign-out or exit via `flushPendingSync(userId)`, and reset timers cleanly on factory resets.
  * @rationale Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while `habitsSyncController` coalescing, pre-sign-out flushing, and strict ISO date filtering protect native `DATE[]` storage against malformed or lost telemetry.
  * @adr ADR-027, ADR-080, ADR-086, ADR-087
  */
@@ -97,6 +97,11 @@ export interface HabitsState {
   };
 }
 
+export const HABITS_CLOUD_SYNC_DEBOUNCE_MS = 300_000;
+export const HABITS_STREAK_UNLOCK_DEBOUNCE_MS = 2_000;
+const HABITS_SELECT_COLUMNS =
+  'user_id, annual_goal, annual_goal_year, active_dates, total_reading_seconds, total_listening_seconds, completed_books_count, updated_at';
+
 let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 const habitsSyncController = createUserSyncController();
 
@@ -117,10 +122,9 @@ function recordImmersionDuration(
   const currentDaily = get().dailyActivitySeconds;
   const newDailyToday = (currentDaily[todayStr] || 0) + rounded;
   const currentDates = get().activeDates;
-  const nextDates =
-    newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr)
-      ? [...currentDates, todayStr].sort()
-      : currentDates;
+  const didUnlockStreakToday =
+    newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr);
+  const nextDates = didUnlockStreakToday ? [...currentDates, todayStr].sort() : currentDates;
 
   set((state) => ({
     [channel]: state[channel] + rounded,
@@ -130,14 +134,25 @@ function recordImmersionDuration(
 
   if (userId) {
     habitsSyncController.markDirtyIfInFlight(userId);
-    if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-    syncDebounceTimer = setTimeout(() => {
-      syncDebounceTimer = null;
-      if (habitsSyncController.isInFlight(userId)) {
-        habitsSyncController.markDirty(userId);
-      }
-      get().syncWithCloud(userId).catch(() => {});
-    }, 2000);
+    if (didUnlockStreakToday) {
+      if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        syncDebounceTimer = null;
+        if (habitsSyncController.isInFlight(userId)) {
+          habitsSyncController.markDirty(userId);
+        }
+        get().syncWithCloud(userId).catch(() => {});
+      }, HABITS_STREAK_UNLOCK_DEBOUNCE_MS);
+    } else if (syncDebounceTimer === null) {
+      // Leading-window batching: do not reset the 5-minute timer on every 60s tick
+      syncDebounceTimer = setTimeout(() => {
+        syncDebounceTimer = null;
+        if (habitsSyncController.isInFlight(userId)) {
+          habitsSyncController.markDirty(userId);
+        }
+        get().syncWithCloud(userId).catch(() => {});
+      }, HABITS_CLOUD_SYNC_DEBOUNCE_MS);
+    }
   }
 }
 
@@ -228,7 +243,7 @@ export const useHabitsStore = create<HabitsState>()(
               }
               const { data, error } = await supabase
                 .from('user_reading_habits')
-                .select('*')
+                .select(HABITS_SELECT_COLUMNS)
                 .eq('user_id', userId)
                 .maybeSingle();
 
@@ -326,6 +341,19 @@ export const useHabitsStore = create<HabitsState>()(
               );
 
               if (isRemoteAlreadyConverged) {
+                habitsSyncController.markSynced(userId);
+                return;
+              }
+
+              const isPassiveDefaultRow =
+                !data &&
+                mergedDates.length === 0 &&
+                mergedReadingSeconds === 0 &&
+                mergedListeningSeconds === 0 &&
+                mergedGoal === 12 &&
+                mergedCompletedBooksCount === 0 &&
+                !mergedGoalUpdatedAt;
+              if (isPassiveDefaultRow) {
                 habitsSyncController.markSynced(userId);
                 return;
               }

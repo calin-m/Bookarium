@@ -62,7 +62,7 @@ describe('GET /covers/[file] crawler-accessible R2 JPEG cover handler', () => {
     expect(botRes.headers.get('Cache-Control')).toBe(
       'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000'
     );
-    expect(botRes.headers.get('Vercel-Cache-Tag')).toBe('covers');
+    expect(botRes.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:1342');
     expect(botRes.headers.get('Vary')).toBe('Accept-Encoding');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

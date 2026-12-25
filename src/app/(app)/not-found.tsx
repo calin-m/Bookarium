@@ -34,13 +34,13 @@ export default function NotFound() {
         </div>
 
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href={ROUTES.CATALOG} className="w-full sm:w-auto">
+          <Link href={ROUTES.CATALOG} prefetch={false} className="w-full sm:w-auto">
             <Button variant="primary" className="w-full gap-2">
               <BookOpen className="w-4 h-4" />
               Explore Public Catalog
             </Button>
           </Link>
-          <Link href={ROUTES.BOOKSHELF} className="w-full sm:w-auto">
+          <Link href={ROUTES.BOOKSHELF} prefetch={false} className="w-full sm:w-auto">
             <Button variant="outline" className="w-full gap-2">
               <Library className="w-4 h-4" />
               My Bookshelf

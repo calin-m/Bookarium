@@ -167,7 +167,7 @@ describe('useReaderStore', () => {
       expect(useReaderStore.getState().getReadingPosition(bookId)).toEqual(position);
     });
 
-    it('debounces cloud upsert by 2000ms when authenticated', async () => {
+    it('debounces cloud upsert by 12000ms when authenticated', async () => {
       const mockUpsert = vi.fn().mockResolvedValue({ error: null });
       mockFrom.mockReturnValue({ upsert: mockUpsert });
 
@@ -197,8 +197,8 @@ describe('useReaderStore', () => {
       useReaderStore.getState().saveReadingPosition(bookId, pos2);
       expect(mockUpsert).not.toHaveBeenCalled();
 
-      // Complete 2000ms debounce
-      vi.advanceTimersByTime(2000);
+      // Complete 12000ms debounce
+      vi.advanceTimersByTime(12_000);
 
       expect(mockFrom).toHaveBeenCalledWith('reading_progress');
       expect(mockUpsert).toHaveBeenCalledTimes(1);
@@ -277,7 +277,7 @@ describe('useReaderStore', () => {
       useReaderStore.getState().setProgress(1342, 10);
       useReaderStore.getState().saveReadingPosition(1342, pos);
 
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(12_000);
 
       expect(useReaderStore.getState().readingPositions[1342]).toMatchObject({
         bookTitle: 'Pride and Prejudice',
@@ -1922,7 +1922,7 @@ describe('useReaderStore', () => {
         useReaderStore.getState().setProgress(1342, 0);
 
         // Debounced flush skips Supabase upload (returns false) and scrubs ghost #1342 from dirtyPositionBookIds
-        await vi.advanceTimersByTimeAsync(2000);
+        await vi.advanceTimersByTimeAsync(12_000);
         expect(restartUpsertSpy).not.toHaveBeenCalled();
         expect(useReaderStore.getState().dirtyPositionBookIds).toEqual([]);
 

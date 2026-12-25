@@ -258,13 +258,19 @@ jobs:
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
         run: |
           set -euo pipefail
+          if [ -s "r2-swr-purge-tags.txt" ]; then
+            SWR_TAGS="$(tr -d ' \r\n' < r2-swr-purge-tags.txt)"
+            if [ -n "$SWR_TAGS" ]; then
+              node scripts/purge-vercel-cache.js --tags="$SWR_TAGS"
+            fi
+          fi
           if [ ! -s "r2-purge-tags.txt" ]; then
-            echo "No R2 assets were pruned or force-overwritten; skipping Edge CDN purge cleanly."
+            echo "No R2 assets were pruned or force-overwritten; skipping hard-delete Edge CDN purge cleanly."
             exit 0
           fi
           PURGE_TAGS="$(tr -d ' \r\n' < r2-purge-tags.txt)"
           if [ -z "$PURGE_TAGS" ]; then
-            echo "No non-empty purge tags generated; skipping Edge CDN purge cleanly."
+            echo "No non-empty purge tags generated; skipping hard-delete Edge CDN purge cleanly."
             exit 0
           fi
-          node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS"
+          node scripts/purge-vercel-cache.js --tags="$PURGE_TAGS" --hard-delete

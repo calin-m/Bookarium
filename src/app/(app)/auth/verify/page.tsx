@@ -118,7 +118,7 @@ export default async function AuthVerifyPage({ searchParams }: VerifyPageProps) 
             </div>
             <div className="pt-2">
               <Link
-                href={ROUTES.HOME}
+                href={ROUTES.HOME} prefetch={false}
                 className="inline-flex items-center justify-center rounded-xl bg-primary text-primary-foreground px-4 py-2.5 text-xs font-mono font-semibold uppercase tracking-wide hover:opacity-90 transition-opacity"
               >
                 Return Home
@@ -157,7 +157,7 @@ export default async function AuthVerifyPage({ searchParams }: VerifyPageProps) 
 
             <div className="text-center">
               <Link
-                href={ROUTES.HOME}
+                href={ROUTES.HOME} prefetch={false}
                 className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
               >
                 Cancel and return home

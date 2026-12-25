@@ -2,7 +2,7 @@
 /**
  * Bookarium — R2-Only Featured Quotes Extraction & Sync Pipeline
  *
- * Resolves Two-Tier quote candidates via `--diff-file=quote-diff.json` (or `idx_books_download_count` + `books_pkey`
+ * Resolves Two-Tier quote candidates via `--diff-file=quote-diff.json` (or `idx_books_readable_download_count` + `books_pkey`
  * primary-key scans) and scans populated rows via `idx_books_with_quotes_popular`,
  * reading unabridged texts strictly from private Cloudflare R2 (`books/<id>.txt.gz`, `0s` delay, zero Project Gutenberg
  * mirror requests), extracts `10–16` multi-quote spreads per volume, and updates `public.books.quotes` JSONB.
@@ -183,7 +183,7 @@ function computeScheduleWindowMs(seedTimestampIso, minHours = 1, maxHours = 2) {
  * invoked with the manual `--schedule-gate` flag (scheduled weekly Sunday runs chain
  * directly inside `catalog-sync.yml`, while standalone `quotes-sync.yml` dispatches manually).
  * Queries `books_pkey` via `.in('id', chunk).neq('quotes', '[]')` across the
- * candidate pool IDs (`idx_books_download_count` + `books_pkey`) so PostgreSQL
+ * candidate pool IDs (`idx_books_readable_download_count` + `books_pkey`) so PostgreSQL
  * never performs a 78,000-row table scan.
  */
 async function evaluateScheduleGate(supabase, options, nowMs = Date.now()) {
@@ -1091,7 +1091,7 @@ async function pruneOutOfWindowBookQuotes(
 
 /**
  * Read-only Two-Tier pool scan shared by automatic batches and manual `--ids` tier labelling:
- * Tier 1 (`Top 500 Popular` via `idx_books_download_count` + Priority Hero IDs) and
+ * Tier 1 (`Top 500 Popular` via `idx_books_readable_download_count` + Priority Hero IDs) and
  * Tier 2 (`Rolling 64 Most Recent` via `books_pkey (id DESC)`). Never writes to the database.
  */
 async function scanTwoTierPools(supabase, options) {
@@ -1113,9 +1113,16 @@ async function scanTwoTierPools(supabase, options) {
       row.languages.includes('en'));
 
   const popularScanLimit = Math.max(popularPoolLimit * 2, 1000);
-  const { data: popularRaw, error: popularErr } = await supabase
+  let popularQuery = supabase
     .from('books')
-    .select('id, title, authors, translators, subjects, languages, copyright, download_count, content_format')
+    .select('id, title, authors, translators, subjects, languages, copyright, download_count, content_format');
+  if (popularQuery && typeof popularQuery.eq === 'function') {
+    popularQuery = popularQuery.eq('copyright', false);
+  }
+  if (popularQuery && typeof popularQuery.neq === 'function') {
+    popularQuery = popularQuery.neq('content_format', 'none');
+  }
+  const { data: popularRaw, error: popularErr } = await popularQuery
     .order('download_count', { ascending: false })
     .limit(popularScanLimit);
 
@@ -1544,7 +1551,7 @@ function writeStepSummary(filePath, markdown, logger = console, fsImpl = fs) {
  * Queries `public.books` for the next batch of candidate volumes to populate with quotes
  * using a Zero-Timeout Index-Aligned ID-First query sequence (<15ms total):
  * 1. Fetches `quotedIds` via `idx_books_with_quotes_popular` (`<2ms`).
- * 2. Scans Tier 1 (`Top 500 Popular`) via `idx_books_download_count` without `content`/`quotes`/GIN filters (`<5ms`).
+ * 2. Scans Tier 1 (`Top 500 Popular`) via `idx_books_readable_download_count` without `content`/`quotes`/GIN filters (`<5ms`).
  * 3. Scans Tier 2 (`Rolling 64 Most Recent`) via Primary Key `books_pkey (id DESC)` without `content`/`quotes`/GIN filters (`<2ms`).
  * 4. Hydrates `quotes` and `content` ONLY for the `<= 50` selected batch IDs via `.in('id', selectedIds)` (`<3ms`).
  */
@@ -2217,6 +2224,20 @@ if (require.main === module) {
   }
   runFeaturedQuotesSync(cliOptions, { stepSummaryPath: process.env.GITHUB_STEP_SUMMARY })
     .then((res) => {
+      if (process.env.GITHUB_OUTPUT && !cliOptions.dryRun) {
+        const quotesMutated = Boolean(
+          res && ((res.updated || 0) > 0 || (res.pruned || 0) > 0)
+        );
+        try {
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `quotes_mutated=${quotesMutated ? 'true' : 'false'}\n`,
+            'utf8'
+          );
+        } catch {
+          // Non-blocking GITHUB_OUTPUT write
+        }
+      }
       process.exit(shouldFailFeaturedQuotesRun(res) ? 1 : 0);
     })
     .catch((err) => {

@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { MAX_DAILY_ACTIVITY_DAYS, useHabitsStore } from './useHabitsStore';
+import {
+  HABITS_CLOUD_SYNC_DEBOUNCE_MS,
+  HABITS_STREAK_UNLOCK_DEBOUNCE_MS,
+  MAX_DAILY_ACTIVITY_DAYS,
+  useHabitsStore,
+} from './useHabitsStore';
 
 const { mockMaybeSingle, mockUpsert } = vi.hoisted(() => ({
   mockMaybeSingle: vi.fn(),
@@ -499,6 +504,22 @@ describe('useHabitsStore', () => {
     }
   });
 
+  it('skips empty default row upsert for passive accounts with no remote habits row', async () => {
+    useHabitsStore.setState({
+      annualGoal: 12,
+      annualGoalYear: 2026,
+      goalUpdatedAt: null,
+      activeDates: [],
+      totalReadingSeconds: 0,
+      totalListeningSeconds: 0,
+    });
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
+
+    await useHabitsStore.getState().syncWithCloud('user-passive-empty');
+    expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
   it('filters malformed non-ISO calendar dates before upserting to native DATE[] user_reading_habits', async () => {
     useHabitsStore.setState({
       annualGoal: 12,
@@ -548,6 +569,8 @@ describe('useHabitsStore', () => {
       expect(mockUpsert).not.toHaveBeenCalled();
 
       // 2. Both reading & listening immersion helpers update shared daily totals and schedule one debounce timer
+      expect(HABITS_CLOUD_SYNC_DEBOUNCE_MS).toBe(300_000);
+      expect(HABITS_STREAK_UNLOCK_DEBOUNCE_MS).toBe(2_000);
       useHabitsStore.getState().addReadingDuration(180, 'user-habits-flush');
       useHabitsStore.getState().addListeningDuration(150, 'user-habits-flush');
       expect(useHabitsStore.getState().totalReadingSeconds).toBe(180);
@@ -567,7 +590,17 @@ describe('useHabitsStore', () => {
       expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
       expect(mockUpsert).toHaveBeenCalledTimes(1);
 
-      await vi.advanceTimersByTimeAsync(2500);
+      await vi.advanceTimersByTimeAsync(HABITS_CLOUD_SYNC_DEBOUNCE_MS + 1000);
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+
+      // 5. Routine immersion ticks after streak unlock batch on a 5-minute leading window without resetting
+      mockMaybeSingle.mockClear();
+      mockUpsert.mockClear();
+      useHabitsStore.getState().addReadingDuration(60, 'user-habits-flush');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mockMaybeSingle).not.toHaveBeenCalled();
+      useHabitsStore.getState().addReadingDuration(60, 'user-habits-flush');
+      await vi.advanceTimersByTimeAsync(HABITS_CLOUD_SYNC_DEBOUNCE_MS - 120_000 + 100);
       expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });

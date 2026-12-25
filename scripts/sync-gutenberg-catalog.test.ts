@@ -323,17 +323,29 @@ describe('sync-gutenberg-catalog parser', () => {
       const testBatch = [{ id: 1, title: 'Book 1' }, { id: 2, title: 'Book 2' }];
       await upsertBatch(mockSupabase, testBatch, 1);
 
-      expect(upsertMock).toHaveBeenCalledWith(testBatch, {
-        onConflict: 'id',
-        ignoreDuplicates: true,
-      });
+      expect(upsertMock).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ id: 1, title: 'Book 1', updated_at: expect.any(String) }),
+          expect.objectContaining({ id: 2, title: 'Book 2', updated_at: expect.any(String) }),
+        ],
+        {
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        }
+      );
 
       // Explicit overwrite mode
       await upsertBatch(mockSupabase, testBatch, 1, false);
-      expect(upsertMock).toHaveBeenLastCalledWith(testBatch, {
-        onConflict: 'id',
-        ignoreDuplicates: false,
-      });
+      expect(upsertMock).toHaveBeenLastCalledWith(
+        [
+          expect.objectContaining({ id: 1, title: 'Book 1', updated_at: expect.any(String) }),
+          expect.objectContaining({ id: 2, title: 'Book 2', updated_at: expect.any(String) }),
+        ],
+        {
+          onConflict: 'id',
+          ignoreDuplicates: false,
+        }
+      );
     });
 
     it('adaptively splits the batch in half when encountering statement timeout', async () => {

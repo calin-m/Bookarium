@@ -334,7 +334,7 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
 
         {draft.isPublic && profileSlug && (
           <Link
-            href={ROUTES.PUBLIC_PROFILE(profileSlug)}
+            href={ROUTES.PUBLIC_PROFILE(profileSlug)} prefetch={false}
             target="_blank"
             rel="noopener noreferrer"
             title={`Open ${ROUTES.PUBLIC_PROFILE(profileSlug)}`}
@@ -543,7 +543,7 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
                 </Button>
                 {profileSlug && (
                   <Link
-                    href={ROUTES.PUBLIC_PROFILE(profileSlug)}
+                    href={ROUTES.PUBLIC_PROFILE(profileSlug)} prefetch={false}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center justify-center p-2.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors shrink-0"

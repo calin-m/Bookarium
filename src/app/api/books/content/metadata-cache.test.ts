@@ -104,7 +104,7 @@ describe('metadata-cache', () => {
 
       expect(result).toEqual(mockSupabaseBook);
       expect(mockFrom).toHaveBeenCalledWith('books');
-      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright');
+      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright, content_format');
       expect(mockEq).toHaveBeenCalledWith('id', 1342);
       expect(mockAbortSignal).toHaveBeenCalled();
       expect(fetchSpy).not.toHaveBeenCalled();

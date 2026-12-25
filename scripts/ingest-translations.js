@@ -669,6 +669,18 @@ Options:
     upsertedCount: supabase && !isDryRun ? upsertedCount : null,
   });
 
+  if (process.env.GITHUB_OUTPUT && !isDryRun) {
+    try {
+      fs.appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `trans_mutated=${upsertedCount > 0 ? 'true' : 'false'}\n`,
+        'utf8'
+      );
+    } catch {
+      // Non-blocking GITHUB_OUTPUT write
+    }
+  }
+
   console.log('\n🎉 Translation Ingestion completed successfully!');
 }
 

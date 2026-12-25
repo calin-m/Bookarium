@@ -132,7 +132,7 @@ describe('src/lib/supabase/middleware', () => {
     }
   });
 
-  it('forwards sanitized User-Agent headers and sets bookarium-client-ip-sync only when auth cookies rotate with non-empty values', async () => {
+  it('forwards sanitized User-Agent headers and does NOT stamp bookarium-client-ip-sync on rotated SSR auth cookies', async () => {
     const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
@@ -174,8 +174,7 @@ describe('src/lib/supabase/middleware', () => {
       expect(
         (capturedOptions?.global as { headers?: Record<string, string> })?.headers?.['user-agent']
       ).toBe('Mozilla/5.0 Chrome/131.0.0.0 Injected: bad');
-      expect(res.cookies.get('bookarium-client-ip-sync')?.value).toBe('1');
-      expect(res.cookies.get('bookarium-client-ip-sync')?.secure).toBe(true);
+      expect(res.cookies.get('bookarium-client-ip-sync')).toBeUndefined();
       expect(res.cookies.get('sb-project-auth-token')?.value).toBe('rotated-jwt');
 
       // Deleting-only setAll must NOT set bookarium-client-ip-sync

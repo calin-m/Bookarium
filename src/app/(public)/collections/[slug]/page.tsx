@@ -12,7 +12,11 @@ import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
-import { MAX_HUB_PAGE, buildDiscoveryHubStructuredData } from '@/lib/seo-hubs';
+import {
+  MAX_HUB_PAGE,
+  buildDiscoveryHubStructuredData,
+  pickVerifiedAuthorsForBooks,
+} from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
   fetchCatalogTaxonomiesByKind,
@@ -91,6 +95,7 @@ export default async function CollectionHubPage({ params }: CollectionHubPagePro
     fetchCatalogTaxonomiesByKind(taxonomy.kind),
     fetchCatalogTaxonomiesByKind('author'),
   ]);
+  const matchedVerifiedAuthors = pickVerifiedAuthorsForBooks(books, verifiedAuthors);
 
   const title = `Free ${taxonomy.label} Books Online`;
   const kindLabel =
@@ -132,7 +137,7 @@ export default async function CollectionHubPage({ params }: CollectionHubPagePro
         filterCatalogHref={`/?bookshelf=${encodeURIComponent(taxonomy.raw_value)}`}
         filterCatalogLabel={`Filter "${taxonomy.label}" in Catalog`}
         siblingLinks={siblingLinks}
-        verifiedAuthors={verifiedAuthors}
+        verifiedAuthors={matchedVerifiedAuthors}
         pagination={{
           currentPage: 1,
           maxPage: MAX_HUB_PAGE,

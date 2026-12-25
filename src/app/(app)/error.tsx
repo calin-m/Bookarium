@@ -44,7 +44,7 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
             <RotateCcw className="w-4 h-4" />
             Try Again
           </Button>
-          <Link href={ROUTES.HOME} className="w-full sm:w-auto">
+          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
             <Button variant="primary" className="w-full gap-2">
               <Home className="w-4 h-4" />
               Return to Catalog

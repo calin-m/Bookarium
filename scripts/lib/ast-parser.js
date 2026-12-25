@@ -1629,7 +1629,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     VERCEL_API_TOKEN: {
       scope: 'GitHub Actions Cache Purge CLI (Optional CI)',
       fallback: 'None (when unset, `scripts/purge-vercel-cache.js` cleanly skips Edge cache invalidation with exit code 0).',
-      purpose: 'Authenticates `POST https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?projectIdOrName={projectId}` at the end of catalog, quote, translation, and conditional `r2-sync.yml` CI workflows and via standalone manual `.github/workflows/cache-purge.yml` runs to purge stale `Vercel-Cache-Tag` entries.',
+      purpose: 'Authenticates `POST https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName={projectId}` (default SWR) or `dangerously-delete-by-tags` (`--hard-delete`) at the end of catalog, quote, translation, and conditional `r2-sync.yml` CI workflows and via standalone manual `.github/workflows/cache-purge.yml` runs to purge stale `Vercel-Cache-Tag` entries (`16` tags/request max).',
     },
     VERCEL_PROJECT_ID: {
       scope: 'GitHub Actions Cache Purge CLI (Optional CI)',
@@ -4270,15 +4270,36 @@ function extractRouteCacheDirectives(rootDirPath) {
     });
   }
 
+  const extractCacheTagPrefix = (node) => {
+    const direct = extractObjectScalarFields(node)?.['Vercel-Cache-Tag'];
+    if (typeof direct === 'string') return direct;
+    if (!Array.isArray(node.properties)) return null;
+    for (const prop of node.properties) {
+      if (prop.type !== 'ObjectProperty') continue;
+      const keyName =
+        prop.key?.type === 'StringLiteral'
+          ? prop.key.value
+          : prop.key?.type === 'Identifier'
+            ? prop.key.name
+            : null;
+      if (keyName === 'Vercel-Cache-Tag' && prop.value?.type === 'TemplateLiteral') {
+        const firstQuasi = prop.value.quasis?.[0]?.value?.cooked || '';
+        return firstQuasi.split(',')[0].trim() || null;
+      }
+    }
+    return null;
+  };
+
   const contentHeadersByMode = { textOrCard: null, archive: null, cover: null };
   if (contentRouteAst) {
     traverse(contentRouteAst, {
       ObjectExpression({ node }) {
         const fields = extractObjectScalarFields(node);
-        if (!fields || !fields['Cache-Control'] || !fields['Vercel-Cache-Tag']) return;
-        if (fields['Vercel-Cache-Tag'] === 'covers') {
-          contentHeadersByMode.cover = fields;
-        } else if (fields['Vercel-Cache-Tag'] === 'book-content') {
+        const tagPrefix = extractCacheTagPrefix(node);
+        if (!fields || !fields['Cache-Control'] || !tagPrefix) return;
+        if (tagPrefix === 'covers') {
+          contentHeadersByMode.cover = { ...fields, 'Vercel-Cache-Tag': 'covers' };
+        } else if (tagPrefix === 'book-content') {
           const hasDispositionProp = Array.isArray(node.properties)
             ? node.properties.some((prop) => {
                 if (prop.type !== 'ObjectProperty') return false;
@@ -4292,9 +4313,9 @@ function extractRouteCacheDirectives(rootDirPath) {
               })
             : false;
           if (hasDispositionProp || fields['Content-Security-Policy']) {
-            contentHeadersByMode.archive = fields;
+            contentHeadersByMode.archive = { ...fields, 'Vercel-Cache-Tag': 'book-content' };
           } else {
-            contentHeadersByMode.textOrCard = fields;
+            contentHeadersByMode.textOrCard = { ...fields, 'Vercel-Cache-Tag': 'book-content' };
           }
         }
       },
@@ -4326,14 +4347,18 @@ function extractRouteCacheDirectives(rootDirPath) {
               ) {
                 cc = prop.value.alternate.value;
               }
-              if (
-                !vary &&
-                propKeyName === 'Vary' &&
-                prop.value?.type === 'CallExpression' &&
-                prop.value.callee?.type === 'Identifier' &&
-                prop.value.callee.name === 'resolveVaryCountryHeader'
-              ) {
-                vary = 'x-vercel-ip-country, Accept-Encoding';
+              if (!vary && propKeyName === 'Vary') {
+                const varyNode =
+                  prop.value?.type === 'ConditionalExpression'
+                    ? prop.value.alternate
+                    : prop.value;
+                if (
+                  varyNode?.type === 'CallExpression' &&
+                  varyNode.callee?.type === 'Identifier' &&
+                  varyNode.callee.name === 'resolveVaryCountryHeader'
+                ) {
+                  vary = 'x-vercel-ip-country, Accept-Encoding';
+                }
               }
             }
           }

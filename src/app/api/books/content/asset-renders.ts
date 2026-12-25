@@ -58,11 +58,12 @@ export function clearBookCardPngCache(): void {
   getBookCardInFlight().clear();
 }
 
-function buildBookCardPngHeaders(varyHeader: string): Record<string, string> {
+function buildBookCardPngHeaders(varyHeader: string, bookId: number): Record<string, string> {
   return {
     'Content-Type': 'image/png',
     'Cache-Control': CONTENT_CARD_CACHE_CONTROL,
     Vary: varyHeader,
+    'Vercel-Cache-Tag': `book-og,book:${bookId}`,
     ...buildApiSecurityHeaders('cross-origin'),
   };
 }
@@ -108,10 +109,11 @@ export async function renderBookCardAssetResponse(options: {
       bookCardPngLru.set(cacheKey, buffer);
     },
     inFlightMap: getBookCardInFlight(),
-    headers: buildBookCardPngHeaders(varyHeader),
+    headers: buildBookCardPngHeaders(varyHeader, bookId),
     imageHeaders: {
       'Cache-Control': CONTENT_CARD_CACHE_CONTROL,
       Vary: varyHeader,
+      'Vercel-Cache-Tag': `book-og,book:${bookId}`,
       ...buildApiSecurityHeaders('cross-origin'),
     },
     buildElement: () => {

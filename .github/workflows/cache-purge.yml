@@ -37,6 +37,11 @@ on:
         options:
           - production
           - preview
+      hard_delete:
+        description: 'Use hard deletion (dangerously-delete-by-tags) instead of default SWR invalidation (invalidate-by-tags). Reserve for urgent legal takedowns or corrupted asset fixes.'
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: 'Dry run (validate secrets & log POST payload without purging Vercel Edge cache)'
         required: false
@@ -75,6 +80,7 @@ jobs:
           INPUT_PURGE_COVERS: ${{ inputs.purge_covers }}
           INPUT_PURGE_BOOK_CONTENT: ${{ inputs.purge_book_content }}
           INPUT_TARGET: ${{ inputs.target }}
+          INPUT_HARD_DELETE: ${{ inputs.hard_delete }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -118,6 +124,9 @@ jobs:
 
           JOINED_TAGS="$(IFS=,; echo "${TAGS[*]}")"
           PURGE_ARGS=("--tags=$JOINED_TAGS" "--target=$INPUT_TARGET")
+          if [ "${INPUT_HARD_DELETE:-false}" = "true" ]; then
+            PURGE_ARGS+=("--hard-delete")
+          fi
           if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
             PURGE_ARGS+=("--dry-run")
           fi

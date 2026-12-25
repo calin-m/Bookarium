@@ -1,6 +1,6 @@
 /**
  * @module src/lib/catalog/seo-hub-data
- * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`, `fetchSsrBookTranslations`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` / `public.book_translations` B-Tree / GIN indexes.
+ * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` B-Tree / GIN indexes.
  * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection `.overlaps('bookshelves', [rawValue])`), `idx_books_languages` (language `.overlaps`), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding SSR queries to 24-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
@@ -42,10 +42,6 @@ import {
 } from '@/lib/seo-hubs';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
-import {
-  supabaseCatalogProvider,
-  type RelationalTranslationOption,
-} from './supabase-provider';
 import {
   CATALOG_METADATA_COLUMNS,
   mapDatabaseBookToCatalogBook,
@@ -798,46 +794,4 @@ export async function fetchPopularBooks(
     0,
     SSR_HUB_BOOK_LIMIT
   );
-}
-
-const JURISDICTION_REPRESENTATIVE_COUNTRY: Partial<Record<JurisdictionRule, string>> = {
-  US_PUBLIC_DOMAIN: 'US',
-  LIFE_70: 'FR',
-  LIFE_80: 'ES',
-  LIFE_100: 'MX',
-};
-
-async function querySsrBookTranslationsRaw(
-  bookId: number,
-  jurisdictionRule: JurisdictionRule
-): Promise<RelationalTranslationOption[]> {
-  const representativeCountry =
-    JURISDICTION_REPRESENTATIVE_COUNTRY[jurisdictionRule] ?? 'US';
-  return supabaseCatalogProvider.getBookTranslations(bookId, representativeCountry);
-}
-
-const fetchCachedSsrBookTranslations = createOptionalDataCache(
-  querySsrBookTranslationsRaw,
-  ['bookarium-ssr-book-translations-v1'],
-  { revalidate: 86400, tags: ['catalog', 'translations'] }
-);
-
-/**
- * Loads copyright-cleared cross-language editions for a volume via `public.book_translations`
- * under a 24h Data Cache keyed strictly by `(bookId, jurisdictionRule)` (`[]` gracefully in Mode 0 or outage).
- */
-export async function fetchSsrBookTranslations(
-  bookId: number,
-  countryCode: string = 'US'
-): Promise<RelationalTranslationOption[]> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || !isSupabaseConfigured()) {
-    return [];
-  }
-  const normalizedCountry = normalizeCountryCode(countryCode);
-  const rule = getJurisdictionRule(normalizedCountry);
-  try {
-    return await fetchCachedSsrBookTranslations(bookId, rule);
-  } catch {
-    return [];
-  }
 }

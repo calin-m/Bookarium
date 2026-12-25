@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import {
+  buildFellowMarginaliaScope,
   buildFellowScholarsMap,
   clearFellowMarginaliaCooldowns,
   executeEnrichFellowAnnotations,
@@ -407,5 +408,63 @@ describe('fellow-marginalia-sync', () => {
     expect(res).toEqual(res2);
     expect(res[0].bookTitle).toBe('Pride and Prejudice');
     expect(res[0].bookAuthor).toBe('Jane Austen');
+  });
+
+  it('buildFellowMarginaliaScope dedupes active/completed symposiums and short-circuits empty scopes with 0 queries', async () => {
+    const scope = buildFellowMarginaliaScope(
+      [
+        {
+          id: 's1',
+          book_id: 1342,
+          host_id: 'u1',
+          fellow_id: 'u2',
+          status: 'active',
+        },
+        {
+          id: 's2',
+          book_id: 84,
+          host_id: 'u3',
+          fellow_id: 'u1',
+          status: 'completed',
+        },
+        {
+          id: 's3',
+          book_id: 2701,
+          host_id: 'u1',
+          fellow_id: 'u4',
+          status: 'pending',
+        },
+      ] as unknown as SymposiumSessionRow[],
+      'u1'
+    );
+    expect(scope).toEqual({
+      bookIds: [1342, 84],
+      partnerIds: ['u2', 'u3'],
+    });
+
+    mockFrom.mockClear();
+    const set = vi.fn();
+    const res = await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { scope: { bookIds: [], partnerIds: [] } },
+      () => ({ annotations: [], fellowAnnotations: [] }),
+      set,
+      () => undefined
+    );
+    expect(res).toEqual([]);
+    expect(mockFrom).not.toHaveBeenCalled();
+
+    const bookRes = await executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { scope: { partnerIds: [] } },
+      () => ({ annotations: [], fellowAnnotations: [] }),
+      set,
+      () => undefined
+    );
+    expect(bookRes).toEqual([]);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 });

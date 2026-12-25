@@ -31,10 +31,14 @@ const NEGATIVE_NOT_FOUND_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const MAX_METADATA_CACHE_ENTRIES = MAX_SHARED_BOOK_METADATA_ENTRIES;
 const MAX_NEGATIVE_NOT_FOUND_ENTRIES = 500;
 const MAX_CACHED_BOOKS = 20;
-const MAX_CACHEABLE_BOOK_CHARS = 1_800_000;
+export const MAX_CACHEABLE_BOOK_CHARS = 1_800_000;
 
 export type BookMetadataResolution =
-  | { status: 'found'; book: GenericBookInput }
+  | {
+      status: 'found';
+      book: GenericBookInput;
+      contentFormat?: 'txt' | 'epub' | 'html_zip' | 'none' | null;
+    }
   | { status: 'not_found' }
   | { status: 'unavailable' }
   | { status: 'unconfigured' };
@@ -152,7 +156,11 @@ export async function resolveBookMetadataStatus(
   const now = Date.now();
   const cached = bookMetadataCache.get(bookId, now);
   if (cached) {
-    return { status: 'found', book: cached.book };
+    return {
+      status: 'found',
+      book: cached.book,
+      ...(cached.contentFormat !== undefined ? { contentFormat: cached.contentFormat } : {}),
+    };
   }
 
   // Tier 2: Check dedicated Supabase PostgreSQL catalog
@@ -165,7 +173,7 @@ export async function resolveBookMetadataStatus(
       const supabase = createClient();
       const { data, error } = await supabase
         .from('books')
-        .select('id, title, authors, translators, copyright')
+        .select('id, title, authors, translators, copyright, content_format')
         .eq('id', bookId)
         .abortSignal(AbortSignal.timeout(2500))
         .maybeSingle();
@@ -183,6 +191,13 @@ export async function resolveBookMetadataStatus(
       }
 
       if (data) {
+        const contentFormat =
+          data.content_format === 'txt' ||
+          data.content_format === 'epub' ||
+          data.content_format === 'html_zip' ||
+          data.content_format === 'none'
+            ? data.content_format
+            : null;
         const book = enrichWithFeaturedLifespans(bookId, {
           id: data.id,
           title: data.title,
@@ -192,9 +207,10 @@ export async function resolveBookMetadataStatus(
         });
         setBookMetadataCache(bookId, {
           book,
+          contentFormat,
           expiresAt: now + CACHE_TTL_MS,
         });
-        return { status: 'found', book };
+        return { status: 'found', book, contentFormat };
       }
 
       const missingRowFallback = getFeaturedHeroFallback(bookId);

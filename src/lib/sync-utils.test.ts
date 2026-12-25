@@ -321,6 +321,10 @@ describe('syncAllStoresWithCloud', () => {
     await syncAllStoresWithCloud('user-sym-1', { minSyncIntervalMs: 15_000 });
     expect(fetchAllFellowMock).toHaveBeenCalledWith('user-sym-1', undefined, {
       minSyncIntervalMs: 15_000,
+      scope: {
+        bookIds: [1342],
+        partnerIds: ['fellow-2'],
+      },
     });
 
     useFellowshipStore.setState({ symposiums: [] });

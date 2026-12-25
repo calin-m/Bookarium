@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellowship-cloud-sync
  * @scope Privacy-safe scholar identity resolution, `public.get_fellow_profiles()` hydration, coalesced `reader_circles` / `symposium_sessions` synchronization (`executeFetchFellowshipData`, `fellowshipSyncController` via `createUserSyncController`), debounced symposium progress uploads (`executeSyncSymposiumProgress`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS`), and write-only pre-sign-out flushing (`executeFlushPendingSymposiumProgress`).
- * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
+ * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), select explicit slim `reader_circles` and `symposium_sessions` column lists (no `select('*')`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
  * @invariant Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing when offline or transiently failing while aborting without re-populating `pendingSymposiumProgress` if `verifyActiveCloudSession` triggers sign-out teardown / account switch).
  * @rationale Keeping `public.profiles` as the single source of truth alongside coalesced RPC hydration and PostgREST filter validation eliminates profile cascade triggers while protecting companion progress across debounced page turns and voluntary sign-out.
  * @adr ADR-033, ADR-055, ADR-068, ADR-080, ADR-086, ADR-087
@@ -77,6 +77,11 @@ export type FellowshipSetState = (
     | Partial<FellowshipSyncSlice>
     | ((state: FellowshipSyncSlice) => Partial<FellowshipSyncSlice>)
 ) => void;
+
+export const READER_CIRCLE_SELECT_COLUMNS =
+  'id, requester_id, recipient_id, status, created_at, updated_at';
+export const SYMPOSIUM_SESSION_SELECT_COLUMNS =
+  'id, book_id, book_title, host_id, fellow_id, status, host_chapter, host_progress, fellow_chapter, fellow_progress, created_at, updated_at';
 
 const fellowshipSyncController = createUserSyncController();
 
@@ -508,12 +513,12 @@ export function executeFetchFellowshipData(
         const [circlesRes, symposiumsRes] = await Promise.all([
           supabase
             .from('reader_circles')
-            .select('*')
+            .select(READER_CIRCLE_SELECT_COLUMNS)
             .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
             .order('created_at', { ascending: false }),
           supabase
             .from('symposium_sessions')
-            .select('*')
+            .select(SYMPOSIUM_SESSION_SELECT_COLUMNS)
             .or(`host_id.eq.${userId},fellow_id.eq.${userId}`)
             .order('updated_at', { ascending: false }),
         ]);

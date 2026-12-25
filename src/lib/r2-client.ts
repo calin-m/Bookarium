@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
 export const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
+const MAX_R2_BOOK_GZIP_BYTES = MAX_R2_BOOK_BYTES;
 export const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 export const R2_DEFAULT_TIMEOUT_MS = 10_000;
@@ -43,6 +44,17 @@ export type R2BookTextFetchResult =
   | { status: 'not_found' }
   | { status: 'unconfigured' }
   | { status: 'error' };
+
+export type R2BookTextStreamFetchResult =
+  | { status: 'ok'; stream: ReadableStream<Uint8Array>; contentLength: null }
+  | { status: 'not_found' }
+  | { status: 'unconfigured' }
+  | { status: 'error' };
+
+export interface R2BookTextStreamOptions {
+  maxCacheChars?: number;
+  onCompleteText?: (fullText: string) => void;
+}
 
 export function isHtmlPayload(contentType: string | null | undefined, bodySnippet?: string): boolean {
   const normalizedType = (contentType || '').trim().toLowerCase();
@@ -726,4 +738,108 @@ export async function fetchR2BookText(
   } catch {
     return { status: 'error' };
   }
+}
+
+function isValidGzipLeadingBytes(chunk: Uint8Array): boolean {
+  return chunk.byteLength >= 2 && chunk[0] === 0x1f && chunk[1] === 0x8b;
+}
+
+const R2_TEXT_STREAM_CHUNK_BYTES = 64 * 1024;
+
+/**
+ * Validates and gunzips `books/<id>.txt.gz` with a strict `MAX_R2_BOOK_BYTES` decompression-bomb
+ * ceiling *before* emitting HTTP `200` headers (so oversized/corrupt payloads fail closed with `502`),
+ * then streams the verified UTF-8 bytes in `64 KiB` `ReadableStream` chunks to bypass Vercel's
+ * `4.5 MB` buffered response limit without manual `Content-Encoding: gzip` passthrough.
+ */
+export async function fetchR2BookTextStream(
+  bookId: number,
+  externalSignal?: AbortSignal,
+  options?: R2BookTextStreamOptions
+): Promise<R2BookTextStreamFetchResult> {
+  if (!isValidR2BookId(bookId)) {
+    return { status: 'error' };
+  }
+
+  const result = await fetchSignedR2Object(
+    `books/${Math.trunc(bookId)}.txt.gz`,
+    MAX_R2_BOOK_GZIP_BYTES,
+    externalSignal
+  );
+  if (result.status !== 'ok') {
+    return result;
+  }
+
+  if (isHtmlPayload(result.contentType)) {
+    return { status: 'error' };
+  }
+
+  const compressedView = new Uint8Array(result.bytes);
+  if (!isValidGzipLeadingBytes(compressedView)) {
+    return { status: 'error' };
+  }
+
+  let decompressed: Buffer;
+  try {
+    decompressed = await gunzipBounded(Buffer.from(result.bytes), MAX_R2_BOOK_BYTES);
+  } catch {
+    return { status: 'error' };
+  }
+
+  if (decompressed.byteLength === 0) {
+    return { status: 'error' };
+  }
+
+  const probeSlice = new TextDecoder('utf-8').decode(
+    decompressed.subarray(0, Math.min(512, decompressed.byteLength))
+  );
+  if (!probeSlice.trim() || isHtmlPayload('text/plain', probeSlice)) {
+    return { status: 'error' };
+  }
+
+  const maxCacheChars =
+    typeof options?.maxCacheChars === 'number' && options.maxCacheChars > 0
+      ? options.maxCacheChars
+      : 0;
+  if (
+    options?.onCompleteText &&
+    maxCacheChars > 0 &&
+    decompressed.byteLength <= maxCacheChars * 4
+  ) {
+    const fullText = new TextDecoder('utf-8').decode(decompressed);
+    if (!fullText.trim()) {
+      return { status: 'error' };
+    }
+    if (fullText.length <= maxCacheChars) {
+      options.onCompleteText(fullText);
+    }
+  }
+
+  const payloadBytes = new Uint8Array(
+    decompressed.buffer,
+    decompressed.byteOffset,
+    decompressed.byteLength
+  );
+  let offset = 0;
+
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= payloadBytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(offset + R2_TEXT_STREAM_CHUNK_BYTES, payloadBytes.byteLength);
+      controller.enqueue(payloadBytes.subarray(offset, end));
+      offset = end;
+    },
+    cancel() {
+      offset = payloadBytes.byteLength;
+    },
+  });
+
+  return {
+    status: 'ok',
+    stream,
+    contentLength: null,
+  };
 }

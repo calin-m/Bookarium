@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { QueryClient } from '@tanstack/react-query';
-import { Providers, useAuthHint, VISIBILITY_SYNC_COOLDOWN_MS } from './providers';
+import {
+  Providers,
+  useAuthHint,
+  VISIBILITY_SYNC_COOLDOWN_MS,
+  SESSION_HEARTBEAT_INTERVAL_MS,
+} from './providers';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -118,7 +123,9 @@ describe('Providers component', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-vis-1');
+    expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-vis-1', {
+      minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+    });
     vi.useRealTimers();
   });
 
@@ -255,10 +262,11 @@ describe('Providers component', () => {
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
   });
 
-  it('suppresses duplicate visibilitychange sync within 60s cooldown, syncs again past 60s, and keeps auth-token-refreshed unthrottled', () => {
+  it('suppresses duplicate visibilitychange sync within 5m cooldown, syncs again past 5m, and keeps auth-token-refreshed unthrottled', () => {
     vi.useFakeTimers();
     try {
-      expect(VISIBILITY_SYNC_COOLDOWN_MS).toBe(60_000);
+      expect(VISIBILITY_SYNC_COOLDOWN_MS).toBe(300_000);
+      expect(SESSION_HEARTBEAT_INTERVAL_MS).toBe(600_000);
       useAuthStore.setState({
         user: { id: 'user-sleep-1', email: 'sleep@example.com' } as unknown as ReturnType<
           typeof useAuthStore.getState
@@ -278,9 +286,9 @@ describe('Providers component', () => {
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();
 
-      // Advance 30s (< 60s visibility cooldown): visibilitychange stays suppressed
+      // Advance 60s (< 5m visibility cooldown): visibilitychange stays suppressed
       act(() => {
-        vi.advanceTimersByTime(30_000);
+        vi.advanceTimersByTime(60_000);
       });
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -304,19 +312,21 @@ describe('Providers component', () => {
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();
 
-      // Past 60s visibility cooldown, returning to tab fires cloud sync again
+      // Past 5m visibility cooldown, returning to tab fires cloud sync again with minSyncIntervalMs
       act(() => {
         vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS);
         document.dispatchEvent(new Event('visibilitychange'));
       });
       expect(syncAllStoresWithCloud).toHaveBeenCalledTimes(1);
-      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1');
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1', {
+        minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+      });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('reconciles server-side session origin on mount and validates active session on online, visibilitychange, and visible 60s polling', () => {
+  it('reconciles server-side session origin on mount and validates active session on online, visibilitychange, and visible 10m polling', () => {
     vi.useFakeTimers();
     const origVerify = useAuthStore.getState().verifyActiveSessionValidity;
     const origReconcile = useAuthStore.getState().reconcileClientSessionOrigin;
@@ -356,19 +366,23 @@ describe('Providers component', () => {
       });
       expect(verifySpy).toHaveBeenCalledTimes(2);
 
-      // Visible 60s interval polls periodically while tab remains visible
+      // Visible 10m interval polls periodically while tab remains visible (60s does not poll)
       act(() => {
         vi.advanceTimersByTime(60_000);
       });
+      expect(verifySpy).toHaveBeenCalledTimes(2);
+      act(() => {
+        vi.advanceTimersByTime(SESSION_HEARTBEAT_INTERVAL_MS - 60_000);
+      });
       expect(verifySpy).toHaveBeenCalledTimes(3);
 
-      // Hidden tab skips 60s interval verification
+      // Hidden tab skips 10m interval verification
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
         value: 'hidden',
       });
       act(() => {
-        vi.advanceTimersByTime(60_000);
+        vi.advanceTimersByTime(SESSION_HEARTBEAT_INTERVAL_MS);
       });
       expect(verifySpy).toHaveBeenCalledTimes(3);
 
@@ -379,7 +393,7 @@ describe('Providers component', () => {
         value: 'visible',
       });
       act(() => {
-        vi.advanceTimersByTime(60_000);
+        vi.advanceTimersByTime(SESSION_HEARTBEAT_INTERVAL_MS);
       });
       expect(verifySpy).toHaveBeenCalledTimes(3);
     } finally {

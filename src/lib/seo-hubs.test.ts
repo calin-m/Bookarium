@@ -13,6 +13,7 @@ import {
   formatAuthorDisplayName,
   buildAuthorSearchQuery,
   resolveVerifiedAuthorHub,
+  pickVerifiedAuthorsForBooks,
   resolvePrimaryGenreHubForBook,
   resolveOpenGraphLocale,
   buildDiscoveryHubStructuredData,
@@ -111,5 +112,22 @@ describe('seo-hubs pure registry and locale/schema helpers', () => {
     });
     expect(resolveVerifiedAuthorHub([{ name: 'Anonymous' }])).toBeNull();
     expect(resolveVerifiedAuthorHub([{ name: 'Unlisted Contributor' }])).toBeNull();
+  });
+
+  it('pickVerifiedAuthorsForBooks projects only matching minimal author hub entries', () => {
+    const allAuthors = [
+      { slug: 'jane-austen', label: 'Jane Austen', book_count: 10 },
+      { slug: 'charles-dickens', label: 'Charles Dickens', book_count: 45 },
+      { slug: 'mary-shelley', label: 'Mary Shelley', book_count: 8 },
+    ];
+    const books = [
+      { authors: [{ name: 'Austen, Jane' }, { name: 'Anonymous' }] },
+      { authors: [{ name: 'Unknown Author' }] },
+    ];
+    expect(pickVerifiedAuthorsForBooks(books, allAuthors)).toEqual([
+      { slug: 'jane-austen', label: 'Jane Austen' },
+    ]);
+    expect(pickVerifiedAuthorsForBooks([], allAuthors)).toEqual([]);
+    expect(pickVerifiedAuthorsForBooks(books, [])).toEqual([]);
   });
 });

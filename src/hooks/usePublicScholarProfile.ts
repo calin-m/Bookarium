@@ -291,17 +291,37 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
 
             if (eligibleShelves.length > 0) {
               const shelfIds = eligibleShelves.map((s) => s.id);
-              const { data: itemsData } = await supabase
-                .from('bookshelf_items')
-                .select('bookshelf_id, book_id')
-                .in('bookshelf_id', shelfIds);
-
-              const rawItems = (itemsData || []) as Array<{
+              const PAGE_SIZE = 1000;
+              const MAX_ROWS = 2000;
+              const rawItems: Array<{
                 bookshelf_id: string;
                 book_id: number;
                 book_title?: string | null;
                 book_authors?: unknown;
-              }>;
+              }> = [];
+              for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+                const baseQuery = supabase
+                  .from('bookshelf_items')
+                  .select('bookshelf_id, book_id')
+                  .in('bookshelf_id', shelfIds);
+                const isPaginated =
+                  typeof (baseQuery as { range?: unknown }).range === 'function';
+                const res = isPaginated
+                  ? await (
+                      baseQuery as unknown as {
+                        range: (
+                          from: number,
+                          to: number
+                        ) => PromiseLike<{ data?: unknown; error?: unknown }>;
+                      }
+                    ).range(offset, offset + PAGE_SIZE - 1)
+                  : await baseQuery;
+                const page = Array.isArray(res?.data)
+                  ? (res.data as typeof rawItems)
+                  : [];
+                rawItems.push(...page);
+                if (res?.error || !isPaginated || page.length < PAGE_SIZE) break;
+              }
               const idsNeedingHydration = rawItems
                 .filter((item) => !item.book_title?.trim())
                 .map((item) => item.book_id);

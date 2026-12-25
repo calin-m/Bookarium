@@ -321,6 +321,9 @@ async function fetchR2WithTimeout({
         handedOffTimer = true;
         return { response, controller, clearTimer };
       }
+      if (response.body && typeof response.body.cancel === 'function') {
+        await response.body.cancel().catch(() => {});
+      }
       const retryAfterSec = parseInt(response.headers?.get?.('retry-after') || '', 10);
       const waitMs =
         Number.isFinite(retryAfterSec) && retryAfterSec > 0

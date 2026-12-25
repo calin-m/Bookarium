@@ -1,12 +1,12 @@
 /**
  * @module src/hooks/useReadingTimer
  * @scope Idle-aware visual reading and hands-free Web Speech TTS immersion timer feeding daily streak and habit telemetry (`useHabitsStore`).
- * @invariant Enforce the `idleTimeoutMs` (`120_000ms`) visual inactivity cutoff (bypassed while `isPlayingTTS` is true), batch cloud-synced duration flushes on `flushIntervalMs` (`60_000ms`) plus `pagehide` and unmount cleanup, and treat `visibilitychange` (hidden) as pause-only for visual reading without emitting tab-switch DB write bursts.
+ * @invariant Enforce the `idleTimeoutMs` (`120_000ms`) visual inactivity cutoff (bypassed while `isPlayingTTS` is true), read the latest authenticated account ID via `userIdRef` inside `flushTime` so mid-read sign-ins never flush under a stale `undefined` ID, persist duration locally on `flushIntervalMs` (`60_000ms`) while triggering immediate `useHabitsStore.flushPendingSync` on `pagehide` and unmount exit flushes, and treat `visibilitychange` (hidden) as pause-only for visual reading without emitting tab-switch DB write bursts.
  * @rationale Separating visual pause events from periodic `60s` + exit flushes preserves exact reading streak accuracy while cutting `user_reading_habits` write amplification across frequent tab switches.
  * @adr ADR-027, ADR-086
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useHabitsStore } from '@/stores/useHabitsStore';
 
 export interface UseReadingTimerOptions {
@@ -38,6 +38,11 @@ export function useReadingTimer({
   const lastInteractionTimeRef = useRef<number>(0);
   const isTabVisibleRef = useRef<boolean>(true);
   const isPlayingTTSRef = useRef<boolean>(isPlayingTTS);
+  const userIdRef = useRef<string | undefined>(userId);
+
+  useLayoutEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
 
   // Keep isPlayingTTSRef synchronized with current prop
   useEffect(() => {
@@ -48,18 +53,23 @@ export function useReadingTimer({
   }, [isPlayingTTS]);
 
   // Helper to flush accumulated seconds to store
-  const flushTime = useRef(() => {
+  const flushTime = useRef((isExitFlush = false) => {
     const readingSeconds = accumulatedReadingSecondsRef.current;
     const listeningSeconds = accumulatedListeningSecondsRef.current;
+    const activeUserId = userIdRef.current;
 
     if (readingSeconds > 0) {
-      useHabitsStore.getState().addReadingDuration(readingSeconds, userId);
+      useHabitsStore.getState().addReadingDuration(readingSeconds, activeUserId);
       accumulatedReadingSecondsRef.current = 0;
     }
 
     if (listeningSeconds > 0) {
-      useHabitsStore.getState().addListeningDuration(listeningSeconds, userId);
+      useHabitsStore.getState().addListeningDuration(listeningSeconds, activeUserId);
       accumulatedListeningSecondsRef.current = 0;
+    }
+
+    if (isExitFlush && activeUserId) {
+      void useHabitsStore.getState().flushPendingSync?.(activeUserId);
     }
   });
 
@@ -88,7 +98,7 @@ export function useReadingTimer({
     };
 
     const handlePageHide = () => {
-      flush();
+      flush(true);
     };
 
     // Listen to user reading gestures
@@ -134,8 +144,8 @@ export function useReadingTimer({
       clearInterval(tickInterval);
       clearInterval(flushInterval);
 
-      // Flush any remaining active durations on unmount
-      flush();
+      // Flush any remaining active durations and pending cloud debounce on unmount
+      flush(true);
     };
   }, [bookId, enabled, userId, idleTimeoutMs, flushIntervalMs]);
 

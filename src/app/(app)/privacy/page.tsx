@@ -35,7 +35,7 @@ export default function PrivacyPage() {
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
-            href={ROUTES.HOME}
+            href={ROUTES.HOME} prefetch={false}
             className="inline-flex items-center gap-2 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -166,7 +166,7 @@ export default function PrivacyPage() {
               <p>
                 <strong className="text-foreground font-medium">Functional Copyright Jurisdiction Verification:</strong> To ensure regulatory compliance with international public domain copyright statutes (e.g. U.S. 1930 vs. Life+70/80/100 rules), Bookarium sets a non-tracking, functional cookie (<code className="font-mono text-primary font-semibold">bookarium-geo-country</code>, <code className="font-mono">SameSite=Lax</code>, <code className="font-mono">Max-Age=7 days</code>; plus local dev-only <code className="font-mono">bookarium-dev-country-override</code> when testing via <code className="font-mono">?country=XX</code>) storing solely your two-letter ISO country code. This functional cookie retains zero personal identifiers, zero IP addresses, and zero browsing history, serving exclusively to withhold copyrighted works in restricted countries. For details on term calculations, consult our{' '}
                 <Link
-                  href={ROUTES.COPYRIGHT}
+                  href={ROUTES.COPYRIGHT} prefetch={false}
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors inline-flex items-center gap-0.5"
                 >
                   <span>Copyright & Public Domain Governance</span>
@@ -232,7 +232,7 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-2 font-sans max-w-prose">
               <li>
-                <strong className="text-foreground font-medium">Created on Sign-Up (Account &amp; Profile Initialization):</strong> Your email address, salted password hash (for email-password accounts) or Google OAuth identity metadata (when connected), the <strong>Full Name</strong> (<code className="font-mono">display_name</code>) entered at registration or provided by Google OAuth, the accepted <Link href={ROUTES.TERMS} className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors">Terms of Service</Link> version (<code className="font-mono">tos_accepted_version</code> in authentication metadata), an automatically created default <code className="font-mono">&apos;General&apos;</code> bookshelf, unified synced theme, display, reader, and narration <code className="font-mono">preferences</code>, a <strong>Private by default</strong> profile setting (<code className="font-mono">is_public = false</code>), and creation/update timestamps.
+                <strong className="text-foreground font-medium">Created on Sign-Up (Account &amp; Profile Initialization):</strong> Your email address, salted password hash (for email-password accounts) or Google OAuth identity metadata (when connected), the <strong>Full Name</strong> (<code className="font-mono">display_name</code>) entered at registration or provided by Google OAuth, the accepted <Link href={ROUTES.TERMS} prefetch={false} className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors">Terms of Service</Link> version (<code className="font-mono">tos_accepted_version</code> in authentication metadata), an automatically created default <code className="font-mono">&apos;General&apos;</code> bookshelf, unified synced theme, display, reader, and narration <code className="font-mono">preferences</code>, a <strong>Private by default</strong> profile setting (<code className="font-mono">is_public = false</code>), and creation/update timestamps.
               </li>
               <li>
                 <strong className="text-foreground font-medium">Shelves, Favorites &amp; Curation (<code className="font-mono">bookshelves</code>, <code className="font-mono">bookshelf_items</code>, <code className="font-mono">user_favorites</code>, <code className="font-mono">user_book_curation</code>):</strong> Custom bookshelf names and per-shelf visibility settings, favorited and shelved <code className="font-mono">book_id</code> catalog references (hydrated live against Bookarium&apos;s public catalog), personal 1–5 star ratings, reading statuses, and curation timestamps.
@@ -293,11 +293,11 @@ export default function PrivacyPage() {
                   </span>
                   <p className="text-[11px] leading-relaxed">
                     Switch between Private and Public anytime on{' '}
-                    <Link href={ROUTES.ACCOUNT} className="text-primary hover:underline underline-offset-4 font-medium">
+                    <Link href={ROUTES.ACCOUNT} prefetch={false} className="text-primary hover:underline underline-offset-4 font-medium">
                       /account
                     </Link>{' '}
                     under the <strong>Scholar Profile</strong> tab by clicking <strong>Edit</strong>, setting a unique <code className="font-mono">@username</code>, and toggling <strong>Enable Public Scholar Profile</strong>. Choose what appears via <strong>Telemetry &amp; Accomplishment Visibility</strong> checkboxes (<strong>Reading Streak</strong>, <strong>Annual Goal</strong>, <strong>Saved Works</strong>, <strong>Custom Shelves</strong>), optional bio/highlighted quote attribution, up to 3 pinned accolades, and per-shelf <strong>Public Shelf</strong> / <strong>Private Shelf</strong> toggles on{' '}
-                    <Link href={ROUTES.BOOKSHELF} className="text-primary hover:underline underline-offset-4 font-medium">
+                    <Link href={ROUTES.BOOKSHELF} prefetch={false} className="text-primary hover:underline underline-offset-4 font-medium">
                       /bookshelf
                     </Link>
                     . Email, credentials, sessions, ratings, reading positions, Private Shelves, and unshared notes never become public.
@@ -366,7 +366,7 @@ export default function PrivacyPage() {
 
               <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
                 <strong className="text-foreground font-medium">Guest Reader Dominion:</strong> Readers browsing without an account generate zero server-side user records. Local shelves, favorites, bookmarks, highlights, habits, accolades, preferences, and downloaded offline books live strictly on your device and can be deleted item-by-item (on Bookshelf including Favorites and <em>Clear Offline Downloads</em>, Bookmarks, and Notebook), wiped all at once via <strong>Clear All Local Data</strong> on{' '}
-                <Link href={ROUTES.ACCOUNT} className="text-primary hover:underline underline-offset-4">
+                <Link href={ROUTES.ACCOUNT} prefetch={false} className="text-primary hover:underline underline-offset-4">
                   /account
                 </Link>
                 , or cleared through your browser&apos;s site-storage settings.
@@ -375,7 +375,7 @@ export default function PrivacyPage() {
 
             <div className="pt-1 flex flex-wrap items-center gap-4">
               <Link
-                href={ROUTES.ACCOUNT + '?tab=security'}
+                href={ROUTES.ACCOUNT + '?tab=security'} prefetch={false}
                 className="inline-flex items-center gap-1.5 text-xs font-mono text-primary hover:underline underline-offset-4"
               >
                 <span>Execute Self-Service Deletion in Account Security</span>

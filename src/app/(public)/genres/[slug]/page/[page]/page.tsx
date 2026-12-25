@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/genres/[slug]/page/[page]/page
  * @scope 24h ISR bounded paginated Genre Hub slice (`/genres/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) extending genre discovery beyond the top 32 popularity-ranked works.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)`, query canonical `'US'` catalog lists, and reject empty trailing slices (`notFound()`).
+ * @invariant Export `dynamicParams = false`, `generateStaticParams` (`GENRE_HUBS` × `2..MAX_HUB_PAGE`), and `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)`, project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, query canonical `'US'` catalog lists, and reject empty trailing slices (`notFound()`).
  * @rationale Bounded 24h Edge-cached path pagination deepens topical crawl coverage without opening `?page=` query strings or incurring per-hit Fluid CPU.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
@@ -18,6 +18,7 @@ import {
   MAX_HUB_PAGE,
   buildDiscoveryHubStructuredData,
   getGenreHubBySlug,
+  pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
@@ -27,7 +28,18 @@ import {
 import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
+export const dynamicParams = false;
 export const revalidate = 86400;
+
+export function generateStaticParams(): Array<{ slug: string; page: string }> {
+  const params: Array<{ slug: string; page: string }> = [];
+  for (const hub of GENRE_HUBS) {
+    for (let page = 2; page <= MAX_HUB_PAGE; page++) {
+      params.push({ slug: hub.slug, page: String(page) });
+    }
+  }
+  return params;
+}
 
 interface GenrePaginatedPageProps {
   params: Promise<{ slug: string; page: string }>;
@@ -111,6 +123,7 @@ export default async function GenrePaginatedPage({ params }: GenrePaginatedPageP
     fetchGenreHubBooks(hub.slug, 'US', parsedPage),
     fetchCatalogTaxonomiesByKind('author'),
   ]);
+  const matchedVerifiedAuthors = pickVerifiedAuthorsForBooks(books, verifiedAuthors);
 
   if (books.length === 0) {
     notFound();
@@ -149,7 +162,7 @@ export default async function GenrePaginatedPage({ params }: GenrePaginatedPageP
         filterCatalogHref={`/?topic=${encodeURIComponent(hub.topicId)}`}
         filterCatalogLabel={`Filter All ${hub.label} Books`}
         siblingLinks={siblingLinks}
-        verifiedAuthors={verifiedAuthors}
+        verifiedAuthors={matchedVerifiedAuthors}
         pagination={{
           currentPage: parsedPage,
           maxPage: MAX_HUB_PAGE,

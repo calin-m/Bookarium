@@ -1,8 +1,8 @@
 # Architecture Matrix & Living Technical Reference — Bookarium
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-24`  
-> **Topology Health**: `379` Modules Analyzed • `1898` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-25`  
+> **Topology Health**: `379` Modules Analyzed • `1897` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -35,7 +35,7 @@ flowchart TD
     end
 
     subgraph InfraAndOps ["Cloud Persistence, Private R2 & Autonomous CLI Ops"]
-        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 25 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
+        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 24 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
         CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/*.jpg • books/*.txt.gz • *.epub • *.html.zip • _meta state)")]
         OpsPipelines["🔄 GitHub Actions & CLI Sync Engines\n(catalog-sync + Fault-Isolated R2/Trans/Quotes • Purge • 7-Gateway CI)"]
         ExternalSources["🏛️ Official PG rsync & Wikidata CC0\n(ftp.ibiblio.org ↔ aleph • SPARQL • CLI Only)"]

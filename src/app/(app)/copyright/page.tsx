@@ -36,7 +36,7 @@ export default function CopyrightPage() {
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
-            href={ROUTES.HOME}
+            href={ROUTES.HOME} prefetch={false}
             className="inline-flex items-center gap-2 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -266,14 +266,14 @@ export default function CopyrightPage() {
               <p>
                 <strong className="text-foreground font-medium">Privacy-First Functional Verification:</strong> Edge routers inspect platform country headers (<code className="font-mono">CF-IPCountry</code> / <code className="font-mono">x-vercel-ip-country</code>) to set the functional cookie <code className="font-mono text-primary font-semibold">bookarium-geo-country</code> (<code className="font-mono">Max-Age=7 days</code>). Jurisdiction evaluation writes zero IP addresses into cookies or user libraries, collecting zero personal reading profiles; transient Edge WAF and rate-limiter IP security logging is detailed in our{' '}
                 <Link
-                  href={ROUTES.PRIVACY}
+                  href={ROUTES.PRIVACY} prefetch={false}
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
                 >
                   Privacy Architecture
                 </Link>{' '}
                 and{' '}
                 <Link
-                  href={ROUTES.TERMS}
+                  href={ROUTES.TERMS} prefetch={false}
                   className="font-medium text-foreground underline-offset-4 hover:underline hover:text-primary transition-colors"
                 >
                   Terms of Service

@@ -28,8 +28,10 @@ import {
   isFellowshipSyncedForUser,
   isPlaceholderUsername,
   isSafePostgrestFilterId,
+  READER_CIRCLE_SELECT_COLUMNS,
   resetFellowshipSyncState,
   resolveSelfScholarIdentity,
+  SYMPOSIUM_SESSION_SELECT_COLUMNS,
   type LegacyOrLeanReaderCircleRow,
   type LegacyOrLeanSymposiumSessionRow,
   type PendingSymposiumProgressUpdate,
@@ -351,7 +353,7 @@ export const useFellowshipStore = create<FellowshipState>()(
                 recipient_id: optimisticCircle.recipient_id,
                 status: 'pending',
               })
-              .select('*')
+              .select(READER_CIRCLE_SELECT_COLUMNS)
               .single();
 
             const { data, error } = res ?? {};
@@ -667,7 +669,7 @@ export const useFellowshipStore = create<FellowshipState>()(
                 fellow_id: optimisticSession.fellow_id,
                 status: 'pending',
               })
-              .select('*')
+              .select(SYMPOSIUM_SESSION_SELECT_COLUMNS)
               .single();
 
             const { data, error } = res ?? {};

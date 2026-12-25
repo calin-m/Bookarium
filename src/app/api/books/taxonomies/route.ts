@@ -128,22 +128,38 @@ export async function GET(request: NextRequest) {
       cacheKey,
       async (): Promise<CatalogTaxonomiesResponse | null> => {
         const supabase = createClient();
-        let query = supabase
-          .from('catalog_taxonomies')
-          .select('kind, slug, raw_value, label, book_count, us_book_count, birth_year, death_year')
-          .order('book_count', { ascending: false })
-          .order('label', { ascending: true });
+        const PAGE_SIZE = 1000;
+        const MAX_ROWS = 2000;
+        const timeoutSignal = AbortSignal.timeout(4000);
+        const rows: CatalogTaxonomyItem[] = [];
 
-        if (kindFilter) {
-          query = query.eq('kind', kindFilter);
+        for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+          let query = supabase
+            .from('catalog_taxonomies')
+            .select('kind, slug, raw_value, label, book_count, us_book_count, birth_year, death_year')
+            .order('book_count', { ascending: false })
+            .order('label', { ascending: true });
+
+          if (kindFilter) {
+            query = query.eq('kind', kindFilter);
+          }
+
+          const isPaginated = typeof (query as { range?: unknown }).range === 'function';
+          const scopedQuery = isPaginated
+            ? query.range(offset, offset + PAGE_SIZE - 1)
+            : query.limit(MAX_ROWS);
+
+          const { data, error } = await scopedQuery.abortSignal(timeoutSignal);
+          if (error) {
+            throw new Error(error.message || 'Failed to load catalog taxonomies.');
+          }
+
+          const page = Array.isArray(data) ? (data as unknown as CatalogTaxonomyItem[]) : [];
+          rows.push(...page);
+          if (!isPaginated || page.length < PAGE_SIZE) {
+            break;
+          }
         }
-
-        const { data, error } = await query.limit(2000).abortSignal(AbortSignal.timeout(4000));
-        if (error) {
-          throw new Error(error.message || 'Failed to load catalog taxonomies.');
-        }
-
-        const rows = Array.isArray(data) ? (data as unknown as CatalogTaxonomyItem[]) : [];
         if (rows.length === 0) {
           return null;
         }

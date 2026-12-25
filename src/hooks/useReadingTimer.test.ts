@@ -261,4 +261,30 @@ describe('useReadingTimer', () => {
     unmount();
     expect(useHabitsStore.getState().totalReadingSeconds).toBe(80);
   });
+
+  it('uses latest userIdRef when signing in mid-read without stale closure and flushes pending cloud sync on exit', () => {
+    const addReadingSpy = vi.spyOn(useHabitsStore.getState(), 'addReadingDuration');
+    const flushPendingSpy = vi.spyOn(useHabitsStore.getState(), 'flushPendingSync').mockResolvedValue();
+    const { rerender, unmount } = renderHook(
+      ({ userId }: { userId?: string }) =>
+        useReadingTimer({
+          enabled: true,
+          bookId: 999,
+          userId,
+        }),
+      { initialProps: { userId: undefined as string | undefined } }
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    rerender({ userId: 'user-mid-read' });
+    unmount();
+
+    expect(addReadingSpy).toHaveBeenCalledWith(10, 'user-mid-read');
+    expect(flushPendingSpy).toHaveBeenCalledWith('user-mid-read');
+    addReadingSpy.mockRestore();
+    flushPendingSpy.mockRestore();
+  });
 });

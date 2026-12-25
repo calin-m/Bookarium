@@ -180,7 +180,7 @@ describe('GET /api/books/content', () => {
       expect(res.status).toBe(451);
       expect(res.headers.get('Vary')).toContain('x-vercel-ip-country');
       expect(mockFrom).toHaveBeenCalledWith('books');
-      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright');
+      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright, content_format');
       expect(mockEq).toHaveBeenCalledWith('id', 863);
       expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -276,7 +276,7 @@ describe('GET /api/books/content', () => {
 
       expect(textRes.status).toBe(451);
       expect(mockFrom).toHaveBeenCalledWith('books');
-      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright');
+      expect(mockSelect).toHaveBeenCalledWith('id, title, authors, translators, copyright, content_format');
       expect(mockEq).toHaveBeenCalledWith('id', 90123);
       expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -511,6 +511,7 @@ describe('GET /api/books/content', () => {
       });
       const usRes = await GET(usReq);
       expect(usRes.status).toBe(200);
+      expect(await usRes.text()).toContain('Pride and Prejudice');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
 
       // Second request from DE verifies copyright clearance locally via Tier 3 curated fixture and serves text from in-memory LRU
@@ -538,6 +539,7 @@ describe('GET /api/books/content', () => {
         });
         const fillRes = await GET(fillReq);
         expect(fillRes.status).toBe(200);
+        await fillRes.text();
       }
 
       const callsAfterEvict = fetchSpy.mock.calls.length;
@@ -658,7 +660,7 @@ describe('GET /api/books/content', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toBe('image/jpeg');
       expect(res.headers.get('Cache-Control')).toContain('s-maxage=2592000');
-      expect(res.headers.get('Vercel-Cache-Tag')).toBe('covers');
+      expect(res.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:1342');
       expect(res.headers.get('Vary')).toBe('Accept-Encoding');
       expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
       expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
@@ -769,7 +771,7 @@ describe('GET /api/books/content', () => {
       const firstRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
       expect(firstRes.status).toBe(200);
       expect(firstRes.headers.get('X-Bookarium-Source')).toBe('r2');
-      expect(firstRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(firstRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
       expect(await firstRes.text()).toBe(sampleBookText);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(String(fetchSpy.mock.calls[0][0])).toContain('/bookarium-assets/books/1342.txt.gz');
@@ -778,7 +780,7 @@ describe('GET /api/books/content', () => {
       const cachedRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
       expect(cachedRes.status).toBe(200);
       expect(cachedRes.headers.get('X-Bookarium-Source')).toBe('r2');
-      expect(cachedRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(cachedRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -817,7 +819,7 @@ describe('GET /api/books/content', () => {
       expect(res.headers.get('Cache-Control')).toBe(
         'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
       );
-      expect(res.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(res.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
       expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
       expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
       expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
@@ -897,7 +899,7 @@ describe('GET /api/books/content', () => {
       });
       const readerRes = await GET(sameOriginReaderReq);
       expect(readerRes.status).toBe(200);
-      expect(readerRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(readerRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
     });
 
     it('blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations', async () => {
@@ -995,7 +997,7 @@ describe('GET /api/books/content', () => {
         "default-src 'none'; sandbox; frame-ancestors 'none'"
       );
       expect(epubRes.headers.get('Content-Length')).toBe(String(zipMagicPayload.byteLength));
-      expect(epubRes.headers.get('Vercel-Cache-Tag')).toBe('book-content');
+      expect(epubRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
       expect(epubRes.headers.get('X-Bookarium-Source')).toBe('r2');
       expect(new Uint8Array(await epubRes.arrayBuffer())).toEqual(zipMagicPayload);
 
@@ -1157,6 +1159,56 @@ describe('GET /api/books/content', () => {
       expect(cachedRes.headers.get('Content-Encoding')).toBeNull();
       expect(await cachedRes.text()).toBe(sampleBookText);
       expect(r2FetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('short-circuits wasted R2 HEAD probes on 404 when DB metadata already projects content_format', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+      vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+      vi.stubEnv('R2_ACCESS_KEY_ID', 'test-key');
+      vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-secret');
+
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: (_col: string, id: number) => ({
+              abortSignal: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id,
+                    title: 'Archive Only Volume',
+                    authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                    translators: [],
+                    copyright: false,
+                    content_format: id === 88881 ? 'epub' : 'none',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response(null, { status: 404 }));
+
+      try {
+        const epub404 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=88881'));
+        expect(epub404.status).toBe(404);
+        expect(await epub404.json()).toMatchObject({ availableFormat: 'epub' });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        const none404 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=88882'));
+        expect(none404.status).toBe(404);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        clientSpy.mockRestore();
+        fetchSpy.mockRestore();
+      }
     });
   });
 });

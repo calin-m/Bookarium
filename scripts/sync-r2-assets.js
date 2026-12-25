@@ -224,7 +224,7 @@ async function putR2Object(config, key, bodyBuffer, contentType, options = {}) {
     contentType,
   });
 
-  const { response } = await fetchR2WithTimeout({
+  const { response, clearTimer } = await fetchR2WithTimeout({
     url: signed.url,
     method: 'PUT',
     headers: signed.headers,
@@ -233,10 +233,17 @@ async function putR2Object(config, key, bodyBuffer, contentType, options = {}) {
     timeoutMs,
   });
 
-  if (!response.ok) {
-    throw new Error(`R2 PutObject (${key}) returned HTTP ${response.status}`);
+  try {
+    if (response.body && typeof response.body.cancel === 'function') {
+      await response.body.cancel().catch(() => {});
+    }
+    if (!response.ok) {
+      throw new Error(`R2 PutObject (${key}) returned HTTP ${response.status}`);
+    }
+    return { key, bytes: bodyBuffer.byteLength };
+  } finally {
+    clearTimer?.();
   }
-  return { key, bytes: bodyBuffer.byteLength };
 }
 
 async function deleteR2Object(config, key, options = {}) {
@@ -248,7 +255,7 @@ async function deleteR2Object(config, key, options = {}) {
     key,
   });
 
-  const { response } = await fetchR2WithTimeout({
+  const { response, clearTimer } = await fetchR2WithTimeout({
     url: signed.url,
     method: 'DELETE',
     headers: signed.headers,
@@ -256,10 +263,17 @@ async function deleteR2Object(config, key, options = {}) {
     timeoutMs,
   });
 
-  if (response.status !== 404 && !response.ok) {
-    throw new Error(`R2 DeleteObject (${key}) returned HTTP ${response.status}`);
+  try {
+    if (response.body && typeof response.body.cancel === 'function') {
+      await response.body.cancel().catch(() => {});
+    }
+    if (response.status !== 404 && !response.ok) {
+      throw new Error(`R2 DeleteObject (${key}) returned HTTP ${response.status}`);
+    }
+    return { key, deleted: true };
+  } finally {
+    clearTimer?.();
   }
-  return { key, deleted: true };
 }
 
 const SYNC_STATE_OBJECT_KEY = '_meta/r2-sync-state.json.gz';
@@ -303,18 +317,27 @@ async function readR2SyncState(config, options = {}) {
     key: SYNC_STATE_OBJECT_KEY,
   });
 
+  let clearTimer = null;
   try {
-    const { response, controller } = await fetchR2WithTimeout({
+    const req = await fetchR2WithTimeout({
       url: signed.url,
       method: 'GET',
       headers: signed.headers,
       fetchFn,
       timeoutMs,
     });
+    const { response, controller } = req;
+    clearTimer = req.clearTimer || null;
     if (response.status === 404) {
+      if (response.body && typeof response.body.cancel === 'function') {
+        await response.body.cancel().catch(() => {});
+      }
       return empty;
     }
     if (!response.ok) {
+      if (response.body && typeof response.body.cancel === 'function') {
+        await response.body.cancel().catch(() => {});
+      }
       return { ...empty, readFailed: true };
     }
     const gzBuf = await readBoundedBuffer(response, MAX_R2_STATE_BYTES, controller);
@@ -346,6 +369,8 @@ async function readR2SyncState(config, options = {}) {
     };
   } catch {
     return { ...empty, readFailed: true };
+  } finally {
+    clearTimer?.();
   }
 }
 
@@ -1661,7 +1686,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
   const bookMetaById = new Map(books.map((b) => [b.id, b]));
   const changedMap = new Map();
   const reconciledFormatsMap = new Map();
-  const purgedTagsSet = new Set();
+  const purgedBookIds = new Set();
+  const purgedCoverIds = new Set();
+  const swrNewCoverIds = new Set();
   const clearedKeys = { covers: new Set(), texts: new Set() };
   const recordChanged = (book, updates) => {
     const meta = bookMetaById.get(book.id);
@@ -1712,9 +1739,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
         summary.r2ApiCalls++;
         applyDeletedKeyTelemetry(target);
         if (target.key.startsWith('books/')) {
-          purgedTagsSet.add('book-content');
+          purgedBookIds.add(target.id);
         } else {
-          purgedTagsSet.add('covers');
+          purgedCoverIds.add(target.id);
         }
         recordChanged(
           { id: target.id },
@@ -1939,7 +1966,9 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     }
                     clearedKeys.covers.add(idKey);
                     if (options.force && coversInv.ids.has(item.id)) {
-                      purgedTagsSet.add('covers');
+                      purgedCoverIds.add(item.id);
+                    } else {
+                      swrNewCoverIds.add(item.id);
                     }
                     recordChanged(item, { coverOutcome: '✅ uploaded' });
                   } else {
@@ -1969,7 +1998,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     }
                     reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
                     if (options.force && booksInv.ids.has(item.id)) {
-                      purgedTagsSet.add('book-content');
+                      purgedBookIds.add(item.id);
                     }
                     recordChanged(item, {
                       textOutcome: '✅ uploaded',
@@ -2095,7 +2124,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                     }
                     reconciledFormatsMap.set(item.id, { id: item.id, content_format: 'txt' });
                     if (options.force && booksInv.ids.has(item.id)) {
-                      purgedTagsSet.add('book-content');
+                      purgedBookIds.add(item.id);
                     }
                     recordChanged(item, {
                       textOutcome: '✅ uploaded',
@@ -2214,7 +2243,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                         fsImpl,
                         MAX_R2_ARCHIVE_BYTES
                       );
-                      if (archiveRead.status === 'ok' || archiveRead.status === 'too_large') {
+                      if (archiveRead.status === 'ok' || archiveRead.status === 'oversized') {
                         anyRichFileFound = true;
                       }
                       const rawArchive = archiveRead.status === 'ok' ? archiveRead.buffer : null;
@@ -2289,7 +2318,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
                           content_format: richOutcome.format,
                         });
                         if (options.force && booksInv.ids.has(item.id)) {
-                          purgedTagsSet.add('book-content');
+                          purgedBookIds.add(item.id);
                         }
                         const sizeMb = (richOutcome.bytes / (1024 * 1024)).toFixed(2);
                         recordChanged(item, {
@@ -2376,12 +2405,38 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
     }
   }
 
+  const SURGICAL_TAG_THRESHOLD = 16;
+  const hardPurgeTags = [];
+  if (purgedBookIds.size > SURGICAL_TAG_THRESHOLD) {
+    hardPurgeTags.push('book-content');
+  } else {
+    for (const id of purgedBookIds) {
+      hardPurgeTags.push(`book:${id}`);
+    }
+  }
+  if (purgedCoverIds.size > SURGICAL_TAG_THRESHOLD) {
+    hardPurgeTags.push('covers');
+  } else {
+    for (const id of purgedCoverIds) {
+      hardPurgeTags.push(`cover:${id}`);
+    }
+  }
+  const swrPurgeTags = [];
+  if (swrNewCoverIds.size > SURGICAL_TAG_THRESHOLD) {
+    swrPurgeTags.push('covers');
+  } else {
+    for (const id of swrNewCoverIds) {
+      swrPurgeTags.push(`cover:${id}`);
+    }
+  }
+
   summary.knownMissingTextsCount = Object.keys(syncState.missingTexts).length;
   summary.knownOversizedTextsCount = Object.keys(syncState.oversizedTexts || {}).length;
   summary.knownUnrecoverableTextsCount = Object.keys(syncState.unrecoverableTexts || {}).length;
   summary.knownMissingCoversCount = Object.keys(syncState.missingCovers).length;
   summary.rsyncHostsUsed = Array.from(rsyncHostsUsedSet);
-  summary.purgeTags = Array.from(purgedTagsSet);
+  summary.purgeTags = hardPurgeTags;
+  summary.swrPurgeTags = swrPurgeTags;
   summary.reconciledFormats = Array.from(reconciledFormatsMap.values());
   summary.changedBooks = Array.from(changedMap.values());
   summary.elapsedSeconds = Math.max(0, (nowFn() - startMs) / 1000);
@@ -2389,6 +2444,10 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
 
   if (options.purgeTagsFile && !options.dryRun) {
     fsImpl.writeFileSync(options.purgeTagsFile, summary.purgeTags.join(','), 'utf8');
+    const swrTagsFile = path.join(path.dirname(options.purgeTagsFile), 'r2-swr-purge-tags.txt');
+    if (swrPurgeTags.length > 0) {
+      fsImpl.writeFileSync(swrTagsFile, swrPurgeTags.join(','), 'utf8');
+    }
   }
   if (options.formatReportOut && !options.dryRun) {
     fsImpl.writeFileSync(

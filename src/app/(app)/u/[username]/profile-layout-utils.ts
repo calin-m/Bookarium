@@ -2,7 +2,7 @@
  * @module src/app/u/[username]/profile-layout-utils
  * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
  * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
- * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+ * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
  * @rationale Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
  * @adr ADR-033, ADR-055, ADR-080, ADR-086
  */
@@ -171,7 +171,22 @@ interface ProfileCardDbRow {
   created_at: string;
 }
 
-type CacheableScholarCardResolution = Exclude<PublicScholarCardResolution, { status: 'unavailable' }>;
+class PrivateOrMissingScholarSentinel extends Error {
+  constructor(username: string) {
+    super(`SCHOLAR_PRIVATE_OR_MISSING:${username}`);
+    this.name = 'PrivateOrMissingScholarSentinel';
+  }
+}
+
+function isPrivateOrMissingScholarError(err: unknown): boolean {
+  if (err instanceof PrivateOrMissingScholarSentinel) return true;
+  return err instanceof Error && err.message.startsWith('SCHOLAR_PRIVATE_OR_MISSING:');
+}
+
+type CacheableScholarCardResolution = Exclude<
+  PublicScholarCardResolution,
+  { status: 'unavailable' | 'private_or_missing' }
+>;
 
 async function fetchPublicScholarCardPayloadUncached(
   normalized: string
@@ -191,7 +206,7 @@ async function fetchPublicScholarCardPayloadUncached(
   }
 
   if (!row || !row.username) {
-    return { status: 'private_or_missing' };
+    throw new PrivateOrMissingScholarSentinel(normalized);
   }
 
   const shelfFlags = resolveShelfVisibilityFlags(row);
@@ -309,7 +324,10 @@ export async function fetchPublicScholarCardPayload(
 
   try {
     return await getCachedPublicScholarCardPayload(normalized);
-  } catch {
+  } catch (err) {
+    if (isPrivateOrMissingScholarError(err)) {
+      return { status: 'private_or_missing' };
+    }
     return { status: 'unavailable' };
   }
 }

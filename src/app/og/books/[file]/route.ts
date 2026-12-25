@@ -26,6 +26,8 @@ import {
 const ALLOWED_OG_CARD_QUERY_KEYS = new Set(['s']);
 const DEV_ONLY_OG_CARD_QUERY_KEYS = new Set(['country']);
 
+export const maxDuration = 15;
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ file: string }> }

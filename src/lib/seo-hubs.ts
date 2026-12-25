@@ -604,3 +604,39 @@ export function buildDiscoveryHubStructuredData({
 
   return { collectionJsonLd, breadcrumbJsonLd };
 }
+
+/**
+ * Projects only the verified author hub entries referenced by the rendered books
+ * (`{ slug, label }`) so `(public)` ISR pages never serialize the full 500-author
+ * taxonomy table into Client Component RSC props.
+ */
+export function pickVerifiedAuthorsForBooks(
+  books: ReadonlyArray<{ authors?: ReadonlyArray<{ name?: string | null }> | null }>,
+  verifiedAuthors: ReadonlyArray<{ slug: string; label?: string }>
+): Array<{ slug: string; label?: string }> {
+  if (books.length === 0 || verifiedAuthors.length === 0) {
+    return [];
+  }
+  const bySlug = new Map<string, { slug: string; label?: string }>();
+  for (const entry of verifiedAuthors) {
+    const key = entry.slug?.trim().toLowerCase();
+    if (key) {
+      bySlug.set(key, entry.label !== undefined ? { slug: entry.slug, label: entry.label } : { slug: entry.slug });
+    }
+  }
+  const matched = new Map<string, { slug: string; label?: string }>();
+  for (const book of books) {
+    if (!Array.isArray(book.authors)) continue;
+    for (const author of book.authors) {
+      const rawName = author?.name?.trim() ?? '';
+      if (!rawName || PLACEHOLDER_AUTHOR_NAMES.has(rawName.toLowerCase())) continue;
+      const slug = normalizeAuthorSlug(rawName);
+      if (!slug || matched.has(slug)) continue;
+      const entry = bySlug.get(slug);
+      if (entry) {
+        matched.set(slug, entry);
+      }
+    }
+  }
+  return Array.from(matched.values());
+}

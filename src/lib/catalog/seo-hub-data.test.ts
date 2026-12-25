@@ -10,7 +10,6 @@ import {
   fetchAuthorHubBooks,
   fetchEraHubBooks,
   fetchPopularBooks,
-  fetchSsrBookTranslations,
   fetchRelatedBooksForReader,
   resolveSsrRequestCountry,
 } from './seo-hub-data';
@@ -168,7 +167,6 @@ describe('seo-hub-data SSR discovery gateways', () => {
     expect(await fetchCollectionHubBooks('Gothic Science Fiction & Horror', 'US', 1)).not.toEqual([]);
     expect(await fetchAuthorHubBooks('jane-austen', 'Jane Austen', 'US')).not.toEqual([]);
     expect(await fetchEraHubBooks(ERA_HUBS[0].slug, 'US')).toBeDefined();
-    expect(await fetchSsrBookTranslations(1342, 'US')).toEqual([]);
 
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');

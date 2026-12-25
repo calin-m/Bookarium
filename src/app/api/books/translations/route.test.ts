@@ -7,6 +7,7 @@ import { booksApiRateLimiter } from '@/lib/rate-limiter';
 vi.mock('@/lib/catalog/supabase-provider', () => ({
   supabaseCatalogProvider: {
     getBookTranslations: vi.fn(),
+    getBookTranslationsWithClearance: vi.fn(),
   },
 }));
 
@@ -84,7 +85,10 @@ describe('GET /api/books/translations', () => {
       },
     ];
 
-    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockResolvedValue(mockTranslations);
+    vi.mocked(supabaseCatalogProvider.getBookTranslationsWithClearance).mockResolvedValue({
+      translations: mockTranslations,
+      isGloballyPublicDomain: false,
+    });
 
     const req = new NextRequest('http://localhost:3000/api/books/translations?id=1342', {
       headers: { 'x-vercel-ip-country': 'DE' },
@@ -98,9 +102,22 @@ describe('GET /api/books/translations', () => {
     expect(res.headers.get('Vercel-Cache-Tag')).toBe('translations');
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(supabaseCatalogProvider.getBookTranslations).toHaveBeenCalledWith(1342, 'DE');
+    expect(supabaseCatalogProvider.getBookTranslationsWithClearance).toHaveBeenCalledWith(1342, 'DE');
     const json = await res.json();
     expect(json.results).toEqual(mockTranslations);
+
+    // Globally public-domain clusters collapse Vary to Accept-Encoding
+    vi.mocked(supabaseCatalogProvider.getBookTranslationsWithClearance).mockResolvedValueOnce({
+      translations: mockTranslations,
+      isGloballyPublicDomain: true,
+    });
+    const globalRes = await GET(
+      new NextRequest('http://localhost:3000/api/books/translations?id=1342', {
+        headers: { 'x-vercel-ip-country': 'DE' },
+      })
+    );
+    expect(globalRes.status).toBe(200);
+    expect(globalRes.headers.get('Vary')).toBe('Accept-Encoding');
   });
 
   it('returns 429 when rate limited', async () => {
@@ -119,7 +136,7 @@ describe('GET /api/books/translations', () => {
 
   it('returns 503 with no-store cache on generic provider outage and 504 on timeout', async () => {
     const { CatalogProviderError } = await import('@/types/catalog.types');
-    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockRejectedValueOnce(
+    vi.mocked(supabaseCatalogProvider.getBookTranslationsWithClearance).mockRejectedValueOnce(
       new Error('Connection terminated')
     );
 
@@ -135,7 +152,7 @@ describe('GET /api/books/translations', () => {
     expect(json.error).toBe('Failed to fetch translations');
     expect(json.results).toEqual([]);
 
-    vi.mocked(supabaseCatalogProvider.getBookTranslations).mockRejectedValueOnce(
+    vi.mocked(supabaseCatalogProvider.getBookTranslationsWithClearance).mockRejectedValueOnce(
       new CatalogProviderError('Translations query timed out', 504, 'supabase')
     );
     const timeoutRes = await GET(

@@ -7,7 +7,7 @@
  *
  * @module src/lib/bookshelf-cloud-sync
  * @scope Supabase bi-directional synchronization facade for `bookshelves`, `bookshelf_items`, `user_favorites`, and `user_book_curation`.
- * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), gate `lastBookshelfSyncAt`, `lastFavoritesSyncAt`, and `bookshelfSyncController.markSynced()` strictly on zero-error uploads, and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
+ * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), select explicit slim column projections per user table (no `select('*')`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), gate `lastBookshelfSyncAt`, `lastFavoritesSyncAt`, and `bookshelfSyncController.markSynced()` strictly on zero-error uploads, and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
  * @invariant Hydrate missing or placeholder-titled (`isPlaceholderTitle`) cold-device book metadata from `public.books` in one batched primary-key query (`fetchCatalogBooksByIds`) while preserving authentic local `CatalogBook` titles, lifespans, and subjects non-regressively on warm syncs (`mergeCloudBookWithLocal`, `sanitizeCatalogBookCover`), delete tombstoned shelf items via composite `(bookshelf_id, book_id)` keys, and enforce tombstone filtering (`reconcileTombstonedBookCollection`) before committing multi-shelf deduplicated state.
  * @rationale Single-commit atomic state reconciliation, batched `public.books` hydration, shared tombstone collection merging, and modular outbox/CRUD submodules keep multi-device shelf sync maintainable without breaking public facade imports.
  * @adr ADR-005, ADR-069, ADR-080, ADR-087
@@ -251,6 +251,13 @@ export function mergeCloudBookWithLocal(
   };
 }
 
+const USER_TABLE_SELECT_COLUMNS = {
+  bookshelves: 'id, user_id, name, is_default, is_public, created_at, updated_at',
+  bookshelf_items: 'bookshelf_id, user_id, book_id, created_at',
+  user_favorites: 'user_id, book_id, created_at',
+  user_book_curation: 'user_id, book_id, rating, reading_status, created_at, updated_at',
+} as const;
+
 async function safeSelectByUser<T>(
   supabase: ReturnType<typeof createClient>,
   table: 'bookshelves' | 'bookshelf_items' | 'user_favorites' | 'user_book_curation',
@@ -258,27 +265,49 @@ async function safeSelectByUser<T>(
   orderMode?: 'created_asc' | 'deterministic_items'
 ): Promise<{ data: T[] | null; error: unknown; unmocked?: boolean }> {
   try {
-    const tableRef = supabase.from(table);
-    if (!tableRef || typeof tableRef.select !== 'function') {
-      return { data: null, error: null, unmocked: true };
+    const PAGE_SIZE = 1000;
+    const MAX_ROWS = 5000;
+    const aggregated: T[] = [];
+    const columns = USER_TABLE_SELECT_COLUMNS[table];
+    for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+      const tableRef = supabase.from(table);
+      if (!tableRef || typeof tableRef.select !== 'function') {
+        return { data: null, error: null, unmocked: true };
+      }
+      const eqQuery = tableRef.select(columns).eq('user_id', userId);
+      let targetQuery: unknown = eqQuery;
+      if (orderMode === 'created_asc') {
+        const q = eqQuery as unknown as {
+          order?: (col: string, opts: { ascending: boolean }) => unknown;
+        };
+        targetQuery =
+          typeof q?.order === 'function' ? q.order('created_at', { ascending: true }) : eqQuery;
+      } else if (orderMode === 'deterministic_items') {
+        targetQuery = applyDeterministicItemOrdering(eqQuery);
+      }
+      const isPaginated =
+        typeof (targetQuery as { range?: unknown })?.range === 'function';
+      const res = (
+        isPaginated
+          ? await (
+              targetQuery as {
+                range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error?: unknown }>;
+              }
+            ).range(offset, offset + PAGE_SIZE - 1)
+          : await (targetQuery as PromiseLike<{ data: T[] | null; error?: unknown }>)
+      ) as { data: T[] | null; error?: unknown };
+      if (res?.error) {
+        return { data: null, error: res.error };
+      }
+      if (!Array.isArray(res?.data)) {
+        return { data: res?.data ?? null, error: null };
+      }
+      aggregated.push(...res.data);
+      if (!isPaginated || res.data.length < PAGE_SIZE) {
+        break;
+      }
     }
-    const eqQuery = tableRef.select('*').eq('user_id', userId);
-    if (orderMode === 'created_asc') {
-      const q = eqQuery as unknown as {
-        order?: (col: string, opts: { ascending: boolean }) => unknown;
-      };
-      const ordered =
-        typeof q?.order === 'function' ? q.order('created_at', { ascending: true }) : eqQuery;
-      const res = (await ordered) as { data: T[] | null; error?: unknown };
-      return { data: res?.data ?? null, error: res?.error ?? null };
-    }
-    if (orderMode === 'deterministic_items') {
-      const ordered = applyDeterministicItemOrdering(eqQuery);
-      const res = (await ordered) as { data: T[] | null; error?: unknown };
-      return { data: res?.data ?? null, error: res?.error ?? null };
-    }
-    const res = (await eqQuery) as { data: T[] | null; error?: unknown };
-    return { data: res?.data ?? null, error: res?.error ?? null };
+    return { data: aggregated, error: null };
   } catch (err) {
     return { data: null, error: err };
   }

@@ -152,7 +152,7 @@ export const CatalogOfflineView: React.FC<CatalogOfflineViewProps> = ({
           {/* Account & Local Preferences Offline Card */}
           <div className="pt-2">
             <Link
-              href={ROUTES.ACCOUNT}
+              href={ROUTES.ACCOUNT} prefetch={false}
               data-testid="offline-nav-account"
               className="group p-4 rounded-xl border border-border bg-muted/20 hover:bg-muted/50 hover:border-primary/40 transition-all flex items-center justify-between gap-3"
             >

@@ -16,6 +16,7 @@ import {
   MAX_HUB_PAGE,
   POPULAR_HUB,
   buildDiscoveryHubStructuredData,
+  pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
@@ -63,6 +64,7 @@ export default async function PopularBooksPage() {
     fetchPopularBooks('US', 1),
     fetchCatalogTaxonomiesByKind('author'),
   ]);
+  const matchedVerifiedAuthors = pickVerifiedAuthorsForBooks(books, verifiedAuthors);
 
   const { collectionJsonLd, breadcrumbJsonLd } = buildDiscoveryHubStructuredData({
     name: POPULAR_HUB.h1,
@@ -103,7 +105,7 @@ export default async function PopularBooksPage() {
         filterCatalogHref="/?sort=popular"
         filterCatalogLabel="Open Full Popular Catalog"
         siblingLinks={siblingLinks}
-        verifiedAuthors={verifiedAuthors}
+        verifiedAuthors={matchedVerifiedAuthors}
         pagination={{
           currentPage: 1,
           maxPage: MAX_HUB_PAGE,

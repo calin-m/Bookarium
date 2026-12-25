@@ -334,8 +334,24 @@ CREATE TABLE IF NOT EXISTS public.bookshelf_items (
 ALTER TABLE public.bookshelf_items
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
+-- Widen legacy single-column (user_id) index to composite (user_id, book_id) for O(log N) executeMoveBookToShelf lookups
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_index i
+    JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'idx_bookshelf_items_user_id'
+      AND i.indnatts = 1
+  ) THEN
+    DROP INDEX public.idx_bookshelf_items_user_id;
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_bookshelf_items_user_id
-  ON public.bookshelf_items(user_id);
+  ON public.bookshelf_items(user_id, book_id);
 
 ALTER TABLE public.bookshelf_items ENABLE ROW LEVEL SECURITY;
 
@@ -463,6 +479,12 @@ CREATE TABLE IF NOT EXISTS public.reading_progress (
 
 -- Idempotent column migrations for existing instances:
 ALTER TABLE public.reading_progress ADD COLUMN IF NOT EXISTS bookmark_text TEXT;
+
+-- Tighten autovacuum/autoanalyze thresholds on high-churn progress writes to bound MVCC dead tuples
+ALTER TABLE public.reading_progress SET (
+  autovacuum_vacuum_scale_factor = 0.05,
+  autovacuum_analyze_scale_factor = 0.02
+);
 
 ALTER TABLE public.reading_progress ENABLE ROW LEVEL SECURITY;
 
@@ -782,6 +804,12 @@ END $$;
 ALTER TABLE public.user_reading_habits
   ADD COLUMN IF NOT EXISTS total_listening_seconds BIGINT NOT NULL DEFAULT 0;
 
+-- Tighten autovacuum/autoanalyze thresholds on high-churn habit duration flushes
+ALTER TABLE public.user_reading_habits SET (
+  autovacuum_vacuum_scale_factor = 0.05,
+  autovacuum_analyze_scale_factor = 0.02
+);
+
 ALTER TABLE public.user_reading_habits
   ADD COLUMN IF NOT EXISTS completed_books_count INTEGER NOT NULL DEFAULT 0;
 
@@ -1086,7 +1114,8 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_books_search_vector ON public.books USING GIN(search_vector);
 CREATE INDEX IF NOT EXISTS idx_books_bookshelves ON public.books USING GIN(bookshelves);
 CREATE INDEX IF NOT EXISTS idx_books_languages ON public.books USING GIN(languages);
-CREATE INDEX IF NOT EXISTS idx_books_download_count ON public.books(download_count DESC);
+-- Note: idx_books_download_count is retired (Expand-and-Contract Step 2 [RUN AFTER PUSH]) because all catalog & quote-pool queries now filter copyright = false AND content_format <> 'none' (covered by idx_books_readable_download_count) or quotes <> '[]'::jsonb (covered by idx_books_with_quotes_popular)
+DROP INDEX IF EXISTS public.idx_books_download_count;
 CREATE INDEX IF NOT EXISTS idx_books_author_death_year ON public.books(max_author_death_year) WHERE max_author_death_year IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_books_author_birth_year ON public.books(min_author_birth_year) WHERE min_author_birth_year IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_books_with_quotes_popular ON public.books(download_count DESC) WHERE quotes <> '[]'::jsonb;
@@ -1405,94 +1434,51 @@ BEGIN
   RETURN QUERY
   SELECT
     p.id,
-    CASE
-      WHEN p.id = v_caller
-        OR p.is_public = true
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'accepted'
-            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
-              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'pending'
-            AND rc.recipient_id = v_caller
-            AND rc.requester_id = p.id
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.symposium_sessions ss
-          WHERE ss.status IN ('active', 'completed')
-            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
-              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
-        )
-      THEN p.username
-      ELSE NULL
-    END AS username,
-    CASE
-      WHEN p.id = v_caller
-        OR p.is_public = true
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'accepted'
-            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
-              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'pending'
-            AND rc.recipient_id = v_caller
-            AND rc.requester_id = p.id
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.symposium_sessions ss
-          WHERE ss.status IN ('active', 'completed')
-            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
-              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
-        )
-      THEN p.display_name
-      ELSE NULL
-    END AS display_name,
-    CASE
-      WHEN p.id = v_caller
-        OR p.is_public = true
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'accepted'
-            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
-              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.reader_circles rc
-          WHERE rc.status = 'pending'
-            AND rc.recipient_id = v_caller
-            AND rc.requester_id = p.id
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.symposium_sessions ss
-          WHERE ss.status IN ('active', 'completed')
-            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
-              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
-        )
-      THEN COALESCE(p.is_public, false)
-      ELSE false
-    END AS is_public
+    CASE WHEN rel.can_reveal THEN p.username ELSE NULL END AS username,
+    CASE WHEN rel.can_reveal THEN p.display_name ELSE NULL END AS display_name,
+    CASE WHEN rel.can_reveal THEN COALESCE(p.is_public, false) ELSE false END AS is_public
   FROM public.profiles p
+  CROSS JOIN LATERAL (
+    SELECT
+      (
+        p.id = v_caller
+        OR p.is_public = true
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'accepted'
+            AND ((rc.requester_id = v_caller AND rc.recipient_id = p.id)
+              OR (rc.recipient_id = v_caller AND rc.requester_id = p.id))
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE rc.status = 'pending'
+            AND rc.recipient_id = v_caller
+            AND rc.requester_id = p.id
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.symposium_sessions ss
+          WHERE ss.status IN ('active', 'completed')
+            AND ((ss.host_id = v_caller AND ss.fellow_id = p.id)
+              OR (ss.fellow_id = v_caller AND ss.host_id = p.id))
+        )
+      ) AS can_reveal,
+      (
+        p.id = v_caller
+        OR p.is_public = true
+        OR EXISTS (
+          SELECT 1 FROM public.reader_circles rc
+          WHERE (rc.requester_id = v_caller AND rc.recipient_id = p.id)
+             OR (rc.recipient_id = v_caller AND rc.requester_id = p.id)
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.symposium_sessions ss
+          WHERE (ss.host_id = v_caller AND ss.fellow_id = p.id)
+             OR (ss.fellow_id = v_caller AND ss.host_id = p.id)
+        )
+      ) AS is_related
+  ) AS rel
   WHERE p.id = ANY(v_ids)
-    AND (
-      p.id = v_caller
-      OR p.is_public = true
-      OR EXISTS (
-        SELECT 1 FROM public.reader_circles rc
-        WHERE (rc.requester_id = v_caller AND rc.recipient_id = p.id)
-           OR (rc.recipient_id = v_caller AND rc.requester_id = p.id)
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.symposium_sessions ss
-        WHERE (ss.host_id = v_caller AND ss.fellow_id = p.id)
-           OR (ss.fellow_id = v_caller AND ss.host_id = p.id)
-      )
-    );
+    AND rel.is_related;
 END;
 $$;
 
@@ -1993,44 +1979,26 @@ BEGIN
     FROM public.bookshelves
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'bookshelf_items' THEN
-    IF EXISTS (SELECT 1 FROM public.bookshelf_items WHERE bookshelf_id = NEW.bookshelf_id AND book_id = NEW.book_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.bookshelf_items
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'user_favorites' THEN
-    IF EXISTS (SELECT 1 FROM public.user_favorites WHERE user_id = NEW.user_id AND book_id = NEW.book_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.user_favorites
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'user_annotations' THEN
-    IF NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.user_annotations WHERE id = NEW.id AND user_id = NEW.user_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.user_annotations
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'user_accolades' THEN
-    IF EXISTS (SELECT 1 FROM public.user_accolades WHERE user_id = NEW.user_id AND accolade_id = NEW.accolade_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.user_accolades
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'reading_progress' THEN
-    IF EXISTS (SELECT 1 FROM public.reading_progress WHERE user_id = NEW.user_id AND book_id = NEW.book_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.reading_progress
     WHERE user_id = NEW.user_id;
   ELSIF TG_TABLE_NAME = 'user_book_curation' THEN
-    IF EXISTS (SELECT 1 FROM public.user_book_curation WHERE user_id = NEW.user_id AND book_id = NEW.book_id) THEN
-      RETURN NEW;
-    END IF;
     SELECT COUNT(*) INTO v_current_count
     FROM public.user_book_curation
     WHERE user_id = NEW.user_id;
@@ -2046,7 +2014,9 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF v_current_count >= v_max_rows THEN
+  -- AFTER INSERT includes the newly inserted row in COUNT(*), so enforce strict > v_max_rows.
+  -- PostgreSQL never fires AFTER INSERT triggers on ON CONFLICT DO UPDATE, eliminating update-bypass EXISTS probes and advisory locks on updates.
+  IF v_current_count > v_max_rows THEN
     RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
       USING ERRCODE = 'P0001';
   END IF;
@@ -2061,55 +2031,55 @@ REVOKE EXECUTE ON FUNCTION public.enforce_user_row_quota() FROM authenticated;
 
 DROP TRIGGER IF EXISTS trg_bookshelves_row_quota ON public.bookshelves;
 CREATE TRIGGER trg_bookshelves_row_quota
-  BEFORE INSERT ON public.bookshelves
+  AFTER INSERT ON public.bookshelves
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('50');
 
 DROP TRIGGER IF EXISTS trg_bookshelf_items_row_quota ON public.bookshelf_items;
 CREATE TRIGGER trg_bookshelf_items_row_quota
-  BEFORE INSERT ON public.bookshelf_items
+  AFTER INSERT ON public.bookshelf_items
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('2000');
 
 DROP TRIGGER IF EXISTS trg_user_favorites_row_quota ON public.user_favorites;
 CREATE TRIGGER trg_user_favorites_row_quota
-  BEFORE INSERT ON public.user_favorites
+  AFTER INSERT ON public.user_favorites
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('2000');
 
 DROP TRIGGER IF EXISTS trg_user_annotations_row_quota ON public.user_annotations;
 CREATE TRIGGER trg_user_annotations_row_quota
-  BEFORE INSERT ON public.user_annotations
+  AFTER INSERT ON public.user_annotations
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_user_accolades_row_quota ON public.user_accolades;
 CREATE TRIGGER trg_user_accolades_row_quota
-  BEFORE INSERT ON public.user_accolades
+  AFTER INSERT ON public.user_accolades
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('200');
 
 DROP TRIGGER IF EXISTS trg_reading_progress_row_quota ON public.reading_progress;
 CREATE TRIGGER trg_reading_progress_row_quota
-  BEFORE INSERT ON public.reading_progress
+  AFTER INSERT ON public.reading_progress
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_user_book_curation_row_quota ON public.user_book_curation;
 CREATE TRIGGER trg_user_book_curation_row_quota
-  BEFORE INSERT ON public.user_book_curation
+  AFTER INSERT ON public.user_book_curation
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_reader_circles_row_quota ON public.reader_circles;
 CREATE TRIGGER trg_reader_circles_row_quota
-  BEFORE INSERT ON public.reader_circles
+  AFTER INSERT ON public.reader_circles
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('500');
 
 DROP TRIGGER IF EXISTS trg_symposium_sessions_row_quota ON public.symposium_sessions;
 CREATE TRIGGER trg_symposium_sessions_row_quota
-  BEFORE INSERT ON public.symposium_sessions
+  AFTER INSERT ON public.symposium_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_user_row_quota('200');
 
