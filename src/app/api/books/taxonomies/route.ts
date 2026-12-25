@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/taxonomies/route
- * @scope Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`.
- * @invariant Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; shield `public.catalog_taxonomies` with a 5-minute L4 `BoundedLruCache` (`__bookariumTaxonomiesCache`, max `8` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
+ * @scope Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`, plus on-demand single-row full-corpus author stats (`?author_slug=<slug>`).
+ * @invariant Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
  * @rationale Serving pre-aggregated taxonomies via a dedicated cookie-free endpoint keeps Catalog filter drawers synchronized 1:1 with `public.books` without runtime `GROUP BY` full-table scans on 78k+ rows.
  * @adr ADR-022, ADR-080, ADR-091, ADR-093
  */
@@ -23,18 +23,28 @@ import {
 import { BoundedLruCache, coalesceInFlightWithLeader } from '@/lib/bounded-lru';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type {
+  AuthorFullStats,
+  AuthorStatsResponse,
   CatalogTaxonomiesResponse,
   CatalogTaxonomyItem,
   TaxonomyKind,
 } from '@/types/catalog.types';
 
-const ALLOWED_TAXONOMY_QUERY_KEYS = new Set(['kind']);
+const ALLOWED_TAXONOMY_QUERY_KEYS = new Set(['kind', 'author_slug']);
 const VALID_KINDS = new Set<TaxonomyKind>(['category', 'reading_list', 'author']);
+const AUTHOR_SLUG_PATTERN = /^[a-z0-9-]{1,80}$/;
 const TAXONOMIES_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_TAXONOMIES_CACHE_ENTRIES = 8;
+const MAX_AUTHOR_STATS_CACHE_ENTRIES = 64;
 
 interface TaxonomiesCacheEntry {
   payload: CatalogTaxonomiesResponse;
+  expiresAt: number;
+}
+
+interface AuthorStatsCacheEntry {
+  payload: AuthorStatsResponse;
+  rowExists: boolean;
   expiresAt: number;
 }
 
@@ -44,7 +54,14 @@ const taxonomiesCache = new BoundedLruCache<string, TaxonomiesCacheEntry>({
   isExpired: (entry, now) => entry.expiresAt <= now,
 });
 
+const authorStatsCache = new BoundedLruCache<string, AuthorStatsCacheEntry>({
+  maxEntries: MAX_AUTHOR_STATS_CACHE_ENTRIES,
+  globalKey: '__bookariumAuthorStatsCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
 const inFlightTaxonomiesQueries = new Map<string, Promise<CatalogTaxonomiesResponse | null>>();
+const inFlightAuthorStatsQueries = new Map<string, Promise<{ payload: AuthorStatsResponse; rowExists: boolean }>>();
 
 export const maxDuration = 15;
 
@@ -86,6 +103,110 @@ export async function GET(request: NextRequest) {
   }
 
   const rawKind = searchParams.get('kind')?.trim().toLowerCase() || '';
+  const rawAuthorSlug = searchParams.get('author_slug')?.trim().toLowerCase() || '';
+
+  if (rawKind && rawAuthorSlug) {
+    return createNoStoreErrorResponse('Cannot combine kind and author_slug parameters.', 400, {
+      categories: [],
+      readingLists: [],
+      authors: [],
+      source: 'supabase',
+    });
+  }
+
+  if (rawAuthorSlug) {
+    if (!AUTHOR_SLUG_PATTERN.test(rawAuthorSlug)) {
+      return createNoStoreErrorResponse('Invalid author_slug parameter.', 400, {
+        slug: '',
+        stats: null,
+        source: 'supabase',
+      });
+    }
+
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json<AuthorStatsResponse>(
+        { slug: rawAuthorSlug, stats: null, source: 'cache' },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'no-store, max-age=0',
+            ...buildApiSecurityHeaders('same-origin'),
+          },
+        }
+      );
+    }
+
+    const buildStatsHeaders = (isPendingAuthorRollup: boolean) => ({
+      'Cache-Control': isPendingAuthorRollup
+        ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600'
+        : 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+      Vary: 'Accept-Encoding',
+      'Vercel-Cache-Tag': 'catalog',
+      ...buildApiSecurityHeaders('same-origin'),
+    });
+
+    const cachedStats = authorStatsCache.get(rawAuthorSlug);
+    if (cachedStats) {
+      return NextResponse.json(cachedStats.payload, {
+        status: 200,
+        headers: buildStatsHeaders(cachedStats.rowExists && cachedStats.payload.stats === null),
+      });
+    }
+
+    try {
+      const { promise } = coalesceInFlightWithLeader(
+        inFlightAuthorStatsQueries,
+        rawAuthorSlug,
+        async (): Promise<{ payload: AuthorStatsResponse; rowExists: boolean }> => {
+          const supabase = createClient();
+          const { data, error } = await supabase
+            .from('catalog_taxonomies')
+            .select('slug, stats')
+            .eq('kind', 'author')
+            .eq('slug', rawAuthorSlug)
+            .abortSignal(AbortSignal.timeout(3000))
+            .maybeSingle();
+
+          if (error) {
+            throw new Error(error.message || 'Failed to load author statistics.');
+          }
+
+          const rowExists = data !== null && data !== undefined;
+          const rawStats = (data as { slug?: string; stats?: unknown } | null)?.stats;
+          const stats =
+            rawStats && typeof rawStats === 'object' && (rawStats as { version?: unknown }).version === 1
+              ? (rawStats as AuthorFullStats)
+              : null;
+
+          const payload: AuthorStatsResponse = {
+            slug: rawAuthorSlug,
+            stats,
+            source: 'supabase',
+          };
+
+          authorStatsCache.set(rawAuthorSlug, {
+            payload,
+            rowExists,
+            expiresAt: Date.now() + TAXONOMIES_CACHE_TTL_MS,
+          });
+          return { payload, rowExists };
+        }
+      );
+
+      const { payload, rowExists } = await promise;
+      return NextResponse.json(payload, {
+        status: 200,
+        headers: buildStatsHeaders(rowExists && payload.stats === null),
+      });
+    } catch {
+      return createNoStoreErrorResponse('Author statistics temporarily unavailable.', 503, {
+        slug: rawAuthorSlug,
+        stats: null,
+        source: 'supabase',
+      });
+    }
+  }
+
   if (rawKind && !VALID_KINDS.has(rawKind as TaxonomyKind)) {
     return createNoStoreErrorResponse('Invalid taxonomy kind filter.', 400, {
       categories: [],

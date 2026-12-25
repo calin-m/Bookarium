@@ -143,20 +143,20 @@ export default function CopyrightPage() {
               <div className="p-4 rounded-xl bg-muted/40 border border-border space-y-1.5">
                 <div className="flex items-center gap-2">
                   <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span className="text-xs font-mono font-bold text-foreground">Extended Life: Colombia &amp; Spain (Life + 80)</span>
+                  <span className="text-xs font-mono font-bold text-foreground">Extended Life (Life + 75 / 80)</span>
                 </div>
                 <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                  Colombia enforces an 80-year post-mortem term (and Spain enforces 80 years for authors deceased prior to December 7, 1987). Bookarium conservatively evaluates visitors from Colombia and Spain under <code className="font-mono">Life + 80</code>.
+                  Colombia and Equatorial Guinea enforce 80-year post-mortem terms (and Spain enforces 80 years for authors deceased prior to December 7, 1987), while Guatemala, Honduras, Saint Vincent &amp; the Grenadines, and Samoa enforce 75-year terms. Bookarium conservatively evaluates visitors from these jurisdictions (<code className="font-mono">CO, ES, GQ, GT, HN, VC, WS</code>) under <code className="font-mono">Life + 80</code>.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-muted/40 border border-border space-y-1.5">
                 <div className="flex items-center gap-2">
                   <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span className="text-xs font-mono font-bold text-foreground">Extended Life: Mexico &amp; C&ocirc;te d&apos;Ivoire (Life + 100)</span>
+                  <span className="text-xs font-mono font-bold text-foreground">Extended Life (Life + 95 / 100)</span>
                 </div>
                 <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-                  Mexico and C&ocirc;te d&apos;Ivoire enforce a 100-year post-mortem copyright duration. Protected works remain withheld in these jurisdictions until January 1 following the 100th anniversary of the contributor&apos;s death.
+                  Mexico and C&ocirc;te d&apos;Ivoire enforce a 100-year post-mortem copyright duration, and Jamaica enforces a 95-year post-mortem term. Bookarium conservatively evaluates all three (<code className="font-mono">MX, CI, JM</code>) under <code className="font-mono">Life + 100</code>, withholding protected works until January 1 following the 100th anniversary of the contributor&apos;s death.
                 </p>
               </div>
             </div>

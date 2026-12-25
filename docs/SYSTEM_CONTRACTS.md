@@ -26,9 +26,9 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `408` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `231` (**56.6%** coverage; `29` Tier-1 + `48` Tier-2 + `78` Tier-3 + `63` Tier-4 = `218` Protected)
-- **Extracted Module Invariants**: `299`
+- **Total Scanned Executable Modules**: `409` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `232` (**56.7%** coverage; `29` Tier-1 + `48` Tier-2 + `78` Tier-3 + `63` Tier-4 = `218` Protected)
+- **Extracted Module Invariants**: `300`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `177` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
@@ -40,7 +40,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 | **React Hooks & Queries** | `52` | `31` | `21` | 59.6% |
 | **Web Workers** | `2` | `2` | `0` | 100.0% |
 | **App Router Pages & Layouts** | `47` | `31` | `16` | 66.0% |
-| **UI & Feature Components** | `161` | `37` | `124` | 23.0% |
+| **UI & Feature Components** | `162` | `38` | `124` | 23.5% |
 | **Config & Type Contracts** | `19` | `12` | `7` | 63.2% |
 | **CLI Pipelines & Governance** | `27` | `19` | `8` | 70.4% |
 
@@ -129,15 +129,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/app/api/books/taxonomies/route.ts`](../src/app/api/books/taxonomies/route.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`.
+- **Intended Scope (`@scope`)**: Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`, plus on-demand single-row full-corpus author stats (`?author_slug=<slug>`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; shield `public.catalog_taxonomies` with a 5-minute L4 `BoundedLruCache` (`__bookariumTaxonomiesCache`, max `8` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
+  - Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
 - **Design Rationale (`@rationale`)**:
   - Serving pre-aggregated taxonomies via a dedicated cookie-free endpoint keeps Catalog filter drawers synchronized 1:1 with `public.books` without runtime `GROUP BY` full-table scans on 78k+ rows.
 - **Governing Decisions (`@adr`)**: [ADR-022](decisions/adr-001-035.md), [ADR-080](decisions/adr-080-084.md), [ADR-091](decisions/adr-085-092.md), [ADR-093](decisions/adr-093-110.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: DB Tables: `public.catalog_taxonomies`
-- **Test Contract**: [`src/app/api/books/taxonomies/route.test.ts`](../src/app/api/books/taxonomies/route.test.ts) (5 tests)
+- **Test Contract**: [`src/app/api/books/taxonomies/route.test.ts`](../src/app/api/books/taxonomies/route.test.ts) (6 tests)
 
 #### [`src/app/api/books/translations/route.ts`](../src/app/api/books/translations/route.ts) *(Tier-3 Protected)*
 
@@ -515,15 +515,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/compendium-utils.ts`](../src/lib/compendium-utils.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Pure client+server reference utilities for `/compendium`: author bibliography partitioning (`partitionAuthorBibliography`), in-memory lifespan contemporaries matching (`findAuthorContemporaries`), directory filtering & sorting (`filterAndSortCompendiumAuthors`, `filterAndSortTaxonomies`), chronological century bucketing (`buildAuthorTimelineBuckets`), 4-rule statutory Public Domain Passport evaluation (`buildPublicDomainPassport`), and academic citation formatting (`buildAcademicCitations`).
+- **Intended Scope (`@scope`)**: Pure client+server reference utilities for `/compendium`: author bibliography partitioning (`partitionAuthorBibliography`), in-memory lifespan contemporaries matching (`findAuthorContemporaries`), directory filtering & sorting (`filterAndSortCompendiumAuthors`, `filterAndSortTaxonomies`), chronological century bucketing (`buildAuthorTimelineBuckets`), 4-rule regional-conglomerate Public Domain Passport evaluation (`buildPublicDomainPassport`), pure author statistics aggregation (`buildAuthorStatsSnapshot`), and academic citation formatting (`buildAcademicCitations`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Contain zero React, component, hook, network, or server-only imports; canonicalize contributor names strictly via `normalizeAuthorSlug` (`src/lib/seo-hubs.ts`) so nobility/parenthetical variants match `public.catalog_taxonomies.slug`; evaluate all four copyright statutes (`US_PUBLIC_DOMAIN`, `LIFE_70`, `LIFE_80`, `LIFE_100`) exclusively via `src/lib/copyright-engine.ts`; and emit deterministic non-empty citation strings across `mla`, `apa`, `chicago`, and `bibtex`.
+  - Contain zero React, component, hook, network, or server-only imports; canonicalize contributor names strictly via `normalizeAuthorSlug` (`src/lib/seo-hubs.ts`) so nobility/parenthetical variants match `public.catalog_taxonomies.slug`; evaluate all four copyright statutes (`US_PUBLIC_DOMAIN`, `LIFE_70`, `LIFE_80`, `LIFE_100`) and regional conglomerate membership exclusively via `src/lib/copyright-engine.ts` (`getCountryMembershipContext`, preserving conglomerate labels alongside `userMembershipLabel`); compute author statistics strictly from already-loaded in-memory data with explicit `isSampled` flagging; and emit deterministic non-empty citation strings across `mla`, `apa`, `chicago`, and `bibtex`.
 - **Design Rationale (`@rationale`)**:
-  - Keeping bibliography partitioning, lifespan overlap calculations, statutory passport generation, and citation synthesis pure and testable in isolation lets `/compendium` run directory exploration and Book Dossier rendering with zero redundant database queries.
+  - Keeping bibliography partitioning, lifespan overlap calculations, statutory passport generation, author statistics aggregation, and citation synthesis pure and testable in isolation lets `/compendium` run directory exploration, author charts, and Book Dossier rendering with zero redundant database queries.
 - **Governing Decisions (`@adr`)**: [ADR-036](decisions/adr-036-065.md), [ADR-093](decisions/adr-093-110.md)
-- **AST Blast Radius**: 2 runtime, 2 type-only ([`src/components/compendium/CompendiumBookDossier.tsx`](../src/components/compendium/CompendiumBookDossier.tsx), [`src/components/compendium/CompendiumClient.tsx`](../src/components/compendium/CompendiumClient.tsx), [`src/components/compendium/CompendiumArchivePanels.tsx`](../src/components/compendium/CompendiumArchivePanels.tsx) *(type)*, [`src/components/compendium/CompendiumFilterDrawer.tsx`](../src/components/compendium/CompendiumFilterDrawer.tsx) *(type)*)
+- **AST Blast Radius**: 3 runtime, 2 type-only ([`src/components/compendium/CompendiumAuthorStats.tsx`](../src/components/compendium/CompendiumAuthorStats.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../src/components/compendium/CompendiumBookDossier.tsx), [`src/components/compendium/CompendiumClient.tsx`](../src/components/compendium/CompendiumClient.tsx), [`src/components/compendium/CompendiumArchivePanels.tsx`](../src/components/compendium/CompendiumArchivePanels.tsx) *(type)*, [`src/components/compendium/CompendiumFilterDrawer.tsx`](../src/components/compendium/CompendiumFilterDrawer.tsx) *(type)*)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/compendium-utils.test.ts`](../src/lib/compendium-utils.test.ts) (6 tests)
+- **Test Contract**: [`src/lib/compendium-utils.test.ts`](../src/lib/compendium-utils.test.ts) (7 tests)
 
 #### [`src/lib/content-advisory.ts`](../src/lib/content-advisory.ts) *(Tier-2 Protected)*
 
@@ -539,16 +539,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/lib/copyright-engine.ts`](../src/lib/copyright-engine.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Authoritative pure-domain evaluator (`getJurisdictionTermYears`, `isBookPublicDomainInJurisdiction`, `LegalRestrictionError`) computing regional public domain eligibility across US, Life+70, Life+80, and Life+100 statutes.
+- **Intended Scope (`@scope`)**: Authoritative pure-domain evaluator (`getJurisdictionTermYears`, `isBookPublicDomainInJurisdiction`, `getCountryMembershipContext`, `getPassportRegionGroups`, `LegalRestrictionError`) computing regional public domain eligibility and conglomerate membership across US, Life+70, Life+80, and Life+100 statutes.
 - **Behavioral Invariants (`@invariant`)**:
   - US jurisdictions allow works published `<= 1930` or cleared with `copyright === false`; non-US jurisdictions apply strict post-mortem terms resolved via `getJurisdictionTermYears(rule)` from the last surviving contributor (`max_author_death_year` across authors + translators).
   - Missing author death years apply a conservative 100-year longevity heuristic rather than defaulting to allowed; placeholder names (`"Anonymous"`) must never overwrite authentic lifespans upstream; typed `LegalRestrictionError` carries canonical `HTTP 451` restriction metadata shared across client hooks and export pipelines.
 - **Design Rationale (`@rationale`)**:
   - Centralizing legal rules, typed `HTTP 451` errors, and term-year lookups (`getJurisdictionTermYears` shared with SQL query cutoff builders) in a pure zero-network module guarantees SSR, Edge routes, catalog queries, offline archives, exports, and Reader `HTTP 451` checks produce identical deterministic decisions without layer violations.
 - **Governing Decisions (`@adr`)**: [ADR-036](decisions/adr-036-065.md), [ADR-044](decisions/adr-036-065.md), [ADR-070](decisions/adr-066-079.md), [ADR-086](decisions/adr-085-092.md), [ADR-089](decisions/adr-085-092.md)
-- **AST Blast Radius**: 27 runtime, 4 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts) *(type)*, [`src/components/presentation/NotablePassagesSpread.tsx`](../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, …)
+- **AST Blast Radius**: 28 runtime, 4 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/jurisdiction-gate.ts`](../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/metadata-cache.ts`](../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/asset-renders.ts`](../src/app/api/books/content/asset-renders.ts) *(type)*, [`src/components/presentation/NotablePassagesSpread.tsx`](../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/lib/copyright-engine.test.ts`](../src/lib/copyright-engine.test.ts) (36 tests)
+- **Test Contract**: [`src/lib/copyright-engine.test.ts`](../src/lib/copyright-engine.test.ts) (39 tests)
 
 #### [`src/lib/country-resolver.ts`](../src/lib/country-resolver.ts) *(Tier-3 Protected)*
 
@@ -1295,7 +1295,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Synchronizing the theme cookie lets `src/app/(app)/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
 - **Governing Decisions (`@adr`)**: [ADR-001](decisions/adr-001-035.md), [ADR-042](decisions/adr-036-065.md), [ADR-079](decisions/adr-066-079.md)
-- **AST Blast Radius**: 11 runtime, 8 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/layout/PublicShellClient.tsx`](../src/components/layout/PublicShellClient.tsx), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 12 runtime, 8 type-only ([`src/app/(app)/account/page.tsx`](<../src/app/(app)/account/page.tsx>), [`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../src/components/compendium/CompendiumBookDossier.tsx), [`src/app/(app)/layout.tsx`](<../src/app/(app)/layout.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-theme-preference`
 - **Test Contract**: [`src/stores/useThemeStore.test.ts`](../src/stores/useThemeStore.test.ts) (8 tests)
 
@@ -1343,7 +1343,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/hooks/queries/useCatalogTaxonomies.ts`](../src/hooks/queries/useCatalogTaxonomies.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: TanStack React Query hook (`useCatalogTaxonomies`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, and Top Authors from `/api/books/taxonomies`.
+- **Intended Scope (`@scope`)**: TanStack React Query hooks (`useCatalogTaxonomies`, `useAuthorStats`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, Top Authors, and on-demand full-corpus author stats (`?author_slug=`) from `/api/books/taxonomies`.
 - **Behavioral Invariants (`@invariant`)**:
   - Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 12 hours (`staleTime`, zero duplicate network fetches on mount), and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
 - **Design Rationale (`@rationale`)**:
@@ -1351,7 +1351,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Governing Decisions (`@adr`)**: [ADR-080](decisions/adr-080-084.md), [ADR-091](decisions/adr-085-092.md), [ADR-093](decisions/adr-093-110.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/AdvancedFilterDrawer.tsx`](../src/components/presentation/AdvancedFilterDrawer.tsx))
 - **Cross-Boundary Coupling**: API Calls: `/api/books/taxonomies`
-- **Test Contract**: [`src/hooks/queries/useCatalogTaxonomies.test.ts`](../src/hooks/queries/useCatalogTaxonomies.test.ts) (3 tests)
+- **Test Contract**: [`src/hooks/queries/useCatalogTaxonomies.test.ts`](../src/hooks/queries/useCatalogTaxonomies.test.ts) (4 tests)
 
 #### [`src/hooks/queries/useRichBookArchive.ts`](../src/hooks/queries/useRichBookArchive.ts) *(Tier-3 Protected)*
 
@@ -2087,7 +2087,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Test Contract**: [`src/app/sitemap.test.ts`](../src/app/sitemap.test.ts) (2 tests)
 
 
-### Layer: UI & Feature Components (37 Contracted)
+### Layer: UI & Feature Components (38 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -2221,11 +2221,23 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumArchivePanels.test.tsx`](../src/components/compendium/CompendiumArchivePanels.test.tsx) (3 tests)
 
+#### [`src/components/compendium/CompendiumAuthorStats.tsx`](../src/components/compendium/CompendiumAuthorStats.tsx)
+
+- **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency author analytics panel for `/compendium?author=<Name>` combining a 4-KPI summary strip, explicit full-catalog vs. sample-scope disclosure, and a 4-view multi-graph switcher (`Popularity` ranked `#1`–`#10` bars with `ChevronRight` and cold `onSelectBookId` click-through, `Subjects & Themes`, `Formats & Languages` with swatch-paired `Solo`/`Co-authored` Authorship Split and 3-color `Cleared`/`Restricted`/`Total` coverage bars, and `Lifespan & Eras` Gantt) rendered via semantic SVG and theme-native CSS variables.
+- **Behavioral Invariants (`@invariant`)**:
+  - Perform zero direct network or Supabase requests (receiving optional weekly `fullStats` via prop from `useAuthorStats`), compute every metric exclusively through `buildAuthorStatsSnapshot` (`src/lib/compendium-utils.ts`), disclose whether weekly `full_catalog` snapshots or visitor-country `limit: 48` samples back the view, render ranked clickable Popularity rows (`#1`–`#10` + `ChevronRight`) without redundant pinned readout banners, keep Authorship Split bars strictly `Solo` vs. `Co-authored` with separate translator/related lines, render color-coded statutory markers + 3-tick x-axis on Lifespan Gantt, apply `tabular-nums`, expose native button rows and `role="img"` SVG labels for WCAG accessibility, honor Light/Dark/Sepia CSS variables and `sepia:text-emerald-300`/`sepia:text-amber-300` contrast, and respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
+- **Design Rationale (`@rationale`)**:
+  - Keeping author visualizations dependency-free eliminates ~105–125 kB of charting bundle weight, passes supply-chain/license gates with zero new packages, renders natively across all 3 Bookarium themes, and stays snappy and offline-resilient on phones and tablets.
+- **Governing Decisions (`@adr`)**: [ADR-036](decisions/adr-036-065.md), [ADR-080](decisions/adr-080-084.md), [ADR-093](decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../src/components/compendium/CompendiumClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/compendium/CompendiumAuthorStats.test.tsx`](../src/components/compendium/CompendiumAuthorStats.test.tsx) (3 tests)
+
 #### [`src/components/compendium/CompendiumBookDossier.tsx`](../src/components/compendium/CompendiumBookDossier.tsx)
 
-- **Intended Scope (`@scope`)**: Accessible slide-over/modal bibliographic dossier (`CompendiumBookDossier`) for `/compendium?book=<ID>`, surfacing cover art, all available formats/actions, clickable authors & translators, subjects & bookshelves, relational cross-language editions (`isOriginal`), lazy-loaded featured quotes, 4-rule Public Domain Passport, and 1-click MLA/APA/Chicago/BibTeX citations.
+- **Intended Scope (`@scope`)**: Full-page inline bibliographic dossier (`CompendiumBookDossier`) for `/compendium?book=<ID>`, surfacing cover art, all available formats/actions (including lazy-loaded progress-free `<ReaderShareModal />`), clickable authors & translators, subjects & bookshelves, relational cross-language editions (`isOriginal`), lazy-loaded featured quotes, regional-conglomerate 4-rule Public Domain Passport (with `"Your Region"` pill, contributor death-year anchor, and collapsible `Covered Countries & Exceptions` chip breakdown), and 1-click MLA/APA/Chicago/BibTeX citations.
 - **Behavioral Invariants (`@invariant`)**:
-  - Hydrate from the in-memory `initialBook` when supplied or fetch `/api/books?ids=<id>&include_restricted_metadata=true` on cold deep-links, keep `useBookCopyright` clearance enforced on `Read Online`/`Save Offline`/`Download Formats`, disable noisy Tier-2 fallback search inside `useBookTranslations` (`enableFallbackSearch: false`), load `useFeaturedQuotes([book.id])` strictly while open, and construct every navigation link via `ROUTES.*` or `encodeURIComponent`.
+  - Render inline inside `/compendium`'s `max-w-7xl` `<main>` canvas (zero new SSR route, zero SEO cannibalization with `/read/[id]`, native document scroll on phones/tablets, sticky 2-column desktop rail), hydrate from `initialBook` or fetch `/api/books?ids=<id>&include_restricted_metadata=true`, keep `useBookCopyright` clearance enforced on `Read Online`/`Save Offline`/`Download Formats`, reuse `<ReaderShareModal allowProgressToggle={false} showSymposiumSection={false} />` lazy-loaded on Share click, guard `Escape` exit while Share or Formats drawers are open, disable noisy Tier-2 fallback search inside `useBookTranslations` (`enableFallbackSearch: false`), load `useFeaturedQuotes([book.id])` strictly while open, derive Passport regional groups directly from `getPassportRegionGroups()`, keep the country breakdown collapsed by default, and construct every navigation link via `ROUTES.*` or `encodeURIComponent`.
 - **Design Rationale (`@rationale`)**:
   - Keeping deep bibliographic metadata, statutory copyright reasoning, translations, and scholarly citations in an on-demand dossier prevents cluttering main catalog cards and avoids minting redundant SSR pages.
 - **Governing Decisions (`@adr`)**: [ADR-036](decisions/adr-036-065.md), [ADR-080](decisions/adr-080-084.md), [ADR-089](decisions/adr-085-092.md), [ADR-093](decisions/adr-093-110.md)
@@ -2247,15 +2259,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 #### [`src/components/compendium/CompendiumClient.tsx`](../src/components/compendium/CompendiumClient.tsx)
 
-- **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with Works vs. Related partitioning and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
+- **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
 - **Behavioral Invariants (`@invariant`)**:
-  - Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 12h `['catalog-taxonomies']` React Query cache, synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the dossier dialog is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+  - Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 12h `['catalog-taxonomies']` React Query cache, synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
 - **Design Rationale (`@rationale`)**:
   - Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
 - **Governing Decisions (`@adr`)**: [ADR-080](decisions/adr-080-084.md), [ADR-086](decisions/adr-085-092.md), [ADR-090](decisions/adr-085-092.md), [ADR-093](decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 2 type-only ([`src/app/(app)/compendium/page.tsx`](<../src/app/(app)/compendium/page.tsx>), [`src/components/compendium/CompendiumBottomDock.tsx`](../src/components/compendium/CompendiumBottomDock.tsx) *(type)*, [`src/components/compendium/CompendiumFilterDrawer.tsx`](../src/components/compendium/CompendiumFilterDrawer.tsx) *(type)*)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../src/components/compendium/CompendiumClient.test.tsx) (10 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../src/components/compendium/CompendiumClient.test.tsx) (11 tests)
 
 #### [`src/components/compendium/CompendiumFilterDrawer.tsx`](../src/components/compendium/CompendiumFilterDrawer.tsx)
 
@@ -2457,7 +2469,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
 - **Governing Decisions (`@adr`)**: [ADR-079](decisions/adr-066-079.md), [ADR-080](decisions/adr-080-084.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../src/components/compendium/CompendiumBookDossier.tsx), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookmarkCard.tsx`](../src/components/presentation/BookmarkCard.tsx), …)
+- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/providers.tsx`](../src/app/providers.tsx), [`src/components/presentation/BookCard.tsx`](../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookmarkCard.tsx`](../src/components/presentation/BookmarkCard.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:book-link-copied`; listens `CustomEvent:bookarium:book-link-copied`
 - **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../src/components/ui/CursorTooltip.test.tsx) (10 tests)
 
@@ -2481,7 +2493,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Isolating portal mounting, focus trapping, and swipe-blocking inside one shared dialog primitive prevents keyboard focus leaks and tactile view-swipe collisions across reader and account modals.
 - **Governing Decisions (`@adr`)**: [ADR-079](decisions/adr-066-079.md), [ADR-080](decisions/adr-080-084.md), [ADR-081](decisions/adr-080-084.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Modal.test.tsx`](../src/components/ui/Modal.test.tsx) (9 tests)
 
@@ -2665,7 +2677,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Design Rationale (`@rationale`)**:
   - Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
 - **Governing Decisions (`@adr`)**: [ADR-036](decisions/adr-036-065.md), [ADR-087](decisions/adr-085-092.md)
-- **AST Blast Radius**: 0 runtime, 72 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
+- **AST Blast Radius**: 0 runtime, 73 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../src/app/(app)/read/[id]/layout.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -2887,7 +2899,7 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 - **Intended Scope (`@scope`)**: Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
 - **Behavioral Invariants (`@invariant`)**:
   - Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
-  - Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat while preserving the existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped rows so sub-threshold weekly deltas accumulate accurately and preserving cached `download_count` when RDF counts are absent — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+  - Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat while preserving the existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped rows so sub-threshold weekly deltas accumulate accurately and preserving cached `download_count` when RDF counts are absent — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs) via 2-pass `buildCatalogTaxonomyRows` computing bounded nullable `stats JSONB` strictly for the winning top-`MAX_AUTHOR_TAXONOMIES` authors (`stats: null` for `category` and `reading_list`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
   - Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
 - **Design Rationale (`@rationale`)**:
   - Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
@@ -2926,16 +2938,16 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
-### High-Coupling Priority Candidates (25 Modules, Score >= 8)
+### High-Coupling Priority Candidates (26 Modules, Score >= 8)
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
 | `29` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `14` / `1` | Pure / internal |
 | `26` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `13` / `0` | Pure / internal |
 | `22` | [`src/components/presentation/DiscoveryHubView.tsx`](../src/components/presentation/DiscoveryHubView.tsx) | UI & Feature Components | `9` / `0` | API Calls: `/covers/[file]` |
+| `17` | [`src/types/catalog.types.ts`](../src/types/catalog.types.ts) | Config & Type Contracts | `3` / `11` | Pure / internal |
 | `16` | [`src/components/profile/ScholarIdentityLink.tsx`](../src/components/profile/ScholarIdentityLink.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
 | `16` | [`src/components/ui/BrandLogo.tsx`](../src/components/ui/BrandLogo.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
-| `16` | [`src/types/catalog.types.ts`](../src/types/catalog.types.ts) | Config & Type Contracts | `3` / `10` | Pure / internal |
 | `14` | [`src/config/accolades-config.ts`](../src/config/accolades-config.ts) | Config & Type Contracts | `7` / `0` | Pure / internal |
 | `12` | [`src/components/ui/Alert.tsx`](../src/components/ui/Alert.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
 | `11` | [`src/hooks/useAmbientDockScrollState.ts`](../src/hooks/useAmbientDockScrollState.ts) | React Hooks & Queries | `4` / `0` | Pure / internal |
@@ -2950,13 +2962,14 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/presentation/CollectionEmptyState.tsx`](../src/components/presentation/CollectionEmptyState.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/AmbientCapsuleDock.tsx`](../src/components/ui/AmbientCapsuleDock.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/BackToTop.tsx`](../src/components/ui/BackToTop.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
+| `8` | [`src/components/ui/EditorialUnderlineTabs.tsx`](../src/components/ui/EditorialUnderlineTabs.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/OfflineToggleIconButton.tsx`](../src/components/ui/OfflineToggleIconButton.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/SectionHeader.tsx`](../src/components/ui/SectionHeader.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/Textarea.tsx`](../src/components/ui/Textarea.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `2` | Pure / internal |
 | `8` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `3` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (152 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (151 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
@@ -2981,7 +2994,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `6` | [`src/components/profile/PublicProfileView.tsx`](../src/components/profile/PublicProfileView.tsx) | UI & Feature Components | `1` / `4` | Leaf / pure |
 | `6` | [`src/components/reader/DeleteAnnotationModal.tsx`](../src/components/reader/DeleteAnnotationModal.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/BottomSheetDrawerShell.tsx`](../src/components/ui/BottomSheetDrawerShell.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
-| `6` | [`src/components/ui/EditorialUnderlineTabs.tsx`](../src/components/ui/EditorialUnderlineTabs.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/components/ui/Pagination.tsx`](../src/components/ui/Pagination.tsx) | UI & Feature Components | `3` / `0` | Leaf / pure |
 | `6` | [`src/config/literary-quotes.ts`](../src/config/literary-quotes.ts) | Config & Type Contracts | `3` / `0` | Leaf / pure |
 | `6` | [`src/config/spine-styles.ts`](../src/config/spine-styles.ts) | Config & Type Contracts | `3` / `0` | Leaf / pure |
@@ -3016,6 +3028,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `4` | [`src/components/presentation/bookshelf/ShelfBookCoverPreview.tsx`](../src/components/presentation/bookshelf/ShelfBookCoverPreview.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/profile/PrivateProfileNotice.tsx`](../src/components/profile/PrivateProfileNotice.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/reader/ReaderLoadingView.tsx`](../src/components/reader/ReaderLoadingView.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
+| `4` | [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/share/SocialSharePanel.tsx`](../src/components/share/SocialSharePanel.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/ui/Badge.tsx`](../src/components/ui/Badge.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/ui/PasswordStrengthMeter.tsx`](../src/components/ui/PasswordStrengthMeter.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
@@ -3102,7 +3115,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `2` | [`src/components/reader/ReaderLanguageDrawer.tsx`](../src/components/reader/ReaderLanguageDrawer.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderRowBookmark.tsx`](../src/components/reader/ReaderRowBookmark.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderSearchDrawer.tsx`](../src/components/reader/ReaderSearchDrawer.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `2` | [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderSliderWithPresets.tsx`](../src/components/reader/ReaderSliderWithPresets.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderSpeechBar.tsx`](../src/components/reader/ReaderSpeechBar.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `2` | [`src/components/reader/ReaderTocDrawer.tsx`](../src/components/reader/ReaderTocDrawer.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |

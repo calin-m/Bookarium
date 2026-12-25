@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.179] - 2026-12-25
+### *Compendium & Copyright UI/UX Polish — Centered Share Modal & Layout Consistency*
+
+### Changed
+- Add optional `layout?: 'drawer' | 'modal'` (default `'drawer'` keeping `/read/[id]` unchanged) to `ReaderShareModal.tsx` reusing shared `<Modal maxWidth="xl" />` with app-shell tokens when `layout="modal"`, and apply it on `CompendiumBookDossier.tsx` alongside top-left `Back` navigation, a single full-width `<h1>` above the 2-column grid, a 2-tier left-rail action stack (`Read Online`, equal `Formats`/`Share`, 3-column icon row with optional `className` forwarding on `OfflineToggleIconButton.tsx`), non-overlapping flex citation `Copy` header, Sepia status contrast, and country counts + bounded scroll inside `#dossier-passport-regions-panel` (`ADR-079`, `ADR-080`, `ADR-089`, `ADR-093`).
+- Align Compendium author and copyright layouts across phones and desktops: move `Back to Directory` top-left and relocate `CollectionSortDropdown` (`bibSort`) inside the `Bibliography` section header (`CompendiumClient.tsx`) so it hides on `Statistics`; refine `CompendiumAuthorStats.tsx` with tighter mobile padding, `tabular-nums`, ranked `#N` Popularity bars with `ChevronRight` (removing the pinned readout box), swatch-paired `Solo`/`Co-authored` Authorship Split with secondary translator/related lines, and color-coded statutory markers + 3-tick x-axis on the Lifespan Gantt; shorten Section 2 extended-life headings on `src/app/(app)/copyright/page.tsx` while keeping all country codes verbatim in body copy (`ADR-080`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.178] - 2026-12-25
+### *Full-Page Compendium Book Dossier & Reusable Progress-Free Share Modal*
+
+### Changed
+- Convert `/compendium?book=<ID>` (`CompendiumBookDossier.tsx`, `CompendiumClient.tsx`) from a `max-w-2xl` slide-over modal into a full-page inline 2-column dossier view inside `<main>` (`max-w-7xl` sticky left rail + wider right bibliographic column with up to `6` featured passages, `xl:grid-cols-3` translations, native phone/tablet document scroll, zero new SSR route, zero SEO cannibalization with `/read/[id]`, and `Escape` guarded while Share/Formats are open), and reuse lazy-loaded `<ReaderShareModal />` (`allowProgressToggle={false}`, `showSymposiumSection={false}`, `titleLabel="Share Book Card"`, `cardKindLabel="book card"`) for full `1200×630` Canvas + 8-platform sharing without progress indicators (`ADR-080`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.177] - 2026-12-25
+### *Full-Corpus Pre-Aggregated Author Stats & Cleared/Restricted/Total Coverage Bars*
+
+### Added
+- Add nullable `stats JSONB` column on `public.catalog_taxonomies` (`supabase/schema.sql`, `src/types/database.types.ts`, `[RUN BEFORE PUSH]`, `16` RLS tables & `24` explicit indexes unchanged) populated weekly in RAM across all readable volumes by `buildCatalogTaxonomyRows` (`scripts/sync-gutenberg-catalog.js`, zero R2 file downloads), and expose an allowlisted `O(log N)` PK lookup at `GET /api/books/taxonomies?author_slug=<slug>` (`s-maxage=86400`, dedicated `64`-entry L4 LRU, keeping standard directory projections slim without `stats`) consumed lazily by `useAuthorStats` only when the `Statistics` tab opens (`ADR-036`, `ADR-080`, `ADR-091`, `ADR-093`).
+
+### Changed
+- Upgrade `buildAuthorStatsSnapshot` (`src/lib/compendium-utils.ts`) and `<CompendiumAuthorStats />` (`src/components/compendium/CompendiumAuthorStats.tsx`) to consume full-corpus weekly `fullStats` (seamless fallback to the `limit: 48` sample when `stats` is `null`), render 3-color **Cleared** (`bg-emerald-500`) / **Restricted** (`bg-amber-500`) / **Total** (`bg-muted`) stacked copyright coverage bars with an explicit legend, and support cold `onSelectBookId` dossier click-through for top works outside the initial 48-row batch (`ADR-036`, `ADR-093`).
+
+
+## [2.9.176] - 2026-12-25
+### *Compendium Author Statistics Switcher & Regional Public Domain Passport*
+
+### Added
+- Add lazy-loaded `Bibliography` (default) | `Statistics` sub-tabs on `/compendium?author=<Name>` (`CompendiumClient.tsx`, `CompendiumAuthorStats.tsx`, `buildAuthorStatsSnapshot` in `src/lib/compendium-utils.ts`) powered by zero-dependency semantic SVG/HTML and theme-native CSS variables (Light/Dark/Sepia), surfacing a 4-KPI summary strip, explicit `limit: 48` sample disclosure, and 4 switcher views (`Popularity` clickable bars with tap-to-select readout, `Subjects & Themes`, `Formats & Languages` donuts + authorship split + clearance snapshot, and responsive `Lifespan & Eras` contemporaries Gantt with statutory release markers) at `0` extra Supabase queries (`ADR-036`, `ADR-080`, `ADR-093`).
+
+### Fixed
+- Preserve regional conglomerate labels on the 4-card Public Domain Passport inside `CompendiumBookDossier.tsx` (`getCountryMembershipContext` and `getPassportRegionGroups` in `src/lib/copyright-engine.ts`, updated `buildPublicDomainPassport` in `src/lib/compendium-utils.ts`) so visitors see both the tier label (e.g. `EU-27, UK, Canada & Default (Life + 70)`) and a dedicated `Your Region` pill (e.g. `Romania (EU-27)`, `Spain (EU-27 • Life + 80 exception)`, `Puerto Rico (US Territory)`), sync post-`v2.9.175` `Life + 75/80` and `Life + 95/100` labels, surface contributor death-year anchors, and add a closed-by-default collapsible `Covered Countries & Exceptions` chip breakdown linking to `/copyright` (`ADR-036`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.175] - 2026-12-25
+### *Extended Territorial Copyright Coverage for Life + 75/80/95 Jurisdictions*
+
+### Fixed
+- Close the 6 missing `> Life + 70` territorial copyright gaps in `src/lib/copyright-engine.ts` by conservatively mapping Jamaica (`JM`, Life + 95) to `LIFE_100` (`MX`, `CI`, `JM`) and Equatorial Guinea (`GQ`, Life + 80), Guatemala (`GT`, Life + 75), Honduras (`HN`, Life + 75), Saint Vincent & the Grenadines (`VC`, Life + 75), and Samoa (`WS`, Life + 75) to `LIFE_80` (`CO`, `ES`, `GQ`, `GT`, `HN`, `VC`, `WS`), synchronizing Section 2 legal disclosures on `src/app/(app)/copyright/page.tsx` and co-located tests (`copyright-engine.test.ts`, `copyright/page.test.tsx`) with zero schema, RPC, or CDN `Vary` changes (`ADR-036`, `ADR-089`).
+
+
 ## [2.9.174] - 2026-12-25
 ### *Build Pacing, 24h Translation Index Cache, Client Bundle Isolation & Duplicate Index Cleanup*
 

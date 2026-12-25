@@ -407,4 +407,45 @@ describe('ReaderShareModal Component', () => {
       useFellowshipStore.getState().clearFellowshipState();
     });
   });
+
+  it('supports progress-free and symposium-free Book Card sharing for non-reader routes', () => {
+    render(
+      <ReaderShareModal
+        {...defaultProps}
+        allowProgressToggle={false}
+        showSymposiumSection={false}
+        titleLabel="Share Book Card"
+        cardKindLabel="book card"
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Share Book Card' })).toBeInTheDocument();
+    expect(screen.queryByTestId('share-include-progress-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reader-share-symposium-section')).not.toBeInTheDocument();
+    expect(readingCardExport.renderReadingCardToCanvas).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        bookId: 1342,
+        includeProgress: false,
+      })
+    );
+  });
+
+  it('renders centered Modal dialog without reader drawer handle when layout="modal"', () => {
+    render(
+      <ReaderShareModal
+        {...defaultProps}
+        layout="modal"
+        allowProgressToggle={false}
+        showSymposiumSection={false}
+        titleLabel="Share Book Card"
+        cardKindLabel="book card"
+      />
+    );
+
+    expect(screen.getByTestId('reader-share-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-share-backdrop')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-drawer-grab-handle')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Share Book Card' })).toBeInTheDocument();
+  });
 });

@@ -4,7 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { fetchCatalogTaxonomiesClient, useCatalogTaxonomies } from './useCatalogTaxonomies';
+import {
+  fetchAuthorStatsClient,
+  fetchCatalogTaxonomiesClient,
+  useAuthorStats,
+  useCatalogTaxonomies,
+} from './useCatalogTaxonomies';
 import {
   CURATED_CATEGORY_TAXONOMIES,
   CURATED_READING_LIST_TAXONOMIES,
@@ -149,5 +154,51 @@ describe('useCatalogTaxonomies hook & client loader', () => {
     expect(result.current.isStale).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(fetchCount).toBe(0);
+  });
+
+  it('fetches per-author full-corpus stats via ?author_slug= and degrades safely on error', async () => {
+    const sampleStats = {
+      version: 1 as const,
+      totalVolumes: 330,
+      totalReads: 450000,
+      topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
+      topSubjects: [{ label: 'Fiction', count: 200 }],
+      topBookshelves: [{ label: 'Classics', count: 40 }],
+      formats: { txt: 300, epub: 30 },
+      languages: { en: 320, fr: 10 },
+      authorship: { solo: 310, coAuthored: 20, translated: 15 },
+      clearance: { us: 330, life70: 290, life80: 260, life100: 240 },
+    };
+
+    server.use(
+      http.get('/api/books/taxonomies', ({ request }) => {
+        const slug = new URL(request.url).searchParams.get('author_slug');
+        if (slug === 'error-author') {
+          return HttpResponse.json({ error: 'down' }, { status: 503 });
+        }
+        return HttpResponse.json({
+          slug,
+          stats: sampleStats,
+          source: 'supabase',
+        });
+      })
+    );
+
+    const fetched = await fetchAuthorStatsClient('Jane-Austen');
+    expect(fetched).toEqual({
+      slug: 'jane-austen',
+      stats: sampleStats,
+      source: 'supabase',
+    });
+
+    const errored = await fetchAuthorStatsClient('error-author');
+    expect(errored).toEqual({ slug: 'error-author', stats: null, source: 'cache' });
+
+    const { result } = renderHook(() => useAuthorStats('jane-austen', { enabled: true }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.data?.stats?.totalVolumes).toBe(330);
+    });
   });
 });

@@ -2,17 +2,19 @@
 
 /**
  * @module src/components/compendium/CompendiumClient
- * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with Works vs. Related partitioning and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
- * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 12h `['catalog-taxonomies']` React Query cache, synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the dossier dialog is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+ * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
+ * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 12h `['catalog-taxonomies']` React Query cache, synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
  * @rationale Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
  * @adr ADR-080, ADR-086, ADR-090, ADR-093
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  BarChart3,
   BookOpen,
   CalendarRange,
   Compass,
@@ -48,13 +50,30 @@ import {
   type CompendiumAuthorSort,
   type CompendiumTaxonomySort,
 } from '@/lib/compendium-utils';
-import { useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
+import { useAuthorStats, useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
 import { useBooks } from '@/hooks/queries/useBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { Navbar } from '@/components/presentation/Navbar';
 import { Footer } from '@/components/presentation/Footer';
 import { CompendiumBookDossier } from '@/components/compendium/CompendiumBookDossier';
+
+const CompendiumAuthorStats = dynamic(
+  () =>
+    import('@/components/compendium/CompendiumAuthorStats').then(
+      (mod) => mod.CompendiumAuthorStats
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm font-mono text-muted-foreground">
+        Loading author statistics…
+      </div>
+    ),
+  }
+);
+
+type AuthorSubTab = 'bibliography' | 'statistics';
 import {
   CompendiumPaginationFooter,
   CompendiumTimelinePanel,
@@ -187,6 +206,15 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const [authorSort, setAuthorSort] = useState<CompendiumAuthorSort>('books_desc');
   const [taxonomySort, setTaxonomySort] = useState<CompendiumTaxonomySort>('books_desc');
   const [bibSort, setBibSort] = useState<'popular' | 'descending' | 'ascending'>('popular');
+  const [authorSubTab, setAuthorSubTab] = useState<AuthorSubTab>('bibliography');
+  const [prevAuthorForSubTab, setPrevAuthorForSubTab] = useState<string | null>(() =>
+    searchParams.get('author')?.trim() || null
+  );
+
+  if (selectedAuthorParam !== prevAuthorForSubTab) {
+    setPrevAuthorForSubTab(selectedAuthorParam);
+    setAuthorSubTab('bibliography');
+  }
   const [selectedTimelineBucketId, setSelectedTimelineBucketId] = useState('');
   const [cachedSelectedBook, setCachedSelectedBook] = useState<CatalogBook | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
@@ -530,6 +558,14 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     [authorBooksResponse, selectedAuthorParam]
   );
 
+  const authorStatsQuery = useAuthorStats(selectedAuthorTaxonomy?.slug, {
+    enabled:
+      Boolean(selectedAuthorParam) &&
+      authorSubTab === 'statistics' &&
+      Boolean(selectedAuthorTaxonomy?.slug) &&
+      !isNetworkOffline,
+  });
+
   const navigateCompendium = (next: {
     tab?: CompendiumTab;
     author?: string | null;
@@ -563,6 +599,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const handleOpenBookDossier = (book: CatalogBook) => {
     setCachedSelectedBook(book);
     navigateCompendium({ book: book.id });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: resolveAccessibleScrollBehavior('smooth') });
+    }
   };
 
   const handleOpenAuthor = (authorName: string) => {
@@ -609,14 +648,32 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+        {selectedBookId !== null ? (
+          <CompendiumBookDossier
+            bookId={selectedBookId}
+            initialBook={cachedSelectedBook}
+            backLabel={
+              selectedAuthorParam
+                ? `Back to ${selectedAuthorDisplayName}`
+                : 'Back to Directory'
+            }
+            onClose={() => navigateCompendium({ book: null })}
+            onSelectBook={(nextBookId) => {
+              setCachedSelectedBook(null);
+              navigateCompendium({ book: nextBookId });
+              if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: resolveAccessibleScrollBehavior('smooth') });
+              }
+            }}
+            onSelectAuthor={handleOpenAuthor}
+          />
+        ) : (
+        <>
         {/* Header */}
         <section className="space-y-3 pb-6 border-b border-border">
           {selectedAuthorParam ? (
             <>
               <div className="flex items-center justify-between gap-4 flex-wrap">
-                <p className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
-                  Literary Compendium • Author Bibliography
-                </p>
                 <button
                   type="button"
                   onClick={() => navigateCompendium({ author: null, book: null })}
@@ -625,6 +682,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to Directory
                 </button>
+                <p className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
+                  Literary Compendium • Author Bibliography
+                </p>
               </div>
 
               <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-balance">
@@ -673,7 +733,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
 
         {/* Author Bibliography Mode (?author=...) */}
         {selectedAuthorParam ? (
-          <div className="space-y-8" data-testid="compendium-author-view">
+          <div className="space-y-8 pb-20" data-testid="compendium-author-view">
             {/* Author Metadata + Contemporaries */}
             <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -702,17 +762,6 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                     </Link>
                   )}
                 </div>
-
-                <CollectionSortDropdown
-                  value={bibSort}
-                  onChange={(val) =>
-                    setBibSort(val as 'popular' | 'descending' | 'ascending')
-                  }
-                  options={BIB_SORT_OPTIONS}
-                  ariaLabel="Sort author bibliography"
-                  dataTestId="compendium-bib-sort-dropdown"
-                  selectTestId="compendium-bib-sort-select"
-                />
               </div>
 
               {contemporaries.length > 0 && (
@@ -741,7 +790,33 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               )}
             </section>
 
-            {/* Works by Author */}
+            {/* Author View Sub-Tabs: Bibliography (default) | Statistics */}
+            <EditorialUnderlineTabs<AuthorSubTab>
+              variant="underline"
+              ariaLabel="Author view sections"
+              navRole={null}
+              buttonRole={null}
+              selectionAttr="aria-pressed"
+              compactPadding
+              activeTab={authorSubTab}
+              onSelectTab={setAuthorSubTab}
+              tabs={[
+                {
+                  id: 'bibliography',
+                  label: 'Bibliography',
+                  testId: 'compendium-author-tab-bibliography',
+                  icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+                },
+                {
+                  id: 'statistics',
+                  label: 'Statistics',
+                  testId: 'compendium-author-tab-statistics',
+                  icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+                },
+              ]}
+            />
+
+            {/* Works by Author / Statistics */}
             {isLoadingAuthorBooks || isPlaceholderAuthorBooks ? (
               <div className="py-12 text-center text-sm font-mono text-muted-foreground">
                 Loading works for {selectedAuthorDisplayName}…
@@ -750,21 +825,51 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               <div className="py-12 text-center text-sm font-mono text-destructive">
                 Unable to load works right now. Please try again.
               </div>
+            ) : authorSubTab === 'statistics' ? (
+              <CompendiumAuthorStats
+                authorDisplayName={selectedAuthorDisplayName}
+                country={country}
+                worksByAuthor={bibliography.worksByAuthor}
+                relatedWorksCount={bibliography.relatedWorks.length}
+                authorTaxonomy={selectedAuthorTaxonomy}
+                allAuthors={taxonomies.authors}
+                contemporaries={contemporaries}
+                fullStats={authorStatsQuery.data?.stats ?? null}
+                isLoadingFullStats={authorStatsQuery.isFetching}
+                onSelectBook={handleOpenBookDossier}
+                onSelectBookId={(nextBookId) => {
+                  setCachedSelectedBook(null);
+                  navigateCompendium({ book: nextBookId });
+                }}
+                onSelectAuthor={handleOpenAuthor}
+              />
             ) : (
               <>
                 <section className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-xl font-serif font-bold flex items-center gap-2">
                       <BookOpen className="w-4 h-4 text-primary" />
                       Works by {selectedAuthorDisplayName} ({bibliography.worksByAuthor.length})
                     </h2>
-                    <Link
-                      href={`/?search=${encodeURIComponent(selectedAuthorDisplayName)}`}
-                      prefetch={false}
-                      className="text-xs font-mono text-primary hover:underline underline-offset-4"
-                    >
-                      Open in Catalog →
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <CollectionSortDropdown
+                        value={bibSort}
+                        onChange={(val) =>
+                          setBibSort(val as 'popular' | 'descending' | 'ascending')
+                        }
+                        options={BIB_SORT_OPTIONS}
+                        ariaLabel="Sort author bibliography"
+                        dataTestId="compendium-bib-sort-dropdown"
+                        selectTestId="compendium-bib-sort-select"
+                      />
+                      <Link
+                        href={`/?search=${encodeURIComponent(selectedAuthorDisplayName)}`}
+                        prefetch={false}
+                        className="text-xs font-mono text-primary hover:underline underline-offset-4 whitespace-nowrap"
+                      >
+                        Open in Catalog →
+                      </Link>
+                    </div>
                   </div>
 
                   {bibliography.worksByAuthor.length === 0 ? (
@@ -1193,6 +1298,8 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             )}
           </div>
         )}
+        </>
+        )}
       </main>
 
       <Footer />
@@ -1230,17 +1337,6 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
         pageSize={pageSize}
         onApply={handleApplyDrawerFilters}
         onResetAll={handleResetFilters}
-      />
-
-      <CompendiumBookDossier
-        bookId={selectedBookId}
-        initialBook={cachedSelectedBook}
-        onClose={() => navigateCompendium({ book: null })}
-        onSelectBook={(nextBookId) => {
-          setCachedSelectedBook(null);
-          navigateCompendium({ book: nextBookId });
-        }}
-        onSelectAuthor={handleOpenAuthor}
       />
     </div>
   );

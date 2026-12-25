@@ -58,10 +58,33 @@ describe('CompendiumBookDossier', () => {
       />
     );
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
+    expect(screen.getByTestId('compendium-book-dossier')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pride and Prejudice', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('Plain Text (.txt) (Source)')).toBeInTheDocument();
     expect(screen.getByTestId('dossier-copyright-passport')).toBeInTheDocument();
+    expect(screen.getByTestId('dossier-passport-anchor')).toHaveTextContent('1946');
+    expect(screen.getByTestId('dossier-passport-user-region')).toHaveTextContent('Your Region:');
+    expect(screen.getByText('EU-27, UK, Canada & Default (Life + 70)')).toBeInTheDocument();
+    expect(screen.getByText('Life + 75 / 80 Jurisdictions (Life + 80)')).toBeInTheDocument();
+    expect(screen.getByText('Life + 95 / 100 Jurisdictions (Life + 100)')).toBeInTheDocument();
+
+    // Collapsible Covered Countries & Exceptions accordion starts collapsed
+    const countriesToggle = screen.getByTestId('dossier-passport-countries-toggle');
+    expect(countriesToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('dossier-passport-regions-panel')).not.toBeInTheDocument();
+
+    fireEvent.click(countriesToggle);
+    expect(countriesToggle).toHaveAttribute('aria-expanded', 'true');
+    const regionsPanel = screen.getByTestId('dossier-passport-regions-panel');
+    expect(regionsPanel).toHaveTextContent('European Union (EU-27)');
+    expect(regionsPanel).toHaveTextContent('· 27');
+    expect(regionsPanel).toHaveTextContent('Romania');
+    expect(regionsPanel).toHaveTextContent('Jamaica');
+    expect(screen.getByRole('link', { name: /Copyright & Takedown Policy/i })).toHaveAttribute(
+      'href',
+      '/copyright'
+    );
+
     expect(screen.getByTestId('dossier-citations')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /Jane Austen/i }));
@@ -75,13 +98,33 @@ describe('CompendiumBookDossier', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes when clicking the backdrop overlay', () => {
+  it('closes via the Back button and ignores Escape while Share modal is open', async () => {
     const onClose = vi.fn();
     renderWithQuery(
-      <CompendiumBookDossier bookId={1342} initialBook={sampleBook} onClose={onClose} />
+      <CompendiumBookDossier
+        bookId={1342}
+        initialBook={sampleBook}
+        backLabel="Back to Jane Austen"
+        onClose={onClose}
+      />
     );
-    fireEvent.click(screen.getByTestId('compendium-book-dossier-backdrop'));
+
+    // Open lazy-loaded Share Book Card centered modal (no drawer handle, no progress toggle)
+    fireEvent.click(screen.getByTestId('dossier-share-btn-1342'));
+    expect(await screen.findByRole('heading', { name: 'Share Book Card' })).toBeInTheDocument();
+    expect(screen.getByTestId('reader-share-modal')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-drawer-grab-handle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('share-include-progress-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reader-share-symposium-section')).not.toBeInTheDocument();
+
+    // Escape while Share modal is open should NOT close the underlying dossier page
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Clicking Back button exits cleanly
+    fireEvent.click(screen.getByTestId('compendium-dossier-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('compendium-dossier-close')).toHaveTextContent('Back to Jane Austen');
   });
 
   it('exercises translator links, multilingual editions, citation tabs, favorites/bookshelf, offline toggle, formats drawer, and cold fetch', () => {
@@ -169,7 +212,7 @@ describe('CompendiumBookDossier', () => {
     fireEvent.click(screen.getByTestId('dossier-offline-toggle-btn'));
     expect(downloadBook).toHaveBeenCalledWith(sampleBook);
 
-    fireEvent.click(screen.getByTestId('dossier-copy-link-1342'));
+    fireEvent.click(screen.getByTestId('dossier-share-btn-1342'));
     fireEvent.click(screen.getByTestId('dossier-download-btn'));
 
     // Offline remove branch

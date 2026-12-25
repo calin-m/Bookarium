@@ -5,6 +5,8 @@ import {
   getJurisdictionTermYears,
   normalizeCountryCode,
   getJurisdictionRuleDescription,
+  getCountryMembershipContext,
+  getPassportRegionGroups,
   JURISDICTION_BASELINE_COUNTS,
   getCountryDisplayName,
   getJurisdictionShortLabel,
@@ -42,11 +44,51 @@ describe('copyright-engine', () => {
     it('identifies Life + 100 jurisdictions', () => {
       expect(getJurisdictionRule('MX')).toBe('LIFE_100');
       expect(getJurisdictionRule('CI')).toBe('LIFE_100');
+      expect(getJurisdictionRule('JM')).toBe('LIFE_100');
     });
 
     it('identifies Life + 80 jurisdictions', () => {
       expect(getJurisdictionRule('CO')).toBe('LIFE_80');
       expect(getJurisdictionRule('ES')).toBe('LIFE_80');
+      expect(getJurisdictionRule('GQ')).toBe('LIFE_80');
+      expect(getJurisdictionRule('GT')).toBe('LIFE_80');
+      expect(getJurisdictionRule('HN')).toBe('LIFE_80');
+      expect(getJurisdictionRule('VC')).toBe('LIFE_80');
+      expect(getJurisdictionRule('WS')).toBe('LIFE_80');
+    });
+
+    it('enforces extended Life+75/80 and Life+95/100 terms across newly mapped countries', () => {
+      const died1953: CatalogBook = {
+        id: 99001,
+        title: 'Mid-Century Classic',
+        authors: [{ name: 'Author, Test', birth_year: 1890, death_year: 1953 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 100,
+      };
+      // 2026 >= 1953 + 70 + 1 (2024) -> cleared in GB, blocked in Life+80 (2034) and Life+100 (2054)
+      expect(isBookPublicDomainInJurisdiction(died1953, 'GB', currentYear).isAllowed).toBe(true);
+      for (const code of ['GQ', 'GT', 'HN', 'VC', 'WS']) {
+        const res = isBookPublicDomainInJurisdiction(died1953, code, currentYear);
+        expect(res.isAllowed).toBe(false);
+        expect(res.rule).toBe('LIFE_80');
+        expect(res.publicDomainYear).toBe(2034);
+      }
+      const jm1953 = isBookPublicDomainInJurisdiction(died1953, 'JM', currentYear);
+      expect(jm1953.isAllowed).toBe(false);
+      expect(jm1953.rule).toBe('LIFE_100');
+      expect(jm1953.publicDomainYear).toBe(2054);
+
+      const died1940: CatalogBook = { ...died1953, id: 99002, authors: [{ name: 'Author, Test', birth_year: 1880, death_year: 1940 }] };
+      // 2026 >= 1940 + 80 + 1 (2021) -> cleared in CO/GT, blocked in JM (2041)
+      expect(isBookPublicDomainInJurisdiction(died1940, 'CO', currentYear).isAllowed).toBe(true);
+      expect(isBookPublicDomainInJurisdiction(died1940, 'GT', currentYear).isAllowed).toBe(true);
+      expect(isBookPublicDomainInJurisdiction(died1940, 'JM', currentYear).isAllowed).toBe(false);
     });
 
     it('identifies Life + 70 EU and non-EU jurisdictions', () => {
@@ -600,6 +642,89 @@ describe('copyright-engine', () => {
 
     const defaultErr = new LegalRestrictionError({ country: 'FR', rule: 'LIFE_70' });
     expect(defaultErr.message).toContain('protected by copyright');
+  });
+
+  describe('getCountryMembershipContext & getPassportRegionGroups', () => {
+    it('resolves regional conglomerate membership accurately across EU, US territories, exceptions, and default countries', () => {
+      expect(getCountryMembershipContext('RO')).toMatchObject({
+        code: 'RO',
+        rule: 'LIFE_70',
+        isEuMember: true,
+        isUsTerritory: false,
+        groupTag: 'EU-27',
+        membershipLabel: 'Romania (EU-27)',
+      });
+      expect(getCountryMembershipContext('ES')).toMatchObject({
+        code: 'ES',
+        rule: 'LIFE_80',
+        isEuMember: true,
+        membershipLabel: 'Spain (EU-27 • Life + 80 exception)',
+      });
+      expect(getCountryMembershipContext('PR')).toMatchObject({
+        code: 'PR',
+        rule: 'US_PUBLIC_DOMAIN',
+        isUsTerritory: true,
+        membershipLabel: 'Puerto Rico (US Territory)',
+      });
+      expect(getCountryMembershipContext('US')).toMatchObject({
+        code: 'US',
+        rule: 'US_PUBLIC_DOMAIN',
+        isUsTerritory: false,
+        membershipLabel: 'United States',
+      });
+      expect(getCountryMembershipContext('JM')).toMatchObject({
+        code: 'JM',
+        rule: 'LIFE_100',
+        membershipLabel: 'Jamaica (Life + 95 → 100)',
+      });
+      expect(getCountryMembershipContext('GT')).toMatchObject({
+        code: 'GT',
+        rule: 'LIFE_80',
+        membershipLabel: 'Guatemala (Life + 75 → 80)',
+      });
+      expect(getCountryMembershipContext('CO')).toMatchObject({
+        code: 'CO',
+        rule: 'LIFE_80',
+        membershipLabel: 'Colombia (Life + 80)',
+      });
+      expect(getCountryMembershipContext('GB')).toMatchObject({
+        code: 'GB',
+        rule: 'LIFE_70',
+        isEuMember: false,
+        membershipLabel: 'United Kingdom (Life + 70)',
+      });
+      expect(getCountryMembershipContext('IN')).toMatchObject({
+        code: 'IN',
+        rule: 'LIFE_70',
+        isEuMember: false,
+        membershipLabel: 'India (Default Life + 70)',
+      });
+    });
+
+    it('builds sorted passport region groups directly from authoritative sets', () => {
+      const groups = getPassportRegionGroups();
+      expect(groups.map((g) => g.id)).toEqual([
+        'us_territories',
+        'eu_27',
+        'non_eu_life_70',
+        'life_80',
+        'life_100',
+        'default_life_70',
+      ]);
+      const euGroup = groups.find((g) => g.id === 'eu_27')!;
+      expect(euGroup.countries).toHaveLength(27);
+      expect(euGroup.countries.some((c) => c.code === 'RO')).toBe(true);
+      expect(euGroup.countries.some((c) => c.code === 'ES')).toBe(true);
+
+      const life80Codes = groups.find((g) => g.id === 'life_80')!.countries.map((c) => c.code);
+      expect(life80Codes.sort()).toEqual(['CO', 'ES', 'GQ', 'GT', 'HN', 'VC', 'WS']);
+
+      const life100Codes = groups.find((g) => g.id === 'life_100')!.countries.map((c) => c.code);
+      expect(life100Codes.sort()).toEqual(['CI', 'JM', 'MX']);
+
+      // Cached reference identity across repeated calls
+      expect(getPassportRegionGroups()).toBe(groups);
+    });
   });
 });
 

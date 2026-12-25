@@ -64,6 +64,7 @@ export interface OfflineToggleIconButtonProps {
   restrictedAriaLabel?: string;
   restrictedTitle?: string;
   dataTestId?: string;
+  className?: string;
   stopPropagation?: boolean;
   onClick?: () => void;
   onMouseEnter?: () => void;
@@ -86,6 +87,7 @@ export const OfflineToggleIconButton: React.FC<OfflineToggleIconButtonProps> = (
   restrictedAriaLabel,
   restrictedTitle,
   dataTestId,
+  className,
   stopPropagation = false,
   onClick,
   onMouseEnter,
@@ -101,7 +103,7 @@ export const OfflineToggleIconButton: React.FC<OfflineToggleIconButtonProps> = (
       <button
         type="button"
         disabled
-        className={styles.restrictedClass}
+        className={cn(styles.restrictedClass, className)}
         title={restrictedTitle}
         aria-label={restrictedAriaLabel}
         data-testid={dataTestId}
@@ -134,7 +136,8 @@ export const OfflineToggleIconButton: React.FC<OfflineToggleIconButtonProps> = (
             ? styles.unavailableClass
             : isOffline
               ? 'group/offline-btn border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive cursor-pointer'
-              : styles.defaultIdleClass
+              : styles.defaultIdleClass,
+        className
       )}
     >
       {isDownloading ? (

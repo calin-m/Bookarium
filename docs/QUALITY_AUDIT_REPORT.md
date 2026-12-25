@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 25 Dec 2026 02:30:26 GMT  
+**Last Generated**: Fri, 25 Dec 2026 11:33:58 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 392 passed  
-**Total Verified Tests**: 3575 passed  
+**Total Test Suites**: 393 passed  
+**Total Verified Tests**: 3587 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **392/392 test suites passed** (3575 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **393/393 test suites passed** (3587 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 218 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.6%** (25306/26194) — *Target: $\ge$ 95%*
-- **Statements**: **95.32%** (27057/28385) — *Target: $\ge$ 95%*
-- **Functions**: **95.31%** (5108/5359) — *Target: $\ge$ 92%*
-- **Branches**: **87.6%** (25398/28993) — *Target: $\ge$ 85%*
+- **Lines**: **96.6%** (25620/26519) — *Target: $\ge$ 95%*
+- **Statements**: **95.31%** (27393/28738) — *Target: $\ge$ 95%*
+- **Functions**: **95.35%** (5191/5444) — *Target: $\ge$ 92%*
+- **Branches**: **87.5%** (25728/29401) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (392 Suites / 3575 Tests)
+## 🧪 Comprehensive Test Suite Catalog (393 Suites / 3587 Tests)
 
-### 🚀 App Routes & Pages (61 Suites · 333 Tests)
+### 🚀 App Routes & Pages (61 Suites · 334 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -594,13 +594,14 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `rejects unexpected query params and invalid taxonomy kinds with 400 no-store`
 - ✔ `enforces booksApiRateLimiter with 429 fail-closed headers`
 - ✔ `returns curated Mode-0 fallback taxonomies with no-store headers when Supabase is unconfigured`
 - ✔ `serves live Supabase rows with 24h Edge cache headers, falls back to no-store when empty, and returns 503 no-store on errors`
 - ✔ `serves repeated live requests from L4 cache and coalesces concurrent cold misses into one query`
+- ✔ `serves on-demand single-row ?author_slug= full-corpus stats with strict validation and dedicated L4 cache`
 
 </details>
 
@@ -1698,7 +1699,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (32 Suites · 326 Tests)
+### 📖 In-Browser Focus Reader (32 Suites · 328 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (61 tests)</summary>
@@ -2042,7 +2043,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderShareModal.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/reader/ReaderShareModal.test.tsx</code></b> (12 tests)</summary>
 
 - ✔ `renders the live canvas reading card preview, customization controls, and all 8 social share links`
 - ✔ `copies the share link and share caption to the clipboard`
@@ -2054,6 +2055,8 @@
 - ✔ `canonicalizes ephemeral preview window origins to SITE_CONFIG.SITE_URL and passes SITE_CONFIG.SITE_HOST`
 - ✔ `reports actionable status messages when image clipboard copy, PNG export, or native share fails`
 - ✔ `renders Read Together symposium action and active companion status for authenticated readers`
+- ✔ `supports progress-free and symposium-free Book Card sharing for non-reader routes`
+- ✔ `renders centered Modal dialog without reader drawer handle when layout="modal"`
 
 </details>
 
@@ -2638,7 +2641,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (17 Suites · 222 Tests)
+### 🔐 Authentication, Security, Policy & SAST (17 Suites · 225 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (30 tests)</summary>
@@ -2752,13 +2755,14 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/copyright-engine.test.ts</code></b> (36 tests)</summary>
+<summary><b><code>src/lib/copyright-engine.test.ts</code></b> (39 tests)</summary>
 
 - ✔ `normalizes valid 2-letter codes to uppercase`
 - ✔ `defaults null, undefined, or empty values to US`
 - ✔ `identifies US jurisdictions`
 - ✔ `identifies Life + 100 jurisdictions`
 - ✔ `identifies Life + 80 jurisdictions`
+- ✔ `enforces extended Life+75/80 and Life+95/100 terms across newly mapped countries`
 - ✔ `identifies Life + 70 EU and non-EU jurisdictions`
 - ✔ `defaults unknown or unmapped international countries to Life + 70`
 - ✔ `evaluates Agatha Christie (d. 1976): Allowed in US, Blocked in GB/EU and MX`
@@ -2790,6 +2794,8 @@
 - ✔ `parses standard 4-digit year ranges, BCE negative ranges, and single-bound death/birth dates`
 - ✔ `maps Berne and national jurisdiction rules to canonical post-mortem terms`
 - ✔ `constructs canonical LegalRestrictionError with HTTP 451 metadata`
+- ✔ `resolves regional conglomerate membership accurately across EU, US territories, exceptions, and default countries`
+- ✔ `builds sorted passport region groups directly from authoritative sets`
 
 </details>
 
@@ -3493,7 +3499,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (53 Suites · 600 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (53 Suites · 601 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3794,12 +3800,13 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/compendium-utils.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/compendium-utils.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `partitions author bibliography cleanly including nobility suffixes`
 - ✔ `finds overlapping contemporaries and excludes self or undated entries`
 - ✔ `extracts initial letter and filters/sorts authors and taxonomies`
-- ✔ `builds a 4-rule Public Domain Passport for both cleared and restricted books`
+- ✔ `builds a 4-rule Public Domain Passport preserving conglomerate labels alongside user membership badge`
+- ✔ `aggregates in-memory author stats snapshots including sampling, ranking, language rollup, authorship split, and timeline bounds`
 - ✔ `formats MLA, APA, Chicago, and BibTeX citations cleanly including translator metadata`
 - ✔ `buckets dated authors chronologically into canonical centuries and excludes undated records`
 
@@ -4413,7 +4420,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (52 Suites · 444 Tests)
+### 🔄 Hooks & React Query (52 Suites · 445 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (23 tests)</summary>
@@ -4505,11 +4512,12 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `fetches live pre-aggregated taxonomies from /api/books/taxonomies and populates defaults safely`
 - ✔ `falls back deterministically to curated taxonomy lists on HTTP 503 or invalid JSON`
 - ✔ `hydrates synchronously from initialData with zero /api/books/taxonomies requests within 12h staleTime`
+- ✔ `fetches per-author full-corpus stats via ?author_slug= and degrades safely on error`
 
 </details>
 
@@ -5434,7 +5442,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (53 Suites · 229 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (54 Suites · 233 Tests)
 
 <details>
 <summary><b><code>src/components/compendium/CompendiumArchivePanels.test.tsx</code></b> (3 tests)</summary>
@@ -5446,11 +5454,20 @@
 </details>
 
 <details>
+<summary><b><code>src/components/compendium/CompendiumAuthorStats.test.tsx</code></b> (3 tests)</summary>
+
+- ✔ `renders KPI strip, sample notice, and switches cleanly across all 4 chart views with click-through`
+- ✔ `renders full-catalog stats notice, Cleared/Restricted/Total stacked bars, and cold onSelectBookId click-through`
+- ✔ `handles empty read counts, missing subjects, and undated authors gracefully`
+
+</details>
+
+<details>
 <summary><b><code>src/components/compendium/CompendiumBookDossier.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `returns null when bookId is null`
 - ✔ `renders book metadata, formats, contributors, subjects, copyright passport, and copies citations`
-- ✔ `closes when clicking the backdrop overlay`
+- ✔ `closes via the Back button and ignores Escape while Share modal is open`
 - ✔ `exercises translator links, multilingual editions, citation tabs, favorites/bookshelf, offline toggle, formats drawer, and cold fetch`
 
 </details>
@@ -5467,7 +5484,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumClient.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumClient.test.tsx</code></b> (11 tests)</summary>
 
 - ✔ `renders Directory Explorer with activeView="compendium", filters authors client-side, and navigates via history.pushState (0 RSC pushes)`
 - ✔ `synchronizes active tab, author, and book dossier on browser popstate navigation`
@@ -5479,6 +5496,7 @@
 - ✔ `exercises all directory tabs, inline Escape/clear controls, Era/Sort dropdowns, A-Z jump bar, and Quick Sort dock toggles`
 - ✔ `exercises author bibliography book tiles, related works, sort dropdown, contemporary switch, dock quick sort, and back-to-directory`
 - ✔ `shows error notice when author bibliography query fails`
+- ✔ `defaults author view to Bibliography, opens Statistics tab lazily, and resets sub-tab on author switch`
 
 </details>
 

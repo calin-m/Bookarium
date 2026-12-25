@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildAcademicCitations,
+  buildAuthorStatsSnapshot,
   buildAuthorTimelineBuckets,
   buildPublicDomainPassport,
   filterAndSortCompendiumAuthors,
@@ -191,17 +192,27 @@ describe('compendium-utils', () => {
     expect(filterAndSortTaxonomies(taxItems, { query: 'art' }).map((t) => t.slug)).toEqual(['art']);
   });
 
-  it('builds a 4-rule Public Domain Passport for both cleared and restricted books', () => {
+  it('builds a 4-rule Public Domain Passport preserving conglomerate labels alongside user membership badge', () => {
     const allowedBook = makeBook();
     const passport = buildPublicDomainPassport(allowedBook, 'RO', 2026);
     expect(passport.userCountry).toBe('RO');
+    expect(passport.userMembershipLabel).toBe('Romania (EU-27)');
     expect(passport.latestDeathYear).toBe(1817);
+    expect(passport.anchorContributorLabel).toBe('Jane Austen (author)');
     expect(passport.entries).toHaveLength(4);
     expect(passport.entries.find((e) => e.rule === 'LIFE_70')).toMatchObject({
+      label: 'EU-27, UK, Canada & Default (Life + 70)',
       isAllowed: true,
       isUserJurisdiction: true,
+      userMembershipLabel: 'Romania (EU-27)',
       enteredPublicDomainYear: 1888,
     });
+    expect(passport.entries.find((e) => e.rule === 'LIFE_80')?.label).toBe(
+      'Life + 75 / 80 Jurisdictions (Life + 80)'
+    );
+    expect(passport.entries.find((e) => e.rule === 'LIFE_100')?.label).toBe(
+      'Life + 95 / 100 Jurisdictions (Life + 100)'
+    );
 
     const modernBook = makeBook({
       id: 99999,
@@ -210,7 +221,113 @@ describe('compendium-utils', () => {
     const restrictedPassport = buildPublicDomainPassport(modernBook, 'FR', 2026);
     expect(restrictedPassport.entries.find((e) => e.rule === 'LIFE_70')).toMatchObject({
       isAllowed: false,
+      userMembershipLabel: 'France (EU-27)',
       publicDomainYear: 2056,
+    });
+  });
+
+  it('aggregates in-memory author stats snapshots including sampling, ranking, language rollup, authorship split, and timeline bounds', () => {
+    const works: CatalogBook[] = [
+      makeBook({
+        id: 1,
+        title: 'Work One',
+        download_count: 5000,
+        subjects: ['Fiction', 'Courtship -- Fiction'],
+        bookshelves: ['Classics'],
+        languages: ['en'],
+        content_format: 'txt',
+      }),
+      makeBook({
+        id: 2,
+        title: 'Work Two',
+        download_count: 2500,
+        authors: [
+          { name: 'Austen, Jane', birth_year: 1775, death_year: 1817 },
+          { name: 'Coauthor, Test', birth_year: 1780, death_year: 1825 },
+        ],
+        translators: [{ name: 'Translator, A.', birth_year: 1820, death_year: 1890 }],
+        subjects: ['Fiction'],
+        bookshelves: ['Classics', 'Romance'],
+        languages: ['fr', 'de', 'es', 'it', 'pt', 'ro'],
+        content_format: 'epub',
+      }),
+    ];
+
+    const snapshot = buildAuthorStatsSnapshot({
+      worksByAuthor: works,
+      relatedWorksCount: 3,
+      authorTaxonomy: sampleAuthors[0],
+      allAuthors: sampleAuthors,
+      contemporaries: [sampleAuthors[1]],
+      authorDisplayName: 'Jane Austen',
+      currentYear: 2026,
+    });
+
+    expect(snapshot.sourceMode).toBe('sample');
+    expect(snapshot.totalIndexedVolumes).toBe(10);
+    expect(snapshot.loadedWorksCount).toBe(2);
+    expect(snapshot.isSampled).toBe(true);
+    expect(snapshot.sampleReadsTotal).toBe(7500);
+    expect(snapshot.catalogRank).toEqual({ rank: 3, total: 4 });
+    expect(snapshot.distinctLanguagesCount).toBe(7);
+    expect(snapshot.popularityBars.map((b) => b.id)).toEqual([1, 2]);
+    expect(snapshot.popularityBars[0].percentOfMax).toBe(100);
+    expect(snapshot.popularityBars[1].percentOfMax).toBe(50);
+    expect(snapshot.subjectBars[0]).toEqual({ label: 'Fiction', count: 2, percentOfMax: 100 });
+    expect(snapshot.bookshelfBars[0]).toEqual({ label: 'Classics', count: 2, percentOfMax: 100 });
+    expect(snapshot.formatSlices.map((s) => s.key).sort()).toEqual(['epub', 'txt']);
+    expect(snapshot.languageSlices).toHaveLength(6);
+    expect(snapshot.languageSlices[5].key).toBe('other');
+    expect(snapshot.authorshipSplit).toEqual({ solo: 1, coAuthored: 1, translated: 1 });
+    expect(snapshot.clearanceMeters).toHaveLength(4);
+    expect(snapshot.clearanceMeters[0]).toMatchObject({
+      clearedCount: 2,
+      restrictedCount: 0,
+      totalCount: 2,
+    });
+    expect(snapshot.lifespanTimeline?.rows).toHaveLength(2);
+    expect(snapshot.lifespanTimeline?.statutoryReleases.map((r) => r.year)).toEqual([
+      1888,
+      1898,
+      1918,
+    ]);
+
+    // Full-corpus weekly pre-aggregated mode overrides sample metrics cleanly
+    const fullSnapshot = buildAuthorStatsSnapshot({
+      worksByAuthor: works,
+      relatedWorksCount: 3,
+      authorTaxonomy: sampleAuthors[0],
+      allAuthors: sampleAuthors,
+      contemporaries: [sampleAuthors[1]],
+      authorDisplayName: 'Jane Austen',
+      fullStats: {
+        version: 1,
+        totalVolumes: 330,
+        totalReads: 450000,
+        topWorks: [
+          { id: 9999, title: 'Complete Omnibus', downloadCount: 100000 },
+          { id: 1, title: 'Work One', downloadCount: 50000 },
+        ],
+        topSubjects: [{ label: 'Literature', count: 200 }],
+        topBookshelves: [{ label: 'Classics', count: 120 }],
+        formats: { txt: 300, epub: 30 },
+        languages: { en: 320, fr: 4, de: 2, es: 2, it: 1, pt: 1 },
+        authorship: { solo: 310, coAuthored: 20, translated: 15 },
+        clearance: { us: 330, life70: 290, life80: 260, life100: 240 },
+      },
+      currentYear: 2026,
+    });
+    expect(fullSnapshot.sourceMode).toBe('full_catalog');
+    expect(fullSnapshot.isSampled).toBe(false);
+    expect(fullSnapshot.totalIndexedVolumes).toBe(330);
+    expect(fullSnapshot.sampleReadsTotal).toBe(450000);
+    expect(fullSnapshot.popularityBars[0].id).toBe(9999);
+    expect(fullSnapshot.languageSlices).toHaveLength(6);
+    expect(fullSnapshot.languageSlices[5].key).toBe('other');
+    expect(fullSnapshot.clearanceMeters.find((m) => m.rule === 'LIFE_70')).toMatchObject({
+      clearedCount: 290,
+      restrictedCount: 40,
+      totalCount: 330,
     });
   });
 

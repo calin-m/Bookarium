@@ -500,6 +500,7 @@ export interface Database {
           us_book_count: number;
           birth_year: number | null;
           death_year: number | null;
+          stats: Json | null;
           updated_at: string;
         };
         Insert: {
@@ -511,6 +512,7 @@ export interface Database {
           us_book_count?: number;
           birth_year?: number | null;
           death_year?: number | null;
+          stats?: Json | null;
           updated_at?: string;
         };
         Update: {
@@ -522,6 +524,7 @@ export interface Database {
           us_book_count?: number;
           birth_year?: number | null;
           death_year?: number | null;
+          stats?: Json | null;
           updated_at?: string;
         };
         Relationships: [];

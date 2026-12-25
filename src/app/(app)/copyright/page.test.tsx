@@ -62,9 +62,10 @@ describe('CopyrightPage', () => {
     expect(screen.getByText(/<= 1930/i)).toBeInTheDocument();
     expect(screen.getByText(/European Union, UK & International Default \(Life \+ 70\)/i)).toBeInTheDocument();
     expect(screen.getByText(/all other unmapped international jurisdictions/i)).toBeInTheDocument();
-    expect(screen.getByText(/Extended Life: Colombia & Spain \(Life \+ 80\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/conservatively evaluates visitors from Colombia and Spain/i)).toBeInTheDocument();
-    expect(screen.getByText(/Extended Life: Mexico & Côte d'Ivoire \(Life \+ 100\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Extended Life \(Life \+ 75 \/ 80\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/CO, ES, GQ, GT, HN, VC, WS/i)).toBeInTheDocument();
+    expect(screen.getByText(/Extended Life \(Life \+ 95 \/ 100\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/MX, CI, JM/i)).toBeInTheDocument();
     expect(screen.getByText(/100th anniversary of the contributor's death/i)).toBeInTheDocument();
     expect(screen.queryByText(/until at least 2026/i)).not.toBeInTheDocument();
 

@@ -1970,16 +1970,84 @@ describe('sync-gutenberg-catalog parser', () => {
       expect(formatTaxonomyLabel('reading_list', 'Best Books Ever Listings')).toBe('Best Books Ever');
 
       const snapshotBooksById = new Map([
-        [1, { id: 1, copyright: false, content_format: 'txt', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
-        [2, { id: 2, copyright: false, content_format: 'txt', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
-        [3, { id: 3, copyright: false, content_format: 'epub', authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }], bookshelves: ['Category: Literature', 'Best Books Ever Listings'] }],
+        [
+          1,
+          {
+            id: 1,
+            title: 'Pride and Prejudice',
+            download_count: 50000,
+            copyright: false,
+            content_format: 'txt',
+            languages: ['en'],
+            subjects: ['Courtship -- Fiction'],
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            max_author_death_year: 1817,
+            min_author_birth_year: 1775,
+            bookshelves: ['Category: Literature', 'Best Books Ever Listings'],
+          },
+        ],
+        [
+          2,
+          {
+            id: 2,
+            title: 'Emma',
+            download_count: 20000,
+            copyright: false,
+            content_format: 'txt',
+            languages: ['en', 'fr'],
+            subjects: ['Courtship -- Fiction'],
+            authors: [
+              { name: 'Austen, Jane', birth_year: 1775, death_year: 1817 },
+              { name: 'Coauthor, Modern', birth_year: 1900, death_year: 1953 },
+            ],
+            translators: [{ name: 'Translator, Modern', birth_year: 1900, death_year: 1953 }],
+            max_author_death_year: 1953,
+            min_author_birth_year: 1775,
+            bookshelves: ['Category: Literature', 'Best Books Ever Listings'],
+          },
+        ],
+        [
+          3,
+          {
+            id: 3,
+            title: 'Persuasion',
+            download_count: 10000,
+            copyright: false,
+            content_format: 'epub',
+            languages: ['en'],
+            subjects: ['Fiction'],
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            max_author_death_year: null,
+            min_author_birth_year: null,
+            bookshelves: ['Category: Literature', 'Best Books Ever Listings'],
+          },
+        ],
         [4, { id: 4, copyright: false, content_format: 'txt', authors: [{ name: 'One-Book Author' }], bookshelves: ['Tiny Shelf'] }],
       ]);
 
-      const rows = buildCatalogTaxonomyRows(snapshotBooksById.values());
-      expect(rows.find((r: { kind: string; raw_value: string }) => r.kind === 'category' && r.raw_value === 'Category: Literature')?.book_count).toBe(3);
-      expect(rows.find((r: { kind: string; raw_value: string }) => r.kind === 'reading_list' && r.raw_value === 'Best Books Ever Listings')?.book_count).toBe(3);
-      expect(rows.find((r: { kind: string; slug: string }) => r.kind === 'author' && r.slug === 'jane-austen')?.book_count).toBe(3);
+      const rows = buildCatalogTaxonomyRows(snapshotBooksById.values(), { currentYear: 2026 });
+      const catRow = rows.find((r: { kind: string; raw_value: string }) => r.kind === 'category' && r.raw_value === 'Category: Literature');
+      const listRow = rows.find((r: { kind: string; raw_value: string }) => r.kind === 'reading_list' && r.raw_value === 'Best Books Ever Listings');
+      const authorRow = rows.find((r: { kind: string; slug: string }) => r.kind === 'author' && r.slug === 'jane-austen');
+
+      expect(catRow?.book_count).toBe(3);
+      expect(catRow?.stats).toBeNull();
+      expect(listRow?.book_count).toBe(3);
+      expect(listRow?.stats).toBeNull();
+      expect(authorRow?.book_count).toBe(3);
+      expect(authorRow?.stats).toMatchObject({
+        version: 1,
+        totalVolumes: 3,
+        totalReads: 80000,
+        formats: { txt: 2, epub: 1 },
+        languages: { en: 3, fr: 1 },
+        authorship: { solo: 2, coAuthored: 1, translated: 1 },
+        // Book 1 (1817): cleared all; Book 2 (1953): cleared life70 (2024<=2026), blocked life80 (2034) & life100 (2054); Book 3 (null): fail-closed internationally
+        clearance: { us: 3, life70: 2, life80: 1, life100: 1 },
+      });
+      expect(authorRow?.stats?.topWorks.map((w: { id: number }) => w.id)).toEqual([1, 2, 3]);
       expect(rows.some((r: { raw_value: string }) => r.raw_value === 'Tiny Shelf')).toBe(false);
       expect(rows.some((r: { label: string }) => r.label === 'One-Book Author')).toBe(false);
 

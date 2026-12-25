@@ -44,6 +44,34 @@ export interface CatalogTaxonomiesResponse {
   source: 'supabase' | 'cache';
 }
 
+export interface AuthorFullStats {
+  version: 1;
+  totalVolumes: number;
+  totalReads: number;
+  topWorks: Array<{ id: number; title: string; downloadCount: number }>;
+  topSubjects: Array<{ label: string; count: number }>;
+  topBookshelves: Array<{ label: string; count: number }>;
+  formats: Record<string, number>;
+  languages: Record<string, number>;
+  authorship: {
+    solo: number;
+    coAuthored: number;
+    translated: number;
+  };
+  clearance: {
+    us: number;
+    life70: number;
+    life80: number;
+    life100: number;
+  };
+}
+
+export interface AuthorStatsResponse {
+  slug: string;
+  stats: AuthorFullStats | null;
+  source: 'supabase' | 'cache';
+}
+
 export interface CatalogQueryResult {
   count: number;
   next: string | null;

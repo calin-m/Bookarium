@@ -6,6 +6,7 @@ import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
+import { Modal } from '@/components/ui/Modal';
 import type { SymposiumCompanionProgress } from './ReaderSubHeaderRibbon';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
@@ -39,6 +40,11 @@ export interface ReaderShareModalProps {
   totalChapters?: number;
   symposiumCompanion?: SymposiumCompanionProgress | null;
   onOpenSymposiumModal?: () => void;
+  allowProgressToggle?: boolean;
+  showSymposiumSection?: boolean;
+  titleLabel?: string;
+  cardKindLabel?: string;
+  layout?: 'drawer' | 'modal';
 }
 
 export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
@@ -53,6 +59,11 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
   totalChapters = 1,
   symposiumCompanion = null,
   onOpenSymposiumModal,
+  allowProgressToggle = true,
+  showSymposiumSection = true,
+  titleLabel = 'Share Reading Card',
+  cardKindLabel = 'reading card',
+  layout = 'drawer',
 }) => {
   const activeTheme = getReaderTheme(theme);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -74,6 +85,7 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
       ? cardThemeOverride.selectedTheme
       : theme;
   const [includeProgress, setIncludeProgress] = useState<boolean>(true);
+  const effectiveIncludeProgress = allowProgressToggle && includeProgress;
 
   const handleCloseModal = useCallback(() => {
     setCardThemeOverride(null);
@@ -105,10 +117,10 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
       progress: Math.round(progress),
       currentSection: currentChapterIndex + 1,
       totalSections: Math.max(1, totalChapters),
-      includeProgress,
+      includeProgress: effectiveIncludeProgress,
       siteHost,
     }),
-    [bookId, title, author, cardTheme, progress, currentChapterIndex, totalChapters, includeProgress, siteHost]
+    [bookId, title, author, cardTheme, progress, currentChapterIndex, totalChapters, effectiveIncludeProgress, siteHost]
   );
 
   const shareUrl = useMemo(
@@ -150,15 +162,199 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
   }, [cardConfig]);
 
   const themeClasses = useMemo(
-    () => ({
-      buttonClass: activeTheme.button,
-      activePillClass: activeTheme.activePill,
-      pillClass: activeTheme.pill,
-      textMutedClass: activeTheme.textMuted,
-      iconAccentClass: activeTheme.iconAccent,
-    }),
-    [activeTheme]
+    () =>
+      layout === 'modal'
+        ? {
+            buttonClass: 'border-border bg-muted/40 hover:bg-muted text-foreground',
+            activePillClass: 'border-primary/40 bg-primary/10 hover:bg-primary/15 text-primary',
+            pillClass: 'border-border bg-muted/30 text-muted-foreground',
+            textMutedClass: 'text-muted-foreground',
+            iconAccentClass: 'text-primary',
+          }
+        : {
+            buttonClass: activeTheme.button,
+            activePillClass: activeTheme.activePill,
+            pillClass: activeTheme.pill,
+            textMutedClass: activeTheme.textMuted,
+            iconAccentClass: activeTheme.iconAccent,
+          },
+    [layout, activeTheme]
   );
+
+  const shareBody = (
+    <>
+      {/* Live HTML5 Canvas Reading Card Preview */}
+      <div className="space-y-1.5">
+        <div
+          className={`relative rounded-xl overflow-hidden border shadow-sm ${
+            layout === 'modal'
+              ? 'border-border bg-muted/20'
+              : `${activeTheme.border} ${activeTheme.pill}`
+          }`}
+        >
+          <canvas
+            ref={handleCanvasRef}
+            width={CARD_DIMENSIONS.width}
+            height={CARD_DIMENSIONS.height}
+            data-testid="reading-card-canvas"
+            aria-label={`Shareable reading card preview for ${title} by ${author}`}
+            className="w-full h-auto aspect-[1200/630] block"
+          />
+        </div>
+
+        {/* Card Customization Row: Guaranteed Single-Line Theme Style + Optional Progress Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 whitespace-nowrap pt-0.5">
+          <SegmentedControl<'light' | 'sepia' | 'dark'>
+            role="group"
+            ariaLabel="Reading card theme"
+            value={cardTheme}
+            onChange={(selectedTheme) => setCardThemeOverride({ baseTheme: theme, selectedTheme })}
+            className={
+              layout === 'modal'
+                ? 'inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-border bg-muted/30 shrink-0'
+                : `inline-flex items-center gap-0.5 p-0.5 rounded-lg border shrink-0 ${activeTheme.pill}`
+            }
+            optionClassName="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+            activeClassName={
+              layout === 'modal'
+                ? 'bg-card text-foreground border border-border shadow-2xs'
+                : `${activeTheme.activePill} shadow-2xs`
+            }
+            inactiveClassName={
+              layout === 'modal'
+                ? 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                : `${activeTheme.textMuted} ${activeTheme.drawerHover}`
+            }
+            options={[
+              {
+                value: 'light',
+                icon: <ThemeIcon theme="light" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
+                label: <span>Light</span>,
+                testId: 'share-card-theme-light',
+              },
+              {
+                value: 'sepia',
+                icon: <ThemeIcon theme="sepia" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
+                label: <span>Sepia</span>,
+                testId: 'share-card-theme-sepia',
+              },
+              {
+                value: 'dark',
+                icon: <ThemeIcon theme="dark" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
+                label: <span>Dark</span>,
+                testId: 'share-card-theme-dark',
+              },
+            ]}
+          />
+
+          {allowProgressToggle && (
+            <label className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium cursor-pointer select-none shrink-0">
+              <input
+                type="checkbox"
+                checked={includeProgress}
+                onChange={(e) => setIncludeProgress(e.target.checked)}
+                data-testid="share-include-progress-toggle"
+                className="rounded border-stone-300 text-amber-700 focus:ring-amber-600 cursor-pointer"
+              />
+              <span>Progress ({Math.round(progress)}%)</span>
+            </label>
+          )}
+        </div>
+      </div>
+
+      <SocialSharePanel
+        shareUrl={shareUrl}
+        shareText={shareText}
+        socialTitle={`${title} — ${author} | Bookarium`}
+        nativeShareTitle={`${title} — ${author}`}
+        downloadFilename={`bookarium-${String(bookId)}-${cardKindLabel.replace(/\s+/g, '-')}.png`}
+        nativeShareFilename={`bookarium-${String(bookId)}-card.png`}
+        exportCardBlob={handleExportCardBlob}
+        themeClasses={themeClasses}
+        copyLinkLabel="Copy Share Link"
+        cardKindLabel={cardKindLabel}
+      />
+
+      {showSymposiumSection && user && !isNaN(numericBookId) && numericBookId > 0 && (symposiumCompanion || pendingBookSymposium || onOpenSymposiumModal) && (
+        <div
+          data-testid="reader-share-symposium-section"
+          className={`pt-2.5 mt-1 border-t ${activeTheme.border} flex items-center justify-between gap-2`}
+        >
+          <div className="min-w-0">
+            <p className={`text-[10px] font-mono uppercase tracking-wider font-bold ${activeTheme.textMuted}`}>
+              Read Together
+            </p>
+            {symposiumCompanion ? (
+              <p
+                data-testid="reader-share-active-symposium"
+                className="text-xs font-mono text-amber-700 dark:text-amber-300 sepia:text-amber-300 truncate flex items-center gap-1 mt-0.5"
+              >
+                <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  Symposium with{' '}
+                  <ScholarIdentityLink
+                    username={symposiumCompanion.username}
+                    isPublic={symposiumCompanion.isPublic}
+                    openInNewTab
+                  >
+                    {formatFellowScholarLabel(
+                      symposiumCompanion.displayName,
+                      symposiumCompanion.username
+                    )}
+                  </ScholarIdentityLink>
+                </span>
+              </p>
+            ) : pendingBookSymposium ? (
+              <p
+                data-testid="reader-share-pending-symposium"
+                className={`text-xs font-mono ${activeTheme.textMuted} flex items-center gap-1 mt-0.5`}
+              >
+                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>Symposium Pact Pending</span>
+              </p>
+            ) : (
+              <p className={`text-[11px] font-sans ${activeTheme.textMuted} truncate`}>
+                Co-read with a Fellow Scholar
+              </p>
+            )}
+          </div>
+
+          {onOpenSymposiumModal && !symposiumCompanion && !pendingBookSymposium && (
+            <button
+              type="button"
+              disabled={isOffline}
+              onClick={onOpenSymposiumModal}
+              data-testid="reader-share-invite-symposium-btn"
+              title={isOffline ? 'Connect to the internet to invite a Fellow' : 'Invite Fellow to Symposium'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-colors shrink-0 ${
+                isOffline
+                  ? 'opacity-50 cursor-not-allowed'
+                  : `${activeTheme.button} cursor-pointer active:scale-95`
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Invite Fellow</span>
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  if (layout === 'modal') {
+    return (
+      <Modal
+        isOpen={isOpen}
+        onClose={handleCloseModal}
+        title={titleLabel}
+        maxWidth="xl"
+        backdropTestId="reader-share-backdrop"
+        testId="reader-share-modal"
+      >
+        <div className="p-4 sm:p-5 space-y-3">{shareBody}</div>
+      </Modal>
+    );
+  }
 
   return (
     <ReaderDrawerShell
@@ -174,148 +370,12 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
       titleIcon={<Share2 className={`w-3.5 h-3.5 ${activeTheme.iconAccent}`} aria-hidden="true" />}
       title={
         <h3 className={`text-xs font-bold uppercase tracking-wider ${activeTheme.textMuted}`}>
-          Share Reading Card
+          {titleLabel}
         </h3>
       }
     >
       <div className="flex-1 overflow-y-auto overscroll-contain pr-0.5 space-y-2 sm:space-y-2.5">
-        {/* Live HTML5 Canvas Reading Card Preview */}
-        <div className="space-y-1.5">
-          <div
-            className={`relative rounded-xl overflow-hidden border shadow-sm ${activeTheme.border} ${activeTheme.pill}`}
-          >
-            <canvas
-              ref={handleCanvasRef}
-              width={CARD_DIMENSIONS.width}
-              height={CARD_DIMENSIONS.height}
-              data-testid="reading-card-canvas"
-              aria-label={`Shareable reading card preview for ${title} by ${author}`}
-              className="w-full h-auto aspect-[1200/630] block"
-            />
-          </div>
-
-          {/* Card Customization Row: Guaranteed Single-Line Theme Style + Progress Toggle */}
-          <div className="flex items-center justify-between gap-1.5 whitespace-nowrap pt-0.5">
-            <SegmentedControl<'light' | 'sepia' | 'dark'>
-              role="group"
-              ariaLabel="Reading card theme"
-              value={cardTheme}
-              onChange={(selectedTheme) => setCardThemeOverride({ baseTheme: theme, selectedTheme })}
-              className={`inline-flex items-center gap-0.5 p-0.5 rounded-lg border shrink-0 ${activeTheme.pill}`}
-              optionClassName="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
-              activeClassName={`${activeTheme.activePill} shadow-2xs`}
-              inactiveClassName={`${activeTheme.textMuted} ${activeTheme.drawerHover}`}
-              options={[
-                {
-                  value: 'light',
-                  icon: <ThemeIcon theme="light" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
-                  label: <span>Light</span>,
-                  testId: 'share-card-theme-light',
-                },
-                {
-                  value: 'sepia',
-                  icon: <ThemeIcon theme="sepia" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
-                  label: <span>Sepia</span>,
-                  testId: 'share-card-theme-sepia',
-                },
-                {
-                  value: 'dark',
-                  icon: <ThemeIcon theme="dark" className="w-3 h-3 shrink-0" tone="monochrome" ariaHidden />,
-                  label: <span>Dark</span>,
-                  testId: 'share-card-theme-dark',
-                },
-              ]}
-            />
-
-            <label className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium cursor-pointer select-none shrink-0">
-              <input
-                type="checkbox"
-                checked={includeProgress}
-                onChange={(e) => setIncludeProgress(e.target.checked)}
-                data-testid="share-include-progress-toggle"
-                className="rounded border-stone-300 text-amber-700 focus:ring-amber-600 cursor-pointer"
-              />
-              <span>Progress ({Math.round(progress)}%)</span>
-            </label>
-          </div>
-        </div>
-
-        <SocialSharePanel
-          shareUrl={shareUrl}
-          shareText={shareText}
-          socialTitle={`${title} — ${author} | Bookarium`}
-          nativeShareTitle={`${title} — ${author}`}
-          downloadFilename={`bookarium-${String(bookId)}-reading-card.png`}
-          nativeShareFilename={`bookarium-${String(bookId)}-card.png`}
-          exportCardBlob={handleExportCardBlob}
-          themeClasses={themeClasses}
-          copyLinkLabel="Copy Share Link"
-          cardKindLabel="reading card"
-        />
-
-        {user && !isNaN(numericBookId) && numericBookId > 0 && (symposiumCompanion || pendingBookSymposium || onOpenSymposiumModal) && (
-          <div
-            data-testid="reader-share-symposium-section"
-            className={`pt-2.5 mt-1 border-t ${activeTheme.border} flex items-center justify-between gap-2`}
-          >
-            <div className="min-w-0">
-              <p className={`text-[10px] font-mono uppercase tracking-wider font-bold ${activeTheme.textMuted}`}>
-                Read Together
-              </p>
-              {symposiumCompanion ? (
-                <p
-                  data-testid="reader-share-active-symposium"
-                  className="text-xs font-mono text-amber-700 dark:text-amber-300 sepia:text-amber-300 truncate flex items-center gap-1 mt-0.5"
-                >
-                  <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">
-                    Symposium with{' '}
-                    <ScholarIdentityLink
-                      username={symposiumCompanion.username}
-                      isPublic={symposiumCompanion.isPublic}
-                      openInNewTab
-                    >
-                      {formatFellowScholarLabel(
-                        symposiumCompanion.displayName,
-                        symposiumCompanion.username
-                      )}
-                    </ScholarIdentityLink>
-                  </span>
-                </p>
-              ) : pendingBookSymposium ? (
-                <p
-                  data-testid="reader-share-pending-symposium"
-                  className={`text-xs font-mono ${activeTheme.textMuted} flex items-center gap-1 mt-0.5`}
-                >
-                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>Symposium Pact Pending</span>
-                </p>
-              ) : (
-                <p className={`text-[11px] font-sans ${activeTheme.textMuted} truncate`}>
-                  Co-read with a Fellow Scholar
-                </p>
-              )}
-            </div>
-
-            {onOpenSymposiumModal && !symposiumCompanion && !pendingBookSymposium && (
-              <button
-                type="button"
-                disabled={isOffline}
-                onClick={onOpenSymposiumModal}
-                data-testid="reader-share-invite-symposium-btn"
-                title={isOffline ? 'Connect to the internet to invite a Fellow' : 'Invite Fellow to Symposium'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-colors shrink-0 ${
-                  isOffline
-                    ? 'opacity-50 cursor-not-allowed'
-                    : `${activeTheme.button} cursor-pointer active:scale-95`
-                }`}
-              >
-                <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Invite Fellow</span>
-              </button>
-            )}
-          </div>
-        )}
+        {shareBody}
       </div>
     </ReaderDrawerShell>
   );

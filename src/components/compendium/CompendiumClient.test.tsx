@@ -141,8 +141,8 @@ describe('CompendiumClient', () => {
         window.location.search = '?author=Austen%2C+Jane&book=1342';
         window.dispatchEvent(new PopStateEvent('popstate'));
       });
-      expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
       expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+      expect(screen.queryByTestId('compendium-author-view')).not.toBeInTheDocument();
 
       act(() => {
         window.location.search = '?tab=reading_lists';
@@ -243,15 +243,13 @@ describe('CompendiumClient', () => {
   });
 
   it('renders author bibliography view with contemporaries and offline notice when offline', () => {
-    currentSearchParams = new URLSearchParams('author=Austen,%20Jane&book=1342');
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane');
     mockIsOffline = true;
     renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
 
     expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
     expect(screen.getByTestId('compendium-offline-banner')).toBeInTheDocument();
     expect(screen.getByText(/Mary Wollstonecraft Shelley/)).toBeInTheDocument();
-    expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
-    expect(screen.queryByTestId('compendium-bottom-dock')).not.toBeInTheDocument();
   });
 
   it('switches to Timeline tab via history.pushState with 0 RSC pushes', () => {
@@ -420,10 +418,22 @@ describe('CompendiumClient', () => {
     });
     fireEvent.click(screen.getByTestId('compendium-dock-sort-btn'));
 
-    // Open book dossier from tile
+    // Open full-page book dossier from tile (replaces author view)
     fireEvent.click(screen.getByTestId('compendium-book-item-1342'));
     expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
-    expect(screen.getByTestId('compendium-book-item-9001')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-book-item-9001')).not.toBeInTheDocument();
+
+    // Return to author view via browser popstate
+    const originalSearch = window.location.search;
+    try {
+      act(() => {
+        window.location.search = '?author=Austen%2C+Jane';
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(screen.getByTestId('compendium-book-item-9001')).toBeInTheDocument();
+    } finally {
+      window.location.search = originalSearch;
+    }
 
     // Switch to contemporary author
     fireEvent.click(screen.getByRole('button', { name: /Mary Wollstonecraft Shelley/i }));
@@ -445,5 +455,89 @@ describe('CompendiumClient', () => {
 
     renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
     expect(screen.getByText(/Unable to load works right now/i)).toBeInTheDocument();
+  });
+
+  it('defaults author view to Bibliography, opens Statistics tab lazily, and resets sub-tab on author switch', async () => {
+    let statsFetchCount = 0;
+    server.use(
+      http.get('/api/books/taxonomies', ({ request }) => {
+        const slug = new URL(request.url).searchParams.get('author_slug');
+        if (slug) {
+          statsFetchCount += 1;
+          return HttpResponse.json({
+            slug,
+            stats: {
+              version: 1,
+              totalVolumes: 330,
+              totalReads: 450000,
+              topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
+              topSubjects: [{ label: 'Fiction', count: 120 }],
+              topBookshelves: [{ label: 'Classics', count: 40 }],
+              formats: { txt: 300, epub: 30 },
+              languages: { en: 330 },
+              authorship: { solo: 320, coAuthored: 10, translated: 5 },
+              clearance: { us: 330, life70: 290, life80: 260, life100: 240 },
+            },
+            source: 'supabase',
+          });
+        }
+        return HttpResponse.json(sampleTaxonomies);
+      })
+    );
+
+    currentSearchParams = new URLSearchParams('author=Austen,%20Jane');
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: {
+        results: [
+          {
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+            translators: [],
+            subjects: ['Courtship -- Fiction'],
+            bookshelves: ['Classics'],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: {},
+            download_count: 50000,
+            content_format: 'txt',
+          },
+        ],
+        count: 1,
+        source: 'supabase',
+      },
+      isLoading: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    // Bibliography is default and fires 0 ?author_slug= requests
+    expect(screen.getByTestId('compendium-author-tab-bibliography')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByTestId('compendium-bib-sort-select')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-author-stats')).not.toBeInTheDocument();
+    expect(statsFetchCount).toBe(0);
+
+    // Switch to Statistics tab (lazy-loaded + triggers ?author_slug= once + hides bib sort)
+    fireEvent.click(screen.getByTestId('compendium-author-tab-statistics'));
+    expect(await screen.findByTestId('compendium-author-stats')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-bib-sort-select')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Full catalog stats across all 330 indexed volumes/i)
+    ).toBeInTheDocument();
+    expect(statsFetchCount).toBe(1);
+
+    // Switching to a contemporary resets back to Bibliography
+    fireEvent.click(screen.getByRole('button', { name: /Mary Wollstonecraft Shelley/i }));
+    expect(screen.getByTestId('compendium-author-tab-bibliography')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.queryByTestId('compendium-author-stats')).not.toBeInTheDocument();
   });
 });

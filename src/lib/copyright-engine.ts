@@ -4,14 +4,14 @@
  * Implements jurisdictional public domain compliance based on:
  * 1. United States: Works published <= 1930 (or cleared by Project Gutenberg US with copyright: false).
  * 2. Life + 70 Jurisdictions: Berne Convention & EU Directive 2006/116/EC (UK, EU 27, Canada, Australia, etc.).
- * 3. Life + 100 Jurisdictions: Mexico (Ley Federal del Derecho de Autor Art. 29), Cote d'Ivoire.
- * 4. Life + 80 Jurisdictions: Colombia (Ley 23 de 1982), Spain (Transitional Art. 4 for pre-1987 deaths).
+ * 3. Life + 100 Jurisdictions: Mexico (Ley Federal del Derecho de Autor Art. 29), Cote d'Ivoire, and Jamaica (Life + 95 conservatively mapped to Life + 100).
+ * 4. Life + 80 Jurisdictions: Colombia (Ley 23 de 1982), Equatorial Guinea (Life + 80), Spain (Transitional Art. 4 for pre-1987 deaths), and Guatemala, Honduras, Saint Vincent & the Grenadines, Samoa (Life + 75 conservatively mapped to Life + 80).
  * 5. Joint Authorship: Berne Convention Art. 7bis (term calculated from the death of the last surviving author).
  * 6. Translations: Berne Convention Art. 2(3) (independent copyright for translators).
  * 7. Longevity Heuristic: Conservative maximum human lifespan (100 years) for unlisted author death years.
  *
  * @module src/lib/copyright-engine
- * @scope Authoritative pure-domain evaluator (`getJurisdictionTermYears`, `isBookPublicDomainInJurisdiction`, `LegalRestrictionError`) computing regional public domain eligibility across US, Life+70, Life+80, and Life+100 statutes.
+ * @scope Authoritative pure-domain evaluator (`getJurisdictionTermYears`, `isBookPublicDomainInJurisdiction`, `getCountryMembershipContext`, `getPassportRegionGroups`, `LegalRestrictionError`) computing regional public domain eligibility and conglomerate membership across US, Life+70, Life+80, and Life+100 statutes.
  * @invariant US jurisdictions allow works published `<= 1930` or cleared with `copyright === false`; non-US jurisdictions apply strict post-mortem terms resolved via `getJurisdictionTermYears(rule)` from the last surviving contributor (`max_author_death_year` across authors + translators).
  * @invariant Missing author death years apply a conservative 100-year longevity heuristic rather than defaulting to allowed; placeholder names (`"Anonymous"`) must never overwrite authentic lifespans upstream; typed `LegalRestrictionError` carries canonical `HTTP 451` restriction metadata shared across client hooks and export pipelines.
  * @rationale Centralizing legal rules, typed `HTTP 451` errors, and term-year lookups (`getJurisdictionTermYears` shared with SQL query cutoff builders) in a pure zero-network module guarantees SSR, Edge routes, catalog queries, offline archives, exports, and Reader `HTTP 451` checks produce identical deterministic decisions without layer violations.
@@ -71,13 +71,19 @@ export const LIFE_70_COUNTRIES = new Set([
 
 // Life + 100 countries
 export const LIFE_100_COUNTRIES = new Set([
-  'MX', // Mexico
-  'CI', // Cote d'Ivoire
+  'MX', // Mexico (Life + 100)
+  'CI', // Cote d'Ivoire (Life + 100)
+  'JM', // Jamaica (Life + 95, conservatively evaluated under Life + 100)
 ]);
 
 // Life + 80 countries
 export const LIFE_80_COUNTRIES = new Set([
-  'CO', // Colombia
+  'CO', // Colombia (Life + 80)
+  'GQ', // Equatorial Guinea (Life + 80)
+  'GT', // Guatemala (Life + 75, conservatively evaluated under Life + 80)
+  'HN', // Honduras (Life + 75, conservatively evaluated under Life + 80)
+  'VC', // Saint Vincent & the Grenadines (Life + 75, conservatively evaluated under Life + 80)
+  'WS', // Samoa (Life + 75, conservatively evaluated under Life + 80)
   // Note: Spain ('ES') uses Life+80 for authors deceased before Dec 7, 1987
 ]);
 
@@ -492,6 +498,192 @@ export function getJurisdictionShortLabel(rule: JurisdictionRule, countryCode: s
     default:
       return `${countryName} • Life + 70`;
   }
+}
+
+export interface CountryMembershipContext {
+  code: string;
+  name: string;
+  rule: JurisdictionRule;
+  isEuMember: boolean;
+  isUsTerritory: boolean;
+  groupTag: string;
+  membershipLabel: string;
+}
+
+export interface PassportRegionGroup {
+  id: 'us_territories' | 'eu_27' | 'non_eu_life_70' | 'life_80' | 'life_100' | 'default_life_70';
+  label: string;
+  ruleLabel: string;
+  note?: string;
+  countries: Array<{ code: string; name: string }>;
+}
+
+const LIFE_75_CONSERVATIVE_CODES = new Set(['GT', 'HN', 'VC', 'WS']);
+const LIFE_95_CONSERVATIVE_CODES = new Set(['JM']);
+
+/**
+ * Resolves a country's regional conglomerate membership and statutory tier label
+ * directly from the authoritative Sets in `copyright-engine.ts`.
+ */
+export function getCountryMembershipContext(countryCode?: string | null): CountryMembershipContext {
+  const code = normalizeCountryCode(countryCode);
+  const name = getCountryDisplayName(code);
+  const rule = getJurisdictionRule(code);
+  const isEuMember = EU_MEMBER_STATES.has(code);
+  const isUsTerritory = US_JURISDICTIONS.has(code) && code !== 'US';
+
+  if (code === 'US') {
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: false,
+      isUsTerritory: false,
+      groupTag: 'US Federal Law',
+      membershipLabel: name,
+    };
+  }
+  if (isUsTerritory) {
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: false,
+      isUsTerritory: true,
+      groupTag: 'US Territory',
+      membershipLabel: `${name} (US Territory)`,
+    };
+  }
+  if (code === 'ES') {
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: true,
+      isUsTerritory: false,
+      groupTag: 'EU-27 • Life + 80 exception',
+      membershipLabel: `${name} (EU-27 • Life + 80 exception)`,
+    };
+  }
+  if (isEuMember) {
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: true,
+      isUsTerritory: false,
+      groupTag: 'EU-27',
+      membershipLabel: `${name} (EU-27)`,
+    };
+  }
+  if (rule === 'LIFE_100') {
+    const groupTag = LIFE_95_CONSERVATIVE_CODES.has(code) ? 'Life + 95 → 100' : 'Life + 100';
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: false,
+      isUsTerritory: false,
+      groupTag,
+      membershipLabel: `${name} (${groupTag})`,
+    };
+  }
+  if (rule === 'LIFE_80') {
+    const groupTag = LIFE_75_CONSERVATIVE_CODES.has(code) ? 'Life + 75 → 80' : 'Life + 80';
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: false,
+      isUsTerritory: false,
+      groupTag,
+      membershipLabel: `${name} (${groupTag})`,
+    };
+  }
+  if (LIFE_70_COUNTRIES.has(code)) {
+    return {
+      code,
+      name,
+      rule,
+      isEuMember: false,
+      isUsTerritory: false,
+      groupTag: 'Life + 70',
+      membershipLabel: `${name} (Life + 70)`,
+    };
+  }
+  return {
+    code,
+    name,
+    rule,
+    isEuMember: false,
+    isUsTerritory: false,
+    groupTag: 'Default Life + 70',
+    membershipLabel: `${name} (Default Life + 70)`,
+  };
+}
+
+function toSortedCountryList(codes: Iterable<string>): Array<{ code: string; name: string }> {
+  return Array.from(codes)
+    .map((code) => ({ code, name: getCountryDisplayName(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+let cachedPassportRegionGroups: PassportRegionGroup[] | null = null;
+
+/**
+ * Returns the complete regional groupings backing the collapsible Public Domain Passport
+ * breakdown, derived once from the live Sets without duplicate country tables.
+ */
+export function getPassportRegionGroups(): PassportRegionGroup[] {
+  if (cachedPassportRegionGroups) {
+    return cachedPassportRegionGroups;
+  }
+  const nonEuLife70 = Array.from(LIFE_70_COUNTRIES).filter((code) => !EU_MEMBER_STATES.has(code));
+  const life80Codes = [...Array.from(LIFE_80_COUNTRIES), 'ES'];
+
+  cachedPassportRegionGroups = [
+    {
+      id: 'us_territories',
+      label: 'United States & Territories',
+      ruleLabel: 'US 1930 / 95 yrs',
+      countries: toSortedCountryList(US_JURISDICTIONS),
+    },
+    {
+      id: 'eu_27',
+      label: 'European Union (EU-27)',
+      ruleLabel: 'Life + 70',
+      note: 'Spain (ES) is evaluated conservatively under Life + 80 for pre-1987 Transitional Art. 4.',
+      countries: toSortedCountryList(EU_MEMBER_STATES),
+    },
+    {
+      id: 'non_eu_life_70',
+      label: 'Other Mapped Life + 70 Countries',
+      ruleLabel: 'Life + 70',
+      countries: toSortedCountryList(nonEuLife70),
+    },
+    {
+      id: 'life_80',
+      label: 'Life + 75 / 80 Jurisdictions',
+      ruleLabel: 'Life + 80',
+      note: 'GT, HN, VC, and WS (Life + 75) plus ES (pre-1987 Life + 80) are conservatively grouped under Life + 80.',
+      countries: toSortedCountryList(life80Codes),
+    },
+    {
+      id: 'life_100',
+      label: 'Life + 95 / 100 Jurisdictions',
+      ruleLabel: 'Life + 100',
+      note: 'Jamaica (JM, Life + 95) is conservatively evaluated under Life + 100.',
+      countries: toSortedCountryList(LIFE_100_COUNTRIES),
+    },
+    {
+      id: 'default_life_70',
+      label: 'All Other Countries',
+      ruleLabel: 'Default Life + 70',
+      note: 'Unmapped international jurisdictions fall back conservatively to Life + 70 (over-protecting shorter Life + 50/60 terms).',
+      countries: [],
+    },
+  ];
+  return cachedPassportRegionGroups;
 }
 
 export interface PartitionedBooks<T extends GenericBookInput = CatalogBook> {

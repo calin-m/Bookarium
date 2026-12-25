@@ -1342,9 +1342,13 @@ CREATE TABLE IF NOT EXISTS public.catalog_taxonomies (
   us_book_count INTEGER NOT NULL DEFAULT 0,
   birth_year INTEGER,
   death_year INTEGER,
+  stats JSONB,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (kind, slug)
 );
+
+-- Idempotent additive migration for existing instances (NULL for category/reading_list; populated weekly for authors)
+ALTER TABLE public.catalog_taxonomies ADD COLUMN IF NOT EXISTS stats JSONB;
 
 CREATE INDEX IF NOT EXISTS idx_catalog_taxonomies_kind_count
   ON public.catalog_taxonomies (kind, book_count DESC);

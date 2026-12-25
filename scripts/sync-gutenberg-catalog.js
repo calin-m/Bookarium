@@ -9,7 +9,7 @@
  * @module scripts/sync-gutenberg-catalog
  * @scope Weekly streaming ingestion pipeline reconciling Project Gutenberg metadata (`pg_catalog.csv.gz` + `rdf-files.tar.bz2`), RDF `pg_formats`, R2 `content_format` into `public.books`, and weekly pre-aggregated Main Categories, Reading Lists, and Top Authors into `public.catalog_taxonomies`.
  * @invariant Acquire official `pg_catalog.csv.gz` and `rdf-files.tar.bz2` archives via official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, default `auto`, `Bookarium-Gatekeeper/1.0` User-Agent, `Content-Length` truncation guard, `60s` idle timeout, HTML rejection, wire `SHA-256`) with automatic failover to multi-host port-873 `rsync` `::gutenberg-epub/feeds/` transfers (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` via `scripts/lib/gutenberg-rsync.js`, defaulting to `--rsync-host=auto` with `--list-only` newest-`mtime` freshness ranking, `ftp.ibiblio.org` tie-break priority, and `30s` CI progress heartbeats), pipe live speed/ETA telemetry into `scripts/lib/cli-progress.js`, abort throttled mirrors (`< 64 KB/s` past `FEED_THROTTLE_WARMUP_MS` with failover), enforce fail-closed `tar`/`gunzip` exit checks, extract `<pgterms:downloads>`, RDF `<pgterms:file>` `pg_formats` (`txt`, `epub`, `html_zip`), and `<dcterms:rights>` via a fail-closed public-domain allowlist (`isRdfCopyrightedNotice` flagging any non-empty notice lacking explicit `public domain`/`not copyrighted` clearance as `copyright: true`), resolve initial `content_format` honoring `--formats` / `--auto-fallback` (`txt` / `epub` / `html_zip` / `none`) and reconcile post-R2 uploads via `--reconcile-formats=r2-format-report.json`, preserve cached and live DB `copyright` flags when RDF feeds are unavailable (including under `--update-existing`), and defer unverified brand-new books during unexpected RDF outages (`reconcileBatchWithoutRdfRights`).
- * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat while preserving the existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped rows so sub-threshold weekly deltas accumulate accurately and preserving cached `download_count` when RDF counts are absent — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
+ * @invariant Diff in RAM against `gutenberg-catalog-cache.json.gz` (skipping minor weekly `download_count` jitter via `hasSignificantDownloadCountChange` — persisting only `0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas to curb MVCC heap/GIN bloat while preserving the existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped rows so sub-threshold weekly deltas accumulate accurately and preserving cached `download_count` when RDF counts are absent — emitting companion `.sha256` sidecars verified via `crypto.timingSafeEqual` on restore, enforcing `--require-checksum` when supplied, bounding decompressed CSV/RDF/snapshot payloads via `MAX_CSV_UNCOMPRESSED_BYTES`, `MAX_RDF_UNCOMPRESSED_BYTES`, and `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, preserving existing `quotes` column on `ignoreDuplicates: false` upserts, and stripping deprecated `formats`, `media_type`, and `content` fields before `.upsert()`), aggregate full-run taxonomies into `public.catalog_taxonomies` (`MIN_TAXONOMY_BOOK_COUNT = 3`, `MAX_AUTHOR_TAXONOMIES = 500`, skipping stale pruning on `--limit`/`--languages` runs) via 2-pass `buildCatalogTaxonomyRows` computing bounded nullable `stats JSONB` strictly for the winning top-`MAX_AUTHOR_TAXONOMIES` authors (`stats: null` for `category` and `reading_list`), emit `--diff-output=quote-diff.json` for zero-scan downstream quote sync, and write Markdown-escaped unified `H2` `$GITHUB_STEP_SUMMARY` integrity reports (`appendCatalogStepSummary` including PD format breakdown/withdrawn/duration + `appendFormatReconciliationStepSummary` reporting final patched snapshot SHA-256).
  * @invariant Gate withdrawn-book deletion (`reconcileWithdrawnCatalogBooks`) behind `MIN_ACTIVE_CATALOG_FOR_PRUNE`, `MAX_WITHDRAWN_PRUNE_PER_RUN`, and `PROTECTED_HERO_BOOK_IDS`.
  * @rationale Fetches fresh daily bulk catalog archives from Project Gutenberg's officially published `/cache/epub/feeds/` HTTPS endpoint (strictly the 2 compressed feed files, never HTML/book pages) while failing over cleanly to multi-host port-873 `rsync` (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` with `30s` CI progress heartbeats) so weekly syncs complete in seconds rather than stalling silently on stale mirrors, prevents copyrighted Project Gutenberg titles from bypassing US public-domain filters, detects truncated/corrupted archives fail-closed, keeps bulk book/cover R2 sync strictly `rsync`-only and runtime `src/` strictly R2-only, pre-aggregates taxonomy counts off-database to protect Free Tier quotas, and eliminates retired column writes from PostgREST upserts and cache snapshots.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089, ADR-091
@@ -3195,6 +3195,60 @@ function formatTaxonomyLabel(kind, rawValue) {
   return parts.reverse().join(' ').replace(/\s+/g, ' ').trim();
 }
 
+const NON_AUTHOR_ROLE_RE = /(?:\[|\()(?:illustrator|photographer|engraver|artist|decorator|calligrapher|ill\.|photo\.)(?:\]|\))/i;
+const MAX_AUTHOR_STATS_TOP_WORKS = 10;
+const MAX_AUTHOR_STATS_TOP_SUBJECTS = 8;
+const MAX_AUTHOR_STATS_TOP_BOOKSHELVES = 6;
+const MAX_AUTHOR_STATS_LANGUAGES = 10;
+const MAX_HUMAN_LONGEVITY_YEARS = 100;
+
+function isBookClearedForTerm(book, termYears, currentYear) {
+  if (!book || book.copyright === true) return false;
+  const maxDeath = Number.isFinite(book.max_author_death_year) ? book.max_author_death_year : null;
+  if (maxDeath !== null) {
+    return currentYear >= maxDeath + termYears + 1;
+  }
+  const minBirth = Number.isFinite(book.min_author_birth_year) ? book.min_author_birth_year : null;
+  if (minBirth !== null) {
+    return minBirth <= currentYear - termYears - MAX_HUMAN_LONGEVITY_YEARS - 1;
+  }
+  return false;
+}
+
+function finalizeAuthorStatsPayload(existing) {
+  const topWorks = existing.works
+    .sort((a, b) => b.downloadCount - a.downloadCount || a.id - b.id)
+    .slice(0, MAX_AUTHOR_STATS_TOP_WORKS);
+  const topSubjects = Array.from(existing.subjectCounts.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, MAX_AUTHOR_STATS_TOP_SUBJECTS);
+  const topBookshelves = Array.from(existing.shelfCounts.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, MAX_AUTHOR_STATS_TOP_BOOKSHELVES);
+  const formats = {};
+  for (const [fmt, count] of Object.entries(existing.formats)) {
+    if (count > 0) formats[fmt] = count;
+  }
+  const languages = {};
+  for (const [code, count] of Array.from(existing.languageCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, MAX_AUTHOR_STATS_LANGUAGES)) {
+    languages[code] = count;
+  }
+  return {
+    version: 1,
+    totalVolumes: existing.book_count,
+    totalReads: existing.totalDownloads,
+    topWorks,
+    topSubjects,
+    topBookshelves,
+    formats,
+    languages,
+    authorship: { ...existing.authorship },
+    clearance: { ...existing.clearance },
+  };
+}
+
 function buildCatalogTaxonomyRows(booksIterable, options = {}) {
   const minReadableCount = Number.isInteger(options.minReadableCount)
     ? options.minReadableCount
@@ -3203,12 +3257,38 @@ function buildCatalogTaxonomyRows(booksIterable, options = {}) {
     ? options.maxAuthors
     : MAX_AUTHOR_TAXONOMIES;
   const updatedAt = options.updatedAt || new Date().toISOString();
+  const currentYear = Number.isInteger(options.currentYear)
+    ? options.currentYear
+    : new Date().getFullYear();
+
+  // Materialize single-use iterators (e.g. Map.prototype.values()) once so Pass 2 is safe
+  const books = Array.isArray(booksIterable) ? booksIterable : Array.from(booksIterable || []);
 
   const categoryMap = new Map();
   const readingListMap = new Map();
   const authorMap = new Map();
 
-  for (const book of booksIterable || []) {
+  const resolveAuthorKey = (book) => {
+    const authors = Array.isArray(book.authors) ? book.authors : [];
+    const primaryAuthor = authors[0];
+    if (!primaryAuthor || typeof primaryAuthor.name !== 'string') return null;
+    const rawAuthor = primaryAuthor.name.trim();
+    const displayLabel = formatTaxonomyLabel('author', rawAuthor);
+    if (
+      !rawAuthor ||
+      rawAuthor.length > 80 ||
+      displayLabel.length < 2 ||
+      !/[a-z]/i.test(displayLabel) ||
+      AUTHOR_NOISE_RE.test(rawAuthor) ||
+      AUTHOR_NOISE_RE.test(displayLabel)
+    ) {
+      return null;
+    }
+    return { key: displayLabel.toLowerCase(), rawAuthor, displayLabel, primaryAuthor, authors };
+  };
+
+  // Pass 1: Aggregate category/list counts and lean author metadata (zero per-author stats Maps)
+  for (const book of books) {
     if (!book || book.copyright === true || book.content_format === 'none') {
       continue;
     }
@@ -3260,41 +3340,29 @@ function buildCatalogTaxonomyRows(booksIterable, options = {}) {
       }
     }
 
-    const authors = Array.isArray(book.authors) ? book.authors : [];
-    const primaryAuthor = authors[0];
-    if (primaryAuthor && typeof primaryAuthor.name === 'string') {
-      const rawAuthor = primaryAuthor.name.trim();
-      const displayLabel = formatTaxonomyLabel('author', rawAuthor);
-      if (
-        rawAuthor &&
-        rawAuthor.length <= 80 &&
-        displayLabel.length >= 2 &&
-        /[a-z]/i.test(displayLabel) &&
-        !AUTHOR_NOISE_RE.test(rawAuthor) &&
-        !AUTHOR_NOISE_RE.test(displayLabel)
-      ) {
-        const key = displayLabel.toLowerCase();
-        const existing = authorMap.get(key) || {
-          kind: 'author',
-          raw_value: rawAuthor,
-          label: displayLabel,
-          book_count: 0,
-          us_book_count: 0,
-          birth_year: Number.isInteger(primaryAuthor.birth_year) ? primaryAuthor.birth_year : null,
-          death_year: Number.isInteger(primaryAuthor.death_year) ? primaryAuthor.death_year : null,
-          totalDownloads: 0,
-        };
-        existing.book_count++;
-        existing.us_book_count++;
-        existing.totalDownloads += downloadWeight;
-        if (existing.birth_year === null && Number.isInteger(primaryAuthor.birth_year)) {
-          existing.birth_year = primaryAuthor.birth_year;
-        }
-        if (existing.death_year === null && Number.isInteger(primaryAuthor.death_year)) {
-          existing.death_year = primaryAuthor.death_year;
-        }
-        authorMap.set(key, existing);
+    const authorInfo = resolveAuthorKey(book);
+    if (authorInfo) {
+      const { key, rawAuthor, displayLabel, primaryAuthor } = authorInfo;
+      const existing = authorMap.get(key) || {
+        kind: 'author',
+        raw_value: rawAuthor,
+        label: displayLabel,
+        book_count: 0,
+        us_book_count: 0,
+        birth_year: Number.isInteger(primaryAuthor.birth_year) ? primaryAuthor.birth_year : null,
+        death_year: Number.isInteger(primaryAuthor.death_year) ? primaryAuthor.death_year : null,
+        totalDownloads: 0,
+      };
+      existing.book_count++;
+      existing.us_book_count++;
+      existing.totalDownloads += downloadWeight;
+      if (existing.birth_year === null && Number.isInteger(primaryAuthor.birth_year)) {
+        existing.birth_year = primaryAuthor.birth_year;
       }
+      if (existing.death_year === null && Number.isInteger(primaryAuthor.death_year)) {
+        existing.death_year = primaryAuthor.death_year;
+      }
+      authorMap.set(key, existing);
     }
   }
 
@@ -3328,16 +3396,123 @@ function buildCatalogTaxonomyRows(booksIterable, options = {}) {
         us_book_count: item.us_book_count,
         birth_year: item.birth_year,
         death_year: item.death_year,
+        stats: null,
         updated_at: updatedAt,
       });
     }
     return out;
   };
 
+  const finalizedAuthors = finalizeKind(authorMap, minReadableCount, maxAuthors);
+  const winningAuthorStatsByKey = new Map();
+  for (const row of finalizedAuthors) {
+    const key = row.label.toLowerCase();
+    const base = authorMap.get(key);
+    if (!base) continue;
+    winningAuthorStatsByKey.set(key, {
+      book_count: base.book_count,
+      totalDownloads: base.totalDownloads,
+      works: [],
+      subjectCounts: new Map(),
+      shelfCounts: new Map(),
+      formats: {},
+      languageCounts: new Map(),
+      authorship: { solo: 0, coAuthored: 0, translated: 0 },
+      clearance: { us: 0, life70: 0, life80: 0, life100: 0 },
+    });
+  }
+
+  // Pass 2: Accumulate full-corpus stats strictly for the winning top-N author rows
+  if (winningAuthorStatsByKey.size > 0) {
+    for (const book of books) {
+      if (!book || book.copyright === true || book.content_format === 'none') {
+        continue;
+      }
+      const authorInfo = resolveAuthorKey(book);
+      if (!authorInfo) continue;
+      const statsAcc = winningAuthorStatsByKey.get(authorInfo.key);
+      if (!statsAcc) continue;
+
+      const downloadWeight = Number.isFinite(book.download_count) ? Math.max(0, book.download_count) : 0;
+      const rawShelves = Array.isArray(book.bookshelves) ? book.bookshelves : [];
+
+      if (Number.isInteger(book.id) && book.id > 0) {
+        statsAcc.works.push({
+          id: book.id,
+          title: String(book.title || `Volume #${book.id}`).replace(/\s+/g, ' ').trim().slice(0, 180),
+          downloadCount: downloadWeight,
+        });
+      }
+      const uniqueSubjects = new Set();
+      for (const rawSubj of Array.isArray(book.subjects) ? book.subjects : []) {
+        if (typeof rawSubj !== 'string') continue;
+        const cleaned = rawSubj.replace(/\s+/g, ' ').trim();
+        if (!cleaned) continue;
+        const subjKey = cleaned.toLowerCase();
+        if (uniqueSubjects.has(subjKey)) continue;
+        uniqueSubjects.add(subjKey);
+        const prevSubj = statsAcc.subjectCounts.get(subjKey);
+        statsAcc.subjectCounts.set(subjKey, {
+          label: prevSubj ? prevSubj.label : cleaned,
+          count: (prevSubj ? prevSubj.count : 0) + 1,
+        });
+      }
+      const uniqueShelves = new Set();
+      for (const rawBookShelf of rawShelves) {
+        if (typeof rawBookShelf !== 'string') continue;
+        const cleaned = rawBookShelf.replace(/\s+/g, ' ').trim();
+        if (!cleaned || /^browsing:/i.test(cleaned)) continue;
+        const shelfKey = cleaned.toLowerCase();
+        if (uniqueShelves.has(shelfKey)) continue;
+        uniqueShelves.add(shelfKey);
+        const prevShelf = statsAcc.shelfCounts.get(shelfKey);
+        statsAcc.shelfCounts.set(shelfKey, {
+          label: prevShelf ? prevShelf.label : cleaned,
+          count: (prevShelf ? prevShelf.count : 0) + 1,
+        });
+      }
+      const fmt = typeof book.content_format === 'string' && book.content_format ? book.content_format : 'txt';
+      statsAcc.formats[fmt] = (statsAcc.formats[fmt] || 0) + 1;
+
+      const uniqueLangs = new Set();
+      for (const rawLang of Array.isArray(book.languages) ? book.languages : []) {
+        if (typeof rawLang !== 'string') continue;
+        const langCode = rawLang.trim().toLowerCase();
+        if (!langCode || uniqueLangs.has(langCode)) continue;
+        uniqueLangs.add(langCode);
+        statsAcc.languageCounts.set(langCode, (statsAcc.languageCounts.get(langCode) || 0) + 1);
+      }
+
+      const primaryAuthorsList = authorInfo.authors.filter(
+        (a) => a && typeof a.name === 'string' && a.name.trim() && !NON_AUTHOR_ROLE_RE.test(a.name)
+      );
+      if (Array.isArray(book.translators) && book.translators.length > 0) {
+        statsAcc.authorship.translated++;
+      }
+      if (primaryAuthorsList.length > 1) {
+        statsAcc.authorship.coAuthored++;
+      } else {
+        statsAcc.authorship.solo++;
+      }
+
+      statsAcc.clearance.us++;
+      if (isBookClearedForTerm(book, 70, currentYear)) statsAcc.clearance.life70++;
+      if (isBookClearedForTerm(book, 80, currentYear)) statsAcc.clearance.life80++;
+      if (isBookClearedForTerm(book, 100, currentYear)) statsAcc.clearance.life100++;
+    }
+
+    for (const row of finalizedAuthors) {
+      const statsAcc = winningAuthorStatsByKey.get(row.label.toLowerCase());
+      if (statsAcc) {
+        row.stats = finalizeAuthorStatsPayload(statsAcc);
+      }
+    }
+  }
+
   return [
     ...finalizeKind(categoryMap, 1),
     ...finalizeKind(readingListMap, minReadableCount),
-    ...finalizeKind(authorMap, minReadableCount, maxAuthors),
+    ...finalizedAuthors,
   ];
 }
 
