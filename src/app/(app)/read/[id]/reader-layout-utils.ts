@@ -1,7 +1,7 @@
 /**
  * @module src/app/(app)/read/[id]/reader-layout-utils
  * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), unified volume+cover+translations bundle with 24h cross-isolate Next.js Data Cache (`bookarium-reader-book-v3` via `createOptionalDataCache`, throwing `NotFoundMetadataSentinel` so missing IDs never persist in Data Cache), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), 5-minute TTL bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
- * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds` (`CONFIRMED_NOT_FOUND_TTL_MS = 5m` TTL), and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, unify Supabase book metadata, R2 cover `HEAD`, and raw translation cluster editions inside a single `bookarium-reader-book-v3` Data Cache entry (throwing `NotFoundMetadataSentinel` on `!data` so nonexistent IDs never consume ISR Writes, R2 `HEAD` calls, or translation queries), filter raw translation editions synchronously per caller `requestCountry` via `isBookPublicDomainInJurisdiction`, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+ * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds` (`CONFIRMED_NOT_FOUND_TTL_MS = 5m` TTL), and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, unify Supabase book metadata, R2 cover `HEAD`, and raw translation cluster editions (resolved via the 24h `bookarium-translation-index-v1` cached `resolveBookTranslationClusterEditions` lookup so unlinked volumes skip `book_translations` DB queries) inside a single `bookarium-reader-book-v3` Data Cache entry (throwing `NotFoundMetadataSentinel` on `!data` so nonexistent IDs never consume ISR Writes, R2 `HEAD` calls, or translation queries), filter raw translation editions synchronously per caller `requestCountry` via `isBookPublicDomainInJurisdiction`, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
  * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, isolate-memory taxonomy `Map` memoization removes repeated `unstable_cache` deserialization and `O(N)` map rebuilds per `/read/[id]` SSR hit, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
  * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087, ADR-090, ADR-091, ADR-092
  */
@@ -42,7 +42,10 @@ import {
   resolveSsrRequestCountry,
 } from '@/lib/catalog/seo-hub-data';
 import type { Author } from '@/types/book.types';
-import type { RelationalTranslationOption } from '@/lib/catalog/supabase-provider';
+import {
+  resolveBookTranslationClusterEditions,
+  type RelationalTranslationOption,
+} from '@/lib/catalog/supabase-provider';
 import { ROUTES } from '@/config/routes';
 import { buildR2BookFormats, formatAuthorName } from '@/lib/utils';
 import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
@@ -175,44 +178,13 @@ async function queryRawReaderTranslations(
   bookId: number
 ): Promise<RawReaderTranslationEdition[]> {
   try {
-    const { data: workMappings, error: workErr } = await supabase
-      .from('book_translations')
-      .select('work_id')
-      .eq('book_id', bookId)
-      .abortSignal(AbortSignal.timeout(2500));
-    if (workErr || !workMappings || workMappings.length === 0) {
+    const editions = await resolveBookTranslationClusterEditions(supabase, bookId, {
+      timeoutMs: 2500,
+      useGlobalCache: true,
+    });
+    if (editions.length === 0) {
       return [];
     }
-    const workIds = (workMappings as Array<{ work_id: string }>).map((w) => w.work_id);
-    const { data: clusterEditions, error: clusterErr } = await supabase
-      .from('book_translations')
-      .select('book_id, language, is_original')
-      .in('work_id', workIds)
-      .abortSignal(AbortSignal.timeout(2500));
-    if (clusterErr || !clusterEditions || clusterEditions.length === 0) {
-      return [];
-    }
-    const dedupedEditions = new Map<
-      number,
-      { book_id: number; language: string; is_original: boolean }
-    >();
-    for (const ed of clusterEditions as Array<{
-      book_id: number;
-      language: string;
-      is_original: boolean;
-    }>) {
-      const existing = dedupedEditions.get(ed.book_id);
-      if (!existing) {
-        dedupedEditions.set(ed.book_id, {
-          book_id: ed.book_id,
-          language: ed.language,
-          is_original: Boolean(ed.is_original),
-        });
-      } else if (ed.is_original && !existing.is_original) {
-        existing.is_original = true;
-      }
-    }
-    const editions = Array.from(dedupedEditions.values());
     const editionBookIds = editions.map((e) => e.book_id);
     const { data: books, error: booksErr } = await supabase
       .from('books')

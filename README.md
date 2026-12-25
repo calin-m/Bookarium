@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203572%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-392%20Suites%20%7C%203575%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.11-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-96.56%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.6%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -73,7 +73,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3572 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3575 tests across 392 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–17`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
@@ -116,9 +116,10 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.173)
+## 🛠️ Latest Improvements (v2.9.174)
 
-- **Add read-only `STABLE SECURITY INVOKER` RPC `public.query_books_by_facet(...)` (`supabase/schema.sql`, `src/types/database.types.ts`) forcing `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (`download_count + 0`, `id + 0`) to eliminate `SQLSTATE 57014` (`anon` 3s timeout) on rare languages (e.g. `hu`**: `3,120 ms` → `1.9–13.7 ms`) and small bookshelves (e.g. `Punch`: `1.6 ms`, `Science Fiction` `Life+70`: `2.8 ms`, `Category: Journals`: `5.2 ms`), wired via `buildCatalogFacetRpcParams` across `supabase-provider.ts` and `seo-hub-data.ts` (keeping English/unfiltered browse on `idx_books_readable_download_count`) with zero new indexes, zero `0028`/`0029` linter warnings, and transparent `PGRST202` fallback (`ADR-080`, `ADR-087`, `ADR-091`).
+- Cache the entire compact `public.book_translations` table (`181` rows / `16 kB`) once per `24h` via `createOptionalDataCache` (`bookarium-translation-index-v1`, `tags: ['translations']`) and isolate `globalThis.__bookariumTranslationIndexCache` inside `resolveBookTranslationClusterEditions` (`src/lib/catalog/supabase-provider.ts`, reused by `queryRawReaderTranslations` in `reader-layout-utils.ts`), cutting redundant per-ID misses (`~99.9%` reduction) with `coalesceInFlight` cold-load protection, `is_original` OR-merge preservation, non-caching of transient errors, and a `MAX_IN_MEMORY_TRANSLATION_ROWS = 10_000` automatic fallback to 2-step indexed lookups (`ADR-080`, `ADR-086`, `ADR-087`).
+- Pace static generation inside `next.config.ts` (`experimental.staticGenerationMaxConcurrency: 4`, `staticGenerationRetryCount: 2`) to stop 91-page deploy bursts from saturating Supabase's 10-connection PostgREST pool (zero runtime/header impact), repoint `src/hooks/usePublicScholarProfile.ts` from `@/lib/catalog/supabase-provider` to `@/lib/catalog/book-hydrator` to keep `supabase-provider.ts` strictly server-side, and retire legacy duplicate index `idx_reading_progress_user_book` in `supabase/schema.sql` (`[SAFE BEFORE OR AFTER PUSH]`, superseded by `reading_progress_pkey(user_id, book_id)`) (`ADR-021`, `ADR-080`, `ADR-087`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->

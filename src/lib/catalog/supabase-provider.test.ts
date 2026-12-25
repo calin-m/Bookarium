@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   SupabaseCatalogProvider,
+  MAX_IN_MEMORY_TRANSLATION_ROWS,
+  clearBookTranslationIndexCache,
   isSupabaseConfigured,
   isStatementTimeoutError,
   mapDatabaseBookToCatalogBook,
+  resolveBookTranslationClusterEditions,
   CATALOG_METADATA_COLUMNS,
   CATALOG_WITH_QUOTES_COLUMNS,
   QUOTE_POOL_COLUMNS,
@@ -2305,6 +2308,140 @@ describe('SupabaseCatalogProvider', () => {
       expect(fallbackOverlaps).toHaveBeenCalledWith('bookshelves', ['Punch']);
       expect(fallbackResult.count).toBe(493);
       expect(fallbackResult.results.map((b) => b.id)).toEqual([70002]);
+    });
+  });
+
+  describe('resolveBookTranslationClusterEditions (24h cached index)', () => {
+    beforeEach(() => {
+      clearBookTranslationIndexCache();
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://xyzcompany.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'eyJhGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.validkey';
+    });
+
+    afterEach(() => {
+      clearBookTranslationIndexCache();
+    });
+
+    it('loads book_translations once via range(), caches hits and misses, and OR-merges is_original across work_ids', async () => {
+      const rangeMock = vi.fn().mockResolvedValue({
+        data: [
+          { work_id: 'Q100', book_id: 1342, language: 'en', is_original: false },
+          { work_id: 'Q100', book_id: 9001, language: 'fr', is_original: false },
+          { work_id: 'Q101', book_id: 1342, language: 'en', is_original: true },
+          { work_id: 'Q101', book_id: 9002, language: 'de', is_original: false },
+        ],
+        error: null,
+      });
+      const selectMock = vi.fn().mockReturnValue({ range: rangeMock });
+      const fromMock = vi.fn().mockReturnValue({ select: selectMock });
+      const client = { from: fromMock };
+
+      // Cold load resolves translated cluster with is_original OR-merge
+      const first = await resolveBookTranslationClusterEditions(client as never, 1342, {
+        useGlobalCache: true,
+      });
+      expect(rangeMock).toHaveBeenCalledTimes(1);
+      expect(rangeMock).toHaveBeenCalledWith(0, 999);
+      expect(first).toEqual([
+        { book_id: 1342, language: 'en', is_original: true },
+        { book_id: 9001, language: 'fr', is_original: false },
+        { book_id: 9002, language: 'de', is_original: false },
+      ]);
+
+      // Missing ID and sibling ID reuse cache with zero extra Supabase queries
+      expect(
+        await resolveBookTranslationClusterEditions(client as never, 999999, {
+          useGlobalCache: true,
+        })
+      ).toEqual([]);
+      expect(
+        await resolveBookTranslationClusterEditions(client as never, 9001, {
+          useGlobalCache: true,
+        })
+      ).toEqual([
+        { book_id: 1342, language: 'en', is_original: false },
+        { book_id: 9001, language: 'fr', is_original: false },
+      ]);
+      expect(fromMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to 2-step indexed query when table overflows maxRows and when useGlobalCache is false', async () => {
+      expect(MAX_IN_MEMORY_TRANSLATION_ROWS).toBe(10_000);
+      const rangeMock = vi.fn().mockResolvedValue({
+        data: [
+          { work_id: 'Q1', book_id: 1, language: 'en', is_original: true },
+          { work_id: 'Q2', book_id: 2, language: 'fr', is_original: false },
+          { work_id: 'Q3', book_id: 3, language: 'de', is_original: false },
+        ],
+        error: null,
+      });
+      const inMock = vi.fn().mockResolvedValue({
+        data: [{ book_id: 1342, language: 'en', is_original: true }],
+        error: null,
+      });
+      const eqMock = vi.fn().mockResolvedValue({
+        data: [{ work_id: 'Q100' }],
+        error: null,
+      });
+      const fromMock = vi.fn().mockReturnValue({
+        select: vi.fn((cols: string) => {
+          if (cols === 'work_id') return { eq: eqMock };
+          if (cols === 'book_id, language, is_original') return { in: inMock };
+          return { range: rangeMock };
+        }),
+      });
+      const client = { from: fromMock };
+
+      // Overflowed index (3 > maxRows=2) triggers fallback without throwing
+      const overflowRes = await resolveBookTranslationClusterEditions(client as never, 1342, {
+        useGlobalCache: true,
+        maxRows: 2,
+      });
+      expect(rangeMock).toHaveBeenCalledTimes(1);
+      expect(eqMock).toHaveBeenCalledWith('book_id', 1342);
+      expect(inMock).toHaveBeenCalledWith('work_id', ['Q100']);
+      expect(overflowRes).toEqual([{ book_id: 1342, language: 'en', is_original: true }]);
+
+      // Subsequent call stays on indexed fallback without re-scanning full table
+      await resolveBookTranslationClusterEditions(client as never, 1342, {
+        useGlobalCache: true,
+        maxRows: 2,
+      });
+      expect(rangeMock).toHaveBeenCalledTimes(1);
+      expect(eqMock).toHaveBeenCalledTimes(2);
+
+      // useGlobalCache: false skips full-table range scan entirely
+      clearBookTranslationIndexCache();
+      rangeMock.mockClear();
+      await resolveBookTranslationClusterEditions(client as never, 1342, {
+        useGlobalCache: false,
+      });
+      expect(rangeMock).not.toHaveBeenCalled();
+    });
+
+    it('does not cache transient DB errors from the full-table load', async () => {
+      const rangeMock = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: { message: 'Temporary outage' } })
+        .mockResolvedValueOnce({
+          data: [{ work_id: 'Q50', book_id: 50, language: 'en', is_original: true }],
+          error: null,
+        });
+      const client = {
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({ range: rangeMock }),
+        }),
+      };
+
+      await expect(
+        resolveBookTranslationClusterEditions(client as never, 50, { useGlobalCache: true })
+      ).rejects.toMatchObject({ statusCode: 503 });
+
+      const recovered = await resolveBookTranslationClusterEditions(client as never, 50, {
+        useGlobalCache: true,
+      });
+      expect(rangeMock).toHaveBeenCalledTimes(2);
+      expect(recovered).toEqual([{ book_id: 50, language: 'en', is_original: true }]);
     });
   });
 });

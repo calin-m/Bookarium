@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { fetchCatalogBooksByIdsEdgeFirst } from '@/lib/catalog/supabase-provider';
+import { fetchCatalogBooksByIdsEdgeFirst } from '@/lib/catalog/book-hydrator';
 import { isPlaceholderAuthor, isPlaceholderTitle } from '@/lib/book-metadata';
 import {
   MAX_PUBLIC_PINNED_BOOKPLATES,

@@ -9,6 +9,17 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.174',
+    date: '2026-12-25',
+    title: 'Build Pacing, 24h Translation Index Cache, Client Bundle Isolation & Duplicate Index Cleanup',
+    sections: {
+      Changed: [
+        'Cache the entire compact `public.book_translations` table (`181` rows / `16 kB`) once per `24h` via `createOptionalDataCache` (`bookarium-translation-index-v1`, `tags: [\'translations\']`) and isolate `globalThis.__bookariumTranslationIndexCache` inside `resolveBookTranslationClusterEditions` (`src/lib/catalog/supabase-provider.ts`, reused by `queryRawReaderTranslations` in `reader-layout-utils.ts`), cutting redundant per-ID misses (`~99.9%` reduction) with `coalesceInFlight` cold-load protection, `is_original` OR-merge preservation, non-caching of transient errors, and a `MAX_IN_MEMORY_TRANSLATION_ROWS = 10_000` automatic fallback to 2-step indexed lookups (`ADR-080`, `ADR-086`, `ADR-087`).',
+        'Pace static generation inside `next.config.ts` (`experimental.staticGenerationMaxConcurrency: 4`, `staticGenerationRetryCount: 2`) to stop 91-page deploy bursts from saturating Supabase\'s 10-connection PostgREST pool (zero runtime/header impact), repoint `src/hooks/usePublicScholarProfile.ts` from `@/lib/catalog/supabase-provider` to `@/lib/catalog/book-hydrator` to keep `supabase-provider.ts` strictly server-side, and retire legacy duplicate index `idx_reading_progress_user_book` in `supabase/schema.sql` (`[SAFE BEFORE OR AFTER PUSH]`, superseded by `reading_progress_pkey(user_id, book_id)`) (`ADR-021`, `ADR-080`, `ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.173',
     date: '2026-12-25',
     title: 'GIN-First Facet Query RPC Eliminating 57014 Rare-Language & Bookshelf Timeouts',

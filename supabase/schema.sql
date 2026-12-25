@@ -486,6 +486,9 @@ ALTER TABLE public.reading_progress SET (
   autovacuum_analyze_scale_factor = 0.02
 );
 
+-- Retire legacy duplicate index superseded by reading_progress_pkey (user_id, book_id)
+DROP INDEX IF EXISTS public.idx_reading_progress_user_book;
+
 ALTER TABLE public.reading_progress ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can manage own reading progress" ON public.reading_progress;

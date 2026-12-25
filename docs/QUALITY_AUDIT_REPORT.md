@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 25 Dec 2026 01:47:46 GMT  
+**Last Generated**: Fri, 25 Dec 2026 02:30:26 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 392 passed  
-**Total Verified Tests**: 3572 passed  
+**Total Verified Tests**: 3575 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **392/392 test suites passed** (3572 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **392/392 test suites passed** (3575 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 218 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.56%** (25212/26108) — *Target: $\ge$ 95%*
-- **Statements**: **95.27%** (26963/28299) — *Target: $\ge$ 95%*
-- **Functions**: **95.3%** (5098/5349) — *Target: $\ge$ 92%*
-- **Branches**: **87.56%** (25337/28934) — *Target: $\ge$ 85%*
+- **Lines**: **96.6%** (25306/26194) — *Target: $\ge$ 95%*
+- **Statements**: **95.32%** (27057/28385) — *Target: $\ge$ 95%*
+- **Functions**: **95.31%** (5108/5359) — *Target: $\ge$ 92%*
+- **Branches**: **87.6%** (25398/28993) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (392 Suites / 3572 Tests)
+## 🧪 Comprehensive Test Suite Catalog (392 Suites / 3575 Tests)
 
 ### 🚀 App Routes & Pages (61 Suites · 333 Tests)
 
@@ -3493,7 +3493,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (53 Suites · 597 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (53 Suites · 600 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3726,7 +3726,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (48 tests)</summary>
+<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (51 tests)</summary>
 
 - ✔ `returns true when valid non-placeholder URL and key are set`
 - ✔ `returns false when NEXT_PUBLIC_SUPABASE_URL contains placeholder`
@@ -3776,6 +3776,9 @@
 - ✔ `deduplicates multi-work edition IDs in getBookTranslations and preserves content_format in fetchQuoteEnrichedPool`
 - ✔ `treats plain PostgREST abort/timeout objects as fail-fast 504s and OR-merges is_original across duplicate work_ids`
 - ✔ `routes pure bookshelf and non-English language queries via query_books_by_facet RPC and falls back on PGRST202`
+- ✔ `loads book_translations once via range(), caches hits and misses, and OR-merges is_original across work_ids`
+- ✔ `falls back to 2-step indexed query when table overflows maxRows and when useGlobalCache is false`
+- ✔ `does not cache transient DB errors from the full-table load`
 
 </details>
 
