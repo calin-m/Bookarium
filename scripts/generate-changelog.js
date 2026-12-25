@@ -9,6 +9,16 @@ const readmePath = path.join(rootDir, 'README.md');
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const RELEASES = [
   {
+    version: '2.9.180',
+    date: '2026-12-25',
+    title: 'Adaptive B-Tree / GIN-First Facet RPC Eliminating Large-Category 57014 Timeouts',
+    sections: {
+      Fixed: [
+        'Add an adaptive B-Tree vs. GIN-first planner inside `public.query_books_by_facet(...)` (`supabase/schema.sql`, `[SAFE BEFORE OR AFTER PUSH]`, identical signature and `STABLE SECURITY INVOKER` privileges) backed by pre-aggregated `public.catalog_taxonomies.book_count`: high-cardinality categories/lists (`>= 3,000` rows, `p_offset < 500`, without narrow non-English/era/format filters) route onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY` returning pre-aggregated `book_count` when `p_include_total = true` (cutting `Category: Novels` `6,615 ms` / `7,292` buffers / temp disk spill to `0.4–5 ms` and `Category: British Literature` `407 ms` to `0.39 ms`), while retaining the `+ 0` GIN-first branch (`2–15 ms`) for rare languages and small bookshelves (`ADR-080`, `ADR-087`).',
+      ],
+    },
+  },
+  {
     version: '2.9.179',
     date: '2026-12-25',
     title: 'Compendium & Copyright UI/UX Polish — Centered Share Modal & Layout Consistency',

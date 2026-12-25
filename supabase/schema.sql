@@ -1144,9 +1144,12 @@ CREATE POLICY "Service role can manage catalog books"
   USING (true)
   WITH CHECK (true);
 
--- GIN-First Facet Query RPC (eliminates SQLSTATE 57014 statement timeouts on rare languages & small bookshelves)
--- Forces idx_books_bookshelves / idx_books_languages Bitmap Index Scan via (+ 0) sort barrier instead of
--- walking idx_books_readable_download_count under LIMIT startup-cost heuristics.
+-- Adaptive B-Tree / GIN-First Facet Query RPC (eliminates SQLSTATE 57014 statement timeouts on both
+-- rare languages/small bookshelves AND massive categories like Category: Novels [23,919 rows])
+-- For large categories/lists (>= 3,000 rows in public.catalog_taxonomies, shallow offset < 500, no narrow
+-- language/era/format filters), uses native B-Tree ORDER BY (idx_books_readable_download_count /
+-- idx_books_readable_id) returning pre-aggregated book_count when p_include_total = true.
+-- Otherwise forces idx_books_bookshelves / idx_books_languages Bitmap Index Scan via (+ 0) sort barrier.
 -- SECURITY INVOKER honors public.books RLS directly and produces zero 0028/0029 SECURITY DEFINER warnings.
 CREATE OR REPLACE FUNCTION public.query_books_by_facet(
   p_languages TEXT[] DEFAULT NULL,
@@ -1201,9 +1204,96 @@ DECLARE
   v_has_bookshelves BOOLEAN := COALESCE(cardinality(v_bookshelves), 0) > 0;
   v_has_formats BOOLEAN := COALESCE(cardinality(v_formats), 0) > 0;
   v_include_total BOOLEAN := COALESCE(p_include_total, false);
+  v_estimated_shelf_rows BIGINT := 0;
+  v_use_btree_fast_path BOOLEAN := false;
 BEGIN
   IF v_has_bookshelves THEN
-    IF v_include_total THEN
+    SELECT COALESCE(SUM(ct.book_count), 0)::BIGINT
+    INTO v_estimated_shelf_rows
+    FROM public.catalog_taxonomies ct
+    WHERE ct.kind IN ('category', 'reading_list')
+      AND ct.raw_value = ANY(v_bookshelves);
+
+    v_use_btree_fast_path :=
+      v_estimated_shelf_rows >= 3000
+      AND v_offset < 500
+      AND (NOT v_has_languages OR 'en' = ANY(v_languages))
+      AND p_min_death_year IS NULL
+      AND p_max_birth_year IS NULL
+      AND NOT v_has_formats;
+
+    IF v_use_btree_fast_path THEN
+      IF v_sort = 'popular' THEN
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_shelf_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.bookshelves && v_bookshelves
+          AND (NOT v_has_languages OR b.languages && v_languages)
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.download_count DESC
+        LIMIT v_limit
+        OFFSET v_offset;
+      ELSIF v_sort = 'descending' THEN
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_shelf_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.bookshelves && v_bookshelves
+          AND (NOT v_has_languages OR b.languages && v_languages)
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.id DESC
+        LIMIT v_limit
+        OFFSET v_offset;
+      ELSE
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_shelf_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.bookshelves && v_bookshelves
+          AND (NOT v_has_languages OR b.languages && v_languages)
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.id ASC
+        LIMIT v_limit
+        OFFSET v_offset;
+      END IF;
+    ELSIF v_include_total THEN
       RETURN QUERY
       SELECT
         b.id,
