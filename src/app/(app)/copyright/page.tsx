@@ -1,5 +1,5 @@
 /**
- * @module src/app/copyright/page
+ * @module src/app/(app)/copyright/page
  * @scope Multi-jurisdictional public domain, Project Gutenberg compliance, HTTP 451 gatekeeping, and confidential notice/takedown governance page (`/copyright`).
  * @invariant Disclose global `copyright=false` exclusion, statutory cutoffs (`US <= 1930`, `Life+70`, `Life+80`, `Life+100`, Berne Art. 7bis & 2(3)), zero runtime Project Gutenberg HTTP traffic (`rsync`-only CLI mirrors `ftp.ibiblio.org` <-> `aleph.gutenberg.org` + private R2 edge delivery), dynamic `SITE_CONFIG.PUBLIC_USER_AGENT` & `Bookarium-Gatekeeper/1.0`, confidential intake portal / GitHub fallback links, and `100% Public Domain Governance`.
  * @rationale Transparently documenting legal boundaries and takedown contacts keeps `/copyright` aligned with `copyright-engine.ts`, Pass 5 `auditLegalDocumentationParity`, and PGLAF trademark compliance.

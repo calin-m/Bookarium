@@ -1049,6 +1049,63 @@ describe('Navbar component', () => {
       fireEvent.blur(reopenedMenu.parentElement!, { relatedTarget: outsideButton });
       expect(screen.queryByTestId('navbar-account-hover-menu')).not.toBeInTheDocument();
     });
+
+    it('forwards optional onCompendiumClick, hover-debounced onPrefetchCompendium, and onAccountNavigate callbacks cleanly', async () => {
+      const { useAuthStore } = await import('@/stores/useAuthStore');
+      const onCompendiumClick = vi.fn((e: React.MouseEvent<HTMLAnchorElement>) => e.preventDefault());
+      const onPrefetchCompendium = vi.fn();
+      const onAccountNavigate = vi.fn();
+      useAuthStore.setState({
+        user: { id: 'user-1', email: 'reader@bookarium.test' } as unknown as ReturnType<
+          typeof useAuthStore.getState
+        >['user'],
+      });
+
+      vi.useFakeTimers();
+      try {
+        render(
+          <Navbar
+            activeView="catalog"
+            onCompendiumClick={onCompendiumClick}
+            onPrefetchCompendium={onPrefetchCompendium}
+            onAccountNavigate={onAccountNavigate}
+          />
+        );
+
+        const compendiumLink = screen.getByRole('link', { name: 'Compendium' });
+
+        // Accidental cursor sweep-through (< 120ms) must not trigger prefetch
+        fireEvent.mouseEnter(compendiumLink);
+        vi.advanceTimersByTime(60);
+        fireEvent.mouseLeave(compendiumLink);
+        vi.advanceTimersByTime(200);
+        expect(onPrefetchCompendium).not.toHaveBeenCalled();
+
+        // Sustained hover (>= 120ms) fires prefetch once
+        fireEvent.mouseEnter(compendiumLink);
+        vi.advanceTimersByTime(119);
+        expect(onPrefetchCompendium).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(onPrefetchCompendium).toHaveBeenCalledTimes(1);
+
+        // Deliberate keyboard focus fires immediately without timer delay
+        fireEvent.focus(compendiumLink);
+        expect(onPrefetchCompendium).toHaveBeenCalledTimes(2);
+
+        // Clicking before 120ms cancels any pending hover timer cleanly
+        fireEvent.mouseEnter(compendiumLink);
+        fireEvent.click(compendiumLink);
+        vi.advanceTimersByTime(200);
+        expect(onPrefetchCompendium).toHaveBeenCalledTimes(2);
+        expect(onCompendiumClick).toHaveBeenCalledTimes(1);
+
+        const accountLink = screen.getByLabelText('User Account');
+        fireEvent.click(accountLink);
+        expect(onAccountNavigate).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
 

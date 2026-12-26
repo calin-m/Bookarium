@@ -62,7 +62,8 @@ async function resolveLocalArchiveBlob(
 async function fetchAndParseRichArchive(
   bookId: number,
   format: RichArchiveFormat,
-  clientCountry: string
+  clientCountry: string,
+  signal?: AbortSignal
 ): Promise<ParsedRichArchive> {
   if (!Number.isInteger(bookId) || bookId <= 0) {
     throw new Error('A valid numeric bookId is required to open this archive.');
@@ -88,7 +89,8 @@ async function fetchAndParseRichArchive(
 
   try {
     const res = await fetch(
-      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${format}`
+      `${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${bookId}&type=${format}`,
+      signal ? { signal } : undefined
     );
 
     if (!res.ok) {
@@ -108,7 +110,7 @@ async function fetchAndParseRichArchive(
     const bytes = new Uint8Array(arrayBuffer);
     return await parseRichArchive(bytes, format, { createBlobUrls: true });
   } catch (err: unknown) {
-    if (err instanceof LegalRestrictionError) {
+    if (err instanceof LegalRestrictionError || signal?.aborted) {
       throw err;
     }
     const fallbackArchive = await resolveLocalArchiveBlob(bookId, format, clientCountry, true);
@@ -133,7 +135,8 @@ export function useRichBookArchive(
 
   const query = useQuery<ParsedRichArchive>({
     queryKey: ['rich-book-archive', bookId, format ?? 'none', effectiveCountry],
-    queryFn: () => fetchAndParseRichArchive(bookId, format as RichArchiveFormat, effectiveCountry),
+    queryFn: ({ signal }) =>
+      fetchAndParseRichArchive(bookId, format as RichArchiveFormat, effectiveCountry, signal),
     enabled: isEnabled,
     networkMode: 'always',
     staleTime: BOOK_CONTENT_CACHE_TTL_MS,

@@ -1,20 +1,23 @@
+/**
+ * @module src/app/(app)/loading
+ * @scope In-content App Router streaming loading boundary rendering a `150ms`-delayed `.animate-delayed-loading` branded pulse indicator beneath the persistent `<AppShellChromeProvider />` navbar.
+ * @invariant Never mount a full-viewport splash screen or cover `<Navbar />` during `(app)` route transitions, and respect `motion-reduce:animate-none`.
+ * @rationale Suppresses visual flicker on fast cached RSC navigations while keeping the header underline glide uninterrupted on slow networks.
+ * @adr ADR-080, ADR-093
+ */
+
 import React from 'react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { SITE_CONFIG } from '@/config/site-config';
 
-/**
- * Universal App Shell Pre-Hydration & Streaming Splash Screen.
- * Provides an accessible, beautifully branded loading state while
- * Next.js App Router hydrates the initial page and catalog dataset.
- */
 export default function Loading() {
   return (
     <div
       role="status"
       aria-label="Loading Bookarium library"
-      className="min-h-dvh w-full flex flex-col items-center justify-center bg-background text-foreground px-4 select-none"
+      className="min-h-[60dvh] flex-1 w-full flex flex-col items-center justify-center bg-background text-foreground px-4 select-none animate-delayed-loading motion-reduce:animate-none"
     >
-      <div className="flex flex-col items-center text-center space-y-4 animate-in fade-in duration-300">
+      <div className="flex flex-col items-center text-center space-y-4">
         {/* Animated Brand Emblem */}
         <div className="relative">
           <BrandLogo

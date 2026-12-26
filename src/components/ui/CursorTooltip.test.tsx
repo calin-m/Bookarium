@@ -6,6 +6,7 @@ import {
   GlobalTitleTooltip,
   CopyBookLinkIndicator,
   CopyBookLinkBlock,
+  CopyBookLinkButton,
   copyBookLinkToClipboard,
   handleCopyBookLinkClick,
   COPY_FEEDBACK_DURATION_MS,
@@ -400,6 +401,33 @@ describe('GlobalTitleTooltip', () => {
     writeTextMock.mockClear();
     fireEvent.keyDown(block, { key: ' ' });
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/42$/));
+  });
+
+  it('CopyBookLinkButton renders accessible sibling button attributes, stops propagation, and defaults author to Anonymous', () => {
+    const parentClick = vi.fn();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    render(
+      <div onClick={parentClick}>
+        <CopyBookLinkButton bookId={1342} title="Pride and Prejudice" testId="copy-btn" />
+      </div>
+    );
+
+    const btn = screen.getByTestId('copy-btn');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn).toHaveAttribute('type', 'button');
+    expect(btn).toHaveAttribute('data-copy-book-id', '1342');
+    expect(btn).toHaveAttribute('data-tooltip', 'Pride and Prejudice — by Anonymous');
+    expect(btn).toHaveAttribute('aria-label', 'Copy link to Pride and Prejudice by Anonymous');
+
+    fireEvent.click(btn);
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/1342$/));
+    expect(screen.getByTestId('copy-book-link-indicator-1342')).toHaveTextContent('Copied!');
   });
 });
 

@@ -173,6 +173,7 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
               className
             )}
             role={role}
+            aria-modal={role === 'dialog' ? 'true' : undefined}
             aria-label={ariaLabel}
             data-testid={panelTestId}
             style={

@@ -110,7 +110,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
   const showSearchButton = !isAuthorView && activeTab !== 'eras';
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} data-no-swipe="true">
       {effectiveVisible && isSearchOpen && showSearchButton && (
         <div
           data-testid="compendium-dock-search-panel"

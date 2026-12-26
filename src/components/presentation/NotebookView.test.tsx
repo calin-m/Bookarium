@@ -90,7 +90,11 @@ describe('NotebookView component', () => {
     expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
     expect(screen.getByText('You have saved 1 highlight across 1 literary volume.')).toBeInTheDocument();
     expect(screen.getAllByText('Pride and Prejudice').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Jane Austen/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Jane Austen' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Jane Austen' })[0]).toHaveAttribute(
+      'href',
+      '/compendium?author=Jane%20Austen'
+    );
     expect(screen.getByText(/It is a truth universally acknowledged/i)).toBeInTheDocument();
     expect(screen.getByText('Famous opening quote')).toBeInTheDocument();
     expect(screen.getByText('yellow')).toBeInTheDocument();
@@ -112,7 +116,7 @@ describe('NotebookView component', () => {
 
     expect(screen.queryByText(/The Project Gutenberg eBook of/i)).not.toBeInTheDocument();
     expect(screen.getAllByText('Frankenstein; Or, The Modern Prometheus').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Mary Wollstonecraft Shelley/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Mary Wollstonecraft Shelley' }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('cleans raw preamble titles for non-featured books and falls back gracefully for placeholders', async () => {
@@ -141,10 +145,11 @@ describe('NotebookView component', () => {
     render(<NotebookView />);
 
     expect(screen.getAllByText('The Secret Garden').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Frances Hodgson Burnett/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Frances Hodgson Burnett' }).length).toBeGreaterThanOrEqual(1);
 
     expect(screen.getAllByText('Volume #99992').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Classic Literature/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Classic Literature').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('link', { name: 'Classic Literature' })).not.toBeInTheDocument();
   });
 
   it('resolves authentic title and author for non-featured, non-saved book (e.g. 31635) via remote book query', async () => {
@@ -181,7 +186,7 @@ describe('NotebookView component', () => {
 
     // Authentically resolved title and natural author
     expect(screen.getAllByText('The Silent Barrier').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Louis Tracy/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Louis Tracy' }).length).toBeGreaterThanOrEqual(1);
 
     // Stored annotation should also be auto-healed in store
     const storeAnn = useAnnotationStore.getState().annotations.find((a) => a.bookId === 31635);
@@ -223,7 +228,7 @@ describe('NotebookView component', () => {
     const { unmount } = render(<NotebookView />);
 
     expect(screen.getAllByText('The Mysterious Affair at Styles').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Agatha Christie/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Agatha Christie' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Protected/i).length).toBeGreaterThanOrEqual(1);
 
     unmount();
@@ -655,7 +660,7 @@ describe('NotebookView component', () => {
     expect(screen.getByText('Newly added note')).toBeInTheDocument();
   });
 
-  it('navigates to reader when volume header title is clicked', async () => {
+  it('links volume header title to Compendium when online', async () => {
     await useAnnotationStore.getState().addAnnotation({
       bookId: 1342,
       bookTitle: 'Pride and Prejudice',
@@ -668,10 +673,10 @@ describe('NotebookView component', () => {
 
     render(<NotebookView />);
 
-    const headerTitle = screen.getByRole('heading', { name: 'Pride and Prejudice' });
-    fireEvent.click(headerTitle);
-
-    expect(mockPush).toHaveBeenCalledWith('/read/1342');
+    const headerHeading = screen.getByRole('heading', { name: 'Pride and Prejudice' });
+    const headerLink = within(headerHeading).getByRole('link', { name: 'Pride and Prejudice' });
+    expect(headerLink).toHaveAttribute('href', '/compendium?book=1342');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('shows reset filters button when search returns 0 results and resets filters', async () => {
@@ -724,7 +729,7 @@ describe('NotebookView component', () => {
     render(<NotebookView />);
 
     expect(screen.getAllByText('Saved Custom Book').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/by Custom Author/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Custom Author' }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('translates vertical wheel scroll to horizontal scroll on color filter tabs', async () => {
@@ -1005,7 +1010,7 @@ describe('NotebookView component', () => {
       render(<NotebookView />);
 
       expect(screen.getAllByText('Pride and Prejudice').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText(/by Jane Austen/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole('link', { name: 'Jane Austen' }).length).toBeGreaterThanOrEqual(1);
 
       // Crucial: Jane Austen died in 1817 (> 70 years ago). Must NEVER show Protected badge.
       expect(screen.queryByText(/Protected/i)).not.toBeInTheDocument();
@@ -1838,7 +1843,7 @@ describe('NotebookView component', () => {
       await waitFor(() => {
         expect(screen.getAllByText("Alice's Adventures in Wonderland").length).toBeGreaterThanOrEqual(1);
       });
-      expect(screen.getAllByText(/by Lewis Carroll/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole('link', { name: 'Lewis Carroll' }).length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText(/Protected/i)).not.toBeInTheDocument();
 
       // Click Read Passage on the fellow note card
@@ -2065,8 +2070,10 @@ describe('NotebookView component', () => {
       expect(screen.getAllByTestId(/^notebook-quote-card-/)).toHaveLength(12);
     });
 
-    it('primes useReaderStore when clicking a volume heading in By-Book mode', async () => {
+    it('primes useReaderStore when clicking a downloaded volume heading offline in By-Book mode', async () => {
       const { useReaderStore } = await import('@/stores/useReaderStore');
+      const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      mockNotebookOfflineIds = [1342];
       useBookshelfStore.setState({
         savedBooks: [
           {
@@ -2098,10 +2105,12 @@ describe('NotebookView component', () => {
       render(<NotebookView />);
 
       const volumeHeading = screen.getByRole('heading', { name: 'Pride and Prejudice' });
-      fireEvent.click(volumeHeading);
+      const volumeBtn = within(volumeHeading).getByRole('button', { name: 'Pride and Prejudice' });
+      fireEvent.click(volumeBtn);
 
       expect(useReaderStore.getState().currentBook?.id).toBe(1342);
       expect(mockPush).toHaveBeenCalledWith('/read/1342');
+      onlineSpy.mockRestore();
     });
 
     it('handles mobile single-column scroll focus zone, boundaries, tap activation, and dismissal', async () => {

@@ -886,7 +886,7 @@ describe('Home page integration', () => {
       // Initially on Catalog
       expect(screen.getByPlaceholderText(/search 78,000\+ books/i)).toBeInTheDocument();
 
-      // Swipe left on main (move from 500px to 400px)
+      // Swipe left on Catalog routes forward to Compendium
       act(() => {
         fireEvent.touchStart(main, {
           touches: [{ clientX: 500, clientY: 300 }],
@@ -897,14 +897,15 @@ describe('Home page integration', () => {
           changedTouches: [{ clientX: 400, clientY: 300 }],
         });
       });
+      expect(mockPush).toHaveBeenCalledWith(`${ROUTES.COMPENDIUM}?dir=forward`);
+      mockPush.mockClear();
 
-      // Switches to Bookshelf with directional slide-left animation
+      // Switch to Bookshelf via navbar to verify in-memory SPA swipes
+      fireEvent.click(screen.getByRole('button', { name: 'Bookshelf' }));
       expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
       expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
-      const bookshelfTransitionContainer = screen.getByText('Reading Shelf').closest('.animate-view-slide-left');
-      expect(bookshelfTransitionContainer).toBeInTheDocument();
 
-      // Swipe left again
+      // Swipe left from Bookshelf -> Notebook with directional slide-left animation
       act(() => {
         fireEvent.touchStart(main, {
           touches: [{ clientX: 500, clientY: 300 }],
@@ -937,6 +938,19 @@ describe('Home page integration', () => {
       expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
       const returnTransitionContainer = screen.getByText('Reading Shelf').closest('.animate-view-slide-right');
       expect(returnTransitionContainer).toBeInTheDocument();
+
+      // Swipe right from Bookshelf routes backward to Compendium
+      act(() => {
+        fireEvent.touchStart(main, {
+          touches: [{ clientX: 400, clientY: 300 }],
+          changedTouches: [{ clientX: 400, clientY: 300 }],
+        });
+        fireEvent.touchEnd(main, {
+          touches: [],
+          changedTouches: [{ clientX: 500, clientY: 300 }],
+        });
+      });
+      expect(mockPush).toHaveBeenCalledWith(`${ROUTES.COMPENDIUM}?dir=backward`);
 
       // Firing animationEnd settles the transition container into resting state without duplicate animations
       act(() => {
@@ -1004,7 +1018,7 @@ describe('Home page integration', () => {
       const main = screen.getByRole('main');
       expect(main).toBeInTheDocument();
 
-      // Swipe left on main (move from 500px to 400px)
+      // Swipe left on main from Catalog routes forward to Compendium
       act(() => {
         fireEvent.touchStart(main, {
           touches: [{ clientX: 500, clientY: 300 }],
@@ -1015,10 +1029,23 @@ describe('Home page integration', () => {
           changedTouches: [{ clientX: 400, clientY: 300 }],
         });
       });
+      expect(mockPush).toHaveBeenCalledWith(`${ROUTES.COMPENDIUM}?dir=forward`);
 
-      // Successfully switches to Bookshelf view with directional slide-left animation
+      // Switch to Bookshelf via navbar and swipe left to Notebook with directional slide-left animation
+      fireEvent.click(screen.getByRole('button', { name: 'Bookshelf' }));
       expect(screen.getByText('Reading Shelf')).toBeInTheDocument();
       expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
+      act(() => {
+        fireEvent.touchStart(main, {
+          touches: [{ clientX: 500, clientY: 300 }],
+          changedTouches: [{ clientX: 500, clientY: 300 }],
+        });
+        fireEvent.touchEnd(main, {
+          touches: [],
+          changedTouches: [{ clientX: 400, clientY: 300 }],
+        });
+      });
+      expect(screen.getByText('Literary Notebook')).toBeInTheDocument();
       const swipeStage = document.querySelector('[data-view-transition-stage="true"]');
       expect(swipeStage).toHaveClass('animate-view-slide-left');
       if (swipeStage) {

@@ -13,9 +13,9 @@ describe('NotebookVolumeGroup', () => {
     items: [{ id: 'q1', text: 'First quote' }],
   };
 
-  it('renders volume header, quote count, and invokes onOpenVolume when accessible', () => {
+  it('links volume header to Compendium online and invokes onOpenVolume when offline and accessible', () => {
     const onOpenVolume = vi.fn();
-    render(
+    const { rerender } = render(
       <NotebookVolumeGroup
         group={sampleGroup}
         isUnavailableOffline={false}
@@ -24,16 +24,33 @@ describe('NotebookVolumeGroup', () => {
       />
     );
 
-    expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
-    expect(screen.getByText('Pride and Prejudice')).toHaveAttribute(
+    const titleLink = screen.getByRole('link', { name: 'Pride and Prejudice' });
+    expect(titleLink).toHaveAttribute('href', '/compendium?book=1342');
+    expect(titleLink).toHaveAttribute(
       'title',
-      'Open Pride and Prejudice in Focus Reader'
+      'View Pride and Prejudice in Literary Compendium'
     );
-    expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
+    const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
+    expect(authorLink).toHaveAttribute('href', '/compendium?author=Jane%20Austen');
     expect(screen.getByText('1 highlight')).toBeInTheDocument();
     expect(screen.getByText('First quote')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Pride and Prejudice'));
+    rerender(
+      <NotebookVolumeGroup
+        group={sampleGroup}
+        isUnavailableOffline={false}
+        isNetworkOffline={true}
+        onOpenVolume={onOpenVolume}
+        renderQuoteCard={(item) => <div key={item.id}>{item.text}</div>}
+      />
+    );
+
+    const titleBtn = screen.getByRole('button', { name: 'Pride and Prejudice' });
+    expect(titleBtn).toHaveAttribute(
+      'title',
+      'Open Pride and Prejudice in Focus Reader'
+    );
+    fireEvent.click(titleBtn);
     expect(onOpenVolume).toHaveBeenCalledWith(1342);
   });
 
@@ -43,6 +60,7 @@ describe('NotebookVolumeGroup', () => {
       <NotebookVolumeGroup
         group={sampleGroup}
         isUnavailableOffline={true}
+        isNetworkOffline={true}
         onOpenVolume={onOpenVolume}
         renderQuoteCard={(item) => <div key={item.id}>{item.text}</div>}
       />
@@ -58,6 +76,7 @@ describe('NotebookVolumeGroup', () => {
       <NotebookVolumeGroup
         group={{ ...sampleGroup, isRestricted: true, country: 'DE' }}
         isUnavailableOffline={false}
+        isNetworkOffline={true}
         onOpenVolume={onOpenVolume}
         renderQuoteCard={(item) => <div key={item.id}>{item.text}</div>}
       />

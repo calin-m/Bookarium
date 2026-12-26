@@ -3,11 +3,11 @@
  * Allows storing full text of classic literature beyond localStorage's 5MB quota.
  *
  * @module src/lib/offline-storage
- * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU), `OfflineStorageLimitError` device quota enforcement, `coverObjectUrlCache` reuse, background cover warming, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
+ * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU delegated via `createOfflineCoverCache` in `src/lib/offline-cover-cache.ts`), `OfflineStorageLimitError` device quota enforcement, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
  * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` and optional catalog taxonomy metadata (`subjects?: string[]`, `bookshelves?: string[]`, `languages?: string[]`) cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat`, `translators`, `subjects`, `bookshelves`, `languages`, plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
- * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs in `saveOfflineBook()`, `saveCachedCoverBlob()`, `patchOfflineBookCover()`, `fetchAndPatchOfflineCover()`, and `drainCoverWarmQueue()`; lookup cover art in-memory (`getMemoryCachedCoverUrl` with MRU promotion) and across IndexedDB via a single-transaction dual-store read (`[offline_books, cover_cache]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`), populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`, pin downloaded `offline_books` cover `blob:` URLs (`pinnedOfflineCoverIds`) so `coverObjectUrlCache` LRU eviction never revokes live offline shelf artwork, manage `coverObjectUrlCache` revocation and `byteSize` deltas cleanly, coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and rethrow any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
- * @rationale Cross-origin Service Worker image caching triggers CSP `connect-src`/CORS failures, whereas a bounded canonical `bookId`-keyed IndexedDB cover cache using single-transaction reads and browser HTTP cache reuse prevents repeat downloads across refreshes while raster magic-byte checks reject spoofed HTML/SVG payloads and registered reset listeners guarantee unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
+ * @invariant Delegate raster cover validation, `coverObjectUrlCache` MRU pinning, `cover_cache` LRU persistence capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`, single-transaction dual-store reads, and background cover warming to `src/lib/offline-cover-cache.ts` via explicit named facade exports; coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and revoke all cover `blob:` URLs while rethrowing any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @rationale Keeping `offline_books` schema/quota lifecycle separate from dependency-injected cover LRU caching (`offline-cover-cache.ts`) preserves single-transaction IndexedDB reads, prevents circular imports, and guarantees unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
 
@@ -18,6 +18,7 @@ import {
   resolveBestAuthorListFromPools,
 } from '@/lib/book-metadata';
 import { buildR2BookFormats, buildR2CoverUrl, isValidRasterImageBlob } from '@/lib/utils';
+import { createOfflineCoverCache } from '@/lib/offline-cover-cache';
 
 const DB_NAME = 'BookariumOfflineDB';
 const DB_VERSION = 2;
@@ -25,102 +26,61 @@ const STORE_NAME = 'offline_books';
 const COVER_CACHE_STORE = 'cover_cache';
 export const MAX_CACHED_COVERS = 300;
 export const COVER_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_COVER_CACHE_BYTES = 2 * 1024 * 1024;
-const MAX_CONCURRENT_COVER_WARMS = 2;
-const DEFAULT_COVER_WARM_COOLDOWN_MS = 60_000;
 
-interface CoverCacheRecord {
-  bookId: number;
-  blob: Blob;
-  cachedAt: number;
-  byteSize: number;
-}
-
-const coverObjectUrlCache = new Map<number, { size: number; url: string }>();
-const pinnedOfflineCoverIds = new Set<number>();
-const inFlightCoverWarms = new Set<number>();
-const warmedCoverIds = new Set<number>();
-const coverWarmQueue: number[] = [];
-let activeCoverWarmCount = 0;
-let coverWarmCooldownUntil = 0;
+const coverCache = createOfflineCoverCache({
+  openDB: () => openDB(),
+  storeName: STORE_NAME,
+  coverCacheStoreName: COVER_CACHE_STORE,
+  maxCachedCovers: MAX_CACHED_COVERS,
+  coverCacheTtlMs: COVER_CACHE_TTL_MS,
+  getOfflineBookIds: () => getOfflineBookIds(),
+  getOfflineBookRecord: (bookId) => getOfflineBookRecord(bookId),
+  notifyOfflineStorageChanged: () => notifyOfflineStorageChanged(),
+});
 
 /**
  * Synchronously resolves an already-hydrated in-memory cover object URL for a book ID,
  * promoting active hits to MRU tail so rendered artwork stays warm during LRU eviction.
  */
-export function getMemoryCachedCoverUrl(bookId: number): string | null {
-  const existing = coverObjectUrlCache.get(bookId);
-  if (!existing) {
-    return null;
-  }
-  coverObjectUrlCache.delete(bookId);
-  coverObjectUrlCache.set(bookId, existing);
-  return existing.url;
-}
+export const getMemoryCachedCoverUrl = coverCache.getMemoryCachedCoverUrl;
 
 /**
  * Registers (or reuses) a cached object URL for a cover blob in the shared in-memory lookup map.
  */
-export function getOrCreateMemoryCoverUrl(
-  bookId: number,
-  blob: Blob,
-  options?: { pin?: boolean }
-): string | null {
-  if (options?.pin) {
-    pinnedOfflineCoverIds.add(bookId);
-  }
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || !blob) {
-    return null;
-  }
-  const existing = coverObjectUrlCache.get(bookId);
-  if (existing && existing.size === blob.size) {
-    coverObjectUrlCache.delete(bookId);
-    coverObjectUrlCache.set(bookId, existing);
-    return existing.url;
-  }
-  if (existing) {
-    revokeCachedCoverObjectUrl(bookId);
-  }
-  while (coverObjectUrlCache.size >= MAX_CACHED_COVERS) {
-    let keyToEvict: number | undefined;
-    for (const candidateKey of coverObjectUrlCache.keys()) {
-      if (!pinnedOfflineCoverIds.has(candidateKey)) {
-        keyToEvict = candidateKey;
-        break;
-      }
-    }
-    if (keyToEvict === undefined) break;
-    revokeCachedCoverObjectUrl(keyToEvict);
-  }
-  try {
-    const url = URL.createObjectURL(blob);
-    coverObjectUrlCache.set(bookId, { size: blob.size, url });
-    return url;
-  } catch {
-    return null;
-  }
-}
+export const getOrCreateMemoryCoverUrl = coverCache.getOrCreateMemoryCoverUrl;
 
-function revokeCachedCoverObjectUrl(bookId: number): void {
-  const cached = coverObjectUrlCache.get(bookId);
-  if (cached) {
-    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      try {
-        URL.revokeObjectURL(cached.url);
-      } catch {
-        // Ignore environment errors
-      }
-    }
-    coverObjectUrlCache.delete(bookId);
-  }
-}
+/**
+ * Persists a cover image Blob in the bounded `cover_cache` LRU IndexedDB store.
+ */
+export const saveCachedCoverBlob = coverCache.saveCachedCoverBlob;
 
-function revokeAllCachedCoverObjectUrls(): void {
-  pinnedOfflineCoverIds.clear();
-  for (const bookId of Array.from(coverObjectUrlCache.keys())) {
-    revokeCachedCoverObjectUrl(bookId);
-  }
-}
+/**
+ * Queues a deduplicated, concurrency-bounded background fetch to persist a cover Blob locally
+ * into `cover_cache` so future refreshes load from IndexedDB without re-fetching `/covers/<id>.jpg`.
+ */
+export const warmCoverCache = coverCache.warmCoverCache;
+
+/**
+ * Resets internal background cover-warming queues (primarily for clean test isolation and account wipes).
+ */
+export const resetCoverWarmState = coverCache.resetCoverWarmState;
+
+/**
+ * Retrieves the stored cover image Blob for a book from `offline_books` first,
+ * falling back to the bounded LRU `cover_cache` store using a single `openDB()` call
+ * and dual-store readonly transaction whenever both stores exist.
+ */
+export const getOfflineBookCover = coverCache.getOfflineBookCover;
+
+/**
+ * Patches an existing offline book record with a downloaded cover Blob.
+ */
+export const patchOfflineBookCover = coverCache.patchOfflineBookCover;
+
+/**
+ * Non-blocking background fetch & patch for an offline book's cover image when online.
+ */
+export const fetchAndPatchOfflineCover = coverCache.fetchAndPatchOfflineCover;
 
 export const OFFLINE_BOOKS_UPDATED_EVENT = 'bookarium:offline-updated';
 
@@ -500,353 +460,6 @@ export async function getOfflineBook(bookId: number): Promise<string | null> {
   return record ? record.text : null;
 }
 
-function validateCachedCoverRecord(
-  db: IDBDatabase,
-  bookId: number,
-  record: CoverCacheRecord | null
-): Blob | null {
-  if (!record || !record.blob) return null;
-
-  if (Date.now() - record.cachedAt > COVER_CACHE_TTL_MS) {
-    try {
-      const cleanupTxn = db.transaction(COVER_CACHE_STORE, 'readwrite');
-      cleanupTxn.objectStore(COVER_CACHE_STORE).delete(bookId);
-    } catch {
-      // Non-blocking TTL cleanup
-    }
-    return null;
-  }
-
-  return record.blob;
-}
-
-/**
- * Persists a cover image Blob in the bounded `cover_cache` LRU IndexedDB store.
- */
-export async function saveCachedCoverBlob(bookId: number, blob: Blob): Promise<void> {
-  if (!Number.isInteger(bookId) || bookId <= 0 || !blob || blob.size <= 0 || blob.size > MAX_COVER_CACHE_BYTES) {
-    return;
-  }
-  if (!(await isValidRasterImageBlob(blob))) {
-    return;
-  }
-
-  getOrCreateMemoryCoverUrl(bookId, blob);
-
-  try {
-    const db = await openDB();
-    if (!db.objectStoreNames.contains(COVER_CACHE_STORE)) {
-      return;
-    }
-
-    await new Promise<void>((resolve) => {
-      try {
-        const transaction = db.transaction(COVER_CACHE_STORE, 'readwrite');
-        const store = transaction.objectStore(COVER_CACHE_STORE);
-        const entry: CoverCacheRecord = {
-          bookId,
-          blob,
-          cachedAt: Date.now(),
-          byteSize: blob.size,
-        };
-        const req = store.put(entry);
-        req.onsuccess = () => resolve();
-        req.onerror = () => resolve();
-        transaction.onerror = () => resolve();
-      } catch {
-        resolve();
-      }
-    });
-
-    // Enforce bounded LRU eviction above MAX_CACHED_COVERS entries
-    const allCached = await new Promise<CoverCacheRecord[]>((resolve) => {
-      try {
-        const transaction = db.transaction(COVER_CACHE_STORE, 'readonly');
-        const store = transaction.objectStore(COVER_CACHE_STORE);
-        const req = store.getAll();
-        req.onsuccess = () => resolve((req.result as CoverCacheRecord[]) || []);
-        req.onerror = () => resolve([]);
-      } catch {
-        resolve([]);
-      }
-    });
-
-    if (allCached.length > MAX_CACHED_COVERS) {
-      allCached.sort((a, b) => a.cachedAt - b.cachedAt);
-      const overflow = allCached.slice(0, allCached.length - MAX_CACHED_COVERS);
-      const offlineBookIds = new Set(await getOfflineBookIds());
-
-      await new Promise<void>((resolve) => {
-        try {
-          const transaction = db.transaction(COVER_CACHE_STORE, 'readwrite');
-          const store = transaction.objectStore(COVER_CACHE_STORE);
-          for (const evicted of overflow) {
-            store.delete(evicted.bookId);
-            if (!offlineBookIds.has(evicted.bookId)) {
-              revokeCachedCoverObjectUrl(evicted.bookId);
-            }
-          }
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => resolve();
-          // Support simplified synchronous-timeout JSDOM mocks lacking oncomplete
-          setTimeout(resolve, 0);
-        } catch {
-          resolve();
-        }
-      });
-    }
-  } catch {
-    // Non-blocking cache persistence fallback
-  }
-}
-
-function drainCoverWarmQueue(): void {
-  if (typeof window === 'undefined' || !navigator.onLine) {
-    coverWarmQueue.length = 0;
-    return;
-  }
-
-  while (
-    activeCoverWarmCount < MAX_CONCURRENT_COVER_WARMS &&
-    coverWarmQueue.length > 0 &&
-    Date.now() >= coverWarmCooldownUntil
-  ) {
-    const nextId = coverWarmQueue.shift();
-    if (!nextId || inFlightCoverWarms.has(nextId)) continue;
-
-    inFlightCoverWarms.add(nextId);
-    activeCoverWarmCount++;
-
-    void (async () => {
-      try {
-        const existing = await getOfflineBookCover(nextId);
-        if (existing) {
-          getOrCreateMemoryCoverUrl(nextId, existing);
-          warmedCoverIds.add(nextId);
-          return;
-        }
-
-        const coverUrl = buildR2CoverUrl(nextId);
-        if (!coverUrl) return;
-        const res = await fetch(coverUrl, {
-          cache: 'force-cache',
-        });
-        if (res.status === 429) {
-          const retryAfterRaw = res.headers?.get('Retry-After');
-          const retrySeconds = retryAfterRaw ? parseInt(retryAfterRaw, 10) : NaN;
-          coverWarmCooldownUntil =
-            Date.now() +
-            (Number.isFinite(retrySeconds) && retrySeconds > 0
-              ? retrySeconds * 1000
-              : DEFAULT_COVER_WARM_COOLDOWN_MS);
-          coverWarmQueue.length = 0;
-          return;
-        }
-        if (res.ok) {
-          const ct = (res.headers?.get('content-type') || '').toLowerCase();
-          if (
-            !ct.includes('text/html') &&
-            !ct.includes('application/xhtml+xml') &&
-            !ct.includes('image/svg')
-          ) {
-            const blob = await res.blob();
-            if (
-              blob &&
-              blob.size > 0 &&
-              blob.size <= MAX_COVER_CACHE_BYTES &&
-              (await isValidRasterImageBlob(blob))
-            ) {
-              await saveCachedCoverBlob(nextId, blob);
-              warmedCoverIds.add(nextId);
-            }
-          }
-        }
-      } catch {
-        // Non-blocking background cover warming fallback
-      } finally {
-        inFlightCoverWarms.delete(nextId);
-        activeCoverWarmCount = Math.max(0, activeCoverWarmCount - 1);
-        drainCoverWarmQueue();
-      }
-    })();
-  }
-}
-
-/**
- * Queues a deduplicated, concurrency-bounded background fetch to persist a cover Blob locally
- * into `cover_cache` so future refreshes load from IndexedDB without re-fetching `/covers/<id>.jpg`.
- */
-export function warmCoverCache(bookId: number): void {
-  if (
-    typeof window === 'undefined' ||
-    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-    !Number.isInteger(bookId) ||
-    bookId <= 0 ||
-    Date.now() < coverWarmCooldownUntil ||
-    warmedCoverIds.has(bookId) ||
-    inFlightCoverWarms.has(bookId) ||
-    coverWarmQueue.includes(bookId)
-  ) {
-    return;
-  }
-
-  coverWarmQueue.push(bookId);
-  drainCoverWarmQueue();
-}
-
-/**
- * Resets internal background cover-warming queues (primarily for clean test isolation and account wipes).
- */
-export function resetCoverWarmState(): void {
-  warmedCoverIds.clear();
-  inFlightCoverWarms.clear();
-  coverWarmQueue.length = 0;
-  activeCoverWarmCount = 0;
-  coverWarmCooldownUntil = 0;
-}
-
-/**
- * Retrieves the stored cover image Blob for a book from `offline_books` first,
- * falling back to the bounded LRU `cover_cache` store using a single `openDB()` call
- * and dual-store readonly transaction whenever both stores exist.
- */
-export async function getOfflineBookCover(bookId: number): Promise<Blob | null> {
-  try {
-    const db = await openDB();
-    const hasBookStore = db.objectStoreNames.contains(STORE_NAME);
-    const hasCoverStore = db.objectStoreNames.contains(COVER_CACHE_STORE);
-    if (!hasBookStore && !hasCoverStore) {
-      return null;
-    }
-
-    const storeNames =
-      hasBookStore && hasCoverStore
-        ? [STORE_NAME, COVER_CACHE_STORE]
-        : hasBookStore
-          ? STORE_NAME
-          : COVER_CACHE_STORE;
-
-    const { bookRecord, coverRecord } = await new Promise<{
-      bookRecord: OfflineBookRecord | null;
-      coverRecord: CoverCacheRecord | null;
-    }>((resolve) => {
-      try {
-        const transaction = db.transaction(storeNames, 'readonly');
-        let resolvedBook: OfflineBookRecord | null = null;
-        let resolvedCover: CoverCacheRecord | null = null;
-        let pending = (hasBookStore ? 1 : 0) + (hasCoverStore ? 1 : 0);
-
-        const settleOne = () => {
-          pending -= 1;
-          if (pending <= 0) {
-            resolve({ bookRecord: resolvedBook, coverRecord: resolvedCover });
-          }
-        };
-
-        if (hasBookStore) {
-          const bookReq = transaction.objectStore(STORE_NAME).get(bookId);
-          bookReq.onsuccess = () => {
-            resolvedBook = (bookReq.result as OfflineBookRecord | undefined) || null;
-            settleOne();
-          };
-          bookReq.onerror = () => settleOne();
-        }
-
-        if (hasCoverStore) {
-          const coverReq = transaction.objectStore(COVER_CACHE_STORE).get(bookId);
-          coverReq.onsuccess = () => {
-            resolvedCover = (coverReq.result as CoverCacheRecord | undefined) || null;
-            settleOne();
-          };
-          coverReq.onerror = () => settleOne();
-        }
-
-        transaction.onerror = () => {
-          resolve({ bookRecord: resolvedBook, coverRecord: resolvedCover });
-        };
-      } catch {
-        resolve({ bookRecord: null, coverRecord: null });
-      }
-    });
-
-    if (bookRecord?.coverBlob) {
-      return bookRecord.coverBlob;
-    }
-    return hasCoverStore ? validateCachedCoverRecord(db, bookId, coverRecord) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Patches an existing offline book record with a downloaded cover Blob.
- */
-export async function patchOfflineBookCover(bookId: number, coverBlob: Blob): Promise<void> {
-  try {
-    if (!(await isValidRasterImageBlob(coverBlob))) {
-      return;
-    }
-    const db = await openDB();
-    const existing = await getOfflineBookRecord(bookId);
-    if (!existing) return;
-
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const prevCoverBytes = existing.coverBlob?.size || 0;
-      const nextCoverBytes = coverBlob?.size || 0;
-      const updated: OfflineBookRecord = {
-        ...existing,
-        coverBlob,
-        byteSize: Math.max(0, existing.byteSize - prevCoverBytes) + nextCoverBytes,
-      };
-      const request = store.put(updated);
-      request.onsuccess = () => {
-        notifyOfflineStorageChanged();
-        resolve();
-      };
-      request.onerror = (e) => {
-        const targetError = e?.target && 'error' in e.target ? (e.target as { error?: DOMException }).error : null;
-        reject(request.error || targetError || new Error(`Failed to patch cover for book ${bookId}.`));
-      };
-    });
-  } catch {
-    // Non-blocking fallback
-  }
-}
-
-/**
- * Non-blocking background fetch & patch for an offline book's cover image when online.
- */
-export async function fetchAndPatchOfflineCover(bookId: number): Promise<void> {
-  if (typeof window === 'undefined' || !navigator.onLine) return;
-  try {
-    const coverUrl = buildR2CoverUrl(bookId);
-    if (!coverUrl) return;
-    const res = await fetch(coverUrl, { cache: 'force-cache' });
-    if (res.ok) {
-      const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
-      if (
-        !contentType.includes('text/html') &&
-        !contentType.includes('application/xhtml+xml') &&
-        !contentType.includes('image/svg')
-      ) {
-        const blob = await res.blob();
-        if (
-          blob &&
-          blob.size > 0 &&
-          blob.size <= MAX_COVER_CACHE_BYTES &&
-          (await isValidRasterImageBlob(blob))
-        ) {
-          await patchOfflineBookCover(bookId, blob);
-        }
-      }
-    }
-  } catch {
-    // Non-blocking background fetch
-  }
-}
-
 /**
  * Checks if a book is downloaded locally for offline reading.
  */
@@ -870,8 +483,8 @@ export async function isBookOffline(bookId: number): Promise<boolean> {
  * Removes an offline book record from IndexedDB.
  */
 export async function removeOfflineBook(bookId: number): Promise<void> {
-  pinnedOfflineCoverIds.delete(bookId);
-  revokeCachedCoverObjectUrl(bookId);
+  coverCache.unpinOfflineCoverId(bookId);
+  coverCache.revokeCachedCoverObjectUrl(bookId);
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -1119,7 +732,7 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
  */
 export async function clearAllOfflineBooks(): Promise<void> {
   resetCoverWarmState();
-  revokeAllCachedCoverObjectUrls();
+  coverCache.revokeAllCachedCoverObjectUrls();
   offlineCacheResetListeners.forEach((listener) => {
     try {
       listener();

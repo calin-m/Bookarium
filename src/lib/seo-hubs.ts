@@ -6,6 +6,7 @@
  * @adr ADR-016, ADR-090, ADR-091, ADR-092
  */
 
+import type { Metadata } from 'next';
 import {
   CATALOG_LANGUAGES,
   CURATED_AUTHOR_TAXONOMIES,
@@ -14,7 +15,10 @@ import {
 } from '@/config/catalog-filters';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
+import { isPlaceholderAuthor } from '@/lib/book-metadata';
 import { resolveBookTags } from '@/lib/book-tags';
+import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
+import { formatAuthorName } from '@/lib/utils';
 
 export const MAX_HUB_PAGE = 2;
 
@@ -413,41 +417,13 @@ export interface AuthorHubMatch {
   rawName: string;
 }
 
-const AUTHOR_LINEAGE_SUFFIX_PATTERN = /^(?:jr\.?|sr\.?|père|fils|ii|iii|iv|v|phd|md|esq\.?)$/i;
-const AUTHOR_NOBILITY_SUFFIX_PATTERN = /^(?:graf|comte|baron|sir|saint|st\.?)$/i;
-const PLACEHOLDER_AUTHOR_NAMES = new Set(['anonymous', 'unknown', 'various']);
-
 /**
  * Converts raw catalog `"Last, First"` strings into natural `"First Last"` display labels,
- * matching `sync-gutenberg-catalog.js` `formatTaxonomyLabel('author', ...)` by stripping
- * parenthetical/bracketed qualifiers and nobility suffixes (e.g. `"Tolstoy, Leo, graf"` -> `"Leo Tolstoy"`).
+ * delegating to unified `formatAuthorName` (`@/lib/utils`) for parity with
+ * `sync-gutenberg-catalog.js` `formatTaxonomyLabel('author', ...)`.
  */
 export function formatAuthorDisplayName(rawName?: string | null): string {
-  const withoutParens = (rawName ?? '')
-    .replace(/\s*\([^)]*\)/g, '')
-    .replace(/\s*\[[^\]]*\]/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/[,;]+$/, '')
-    .trim();
-  if (!withoutParens) return '';
-  if (!withoutParens.includes(',')) return withoutParens;
-  const parts = withoutParens
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (parts.length >= 3) {
-    const last = parts[parts.length - 1];
-    if (AUTHOR_LINEAGE_SUFFIX_PATTERN.test(last)) {
-      const suffix = parts.pop();
-      return `${parts.slice(1).join(' ')} ${parts[0]}, ${suffix}`.replace(/\s+/g, ' ').trim();
-    }
-    if (AUTHOR_NOBILITY_SUFFIX_PATTERN.test(last)) {
-      parts.pop();
-    }
-  } else if (parts.length === 2 && AUTHOR_LINEAGE_SUFFIX_PATTERN.test(parts[1])) {
-    return `${parts[0]}, ${parts[1]}`.replace(/\s+/g, ' ').trim();
-  }
-  return parts.reverse().join(' ').replace(/\s+/g, ' ').trim();
+  return formatAuthorName(rawName);
 }
 
 /**
@@ -497,7 +473,7 @@ export function resolveVerifiedAuthorHub(
 
   for (const author of authors) {
     const rawName = author?.name?.trim() ?? '';
-    if (!rawName || PLACEHOLDER_AUTHOR_NAMES.has(rawName.toLowerCase())) continue;
+    if (!rawName || isPlaceholderAuthor(rawName)) continue;
     const slug = normalizeAuthorSlug(rawName);
     if (!slug) continue;
     const matchedLabel = lookup.get(slug);
@@ -629,7 +605,7 @@ export function pickVerifiedAuthorsForBooks(
     if (!Array.isArray(book.authors)) continue;
     for (const author of book.authors) {
       const rawName = author?.name?.trim() ?? '';
-      if (!rawName || PLACEHOLDER_AUTHOR_NAMES.has(rawName.toLowerCase())) continue;
+      if (!rawName || isPlaceholderAuthor(rawName)) continue;
       const slug = normalizeAuthorSlug(rawName);
       if (!slug || matched.has(slug)) continue;
       const entry = bySlug.get(slug);
@@ -639,4 +615,69 @@ export function pickVerifiedAuthorsForBooks(
     }
   }
   return Array.from(matched.values());
+}
+
+/**
+ * Validates and parses a paginated `(public)` discovery hub page segment (`1..MAX_HUB_PAGE`).
+ */
+export function parseBoundedHubPage(rawPage: string): number | null {
+  if (!/^\d+$/.test(rawPage.trim())) return null;
+  const parsed = Number.parseInt(rawPage, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_HUB_PAGE) return null;
+  return parsed;
+}
+
+export interface DiscoveryPageMetadataOptions {
+  title: string;
+  useAbsoluteTitle?: boolean;
+  description: string;
+  canonicalPath: string;
+  ogTitle?: string;
+  ogAlt?: string;
+  locale?: string;
+}
+
+/**
+ * Builds canonical Next.js `Metadata` (canonical URL, OpenGraph site card, and Twitter card)
+ * shared across all `13` cookie-free `(public)` ISR discovery routes.
+ */
+export function buildDiscoveryPageMetadata({
+  title,
+  useAbsoluteTitle = false,
+  description,
+  canonicalPath,
+  ogTitle,
+  ogAlt,
+  locale = 'en_US',
+}: DiscoveryPageMetadataOptions): Metadata {
+  const socialTitle = ogTitle ?? (useAbsoluteTitle ? title : `${title} | ${SITE_CONFIG.NAME}`);
+  return {
+    title: useAbsoluteTitle ? { absolute: title } : title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: 'website',
+      locale,
+      siteName: SITE_CONFIG.NAME,
+      title: socialTitle,
+      description,
+      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
+      images: [
+        {
+          url: ROUTES.OG_SITE_CARD,
+          width: CARD_DIMENSIONS.width,
+          height: CARD_DIMENSIONS.height,
+          alt: ogAlt ?? socialTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: socialTitle,
+      description,
+      images: [ROUTES.OG_SITE_CARD],
+    },
+  };
 }

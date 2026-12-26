@@ -1,8 +1,8 @@
 # Environment Bindings, Security Trust Zones & Fellowship Topology — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-25`  
-> **Topology Health**: `380` Modules Analyzed • `1907` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-26`  
+> **Topology Health**: `411` Modules Analyzed • `2040` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -44,15 +44,15 @@ Enforced continuously by [`scripts/eslint-rules/bookarium-security.js`](../../sc
 
 | Untrusted Input Source (Taint Origin) | Trust Boundary Transition | Canonical Sanitizer / Validator Module | Enforced Security Invariants | Protected Downstream Sink |
 | :--- | :--- | :--- | :--- | :--- |
-| **Public API Query Params, Fetch Metadata, Format URLs & SW `CACHE_URLS`** | Browser / Edge -> `/api/books/**` & `public/sw.js` | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts) (`hasUnexpectedQueryParams`, `buildApiSecurityHeaders`, `isHttpsRequest`, `guardContentAssetRequest`, `isDisallowedRawTextBotUserAgent`), [`src/lib/catalog/query-parser.ts`](../../src/lib/catalog/query-parser.ts) (`parseCatalogQuery`), [`src/lib/utils.ts`](../../src/lib/utils.ts) (`sanitizeBookFormatUrl`) & [`public/sw.js`](../../public/sw.js) (`sanitizePrecacheUrl`) | Strict per-route allowlists (`400 no-store`), `403 no-store` browser Fetch Metadata deeplink/cross-site isolation across text & covers plus raw-text scraper UA/dest blocks (`type=card`, headerless crawlers & same-origin `<img>` exempt, untouched `Vary`), `https:`-only format links (optional `blob:` on `coverImage`), same-origin non-`/auth/`/non-`/api/`/non-`/covers/`/non-`/og/` bounded `CACHE_URLS` (`<= 100`), `CORP` & `copyright=false` | `SupabaseCatalogProvider`, `BookCard`, `CACHE_NAME` & `next/og` |
+| **Public API Query Params, Fetch Metadata, Format URLs & SW `CACHE_URLS`** | Browser / Edge -> `/api/books/**` & `public/sw.js` | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts) (`hasUnexpectedQueryParams`, `buildApiSecurityHeaders`, `isHttpsRequest`, `guardContentAssetRequest`, `isDisallowedRawTextBotUserAgent`), [`src/lib/catalog/query-parser.ts`](../../src/lib/catalog/query-parser.ts) (`parseCatalogQuery`), [`src/lib/utils.ts`](../../src/lib/utils.ts) (`sanitizeBookFormatUrl`) & [`public/sw.js`](../../public/sw.js) (`sanitizePrecacheUrl`) | Strict per-route allowlists (`400 no-store`), `403 no-store` browser Fetch Metadata deeplink/cross-site isolation across text & covers plus raw-text scraper UA/dest blocks (headerless crawlers & same-origin `<img>` exempt; retired `type=card` returns `400 no-store`, untouched `Vary`), `https:`-only format links (optional `blob:` on `coverImage`), same-origin non-`/auth/`/non-`/api/`/non-`/covers/`/non-`/og/` bounded `CACHE_URLS` (`<= 100`), `CORP` & `copyright=false` | `SupabaseCatalogProvider`, `BookCard`, `CACHE_NAME` & `next/og` |
 | **Private Cloudflare R2 Object Request (`covers/<id>.jpg`, `books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`)** | `/api/books/content` -> Cloudflare R2 | [`src/lib/r2-client.ts`](../../src/lib/r2-client.ts) (`isAllowedR2EndpointUrl`, `getR2Config`, `signR2GetRequest`, `fetchR2CoverBytes`, `fetchR2BookText`, `fetchR2BookArchiveStream`, `headR2AvailableArchiveFormat`) | Strictly server-only `R2_*` credentials, regex-locked account/bucket identifiers, `AWS4-HMAC-SHA256`, `redirect: 'manual'`, strict `2 MB` JPEG (`FF D8 FF`) cover, bounded `15 MB` gzip `maxOutputLength`, & bounded `25 MiB` (`MAX_R2_ARCHIVE_BYTES`) archive caps with `PK\x03\x04` magic-byte verification, `Content-Disposition: attachment`, & sandboxed CSP (`503`/`404` fail-closed; zero runtime PG fallback) | `NextResponse` in `/api/books/content` |
 | **Auth Callback & Client Navigation Redirect (`?next=`, `origin`, `x-forwarded-host`, `?recovery=`, `document.referrer`)** | External OAuth / Magic Link / Recovery / Client Query -> `/auth/callback`, `/account` & `router.push`/`replace` | [`src/lib/redirect-sanitizer.ts`](../../src/lib/redirect-sanitizer.ts) (`sanitizeRedirectPath`, `resolveCanonicalAuthOrigin`, `isRecoveryRedirectPath`, `stripRecoveryFromRedirectPath`), [`src/lib/auth-recovery.ts`](../../src/lib/auth-recovery.ts) (`isRecoverySessionAmrVerified`) & [`scripts/eslint-rules/bookarium-security.js`](../../scripts/eslint-rules/bookarium-security.js) (`no-tainted-request-sink`) | Rejects `//`, `http:`, `javascript:`, backslash tricks, and foreign hosts; locks non-local redirect origins to `SITE_CONFIG.SITE_URL` (`NEXT_PUBLIC_SITE_URL` -> normalized `VERCEL_PROJECT_PRODUCTION_URL` fallback); tracks client `useSearchParams()` / `document.referrer` into `router.push()`/`replace()` (exempting static `/path` & `ROUTES.*` prefixes); strips `?recovery=true` on non-recovery flows and enforces JWT `amr` + `3600s` TTL + single-use consumption | `NextResponse.redirect()` in `/auth/callback`, client `useRouter()` navigation, & `AccountSecuritySection` password update mode |
 | **Forwarded Browser `User-Agent` Header (`req.headers.get("user-agent")`)** | Incoming HTTP Request -> SSR Auth Client & Edge Refresh | [`src/lib/supabase/client.ts`](../../src/lib/supabase/client.ts) (`sanitizeForwardedUserAgent`) | Strips CR/LF/control header-injection characters, trims whitespace, and clamps strings to `512` chars (`undefined` if empty) without importing `next/headers` into Edge middleware | Outbound `User-Agent` headers in `src/lib/supabase/server.ts`, `src/lib/supabase/middleware.ts`, & `/auth/callback` |
 | **Persisted Cloud Preferences & Dynamic Object Keys (`profiles.preferences`)** | Cloud / Local Storage -> Client State Hydration | [`src/lib/preferences-sync.ts`](../../src/lib/preferences-sync.ts) (`sanitizePreferencesSnapshot`) & [`scripts/eslint-rules/bookarium-security.js`](../../scripts/eslint-rules/bookarium-security.js) (`no-tainted-request-sink`) | Strict 15-key schema normalization, finite range clamping, and prototype-pollution key rejection (`__proto__`, `constructor`, `prototype`) | Zustand Stores (`usePreferencesStore`, `useReaderStore`, `useThemeStore`, `useAnnotationStore`) |
 | **Privileged Server Credentials (`SUPABASE_SERVICE_ROLE_KEY`, `R2_*`)** | Node.js CLI / Edge / R2 -> Client Bundle Guard | [`scripts/verify-build.js`](../../scripts/verify-build.js) (`Pass 0.5`), [`scripts/lib/sast-validators.js`](../../scripts/lib/sast-validators.js) & `no-client-server-boundary-violation` | Transitive Babel AST import graph and literal checks block `src/lib/supabase/server.ts`, `src/lib/r2-client.ts`, `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `NEXT_PUBLIC_R2_*` exposure in `"use client"` bundles | Isolated strictly to `scripts/**/*.js` CLI & server-only `src/lib/r2-client.ts` |
-| **Fellowship Participant Mutations, Privacy RPCs & Profile Locks (`reader_circles`, `symposium_sessions`, `profiles`, `invite_rate_limit_events`)** | Direct Client PostgREST -> Supabase DB | [`supabase/schema.sql`](../../supabase/schema.sql) (`enforce_fellowship_update_guard`, `enforce_invite_rate_limit`, `enforce_pinned_accolade_limit`, `cascade_delete_symposium_on_circle_removal`, `enforce_profile_immutability`, `invite_scholar_by_username`, `get_fellow_profiles`, `get_own_profile`, `get_public_profile_by_username`, `get_public_reading_habits`, `request_account_deletion_challenge`, 9-table `enforce_user_row_quota`, 1D array & payload `CHECK` constraints) | Locks relational keys, monotonic state transitions (including dual-`100` progress gating for `active -> completed`), acceptance authority, immutable `profiles.{id, created_at, deletion_requested_at}` on `INSERT`/`UPDATE`, `14`-column `GRANT UPDATE` + revoked direct `profiles` `INSERT`/`DELETE`, & `profiles.preferences` (`15`-column `GRANT SELECT`); enforces `status = 'pending'`, target `is_public = true`, & accepted-circle `EXISTS` checks on `reader_circles` / `symposium_sessions` inserts; enforces append-only `10/15m` global & `3/15m` per-target invite throttles across RPC & direct `INSERT` (`uid:` key) while stripping unaccepted non-public handles/`display_name` oracles; revokes trigger RPC execution; clamps 1D arrays, 3-pin accolades, & finite `NaN`-free position/text bounds | `public.reader_circles`, `public.symposium_sessions`, `public.profiles`, `public.reading_progress`, `public.user_reading_habits`, `public.user_accolades`, `public.invite_rate_limit_events` |
+| **Fellowship Participant Mutations, Privacy RPCs & Profile Locks (`reader_circles`, `symposium_sessions`, `profiles`, `bookshelves`, `invite_rate_limit_events`)** | Direct Client PostgREST -> Supabase DB | [`supabase/schema.sql`](../../supabase/schema.sql) (`enforce_fellowship_update_guard`, `enforce_invite_rate_limit`, `enforce_pinned_accolade_limit`, `cascade_delete_symposium_on_circle_removal`, `enforce_profile_immutability`, `invite_scholar_by_username`, `get_fellow_profiles`, `get_own_profile`, `get_public_profile_by_username`, `get_public_reading_habits`, `request_account_deletion_challenge`, 9-table `enforce_user_row_quota`, 1D array & 20 validated payload/ID `CHECK` constraints) | Locks relational keys, monotonic state transitions (including dual-`100` progress gating for `active -> completed`), acceptance authority, immutable `profiles.{id, created_at, deletion_requested_at}` on `INSERT`/`UPDATE`, `14`-column `GRANT UPDATE` + revoked direct `profiles` `INSERT`/`DELETE`, & `profiles.preferences` (`15`-column `GRANT SELECT`); blocks direct client deletion of default shelves (`bookshelves` `DELETE` RLS `AND is_default = false`); enforces `status = 'pending'`, target `is_public = true`, & accepted-circle `EXISTS` checks on `reader_circles` / `symposium_sessions` inserts; enforces append-only `10/15m` global & `3/15m` per-target invite throttles across RPC & direct `INSERT` (`uid:` key) while stripping unaccepted non-public handles/`display_name` oracles; revokes trigger RPC execution; clamps 1D arrays, 3-pin accolades, & finite `NaN`-free position/text/ID/year bounds (all 20 constraints promoted via `VALIDATE CONSTRAINT`) | `public.reader_circles`, `public.symposium_sessions`, `public.profiles`, `public.bookshelves`, `public.reading_progress`, `public.user_reading_habits`, `public.user_accolades`, `public.invite_rate_limit_events` |
 
-### 3. Authentication, Password Recovery, Session Revocation & Origin Security Flow
+### 3. Authentication, Password Recovery, Session Revocation & Origin Security Flow (Diagram 14)
 
 ```mermaid
 flowchart TD
@@ -84,11 +84,42 @@ flowchart TD
     AuthDeviceSync -->|"Sibling Tab Revocation / Token Refresh"| AuthSessionGuard
 ```
 
+### 4. Edge Proxy Trust Zones, Dual CSP & Fetch Metadata Hotlink Isolation (Diagram 20)
+
+```mermaid
+flowchart TD
+    IncomingReq["Incoming Edge HTTP Request"]
+
+    subgraph ProxyMatcher ["1. src/proxy.ts Matcher Boundary"]
+        BypassZone["Bypassed (0 Edge Proxy Invocations)\n/covers/*, /og/*, /api/books*, /api/profiles/*\n+ 6 (public) ISR Hub Prefixes"]
+        MatchedZone["Matched ((app) & /auth/*)\nScanner Fast-404 • 24-Bot Scraper 403\nScrubs x-nonce & x-bookarium-* Headers"]
+    end
+
+    subgraph DualCsp ["2. Dual Content-Security-Policy Split"]
+        AppCsp["(app) Dynamic Nonce CSP (src/lib/csp.ts)\n128-bit Per-Request Nonce • strict-dynamic\nZero Prod unsafe-inline"]
+        PublicCsp["(public) Static ISR CSP (next.config.ts)\nPath-Scoped publicIsrCspHeader\nPreserves 24h Edge ISR HTML Caching"]
+    end
+
+    subgraph AssetIsolation ["3. Route-Level Asset Gateway Isolation"]
+        AssetGuard["guardContentAssetRequest (src/lib/api-utils.ts)\n/api/books/content & /covers/[file]"]
+        HotlinkBlock["403 no-store on Cross-Site / Deeplink\nSec-Fetch-Dest/Site & Raw-Text Bot UAs"]
+        SafeServe["200 OK Private R2 Stream\n(Same-Origin Image / Reader Fetch)"]
+    end
+
+    IncomingReq -->|"Static Assets, APIs & ISR Hubs"| BypassZone
+    IncomingReq -->|"Interactive / Auth Documents"| MatchedZone
+    MatchedZone --> AppCsp
+    BypassZone -->|"6 (public) Hub Prefixes"| PublicCsp
+    BypassZone -->|"/api/books/content & /covers/[file]"| AssetGuard
+    AssetGuard -->|"Cross-Site / Bot"| HotlinkBlock
+    AssetGuard -->|"Verified Same-Origin"| SafeServe
+```
+
 ---
 
 ## 🤝 Literary Fellowship, Symposium Pacts & Marginalia Guard Topology
 
-### 1. Reader Circles, Symposium Lifecycle, Fellow Marginalia & Trigger Guards
+### 1. Reader Circles, Symposium Lifecycle, Fellow Marginalia & Trigger Guards (Diagram 15)
 
 ```mermaid
 flowchart TD
@@ -99,7 +130,7 @@ flowchart TD
     end
 
     subgraph DualStoreOrchestration ["2. Dual-Store Live Profile Hydration & Marginalia Reconciliation"]
-        FelStores["🤝 useFellowshipStore & fellowship-cloud-sync.ts\n• Lean Relational Writes + get_fellow_profiles() Batch Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 5,000ms Debounced Progress + 15,000ms Cooldown + coalesceInFlightByUser"]
+        FelStores["🤝 useFellowshipStore, fellowship-mutations.ts & fellowship-cloud-sync.ts\n• Lean Relational Writes + get_fellow_profiles() Batch Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 5,000ms Debounced Progress + 15,000ms Cooldown + coalesceInFlightByUser"]
         FelAnnot["🔖 useAnnotationStore, annotation-cloud-sync.ts & fellow-marginalia-sync.ts\n• buildFellowScholarsMap & resolveFellowIdentityMap\n• reconcileFellowAnnotationsWithSymposiums & Prune\n• ReaderAnnotationsDrawer + Spoiler Shield Isolation"]
     end
 

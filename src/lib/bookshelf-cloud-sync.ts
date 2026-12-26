@@ -16,10 +16,8 @@
 import type { CatalogBook, ReadingStatus } from '@/types/book.types';
 import { createClient } from '@/lib/supabase/client';
 import { DOWNLOADED_SHELF_ID, FAVORITES_SHELF_ID } from '@/lib/book-sorting';
-import {
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from '@/stores/useAuthStore';
+import { hasVerifiedCloudSyncSession } from '@/stores/useAuthStore';
+import { fetchPaginatedUserRows } from '@/lib/sync-primitives';
 import type { Bookshelf, BookshelfItem, UserFavorite, Database } from '@/types/database.types';
 import {
   toCatalogBookFromCloudRow,
@@ -144,24 +142,125 @@ export function applyDeterministicItemOrdering<
  * so subjects, bookshelves, translators, languages, authentic download_count, and formats
  * are never wiped during authoritative cloud synchronization.
  */
+function hasBookAuthorLifespans(book: CatalogBook): boolean {
+  return Boolean(book.authors?.some((a) => a.birth_year != null || a.death_year != null));
+}
+
+function hasAuthenticBookAuthors(book: CatalogBook): boolean {
+  return Boolean(book.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name)));
+}
+
+/**
+ * Non-regressively enriches a local `CatalogBook` with richer metadata from a fresh cloud/catalog
+ * fetch while reporting whether any field or cover normalization changed.
+ */
+export function enrichNonRegressiveCatalogBook(
+  existing: CatalogBook,
+  fresh: CatalogBook,
+  sanitizeCover: (book: CatalogBook) => CatalogBook
+): { book: CatalogBook; changed: boolean } {
+  const sanitizedExisting = sanitizeCover(existing);
+  const hasNormalizedCover = sanitizedExisting !== existing;
+  const sanitizedFresh = sanitizeCover(fresh);
+
+  const hasNewTitle =
+    isPlaceholderTitle(sanitizedExisting.title) &&
+    !isPlaceholderTitle(sanitizedFresh.title);
+  const hasNewLifespans =
+    hasBookAuthorLifespans(sanitizedFresh) && !hasBookAuthorLifespans(existing);
+  const hasNewAuthors =
+    !hasAuthenticBookAuthors(existing) && hasAuthenticBookAuthors(sanitizedFresh);
+  const hasNewFormats =
+    Boolean(sanitizedFresh.formats) &&
+    Object.keys(sanitizedFresh.formats).some((key) => !sanitizedExisting.formats?.[key]);
+  const hasNewTranslators = Boolean(
+    sanitizedFresh.translators &&
+      sanitizedFresh.translators.length > 0 &&
+      (!existing.translators || existing.translators.length === 0)
+  );
+  const hasNewSubjects =
+    (!existing.subjects || existing.subjects.length === 0) &&
+    Boolean(sanitizedFresh.subjects && sanitizedFresh.subjects.length > 0);
+  const hasNewContentFormat = Boolean(
+    sanitizedFresh.content_format &&
+      sanitizedExisting.content_format !== sanitizedFresh.content_format
+  );
+
+  if (
+    !hasNormalizedCover &&
+    !hasNewTitle &&
+    !hasNewLifespans &&
+    !hasNewAuthors &&
+    !hasNewFormats &&
+    !hasNewTranslators &&
+    !hasNewSubjects &&
+    !hasNewContentFormat
+  ) {
+    return { book: existing, changed: false };
+  }
+
+  const isNonTxtFresh =
+    sanitizedFresh.content_format && sanitizedFresh.content_format !== 'txt';
+  const mergedFormats = isNonTxtFresh
+    ? {
+        ...(sanitizedExisting.formats?.['image/jpeg']
+          ? { 'image/jpeg': sanitizedExisting.formats['image/jpeg'] }
+          : {}),
+        ...sanitizedFresh.formats,
+      }
+    : { ...sanitizedExisting.formats, ...sanitizedFresh.formats };
+
+  return {
+    changed: true,
+    book: {
+      ...sanitizedExisting,
+      title: hasNewTitle ? sanitizedFresh.title : sanitizedExisting.title,
+      authors:
+        (hasNewLifespans || hasNewAuthors) && sanitizedFresh.authors
+          ? sanitizedFresh.authors
+          : sanitizedExisting.authors,
+      translators:
+        hasNewTranslators && sanitizedFresh.translators
+          ? sanitizedFresh.translators
+          : sanitizedExisting.translators,
+      subjects:
+        hasNewSubjects && sanitizedFresh.subjects
+          ? sanitizedFresh.subjects
+          : sanitizedExisting.subjects,
+      bookshelves:
+        (!sanitizedExisting.bookshelves || sanitizedExisting.bookshelves.length === 0) &&
+        sanitizedFresh.bookshelves
+          ? sanitizedFresh.bookshelves
+          : sanitizedExisting.bookshelves,
+      languages:
+        (!sanitizedExisting.languages || sanitizedExisting.languages.length === 0) &&
+        sanitizedFresh.languages
+          ? sanitizedFresh.languages
+          : sanitizedExisting.languages,
+      download_count: sanitizedExisting.download_count || sanitizedFresh.download_count || 0,
+      ...(sanitizedFresh.content_format
+        ? { content_format: sanitizedFresh.content_format }
+        : {}),
+      formats: mergedFormats,
+    },
+  };
+}
+
+/**
+ * Merges a reconstructed cloud `CatalogBook` with an existing local `CatalogBook` non-regressively
+ * so richer local metadata (author lifespans, authentic titles, subjects, languages, cover art)
+ * are never wiped during authoritative cloud synchronization.
+ */
 export function mergeCloudBookWithLocal(
   cloudBook: CatalogBook,
   localBook?: CatalogBook
 ): CatalogBook {
   if (!localBook) return cloudBook;
 
-  const cloudHasLifespans = Boolean(
-    cloudBook.authors?.some((a) => a.birth_year != null || a.death_year != null)
-  );
-  const localHasLifespans = Boolean(
-    localBook.authors?.some((a) => a.birth_year != null || a.death_year != null)
-  );
-  const cloudHasAuthenticAuthors = Boolean(
-    cloudBook.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name))
-  );
-  const localHasAuthenticAuthors = Boolean(
-    localBook.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name))
-  );
+  const cloudHasLifespans = hasBookAuthorLifespans(cloudBook);
+  const localHasLifespans = hasBookAuthorLifespans(localBook);
+  const cloudHasAuthenticAuthors = hasAuthenticBookAuthors(cloudBook);
+  const localHasAuthenticAuthors = hasAuthenticBookAuthors(localBook);
 
   const authors = cloudHasLifespans
     ? cloudBook.authors
@@ -265,49 +364,38 @@ async function safeSelectByUser<T>(
   orderMode?: 'created_asc' | 'deterministic_items'
 ): Promise<{ data: T[] | null; error: unknown; unmocked?: boolean }> {
   try {
-    const PAGE_SIZE = 1000;
-    const MAX_ROWS = 5000;
-    const aggregated: T[] = [];
     const columns = USER_TABLE_SELECT_COLUMNS[table];
-    for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+    const result = await fetchPaginatedUserRows<T>(() => {
       const tableRef = supabase.from(table);
       if (!tableRef || typeof tableRef.select !== 'function') {
-        return { data: null, error: null, unmocked: true };
+        return null;
       }
       const eqQuery = tableRef.select(columns).eq('user_id', userId);
-      let targetQuery: unknown = eqQuery;
       if (orderMode === 'created_asc') {
-        const q = eqQuery as unknown as {
-          order?: (col: string, opts: { ascending: boolean }) => unknown;
-        };
-        targetQuery =
-          typeof q?.order === 'function' ? q.order('created_at', { ascending: true }) : eqQuery;
-      } else if (orderMode === 'deterministic_items') {
-        targetQuery = applyDeterministicItemOrdering(eqQuery);
-      }
-      const isPaginated =
-        typeof (targetQuery as { range?: unknown })?.range === 'function';
-      const res = (
-        isPaginated
-          ? await (
-              targetQuery as {
-                range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error?: unknown }>;
+        const orderFn = (eqQuery as { order?: unknown }).order;
+        return typeof orderFn === 'function'
+          ? (
+              eqQuery as {
+                order: (col: string, opts: { ascending: boolean }) => unknown;
               }
-            ).range(offset, offset + PAGE_SIZE - 1)
-          : await (targetQuery as PromiseLike<{ data: T[] | null; error?: unknown }>)
-      ) as { data: T[] | null; error?: unknown };
-      if (res?.error) {
-        return { data: null, error: res.error };
+            ).order('created_at', { ascending: true })
+          : eqQuery;
       }
-      if (!Array.isArray(res?.data)) {
-        return { data: res?.data ?? null, error: null };
+      if (orderMode === 'deterministic_items') {
+        return applyDeterministicItemOrdering(eqQuery);
       }
-      aggregated.push(...res.data);
-      if (!isPaginated || res.data.length < PAGE_SIZE) {
-        break;
-      }
+      return eqQuery;
+    });
+    if (result.unmocked) {
+      return { data: null, error: null, unmocked: true };
     }
-    return { data: aggregated, error: null };
+    if (result.error) {
+      return { data: null, error: result.error };
+    }
+    if (result.nonArrayFirstPage) {
+      return { data: (result.rawNonArrayData as T[] | null | undefined) ?? null, error: null };
+    }
+    return { data: result.data, error: null };
   } catch (err) {
     return { data: null, error: err };
   }
@@ -386,10 +474,7 @@ export function executeBookshelfCloudSync(
 
       try {
         const supabase = createClient();
-        if (
-          shouldVerifyCloudSession(supabase) &&
-          !(await verifyActiveCloudSession(supabase, userId))
-        ) {
+        if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
           set(nextState);
           return;
         }

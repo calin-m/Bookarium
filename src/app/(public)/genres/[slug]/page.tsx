@@ -11,11 +11,11 @@ import { notFound } from 'next/navigation';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   GENRE_HUBS,
   MAX_HUB_PAGE,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   getGenreHubBySlug,
   pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
@@ -51,38 +51,13 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = ROUTES.GENRE(hub.slug);
-  return {
-    title: {
-      absolute: hub.metaTitle,
-    },
+  return buildDiscoveryPageMetadata({
+    title: hub.metaTitle,
+    useAbsoluteTitle: true,
     description: hub.metaDescription,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      type: 'website',
-      locale: 'en_US',
-      siteName: SITE_CONFIG.NAME,
-      title: hub.metaTitle,
-      description: hub.metaDescription,
-      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
-      images: [
-        {
-          url: ROUTES.OG_SITE_CARD,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-          alt: hub.h1,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: hub.metaTitle,
-      description: hub.metaDescription,
-      images: [ROUTES.OG_SITE_CARD],
-    },
-  };
+    canonicalPath: ROUTES.GENRE(hub.slug),
+    ogAlt: hub.h1,
+  });
 }
 
 export default async function GenreHubPage({ params }: GenreHubPageProps) {

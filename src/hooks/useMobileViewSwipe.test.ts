@@ -68,7 +68,7 @@ describe('useMobileViewSwipe', () => {
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 420, clientY: 310 }));
     });
 
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
   it('navigates to previous view on valid swipe right', () => {
@@ -250,7 +250,7 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(150);
       bookshelfHook.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 120, clientY: 300 }));
     });
-    expect(onViewChange).toHaveBeenCalledWith('catalog');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
   it('ignores swipe originating on inputs, horizontal scrollers, or dialogs', () => {
@@ -322,7 +322,7 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(100);
       result.current.handleTouchEnd(touchEndEvent);
     });
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
     expect(preventDefaultSpy).toHaveBeenCalled();
     onViewChange.mockClear();
 
@@ -333,7 +333,7 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(100);
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, link));
     });
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
     onViewChange.mockClear();
 
     // 3. Stationary tap on button (|deltaX| < 40px) does NOT trigger swipe
@@ -405,7 +405,7 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(580);
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 420, clientY: 300 }));
     });
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
     onViewChange.mockClear();
 
     // Agile flick: distance = 42px (previously dropped under 50px, now accepted under 40px)
@@ -414,7 +414,7 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(120);
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 458, clientY: 300 }));
     });
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
   it('does nothing when disabled', () => {
@@ -462,10 +462,10 @@ describe('useMobileViewSwipe', () => {
       vi.advanceTimersByTime(100);
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 370, clientY: 300 }));
     });
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
-  it('cycles across all 5 views in sequence', () => {
+  it('cycles across all 6 views in sequence', () => {
     let currentView: ViewId = 'catalog';
     const onViewChange = vi.fn((next: ViewId) => {
       currentView = next;
@@ -478,8 +478,8 @@ describe('useMobileViewSwipe', () => {
       })
     );
 
-    // Sequence forward: catalog -> bookshelf -> notebook -> bookmarks -> account
-    const expectedViews: ViewId[] = ['bookshelf', 'notebook', 'bookmarks', 'account'];
+    // Sequence forward: catalog -> compendium -> bookshelf -> notebook -> bookmarks -> account
+    const expectedViews: ViewId[] = ['compendium', 'bookshelf', 'notebook', 'bookmarks', 'account'];
     for (const expected of expectedViews) {
       act(() => {
         result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }));
@@ -490,7 +490,14 @@ describe('useMobileViewSwipe', () => {
       rerender();
     }
 
-    expect(MOBILE_VIEW_ORDER).toEqual(['catalog', 'bookshelf', 'notebook', 'bookmarks', 'account']);
+    expect(MOBILE_VIEW_ORDER).toEqual([
+      'catalog',
+      'compendium',
+      'bookshelf',
+      'notebook',
+      'bookmarks',
+      'account',
+    ]);
   });
 
   it('allows natural biomechanical thumb arcs conforming to 1.25 dominance ratio', () => {
@@ -510,7 +517,7 @@ describe('useMobileViewSwipe', () => {
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 440, clientY: 340 }));
     });
 
-    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
   it('invokes onSwipeDirection callback and updates lastSwipeDirection state', () => {
@@ -546,7 +553,7 @@ describe('useMobileViewSwipe', () => {
 
     expect(onSwipeDirection).toHaveBeenCalledWith('backward');
     expect(result.current.lastSwipeDirection).toBe('backward');
-    expect(onViewChange).toHaveBeenCalledWith('catalog');
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
   it('handleTouchCancel safely aborts active gesture without triggering navigation', () => {

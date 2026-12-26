@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-25`  
-> **Topology Health**: `380` Modules Analyzed • `1907` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `411` Modules Analyzed • `2040` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -10,7 +10,7 @@
 
 Bookarium coordinates state transitions across 10 Zustand stores, IndexedDB, off-thread Web Workers, the PWA Service Worker, and Supabase Cloud via a deterministic reactive event bus:
 
-### 1. Cross-Store, Worker & DOM Event Bus Diagram
+### 1. Cross-Store, Worker & DOM Event Bus Diagram (Diagram 4)
 
 ```mermaid
 flowchart TD
@@ -126,7 +126,7 @@ flowchart TD
 
 ## ⏱️ Runtime Execution Workflows (Temporal Sequence Diagrams)
 
-### 1. Cold Launch, Edge Geo-IP Resolution, Hydration & 7-Store Cloud Outbox Reconciliation
+### 1. Cold Launch, Edge Geo-IP Resolution, Hydration & 7-Store Cloud Outbox Reconciliation (Diagram 5)
 
 ```mermaid
 sequenceDiagram
@@ -159,7 +159,7 @@ sequenceDiagram
     end
 ```
 
-### 2. Focus Reader Launch, Jurisdictional Gatekeeping (`HTTP 451`), Cloudflare R2 Streaming & Worker AST
+### 2. Focus Reader Launch, Jurisdictional Gatekeeping (`HTTP 451`), Cloudflare R2 Streaming & Worker AST (Diagram 6)
 
 ```mermaid
 sequenceDiagram
@@ -203,7 +203,7 @@ sequenceDiagram
     end
 ```
 
-### 3. Offline Mutation Queueing, Adaptive Offline Catalog & Reconnect Outbox Replay
+### 3. Offline Mutation Queueing, Adaptive Offline Catalog & Reconnect Outbox Replay (Diagram 7)
 
 ```mermaid
 sequenceDiagram

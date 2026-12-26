@@ -29,7 +29,6 @@ import {
 import {
   findBestBookInPools,
   hasAuthenticAuthors,
-  isPlaceholderAuthor,
   isPlaceholderTitle,
 } from '@/lib/book-metadata';
 import {
@@ -40,6 +39,7 @@ import {
 } from '@/lib/reader-cloud-sync';
 import {
   applyDeterministicItemOrdering,
+  enrichNonRegressiveCatalogBook,
   executeFlushOutbox,
   executeBookshelfCloudSync,
   executeMigrateLocalBooksToCloud,
@@ -456,86 +456,20 @@ export const useBookshelfStore = create<BookshelfState>()(
         }
 
         const enrichBookItem = (item: CatalogBook, markChanged: () => void): CatalogBook => {
-          const sanitizedExisting = sanitizeCatalogBookCover(item);
-          const hasNormalizedCover = sanitizedExisting !== item;
           const fresh = freshMap.get(item.id);
           if (!fresh) {
-            if (hasNormalizedCover) {
+            const sanitizedExisting = sanitizeCatalogBookCover(item);
+            if (sanitizedExisting !== item) {
               markChanged();
               return sanitizedExisting;
             }
             return item;
           }
-
-          const sanitizedFresh = sanitizeCatalogBookCover(fresh);
-          const hasNewTitle =
-            isPlaceholderTitle(sanitizedExisting.title) &&
-            !isPlaceholderTitle(sanitizedFresh.title);
-          const itemHasLifespans = Boolean(item.authors?.some((a) => a.birth_year != null || a.death_year != null));
-          const freshHasLifespans = Boolean(sanitizedFresh.authors?.some((a) => a.birth_year != null || a.death_year != null));
-          const itemHasAuthors = Boolean(item.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name)));
-          const freshHasAuthors = Boolean(sanitizedFresh.authors?.some((a) => a.name && !isPlaceholderAuthor(a.name)));
-          const hasNewLifespans = freshHasLifespans && !itemHasLifespans;
-          const hasNewAuthors = !itemHasAuthors && freshHasAuthors;
-          const hasNewFormats =
-            Boolean(sanitizedFresh.formats) &&
-            Object.keys(sanitizedFresh.formats).some((key) => !sanitizedExisting.formats?.[key]);
-          const hasNewTranslators = Boolean(
-            sanitizedFresh.translators &&
-              sanitizedFresh.translators.length > 0 &&
-              (!item.translators || item.translators.length === 0)
-          );
-          const hasNewSubjects =
-            (!item.subjects || item.subjects.length === 0) &&
-            Boolean(sanitizedFresh.subjects && sanitizedFresh.subjects.length > 0);
-          const hasNewContentFormat = Boolean(
-            sanitizedFresh.content_format &&
-              sanitizedExisting.content_format !== sanitizedFresh.content_format
-          );
-
-          if (
-            hasNormalizedCover ||
-            hasNewTitle ||
-            hasNewLifespans ||
-            hasNewAuthors ||
-            hasNewFormats ||
-            hasNewTranslators ||
-            hasNewSubjects ||
-            hasNewContentFormat
-          ) {
+          const result = enrichNonRegressiveCatalogBook(item, fresh, sanitizeCatalogBookCover);
+          if (result.changed) {
             markChanged();
-            const isNonTxtFresh =
-              sanitizedFresh.content_format && sanitizedFresh.content_format !== 'txt';
-            const mergedFormats = isNonTxtFresh
-              ? {
-                  ...(sanitizedExisting.formats?.['image/jpeg']
-                    ? { 'image/jpeg': sanitizedExisting.formats['image/jpeg'] }
-                    : {}),
-                  ...sanitizedFresh.formats,
-                }
-              : { ...sanitizedExisting.formats, ...sanitizedFresh.formats };
-            return {
-              ...sanitizedExisting,
-              title: hasNewTitle ? sanitizedFresh.title : sanitizedExisting.title,
-              authors: (hasNewLifespans || hasNewAuthors) && sanitizedFresh.authors ? sanitizedFresh.authors : sanitizedExisting.authors,
-              translators: hasNewTranslators && sanitizedFresh.translators ? sanitizedFresh.translators : sanitizedExisting.translators,
-              subjects: hasNewSubjects && sanitizedFresh.subjects ? sanitizedFresh.subjects : sanitizedExisting.subjects,
-              bookshelves:
-                (!sanitizedExisting.bookshelves || sanitizedExisting.bookshelves.length === 0) && sanitizedFresh.bookshelves
-                  ? sanitizedFresh.bookshelves
-                  : sanitizedExisting.bookshelves,
-              languages:
-                (!sanitizedExisting.languages || sanitizedExisting.languages.length === 0) && sanitizedFresh.languages
-                  ? sanitizedFresh.languages
-                  : sanitizedExisting.languages,
-              download_count: sanitizedExisting.download_count || sanitizedFresh.download_count || 0,
-              ...(sanitizedFresh.content_format
-                ? { content_format: sanitizedFresh.content_format }
-                : {}),
-              formats: mergedFormats,
-            };
           }
-          return item;
+          return result.book;
         };
 
         let hasSavedChanges = false;

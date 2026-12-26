@@ -13,10 +13,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
 import { createClient } from '@/lib/supabase/client';
-import {
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from './useAuthStore';
+import { hasVerifiedCloudSyncSession } from './useAuthStore';
 import { createUserSyncController } from '@/lib/sync-primitives';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import {
@@ -260,10 +257,7 @@ export const useAccoladesStore = create<AccoladesState>()(
             set({ isSyncing: true });
             try {
               const supabase = createClient();
-              if (
-                shouldVerifyCloudSession(supabase) &&
-                !(await verifyActiveCloudSession(supabase, userId))
-              ) {
+              if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
                 return;
               }
 

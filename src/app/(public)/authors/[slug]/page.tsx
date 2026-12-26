@@ -11,9 +11,10 @@ import { notFound } from 'next/navigation';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
+import { formatAuthorLifespan } from '@/lib/book-metadata';
 import {
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   formatAuthorDisplayName,
 } from '@/lib/seo-hubs';
 import {
@@ -31,13 +32,12 @@ interface AuthorHubPageProps {
 }
 
 function formatLifespanSuffix(birthYear?: number | null, deathYear?: number | null): string {
-  if (typeof birthYear === 'number' && typeof deathYear === 'number') {
-    return ` (${birthYear}–${deathYear})`;
-  }
-  if (typeof deathYear === 'number') {
-    return ` (d. ${deathYear})`;
-  }
-  return '';
+  return (
+    formatAuthorLifespan(birthYear, deathYear, {
+      includeBirthOnly: false,
+      wrapInParens: true,
+    }) ?? ''
+  );
 }
 
 export async function generateMetadata({
@@ -54,41 +54,13 @@ export async function generateMetadata({
   }
 
   const displayName = formatAuthorDisplayName(author.label) || author.label;
-  const canonicalPath = ROUTES.AUTHOR(author.slug);
-  const metaTitle = `Free Books by ${displayName} Online — Read Public Domain Classics | ${SITE_CONFIG.NAME}`;
-  const metaDescription = `Read ${author.book_count.toLocaleString('en-US')} free public domain books by ${displayName}${formatLifespanSuffix(author.birth_year, author.death_year)} online or offline on ${SITE_CONFIG.NAME}.`;
-
-  return {
-    title: {
-      absolute: metaTitle,
-    },
-    description: metaDescription,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      type: 'website',
-      locale: 'en_US',
-      siteName: SITE_CONFIG.NAME,
-      title: metaTitle,
-      description: metaDescription,
-      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
-      images: [
-        {
-          url: ROUTES.OG_SITE_CARD,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-          alt: `Free Books by ${displayName}`,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: metaTitle,
-      description: metaDescription,
-      images: [ROUTES.OG_SITE_CARD],
-    },
-  };
+  return buildDiscoveryPageMetadata({
+    title: `Free Books by ${displayName} Online — Read Public Domain Classics | ${SITE_CONFIG.NAME}`,
+    useAbsoluteTitle: true,
+    description: `Read ${author.book_count.toLocaleString('en-US')} free public domain books by ${displayName}${formatLifespanSuffix(author.birth_year, author.death_year)} online or offline on ${SITE_CONFIG.NAME}.`,
+    canonicalPath: ROUTES.AUTHOR(author.slug),
+    ogAlt: `Free Books by ${displayName}`,
+  });
 }
 
 export default async function AuthorHubPage({ params }: AuthorHubPageProps) {

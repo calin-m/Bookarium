@@ -28,7 +28,7 @@ describe('book.adapter', () => {
     });
 
     it('handles multiple commas gracefully', () => {
-      expect(normalizeAuthorName('Tolkien, J. R. R., Sir')).toBe('Sir J. R. R. Tolkien');
+      expect(normalizeAuthorName('Tolkien, J. R. R., Sir')).toBe('J. R. R. Tolkien');
     });
   });
 

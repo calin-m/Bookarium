@@ -21,6 +21,7 @@ import {
   CATALOG_WITH_QUOTES_COLUMNS,
   mapDatabaseBookToCatalogBook,
   matchesBookMimeTypeFilter,
+  type CatalogMetadataRow,
 } from './catalog-mappers';
 
 export interface CatalogFacetRpcParams {
@@ -257,7 +258,7 @@ export function buildCatalogSearchQuery(
  * Filters and verifies a raw database batch against copyright jurisdiction, MIME formats, and quote presence.
  */
 export function filterCatalogBatch(
-  rawRows: DatabaseBook[],
+  rawRows: ReadonlyArray<CatalogMetadataRow | DatabaseBook>,
   options: CatalogQueryOptions,
   country: string,
   currentYear: number

@@ -10,11 +10,11 @@
 import type { CatalogBook, Book, Author } from '@/types/book.types';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { createClient } from '@/lib/supabase/client';
+import { hasVerifiedCloudSyncSession } from '@/stores/useAuthStore';
 import {
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from '@/stores/useAuthStore';
-import { createUserSyncController } from '@/lib/sync-primitives';
+  createUserSyncController,
+  fetchPaginatedUserRows,
+} from '@/lib/sync-primitives';
 import { fetchCatalogBooksByIds } from '@/lib/catalog/book-hydrator';
 import { parseLifespansFromName } from '@/lib/copyright-engine';
 import {
@@ -523,10 +523,7 @@ export async function executeSyncReadingPositionToCloud(
 
   try {
     const supabase = createClient();
-    if (
-      shouldVerifyCloudSession(supabase) &&
-      !(await verifyActiveCloudSession(supabase, userId))
-    ) {
+    if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
       return false;
     }
     const uploaded = await upsertReadingProgressBatch(supabase, [row]);
@@ -639,10 +636,7 @@ export function executeReaderCloudSync(
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const supabase = createClient();
-        if (
-          shouldVerifyCloudSession(supabase) &&
-          !(await verifyActiveCloudSession(supabase, userId))
-        ) {
+        if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
           return;
         }
 
@@ -669,42 +663,19 @@ export function executeReaderCloudSync(
         }
 
         const syncSnapshotStartedAtMs = Date.now();
-        const PAGE_SIZE = 1000;
-        const MAX_ROWS = 5000;
-        const rawRows: Record<string, unknown>[] = [];
-        let error: unknown = null;
-        for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
-          const baseQuery = supabase
+        const {
+          data: rawRows,
+          error,
+          nonArrayFirstPage,
+        } = await fetchPaginatedUserRows<Record<string, unknown>>(() =>
+          supabase
             .from('reading_progress')
             .select(READING_PROGRESS_SELECT_COLUMNS)
             .eq('user_id', userId)
-            .order('last_read_at', { ascending: false });
-          const isPaginated = typeof (baseQuery as { range?: unknown }).range === 'function';
-          const res = isPaginated
-            ? await (
-                baseQuery as unknown as {
-                  range: (
-                    from: number,
-                    to: number
-                  ) => PromiseLike<{ data?: unknown; error?: unknown }>;
-                }
-              ).range(offset, offset + PAGE_SIZE - 1)
-            : await baseQuery;
-          if (res?.error) {
-            error = res.error;
-            break;
-          }
-          if (!Array.isArray(res?.data)) {
-            if (offset === 0) {
-              error = true;
-            }
-            break;
-          }
-          rawRows.push(...(res.data as Record<string, unknown>[]));
-          if (!isPaginated || res.data.length < PAGE_SIZE) break;
-        }
+            .order('last_read_at', { ascending: false })
+        );
 
-        if (error) return;
+        if (error || nonArrayFirstPage) return;
         const data = rawRows as unknown as Array<
           import('@/types/database.types').Database['public']['Tables']['reading_progress']['Row']
         >;
@@ -971,10 +942,7 @@ export async function executeFlushPendingPositions(
 
   try {
     const supabase = createClient();
-    if (
-      shouldVerifyCloudSession(supabase) &&
-      !(await verifyActiveCloudSession(supabase, userId))
-    ) {
+    if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
       return;
     }
     const uploaded = await upsertReadingProgressBatch(supabase, batchRows);

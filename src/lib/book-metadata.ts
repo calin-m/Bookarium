@@ -3,8 +3,8 @@
  * @scope Canonical bibliographic identity normalization, placeholder guard predicates (`isPlaceholderAuthor`,
  *        `isPlaceholderTitle`), canonical SERP title/excerpt formatters (`formatReaderDocumentTitle`,
  *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), multi-pool book & author-lifespan resolution utilities,
- *        and local copyright evaluation (`evaluateLocalBookCopyright`).
- * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
+ *        and local copyright evaluation (`evaluateLocalBookCopyright`), plus UI lifespan formatting (`formatAuthorLifespan`) and hero-to-catalog normalization (`resolveFeaturedBookPayload`).
+ * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Literature"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
  * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), preserve `' — Read Free Online | <siteName>'` within `MAX_READER_TITLE_LENGTH` inside `formatReaderDocumentTitle`, prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
  * @rationale Consistent placeholder detection, SERP title-budget preservation, and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent metadata loss, title truncation, and jurisdiction-bypass regressions without layer violations.
  * @adr ADR-016, ADR-070, ADR-074, ADR-089, ADR-090
@@ -75,6 +75,7 @@ export function isPlaceholderAuthor(author?: string | null): boolean {
     trimmed === 'unknown' ||
     trimmed === 'unknown author' ||
     trimmed === 'anonymous' ||
+    trimmed === 'classic literature' ||
     trimmed === 'classic masterwork' ||
     trimmed === 'public domain classic' ||
     trimmed === 'the author' ||
@@ -142,6 +143,53 @@ export function hasAuthorLifespans(
     }
     return false;
   });
+}
+
+export interface FormatAuthorLifespanOptions {
+  formatBce?: boolean;
+  fallback?: string | null;
+  wrapInParens?: boolean;
+  includeBirthOnly?: boolean;
+  useUnknownBounds?: boolean;
+}
+
+/**
+ * Formats optional author birth/death years consistently across SEO hubs, directory cards,
+ * timeline badges, and bibliographic dossiers (keeps `formatAuthorWithLifespan` ASCII serialization separate).
+ */
+export function formatAuthorLifespan(
+  birthYear?: number | null,
+  deathYear?: number | null,
+  options: FormatAuthorLifespanOptions = {}
+): string | null {
+  const {
+    formatBce = false,
+    fallback = null,
+    wrapInParens = false,
+    includeBirthOnly = true,
+    useUnknownBounds = false,
+  } = options;
+
+  const hasBirth = typeof birthYear === 'number';
+  const hasDeath = typeof deathYear === 'number';
+  const fmtYear = (year: number): string =>
+    formatBce && year < 0 ? `${Math.abs(year)} BCE` : String(year);
+
+  let formatted: string | null = null;
+  if (useUnknownBounds) {
+    if (hasBirth || hasDeath) {
+      formatted = `${hasBirth ? fmtYear(birthYear) : '?'}–${hasDeath ? fmtYear(deathYear) : '?'}`;
+    }
+  } else if (hasBirth && hasDeath) {
+    formatted = `${fmtYear(birthYear)}–${fmtYear(deathYear)}`;
+  } else if (hasDeath) {
+    formatted = `d. ${fmtYear(deathYear)}`;
+  } else if (hasBirth && includeBirthOnly) {
+    formatted = `b. ${fmtYear(birthYear)}`;
+  }
+
+  if (!formatted) return fallback;
+  return wrapInParens ? ` (${formatted})` : formatted;
 }
 
 /**
@@ -800,6 +848,51 @@ export function truncateTextAtWordBoundary(rawText: string, maxLength: number): 
   const lastSpace = sliced.lastIndexOf(' ');
   const cutoff = lastSpace > Math.floor(maxLength * 0.45) ? sliced.slice(0, lastSpace) : sliced;
   return `${cutoff.replace(/[,;:\s]+$/, '')}…`;
+}
+
+export interface FeaturedBookPayloadInput {
+  id: number;
+  title: string;
+  authors?: Author[];
+  author?: string;
+  authorBirthYear?: number | null;
+  authorDeathYear?: number | null;
+  primarySubject?: string;
+  rawBook?: CatalogBook;
+}
+
+/**
+ * Normalizes a featured hero book (direct `CatalogBook`, wrapper with `rawBook`, or lightweight hero card)
+ * into a reader-ready `CatalogBook` payload with deterministic fallback ID selection.
+ */
+export function resolveFeaturedBookPayload(
+  featured: FeaturedBookPayloadInput | CatalogBook | undefined,
+  fallbackBook?: CatalogBook,
+  defaultBookId = 1342
+): { bookPayload: CatalogBook | null; bookId: number } {
+  if (featured) {
+    const featuredMeta = featured as FeaturedBookPayloadInput;
+    const isDirectCatalogBook = Array.isArray(featuredMeta.authors) && !featuredMeta.rawBook;
+    const bookPayload: CatalogBook = isDirectCatalogBook
+      ? (featured as CatalogBook)
+      : featuredMeta.rawBook ||
+        featuredHeroToCatalogBook(
+          {
+            id: featured.id,
+            title: featured.title,
+            author: featuredMeta.author,
+            authorBirthYear: featuredMeta.authorBirthYear,
+            authorDeathYear: featuredMeta.authorDeathYear,
+            primarySubject: featuredMeta.primarySubject,
+          },
+          { formats: {}, downloadCount: 50000 }
+        );
+    return { bookPayload, bookId: featured.id };
+  }
+  return {
+    bookPayload: fallbackBook ?? null,
+    bookId: fallbackBook?.id || defaultBookId,
+  };
 }
 
 /**

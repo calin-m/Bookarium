@@ -43,9 +43,12 @@ jobs:
           git diff --exit-code -- \
             docs/ARCHITECTURE.md \
             docs/architecture/ \
+            docs/CODEBASE_MAP.md \
             docs/GUTENBERG_PARSER.md \
             docs/SYSTEM_CONTRACTS.md \
+            docs/contracts/ \
             docs/GITHUB_ACTIONS.md \
+            docs/PIPELINE_GUIDE.md \
             CHANGELOG.md \
             ROADMAP.md \
             package.json \

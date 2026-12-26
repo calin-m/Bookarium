@@ -11,10 +11,10 @@ import { notFound } from 'next/navigation';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   LANGUAGE_HUBS,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   getLanguageHubByCode,
   pickVerifiedAuthorsForBooks,
   resolveOpenGraphLocale,
@@ -50,38 +50,14 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = ROUTES.LANGUAGE(hub.code);
-  return {
-    title: {
-      absolute: hub.metaTitle,
-    },
+  return buildDiscoveryPageMetadata({
+    title: hub.metaTitle,
+    useAbsoluteTitle: true,
     description: hub.metaDescription,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      type: 'website',
-      locale: resolveOpenGraphLocale([hub.code]),
-      siteName: SITE_CONFIG.NAME,
-      title: hub.metaTitle,
-      description: hub.metaDescription,
-      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
-      images: [
-        {
-          url: ROUTES.OG_SITE_CARD,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-          alt: hub.h1,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: hub.metaTitle,
-      description: hub.metaDescription,
-      images: [ROUTES.OG_SITE_CARD],
-    },
-  };
+    canonicalPath: ROUTES.LANGUAGE(hub.code),
+    ogAlt: hub.h1,
+    locale: resolveOpenGraphLocale([hub.code]),
+  });
 }
 
 export default async function LanguageHubPage({ params }: LanguageHubPageProps) {

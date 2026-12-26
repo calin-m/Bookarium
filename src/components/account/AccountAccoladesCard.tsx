@@ -12,15 +12,16 @@ import {
 } from 'lucide-react';
 import { ACCOLADES_CATALOG, ACCOLADE_CATEGORIES } from '@/config/accolades-config';
 import { AccoladeCategory, AccoladeId } from '@/types/accolades.types';
+import { useShallow } from 'zustand/react/shallow';
 import {
-  useHydratedAccolades,
+  useAccoladesStore,
   MAX_PINNED_ACCOLADES,
 } from '@/stores/useAccoladesStore';
-import { useHydratedHabits } from '@/stores/useHabitsStore';
-import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
+import { useHabitsStore } from '@/stores/useHabitsStore';
+import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
-import { useHydratedAnnotations } from '@/stores/useAnnotationStore';
-import { useHydratedFellowship } from '@/stores/useFellowshipStore';
+import { useAnnotationStore } from '@/stores/useAnnotationStore';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { buildAccoladeContext, evaluateAccolades } from '@/lib/accolades-engine';
 import { calculateCompletedBooksCount } from '@/lib/reading-analytics';
 import { Alert } from '@/components/ui/Alert';
@@ -61,23 +62,51 @@ export function AccountAccoladesCard({
   );
   const [pinLimitWarning, setPinLimitWarning] = useState<string | null>(null);
 
+  const hasMounted = useHasMounted();
+  const isHydrated = hasMounted;
+  const { allowHeavyMotion } = usePerformanceTier();
+  const enableStagger = hasMounted && allowHeavyMotion;
+
   const {
     unlockedAccolades,
     pinnedAccoladeIds,
     togglePin,
     syncWithCloud,
     evaluateAndUnlock,
-    isHydrated,
-  } = useHydratedAccolades();
-  const hasMounted = useHasMounted();
-  const { allowHeavyMotion } = usePerformanceTier();
-  const enableStagger = hasMounted && allowHeavyMotion;
+  } = useAccoladesStore(
+    useShallow((s) => ({
+      unlockedAccolades: s.unlockedAccolades,
+      pinnedAccoladeIds: s.pinnedAccoladeIds,
+      togglePin: s.togglePin,
+      syncWithCloud: s.syncWithCloud,
+      evaluateAndUnlock: s.evaluateAndUnlock,
+    }))
+  );
 
-  const habits = useHydratedHabits();
-  const bookshelf = useHydratedBookshelf();
+  const habits = useHabitsStore(
+    useShallow((s) => ({
+      annualGoal: s.annualGoal,
+      annualGoalYear: s.annualGoalYear,
+      activeDates: s.activeDates,
+      totalReadingSeconds: s.totalReadingSeconds,
+      totalListeningSeconds: s.totalListeningSeconds,
+      getStreakStats: s.getStreakStats,
+      getAnnualProgress: s.getAnnualProgress,
+    }))
+  );
+  const bookshelf = useBookshelfStore(
+    useShallow((s) => ({
+      savedBooks: s.savedBooks,
+      bookStatuses: s.bookStatuses,
+    }))
+  );
   const readingProgress = useReaderStore((s) => s.readingProgress);
-  const { annotations } = useHydratedAnnotations();
-  const { symposiums } = useHydratedFellowship();
+  const annotations = useAnnotationStore((s) => s.annotations);
+  const rawSymposiums = useFellowshipStore((s) => s.symposiums);
+  const symposiums = useMemo(
+    () => (hasMounted ? rawSymposiums : []),
+    [hasMounted, rawSymposiums]
+  );
 
   const completedBooksCount = useMemo(
     () => calculateCompletedBooksCount(bookshelf.bookStatuses, readingProgress),

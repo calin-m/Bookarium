@@ -11,8 +11,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { User } from '@supabase/supabase-js';
 import {
   useAuthStore,
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
+  hasVerifiedCloudSyncSession,
 } from '@/stores/useAuthStore';
 import { createUserSyncController } from '@/lib/sync-primitives';
 import type {
@@ -484,10 +483,7 @@ export function executeFetchFellowshipData(
 
       const supabase = createClient();
       if (!supabase) return;
-      if (
-        shouldVerifyCloudSession(supabase) &&
-        !(await verifyActiveCloudSession(supabase, userId))
-      ) {
+      if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
         return;
       }
 
@@ -706,8 +702,7 @@ export async function executeFlushPendingSymposiumProgress(
   const hasVerifiedCloudSession =
     !supabase ||
     !targetUserId ||
-    !shouldVerifyCloudSession(supabase) ||
-    (await verifyActiveCloudSession(supabase, targetUserId));
+    (await hasVerifiedCloudSyncSession(supabase, targetUserId));
 
   // If verifyActiveCloudSession detected an expired session and tore down local auth state,
   // do not re-populate cleared localStorage stores with the signed-out user's pending writes.

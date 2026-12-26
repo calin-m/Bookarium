@@ -104,6 +104,22 @@ function isLoopbackOriginUrl(parsed: URL): boolean {
   );
 }
 
+function shouldAllowLoopbackOrigin(canonicalFallback: string): boolean {
+  let fallbackIsLoopback = false;
+  try {
+    fallbackIsLoopback = isLoopbackOriginUrl(new URL(canonicalFallback));
+  } catch {
+    fallbackIsLoopback = false;
+  }
+
+  return (
+    process.env.VERCEL !== '1' &&
+    (process.env.NODE_ENV !== 'production' ||
+      fallbackIsLoopback ||
+      !process.env.NEXT_PUBLIC_SITE_URL?.trim())
+  );
+}
+
 export function resolveCanonicalAuthOrigin(
   currentOrigin?: string,
   configuredSiteUrl: string = SITE_CONFIG.SITE_URL
@@ -113,18 +129,7 @@ export function resolveCanonicalAuthOrigin(
     return canonicalFallback;
   }
 
-  let fallbackIsLoopback = false;
-  try {
-    fallbackIsLoopback = isLoopbackOriginUrl(new URL(canonicalFallback));
-  } catch {
-    fallbackIsLoopback = false;
-  }
-
-  const allowLoopbackOrigin =
-    process.env.VERCEL !== '1' &&
-    (process.env.NODE_ENV !== 'production' ||
-      fallbackIsLoopback ||
-      !process.env.NEXT_PUBLIC_SITE_URL?.trim());
+  const allowLoopbackOrigin = shouldAllowLoopbackOrigin(canonicalFallback);
 
   try {
     const parsed = new URL(currentOrigin);
@@ -166,12 +171,11 @@ export function resolveCanonicalShareOrigin(
     return canonicalFallback;
   }
 
+  const allowLoopbackOrigin = shouldAllowLoopbackOrigin(canonicalFallback);
+
   try {
     const parsed = new URL(currentOrigin);
-    if (
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:')
-    ) {
+    if (allowLoopbackOrigin && isLoopbackOriginUrl(parsed)) {
       return parsed.origin;
     }
 

@@ -1,10 +1,10 @@
 /**
  * @module src/lib/catalog/supabase-provider
- * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), and query builders (`supabase-query-builder.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`), a 24h `createOptionalDataCache` (`bookarium-translation-index-v1`, `tags: ['translations']`) + isolate `__bookariumTranslationIndexCache` capped at `MAX_IN_MEMORY_TRANSLATION_ROWS` (`10_000`), and `coalesceInFlightWithLeader` cold-miss coalescing.
+ * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), query builders (`supabase-query-builder.ts`), and the FRBR translation cluster index (`translation-cluster-index.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`) and `coalesceInFlightWithLeader` cold-miss coalescing.
  * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS via `catalog-mappers.ts`.
- * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (backing `resolveBookTranslationClusterEditions` with the 24h `bookarium-translation-index-v1` cache up to `MAX_IN_MEMORY_TRANSLATION_ROWS` with automatic fallback to 2-step indexed `eq('book_id')` -> `in('work_id')` queries on overflow, injected test clients, or mocks lacking `.range()`, enforcing `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout`, deduplicating multi-`work_id` editions with `is_original` OR-merge, and propagating `getBookTranslations` errors via `CatalogProviderError` `503`/`504` so caches never poison with `[]`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` / `coalesceInFlight` (`bounded-lru.ts`).
+ * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (re-exporting `resolveBookTranslationClusterEditions`, `clearBookTranslationIndexCache`, and `MAX_IN_MEMORY_TRANSLATION_ROWS` from `translation-cluster-index.ts`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` / `coalesceInFlight` (`bounded-lru.ts`).
  * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`bookshelf`/`languages`/`era`), route pure bookshelf and non-English language facet probes through `public.query_books_by_facet(...)` (transparently falling back on `PGRST202`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`48_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
- * @rationale Keeping SQL query builders, mappers, and hydrators modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
+ * @rationale Keeping SQL query builders, mappers, hydrators, and the translation cluster index modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087
  */
 
@@ -15,10 +15,8 @@ import type {
   CatalogQueryResult,
 } from '@/types/catalog.types';
 import { CatalogProviderError } from '@/types/catalog.types';
-import type { CatalogBook, Author } from '@/types/book.types';
 import type { Database, DatabaseBook } from '@/types/database.types';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
-import { buildR2BookFormats } from '@/lib/utils';
 import {
   isBookPublicDomainInJurisdiction,
   getJurisdictionRule,
@@ -28,21 +26,22 @@ import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { LITERARY_QUOTES } from '@/config/literary-quotes';
 import {
   BoundedLruCache,
-  coalesceInFlight,
   coalesceInFlightWithLeader,
 } from '@/lib/bounded-lru';
-import { createOptionalDataCache } from '@/lib/server-data-cache';
 import {
   CATALOG_METADATA_COLUMNS,
   CATALOG_WITH_QUOTES_COLUMNS,
   QUOTE_POOL_COLUMNS,
   DEFAULT_QUOTE_POOL_LIMIT,
+  QUOTE_POOL_ID_SCAN_SPECS,
   isSupportedR2MimeTypeFilter,
   isStatementTimeoutError,
-  filterValidBookPassages,
   mapDatabaseBookToCatalogBook,
+  mapQuotePoolRowsToCatalogBooks,
+  parseAuthorJsonArray,
   selectRotatingQuotePoolCandidateIds,
   sortQuoteEnrichedBooksDeterministically,
+  type CatalogMetadataRow,
 } from './catalog-mappers';
 import {
   warmBookMetadataCache,
@@ -56,6 +55,14 @@ import {
   buildCatalogSearchQuery,
   filterCatalogBatch,
 } from './supabase-query-builder';
+import {
+  TRANSLATIONS_QUERY_TIMEOUT_MS,
+  MAX_IN_MEMORY_TRANSLATION_ROWS,
+  clearBookTranslationIndexCache,
+  resolveBookTranslationClusterEditions,
+  applyOptionalAbortTimeout,
+  isAbortOrTimeoutFailure,
+} from './translation-cluster-index';
 
 export {
   isSupabaseConfigured,
@@ -65,13 +72,15 @@ export {
   DEFAULT_QUOTE_POOL_LIMIT,
   isSupportedR2MimeTypeFilter,
   isStatementTimeoutError,
-  filterValidBookPassages,
   mapDatabaseBookToCatalogBook,
   selectRotatingQuotePoolCandidateIds,
   sortQuoteEnrichedBooksDeterministically,
   clearClientCatalogHydrationCache,
   fetchCatalogBooksByIdsEdgeFirst,
   fetchCatalogBooksByIds,
+  MAX_IN_MEMORY_TRANSLATION_ROWS,
+  clearBookTranslationIndexCache,
+  resolveBookTranslationClusterEditions,
   type EdgeFirstBookHydrationOptions,
 };
 
@@ -84,344 +93,7 @@ export const MAX_CATALOG_OFFSET = 48_000;
 export const QUOTE_POOL_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const TRANSLATIONS_QUERY_TIMEOUT_MS = 4000;
 const MAX_CATALOG_CACHE_ENTRIES = 64;
-const TRANSLATION_INDEX_PAGE_SIZE = 1000;
-export const MAX_IN_MEMORY_TRANSLATION_ROWS = 10_000;
-const TRANSLATION_INDEX_TTL_MS = 24 * 60 * 60 * 1000;
-
-interface BookTranslationClusterEdition {
-  book_id: number;
-  language: string;
-  is_original: boolean;
-}
-
-interface BookTranslationIndexRow extends BookTranslationClusterEdition {
-  work_id: string;
-}
-
-interface SerializedBookTranslationIndex {
-  rows: BookTranslationIndexRow[];
-  overflowed: boolean;
-}
-
-interface CachedBookTranslationIndex {
-  byBookId: Map<number, string[]>;
-  byWorkId: Map<string, BookTranslationClusterEdition[]>;
-  overflowed: boolean;
-  expiresAt: number;
-}
-
-const TRANSLATION_INDEX_GLOBAL_KEY = '__bookariumTranslationIndexCache';
-const TRANSLATION_INDEX_INFLIGHT_KEY = '__bookariumTranslationIndexInFlight';
-
-function getGlobalTranslationIndexCache(): CachedBookTranslationIndex | null {
-  const store = globalThis as Record<string, unknown>;
-  const existing = store[TRANSLATION_INDEX_GLOBAL_KEY];
-  if (existing && typeof existing === 'object' && 'expiresAt' in existing) {
-    return existing as CachedBookTranslationIndex;
-  }
-  return null;
-}
-
-function setGlobalTranslationIndexCache(entry: CachedBookTranslationIndex | null): void {
-  const store = globalThis as Record<string, unknown>;
-  if (entry) {
-    store[TRANSLATION_INDEX_GLOBAL_KEY] = entry;
-  } else {
-    delete store[TRANSLATION_INDEX_GLOBAL_KEY];
-  }
-}
-
-function getGlobalTranslationIndexInFlight(): Map<string, Promise<CachedBookTranslationIndex>> {
-  const store = globalThis as Record<string, unknown>;
-  const existing = store[TRANSLATION_INDEX_INFLIGHT_KEY];
-  if (existing instanceof Map) {
-    return existing as Map<string, Promise<CachedBookTranslationIndex>>;
-  }
-  const created = new Map<string, Promise<CachedBookTranslationIndex>>();
-  store[TRANSLATION_INDEX_INFLIGHT_KEY] = created;
-  return created;
-}
-
-export function clearBookTranslationIndexCache(): void {
-  setGlobalTranslationIndexCache(null);
-  getGlobalTranslationIndexInFlight().clear();
-}
-
-function buildBookTranslationIndex(
-  serialized: SerializedBookTranslationIndex,
-  now: number
-): CachedBookTranslationIndex {
-  const byBookId = new Map<number, string[]>();
-  const byWorkId = new Map<string, BookTranslationClusterEdition[]>();
-
-  if (!serialized.overflowed) {
-    for (const row of serialized.rows) {
-      let workIds = byBookId.get(row.book_id);
-      if (!workIds) {
-        workIds = [];
-        byBookId.set(row.book_id, workIds);
-      }
-      if (!workIds.includes(row.work_id)) {
-        workIds.push(row.work_id);
-      }
-
-      let editions = byWorkId.get(row.work_id);
-      if (!editions) {
-        editions = [];
-        byWorkId.set(row.work_id, editions);
-      }
-      editions.push({
-        book_id: row.book_id,
-        language: row.language,
-        is_original: Boolean(row.is_original),
-      });
-    }
-  }
-
-  return {
-    byBookId,
-    byWorkId,
-    overflowed: serialized.overflowed,
-    expiresAt: now + TRANSLATION_INDEX_TTL_MS,
-  };
-}
-
-function resolveEditionsFromIndex(
-  index: CachedBookTranslationIndex,
-  bookId: number
-): BookTranslationClusterEdition[] {
-  const workIds = index.byBookId.get(bookId);
-  if (!workIds || workIds.length === 0) {
-    return [];
-  }
-  const dedupedEditions = new Map<number, BookTranslationClusterEdition>();
-  for (const workId of workIds) {
-    const workEditions = index.byWorkId.get(workId);
-    if (!workEditions) continue;
-    for (const ed of workEditions) {
-      const existing = dedupedEditions.get(ed.book_id);
-      if (!existing) {
-        dedupedEditions.set(ed.book_id, {
-          book_id: ed.book_id,
-          language: ed.language,
-          is_original: Boolean(ed.is_original),
-        });
-      } else if (ed.is_original && !existing.is_original) {
-        existing.is_original = true;
-      }
-    }
-  }
-  return Array.from(dedupedEditions.values());
-}
-
-async function fetchAllBookTranslationRowsRaw(
-  supabase: SupabaseClient<Database>,
-  timeoutMs: number,
-  maxRows: number,
-  firstPageSelect?: ReturnType<ReturnType<SupabaseClient<Database>['from']>['select']>
-): Promise<SerializedBookTranslationIndex> {
-  const rows: BookTranslationIndexRow[] = [];
-  const safeMaxRows = Math.max(1, maxRows);
-  let offset = 0;
-
-  while (rows.length <= safeMaxRows) {
-    const pageLimit = Math.min(TRANSLATION_INDEX_PAGE_SIZE, safeMaxRows - rows.length + 1);
-    const selectBuilder =
-      offset === 0 && firstPageSelect
-        ? firstPageSelect
-        : supabase.from('book_translations').select('work_id, book_id, language, is_original');
-    const query = applyOptionalAbortTimeout(
-      selectBuilder.range(offset, offset + pageLimit - 1),
-      timeoutMs
-    );
-    const { data, error } = await query;
-
-    if (error) {
-      throw new CatalogProviderError(
-        `Supabase translations index lookup error: ${error.message || 'Unknown error'}`,
-        isAbortOrTimeoutFailure(error) ? 504 : 503,
-        'supabase'
-      );
-    }
-
-    const batch = (data ?? []) as BookTranslationIndexRow[];
-    if (batch.length === 0) {
-      return { rows, overflowed: false };
-    }
-
-    rows.push(...batch);
-    if (rows.length > safeMaxRows) {
-      return { rows: [], overflowed: true };
-    }
-
-    if (batch.length < pageLimit) {
-      return { rows, overflowed: false };
-    }
-    offset += batch.length;
-  }
-
-  return { rows: [], overflowed: true };
-}
-
-const fetchCachedBookTranslationIndex = createOptionalDataCache(
-  async (): Promise<SerializedBookTranslationIndex> =>
-    fetchAllBookTranslationRowsRaw(
-      createClient(),
-      TRANSLATIONS_QUERY_TIMEOUT_MS,
-      MAX_IN_MEMORY_TRANSLATION_ROWS
-    ),
-  ['bookarium-translation-index-v1'],
-  { revalidate: 86400, tags: ['translations'] }
-);
-
-async function queryBookTranslationClusterIndexed(
-  supabase: SupabaseClient<Database>,
-  bookId: number,
-  timeoutMs: number
-): Promise<BookTranslationClusterEdition[]> {
-  // 1. Fetch work_id(s) for the target book
-  const workQuery = applyOptionalAbortTimeout(
-    supabase.from('book_translations').select('work_id').eq('book_id', bookId),
-    timeoutMs
-  );
-  const { data: workMappings, error: workErr } = await workQuery;
-
-  if (workErr) {
-    throw new CatalogProviderError(
-      `Supabase translations work lookup error: ${workErr.message || 'Unknown error'}`,
-      isAbortOrTimeoutFailure(workErr) ? 504 : 503,
-      'supabase'
-    );
-  }
-  if (!workMappings || workMappings.length === 0) {
-    return [];
-  }
-
-  const workIds = (workMappings as { work_id: string }[]).map((w) => w.work_id);
-
-  // 2. Fetch all edition book_ids in the same work(s) (Defense 1: IN subquery defense)
-  const clusterQuery = applyOptionalAbortTimeout(
-    supabase
-      .from('book_translations')
-      .select('book_id, language, is_original')
-      .in('work_id', workIds),
-    timeoutMs
-  );
-  const { data: clusterEditions, error: clusterErr } = await clusterQuery;
-
-  if (clusterErr) {
-    throw new CatalogProviderError(
-      `Supabase translations cluster lookup error: ${clusterErr.message || 'Unknown error'}`,
-      isAbortOrTimeoutFailure(clusterErr) ? 504 : 503,
-      'supabase'
-    );
-  }
-  if (!clusterEditions || clusterEditions.length === 0) {
-    return [];
-  }
-
-  const dedupedEditions = new Map<number, BookTranslationClusterEdition>();
-  for (const ed of clusterEditions as BookTranslationClusterEdition[]) {
-    const existing = dedupedEditions.get(ed.book_id);
-    if (!existing) {
-      dedupedEditions.set(ed.book_id, {
-        book_id: ed.book_id,
-        language: ed.language,
-        is_original: Boolean(ed.is_original),
-      });
-    } else if (ed.is_original && !existing.is_original) {
-      existing.is_original = true;
-    }
-  }
-  return Array.from(dedupedEditions.values());
-}
-
-/**
- * Resolves deduplicated FRBR cluster editions for `bookId` using the 24h cached
- * `bookarium-translation-index-v1` table snapshot when enabled and within
- * `MAX_IN_MEMORY_TRANSLATION_ROWS`, falling back transparently to the 2-step indexed
- * lookup on overflow, injected test clients, or mocks lacking `.range()`.
- */
-export async function resolveBookTranslationClusterEditions(
-  supabase: SupabaseClient<Database>,
-  bookId: number,
-  options?: { timeoutMs?: number; useGlobalCache?: boolean; maxRows?: number }
-): Promise<BookTranslationClusterEdition[]> {
-  const timeoutMs = options?.timeoutMs ?? TRANSLATIONS_QUERY_TIMEOUT_MS;
-  const maxRows = options?.maxRows ?? MAX_IN_MEMORY_TRANSLATION_ROWS;
-  const useGlobalCache = Boolean(options?.useGlobalCache);
-
-  if (useGlobalCache && isSupabaseConfigured()) {
-    const now = Date.now();
-    const cachedIndex = getGlobalTranslationIndexCache();
-    if (cachedIndex && cachedIndex.expiresAt > now) {
-      if (!cachedIndex.overflowed) {
-        return resolveEditionsFromIndex(cachedIndex, bookId);
-      }
-      return queryBookTranslationClusterIndexed(supabase, bookId, timeoutMs);
-    }
-
-    const firstPageSelect = process.env.VITEST
-      ? supabase.from('book_translations').select('work_id, book_id, language, is_original')
-      : undefined;
-    const canUseRangePath =
-      !process.env.VITEST ||
-      typeof (firstPageSelect as { range?: unknown } | undefined)?.range === 'function';
-
-    if (canUseRangePath) {
-      const index = await coalesceInFlight(
-        getGlobalTranslationIndexInFlight(),
-        'global',
-        async () => {
-          const serialized = process.env.VITEST
-            ? await fetchAllBookTranslationRowsRaw(supabase, timeoutMs, maxRows, firstPageSelect)
-            : await fetchCachedBookTranslationIndex();
-          const built = buildBookTranslationIndex(serialized, Date.now());
-          setGlobalTranslationIndexCache(built);
-          return built;
-        }
-      );
-
-      if (!index.overflowed) {
-        return resolveEditionsFromIndex(index, bookId);
-      }
-      return queryBookTranslationClusterIndexed(supabase, bookId, timeoutMs);
-    }
-  }
-
-  return queryBookTranslationClusterIndexed(supabase, bookId, timeoutMs);
-}
-
-function applyOptionalAbortTimeout<T>(query: T, timeoutMs: number): T {
-  const maybeAbortable = query as T & { abortSignal?: (signal: AbortSignal) => T };
-  if (maybeAbortable && typeof maybeAbortable.abortSignal === 'function') {
-    return maybeAbortable.abortSignal(AbortSignal.timeout(timeoutMs));
-  }
-  return query;
-}
-
-function isAbortOrTimeoutFailure(err: unknown): boolean {
-  if (isStatementTimeoutError(err)) return true;
-  if (!err || typeof err !== 'object') return false;
-  const name = (err as { name?: unknown }).name;
-  if (name === 'AbortError' || name === 'TimeoutError') {
-    return true;
-  }
-  const message =
-    typeof (err as { message?: unknown }).message === 'string'
-      ? (err as { message: string }).message
-      : '';
-  const hint =
-    typeof (err as { hint?: unknown }).hint === 'string'
-      ? (err as { hint: string }).hint
-      : '';
-  return (
-    /^(?:AbortError|TimeoutError)\b|aborted due to timeout/i.test(message) ||
-    /request was aborted/i.test(hint)
-  );
-}
 
 interface CatalogQueryCacheEntry {
   result: CatalogQueryResult;
@@ -624,13 +296,8 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             ...FEATURED_HERO_BOOKS.map((b) => b.id),
             ...LITERARY_QUOTES.map((q) => q.bookId),
           ]);
-          const idScanSpecs = [
-            { col: 'download_count', scanLimit: 500 },
-            { col: 'id', scanLimit: 64 },
-          ] as const;
-
           const scanResults = await Promise.all(
-            idScanSpecs.map(async (spec) => {
+            QUOTE_POOL_ID_SCAN_SPECS.map(async (spec) => {
               let idSelect = supabase.from('books').select('id');
               if (idSelect && typeof idSelect.eq === 'function') {
                 idSelect = idSelect.eq('copyright', false);
@@ -687,48 +354,9 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           this.lastHealthCheckTime = Date.now();
           this.lastHealthCheckResult = true;
 
-          const books: CatalogBook[] = [];
-          for (const row of data) {
-            if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
-            if (row.copyright === true) continue;
-            const rowWithQuotes = row as { quotes?: unknown; quote0?: unknown; quote1?: unknown };
-            const rawQuotes = Array.isArray(rowWithQuotes.quotes)
-              ? rowWithQuotes.quotes
-              : [rowWithQuotes.quote0, rowWithQuotes.quote1].filter(Boolean);
-            const validPassages = filterValidBookPassages(rawQuotes);
-            if (validPassages.length === 0) continue;
-
-            const rawContentFormat = (row as { content_format?: unknown }).content_format;
-            const contentFormat: CatalogBook['content_format'] =
-              rawContentFormat === 'txt' ||
-              rawContentFormat === 'epub' ||
-              rawContentFormat === 'html_zip' ||
-              rawContentFormat === 'none'
-                ? rawContentFormat
-                : undefined;
-
-            books.push({
-              id: row.id,
-              title: row.title,
-              authors: Array.isArray(row.authors)
-                ? (row.authors as unknown as CatalogBook['authors'])
-                : [],
-              translators: Array.isArray(row.translators)
-                ? (row.translators as unknown as CatalogBook['translators'])
-                : [],
-              subjects: Array.isArray(row.subjects) ? row.subjects : [],
-              bookshelves: Array.isArray((row as { bookshelves?: string[] }).bookshelves)
-                ? ((row as { bookshelves: string[] }).bookshelves)
-                : [],
-              languages: Array.isArray(row.languages) ? row.languages : ['en'],
-              copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
-              media_type: 'Text',
-              formats: buildR2BookFormats(row.id, contentFormat),
-              ...(contentFormat ? { content_format: contentFormat } : {}),
-              download_count: typeof row.download_count === 'number' ? row.download_count : 0,
-              quotes: validPassages.slice(0, 2),
-            });
-          }
+          const books = mapQuotePoolRowsToCatalogBooks(
+            data as ReadonlyArray<Record<string, unknown>>
+          );
 
           const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
 
@@ -829,7 +457,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             offset: number,
             batchLimit: number,
             includeCount: boolean
-          ): Promise<{ data: DatabaseBook[]; count: number | null }> => {
+          ): Promise<{ data: CatalogMetadataRow[]; count: number | null }> => {
             const facetParams = buildCatalogFacetRpcParams(
               options,
               jurisdictionRule,
@@ -844,9 +472,9 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
                 const rpcRows = (Array.isArray(rpcRes.data)
                   ? rpcRes.data
                   : []) as Database['public']['Functions']['query_books_by_facet']['Returns'];
-                const cleanedRows = rpcRows.map((row) => {
+                const cleanedRows: CatalogMetadataRow[] = rpcRows.map((row) => {
                   const { total_count: _total, ...bookRow } = row;
-                  return bookRow as unknown as DatabaseBook;
+                  return bookRow;
                 });
                 const resolvedCount = includeCount
                   ? rpcRows.length > 0 && rpcRows[0].total_count !== null
@@ -883,7 +511,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               );
             }
             return {
-              data: (res.data || []) as unknown as DatabaseBook[],
+              data: (res.data || []) as unknown as CatalogMetadataRow[],
               count: res.count ?? null,
             };
           };
@@ -907,7 +535,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
           this.lastHealthCheckTime = Date.now();
           this.lastHealthCheckResult = true;
 
-          const rawRows: DatabaseBook[] = data;
+          const rawRows: CatalogMetadataRow[] = data;
           const initialBatch = filterCatalogBatch(rawRows, options, country, currentYear);
           const finalResults = [...initialBatch.validBooks];
           let totalFiltered = initialBatch.restrictedCount;
@@ -932,7 +560,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               iterations++;
               const deficit = targetValidCount - finalResults.length;
               const fetchBatch = Math.max(deficit * 2, 24);
-              let rawBackfill: DatabaseBook[];
+              let rawBackfill: CatalogMetadataRow[];
               try {
                 const backfillRes = await runFacetOrTableQuery(nextOffset, fetchBatch, false);
                 rawBackfill = backfillRes.data;
@@ -1119,10 +747,8 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             const evalInput = {
               id: b.id,
               title: b.title,
-              authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
-              translators: Array.isArray(b.translators)
-                ? (b.translators as unknown as Author[])
-                : [],
+              authors: parseAuthorJsonArray(b.authors),
+              translators: parseAuthorJsonArray(b.translators),
               copyright: b.copyright ?? false,
             };
             return (
@@ -1136,10 +762,8 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
               {
                 id: b.id,
                 title: b.title,
-                authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
-                translators: Array.isArray(b.translators)
-                  ? (b.translators as unknown as Author[])
-                  : [],
+                authors: parseAuthorJsonArray(b.authors),
+                translators: parseAuthorJsonArray(b.translators),
                 copyright: b.copyright ?? false,
               },
               country

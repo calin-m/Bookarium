@@ -2,7 +2,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import {
+  CompendiumAuthorsGridPanel,
+  CompendiumHubDirectoryGrid,
   CompendiumPaginationFooter,
+  CompendiumTaxonomyGridPanel,
   CompendiumTimelinePanel,
 } from './CompendiumArchivePanels';
 import type { CompendiumTimelineBucket } from '@/lib/compendium-utils';
@@ -156,6 +159,64 @@ describe('CompendiumArchivePanels', () => {
 
     fireEvent.click(screen.getByTestId('compendium-timeline-author-leo-tolstoy'));
     expect(onOpenAuthor).toHaveBeenCalledWith('Tolstoy, Leo, graf');
+  });
+
+  it('renders Authors, shared Taxonomy, and Hub Directory grids cleanly', () => {
+    const onOpenAuthor = vi.fn();
+    render(
+      <>
+        <CompendiumAuthorsGridPanel
+          authors={sampleBuckets[0].authors}
+          browseMode="pagination"
+          currentPage={1}
+          pageSize={24}
+          visibleCount={24}
+          onPageChange={vi.fn()}
+          onPageSizeChange={vi.fn()}
+          onBrowseModeChange={vi.fn()}
+          onShowMore={vi.fn()}
+          onOpenAuthor={onOpenAuthor}
+        />
+        <CompendiumTaxonomyGridPanel
+          items={[
+            {
+              kind: 'reading_list',
+              slug: 'harvard-classics',
+              raw_value: 'Harvard Classics',
+              label: 'Harvard Classics',
+              book_count: 50,
+              us_book_count: 50,
+            },
+          ]}
+          browseMode="pagination"
+          currentPage={1}
+          pageSize={24}
+          visibleCount={24}
+          onPageChange={vi.fn()}
+          onPageSizeChange={vi.fn()}
+          onBrowseModeChange={vi.fn()}
+          onShowMore={vi.fn()}
+        />
+        <CompendiumHubDirectoryGrid kind="genres" genres={[{ slug: 'fiction', label: 'Fiction' }]} />
+        <CompendiumHubDirectoryGrid
+          kind="languages"
+          languages={[{ code: 'en', label: 'English', englishName: 'English' }]}
+        />
+        <CompendiumHubDirectoryGrid kind="eras" />
+      </>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Jane Austen/i }));
+    expect(onOpenAuthor).toHaveBeenCalledWith('Austen, Jane');
+    expect(screen.getByRole('link', { name: /Harvard Classics/i })).toHaveAttribute(
+      'href',
+      '/collections/harvard-classics'
+    );
+    expect(screen.getByRole('link', { name: /Fiction\s*Explore genre/i })).toHaveAttribute(
+      'href',
+      '/genres/fiction'
+    );
+    expect(screen.getByRole('link', { name: /English/i })).toHaveAttribute('href', '/languages/en');
   });
 
   it('handles Prev, focus/blur/invalid jump clamping, BCE/single-date lifespans, and empty timeline buckets', () => {

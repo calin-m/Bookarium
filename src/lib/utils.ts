@@ -2,7 +2,7 @@
  * @module src/lib/utils
  * @scope Core presentation, R2 asset URL derivation, protocol sanitization, raster image magic-byte inspection, author/LCSH normalization, and Tailwind class-merge utilities.
  * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to safe same-origin paths, `https:` URLs, `blob:` URLs, and raster base64 `data:` images (upgrading/falling back SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
- * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` or `/covers/<id>.jpg` paths when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; preserve lineage suffixes cleanly in `formatAuthorName`.
+ * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` or `/covers/<id>.jpg` paths when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; unify lineage/nobility suffix and lifespan handling in `formatAuthorName` and cover visual states in `getBookCoverStateClasses`.
  * @rationale Eliminating runtime Gutenberg cover URLs, unverified non-raster cover payloads, and unsafe data/script URIs at the normalization boundary prevents browser mirror hotlinking, SVG/HTML content spoofing, and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
  * @adr ADR-070, ADR-080, ADR-084, ADR-087, ADR-089
  */
@@ -427,13 +427,31 @@ export function truncate(text: string, maxLength: number): string {
   return (lastSpace > 0 ? sub.slice(0, lastSpace) : sub) + '...';
 }
 
-const LINEAGE_SUFFIX_REGEX = /^(jr\.?|sr\.?|père|fils|ii|iii|iv|v)$/i;
+/**
+ * Returns unified Tailwind opacity/grayscale utility classes for book cover images
+ * across restricted-jurisdiction and offline-unavailable states.
+ */
+export function getBookCoverStateClasses({
+  isRestricted,
+  isUnavailableOffline,
+}: {
+  isRestricted?: boolean;
+  isUnavailableOffline?: boolean;
+}): string {
+  if (isRestricted) return 'grayscale opacity-80 contrast-[1.05]';
+  if (isUnavailableOffline) return 'opacity-65 grayscale-[35%]';
+  return '';
+}
+
+const AUTHOR_LINEAGE_SUFFIX_REGEX = /^(?:jr\.?|sr\.?|père|fils|ii|iii|iv|v|phd|md|esq\.?)$/i;
+const AUTHOR_NOBILITY_SUFFIX_REGEX = /^(?:graf|comte|baron|sir|saint|st\.?)$/i;
 
 /**
- * Formats a raw author name (e.g. "Fitzgerald, F. Scott (Francis Scott)" or "Austen, Jane, 1775-1817")
- * into natural reading order (e.g. "F. Scott Fitzgerald", "Jane Austen", "Henry James, Jr.").
+ * Formats a raw author name (e.g. "Fitzgerald, F. Scott (Francis Scott)", "Austen, Jane, 1775-1817",
+ * or "Tolstoy, Leo, graf") into natural reading order (e.g. "F. Scott Fitzgerald", "Jane Austen",
+ * "Henry James, Jr.", "Leo Tolstoy"), matching `sync-gutenberg-catalog.js` `formatTaxonomyLabel`.
  */
-export function formatAuthorName(rawName?: string): string {
+export function formatAuthorName(rawName?: string | null): string {
   if (!rawName || typeof rawName !== 'string') return '';
   let cleaned = rawName;
   // Strip parenthesized expansions e.g. "(Francis Scott)", "(Samuel Clemens)"
@@ -444,8 +462,10 @@ export function formatAuthorName(rawName?: string): string {
   cleaned = cleaned.replace(/[\(\[\,]\s*-?\d{1,4}\s*[-–—]\s*-?\d{1,4}\s*[\)\]]?/g, '').trim();
   // Strip single-bound death/birth suffixes like ", d. 1817" or ", b. 1775"
   cleaned = cleaned.replace(/[\(\[\,]\s*(?:d\.|died|death|b\.|born|birth)\s*-?\d{1,4}\s*[\)\]]?/gi, '').trim();
-  // Strip trailing punctuation
-  cleaned = cleaned.replace(/[,;]+$/, '').trim();
+  // Collapse whitespace and strip trailing punctuation
+  cleaned = cleaned.replace(/\s+/g, ' ').replace(/[,;]+$/, '').trim();
+
+  if (!cleaned) return '';
 
   if (cleaned.includes(',')) {
     const parts = cleaned
@@ -453,14 +473,22 @@ export function formatAuthorName(rawName?: string): string {
       .map((part) => part.trim())
       .filter(Boolean);
 
-    if (parts.length >= 3 && LINEAGE_SUFFIX_REGEX.test(parts[parts.length - 1])) {
-      const suffix = parts.pop()!;
-      const surname = parts[0];
-      const givenNames = parts.slice(1).join(' ');
-      return `${givenNames} ${surname}, ${suffix}`;
+    if (parts.length >= 3) {
+      const last = parts[parts.length - 1];
+      if (AUTHOR_LINEAGE_SUFFIX_REGEX.test(last)) {
+        const suffix = parts.pop()!;
+        const surname = parts[0];
+        const givenNames = parts.slice(1).join(' ');
+        return `${givenNames} ${surname}, ${suffix}`.replace(/\s+/g, ' ').trim();
+      }
+      if (AUTHOR_NOBILITY_SUFFIX_REGEX.test(last)) {
+        parts.pop();
+      }
+    } else if (parts.length === 2 && AUTHOR_LINEAGE_SUFFIX_REGEX.test(parts[1])) {
+      return `${parts[0]}, ${parts[1]}`.replace(/\s+/g, ' ').trim();
     }
 
-    return parts.reverse().join(' ');
+    return parts.reverse().join(' ').replace(/\s+/g, ' ').trim();
   }
   return cleaned;
 }

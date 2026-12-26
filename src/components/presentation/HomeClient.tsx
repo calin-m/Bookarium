@@ -1,8 +1,20 @@
 'use client';
 
+/**
+ * @module src/components/presentation/HomeClient
+ * @scope Primary client workspace shell coordinating Catalog browse/search, Bookshelf, Favorites, Notebook, Bookmarks, and lazy-loaded Focus Reader views while registering live state with persistent `<AppShellChromeProvider />`.
+ * @invariant Synchronize URL query parameters and `lastCatalogUrl` memory with `useAppShellChrome`, keep `<Navbar />` mounted once under `(app)/layout.tsx` (falling back to standalone `<Navbar />` outside the provider), and render directional view slides via `HEADER_VIEW_ORDER` and `pendingDirectionRef`.
+ * @rationale Centralizes multi-view client navigation and lazy reader orchestration in one component beneath the zero-remount app shell chrome.
+ * @adr ADR-008, ADR-080, ADR-093
+ */
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/presentation/Navbar';
+import {
+  useAppShellChrome,
+  useRegisterAppShellChrome,
+} from '@/components/presentation/AppShellChromeProvider';
 import { HeroSearch } from '@/components/presentation/HeroSearch';
 import { StickyCatalogToolbar, type ActiveFilterChip } from '@/components/presentation/StickyCatalogToolbar';
 import { BookGrid, type BookViewMode } from '@/components/presentation/BookGrid';
@@ -20,8 +32,9 @@ import { CatalogOfflineView } from '@/components/presentation/CatalogOfflineView
 import { HomeOverlays } from '@/components/presentation/HomeOverlays';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Footer } from '@/components/presentation/Footer';
-import { useBooks, usePrefetchNextPage } from '@/hooks/queries/useBooks';
+import { useBooks } from '@/hooks/queries/useBooks';
 import { useCatalogFilters, type CatalogView, extractReaderBookIdFromPath } from '@/hooks/useCatalogFilters';
+import { useCatalogWindowedPagination } from '@/hooks/useCatalogWindowedPagination';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
 import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
@@ -45,8 +58,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { CollectionToolbar } from '@/components/presentation/CollectionToolbar';
 import { BookshelfShelfControls } from '@/components/presentation/bookshelf/BookshelfShelfControls';
 import { Pagination } from '@/components/ui/Pagination';
-import { smartScrollToContent } from '@/lib/scroll-utils';
-import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
+import { resolveFeaturedBookPayload } from '@/lib/book-metadata';
 import { FAVORITES_SHELF_ID } from '@/lib/book-sorting';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
@@ -68,8 +80,16 @@ export interface HomeClientProps {
 function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const {
+    hasPersistentShell,
+    consumePendingNavigationDirection,
+    setLastCatalogUrl,
+  } = useAppShellChrome();
   const dirParam = searchParams.get('dir');
-  const initialSwipeDir = dirParam === 'forward' || dirParam === 'backward' ? dirParam : null;
+  const [initialSwipeDir] = useState<'forward' | 'backward' | null>(() => {
+    if (dirParam === 'forward' || dirParam === 'backward') return dirParam;
+    return consumePendingNavigationDirection();
+  });
   const hasMounted = useHasMounted();
   const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
   const rawBookshelfViewMode = usePreferencesStore((s) => s.bookshelfViewMode);
@@ -183,6 +203,36 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
     }
   }, [activeView, offlineReaderBookId]);
 
+  // Remember latest filtered/paginated Catalog URL for returning from /compendium or /account (CN-10)
+  useEffect(() => {
+    if (activeView !== 'catalog' || offlineReaderBookId) return;
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (topic) params.set('topic', topic);
+    if (bookshelf) params.set('bookshelf', bookshelf);
+    if (language) params.set('language', language);
+    if (era) params.set('era', era);
+    if (sort && sort !== 'descending') params.set('sort', sort);
+    if (format) params.set('format', format);
+    if (page > 1) params.set('page', String(page));
+    if (pageSize !== 12) params.set('size', String(pageSize));
+    const qs = params.toString();
+    setLastCatalogUrl(qs ? `/?${qs}` : null);
+  }, [
+    activeView,
+    offlineReaderBookId,
+    search,
+    topic,
+    bookshelf,
+    language,
+    era,
+    sort,
+    format,
+    page,
+    pageSize,
+    setLastCatalogUrl,
+  ]);
+
   const isDefaultCatalogSeedEligible = Boolean(
     initialCatalogData &&
       !isOffline &&
@@ -294,6 +344,9 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
       if (view === 'account') {
         const dir = activeView === 'catalog' ? 'backward' : 'forward';
         router.push(`${ROUTES.ACCOUNT}?dir=${dir}`);
+      } else if (view === 'compendium') {
+        const dir = activeView === 'catalog' ? 'forward' : 'backward';
+        router.push(`${ROUTES.COMPENDIUM}?dir=${dir}`);
       } else if (view === 'catalog') {
         clearTransition();
         setActiveView('catalog');
@@ -326,80 +379,51 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
     pageSize,
   });
 
-  // Windowed Chunk Sub-Pagination Calculations
-  const subPagesPerBatch = Math.max(1, Math.floor(24 / pageSize));
-  const subIndex = (page - 1) % subPagesPerBatch;
-  const sliceStart = subIndex * pageSize;
-  const sliceEnd = sliceStart + pageSize;
-  const hasNextSubPage = Boolean(booksData?.results && sliceEnd < booksData.results.length);
-  const hasNextPage = isOffline
-    ? hasNextOfflinePage
-    : hasNextSubPage || Boolean(booksData?.next);
-
-  // Predictive Next-Page Prefetching (triggers when approaching next upstream 24-batch)
-  const isUnfilteredDefaultBrowse =
-    !search && !topic && !bookshelf && !language && !era && !format;
-  const isApproachingBatchEnd = subIndex >= Math.max(0, subPagesPerBatch - 1);
-  const prefetchNextPage = usePrefetchNextPage(
+  const {
+    displayedBooks,
+    isDisplayLoading,
+    isDisplayError,
+    hasNextSubPage,
+    hasNextPage,
+    prefetchNextPage,
+    scrollToCatalogSection,
+    scrollToCollectionContent,
+    handlePageChange,
+    handleViewModeChange,
+    handlePageSizeChange,
+    handleApplyFiltersWithScroll,
+    handleResetAllFiltersWithScroll,
+    handleSortToggleWithScrollLock,
+  } = useCatalogWindowedPagination({
+    activeView,
+    isOffline,
+    booksData,
+    isLoading,
+    isFetching,
+    isError,
     queryParams,
-    !isOffline && activeView === 'catalog' && isApproachingBatchEnd && Boolean(booksData?.next),
-    { enableIdlePrefetch: isUnfilteredDefaultBrowse }
-  );
-
-  const pendingPageScrollRef = React.useRef<number | null>(null);
-  const pendingSortScrollLockRef = React.useRef<number | null>(null);
-
-  const scrollToCatalogSection = () => {
-    if (typeof window !== 'undefined') {
-      const el = document.getElementById('catalog-section');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
-  };
-
-  const scrollToCollectionContent = () => {
-    if (typeof window !== 'undefined') {
-      const didScroll = smartScrollToContent('catalog-section', { offsetTop: 80 });
-      if (!didScroll) {
-        scrollToCatalogSection();
-      }
-    }
-  };
-
-  const handlePageChange = (newPage: number) => {
-    const resolvedPage =
-      !isOffline &&
-      activeView === 'catalog' &&
-      newPage > page &&
-      !hasNextSubPage &&
-      Boolean(booksData?.next)
-        ? (Math.floor((page - 1) / subPagesPerBatch) + 1) * subPagesPerBatch + 1
-        : newPage;
-    pendingPageScrollRef.current = resolvedPage;
-    setPage(resolvedPage);
-    scrollToCatalogSection();
-  };
-
-  const handleViewModeChange = (mode: 'grid' | 'shelf') => {
-    setViewMode(mode);
-    scrollToCatalogSection();
-  };
-
-  const handlePageSizeChange = (newSize: number) => {
-    setPageSize(newSize);
-    scrollToCatalogSection();
-  };
-
-  const handleApplyFiltersWithScroll = (filters: Parameters<typeof handleApplyFilters>[0]) => {
-    handleApplyFilters(filters);
-    scrollToCatalogSection();
-  };
-
-  const handleResetAllFiltersWithScroll = () => {
-    handleResetAllFilters();
-    scrollToCatalogSection();
-  };
+    page,
+    pageSize,
+    search,
+    topic,
+    bookshelf,
+    language,
+    era,
+    format,
+    sort,
+    paginatedOfflineCatalogBooks,
+    hasNextOfflinePage,
+    paginatedSavedBooks,
+    isViewingFavorites,
+    missingFavoriteIds,
+    isHealing,
+    setPage,
+    setPageSize,
+    setViewMode,
+    handleSortChange,
+    handleApplyFilters,
+    handleResetAllFilters,
+  });
 
   // Convert chips for toolbar interface
   const toolbarChips: ActiveFilterChip[] = activeFilterChips.map((chip) => ({
@@ -410,72 +434,6 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
       scrollToCatalogSection();
     },
   }));
-
-  // Derive displayed books with windowed sub-page slicing based on active view
-  let displayedBooks = isOffline
-    ? paginatedOfflineCatalogBooks
-    : (booksData?.results || []).slice(sliceStart, sliceEnd);
-  let isDisplayLoading = isOffline ? false : isLoading || isFetching;
-  let isDisplayError = isOffline ? false : isError;
-
-  if (activeView === 'bookshelf') {
-    displayedBooks = paginatedSavedBooks;
-    isDisplayLoading = isViewingFavorites && missingFavoriteIds.length > 0 && isHealing;
-    isDisplayError = false;
-  }
-
-  // Defensive sub-page auto-clamp: if deep-linked/hydrated on an unpopulated trailing slice of a partial
-  // 32-item API batch (e.g. ?page=3 when batch only holds 14 items), snap cleanly to the last populated sub-page.
-  useEffect(() => {
-    if (
-      activeView === 'catalog' &&
-      !isOffline &&
-      !isDisplayLoading &&
-      !isDisplayError &&
-      booksData &&
-      booksData.results.length > 0 &&
-      sliceStart >= booksData.results.length
-    ) {
-      const batchStartPage = Math.floor((page - 1) / subPagesPerBatch) * subPagesPerBatch + 1;
-      const lastPopulatedOffset = Math.max(0, Math.ceil(booksData.results.length / pageSize) - 1);
-      const clampedPage = batchStartPage + lastPopulatedOffset;
-      if (clampedPage !== page) {
-        setPage(clampedPage);
-      }
-    }
-  }, [
-    activeView,
-    isOffline,
-    isDisplayLoading,
-    isDisplayError,
-    booksData,
-    sliceStart,
-    page,
-    subPagesPerBatch,
-    pageSize,
-    setPage,
-  ]);
-
-  useEffect(() => {
-    if (!isDisplayLoading && pendingPageScrollRef.current !== null) {
-      if (pendingPageScrollRef.current === page) {
-        scrollToCatalogSection();
-      }
-      pendingPageScrollRef.current = null;
-    }
-  }, [isDisplayLoading, page]);
-
-  useEffect(() => {
-    if (pendingSortScrollLockRef.current === null || isDisplayLoading) return;
-    const targetY = pendingSortScrollLockRef.current;
-    const rafId = requestAnimationFrame(() => {
-      pendingSortScrollLockRef.current = null;
-      if (typeof window !== 'undefined' && Math.abs((window.scrollY || 0) - targetY) > 2) {
-        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
-      }
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [isDisplayLoading, booksData]);
 
   const handleGridDownloadClick = useCallback((book: CatalogBook) => {
     setSelectedDownloadBook(book);
@@ -517,6 +475,58 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
     VIEW_CONTENT_CONFIG[activeView as 'catalog' | 'bookshelf'] ||
     VIEW_CONTENT_CONFIG.catalog;
 
+  const handleNavbarBrandReset = useCallback(() => {
+    setLastCatalogUrl(null);
+    handleResetAllFilters();
+    setCollectionSearchQuery('');
+    setShelfPage(1);
+  }, [setLastCatalogUrl, handleResetAllFilters, setCollectionSearchQuery, setShelfPage]);
+
+  const handleNavbarViewChange = useCallback(
+    (view: CatalogView) => {
+      if (view === activeView) {
+        // User clicked the already-active view tab in navbar: reset page to 1 & scroll to top
+        if (view === 'catalog') {
+          setPage(1);
+        } else if (view === 'bookshelf') {
+          setShelfPage(1);
+        }
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+
+      if (view === 'catalog') {
+        // Asymmetric policy: Returning to catalog is instant with zero animation for maximum speed
+        clearTransition();
+      } else {
+        // Navigating to Bookshelf or between collections: Directional slide
+        triggerOrderedTransition(NAVBAR_TRANSITION_ORDER, activeView, view);
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+      }
+      setActiveView(view);
+    },
+    [activeView, setPage, setShelfPage, clearTransition, triggerOrderedTransition, setActiveView]
+  );
+
+  const navbarHasShadow = !(
+    activeView === 'catalog' &&
+    (!isOffline || resolvedOfflineBooks.length > 0) &&
+    isDocked
+  );
+
+  useRegisterAppShellChrome({
+    activeView,
+    isVisible: isHeaderVisible,
+    hasShadow: navbarHasShadow,
+    hidden: Boolean(offlineReaderBookId),
+    onViewChange: handleNavbarViewChange,
+    onBrandReset: handleNavbarBrandReset,
+  });
+
   if (offlineReaderBookId) {
     return (
       <React.Suspense fallback={<div className="min-h-dvh bg-background" />}>
@@ -532,48 +542,15 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
     >
-      <Navbar
-        activeView={activeView}
-        onBrandReset={() => {
-          handleResetAllFilters();
-          setCollectionSearchQuery('');
-          setShelfPage(1);
-        }}
-        onViewChange={(view) => {
-          if (view === activeView) {
-            // User clicked the already-active view tab in navbar: reset page to 1 & scroll to top
-            if (view === 'catalog') {
-              setPage(1);
-            } else if (view === 'bookshelf') {
-              setShelfPage(1);
-            }
-            if (typeof window !== 'undefined') {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-            return;
-          }
-
-          if (view === 'catalog') {
-            // Asymmetric policy: Returning to catalog is instant with zero animation for maximum speed
-            clearTransition();
-          } else {
-            // Navigating to Bookshelf or between collections: Directional slide
-            triggerOrderedTransition(NAVBAR_TRANSITION_ORDER, activeView, view);
-            if (typeof window !== 'undefined') {
-              window.scrollTo({ top: 0, behavior: 'instant' });
-            }
-          }
-          setActiveView(view);
-        }}
-        isVisible={isHeaderVisible}
-        hasShadow={
-          !(
-            activeView === 'catalog' &&
-            (!isOffline || resolvedOfflineBooks.length > 0) &&
-            isDocked
-          )
-        }
-      />
+      {!hasPersistentShell && (
+        <Navbar
+          activeView={activeView}
+          onBrandReset={handleNavbarBrandReset}
+          onViewChange={handleNavbarViewChange}
+          isVisible={isHeaderVisible}
+          hasShadow={navbarHasShadow}
+        />
+      )}
 
       <main
         className="flex-1 transition-all duration-300 touch-pan-y overflow-x-clip"
@@ -588,40 +565,14 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
             onLanguageChange={handleLanguageChange}
             featuredBook={isOffline && resolvedOfflineBooks.length > 0 ? resolvedOfflineBooks[0] : undefined}
             onReadFeaturedBook={(featured) => {
-              if (featured) {
-                const featuredMeta = featured as {
-                  rawBook?: CatalogBook;
-                  authors?: CatalogBook['authors'];
-                  author?: string;
-                  authorBirthYear?: number;
-                  authorDeathYear?: number;
-                  primarySubject?: string;
-                };
-                const isDirectCatalogBook =
-                  Array.isArray(featuredMeta.authors) && !featuredMeta.rawBook;
-                const bookPayload: CatalogBook = isDirectCatalogBook
-                  ? (featured as CatalogBook)
-                  : featuredMeta.rawBook ||
-                    featuredHeroToCatalogBook(
-                      {
-                        id: featured.id,
-                        title: featured.title,
-                        author: featuredMeta.author,
-                        authorBirthYear: featuredMeta.authorBirthYear,
-                        authorDeathYear: featuredMeta.authorDeathYear,
-                        primarySubject: featuredMeta.primarySubject,
-                      },
-                      { formats: {}, downloadCount: 50000 }
-                    );
+              const { bookPayload, bookId } = resolveFeaturedBookPayload(
+                featured,
+                displayedBooks[0]
+              );
+              if (bookPayload) {
                 useReaderStore.getState().openReader(bookPayload);
-                router.push(ROUTES.READ(featured.id));
-                return;
               }
-              const targetBook = displayedBooks[0];
-              if (targetBook) {
-                useReaderStore.getState().openReader(targetBook);
-              }
-              router.push(ROUTES.READ(targetBook?.id || 1342));
+              router.push(ROUTES.READ(bookId));
             }}
           />
         )}
@@ -653,12 +604,7 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
             onSearchToggle={() => setIsCatalogSearchOpen((prev) => !prev)}
             searchQuery={search}
             currentSort={sort}
-            onSortToggle={() => {
-              if (typeof window !== 'undefined') {
-                pendingSortScrollLockRef.current = window.scrollY || window.pageYOffset || 0;
-              }
-              handleSortChange(sort === 'popular' ? 'descending' : 'popular');
-            }}
+            onSortToggle={handleSortToggleWithScrollLock}
           />
         )}
 

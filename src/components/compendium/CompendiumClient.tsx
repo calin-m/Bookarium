@@ -3,38 +3,30 @@
 /**
  * @module src/components/compendium/CompendiumClient
  * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
- * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 12h `['catalog-taxonomies']` React Query cache, synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+ * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on the A–Z jump bar, `CompendiumBottomDock`, and `CompendiumAuthorStats`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
  * @rationale Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
  * @adr ADR-080, ADR-086, ADR-090, ADR-093
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
-  BarChart3,
-  BookOpen,
   CalendarRange,
   Compass,
   Feather,
-  Filter,
   Globe,
   Hourglass,
   Layers,
   ListChecks,
-  Search,
-  Sparkles,
   WifiOff,
-  X,
 } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import type { CatalogTaxonomiesResponse } from '@/types/catalog.types';
 import { ROUTES } from '@/config/routes';
+import type { NavViewId } from '@/config/views.config';
 import { LITERARY_ERAS } from '@/config/catalog-filters';
 import {
-  ERA_HUBS,
   GENRE_HUBS,
   LANGUAGE_HUBS,
   buildAuthorSearchQuery,
@@ -50,32 +42,28 @@ import {
   type CompendiumAuthorSort,
   type CompendiumTaxonomySort,
 } from '@/lib/compendium-utils';
-import { useAuthorStats, useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
+import { useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
 import { useBooks } from '@/hooks/queries/useBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
+import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
+import { useTouchDevice } from '@/hooks/useTouchDevice';
+import { useScrollDirection } from '@/hooks/useScrollDirection';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { Navbar } from '@/components/presentation/Navbar';
+import {
+  useAppShellChrome,
+  useRegisterAppShellChrome,
+} from '@/components/presentation/AppShellChromeProvider';
 import { Footer } from '@/components/presentation/Footer';
 import { CompendiumBookDossier } from '@/components/compendium/CompendiumBookDossier';
-
-const CompendiumAuthorStats = dynamic(
-  () =>
-    import('@/components/compendium/CompendiumAuthorStats').then(
-      (mod) => mod.CompendiumAuthorStats
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm font-mono text-muted-foreground">
-        Loading author statistics…
-      </div>
-    ),
-  }
-);
-
-type AuthorSubTab = 'bibliography' | 'statistics';
+import { CompendiumAuthorBibliographyView } from '@/components/compendium/CompendiumAuthorBibliographyView';
+import { CompendiumDirectoryFilterBar } from '@/components/compendium/CompendiumDirectoryFilterBar';
 import {
-  CompendiumPaginationFooter,
+  CompendiumAuthorsGridPanel,
+  CompendiumHubDirectoryGrid,
+  CompendiumTaxonomyGridPanel,
   CompendiumTimelinePanel,
 } from '@/components/compendium/CompendiumArchivePanels';
 import {
@@ -85,13 +73,9 @@ import {
   type CompendiumPageSize,
 } from '@/components/compendium/CompendiumFilterDrawer';
 import { CompendiumBottomDock } from '@/components/compendium/CompendiumBottomDock';
-import { CollectionSortDropdown, type SortOption } from '@/components/presentation/CollectionSortDropdown';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
-import { formatAuthorNames } from '@/lib/utils';
 
 export type CompendiumTab =
   | 'authors'
@@ -102,6 +86,8 @@ export type CompendiumTab =
   | 'eras'
   | 'timeline';
 
+import { useRouter, useSearchParams } from 'next/navigation';
+
 const TABS: ReadonlyArray<{ id: CompendiumTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'authors', label: 'Authors', icon: Feather },
   { id: 'reading_lists', label: 'Reading Lists', icon: ListChecks },
@@ -110,36 +96,6 @@ const TABS: ReadonlyArray<{ id: CompendiumTab; label: string; icon: React.Compon
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'eras', label: 'Historical Eras', icon: Hourglass },
   { id: 'timeline', label: 'Timeline', icon: CalendarRange },
-];
-
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-
-const AUTHOR_SORT_OPTIONS: SortOption[] = [
-  { value: 'books_desc', label: 'Most Books' },
-  { value: 'name_asc', label: 'Name A–Z' },
-  { value: 'name_desc', label: 'Name Z–A' },
-  { value: 'birth_asc', label: 'Earliest Born' },
-  { value: 'death_desc', label: 'Latest Deceased' },
-];
-
-const TAXONOMY_SORT_OPTIONS: SortOption[] = [
-  { value: 'books_desc', label: 'Most Volumes' },
-  { value: 'name_asc', label: 'Name A–Z' },
-  { value: 'name_desc', label: 'Name Z–A' },
-];
-
-const BIB_SORT_OPTIONS: SortOption[] = [
-  { value: 'popular', label: 'Most Popular' },
-  { value: 'descending', label: 'Newest Added' },
-  { value: 'ascending', label: 'Oldest Archive ID' },
-];
-
-const ERA_FILTER_OPTIONS: SortOption[] = [
-  { value: '', label: 'All Eras' },
-  ...LITERARY_ERAS.filter((era) => era.id).map((era) => ({
-    value: era.id,
-    label: era.label,
-  })),
 ];
 
 function parseCompendiumTab(raw: string | null): CompendiumTab {
@@ -163,15 +119,6 @@ function parseBookIdParam(raw: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function formatLifespanLabel(birthYear?: number | null, deathYear?: number | null): string | null {
-  if (typeof birthYear === 'number' && typeof deathYear === 'number') {
-    return `${birthYear}–${deathYear}`;
-  }
-  if (typeof deathYear === 'number') return `d. ${deathYear}`;
-  if (typeof birthYear === 'number') return `b. ${birthYear}`;
-  return null;
-}
-
 export const COMPENDIUM_DEFAULT_PAGE_SIZE: CompendiumPageSize = 24;
 
 export interface CompendiumClientProps {
@@ -184,6 +131,22 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
+  const { hasPersistentShell, consumePendingNavigationDirection } = useAppShellChrome();
+  const dirParam = searchParams.get('dir');
+  const [initialSwipeDir] = useState<'forward' | 'backward' | null>(() => {
+    if (dirParam === 'forward' || dirParam === 'backward') return dirParam;
+    return consumePendingNavigationDirection();
+  });
+  const { setSwipeDirection, transitionClassName, handleTransitionAnimationEnd } =
+    useViewSwipeTransition({
+      initialDirection: initialSwipeDir,
+      dirParam,
+      initialTransitioning: Boolean(initialSwipeDir),
+      idleTransitionClassName: '',
+    });
+  const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
+  const { isHeaderVisible } = useScrollDirection({ enabled: stickyScrollEnabled });
+  const isTouchDevice = useTouchDevice();
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const { country } = useJurisdiction();
   const directoryTopRef = useRef<HTMLDivElement | null>(null);
@@ -206,58 +169,11 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const [authorSort, setAuthorSort] = useState<CompendiumAuthorSort>('books_desc');
   const [taxonomySort, setTaxonomySort] = useState<CompendiumTaxonomySort>('books_desc');
   const [bibSort, setBibSort] = useState<'popular' | 'descending' | 'ascending'>('popular');
-  const [authorSubTab, setAuthorSubTab] = useState<AuthorSubTab>('bibliography');
-  const [prevAuthorForSubTab, setPrevAuthorForSubTab] = useState<string | null>(() =>
-    searchParams.get('author')?.trim() || null
-  );
-
-  if (selectedAuthorParam !== prevAuthorForSubTab) {
-    setPrevAuthorForSubTab(selectedAuthorParam);
-    setAuthorSubTab('bibliography');
-  }
   const [selectedTimelineBucketId, setSelectedTimelineBucketId] = useState('');
   const [cachedSelectedBook, setCachedSelectedBook] = useState<CatalogBook | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [browseMode, setBrowseMode] = useState<CompendiumBrowseMode>('pagination');
   const [pageSize, setPageSize] = useState<CompendiumPageSize>(COMPENDIUM_DEFAULT_PAGE_SIZE);
-
-  // Staged inline filter-bar drafts committed on form submit ("Filter" button or Enter)
-  const [draftQuery, setDraftQuery] = useState(query);
-  const [draftMinBooksInput, setDraftMinBooksInput] = useState(minBooksInput);
-  const [draftEraId, setDraftEraId] = useState(selectedEraId);
-  const [draftAuthorSort, setDraftAuthorSort] = useState<CompendiumAuthorSort>(authorSort);
-  const [draftTaxonomySort, setDraftTaxonomySort] = useState<CompendiumTaxonomySort>(taxonomySort);
-
-  const [prevInlineSync, setPrevInlineSync] = useState({
-    query,
-    minBooksInput,
-    selectedEraId,
-    authorSort,
-    taxonomySort,
-  });
-  if (
-    prevInlineSync.query !== query ||
-    prevInlineSync.minBooksInput !== minBooksInput ||
-    prevInlineSync.selectedEraId !== selectedEraId ||
-    prevInlineSync.authorSort !== authorSort ||
-    prevInlineSync.taxonomySort !== taxonomySort
-  ) {
-    setPrevInlineSync({ query, minBooksInput, selectedEraId, authorSort, taxonomySort });
-    setDraftQuery(query);
-    setDraftMinBooksInput(minBooksInput);
-    setDraftEraId(selectedEraId);
-    setDraftAuthorSort(authorSort);
-    setDraftTaxonomySort(taxonomySort);
-  }
-
-  const handleSubmitInlineFilters = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setQuery(draftQuery);
-    setMinBooksInput(draftMinBooksInput);
-    setSelectedEraId(draftEraId);
-    setAuthorSort(draftAuthorSort);
-    setTaxonomySort(draftTaxonomySort);
-  };
 
   const windowKey = `${activeTab}|${query}|${selectedLetter}|${selectedEraId}|${minBooks}|${authorSort}|${taxonomySort}|${selectedTimelineBucketId}|${pageSize}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
@@ -494,16 +410,6 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     ? 'Sort A–Z'
     : 'Sort by most volumes';
 
-  const sliceItems = <T,>(items: readonly T[]) => {
-    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-    const safePage = Math.max(1, Math.min(currentPage, totalPages));
-    if (browseMode === 'pagination') {
-      const start = (safePage - 1) * pageSize;
-      return { items: items.slice(start, start + pageSize), safePage };
-    }
-    return { items: items.slice(0, visibleCount), safePage };
-  };
-
   const selectedAuthorSlug = useMemo(
     () => (selectedAuthorParam ? normalizeAuthorSlug(selectedAuthorParam) : ''),
     [selectedAuthorParam]
@@ -558,14 +464,6 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     [authorBooksResponse, selectedAuthorParam]
   );
 
-  const authorStatsQuery = useAuthorStats(selectedAuthorTaxonomy?.slug, {
-    enabled:
-      Boolean(selectedAuthorParam) &&
-      authorSubTab === 'statistics' &&
-      Boolean(selectedAuthorTaxonomy?.slug) &&
-      !isNetworkOffline,
-  });
-
   const navigateCompendium = (next: {
     tab?: CompendiumTab;
     author?: string | null;
@@ -609,45 +507,70 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     navigateCompendium({ author: authorName, book: null });
   };
 
-  const renderBookTile = (book: CatalogBook) => (
-    <button
-      key={book.id}
-      type="button"
-      data-testid={`compendium-book-item-${book.id}`}
-      onClick={() => handleOpenBookDossier(book)}
-      className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all flex flex-col justify-between gap-3 cursor-pointer"
-    >
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase text-muted-foreground">
-          <span>#{book.id}</span>
-          <span>{book.content_format === 'epub' ? 'EPUB' : book.content_format === 'html_zip' ? 'HTML' : 'TXT'}</span>
-        </div>
-        <h3 className="font-serif font-bold text-base leading-snug text-foreground line-clamp-2">
-          {book.title}
-        </h3>
-        <p className="text-xs font-sans text-muted-foreground truncate">
-          {formatAuthorNames(book.authors) || 'Anonymous'}
-        </p>
-      </div>
-      <div className="flex items-center justify-between text-[11px] font-mono text-primary">
-        <span>Inspect Edition</span>
-        {typeof book.download_count === 'number' && book.download_count > 0 && (
-          <span className="text-muted-foreground">
-            {book.download_count.toLocaleString('en-US')} reads
-          </span>
-        )}
-      </div>
-    </button>
-  );
+  const handleSameTabReset = () => {
+    setCachedSelectedBook(null);
+    setSelectedAuthorParam(null);
+    setSelectedBookId(null);
+    setPageState({ key: windowKey, page: 1 });
+    if (typeof window !== 'undefined') {
+      const currentRelative = `${window.location.pathname}${window.location.search}`;
+      if (currentRelative !== ROUTES.COMPENDIUM && typeof window.history?.pushState === 'function') {
+        window.history.pushState(null, '', ROUTES.COMPENDIUM);
+      }
+      if (typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: resolveAccessibleScrollBehavior('smooth') });
+      }
+    }
+  };
+
+  useRegisterAppShellChrome({
+    activeView: 'compendium',
+    isVisible: isHeaderVisible,
+    hasShadow: true,
+    onCompendiumSameTabReset: handleSameTabReset,
+  });
+
+  const { handleTouchStart, handleTouchEnd, handleTouchCancel } = useMobileViewSwipe({
+    activeView: 'compendium',
+    onViewChange: (view) => {
+      if (view === 'catalog') {
+        router.push(`${ROUTES.HOME}?dir=backward`);
+      } else if (view === 'bookshelf') {
+        router.push(`${ROUTES.VIEW('bookshelf')}?dir=forward`);
+      } else if (view === 'account') {
+        router.push(ROUTES.ACCOUNT);
+      } else if (view !== 'compendium') {
+        router.push(ROUTES.VIEW(view as NavViewId));
+      }
+    },
+    onSwipeDirection: setSwipeDirection,
+    enabled: isTouchDevice && !isFilterDrawerOpen && selectedBookId === null,
+  });
 
   return (
-    <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-      <Navbar
-        activeView="compendium"
-        onViewChange={(view) => router.push(ROUTES.VIEW(view))}
-      />
+    <div
+      className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme touch-pan-y overflow-x-clip"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
+    >
+      {!hasPersistentShell && (
+        <Navbar
+          activeView="compendium"
+          isVisible={isHeaderVisible}
+          onViewChange={(view) => router.push(ROUTES.VIEW(view))}
+          onCompendiumClick={(e) => {
+            e.preventDefault();
+            handleSameTabReset();
+          }}
+        />
+      )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      <main
+        data-view-transition-stage="true"
+        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8 touch-pan-y overflow-x-clip ${transitionClassName}`}
+        onAnimationEnd={handleTransitionAnimationEnd}
+      >
         {selectedBookId !== null ? (
           <CompendiumBookDossier
             bookId={selectedBookId}
@@ -733,169 +656,27 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
 
         {/* Author Bibliography Mode (?author=...) */}
         {selectedAuthorParam ? (
-          <div className="space-y-8 pb-20" data-testid="compendium-author-view">
-            {/* Author Metadata + Contemporaries */}
-            <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-                      {formatLifespanLabel(
-                        selectedAuthorTaxonomy?.birth_year,
-                        selectedAuthorTaxonomy?.death_year
-                      ) || 'Archive Contributor'}
-                    </span>
-                    {selectedAuthorTaxonomy && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/10 text-primary font-semibold">
-                        {selectedAuthorTaxonomy.book_count.toLocaleString('en-US')} indexed volumes
-                      </span>
-                    )}
-                  </div>
-                  {selectedAuthorTaxonomy && (
-                    <Link
-                      href={ROUTES.AUTHOR(selectedAuthorTaxonomy.slug)}
-                      prefetch={false}
-                      className="text-xs font-mono text-primary hover:underline underline-offset-4 inline-flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      Canonical Author Hub →
-                    </Link>
-                  )}
-                </div>
-              </div>
-
-              {contemporaries.length > 0 && (
-                <div className="space-y-2 pt-3 border-t border-border">
-                  <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Literary Contemporaries (Overlapping Lifespans)
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {contemporaries.map((peer) => {
-                      const peerDisplay = formatAuthorDisplayName(peer.label) || peer.label;
-                      const peerYears = formatLifespanLabel(peer.birth_year, peer.death_year);
-                      return (
-                        <button
-                          key={peer.slug}
-                          type="button"
-                          onClick={() => handleOpenAuthor(peer.raw_value || peerDisplay)}
-                          className="px-2.5 py-1 rounded-full border border-border bg-background hover:border-primary/50 hover:text-primary text-xs font-sans transition-colors cursor-pointer"
-                        >
-                          {peerDisplay}
-                          {peerYears ? <span className="text-muted-foreground ml-1">({peerYears})</span> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </section>
-
-            {/* Author View Sub-Tabs: Bibliography (default) | Statistics */}
-            <EditorialUnderlineTabs<AuthorSubTab>
-              variant="underline"
-              ariaLabel="Author view sections"
-              navRole={null}
-              buttonRole={null}
-              selectionAttr="aria-pressed"
-              compactPadding
-              activeTab={authorSubTab}
-              onSelectTab={setAuthorSubTab}
-              tabs={[
-                {
-                  id: 'bibliography',
-                  label: 'Bibliography',
-                  testId: 'compendium-author-tab-bibliography',
-                  icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-                },
-                {
-                  id: 'statistics',
-                  label: 'Statistics',
-                  testId: 'compendium-author-tab-statistics',
-                  icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-                },
-              ]}
-            />
-
-            {/* Works by Author / Statistics */}
-            {isLoadingAuthorBooks || isPlaceholderAuthorBooks ? (
-              <div className="py-12 text-center text-sm font-mono text-muted-foreground">
-                Loading works for {selectedAuthorDisplayName}…
-              </div>
-            ) : isAuthorBooksError ? (
-              <div className="py-12 text-center text-sm font-mono text-destructive">
-                Unable to load works right now. Please try again.
-              </div>
-            ) : authorSubTab === 'statistics' ? (
-              <CompendiumAuthorStats
-                authorDisplayName={selectedAuthorDisplayName}
-                country={country}
-                worksByAuthor={bibliography.worksByAuthor}
-                relatedWorksCount={bibliography.relatedWorks.length}
-                authorTaxonomy={selectedAuthorTaxonomy}
-                allAuthors={taxonomies.authors}
-                contemporaries={contemporaries}
-                fullStats={authorStatsQuery.data?.stats ?? null}
-                isLoadingFullStats={authorStatsQuery.isFetching}
-                onSelectBook={handleOpenBookDossier}
-                onSelectBookId={(nextBookId) => {
-                  setCachedSelectedBook(null);
-                  navigateCompendium({ book: nextBookId });
-                }}
-                onSelectAuthor={handleOpenAuthor}
-              />
-            ) : (
-              <>
-                <section className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-xl font-serif font-bold flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-primary" />
-                      Works by {selectedAuthorDisplayName} ({bibliography.worksByAuthor.length})
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <CollectionSortDropdown
-                        value={bibSort}
-                        onChange={(val) =>
-                          setBibSort(val as 'popular' | 'descending' | 'ascending')
-                        }
-                        options={BIB_SORT_OPTIONS}
-                        ariaLabel="Sort author bibliography"
-                        dataTestId="compendium-bib-sort-dropdown"
-                        selectTestId="compendium-bib-sort-select"
-                      />
-                      <Link
-                        href={`/?search=${encodeURIComponent(selectedAuthorDisplayName)}`}
-                        prefetch={false}
-                        className="text-xs font-mono text-primary hover:underline underline-offset-4 whitespace-nowrap"
-                      >
-                        Open in Catalog →
-                      </Link>
-                    </div>
-                  </div>
-
-                  {bibliography.worksByAuthor.length === 0 ? (
-                    <p className="text-sm text-muted-foreground font-sans rounded-xl border border-border bg-card p-6">
-                      No exact author matches were cleared for {country} in this search batch.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                      {bibliography.worksByAuthor.map(renderBookTile)}
-                    </div>
-                  )}
-                </section>
-
-                {bibliography.relatedWorks.length > 0 && (
-                  <section className="space-y-4 pt-4 border-t border-border">
-                    <h2 className="text-lg font-serif font-bold text-muted-foreground">
-                      Mentioned & Related Works ({bibliography.relatedWorks.length})
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                      {bibliography.relatedWorks.map(renderBookTile)}
-                    </div>
-                  </section>
-                )}
-              </>
-            )}
-          </div>
+          <CompendiumAuthorBibliographyView
+            selectedAuthorParam={selectedAuthorParam}
+            selectedAuthorDisplayName={selectedAuthorDisplayName}
+            selectedAuthorTaxonomy={selectedAuthorTaxonomy}
+            allAuthors={taxonomies.authors}
+            contemporaries={contemporaries}
+            country={country}
+            isNetworkOffline={isNetworkOffline}
+            bibSort={bibSort}
+            onBibSortChange={setBibSort}
+            bibliography={bibliography}
+            isLoadingAuthorBooks={isLoadingAuthorBooks}
+            isPlaceholderAuthorBooks={isPlaceholderAuthorBooks}
+            isAuthorBooksError={isAuthorBooksError}
+            onOpenAuthor={handleOpenAuthor}
+            onOpenBookDossier={handleOpenBookDossier}
+            onOpenBookById={(nextBookId) => {
+              setCachedSelectedBook(null);
+              navigateCompendium({ book: nextBookId });
+            }}
+          />
         ) : (
           /* Directory Explorer Mode */
           <div ref={directoryTopRef} className="space-y-6 scroll-mt-20" data-testid="compendium-directory-view">
@@ -921,364 +702,82 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               })}
             />
 
-            {/* Inline Filter & Sort Form (CollectionToolbar-aligned; drawer opens from bottom dock) */}
-            {activeTab !== 'eras' && (
-              <form
-                onSubmit={handleSubmitInlineFilters}
-                data-testid="compendium-filter-form"
-                className="relative z-10 flex flex-col md:flex-row md:items-center items-stretch justify-between gap-2 sm:gap-3 p-2.5 sm:p-3 bg-card border border-border rounded-xl shadow-booksaw"
-              >
-                <Input
-                  variant="search"
-                  type="text"
-                  data-testid="compendium-search-input"
-                  containerClassName="flex-1 min-w-0 md:min-w-[220px]"
-                  icon={<Search className="w-4 h-4" aria-hidden="true" />}
-                  iconWrapperClassName="left-3 top-1/2 -translate-y-1/2 justify-center"
-                  value={draftQuery}
-                  onChange={(e) => setDraftQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setDraftQuery('');
-                      setQuery('');
-                    }
-                  }}
-                  onClear={() => {
-                    setDraftQuery('');
-                    setQuery('');
-                  }}
-                  showClear={Boolean(draftQuery.trim() || query.trim())}
-                  clearAriaLabel="Clear search"
-                  clearTitle="Clear search (Esc)"
-                  clearButtonClassName="right-2.5 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
-                  clearIcon={<X className="w-3.5 h-3.5" />}
-                  rightAdornment={
-                    (query.trim() || activeFilterCount > 0) && activeTabCounts ? (
-                      <span
-                        data-testid="compendium-filter-count-badge"
-                        className="text-[10px] sm:text-[11px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border select-none"
-                        aria-live="polite"
-                      >
-                        {activeTabCounts.filtered} / {activeTabCounts.total}
-                      </span>
-                    ) : undefined
-                  }
-                  placeholder={`Filter ${activeTab.replace('_', ' ')}…`}
-                  aria-label={`Filter ${activeTab.replace('_', ' ')}`}
-                  className={`w-full h-9 pl-9 ${
-                    (query.trim() || activeFilterCount > 0) && activeTabCounts
-                      ? 'pr-24'
-                      : 'pr-8'
-                  } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 placeholder:truncate transition-all shadow-2xs`}
-                />
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {(activeTab === 'authors' || activeTab === 'timeline') && (
-                    <div className="relative w-28 sm:w-32 shrink-0">
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        value={draftMinBooksInput}
-                        onChange={(e) =>
-                          setDraftMinBooksInput(e.target.value.replace(/\D/g, '').slice(0, 3))
-                        }
-                        onClear={() => {
-                          setDraftMinBooksInput('');
-                          setMinBooksInput('');
-                        }}
-                        showClear={Boolean(draftMinBooksInput || minBooksInput)}
-                        clearAriaLabel="Clear minimum books"
-                        clearButtonClassName="right-1.5 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
-                        clearIcon={<X className="w-3 h-3" />}
-                        placeholder="Min books"
-                        aria-label="Minimum books per author"
-                        data-testid="compendium-min-books-input"
-                        className="w-full h-9 pl-3 pr-7 text-xs font-mono rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 transition-all shadow-2xs"
-                      />
-                    </div>
-                  )}
-
-                  {activeTab === 'authors' && (
-                    <>
-                      <CollectionSortDropdown
-                        value={draftEraId}
-                        onChange={setDraftEraId}
-                        options={ERA_FILTER_OPTIONS}
-                        ariaLabel="Filter authors by historical era"
-                        icon={<Hourglass className="w-3.5 h-3.5" aria-hidden="true" />}
-                        dataTestId="compendium-era-dropdown"
-                        selectTestId="compendium-era-select"
-                        className="min-w-[130px] sm:min-w-[155px]"
-                      />
-
-                      <CollectionSortDropdown
-                        value={draftAuthorSort}
-                        onChange={(val) => setDraftAuthorSort(val as CompendiumAuthorSort)}
-                        options={AUTHOR_SORT_OPTIONS}
-                        ariaLabel="Sort authors"
-                        dataTestId="compendium-author-sort-dropdown"
-                        selectTestId="compendium-author-sort-select"
-                        className="min-w-[135px] sm:min-w-[160px]"
-                      />
-                    </>
-                  )}
-
-                  {(activeTab === 'reading_lists' || activeTab === 'categories') && (
-                    <CollectionSortDropdown
-                      value={draftTaxonomySort}
-                      onChange={(val) => setDraftTaxonomySort(val as CompendiumTaxonomySort)}
-                      options={TAXONOMY_SORT_OPTIONS}
-                      ariaLabel="Sort directory items"
-                      dataTestId="compendium-taxonomy-sort-dropdown"
-                      selectTestId="compendium-taxonomy-sort-select"
-                      className="min-w-[140px] sm:min-w-[165px]"
-                    />
-                  )}
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="sm"
-                      data-testid="compendium-apply-filters-btn"
-                      className="h-9 px-3.5 text-xs font-mono uppercase tracking-wider font-bold gap-1.5 rounded-lg shrink-0"
-                    >
-                      <Filter className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Filter</span>
-                    </Button>
-
-                    {(activeFilterCount > 0 || Boolean(query.trim())) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleResetFilters}
-                        data-testid="compendium-clear-filters-btn"
-                        aria-label="Clear compendium filters"
-                        title="Clear compendium filters"
-                        className="h-9 px-2.5 rounded-lg shrink-0"
-                      >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </form>
-            )}
-
-            {/* A-Z Alphabet Jump Bar (Authors) */}
-            {activeTab === 'authors' && (
-              <div className="flex flex-wrap items-center gap-1" aria-label="Filter authors by initial letter">
-                <button
-                  type="button"
-                  onClick={() => setSelectedLetter('')}
-                  className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
-                    selectedLetter === ''
-                      ? 'border-primary bg-primary text-primary-foreground font-bold'
-                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  All
-                </button>
-                {ALPHABET.map((letter) => (
-                  <button
-                    key={letter}
-                    type="button"
-                    onClick={() => setSelectedLetter(selectedLetter === letter ? '' : letter)}
-                    className={`w-7 h-7 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
-                      selectedLetter === letter
-                        ? 'border-primary bg-primary text-primary-foreground font-bold'
-                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {letter}
-                  </button>
-                ))}
-              </div>
-            )}
+            <CompendiumDirectoryFilterBar
+              activeTab={activeTab}
+              query={query}
+              minBooksInput={minBooksInput}
+              selectedEraId={selectedEraId}
+              selectedLetter={selectedLetter}
+              authorSort={authorSort}
+              taxonomySort={taxonomySort}
+              activeFilterCount={activeFilterCount}
+              activeTabCounts={activeTabCounts}
+              onCommitFilters={(next) => {
+                setQuery(next.query);
+                setMinBooksInput(next.minBooksInput);
+                setSelectedEraId(next.eraId);
+                setAuthorSort(next.authorSort);
+                setTaxonomySort(next.taxonomySort);
+              }}
+              onClearQuery={() => setQuery('')}
+              onClearMinBooks={() => setMinBooksInput('')}
+              onResetFilters={handleResetFilters}
+              onSelectLetter={setSelectedLetter}
+            />
 
             {/* Tab Panels */}
-            {activeTab === 'authors' && (() => {
-              const sliced = sliceItems(filteredAuthors);
-              return (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                    {sliced.items.map((author) => {
-                      const displayName = formatAuthorDisplayName(author.label) || author.label;
-                      const lifespan = formatLifespanLabel(author.birth_year, author.death_year);
-                      return (
-                        <button
-                          key={author.slug}
-                          type="button"
-                          onClick={() => handleOpenAuthor(author.raw_value || displayName)}
-                          className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1.5 group cursor-pointer"
-                        >
-                          <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-                            {displayName}
-                          </span>
-                          <span className="text-xs text-muted-foreground font-mono block">
-                            {lifespan ? `${lifespan} • ` : ''}
-                            {author.book_count.toLocaleString('en-US')} volumes →
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {filteredAuthors.length === 0 && (
-                      <p className="col-span-full text-sm text-muted-foreground py-8 text-center">
-                        No authors match these filters.
-                      </p>
-                    )}
-                  </div>
-                  <CompendiumPaginationFooter
-                    totalItems={filteredAuthors.length}
-                    browseMode={browseMode}
-                    currentPage={sliced.safePage}
-                    pageSize={pageSize}
-                    visibleCount={visibleCount}
-                    onPageChange={handlePageChange}
-                    onPageSizeChange={handlePageSizeChange}
-                    onBrowseModeChange={handleBrowseModeChange}
-                    onShowMore={handleShowMore}
-                  />
-                </div>
-              );
-            })()}
+            {activeTab === 'authors' && (
+              <CompendiumAuthorsGridPanel
+                authors={filteredAuthors}
+                browseMode={browseMode}
+                currentPage={currentPage}
+                pageSize={pageSize}
+                visibleCount={visibleCount}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                onBrowseModeChange={handleBrowseModeChange}
+                onShowMore={handleShowMore}
+                onOpenAuthor={handleOpenAuthor}
+              />
+            )}
 
-            {activeTab === 'reading_lists' && (() => {
-              const sliced = sliceItems(filteredReadingLists);
-              return (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {sliced.items.map((item) => (
-                      <Link
-                        key={item.slug}
-                        href={ROUTES.COLLECTION(item.slug)}
-                        prefetch={false}
-                        className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1 group"
-                      >
-                        <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-                          {item.label}
-                        </span>
-                        <span className="text-xs text-muted-foreground font-mono block">
-                          {item.book_count.toLocaleString('en-US')} volumes →
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                  <CompendiumPaginationFooter
-                    totalItems={filteredReadingLists.length}
-                    browseMode={browseMode}
-                    currentPage={sliced.safePage}
-                    pageSize={pageSize}
-                    visibleCount={visibleCount}
-                    onPageChange={handlePageChange}
-                    onPageSizeChange={handlePageSizeChange}
-                    onBrowseModeChange={handleBrowseModeChange}
-                    onShowMore={handleShowMore}
-                  />
-                </div>
-              );
-            })()}
+            {activeTab === 'reading_lists' && (
+              <CompendiumTaxonomyGridPanel
+                items={filteredReadingLists}
+                browseMode={browseMode}
+                currentPage={currentPage}
+                pageSize={pageSize}
+                visibleCount={visibleCount}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                onBrowseModeChange={handleBrowseModeChange}
+                onShowMore={handleShowMore}
+              />
+            )}
 
-            {activeTab === 'categories' && (() => {
-              const sliced = sliceItems(filteredCategories);
-              return (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {sliced.items.map((item) => (
-                      <Link
-                        key={item.slug}
-                        href={ROUTES.COLLECTION(item.slug)}
-                        prefetch={false}
-                        className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1 group"
-                      >
-                        <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-                          {item.label}
-                        </span>
-                        <span className="text-xs text-muted-foreground font-mono block">
-                          {item.book_count.toLocaleString('en-US')} volumes →
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                  <CompendiumPaginationFooter
-                    totalItems={filteredCategories.length}
-                    browseMode={browseMode}
-                    currentPage={sliced.safePage}
-                    pageSize={pageSize}
-                    visibleCount={visibleCount}
-                    onPageChange={handlePageChange}
-                    onPageSizeChange={handlePageSizeChange}
-                    onBrowseModeChange={handleBrowseModeChange}
-                    onShowMore={handleShowMore}
-                  />
-                </div>
-              );
-            })()}
+            {activeTab === 'categories' && (
+              <CompendiumTaxonomyGridPanel
+                items={filteredCategories}
+                browseMode={browseMode}
+                currentPage={currentPage}
+                pageSize={pageSize}
+                visibleCount={visibleCount}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                onBrowseModeChange={handleBrowseModeChange}
+                onShowMore={handleShowMore}
+              />
+            )}
 
             {activeTab === 'genres' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                {filteredGenres.map((genre) => (
-                  <Link
-                    key={genre.slug}
-                    href={ROUTES.GENRE(genre.slug)}
-                    prefetch={false}
-                    className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
-                  >
-                    <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-                      {genre.label}
-                    </span>
-                    <span className="text-xs text-muted-foreground font-mono block">
-                      Explore genre →
-                    </span>
-                  </Link>
-                ))}
-              </div>
+              <CompendiumHubDirectoryGrid kind="genres" genres={filteredGenres} />
             )}
 
             {activeTab === 'languages' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                {filteredLanguages.map((lang) => (
-                  <Link
-                    key={lang.code}
-                    href={ROUTES.LANGUAGE(lang.code)}
-                    prefetch={false}
-                    className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
-                  >
-                    <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-                      {lang.label}
-                    </span>
-                    <span className="text-xs text-muted-foreground font-mono block">
-                      Browse {lang.englishName} →
-                    </span>
-                  </Link>
-                ))}
-              </div>
+              <CompendiumHubDirectoryGrid kind="languages" languages={filteredLanguages} />
             )}
 
-            {activeTab === 'eras' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {ERA_HUBS.map((era) => (
-                  <Link
-                    key={era.slug}
-                    href={ROUTES.ERA(era.slug)}
-                    prefetch={false}
-                    className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-2 group"
-                  >
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
-                      {era.startYear}–{era.endYear}
-                    </span>
-                    <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
-                      {era.label}
-                    </span>
-                    <p className="text-xs text-muted-foreground font-sans line-clamp-2">
-                      {era.introCopy}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-            )}
+            {activeTab === 'eras' && <CompendiumHubDirectoryGrid kind="eras" />}
 
             {activeTab === 'timeline' && (
               <CompendiumTimelinePanel

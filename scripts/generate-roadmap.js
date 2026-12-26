@@ -76,7 +76,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'Vercel Edge Response Caching & Rate Limiting',
-        description: 'Edge headers (`stale-while-revalidate`), datacenter proximity pinning (`iad1` in `vercel.json`), and sliding-window rate limiters protecting upstream catalog and content origins.',
+        description: 'Edge headers (`stale-while-revalidate`), datacenter proximity pinning (`dub1` in `vercel.json`), and sliding-window rate limiters protecting upstream catalog and content origins.',
         check: () => fileExists('src/lib/rate-limiter.ts') && fileContains('src/app/api/books/route.ts', 'stale-while-revalidate'),
       },
       {
@@ -214,7 +214,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: 'Automated Scheduled Weekly Sync (`.github/workflows/catalog-sync.yml`)',
-        description: 'Scheduled GitHub Actions cron workflow updating newly added titles every Sunday at 02:00 UTC, acting as an automated keep-alive heartbeat for the Supabase database instance.',
+        description: 'Scheduled GitHub Actions cron workflow updating newly added titles every Sunday at 02:17 UTC, acting as an automated keep-alive heartbeat for the Supabase database instance.',
         check: () => fileExists('.github/workflows/catalog-sync.yml') && fileContains('.github/workflows/catalog-sync.yml', 'sync-gutenberg-catalog.js'),
       },
       {
@@ -405,7 +405,7 @@ const ROADMAP_MILESTONES = [
       {
         title: '[v2.9.0] Supabase `public.books.quotes` Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`), Blended `40 + 10` Ingestion, Out-of-Window Auto-Pruning & Instant Preview Integration',
         targetMinVersion: '2.9.0',
-        description: 'Extend `public.books` (`supabase/schema.sql` & `src/types/database.types.ts`) with an idempotent `quotes JSONB NOT NULL DEFAULT \'[]\'::jsonb` column and single-column `idx_books_download_count` popularity index; build `scripts/sync-featured-quotes.js`, unified Sunday `.github/workflows/catalog-sync.yml` (`--diff-file=quote-diff.json`), and manual `.github/workflows/quotes-sync.yml` (`workflow_dispatch` strictly using `--source=r2`, evolved in `v2.9.98` to retire `--source=mirrors`/HTTP fallback) to maintain a bounded Two-Tier Quote Pool (`Top 500 Popular` by single-column `download_count DESC` + `Rolling 64 Most Recent` by `id DESC`), blending `40 Popular + 10 Recent` unpopulated English volumes per batch with automatic cross-tier backfill (`blendTwoTierCandidates`), Priority Hero Book ID pinning, partial-index quote discovery (`idx_books_with_quotes_popular` / `books_pkey`), and burst-safe post-batch `1-for-1` sliding window auto-pruning (`pruneOutOfWindowBookQuotes`), reading private R2 `books/<id>.txt.gz` (`0s` external mirror delay; skipping uncached volumes as non-sentinel `r2-miss`) and writing a 1-item sentinel guard on 0-quote R2 volumes; strip duplicate hardcoded multi-spread blocks from `featured-books.ts`; and wire `HeroSearch`, `HeroFeaturedBook3D`, `BookPreviewModal`, `EditorialQuoteSection`, and `LiteraryQuotes` via `useFeaturedQuotes`, `useQuoteEnrichedBooks`, and `useBookPassageShuffle` to dynamically serve and shuffle `10–16` quotes directly from `public.books.quotes` in `0ms` while retaining lean 1-spread static fallbacks for zero-config and offline operation.',
+        description: 'Extend `public.books` (`supabase/schema.sql` & `src/types/database.types.ts`) with an idempotent `quotes JSONB NOT NULL DEFAULT \'[]\'::jsonb` column and popularity index (`idx_books_readable_download_count`, superseding initial `idx_books_download_count`); build `scripts/sync-featured-quotes.js`, unified Sunday `.github/workflows/catalog-sync.yml` (`--diff-file=quote-diff.json`), and manual `.github/workflows/quotes-sync.yml` (`workflow_dispatch` strictly using `--source=r2`, evolved in `v2.9.98` to retire `--source=mirrors`/HTTP fallback) to maintain a bounded Two-Tier Quote Pool (`Top 500 Popular` by single-column `download_count DESC` + `Rolling 64 Most Recent` by `id DESC`), blending `40 Popular + 10 Recent` unpopulated English volumes per batch with automatic cross-tier backfill (`blendTwoTierCandidates`), Priority Hero Book ID pinning, partial-index quote discovery (`idx_books_with_quotes_popular` / `books_pkey`), and burst-safe post-batch `1-for-1` sliding window auto-pruning (`pruneOutOfWindowBookQuotes`), reading private R2 `books/<id>.txt.gz` (`0s` external mirror delay; skipping uncached volumes as non-sentinel `r2-miss`) and writing a 1-item sentinel guard on 0-quote R2 volumes; strip duplicate hardcoded multi-spread blocks from `featured-books.ts`; and wire `HeroSearch`, `HeroFeaturedBook3D`, `BookPreviewModal`, `EditorialQuoteSection`, and `LiteraryQuotes` via `useFeaturedQuotes`, `useQuoteEnrichedBooks`, and `useBookPassageShuffle` to dynamically serve and shuffle `10–16` quotes directly from `public.books.quotes` in `0ms` while retaining lean 1-spread static fallbacks for zero-config and offline operation.',
         check: () =>
           fileContains('supabase/schema.sql', 'quotes JSONB') &&
           fileContains('scripts/sync-featured-quotes.js', 'blendTwoTierCandidates') &&
@@ -450,7 +450,7 @@ const ROADMAP_MILESTONES = [
       {
         title: '[v2.9.132] Multi-Format Rich Reader (`.epub` / `.html.zip`), Rich Export Cross-Converter & Binary Offline Quotas',
         targetMinVersion: '2.9.132',
-        description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`25` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`250 MiB` default across `100 MB`–`2 GB` / `Browser Limit` presets, `OfflineStorageLimitError`, `navigator.storage.persist()`) in IndexedDB `offline_books`.',
+        description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`24` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`250 MiB` default across `100 MB`–`2 GB` / `Browser Limit` presets, `OfflineStorageLimitError`, `navigator.storage.persist()`) in IndexedDB `offline_books`.',
         check: () =>
           fileExists('src/lib/epub/epub-reader.ts') &&
           fileExists('src/lib/epub/export-rich-formats.ts') &&

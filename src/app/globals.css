@@ -1224,6 +1224,20 @@ html.sepia {
   will-change: opacity, transform;
 }
 
+@keyframes delayedLoadingFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-delayed-loading {
+  opacity: 0;
+  animation: delayedLoadingFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+}
+
 /* Mobile & Tablet Touch-Swipe Viewports: Keep the outer [data-view-transition-stage="true"]
    as the single animation owner (either .animate-page-turn on header tap or
    .animate-view-slide-left/right on touch swipe/tab switch) while permanently suppressing
@@ -1403,6 +1417,7 @@ html.sepia {
   .animate-ink-appear,
   .animate-view-slide-left,
   .animate-view-slide-right,
+  .animate-delayed-loading,
   .book-turning-leaf,
   [data-tab-id],
   [data-tab-id][aria-selected="true"] > span:not([data-scrub-chevron]),

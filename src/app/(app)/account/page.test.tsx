@@ -23,6 +23,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
+vi.mock('@/hooks/useTouchDevice', () => ({
+  useTouchDevice: () => true,
+}));
+
 vi.mock('@/components/presentation/Footer', () => ({
   Footer: () => (
     <footer data-testid="footer-mock">

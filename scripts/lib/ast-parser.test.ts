@@ -19,6 +19,7 @@ interface AstModuleNode {
 interface ScriptsGraphNode {
   file: string;
   requires: string[];
+  dataRequires: string[];
   consumedBy: string[];
   dbTables: string[];
   parseError: string | null;
@@ -381,6 +382,7 @@ const astParser = require('./ast-parser.js') as {
   detectLayerViolations: (graph: Map<string, AstModuleNode>) => LayerViolation[];
   detectOrphanedModules: (graph: Map<string, AstModuleNode>) => string[];
   analyzeScriptsDependencyGraph: (rootDir: string) => ScriptsDependencyGraph;
+  collectScriptFiles: (rootDir: string) => Array<{ abs: string; rel: string }>;
   extractCrossBoundaryCouplingCatalog: (
     srcDir: string,
     rootDir: string
@@ -422,6 +424,7 @@ const astParser = require('./ast-parser.js') as {
   getDeterministicTextOrBinaryBytes: (absPath: string, relPath: string) => number;
   validateMermaidDiagramsInMarkdown: (markdownText: string, relPath?: string) => string[];
   loadArchitectureCorpus: (rootDirPath: string) => ArchitectureCorpus;
+  loadContractsCorpus: (rootDirPath: string) => ArchitectureCorpus;
   loadDecisionsCorpus: (rootDirPath: string) => DecisionsCorpus;
 };
 
@@ -604,6 +607,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
       {
         rawName: 'compute_score',
         returnType: 'TABLE(ID UUID, WEIGHTED NUMERIC)',
+        params: [
+          { name: 'p_weight', hasDefault: true },
+          { name: 'p_since', hasDefault: true },
+        ],
+        returnColumns: ['id', 'weighted'],
       },
     ]);
     expect(sqlEntities.triggers).toEqual([
@@ -806,7 +814,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
         }),
         expect.objectContaining({
           rpc: 'public.revoke_user_session()',
-          callers: ['src/stores/useAuthStore.ts'],
+          callers: ['src/lib/auth-credentials-actions.ts'],
         }),
       ])
     );
@@ -1011,11 +1019,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const catalog = astParser.extractBehavioralContractsCatalog(repoSrc, repoRoot);
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
-    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(29);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(48);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(78);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(63);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(218);
+    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(32);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(50);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(84);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(97);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(263);
     expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining([
         'src/hooks/useAccountSessionsManager.ts',
@@ -1310,6 +1318,40 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(hubOnlyCorpus.allDocs.map((d) => d.relPath)).toEqual(['docs/ARCHITECTURE.md']);
   });
 
+  it('loads hub and deterministic codepoint-sorted docs/contracts/*.md slices while ignoring non-Markdown entries', () => {
+    const { rootDir } = createTempProject({
+      'docs/SYSTEM_CONTRACTS.md': '# Contracts Hub\n',
+      'docs/contracts/zeta.md': '# Zeta Contracts\n',
+      'docs/contracts/alpha.md': '# Alpha Contracts\n',
+      'docs/contracts/notes.txt': 'ignored\n',
+    });
+    fs.mkdirSync(path.join(rootDir, 'docs', 'contracts', 'nested-dir'), { recursive: true });
+
+    const corpus = astParser.loadContractsCorpus(rootDir);
+    expect(corpus.indexExists).toBe(true);
+    expect(corpus.indexRel).toBe('docs/SYSTEM_CONTRACTS.md');
+    expect(corpus.subDocs.map((d) => d.relPath)).toEqual([
+      'docs/contracts/alpha.md',
+      'docs/contracts/zeta.md',
+    ]);
+    expect(corpus.allDocs.map((d) => d.relPath)).toEqual([
+      'docs/SYSTEM_CONTRACTS.md',
+      'docs/contracts/alpha.md',
+      'docs/contracts/zeta.md',
+    ]);
+    expect(corpus.combinedContent).toContain('# Contracts Hub');
+    expect(corpus.combinedContent).toContain('# Alpha Contracts');
+    expect(corpus.combinedContent).toContain('# Zeta Contracts');
+    expect(corpus.combinedContent).not.toContain('ignored');
+
+    const { rootDir: hubOnlyRoot } = createTempProject({
+      'docs/SYSTEM_CONTRACTS.md': '# Only Hub\n',
+    });
+    const hubOnlyCorpus = astParser.loadContractsCorpus(hubOnlyRoot);
+    expect(hubOnlyCorpus.subDocs).toEqual([]);
+    expect(hubOnlyCorpus.allDocs.map((d) => d.relPath)).toEqual(['docs/SYSTEM_CONTRACTS.md']);
+  });
+
   it('validates live Mermaid diagrams across docs/ARCHITECTURE.md, docs/architecture/*.md, README.md, docs/GUTENBERG_PARSER.md, and docs/INFRASTRUCTURE.md with zero violations', () => {
     const repoRoot = path.resolve(__dirname, '../..');
     const archCorpus = astParser.loadArchitectureCorpus(repoRoot);
@@ -1502,6 +1544,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'src/config/featured-books.ts': `export const FEATURED_HERO_BOOKS = [{ id: 1 }, { id: 2 }, { id: 3 }];`,
       'src/lib/rate-limiter.ts': `
         export const booksApiRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 120 });
+        export const catalogTaxonomiesRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 75 });
         export const bookContentRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 45 });
         export const bookContentUnverifiedRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 12 });
         export const bookCardRateLimiter = new InMemoryRateLimiter({ windowMs: 60000, maxRequests: 15 });
@@ -1588,6 +1631,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.featuredHeroBookCount).toBe(3);
     expect(spec.rateLimits).toEqual({
       booksApi: 120,
+      catalogTaxonomies: 75,
       bookContent: 45,
       bookContentUnverified: 12,
       bookCard: 15,
@@ -1774,6 +1818,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.featuredHeroBookCount).toBe(27);
     expect(liveSpec.rateLimits).toEqual({
       booksApi: 60,
+      catalogTaxonomies: 60,
       bookContent: 25,
       bookContentUnverified: 8,
       bookCard: 20,
@@ -1959,6 +2004,53 @@ describe('ast-parser architectural & SQL verification engine', () => {
       expect(withArchive.activeAdrSet.has('ADR-012')).toBe(false);
       expect(withArchive.archivedAdrSet.has('ADR-012')).toBe(true);
       expect(withArchive.validAdrSet.has('ADR-012')).toBe(true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('collects script files recursively excluding data/ and tests, and extracts relative JSON dataRequires', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-script-walk-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'scripts', 'lib', 'nested'), { recursive: true });
+      fs.mkdirSync(path.join(tmpRoot, 'scripts', 'data'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'scripts', 'entry.js'),
+        "const data = require('./data/sample.json');\nmodule.exports = { data };\n",
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'scripts', 'lib', 'nested', 'helper.js'),
+        'module.exports = {};\n',
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'scripts', 'lib', 'nested', 'helper.test.js'),
+        'module.exports = {};\n',
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'scripts', 'data', 'ignored.js'),
+        'module.exports = {};\n',
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'scripts', 'data', 'sample.json'),
+        '{"ok":true}\n',
+        'utf-8'
+      );
+
+      const collected = astParser.collectScriptFiles(tmpRoot).map((f) => f.rel);
+      expect(collected).toEqual(['scripts/entry.js', 'scripts/lib/nested/helper.js']);
+
+      const graph = astParser.analyzeScriptsDependencyGraph(tmpRoot);
+      const entryNode = graph.nodesMap.get('scripts/entry.js');
+      expect(entryNode?.dataRequires).toEqual(['scripts/data/sample.json']);
+
+      // Verify live repo detection on scripts/generate-changelog.js
+      const liveGraph = astParser.analyzeScriptsDependencyGraph(process.cwd());
+      const changelogNode = liveGraph.nodesMap.get('scripts/generate-changelog.js');
+      expect(changelogNode?.dataRequires).toContain('scripts/data/releases-archive.json');
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

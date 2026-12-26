@@ -3,7 +3,7 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce hover-intent `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `click`, or unmount; `onFocus` remains immediate), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
  * @rationale Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
  * @adr ADR-005, ADR-055, ADR-072, ADR-080, ADR-093
  */
@@ -37,6 +37,9 @@ export interface NavbarProps {
   activeView?: ViewId;
   onViewChange?: (view: NavViewId) => void;
   onBrandReset?: () => void;
+  onCompendiumClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
+  onAccountNavigate?: () => void;
+  onPrefetchCompendium?: () => void;
   isVisible?: boolean;
   hasShadow?: boolean;
   initialIsAuthenticated?: boolean;
@@ -45,10 +48,15 @@ export interface NavbarProps {
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+const COMPENDIUM_PREFETCH_HOVER_DELAY_MS = 120;
+
 export const Navbar: React.FC<NavbarProps> = ({
   activeView = 'catalog',
   onViewChange,
   onBrandReset,
+  onCompendiumClick,
+  onAccountNavigate,
+  onPrefetchCompendium,
   isVisible = true,
   hasShadow = true,
   initialIsAuthenticated,
@@ -96,9 +104,31 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuId = useId();
   const accountMenuCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compendiumPrefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTouchPointerRef = useRef(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountTriggerRef = useRef<HTMLAnchorElement>(null);
+
+  const clearCompendiumPrefetchTimer = () => {
+    if (compendiumPrefetchTimerRef.current) {
+      clearTimeout(compendiumPrefetchTimerRef.current);
+      compendiumPrefetchTimerRef.current = null;
+    }
+  };
+
+  const handleCompendiumMouseEnter = () => {
+    if (!onPrefetchCompendium) return;
+    clearCompendiumPrefetchTimer();
+    compendiumPrefetchTimerRef.current = setTimeout(() => {
+      compendiumPrefetchTimerRef.current = null;
+      onPrefetchCompendium();
+    }, COMPENDIUM_PREFETCH_HOVER_DELAY_MS);
+  };
+
+  const handleCompendiumClickInternal = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    clearCompendiumPrefetchTimer();
+    onCompendiumClick?.(e);
+  };
 
   const clearAccountMenuCloseTimer = () => {
     if (accountMenuCloseTimerRef.current) {
@@ -123,6 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       return;
     }
     setIsAccountMenuOpen(false);
+    onAccountNavigate?.();
   };
 
   const handleAccountMouseEnter = () => {
@@ -155,6 +186,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => {
       if (accountMenuCloseTimerRef.current) {
         clearTimeout(accountMenuCloseTimerRef.current);
+      }
+      if (compendiumPrefetchTimerRef.current) {
+        clearTimeout(compendiumPrefetchTimerRef.current);
       }
     };
   }, []);
@@ -342,6 +376,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <Link
                       href={ROUTES.COMPENDIUM}
                       prefetch={false}
+                      onClick={handleCompendiumClickInternal}
+                      onMouseEnter={handleCompendiumMouseEnter}
+                      onMouseLeave={clearCompendiumPrefetchTimer}
+                      onFocus={onPrefetchCompendium}
                       ref={(el) => {
                         tabRefs.current['compendium'] = el;
                       }}
@@ -491,7 +529,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                       href={ROUTES.ACCOUNT}
                       prefetch={false}
                       role="menuitem"
-                      onClick={() => setIsAccountMenuOpen(false)}
+                      onClick={() => {
+                        setIsAccountMenuOpen(false);
+                        onAccountNavigate?.();
+                      }}
                       className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">

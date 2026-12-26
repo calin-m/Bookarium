@@ -9,9 +9,11 @@
  */
 
 import React from 'react';
+import Link from 'next/link';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Download, FileText, Globe, Smartphone, ShieldCheck, AlertTriangle, HardDriveDownload, CheckCircle2, Loader2, Trash2, WifiOff, Info } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
+import { ROUTES } from '@/config/routes';
 import { formatAuthorNames } from '@/lib/utils';
 import type { BookExportExtension } from '@/lib/gutenberg/export-shared';
 import {
@@ -22,10 +24,8 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
@@ -271,21 +271,41 @@ export const DownloadDrawer: React.FC<DownloadDrawerProps> = ({ book, isOpen, on
             )}
             <span className="font-mono text-[10px] sm:text-[11px] text-muted-foreground">ID #{book.id}</span>
           </div>
-          <CopyBookLinkBlock
-            bookId={book.id}
-            testId={`download-drawer-copy-meta-${book.id}`}
-            tooltipText={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-            ariaLabel={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-            className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60"
-          >
-            <h3 className="font-serif font-bold text-sm sm:text-base text-foreground group-hover/copy:text-primary transition-colors line-clamp-2 leading-snug">
-              {book.title}
+          <div className="rounded-md -mx-1 px-1 py-0.5">
+            <h3 className="font-serif font-bold text-sm sm:text-base text-foreground line-clamp-2 leading-snug">
+              {!isNetworkOffline ? (
+                <Link
+                  href={ROUTES.COMPENDIUM_BOOK(book.id)}
+                  prefetch={false}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose();
+                  }}
+                  className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                >
+                  {book.title}
+                </Link>
+              ) : (
+                <span>{book.title}</span>
+              )}
             </h3>
-            <p className="text-[11px] sm:text-xs text-muted-foreground font-serif italic flex items-center min-w-0 mt-0.5">
-              <span className="truncate">By {formatAuthorNames(book.authors) || 'Anonymous'}</span>
-              <CopyBookLinkIndicator bookId={book.id} />
-            </p>
-          </CopyBookLinkBlock>
+            <div className="text-[11px] sm:text-xs text-muted-foreground font-serif italic flex items-center min-w-0 mt-0.5 gap-0.5">
+              <p className="truncate min-w-0">
+                <CompendiumAuthorLinks
+                  authors={book.authors}
+                  isOffline={isNetworkOffline}
+                  prefix="By "
+                  onNavigate={onClose}
+                />
+              </p>
+              <CopyBookLinkButton
+                bookId={book.id}
+                title={book.title}
+                author={formatAuthorNames(book.authors) || 'Anonymous'}
+                testId={`download-drawer-copy-meta-${book.id}`}
+              />
+            </div>
+          </div>
         </div>
 
         {contentAdvisory.isMature && (

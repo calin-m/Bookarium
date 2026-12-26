@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   applyDeterministicItemOrdering,
+  enrichNonRegressiveCatalogBook,
   mergeCloudBookWithLocal,
   executeFlushOutbox,
   executeBookshelfCloudSync,
@@ -957,8 +958,7 @@ describe('bookshelf-cloud-sync', () => {
 
   it('exits offline cloud sync cleanly, skips flush/sync when session verification fails, and deletes orphaned shelf items when no default shelf remains', async () => {
     const authStoreModule = await import('@/stores/useAuthStore');
-    const shouldVerifySpy = vi.spyOn(authStoreModule, 'shouldVerifyCloudSession');
-    const verifySessionSpy = vi.spyOn(authStoreModule, 'verifyActiveCloudSession');
+    const hasSessionSpy = vi.spyOn(authStoreModule, 'hasVerifiedCloudSyncSession');
 
     // 1. Offline early exit skips Supabase entirely
     const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -979,8 +979,7 @@ describe('bookshelf-cloud-sync', () => {
         payload: { bookshelf_id: 's-1', book_id: 1342 },
       },
     ];
-    shouldVerifySpy.mockReturnValue(true);
-    verifySessionSpy.mockResolvedValue(false);
+    hasSessionSpy.mockResolvedValue(false);
     try {
       await executeFlushOutbox('u-expired', get, set);
       expect(mockFrom).not.toHaveBeenCalled();
@@ -990,8 +989,7 @@ describe('bookshelf-cloud-sync', () => {
       expect(mockFrom).not.toHaveBeenCalled();
       expect(state.isSyncing).toBe(false);
     } finally {
-      shouldVerifySpy.mockRestore();
-      verifySessionSpy.mockRestore();
+      hasSessionSpy.mockRestore();
     }
 
     // 3. Deleting the sole shelf with no remaining defaultShelf deletes its bookshelf_items instead of reassigning
@@ -1455,5 +1453,40 @@ describe('bookshelf-cloud-sync', () => {
     // Passive sync within minSyncIntervalMs still executes because markSynced was skipped on upload errors
     await executeBookshelfCloudSync('u-partial-err', get, set, { minSyncIntervalMs: 15_000 });
     expect(shelvesSelectCount).toBe(2);
+  });
+
+  it('enrichNonRegressiveCatalogBook short-circuits when unchanged and preserves authentic local metadata', () => {
+    const base = {
+      id: 1342,
+      title: 'Pride and Prejudice',
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+      translators: [],
+      subjects: ['Romance'],
+      bookshelves: ['Classics'],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      content_format: 'txt' as const,
+      formats: { 'text/plain; charset=utf-8': '/api/books/content?id=1342' },
+      download_count: 1000,
+    };
+    const identity = <T,>(b: T): T => b;
+
+    const unchanged = enrichNonRegressiveCatalogBook(base, base, identity);
+    expect(unchanged.changed).toBe(false);
+    expect(unchanged.book).toBe(base);
+
+    const enriched = enrichNonRegressiveCatalogBook(
+      { ...base, title: 'Volume #1342', authors: [{ name: 'Anonymous' }] },
+      { ...base, content_format: 'epub', formats: { 'application/epub+zip': '/api/books/content?id=1342&type=epub' } },
+      identity
+    );
+    expect(enriched.changed).toBe(true);
+    expect(enriched.book.title).toBe('Pride and Prejudice');
+    expect(enriched.book.authors).toEqual([{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }]);
+    expect(enriched.book.content_format).toBe('epub');
+    expect(enriched.book.formats['application/epub+zip']).toBe(
+      '/api/books/content?id=1342&type=epub'
+    );
   });
 });

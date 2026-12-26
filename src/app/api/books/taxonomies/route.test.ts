@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
-import { booksApiRateLimiter } from '@/lib/rate-limiter';
+import { catalogTaxonomiesRateLimiter } from '@/lib/rate-limiter';
 
 describe('GET /api/books/taxonomies', () => {
   beforeEach(() => {
@@ -34,8 +34,8 @@ describe('GET /api/books/taxonomies', () => {
     expect(badKindRes.headers.get('cache-control')).toContain('no-store');
   });
 
-  it('enforces booksApiRateLimiter with 429 fail-closed headers', async () => {
-    vi.spyOn(booksApiRateLimiter, 'check').mockReturnValueOnce({
+  it('enforces catalogTaxonomiesRateLimiter with 429 fail-closed headers', async () => {
+    vi.spyOn(catalogTaxonomiesRateLimiter, 'check').mockReturnValueOnce({
       success: false,
       limit: 60,
       remaining: 0,

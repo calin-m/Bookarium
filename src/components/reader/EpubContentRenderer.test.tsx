@@ -390,4 +390,16 @@ describe('EpubContentRenderer', () => {
     expect(singleMarks).toHaveLength(1);
     expect(singleMarks[0]).toHaveTextContent('Repeated line.');
   });
+
+  it('bounds deeply nested EpubNode trees beyond MAX_ARCHIVE_DOM_DEPTH without stack overflow', () => {
+    let deepNode: EpubNode = { type: 'text', text: 'Too deep leaf' };
+    for (let i = 0; i < 80; i++) {
+      deepNode = { type: 'element', tag: 'div', attrs: {}, children: [deepNode] };
+    }
+    const { container } = render(
+      <EpubContentRenderer nodes={[deepNode]} theme="light" annotations={[]} />
+    );
+    expect(container.textContent).not.toContain('Too deep leaf');
+    expect(container.querySelectorAll('div').length).toBeLessThanOrEqual(66);
+  });
 });

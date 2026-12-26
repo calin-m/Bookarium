@@ -63,7 +63,7 @@ flowchart TD
     GHActions <-->|"Restore & Clobber Snapshot (Avoids 7d Actions Cache Eviction)"| GHRelease
     GHActions -->|"AWS SigV4 Read/Write (books/ covers/ _meta/)"| R2Bucket
     GHActions -->|"Service-Role Delta Upserts (Catalog, Quotes, FRBR)"| SupaCloud
-    GHActions -.->|"Post-Sync Tag Purge (POST dangerously-delete-by-tags)"| EdgeCDN
+    GHActions -.->|"Post-Sync Tag Purge (POST invalidate-by-tags SWR)"| EdgeCDN
 
     VercelOrigin -->|"AWS SigV4 Read-Only (404/503 Fail-Closed)"| R2Bucket
     VercelOrigin -->|"Anon + RLS Queries / PKCE Auth Exchange"| SupaCloud

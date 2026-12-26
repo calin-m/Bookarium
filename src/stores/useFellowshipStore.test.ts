@@ -1095,19 +1095,15 @@ describe('useFellowshipStore', () => {
 
     it('skips fellowship Supabase queries when verifyActiveCloudSession fails under an auth-capable client', async () => {
       const authModule = await import('./useAuthStore');
-      const shouldVerifySpy = vi
-        .spyOn(authModule, 'shouldVerifyCloudSession')
-        .mockReturnValueOnce(true);
-      const verifySessionSpy = vi
-        .spyOn(authModule, 'verifyActiveCloudSession')
+      const hasSessionSpy = vi
+        .spyOn(authModule, 'hasVerifiedCloudSyncSession')
         .mockResolvedValueOnce(false);
 
       mockFrom.mockClear();
       await useFellowshipStore.getState().fetchFellowshipData('user-host');
       expect(mockFrom).not.toHaveBeenCalled();
 
-      shouldVerifySpy.mockRestore();
-      verifySessionSpy.mockRestore();
+      hasSessionSpy.mockRestore();
     });
 
     it('writes strictly relational payloads on invite creation and hydrates lean DB rows from public.profiles (including cold-device self & renames)', async () => {

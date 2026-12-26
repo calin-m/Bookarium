@@ -232,4 +232,51 @@ Something completely different.
 
     Object.defineProperty(window, 'Worker', { value: originalWorker, configurable: true, writable: true });
   });
+
+  it('activates sync fallback on worker { id, error: true } and differentiates equal-length texts with identical PG headers', async () => {
+    let errorMsgHandler: ((e: MessageEvent) => void) | null = null;
+    const errorReplyWorker = {
+      set onmessage(handler: (e: MessageEvent) => void) {
+        errorMsgHandler = handler;
+      },
+      postMessage: vi.fn((data: { id: string }) => {
+        setTimeout(() => {
+          errorMsgHandler?.({ data: { id: data.id, error: true } } as MessageEvent);
+        }, 0);
+      }),
+      terminate: vi.fn(),
+    } as unknown as Worker;
+
+    const { result, unmount } = renderHook(() =>
+      useGutenbergParserWorker(sampleText, 18, () => errorReplyWorker)
+    );
+    await waitFor(() => {
+      expect(result.current.rawChapters.length).toBeGreaterThanOrEqual(2);
+      expect(result.current.isProcessing).toBe(false);
+    });
+    unmount();
+
+    // Two equal-length books sharing identical >32-char Project Gutenberg header prefix must respawn worker
+    const prefix = 'The Project Gutenberg eBook of Classic Shared Preamble Header Text.\n\n';
+    const bookA = `${prefix}${'A'.repeat(200)}END_BOOK_ONE`;
+    const bookB = `${prefix}${'A'.repeat(200)}END_BOOK_TWO`;
+    expect(bookA.length).toBe(bookB.length);
+
+    const terminateSpy = vi.fn();
+    const factorySpy = vi.fn(() => ({
+      postMessage: vi.fn(),
+      terminate: terminateSpy,
+      onmessage: null,
+      onerror: null,
+    } as unknown as Worker));
+
+    const { rerender } = renderHook(
+      ({ text }: { text: string }) => useGutenbergParserWorker(text, 18, factorySpy),
+      { initialProps: { text: bookA } }
+    );
+    expect(factorySpy).toHaveBeenCalledTimes(1);
+    rerender({ text: bookB });
+    expect(terminateSpy).toHaveBeenCalledTimes(1);
+    expect(factorySpy).toHaveBeenCalledTimes(2);
+  });
 });

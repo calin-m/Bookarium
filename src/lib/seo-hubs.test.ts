@@ -17,6 +17,8 @@ import {
   resolvePrimaryGenreHubForBook,
   resolveOpenGraphLocale,
   buildDiscoveryHubStructuredData,
+  parseBoundedHubPage,
+  buildDiscoveryPageMetadata,
 } from './seo-hubs';
 
 describe('seo-hubs pure registry and locale/schema helpers', () => {
@@ -100,8 +102,23 @@ describe('seo-hubs pure registry and locale/schema helpers', () => {
     expect(getEraHubBySlug('invalid-era')).toBeNull();
 
     expect(formatAuthorDisplayName('Austen, Jane')).toBe('Jane Austen');
+    expect(formatAuthorDisplayName('Austen, Jane, 1775-1817')).toBe('Jane Austen');
     expect(normalizeAuthorSlug('Austen, Jane')).toBe('jane-austen');
     expect(normalizeAuthorSlug('Jane Austen')).toBe('jane-austen');
+    expect(normalizeAuthorSlug('Tolstoy, Leo, graf')).toBe('leo-tolstoy');
+    expect(
+      resolveVerifiedAuthorHub([
+        { name: 'Classic Literature' },
+        { name: 'Various Authors' },
+        { name: 'Project Gutenberg' },
+      ])
+    ).toBeNull();
+    expect(
+      pickVerifiedAuthorsForBooks(
+        [{ authors: [{ name: 'Classic Literature' }, { name: 'Project Gutenberg' }] }],
+        [{ slug: 'classic-literature', label: 'Classic Literature' }]
+      )
+    ).toEqual([]);
     expect(buildAuthorSearchQuery('Wells, H. G.')).toBe('H G Wells');
 
     const matched = resolveVerifiedAuthorHub([{ name: 'Austen, Jane' }]);
@@ -129,5 +146,39 @@ describe('seo-hubs pure registry and locale/schema helpers', () => {
     ]);
     expect(pickVerifiedAuthorsForBooks([], allAuthors)).toEqual([]);
     expect(pickVerifiedAuthorsForBooks(books, [])).toEqual([]);
+  });
+
+  it('parseBoundedHubPage validates integer page bounds strictly within 1..MAX_HUB_PAGE', () => {
+    expect(parseBoundedHubPage('1')).toBe(1);
+    expect(parseBoundedHubPage(String(MAX_HUB_PAGE))).toBe(MAX_HUB_PAGE);
+    expect(parseBoundedHubPage('0')).toBeNull();
+    expect(parseBoundedHubPage(String(MAX_HUB_PAGE + 1))).toBeNull();
+    expect(parseBoundedHubPage('-1')).toBeNull();
+    expect(parseBoundedHubPage('abc')).toBeNull();
+  });
+
+  it('buildDiscoveryPageMetadata supports default and absolute titles, custom locale, and ogAlt', () => {
+    const defaultMeta = buildDiscoveryPageMetadata({
+      title: 'Classic Authors',
+      description: 'Browse authors.',
+      canonicalPath: '/authors',
+    });
+    expect(defaultMeta.title).toBe('Classic Authors');
+    expect(defaultMeta.alternates?.canonical).toBe('/authors');
+    expect(defaultMeta.openGraph?.title).toContain('Classic Authors');
+    expect(defaultMeta.openGraph?.locale).toBe('en_US');
+
+    const absMeta = buildDiscoveryPageMetadata({
+      title: 'Romanian Classics | Bookarium',
+      useAbsoluteTitle: true,
+      description: 'Read Romanian classics.',
+      canonicalPath: '/languages/ro',
+      ogAlt: 'Romanian Classics',
+      locale: 'ro_RO',
+    });
+    expect(absMeta.title).toEqual({ absolute: 'Romanian Classics | Bookarium' });
+    expect(absMeta.openGraph?.title).toBe('Romanian Classics | Bookarium');
+    expect(absMeta.openGraph?.locale).toBe('ro_RO');
+    expect(absMeta.twitter?.title).toBe('Romanian Classics | Bookarium');
   });
 });

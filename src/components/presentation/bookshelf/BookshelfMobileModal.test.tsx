@@ -59,9 +59,12 @@ describe('BookshelfMobileModal Component', () => {
 
     const titleEl = screen.getByRole('heading', { name: 'Pride and Prejudice' });
     expect(titleEl).toHaveClass('line-clamp-4');
-    const authorEl = screen.getByText('Jane Austen');
+    const titleLink = screen.getByRole('link', { name: 'Pride and Prejudice' });
+    expect(titleLink).toHaveAttribute('href', '/compendium?book=1342');
+    const authorEl = screen.getByRole('link', { name: 'Jane Austen' });
     expect(authorEl).toBeInTheDocument();
-    expect(authorEl).toHaveClass('line-clamp-2');
+    expect(authorEl).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane%20(1775-1817)');
+    expect(authorEl.parentElement).toHaveClass('line-clamp-2');
     const copyMeta = screen.getByTestId(`mobile-modal-copy-meta-${mockBook.id}`);
     expect(copyMeta).toHaveAttribute('data-tooltip', 'Pride and Prejudice — by Jane Austen');
     expect(screen.getByText(/25% read/i)).toBeInTheDocument();

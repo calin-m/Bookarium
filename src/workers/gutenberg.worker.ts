@@ -1,7 +1,7 @@
 /**
  * @module
  * @scope Background Web Worker off-loading `parseGutenbergChapters` and `calculateVolumePageSpread` off the UI main thread.
- * @invariant Guard `typeof self !== 'undefined'` cleanly for SSR/test compatibility, ignore malformed messages missing `id` or `contentText`, cache the latest parsed `rawChapters` by exact `contentText` so font-size ticks only recalculate `calculateVolumePageSpread`, and swallow non-fatal parse exceptions rather than crashing the worker loop.
+ * @invariant Guard `typeof self !== 'undefined'` cleanly for SSR/test compatibility, ignore malformed messages missing `id` or `contentText`, cache the latest parsed `rawChapters` by exact `contentText` so font-size ticks only recalculate `calculateVolumePageSpread`, and post `{ id, error: true }` on non-fatal parse exceptions rather than crashing the worker loop or deadlocking the main thread.
  * @rationale Parsing multi-megabyte classics like War and Peace off-thread preserves 60fps scrolling and zero main-thread jank when opening the Reader.
  * @adr ADR-014, ADR-017
  */
@@ -20,6 +20,13 @@ export interface GutenbergWorkerOutput {
   chaptersWithPagination: ReturnType<typeof calculateVolumePageSpread>['chaptersWithPagination'];
   totalVolumePages: number;
 }
+
+export interface GutenbergWorkerErrorOutput {
+  id: string;
+  error: true;
+}
+
+export type GutenbergWorkerMessage = GutenbergWorkerOutput | GutenbergWorkerErrorOutput;
 
 let cachedContentText: string | null = null;
 let cachedRawChapters: ReturnType<typeof parseGutenbergChapters> | null = null;
@@ -52,7 +59,8 @@ if (typeof self !== 'undefined') {
 
       self.postMessage(response);
     } catch {
-      // Non-blocking worker error handling
+      const errorResponse: GutenbergWorkerErrorOutput = { id, error: true };
+      self.postMessage(errorResponse);
     }
   };
 }

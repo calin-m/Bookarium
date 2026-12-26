@@ -352,4 +352,55 @@ describe('auth-credentials-actions', () => {
       clientSpy.mockRestore();
     }
   });
+
+  it('handles moved verifyPasswordRecoverySession, verifyDeletionSession, revokeSession, and requestAccountDeletion actions', async () => {
+    const supabaseMod = await import('@/lib/supabase/client');
+    const getAal = vi.fn().mockResolvedValue({
+      data: {
+        currentAuthenticationMethods: [
+          { method: 'otp', timestamp: Math.floor(Date.now() / 1000) },
+        ],
+      },
+    });
+    mockRpc.mockResolvedValue({ data: true, error: null });
+    mockSignInWithOtp.mockResolvedValue({ error: null });
+    const clientSpy = vi.spyOn(supabaseMod, 'createClient').mockReturnValue({
+      auth: {
+        mfa: { getAuthenticatorAssuranceLevel: getAal },
+        getUser: mockGetUser,
+        signInWithOtp: mockSignInWithOtp,
+      },
+      rpc: mockRpc,
+    } as never);
+
+    try {
+      expect(await state.verifyDeletionSession()).toBe(true);
+
+      state.user = null;
+      mockGetUser.mockResolvedValueOnce({ data: { user: null } });
+      expect(await state.verifyPasswordRecoverySession()).toBe(false);
+
+      expect((await state.revokeSession('sess-1')).error?.message).toBe('Not signed in.');
+
+      state.user = {
+        id: 'u-1',
+        email: 'reader@bookarium.org',
+      } as User;
+      expect((await state.revokeSession('sess-1')).error).toBeNull();
+      expect(mockRpc).toHaveBeenCalledWith('revoke_user_session', {
+        target_session_id: 'sess-1',
+      });
+
+      expect((await state.requestAccountDeletion('tok-1')).error).toBeNull();
+      expect(mockRpc).toHaveBeenCalledWith('request_account_deletion_challenge');
+      expect(mockSignInWithOtp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'reader@bookarium.org',
+          options: expect.objectContaining({ captchaToken: 'tok-1' }),
+        })
+      );
+    } finally {
+      clientSpy.mockRestore();
+    }
+  });
 });

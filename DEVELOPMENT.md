@@ -11,6 +11,14 @@
 npm install
 ```
 
+### ⚡ Dev Fast-Path & Local Workspace Quirks
+- **Daily iteration loop**: `npm run test:changed` → `npm run typecheck` → `npm run lint` → `npm run docs:sync:fast` → `npm run gate:approve` → `npm run security:audit` (run full `npm run verify` before PRs or commits).
+- **Planning impact sweep**: Run `npm run plan:impact -- <paths>` during planning (or `npm run plan:impact` with no args after edits) for deterministic `T1`–`T6`, generator, guide, and co-located test discovery.
+- **`next dev --webpack`**: Used explicitly in `dev`/`dev:open`/`dev:all` for Next.js 16 bundler parity with `next build --webpack`.
+- **`next-env.d.ts` auto-mutation**: Next.js regenerates this file on dev/build; leave it untouched or revert noise before unrelated commits.
+- **Mode 0 vs. Full Online Mode**: Local UI tests and IndexedDB work keyless without API keys; online catalog/reading routes require Supabase + private Cloudflare R2 env vars in `.env.local`.
+- **Windows PowerShell 5.1**: Invoke `npm.cmd` / `npx.cmd` when policy blocks `.ps1` shims, and use `;` instead of `&&`.
+
 ### Everyday Development & Jurisdiction Testing
 ```bash
 npm run dev                   # Start Next.js development server only (http://localhost:3000)
@@ -33,6 +41,9 @@ npm test                      # Alias: npm run test:coverage
 # Run tests quickly without coverage overhead
 npm run test:fast
 
+# Run only tests affected by modified files
+npm run test:changed
+
 # Run pre-commit security, SAST, AST taint & governance audit (Passes 0.5, 0.75 & 5)
 npm run security:audit
 
@@ -51,6 +62,7 @@ npm run verify                # CI alias: npm run verify:build
 # Standalone pre-commit security, SAST, AST taint, hook-gate & governance audits
 npm run security:audit
 npm run gate:approve
+npm run plan:impact           # Read-only T1-T6 / Stage 4a/4c / test impact manifest (pass file paths or omit for git diff)
 
 # Combined ESLint (--max-warnings 0) & Knip dead-code check
 npm run audit:detailed
@@ -58,6 +70,7 @@ npm run knip
 
 # Sync Living Documentation (AST Matrix, System Contracts `@scope`/`@invariant`, Gutenberg Parser docs, GitHub Actions workflow/SHA tables, Quality Report, Roadmap, and Changelog — runs `generate-quality-report.js`, `generate-changelog.js`, `generate-parser-docs.js`, `generate-contracts-docs.js`, `generate-roadmap.js`, and `generate-architecture-matrix.js`)
 npm run docs:sync
+npm run docs:sync:fast        # Fast living-doc sync (skips ESLint/Knip pass inside generate-quality-report.js)
 npm run docs:contracts
 npm run docs:parser
 
@@ -101,7 +114,7 @@ Configure these variables in `.env.local` for local development, in **Vercel Pro
 | **`SUPABASE_SERVICE_ROLE_KEY`** | Supabase Dashboard $\to$ Project Settings $\to$ API $\to$ *service_role* key | • `.env.local`<br>• GitHub Actions Secrets | ⚠️ **Admin Secret (CLI Only)**: Bypasses RLS to batch-upsert catalog, quote, and translation data. **NEVER expose to Vercel or client browser bundles.** |
 | **`GUTENBERG_CONTACT_EMAIL`** | Your personal or organization contact email | • `.env.local`<br>• GitHub Actions Secrets *(Optional)* | **Optional Contact**: Appended by `ingest-translations.js` to automated Wikidata SPARQL `User-Agent` headers (`Bookarium-Gatekeeper/1.0`); `ingest-catalog.js` only writes SQL locally and `SITE_CONFIG.USER_AGENT` (`src/config/site-config.ts`) has zero runtime HTTP callers. If omitted, `resolveUserAgent()` cleanly falls back to the resolved public repository URL without exposing private contact details. |
 | **`BOOKARIUM_REPO_URL`** | Your Git repository link (e.g. `https://github.com/<owner>/<repo>`) | • `.env.local` *(Optional)*<br>• Vercel *(Optional)* | **Optional Override**: Secondary repository URL override (`NEXT_PUBLIC_GITHUB_REPO` takes precedence when both are set; otherwise overrides Vercel `VERCEL_GIT_REPO_*`, while GitHub Actions resolves `GITHUB_REPOSITORY` natively). |
-| **`VERCEL_API_TOKEN`** | Vercel Dashboard $\to$ Account Settings $\to$ *Tokens* | • GitHub Actions Secrets *(Optional, recommended)* | **Optional CI Edge Cache Purge Token**: Authenticates `scripts/purge-vercel-cache.js` (`POST /v1/edge-cache/dangerously-delete-by-tags?projectIdOrName={projectId}`) at the end of non-dry-run catalog, quote, translation, and conditional `r2-sync.yml` (`covers`, `book-content`) runs as well as manual `cache-purge.yml` dispatches (`exit 0` skip if unset). |
+| **`VERCEL_API_TOKEN`** | Vercel Dashboard $\to$ Account Settings $\to$ *Tokens* | • GitHub Actions Secrets *(Optional, recommended)* | **Optional CI Edge Cache Purge Token**: Authenticates `scripts/purge-vercel-cache.js` (`POST /v1/edge-cache/invalidate-by-tags?projectIdOrName={projectId}` SWR default; `--hard-delete` for `dangerously-delete-by-tags`) at the end of non-dry-run catalog, quote, translation, and conditional `r2-sync.yml` (`covers`, `book-content`) runs as well as manual `cache-purge.yml` dispatches (`exit 0` skip if unset). |
 | **`VERCEL_PROJECT_ID`** | Vercel Dashboard $\to$ Project $\to$ Settings $\to$ General $\to$ *Project ID* (`prj_...`) | • GitHub Actions Secrets *(Optional, recommended)* | **Optional CI Edge Cache Project ID**: Identifies the Vercel project whose `Vercel-Cache-Tag` entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`) should be purged after ingestion or R2 overwrites/deletions. |
 | **`VERCEL_TEAM_ID`** | Vercel Dashboard $\to$ Team Settings $\to$ General $\to$ *Team ID* (`team_...`) | • GitHub Actions Secrets *(Optional)* | **Optional CI Edge Cache Team ID**: Appends `&teamId=...` to the Vercel tag-purge API request when your project lives inside a Vercel Team or Hobby personal team scope. |
 | **`NEXT_PUBLIC_SITE_URL`** | Canonical production origin (e.g. `https://your-domain.com`); falls back automatically via `NEXT_PUBLIC_SITE_URL` $\to$ `NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL` $\to$ SSR-only `VERCEL_PROJECT_PRODUCTION_URL` $\to$ `https://bookarium.vercel.app` | • `.env.local`<br>• Vercel Project Settings | **Public Origin**: Canonical origin for OpenGraph social preview images, sitemaps, reading card host footers, PKCE auth callbacks, and shareable links. |
@@ -159,17 +172,12 @@ Bookarium proxies book covers (`covers/<id>.jpg`), gzipped plain-text books (`bo
 
 ## 🛡️ Edge Firewall & Bot Protection Checklist (Vercel, Turnstile & Supabase)
 
-Repository middleware (`src/proxy.ts` — excluding stateless `/covers/*`, `/og/*`, `/api/books*`, `/api/profiles/*`, and all 6 read-only `(public)` ISR hub prefixes) and per-isolate sliding-window rate limiters (`src/lib/rate-limiter.ts`) protect origin misses cleanly, while SaaS dashboard controls must stay aligned for warm CDN hits and authentication endpoints:
+Repository middleware (`src/proxy.ts`) and per-isolate sliding-window rate limiters (`src/lib/rate-limiter.ts`) protect origin misses cleanly. Keep SaaS dashboard rules aligned with the full canonical checklist in [**`docs/INFRASTRUCTURE.md`**](docs/INFRASTRUCTURE.md#guardrail-4--r2-class-ab-budgets-github-runner-ceilings--custom-waf-warnings):
 
-1. **Vercel Dashboard $\to$ Project $\to$ Security $\to$ Firewall** *(Documented in [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md#guardrail-4--r2-class-ab-budgets-github-runner-ceilings--custom-waf-warnings))*:
-   - **Rule 1 (`Deny 403`)**: Path matches regex `(\.php|^/(wp-|xmlrpc|\.env|\.git))` (**Active**) to drop automated CMS/webshell probes before compute execution.
-   - **Rule 2 (`Rate Limit 429`, Fixed Window)**: Path matches regex `^(/api/books|/og/|/api/profiles/card)` (**Active**) covering `/api/books/content`, `/og/books/[file]`, and `/og/site.png` using a shared-NAT- and crawler-safe threshold (recommended **`120–150` requests / `60s` per IP**).
-   - **Rule 3 (`Deny`/`Challenge`, optional burst-bot shield)**: Target abusive scraper User-Agents or ASNs hitting `/read/*` or `/api/books/content` without blocking `Googlebot`, `Bingbot`, social unfurlers, or PWA Service Worker fetches.
-   - If running an emergency **Vercel Pro** month, configure **Spend Management** with a hard **`$25`** pause cap (`Settings -> Billing -> Spend Management`).
-   - Keep **Attack Challenge Mode** **OFF** so PWA Service Worker updates, browser JSON `fetch()` calls, social card unfurlers, and legitimate Search / AI-Search bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `PerplexityBot`) remain unblocked.
-2. **Cloudflare Turnstile & Supabase Dashboard Parity**:
-   - When configuring `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in **Vercel Project Settings**, simultaneously enable **Captcha protection (Turnstile)** with its matching Secret Key under **Supabase Dashboard $\to$ Authentication $\to$ Attack Protection** (if leaving `NEXT_PUBLIC_TURNSTILE_SITE_KEY` blank for Mode 0 keyless local dev, keep Supabase Captcha protection **OFF** so users are not locked out).
-   - Keep built-in **Supabase Authentication $\to$ Rate Limits** active with multi-tab-safe refresh allowances.
+- **Vercel Firewall Rules**: Active `Deny 403` on CMS/webshell probes (`(\.php|^/(wp-|xmlrpc|\.env|\.git))`) and `Rate Limit 429` (`120–150 req / 60s` per IP) on `^(/api/books|/og/|/api/profiles/card)`.
+- **Attack Challenge Mode**: Keep **OFF** so PWA Service Workers, social unfurlers, and Search / AI-Search bots remain unblocked.
+- **Vercel Pro Spend Cap (if enabled)**: Set hard **`$25`** pause cap under `Settings -> Billing -> Spend Management`.
+- **Cloudflare Turnstile ↔ Supabase Parity**: Toggle **Supabase Dashboard $\to$ Authentication $\to$ Attack Protection** ON only when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is configured (leave OFF in Mode 0 keyless local dev).
 
 ---
 

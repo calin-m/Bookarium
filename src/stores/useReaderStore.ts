@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useReaderStore
  * @scope Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
- * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` (`resolveDefaultPageTransition` when uncustomized), and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+ * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
  * @invariant Track dirty edits via `dirtyPositionBookIds`, forward cloud sync (`executeReaderCloudSync`), debounced position uploads (`scheduleDebouncedPositionSync`), write-only pre-sign-out flushes (`flushPendingPositions` -> `executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), and cold-device `fetchCatalogBooksByIds` hydration cleanly to `src/lib/reader-cloud-sync.ts`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
  * @invariant Cancel pending debounce timers (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`) whenever newer cloud bookmarks are adopted or stores reset so stale tabs cannot overwrite or resurrect cleared positions.
  * @rationale Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
@@ -10,6 +10,7 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 import type { CatalogBook, Book } from '@/types/book.types';
 import { useThemeStore, applyThemeToDocument } from './useThemeStore';
 import { useAuthStore } from './useAuthStore';
@@ -666,6 +667,71 @@ export function useHydratedReader() {
     clearReadingPosition,
     clearAllVolumes,
     syncWithCloud,
+  };
+}
+
+/**
+ * Narrow SSR-safe reader appearance hook omitting high-frequency `readingPositions`,
+ * `readingProgress`, and tray flags so page turns and scroll settles never re-render the
+ * outer reader shell.
+ */
+export function useHydratedReaderAppearance() {
+  const hasMounted = useHasMounted();
+  const { tier } = usePerformanceTier();
+  const state = useReaderStore(
+    useShallow((s) => ({
+      currentBook: s.currentBook,
+      fontSize: s.fontSize,
+      isFontSizeCustomized: s.isFontSizeCustomized,
+      lineHeight: s.lineHeight,
+      fontFamily: s.fontFamily,
+      theme: s.theme,
+      brightness: s.brightness,
+      readingMode: s.readingMode,
+      columnWidth: s.columnWidth,
+      pageTransition: s.pageTransition,
+      isPageTransitionCustomized: s.isPageTransitionCustomized,
+      setFontSize: s.setFontSize,
+      setLineHeight: s.setLineHeight,
+      setFontFamily: s.setFontFamily,
+      setTheme: s.setTheme,
+      setBrightness: s.setBrightness,
+      setReadingMode: s.setReadingMode,
+      setColumnWidth: s.setColumnWidth,
+      setPageTransition: s.setPageTransition,
+    }))
+  );
+
+  const effectiveFontSize =
+    hasMounted && !state.isFontSizeCustomized ? resolveDefaultReaderFontSize() : state.fontSize;
+  const effectivePageTransition =
+    hasMounted &&
+    !state.isPageTransitionCustomized &&
+    state.pageTransition === READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION
+      ? resolveDefaultPageTransition(tier)
+      : state.pageTransition;
+
+  return {
+    hasMounted,
+    currentBook: hasMounted ? state.currentBook : (null as CatalogBook | Book | null),
+    fontSize: hasMounted ? effectiveFontSize : 18,
+    lineHeight: hasMounted ? state.lineHeight : 1.75,
+    fontFamily: hasMounted ? state.fontFamily : ('serif' as ReaderFontFamily),
+    theme: hasMounted ? state.theme : ('light' as ReaderTheme),
+    brightness: hasMounted ? state.brightness : READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
+    readingMode: hasMounted ? state.readingMode : ('paginated' as ReaderReadingMode),
+    columnWidth: hasMounted ? state.columnWidth : ('wide' as ReaderColumnWidth),
+    pageTransition: hasMounted
+      ? effectivePageTransition
+      : READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+    setFontSize: state.setFontSize,
+    setLineHeight: state.setLineHeight,
+    setFontFamily: state.setFontFamily,
+    setTheme: state.setTheme,
+    setBrightness: state.setBrightness,
+    setReadingMode: state.setReadingMode,
+    setColumnWidth: state.setColumnWidth,
+    setPageTransition: state.setPageTransition,
   };
 }
 

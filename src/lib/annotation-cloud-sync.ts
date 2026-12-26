@@ -10,11 +10,11 @@ import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database.types';
 import {
   useAuthStore,
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
+  hasVerifiedCloudSyncSession,
 } from '@/stores/useAuthStore';
 import {
   createUserSyncController,
+  fetchPaginatedUserRows,
   flushTypedOutbox,
 } from '@/lib/sync-primitives';
 import {
@@ -273,8 +273,7 @@ export function executeFlushAnnotationOutbox(
     controller: annotationOutboxController,
     getOutbox: () => get().outbox,
     setOutbox: (nextOutbox) => set({ outbox: nextOutbox }),
-    verifySession: async () =>
-      !shouldVerifyCloudSession(supabase) || (await verifyActiveCloudSession(supabase, userId)),
+    verifySession: () => hasVerifiedCloudSyncSession(supabase, userId),
     dispatch: async (action) => {
       const dispatcher = ANNOTATION_OUTBOX_DISPATCHERS[action.type];
       if (!dispatcher) return;
@@ -323,10 +322,7 @@ export function executeAnnotationCloudSync(
 
       try {
         const supabase = createClient();
-        if (
-          shouldVerifyCloudSession(supabase) &&
-          !(await verifyActiveCloudSession(supabase, userId))
-        ) {
+        if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
           return;
         }
 
@@ -334,33 +330,16 @@ export function executeAnnotationCloudSync(
         await get().flushOutbox(userId);
 
         // Fetch cloud annotations (bounded pagination past PostgREST 1,000-row cap)
-        const PAGE_SIZE = 1000;
-        const MAX_ROWS = 5000;
-        const data: Record<string, unknown>[] = [];
-        for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
-          const baseQuery = supabase
+        const { data, error } = await fetchPaginatedUserRows<Record<string, unknown>>(() =>
+          supabase
             .from('user_annotations')
             .select(
               'id, user_id, book_id, chapter_index, chapter_page, selected_text, color, note, created_at, updated_at'
             )
             .eq('user_id', userId)
-            .order('created_at', { ascending: false });
-          const isPaginated = typeof (baseQuery as { range?: unknown }).range === 'function';
-          const res = isPaginated
-            ? await (
-                baseQuery as unknown as {
-                  range: (
-                    from: number,
-                    to: number
-                  ) => PromiseLike<{ data?: unknown; error?: unknown }>;
-                }
-              ).range(offset, offset + PAGE_SIZE - 1)
-            : await baseQuery;
-          if (res?.error) throw res.error;
-          const page = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
-          data.push(...page);
-          if (!isPaginated || page.length < PAGE_SIZE) break;
-        }
+            .order('created_at', { ascending: false })
+        );
+        if (error) throw error;
 
         const pendingDeleteIds = new Set(
           get()

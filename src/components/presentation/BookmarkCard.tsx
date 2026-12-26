@@ -9,10 +9,9 @@ import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton
 import type { ActiveReadingVolume, LedgerItemStatus, CatalogBook, Book } from '@/types/book.types';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import {
-  CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
 import { ROUTES } from '@/config/routes';
@@ -28,8 +27,7 @@ import { useBookCopyright } from '@/hooks/useBookCopyright';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useCoverPalette } from '@/hooks/useCoverPalette';
-import { isPlaceholderAuthor } from '@/lib/book-metadata';
-import { formatAuthorName, formatAuthorNames, formatRelativeTime } from '@/lib/utils';
+import { formatAuthorNames, formatRelativeTime, getBookCoverStateClasses } from '@/lib/utils';
 
 const SymposiumInviteModal = dynamic(
   () => import('@/components/symposium/SymposiumInviteModal').then((mod) => mod.SymposiumInviteModal),
@@ -220,11 +218,8 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                 onLoad={handleCoverImageLoad}
                 onError={handleImageError}
                 className={`w-full h-full object-cover transition-transform duration-300 ${
-                  isRestricted
-                    ? 'grayscale opacity-80 contrast-[1.05]'
-                    : isUnavailableOffline
-                    ? 'opacity-65 grayscale-[35%]'
-                    : 'group-hover/cover:scale-105'
+                  getBookCoverStateClasses({ isRestricted, isUnavailableOffline }) ||
+                  'group-hover/cover:scale-105'
                 }`}
               />
             ) : isCheckingLocalCache ? (
@@ -273,14 +268,13 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                   {currentBadge.label}
                 </span>
                 {isRestricted ? (
-                  <span
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-400 border border-amber-500/30 whitespace-nowrap"
+                  <BookStatusBadge
+                    status="restricted"
+                    country={country}
                     title={evaluation.reason || `Protected by copyright in ${country}`}
-                    aria-label={`Protected in ${country}`}
-                  >
-                    <Lock className="w-2.5 h-2.5 shrink-0" />
-                    <span>Protected ({country})</span>
-                  </span>
+                    ariaLabel={`Protected in ${country}`}
+                    className="px-2.5 tracking-wider uppercase sepia:text-amber-400"
+                  />
                 ) : isUnavailableOffline ? (
                   <OfflineUnavailableNotice
                     variant="badge"
@@ -359,7 +353,18 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
 
             <div className="rounded-md -mx-1 px-1 py-0.5 pr-4">
               <h3 className="font-serif font-bold text-base text-foreground leading-snug line-clamp-2 min-h-[2.75rem] transition-colors">
-                {isRestricted || isUnavailableOffline ? (
+                {!isNetworkOffline ? (
+                  <Link
+                    href={ROUTES.COMPENDIUM_BOOK(book.id)}
+                    prefetch={false}
+                    onClick={(e) => e.stopPropagation()}
+                    className={`line-clamp-2 transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs ${
+                      isActive ? 'text-primary' : 'group-hover:text-primary'
+                    }`}
+                  >
+                    {book.title}
+                  </Link>
+                ) : isRestricted || isUnavailableOffline ? (
                   <span className="opacity-85">
                     {book.title}
                   </span>
@@ -385,44 +390,14 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
 
               <div className="font-sans text-xs text-muted-foreground flex items-center min-w-0 mt-1 gap-0.5">
                 <p className="truncate min-w-0">
-                  {Array.isArray(book.authors) && book.authors.length > 0 ? (
-                    book.authors.map((author, idx) => {
-                      const rawName = author?.trim() || '';
-                      const label = formatAuthorName(rawName) || 'Anonymous';
-                      const canLink = Boolean(rawName && !isPlaceholderAuthor(rawName) && !isNetworkOffline);
-                      return (
-                        <React.Fragment key={`${rawName}-${idx}`}>
-                          {idx > 0 ? ', ' : null}
-                          {canLink ? (
-                            <Link
-                              href={ROUTES.COMPENDIUM_AUTHOR(rawName)}
-                              prefetch={false}
-                              onClick={(e) => e.stopPropagation()}
-                              className="hover:text-primary hover:underline underline-offset-2 transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
-                            >
-                              {label}
-                            </Link>
-                          ) : (
-                            <span>{label}</span>
-                          )}
-                        </React.Fragment>
-                      );
-                    })
-                  ) : (
-                    <span>Anonymous</span>
-                  )}
+                  <CompendiumAuthorLinks authors={book.authors} isOffline={isNetworkOffline} />
                 </p>
-                <button
-                  type="button"
-                  data-testid={`bookmark-card-copy-meta-${book.id}`}
-                  data-copy-book-id={book.id}
-                  data-tooltip={`${book.title} — by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-                  aria-label={`Copy link to ${book.title} by ${formatAuthorNames(book.authors) || 'Anonymous'}`}
-                  onClick={(e) => handleCopyBookLinkClick(e, book.id)}
-                  className="group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']"
-                >
-                  <CopyBookLinkIndicator bookId={book.id} />
-                </button>
+                <CopyBookLinkButton
+                  bookId={book.id}
+                  title={book.title}
+                  author={formatAuthorNames(book.authors) || 'Anonymous'}
+                  testId={`bookmark-card-copy-meta-${book.id}`}
+                />
               </div>
             </div>
           </div>

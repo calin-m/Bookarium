@@ -10,7 +10,8 @@
 
 import React, { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useHydratedAnnotations } from '@/stores/useAnnotationStore';
+import { useAnnotationStore } from '@/stores/useAnnotationStore';
+import { useHasMounted } from '@/hooks/useHasMounted';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useThemeStore, type AppTheme } from '@/stores/useThemeStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -38,7 +39,15 @@ export interface ConnectedAccountPreferencesSectionProps {
 export const ConnectedAccountPreferencesSection: React.FC<
   ConnectedAccountPreferencesSectionProps
 > = ({ onThemeChange }) => {
-  const { spoilerShieldEnabled, setSpoilerShieldEnabled } = useHydratedAnnotations();
+  const hasMounted = useHasMounted();
+  const { spoilerShieldEnabled: rawSpoilerShieldEnabled, setSpoilerShieldEnabled } =
+    useAnnotationStore(
+      useShallow((s) => ({
+        spoilerShieldEnabled: s.spoilerShieldEnabled,
+        setSpoilerShieldEnabled: s.setSpoilerShieldEnabled,
+      }))
+    );
+  const spoilerShieldEnabled = hasMounted ? rawSpoilerShieldEnabled : true;
   const {
     fontFamily,
     setFontFamily,

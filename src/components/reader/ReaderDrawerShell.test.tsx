@@ -18,7 +18,26 @@ describe('ReaderDrawerShell Component', () => {
 
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.getByText('Drawer Content')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Settings Drawer' })).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Settings Drawer' });
+    expect(region).toBeInTheDocument();
+    expect(region).not.toHaveAttribute('aria-modal');
+  });
+
+  it('sets aria-modal="true" when role is dialog', () => {
+    render(
+      <ReaderDrawerShell
+        isOpen={true}
+        onClose={vi.fn()}
+        title="Table of Contents"
+        ariaLabel="Table of Contents Drawer"
+        role="dialog"
+      >
+        <div>TOC Content</div>
+      </ReaderDrawerShell>
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Table of Contents Drawer' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
   });
 
   it('does not render when isOpen is false', () => {

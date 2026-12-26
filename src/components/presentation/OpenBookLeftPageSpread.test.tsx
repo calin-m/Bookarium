@@ -24,9 +24,13 @@ describe('OpenBookLeftPageSpread', () => {
 
     expect(screen.getByText('Public Domain')).toBeInTheDocument();
     expect(screen.getByText('VOL. #1342')).toBeInTheDocument();
-    expect(screen.getByTestId('test-copy-meta')).toHaveTextContent(
-      'Pride and Prejudice'
+    expect(screen.getByRole('link', { name: 'Pride and Prejudice' })).toHaveAttribute(
+      'href',
+      '/compendium?book=1342'
     );
+    const copyBtn = screen.getByTestId('test-copy-meta');
+    expect(copyBtn.tagName).toBe('BUTTON');
+    expect(copyBtn).toHaveAttribute('data-copy-book-id', '1342');
     expect(
       screen.getByText(/It is a truth universally acknowledged/)
     ).toBeInTheDocument();

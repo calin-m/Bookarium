@@ -2,36 +2,52 @@
 
 /**
  * @module src/components/compendium/CompendiumArchivePanels
- * @scope Archive view (`CompendiumTimelinePanel`) and shared dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
- * @invariant Keep `CompendiumTimelinePanel` 100% in-memory over `buckets`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
- * @rationale Sharing one pagination/load-more footer across every `/compendium` directory and archive tab keeps client-side slicing predictable and lets readers toggle between structured pages and progressive expansion at any time.
+ * @scope Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid`), archive timeline view (`CompendiumTimelinePanel`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
+ * @invariant Keep all directory grids and `CompendiumTimelinePanel` 100% in-memory over provided items/buckets, construct every hub route via `ROUTES.*`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
+ * @rationale Consolidating the directory grids and one shared pagination/load-more footer inside `CompendiumArchivePanels` deduplicates identical `reading_lists`/`categories` markup and trims ~170 lines from `CompendiumClient`.
  * @adr ADR-036, ADR-080, ADR-093
  */
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatAuthorDisplayName } from '@/lib/seo-hubs';
+import { ROUTES } from '@/config/routes';
+import { ERA_HUBS, formatAuthorDisplayName } from '@/lib/seo-hubs';
+import type { CatalogTaxonomyItem } from '@/types/catalog.types';
 import type { CompendiumTimelineBucket } from '@/lib/compendium-utils';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Button } from '@/components/ui/Button';
+import { formatAuthorLifespan } from '@/lib/book-metadata';
 import type {
   CompendiumBrowseMode,
   CompendiumPageSize,
 } from '@/components/compendium/CompendiumFilterDrawer';
 
-const PAGE_SIZE_OPTIONS: readonly CompendiumPageSize[] = [12, 24, 48];
-
-function formatYear(year: number): string {
-  return year < 0 ? `${Math.abs(year)} BCE` : String(year);
+function sliceCompendiumItems<T>(
+  items: readonly T[],
+  browseMode: CompendiumBrowseMode,
+  currentPage: number,
+  pageSize: CompendiumPageSize,
+  visibleCount: number
+) {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.max(1, Math.min(currentPage, totalPages));
+  if (browseMode === 'pagination') {
+    const start = (safePage - 1) * pageSize;
+    return { items: items.slice(start, start + pageSize), safePage };
+  }
+  return { items: items.slice(0, visibleCount), safePage };
 }
 
+const PAGE_SIZE_OPTIONS: readonly CompendiumPageSize[] = [12, 24, 48];
+
 function formatLifespanBadge(birthYear?: number | null, deathYear?: number | null): string {
-  if (typeof birthYear === 'number' && typeof deathYear === 'number') {
-    return `${formatYear(birthYear)}–${formatYear(deathYear)}`;
-  }
-  if (typeof deathYear === 'number') return `d. ${formatYear(deathYear)}`;
-  if (typeof birthYear === 'number') return `b. ${formatYear(birthYear)}`;
-  return 'Dates unknown';
+  return (
+    formatAuthorLifespan(birthYear, deathYear, {
+      formatBce: true,
+      fallback: 'Dates unknown',
+    }) ?? 'Dates unknown'
+  );
 }
 
 export interface CompendiumPaginationFooterProps {
@@ -380,6 +396,213 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
         onBrowseModeChange={onBrowseModeChange}
         onShowMore={onShowMore}
       />
+    </div>
+  );
+};
+
+export interface CompendiumAuthorsGridPanelProps {
+  authors: readonly CatalogTaxonomyItem[];
+  browseMode: CompendiumBrowseMode;
+  currentPage: number;
+  pageSize: CompendiumPageSize;
+  visibleCount: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: CompendiumPageSize) => void;
+  onBrowseModeChange: (mode: CompendiumBrowseMode) => void;
+  onShowMore: () => void;
+  onOpenAuthor: (authorName: string) => void;
+}
+
+export const CompendiumAuthorsGridPanel: React.FC<CompendiumAuthorsGridPanelProps> = ({
+  authors,
+  browseMode,
+  currentPage,
+  pageSize,
+  visibleCount,
+  onPageChange,
+  onPageSizeChange,
+  onBrowseModeChange,
+  onShowMore,
+  onOpenAuthor,
+}) => {
+  const sliced = sliceCompendiumItems(authors, browseMode, currentPage, pageSize, visibleCount);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+        {sliced.items.map((author) => {
+          const displayName = formatAuthorDisplayName(author.label) || author.label;
+          const lifespan = formatAuthorLifespan(author.birth_year, author.death_year);
+          return (
+            <button
+              key={author.slug}
+              type="button"
+              onClick={() => onOpenAuthor(author.raw_value || displayName)}
+              className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1.5 group cursor-pointer"
+            >
+              <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+                {displayName}
+              </span>
+              <span className="text-xs text-muted-foreground font-mono block">
+                {lifespan ? `${lifespan} • ` : ''}
+                {author.book_count.toLocaleString('en-US')} volumes →
+              </span>
+            </button>
+          );
+        })}
+        {authors.length === 0 && (
+          <p className="col-span-full text-sm text-muted-foreground py-8 text-center">
+            No authors match these filters.
+          </p>
+        )}
+      </div>
+      <CompendiumPaginationFooter
+        totalItems={authors.length}
+        browseMode={browseMode}
+        currentPage={sliced.safePage}
+        pageSize={pageSize}
+        visibleCount={visibleCount}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        onBrowseModeChange={onBrowseModeChange}
+        onShowMore={onShowMore}
+      />
+    </div>
+  );
+};
+
+export interface CompendiumTaxonomyGridPanelProps {
+  items: readonly CatalogTaxonomyItem[];
+  browseMode: CompendiumBrowseMode;
+  currentPage: number;
+  pageSize: CompendiumPageSize;
+  visibleCount: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: CompendiumPageSize) => void;
+  onBrowseModeChange: (mode: CompendiumBrowseMode) => void;
+  onShowMore: () => void;
+}
+
+export const CompendiumTaxonomyGridPanel: React.FC<CompendiumTaxonomyGridPanelProps> = ({
+  items,
+  browseMode,
+  currentPage,
+  pageSize,
+  visibleCount,
+  onPageChange,
+  onPageSizeChange,
+  onBrowseModeChange,
+  onShowMore,
+}) => {
+  const sliced = sliceCompendiumItems(items, browseMode, currentPage, pageSize, visibleCount);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {sliced.items.map((item) => (
+          <Link
+            key={item.slug}
+            href={ROUTES.COLLECTION(item.slug)}
+            prefetch={false}
+            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1 group"
+          >
+            <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+              {item.label}
+            </span>
+            <span className="text-xs text-muted-foreground font-mono block">
+              {item.book_count.toLocaleString('en-US')} volumes →
+            </span>
+          </Link>
+        ))}
+      </div>
+      <CompendiumPaginationFooter
+        totalItems={items.length}
+        browseMode={browseMode}
+        currentPage={sliced.safePage}
+        pageSize={pageSize}
+        visibleCount={visibleCount}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        onBrowseModeChange={onBrowseModeChange}
+        onShowMore={onShowMore}
+      />
+    </div>
+  );
+};
+
+export interface CompendiumHubDirectoryGridProps {
+  kind: 'genres' | 'languages' | 'eras';
+  genres?: ReadonlyArray<{ slug: string; label: string }>;
+  languages?: ReadonlyArray<{ code: string; label: string; englishName: string }>;
+}
+
+export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProps> = ({
+  kind,
+  genres = [],
+  languages = [],
+}) => {
+  if (kind === 'genres') {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+        {genres.map((genre) => (
+          <Link
+            key={genre.slug}
+            href={ROUTES.GENRE(genre.slug)}
+            prefetch={false}
+            className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
+          >
+            <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+              {genre.label}
+            </span>
+            <span className="text-xs text-muted-foreground font-mono block">
+              Explore genre →
+            </span>
+          </Link>
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === 'languages') {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+        {languages.map((lang) => (
+          <Link
+            key={lang.code}
+            href={ROUTES.LANGUAGE(lang.code)}
+            prefetch={false}
+            className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
+          >
+            <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+              {lang.label}
+            </span>
+            <span className="text-xs text-muted-foreground font-mono block">
+              Browse {lang.englishName} →
+            </span>
+          </Link>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {ERA_HUBS.map((era) => (
+        <Link
+          key={era.slug}
+          href={ROUTES.ERA(era.slug)}
+          prefetch={false}
+          className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-2 group"
+        >
+          <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
+            {era.startYear}–{era.endYear}
+          </span>
+          <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
+            {era.label}
+          </span>
+          <p className="text-xs text-muted-foreground font-sans line-clamp-2">
+            {era.introCopy}
+          </p>
+        </Link>
+      ))}
     </div>
   );
 };

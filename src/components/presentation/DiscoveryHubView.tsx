@@ -1,6 +1,12 @@
-'use client';
+/**
+ * @module src/components/presentation/DiscoveryHubView
+ * @scope Pure Server Component rendering zero-JS `(public)` ISR discovery hub listings (genres, collections, authors, eras, popular, languages) alongside the leaf `'use client'` `<DiscoveryHubCoverImage />` island and shared `<DiscoveryDirectoryShell />`.
+ * @invariant Keep `DiscoveryHubView` strictly free of `'use client'` directives and interactive state so zero `CatalogBook[]` arrays serialize into RSC flight payloads, while routing verified author links to canonical `/authors/[slug]` hubs and unverified names cleanly.
+ * @rationale Eliminating client hydration from crawlable ISR hubs cuts HTML/RSC transfer weight and keeps `(public)` routes strictly nonce-free and cacheable at the Vercel Edge CDN.
+ * @adr ADR-016, ADR-090, ADR-091
+ */
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -20,6 +26,7 @@ import { resolveBookTags } from '@/lib/book-tags';
 import { resolveVerifiedAuthorHub } from '@/lib/seo-hubs';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Footer } from '@/components/presentation/Footer';
+import { DiscoveryHubCoverImage } from '@/components/presentation/DiscoveryHubCoverImage';
 
 export type DiscoveryHubType =
   | 'genre'
@@ -76,7 +83,6 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
   pagination,
   verifiedAuthors,
 }) => {
-  const [failedCoverIds, setFailedCoverIds] = useState<Set<number>>(() => new Set());
   const HubIcon =
     hubType === 'language'
       ? Globe
@@ -234,7 +240,6 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                     ? null
                     : resolveVerifiedAuthorHub(book.authors, verifiedAuthors);
                 const tags = resolveBookTags(book.subjects, book.bookshelves).primaryDesktop;
-                const hideCover = failedCoverIds.has(book.id);
 
                 return (
                   <article
@@ -246,28 +251,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                       prefetch={false}
                       className="block aspect-[3/4] bg-muted relative overflow-hidden group"
                     >
-                      {!hideCover ? (
-                        <img
-                          src={ROUTES.COVER_ASSET(book.id)}
-                          alt={`${book.title} cover`}
-                          loading="lazy"
-                          onError={() => {
-                            setFailedCoverIds((prev) => {
-                              const next = new Set(prev);
-                              next.add(book.id);
-                              return next;
-                            });
-                          }}
-                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full p-5 flex flex-col justify-center items-center text-center bg-muted/60">
-                          <BookOpen className="w-8 h-8 text-primary/60 mb-3" aria-hidden="true" />
-                          <span className="font-serif font-bold text-base line-clamp-3">
-                            {book.title}
-                          </span>
-                        </div>
-                      )}
+                      <DiscoveryHubCoverImage bookId={book.id} title={book.title} />
                     </Link>
 
                     <div className="p-4 flex-1 flex flex-col justify-between space-y-3">

@@ -225,7 +225,11 @@ function indexTestSuites() {
 
     if (relPath.startsWith('src/app/')) {
       domainMap['🚀 App Routes & Pages'].push(suiteInfo);
-    } else if (relPath.startsWith('src/components/presentation')) {
+    } else if (
+      relPath.startsWith('src/components/presentation') ||
+      relPath.startsWith('src/components/compendium') ||
+      relPath.startsWith('src/components/layout')
+    ) {
       domainMap['🎨 Catalog & Presentation'].push(suiteInfo);
     } else if (relPath.startsWith('src/components/reader')) {
       domainMap['📖 In-Browser Focus Reader'].push(suiteInfo);
@@ -244,7 +248,8 @@ function indexTestSuites() {
       relPath.startsWith('src/components/auth') ||
       /^src\/lib\/(?:auth-credentials-actions|auth-payload-utils|auth-recovery|copyright-engine|csp|password|rate-limiter|redirect-sanitizer)/.test(relPath) ||
       relPath.startsWith('scripts/eslint-rules/') ||
-      relPath.startsWith('scripts/lib/sast-validators')
+      relPath.startsWith('scripts/lib/sast-validators') ||
+      relPath.startsWith('scripts/lib/sast/')
     ) {
       domainMap['🔐 Authentication, Security, Policy & SAST'].push(suiteInfo);
     } else if (
@@ -406,26 +411,20 @@ if (fs.existsSync(readmePath)) {
 }
 
 const cleanMinNode = String(engines?.node || '>=24.0.0').replace(/^>=\s*/, '>= ');
-const nodeMajor = engines?.nodeMajor || '24';
-const formattedTotalTests = Number(totalTestCount).toLocaleString('en-US');
 const governanceDocSyncTargets = [
   {
     relFile: 'CONTRIBUTING.md',
     replacements: [
       [/across `\d+` suites\)/g, `across \`${totalSuitesCount}\` suites)`],
-      [/\b\d+-Rule `bookarium-security`/g, `${securityRuleCount}-Rule \`bookarium-security\``],
+      [/\b\d+-rule `bookarium-security`/gi, `${securityRuleCount}-rule \`bookarium-security\``],
       [/`\d+\/\d+\/\d+\/\d+` test coverage \([^)]+\)/g, `\`${thresholdCompact}\` test coverage (${thresholdBacktickProse})`],
-      [/`\d+\/\d+\/\d+\/\d+` tiered coverage floor across `\d+` suites/g, `\`${thresholdCompact}\` tiered coverage floor across \`${totalSuitesCount}\` suites`],
-      [/\*\*Node\.js\*\*:\s*`\d+\.x` or higher/g, `**Node.js**: \`${nodeMajor}.x\` or higher`],
+      [/\[`\d+\/\d+\/\d+\/\d+`\] across `\d+` suites/g, `[\`${thresholdCompact}\`] across \`${totalSuitesCount}\` suites`],
+      [/\*\*Node\.js\*\*:\s*`>=\s*[\d.]+`/g, `**Node.js**: \`${cleanMinNode}\``],
     ],
   },
   {
     relFile: 'docs/PIPELINE_GUIDE.md',
     replacements: [
-      [
-        /Asserts all `\d+` unit\/integration test suites \(`[0-9,]+` tests\)/g,
-        `Asserts all \`${totalSuitesCount}\` unit/integration test suites (\`${formattedTotalTests}\` tests)`,
-      ],
       [/Asserts all `\d+` unit\/integration test suites pass with tiered `\d+\/\d+\/\d+\/\d+` code coverage \([^)]+\)/g, `Asserts all \`${totalSuitesCount}\` unit/integration test suites pass with tiered \`${thresholdCompact}\` code coverage (${thresholdBacktickProse})`],
       [/Runs full \d+-suite Vitest unit & integration suite with tiered V8 coverage \([^)]+\)/g, `Runs full ${totalSuitesCount}-suite Vitest unit & integration suite with tiered V8 coverage (${thresholdBacktickProse})`],
       [/\*\*\d+-file governance presence\*\*|\b\d+-file governance presence\b/g, `${REQUIRED_GOVERNANCE_DOCS.length}-file governance presence`],
@@ -454,26 +453,36 @@ const governanceDocSyncTargets = [
     replacements: [
       [/across all executable files \(`\d+` suites\)/g, `across all executable files (\`${totalSuitesCount}\` suites)`],
       [/Anti-Regression \(`\d+` Suites\)/g, `Anti-Regression (\`${totalSuitesCount}\` Suites)`],
-      [/\(`\d+` Tier-1\.\.Tier-4 modules\)/g, `(\`${PROTECTED_CONTRACTED_MODULES.length}\` Tier-1..Tier-4 modules)`],
+      [/`\d+` Tier-1\.\.Tier-4 modules/g, `\`${PROTECTED_CONTRACTED_MODULES.length}\` Tier-1..Tier-4 modules`],
       [/\b\d+-Suite\b/g, `${totalSuitesCount}-Suite`],
-      [/\b\d+-suite\b/g, `${totalSuitesCount}-suite`],
       [/\b\d+-Rule AST Request-Taint Suite/g, `${securityRuleCount}-Rule AST Request-Taint Suite`],
       [/\b\d+-Rule `bookarium-security`/g, `${securityRuleCount}-Rule \`bookarium-security\``],
     ],
   },
 ];
 
+const unmatchedSyncPatterns = [];
 for (const target of governanceDocSyncTargets) {
   const fullTargetPath = path.join(rootDir, target.relFile);
   if (!fs.existsSync(fullTargetPath)) continue;
   let content = fs.readFileSync(fullTargetPath, 'utf-8');
   const orig = content;
   for (const [pattern, replacement] of target.replacements) {
+    const probe = new RegExp(pattern.source, pattern.flags.replace('g', ''));
+    if (!probe.test(content)) {
+      unmatchedSyncPatterns.push(`${target.relFile}: ${pattern}`);
+      continue;
+    }
     content = content.replace(pattern, replacement);
   }
   if (content !== orig) {
     fs.writeFileSync(fullTargetPath, content, 'utf-8');
   }
+}
+if (unmatchedSyncPatterns.length > 0) {
+  throw new Error(
+    `Dead governanceDocSyncTargets regex(es) matched 0 times: ${unmatchedSyncPatterns.join('; ')}`
+  );
 }
 
 const nowIso = new Date().toISOString();
@@ -500,7 +509,7 @@ let mdContent = `# Quality Audit & Test Suite Catalog Report
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`tsc --noEmit\`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across \`src/hooks/queries\` & \`src/app/api\` |
 | **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ${isCoverageThresholdMet ? '✅ Passed' : '❌ Failed'} | **${totalSuitesCount}/${totalSuitesCount} test suites passed** (${totalTestCount} tests); V8 floors: Lines $\\ge$ ${coverageThresholds.lines}%, Statements $\\ge$ ${coverageThresholds.statements}%, Functions $\\ge$ ${coverageThresholds.functions}%, Branches $\\ge$ ${coverageThresholds.branches}% |
-| **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent \`docs/ARCHITECTURE.md\`, \`docs/architecture/*.md\`, \`SECURITY.md\` (\`<!-- BEGIN:security-architecture -->\`), \`docs/GUTENBERG_PARSER.md\`, \`docs/SYSTEM_CONTRACTS.md\`, \`CHANGELOG.md\`, \`ROADMAP.md\`, & \`docs/QUALITY_AUDIT_REPORT.md\` synced |
+| **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent \`docs/ARCHITECTURE.md\`, \`docs/architecture/*.md\`, \`docs/CODEBASE_MAP.md\`, \`SECURITY.md\` (\`<!-- BEGIN:security-architecture -->\`), \`docs/GUTENBERG_PARSER.md\`, \`docs/SYSTEM_CONTRACTS.md\`, \`docs/contracts/*.md\`, \`CHANGELOG.md\`, \`ROADMAP.md\`, & \`docs/QUALITY_AUDIT_REPORT.md\` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | ${adrCount} sequential ADRs, ${REQUIRED_GOVERNANCE_DOCS.length} governance docs, circular \`SECURITY.md\` & dynamic legal/erasure parity (\`auditLegalDocumentationParity\`), 0 broken Mermaid diagrams, ${PROTECTED_CONTRACTED_MODULES.length} Tier-1..Tier-4 \`@scope\`/\`@invariant\` contracts + bidirectional \`SYSTEM_CONTRACTS.md\` parity, 0 stale doc/workflow paths or orphan lookup keys (${GENERATOR_LOOKUP_MAP_COUNT} maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (${securityRuleCount}-Rule AST Security) & Knip | ${isQualityClean ? '✅ Passed' : '❌ Failed'} | ${eslintErrors} lint errors, ${eslintWarnings} lint warnings, ${knipIssues.length} unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with \`.next/routes-manifest.json\` security header audit & live \`127.0.0.1\` loopback HTTP/redirect smoke verification |

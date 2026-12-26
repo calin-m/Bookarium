@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Check, X } from 'lucide-react';
+import { ROUTES } from '@/config/routes';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
 import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import type { ReaderCircleRow, SymposiumSessionRow } from '@/types/database.types';
@@ -172,7 +174,17 @@ export const FellowshipInvitationsSubTab: React.FC<
                       : 'Sent Symposium Pact'}
                   </span>
                   <p className="text-sm font-serif font-bold text-foreground mt-1">
-                    {sym.book_title || `Volume #${sym.book_id}`}
+                    {!isOffline ? (
+                      <Link
+                        href={ROUTES.COMPENDIUM_BOOK(sym.book_id)}
+                        prefetch={false}
+                        className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                      >
+                        {sym.book_title || `Volume #${sym.book_id}`}
+                      </Link>
+                    ) : (
+                      sym.book_title || `Volume #${sym.book_id}`
+                    )}
                   </p>
                   <p className="text-xs font-mono text-muted-foreground">
                     With{' '}

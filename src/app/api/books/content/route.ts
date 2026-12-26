@@ -129,18 +129,10 @@ async function mapMissingBookTextError(
 
   if (status === 'not_found') {
     if (knownContentFormat === 'epub' || knownContentFormat === 'html_zip') {
-      return NextResponse.json(
-        {
-          error: 'Book text is not available in R2 asset storage.',
-          availableFormat: knownContentFormat,
-        },
-        {
-          status: 404,
-          headers: {
-            'Cache-Control': 'no-store, no-cache, must-revalidate',
-            ...buildApiSecurityHeaders('same-origin'),
-          },
-        }
+      return createNoStoreErrorResponse(
+        'Book text is not available in R2 asset storage.',
+        404,
+        { availableFormat: knownContentFormat }
       );
     }
     if (knownContentFormat === 'none') {
@@ -151,18 +143,10 @@ async function mapMissingBookTextError(
     }
     const availableFormat = await headR2AvailableArchiveFormat(bookId);
     if (availableFormat) {
-      return NextResponse.json(
-        {
-          error: 'Book text is not available in R2 asset storage.',
-          availableFormat,
-        },
-        {
-          status: 404,
-          headers: {
-            'Cache-Control': 'no-store, no-cache, must-revalidate',
-            ...buildApiSecurityHeaders('same-origin'),
-          },
-        }
+      return createNoStoreErrorResponse(
+        'Book text is not available in R2 asset storage.',
+        404,
+        { availableFormat }
       );
     }
     return createNoStoreErrorResponse(

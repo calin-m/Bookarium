@@ -2,7 +2,7 @@
 
 /**
  * @module src/components/ui/CursorTooltip
- * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
+ * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`, `CopyBookLinkButton`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
  * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
  * @rationale Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
  * @adr ADR-079, ADR-080
@@ -156,6 +156,53 @@ export const CopyBookLinkBlock: React.FC<CopyBookLinkBlockProps> = ({
     >
       {children}
     </Component>
+  );
+};
+
+export interface CopyBookLinkButtonProps {
+  bookId: number | string;
+  title: string;
+  author?: string;
+  tooltipText?: string;
+  ariaLabel?: string;
+  testId?: string;
+  className?: string;
+  indicatorClassName?: string;
+}
+
+/**
+ * Reusable standalone sibling `<button>` for copying canonical `/read/:id` book links
+ * beside interactive `<Link>` titles and author links (no nested interactive roles).
+ */
+export const CopyBookLinkButton: React.FC<CopyBookLinkButtonProps> = ({
+  bookId,
+  title,
+  author,
+  tooltipText,
+  ariaLabel,
+  testId,
+  className,
+  indicatorClassName,
+}) => {
+  const authorLabel = author && author.trim() ? author.trim() : 'Anonymous';
+  const resolvedTooltip = tooltipText ?? `${title} — by ${authorLabel}`;
+  const resolvedAriaLabel = ariaLabel ?? `Copy link to ${title} by ${authorLabel}`;
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-copy-book-id={bookId}
+      data-tooltip={resolvedTooltip}
+      aria-label={resolvedAriaLabel}
+      onClick={(e) => handleCopyBookLinkClick(e, bookId)}
+      className={cn(
+        "group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']",
+        className
+      )}
+    >
+      <CopyBookLinkIndicator bookId={bookId} className={indicatorClassName} />
+    </button>
   );
 };
 

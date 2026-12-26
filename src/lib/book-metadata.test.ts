@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   resolveBookMetadata,
+  formatAuthorLifespan,
+  resolveFeaturedBookPayload,
   isPlaceholderAuthor,
   isPlaceholderTitle,
   cleanBookTitle,
@@ -690,6 +692,70 @@ describe('src/lib/book-metadata', () => {
           allowWithoutLifespans: true,
         })
       ).toBe('allowed');
+    });
+  });
+
+  describe('formatAuthorLifespan', () => {
+    it('formats lifespans consistently across BCE, unknown-bound, parenthesized, and fallback modes', () => {
+      expect(formatAuthorLifespan(1775, 1817)).toBe('1775–1817');
+      expect(formatAuthorLifespan(null, 1817)).toBe('d. 1817');
+      expect(formatAuthorLifespan(1775, null)).toBe('b. 1775');
+      expect(formatAuthorLifespan(null, null)).toBeNull();
+
+      expect(formatAuthorLifespan(-428, -348, { formatBce: true })).toBe('428 BCE–348 BCE');
+      expect(formatAuthorLifespan(null, null, { fallback: 'Dates unknown' })).toBe('Dates unknown');
+
+      expect(
+        formatAuthorLifespan(1775, null, { includeBirthOnly: false, wrapInParens: true })
+      ).toBeNull();
+      expect(
+        formatAuthorLifespan(null, 1817, { includeBirthOnly: false, wrapInParens: true })
+      ).toBe(' (d. 1817)');
+
+      expect(
+        formatAuthorLifespan(1775, null, { useUnknownBounds: true, wrapInParens: true })
+      ).toBe(' (1775–?)');
+      expect(
+        formatAuthorLifespan(null, 1817, { useUnknownBounds: true, wrapInParens: true })
+      ).toBe(' (?–1817)');
+    });
+  });
+
+  describe('resolveFeaturedBookPayload', () => {
+    it('normalizes direct CatalogBook, wrapper rawBook, hero fixture, and fallback book', () => {
+      const direct: CatalogBook = {
+        id: 1342,
+        title: 'Pride and Prejudice',
+        authors: [{ name: 'Austen, Jane' }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        media_type: 'Text',
+        formats: {},
+        download_count: 50000,
+      };
+      expect(resolveFeaturedBookPayload(direct)).toEqual({ bookPayload: direct, bookId: 1342 });
+      expect(resolveFeaturedBookPayload({ id: 84, title: 'Frankenstein', rawBook: direct })).toEqual({
+        bookPayload: direct,
+        bookId: 84,
+      });
+      const fromHero = resolveFeaturedBookPayload({
+        id: 11,
+        title: 'Alice in Wonderland',
+        author: 'Lewis Carroll',
+      });
+      expect(fromHero.bookId).toBe(11);
+      expect(fromHero.bookPayload?.title).toBe('Alice in Wonderland');
+      expect(resolveFeaturedBookPayload(undefined, direct)).toEqual({
+        bookPayload: direct,
+        bookId: 1342,
+      });
+      expect(resolveFeaturedBookPayload(undefined)).toEqual({
+        bookPayload: null,
+        bookId: 1342,
+      });
     });
   });
 });

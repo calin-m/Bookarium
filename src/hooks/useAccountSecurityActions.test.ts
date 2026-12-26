@@ -1,6 +1,9 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { useAccountSecurityActions } from './useAccountSecurityActions';
+import {
+  useAccountSecurityActions,
+  useEmailVerificationResend,
+} from './useAccountSecurityActions';
 import type { User } from '@supabase/supabase-js';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 
@@ -1205,6 +1208,33 @@ describe('useAccountSecurityActions', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('exposes reusable useEmailVerificationResend with cooldown and error handling', async () => {
+    const resendVerificationEmail = vi
+      .fn()
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: new Error('Rate limited') });
+
+    const { result } = renderHook(() =>
+      useEmailVerificationResend({
+        userEmail: 'reader@example.com',
+        resendVerificationEmail,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleResendVerification('tok-1');
+    });
+    expect(resendVerificationEmail).toHaveBeenCalledWith('reader@example.com', 'tok-1');
+    expect(result.current.resendSuccess).toBe(true);
+    expect(result.current.resendCooldown).toBe(60);
+
+    // Ignored while cooldown is active
+    await act(async () => {
+      await result.current.handleResendVerification('tok-2');
+    });
+    expect(resendVerificationEmail).toHaveBeenCalledTimes(1);
   });
 });
 

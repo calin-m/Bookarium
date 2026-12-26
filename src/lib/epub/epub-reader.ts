@@ -1,50 +1,42 @@
 /**
  * @module src/lib/epub/epub-reader
- * @scope Client-side bounded ZIP unpacker and DOMParser AST sanitizer (`parseRichArchive`, `paginateRichChapterBlocks`, `buildPaginatedRichChapters`) converting `.epub` and `-h.zip` packages into pure React-renderable `EpubNode` trees and aligned `ChapterSection[]` pagination slices.
- * @invariant Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, `MAX_ARCHIVE_SPINE_ITEMS` (`500`), Windows drive-letter/`..`/absolute/duplicate ZIP path rejection, ZIP STORE size integrity, pre-extraction `filter` size bounds, decoded HTML cumulative size ceilings, raster magic-byte validation (`detectRasterImageMimeType`), strict HTML/SVG/MathML namespace nesting, SVG `fill`/`stroke` `url(...)` rejection, and `epub-`-prefixed fragment IDs; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
- * @rationale Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread eliminates XSS sinks, namespace-confusion `<title>`/vector injection, ZIP bomb exhaustion, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
+ * @scope Client-side bounded ZIP unpacker and DOMParser AST sanitizer (`parseRichArchive`, re-exporting pure AST types, `extractProseTextFromNodes`, `paginateRichChapterBlocks`, and `buildPaginatedRichChapters` from `src/lib/epub/epub-pagination.ts`) converting `.epub` and `-h.zip` packages into pure React-renderable `EpubNode` trees and aligned `ChapterSection[]` pagination slices.
+ * @invariant Enforce `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), `MAX_ARCHIVE_ENTRY_COUNT`, `MAX_ARCHIVE_SPINE_ITEMS` (`500`), `MAX_ARCHIVE_DOM_DEPTH` (`64`), Windows drive-letter/`..`/absolute/duplicate ZIP path rejection, ZIP STORE and DEFLATE unpacked size integrity, pre-extraction `filter` size bounds, decoded HTML cumulative size ceilings, raster magic-byte validation (`detectRasterImageMimeType`), strict HTML/SVG/MathML namespace nesting, SVG `fill`/`stroke` `url(...)` rejection, and `epub-`-prefixed fragment IDs; parse HTML/XHTML strictly through `DOMParser` with an explicit element/attribute allowlist (stripping `<script>`, `<style>`, `<iframe>`, `on*`, `javascript:`, `@font-face`, external `http(s):` images, and `image/svg+xml` blobs); tag `<svg>`, `<math>`, and `<img>` nodes as `nonProse: true`; and keep `fflate` dynamically imported so initial bundles carry zero archive overhead.
+ * @rationale Keeping EPUB/HTML parsing AST-only and isolating `DOMParser` + `blob:` asset management on the client main thread (with pure block splitting & pagination delegated to `epub-pagination.ts`) eliminates XSS sinks, namespace-confusion `<title>`/vector injection, ZIP bomb exhaustion, and Web Worker `DOMParser` unavailability while enabling 1:1 highlights, silk bookmarks, and TTS over non-`.txt` editions.
  * @adr ADR-017, ADR-089
  */
 
-import type { ChapterSection } from '@/lib/gutenberg/types';
-import { getCharsPerPage } from '@/lib/gutenberg/pagination';
 import { detectRasterImageMimeType } from '@/lib/utils';
+import {
+  collectBlocksFromNodes,
+  deriveChapterHeadingFromBlocks,
+  extractProseTextFromNodes,
+  splitSingleHtmlBlocksIntoChapters,
+  paginateRichChapterBlocks,
+  buildPaginatedRichChapters,
+  type EpubTextNode,
+  type EpubElementNode,
+  type EpubNode,
+  type EpubBlock,
+  type ParsedRichChapter,
+} from './epub-pagination';
+
+export {
+  extractProseTextFromNodes,
+  paginateRichChapterBlocks,
+  buildPaginatedRichChapters,
+  type EpubTextNode,
+  type EpubElementNode,
+  type EpubNode,
+  type EpubBlock,
+  type ParsedRichChapter,
+};
 
 export const MAX_ARCHIVE_COMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MiB
 export const MAX_ARCHIVE_UNPACKED_BYTES = 64 * 1024 * 1024; // 64 MiB
 export const MAX_ARCHIVE_ENTRY_COUNT = 2500;
 export const MAX_ARCHIVE_SPINE_ITEMS = 500;
-
-export interface EpubTextNode {
-  type: 'text';
-  text: string;
-  nonProse?: boolean;
-}
-
-export interface EpubElementNode {
-  type: 'element';
-  tag: string;
-  attrs: Record<string, string>;
-  children: EpubNode[];
-  nonProse?: boolean;
-  inlineEquation?: boolean;
-}
-
-export type EpubNode = EpubTextNode | EpubElementNode;
-
-export interface EpubBlock {
-  nodes: EpubNode[];
-  proseText: string;
-}
-
-export interface ParsedRichChapter {
-  id: number;
-  title: string;
-  displayTitle: string;
-  blocks: EpubBlock[];
-  isPlateOnly: boolean;
-  startsWithHeading: boolean;
-}
+export const MAX_ARCHIVE_DOM_DEPTH = 64;
 
 export interface EmbeddedRasterImage {
   path: string;
@@ -234,27 +226,6 @@ const ALLOWED_COMMON_ATTRS = new Set([
   'scope',
 ]);
 
-const BLOCK_LEVEL_TAGS = new Set([
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'p',
-  'blockquote',
-  'pre',
-  'hr',
-  'ul',
-  'ol',
-  'dl',
-  'table',
-  'figure',
-  'div',
-  'section',
-  'aside',
-]);
-
 function normalizeArchivePath(rawPath: string): string | null {
   if (!rawPath || rawPath.includes('\0')) return null;
   const cleaned = rawPath.replace(/\\/g, '/').trim();
@@ -327,6 +298,7 @@ export async function unzipBoundedArchive(
   let entryCount = 0;
   let totalUnpackedBytes = 0;
   const seenFilterPaths = new Set<string>();
+  const expectedOriginalSizes = new Map<string, number>();
 
   const rawEntries = unzipSync(bytes, {
     filter: (file) => {
@@ -376,6 +348,9 @@ export async function unzipBoundedArchive(
       if (totalUnpackedBytes > MAX_ARCHIVE_UNPACKED_BYTES) {
         throw new Error('Archive exceeds maximum unpacked size ceiling (64 MiB).');
       }
+      if (file.compression === 8 && typeof file.originalSize === 'number') {
+        expectedOriginalSizes.set(safePath, file.originalSize);
+      }
       return true;
     },
   });
@@ -386,6 +361,10 @@ export async function unzipBoundedArchive(
     const safePath = normalizeArchivePath(rawName);
     if (!safePath) {
       throw new Error(`Unsafe ZIP entry path rejected: ${rawName}`);
+    }
+    const expectedSize = expectedOriginalSizes.get(safePath);
+    if (expectedSize !== undefined && data.byteLength !== expectedSize) {
+      throw new Error(`Corrupt ZIP DEFLATE entry size mismatch: ${rawName}`);
     }
     verifiedUnpackedBytes += data.byteLength;
     if (verifiedUnpackedBytes > MAX_ARCHIVE_UNPACKED_BYTES) {
@@ -510,8 +489,12 @@ function sanitizeDomNode(
   domNode: Node,
   ctx: SanitizeContext,
   inNonProse: boolean,
-  namespace: DomSanitizeNamespace = 'html'
+  namespace: DomSanitizeNamespace = 'html',
+  depth: number = 0
 ): EpubNode[] {
+  if (depth > MAX_ARCHIVE_DOM_DEPTH) {
+    return [];
+  }
   if (domNode.nodeType === 3) {
     const rawText = domNode.textContent || '';
     if (!rawText) return [];
@@ -554,7 +537,7 @@ function sanitizeDomNode(
     // Unwrap unknown containers (e.g. <article>, <header>, <font>) cleanly inside current namespace
     const unwrapped: EpubNode[] = [];
     for (const child of Array.from(el.childNodes)) {
-      unwrapped.push(...sanitizeDomNode(child, ctx, inNonProse, namespace));
+      unwrapped.push(...sanitizeDomNode(child, ctx, inNonProse, namespace, depth + 1));
     }
     return unwrapped;
   }
@@ -648,7 +631,7 @@ function sanitizeDomNode(
   const children: EpubNode[] = [];
   if (tag !== 'img' && tag !== 'br' && tag !== 'hr') {
     for (const child of Array.from(el.childNodes)) {
-      children.push(...sanitizeDomNode(child, ctx, nextNonProse, activeNamespace));
+      children.push(...sanitizeDomNode(child, ctx, nextNonProse, activeNamespace, depth + 1));
     }
   }
 
@@ -665,76 +648,6 @@ function sanitizeDomNode(
       ...(inlineEquation ? { inlineEquation: true } : {}),
     },
   ];
-}
-
-/**
- * Collects normalized inline prose text from an `EpubNode[]` tree while excluding
- * `nonProse` subtrees (`svg`, `math`, `img`) so annotation and TTS offsets stay 1:1.
- */
-export function extractProseTextFromNodes(nodes: EpubNode[]): string {
-  const parts: string[] = [];
-  for (const node of nodes) {
-    if (node.nonProse) continue;
-    if (node.type === 'text') {
-      parts.push(node.text);
-    } else if (node.tag === 'br') {
-      parts.push(' ');
-    } else {
-      parts.push(extractProseTextFromNodes(node.children));
-    }
-  }
-  return parts.join('').replace(/[ \t]+/g, ' ').trim();
-}
-
-function hasNonEmptyVisualOrText(nodes: EpubNode[]): boolean {
-  for (const node of nodes) {
-    if (node.type === 'text' && node.text.trim().length > 0) return true;
-    if (node.type === 'element') {
-      if (node.tag === 'img' || node.tag === 'svg' || node.tag === 'math' || node.tag === 'hr') {
-        return true;
-      }
-      if (hasNonEmptyVisualOrText(node.children)) return true;
-    }
-  }
-  return false;
-}
-
-function collectBlocksFromNodes(nodes: EpubNode[]): EpubBlock[] {
-  const blocks: EpubBlock[] = [];
-  let inlineBuffer: EpubNode[] = [];
-
-  const flushInlineBuffer = () => {
-    if (inlineBuffer.length === 0) return;
-    if (hasNonEmptyVisualOrText(inlineBuffer)) {
-      const proseText = extractProseTextFromNodes(inlineBuffer);
-      blocks.push({ nodes: inlineBuffer, proseText });
-    }
-    inlineBuffer = [];
-  };
-
-  for (const node of nodes) {
-    if (node.type === 'element' && BLOCK_LEVEL_TAGS.has(node.tag)) {
-      const hasBlockChildren = node.children.some(
-        (c) => c.type === 'element' && BLOCK_LEVEL_TAGS.has(c.tag)
-      );
-      if (hasBlockChildren && (node.tag === 'div' || node.tag === 'section')) {
-        flushInlineBuffer();
-        blocks.push(...collectBlocksFromNodes(node.children));
-      } else {
-        flushInlineBuffer();
-        if (hasNonEmptyVisualOrText([node])) {
-          blocks.push({
-            nodes: [node],
-            proseText: extractProseTextFromNodes([node]),
-          });
-        }
-      }
-    } else {
-      inlineBuffer.push(node);
-    }
-  }
-  flushInlineBuffer();
-  return blocks;
 }
 
 function parseEpubPackage(entries: Record<string, Uint8Array>): {
@@ -863,20 +776,6 @@ function parseEpubPackage(entries: Record<string, Uint8Array>): {
   return { title, author, language, spinePaths, tocTitlesByPath };
 }
 
-function deriveChapterHeadingFromBlocks(blocks: EpubBlock[], fallbackLabel: string): {
-  title: string;
-  startsWithHeading: boolean;
-} {
-  const firstNode = blocks[0]?.nodes[0];
-  if (firstNode && firstNode.type === 'element' && /^h[1-3]$/.test(firstNode.tag)) {
-    const headingText = extractProseTextFromNodes([firstNode]);
-    if (headingText) {
-      return { title: headingText, startsWithHeading: true };
-    }
-  }
-  return { title: fallbackLabel, startsWithHeading: false };
-}
-
 /**
  * Unpacks and parses an `.epub` (OPF spine, NAV/NCX TOC) or `.html.zip` archive into
  * allowlist-sanitized `EpubNode[]` chapters, optional embedded raster assets, and `revokeAssetUrls()`.
@@ -968,45 +867,9 @@ export async function parseRichArchive(
 
       // Split single-file HTML-ZIP editions cleanly on top-level H1/H2 headings
       if (format === 'html_zip' && docPaths.length === 1) {
-        let currentBlocks: EpubBlock[] = [];
-        let currentTitle = 'Opening';
-        let currentStartsWithHeading = false;
-
-        const flushSection = () => {
-          if (currentBlocks.length === 0) return;
-          const totalProse = currentBlocks.map((b) => b.proseText).filter(Boolean).join('');
-          chapters.push({
-            id: chapterIdx,
-            title: currentTitle,
-            displayTitle: currentTitle,
-            blocks: currentBlocks,
-            isPlateOnly: totalProse.length === 0,
-            startsWithHeading: currentStartsWithHeading,
-          });
-          chapterIdx += 1;
-          currentBlocks = [];
-        };
-
-        for (const block of blocks) {
-          const first = block.nodes[0];
-          const isSplitHeading =
-            first &&
-            first.type === 'element' &&
-            (first.tag === 'h1' || first.tag === 'h2') &&
-            block.proseText.length > 0 &&
-            block.proseText.length <= 180;
-
-          if (isSplitHeading && currentBlocks.length > 0) {
-            flushSection();
-            currentTitle = block.proseText;
-            currentStartsWithHeading = true;
-          } else if (isSplitHeading && currentBlocks.length === 0) {
-            currentTitle = block.proseText;
-            currentStartsWithHeading = true;
-          }
-          currentBlocks.push(block);
-        }
-        flushSection();
+        const splitChapters = splitSingleHtmlBlocksIntoChapters(blocks, chapterIdx);
+        chapters.push(...splitChapters);
+        chapterIdx += splitChapters.length;
         continue;
       }
 
@@ -1046,104 +909,4 @@ export async function parseRichArchive(
     revokeAssetUrls();
     throw err;
   }
-}
-
-/**
- * Paginates a rich chapter's `EpubBlock[]` AST sequence by character budget into
- * synchronized plain-text `pages` and JSX `richPages` arrays.
- */
-export function paginateRichChapterBlocks(
-  blocks: EpubBlock[],
-  fontSize: number = 18
-): {
-  pages: string[];
-  richPages: EpubNode[][];
-  pageCount: number;
-} {
-  if (!blocks || blocks.length === 0) {
-    return { pages: [''], richPages: [[]], pageCount: 1 };
-  }
-
-  const charsPerPage = getCharsPerPage(fontSize);
-  const pages: string[] = [];
-  const richPages: EpubNode[][] = [];
-
-  let currentNodes: EpubNode[] = [];
-  let currentProseParts: string[] = [];
-  let currentCharCount = 0;
-
-  const flushPage = () => {
-    if (currentNodes.length === 0) return;
-    pages.push(currentProseParts.join('\n\n'));
-    richPages.push(currentNodes);
-    currentNodes = [];
-    currentProseParts = [];
-    currentCharCount = 0;
-  };
-
-  for (const block of blocks) {
-    const prose = block.proseText;
-    const blockChars = Math.max(prose.length, 40);
-
-    if (currentNodes.length > 0 && currentCharCount + blockChars > charsPerPage) {
-      flushPage();
-    }
-
-    currentNodes.push(...block.nodes);
-    if (prose) {
-      currentProseParts.push(prose);
-    }
-    currentCharCount += blockChars;
-  }
-
-  flushPage();
-
-  if (pages.length === 0) {
-    return { pages: [''], richPages: [[]], pageCount: 1 };
-  }
-
-  return {
-    pages,
-    richPages,
-    pageCount: pages.length,
-  };
-}
-
-/**
- * Maps parsed rich chapters through `paginateRichChapterBlocks` into `ChapterSection[]`
- * with global cumulative `startPageNumber` coordinates and `richPagesByChapter`.
- */
-export function buildPaginatedRichChapters(
-  chapters: ParsedRichChapter[],
-  fontSize: number = 18
-): {
-  chaptersWithPagination: ChapterSection[];
-  richPagesByChapter: EpubNode[][][];
-  totalVolumePages: number;
-} {
-  let cumulativePage = 1;
-  const richPagesByChapter: EpubNode[][][] = [];
-
-  const chaptersWithPagination: ChapterSection[] = chapters.map((ch) => {
-    const { pages, richPages, pageCount } = paginateRichChapterBlocks(ch.blocks, fontSize);
-    const startPage = cumulativePage;
-    cumulativePage += pageCount;
-    richPagesByChapter.push(richPages);
-    return {
-      id: ch.id,
-      title: ch.title,
-      displayTitle: ch.displayTitle,
-      content: pages.join('\n\n'),
-      pages,
-      startPageNumber: startPage,
-      pageCount,
-    };
-  });
-
-  const totalVolumePages = Math.max(1, cumulativePage - 1);
-  return {
-    chaptersWithPagination,
-    richPagesByChapter,
-    totalVolumePages,
-  };
 }

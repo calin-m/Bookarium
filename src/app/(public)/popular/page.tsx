@@ -10,12 +10,12 @@ import type { Metadata } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   GENRE_HUBS,
   MAX_HUB_PAGE,
   POPULAR_HUB,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
 import {
@@ -27,37 +27,13 @@ import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
-  title: {
-    absolute: POPULAR_HUB.metaTitle,
-  },
+export const metadata: Metadata = buildDiscoveryPageMetadata({
+  title: POPULAR_HUB.metaTitle,
+  useAbsoluteTitle: true,
   description: POPULAR_HUB.metaDescription,
-  alternates: {
-    canonical: ROUTES.POPULAR,
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    siteName: SITE_CONFIG.NAME,
-    title: POPULAR_HUB.metaTitle,
-    description: POPULAR_HUB.metaDescription,
-    url: `${SITE_CONFIG.SITE_URL}${ROUTES.POPULAR}`,
-    images: [
-      {
-        url: ROUTES.OG_SITE_CARD,
-        width: CARD_DIMENSIONS.width,
-        height: CARD_DIMENSIONS.height,
-        alt: POPULAR_HUB.h1,
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: POPULAR_HUB.metaTitle,
-    description: POPULAR_HUB.metaDescription,
-    images: [ROUTES.OG_SITE_CARD],
-  },
-};
+  canonicalPath: ROUTES.POPULAR,
+  ogAlt: POPULAR_HUB.h1,
+});
 
 export default async function PopularBooksPage() {
   const [books, verifiedAuthors] = await Promise.all([

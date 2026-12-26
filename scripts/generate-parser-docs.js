@@ -81,6 +81,7 @@ function extractConfig() {
       'MAX_ARCHIVE_UNPACKED_BYTES',
       'MAX_ARCHIVE_ENTRY_COUNT',
       'MAX_ARCHIVE_SPINE_ITEMS',
+      'MAX_ARCHIVE_DOM_DEPTH',
     ]);
     traverse(epubAst, {
       VariableDeclarator(p) {
@@ -242,8 +243,15 @@ function generateMarkdown() {
       file: 'src/lib/epub/epub-reader.ts',
       title: 'Bounded Client-Side EPUB / HTML-ZIP Reader Engine',
       description:
-        `Unpacks EPUB 2/3 & \`-h.zip\` archives (\`${epub.maxCompressedMb} MiB\` compressed / \`${epub.maxUnpackedMb} MiB\` unpacked / \`${epub.maxEntryCount.toLocaleString('en-US')}\` entries / \`${maxSpineItems}\` spine items) via pre-decompression \`fflate\` filter bounds (blocking Windows drive paths, duplicate/stored size tampering, and unpacked overflow before inflating), enforces namespace-scoped \`DOMParser\` sanitization (\`html\`/\`svg\`/\`math\`, strict \`xmlns\`, safe \`fill\`/\`stroke\` colors, stray \`<title>\` drop, \`epub-\`-prefixed IDs & \`#href\`s) into pure React JSX chapter ASTs (\`nonProse: true\` on \`<svg>\`/\`<math>\`/\`<img>\`, magic-byte-verified raster-only \`blob:\` URLs), and paginates blocks.`,
+        `Unpacks EPUB 2/3 & \`-h.zip\` archives (\`${epub.maxCompressedMb} MiB\` compressed / \`${epub.maxUnpackedMb} MiB\` unpacked / \`${epub.maxEntryCount.toLocaleString('en-US')}\` entries / \`${maxSpineItems}\` spine items) via pre-decompression \`fflate\` filter bounds (blocking Windows drive paths, duplicate/stored size tampering, and unpacked overflow before inflating), enforces namespace-scoped \`DOMParser\` sanitization (\`html\`/\`svg\`/\`math\`, strict \`xmlns\`, safe \`fill\`/\`stroke\` colors, stray \`<title>\` drop, \`epub-\`-prefixed IDs & \`#href\`s) into pure React JSX chapter ASTs (\`nonProse: true\` on \`<svg>\`/\`<math>\`/\`<img>\`, magic-byte-verified raster-only \`blob:\` URLs), and re-exports pure block pagination from \`epub-pagination.ts\`.`,
       exports: extractModuleExports('../epub/epub-reader.ts'),
+    },
+    {
+      file: 'src/lib/epub/epub-pagination.ts',
+      title: 'Pure Zero-DOM EPUB / HTML-ZIP Block Splitting & Pagination Engine',
+      description:
+        'Collects sanitized `EpubNode[]` trees into logical `EpubBlock[]` segments (`collectBlocksFromNodes`), excludes `nonProse` subtrees (`svg`/`math`/`img`) during prose extraction (`extractProseTextFromNodes`), splits single-file HTML-ZIP documents on top-level `h1`/`h2` headings (`splitSingleHtmlBlocksIntoChapters`), and paginates blocks into cumulative `ChapterSection[]` slices (`paginateRichChapterBlocks`, `buildPaginatedRichChapters`).',
+      exports: extractModuleExports('../epub/epub-pagination.ts'),
     },
     {
       file: 'src/lib/epub/export-rich-formats.ts',
@@ -284,6 +292,7 @@ function generateMarkdown() {
     '    ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]',
     '    ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]',
     '    RichZip["EPUB / -h.zip Archive"] -->|"fflate + DOMParser Allowlist"| EpubReader["Sanitized Chapter AST (epub-reader.ts)"]',
+    '    EpubReader --> EpubPag["Block Splitting & Rich Pagination (epub-pagination.ts)"]',
     '    EpubReader --> EpubRenderer["Pure-JSX Rich Reader (EpubContentRenderer.tsx)"]',
     '    EpubReader --> RichConvert["Rich Cross-Converter (export-rich-formats.ts: EPUB <-> HTML)"]',
     '```',
@@ -367,6 +376,9 @@ function generateMarkdown() {
       case 'MAX_ARCHIVE_SPINE_ITEMS':
         purpose = `Maximum OPF \`<spine>\` entry count (${maxSpineItems.toLocaleString('en-US')}) permitted while parsing EPUB chapters`;
         break;
+      case 'MAX_ARCHIVE_DOM_DEPTH':
+        purpose = 'Maximum DOM / AST recursion depth (`64`) permitted in `sanitizeDomNode` and `EpubContentRenderer`';
+        break;
       default:
         purpose = 'Pipeline threshold';
     }
@@ -447,7 +459,7 @@ function generateMarkdown() {
     '- Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and serialized via `isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, and `renderBookTitlePageXhtml` with verbatim escaping inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.',
     '',
     '### 8. Rich Archive (`.epub` / `.html.zip`) Parsing, Sanitization & Cross-Conversion (`src/lib/epub/`)',
-    `- **Pre-Decompression Zip-Bomb & Path-Traversal Defense (\`unzipBoundedArchive\`)**: Rejects compressed payloads exceeding \`MAX_ARCHIVE_COMPRESSED_BYTES\` (\`${epub.maxCompressedMb} MiB\`), unpacked totals above \`MAX_ARCHIVE_UNPACKED_BYTES\` (\`${epub.maxUnpackedMb} MiB\`), archives above \`MAX_ARCHIVE_ENTRY_COUNT\` (\`${epub.maxEntryCount.toLocaleString('en-US')}\` entries), \`<spine>\` lists exceeding \`MAX_ARCHIVE_SPINE_ITEMS\` (\`${maxSpineItems.toLocaleString('en-US')}\` items), stored-entry \`size !== originalSize\` header mismatches, duplicate normalized entries, and any \`..\`, backslash, or drive/root-prefixed ZIP entry paths inside the pre-inflation \`fflate\` \`filter\` callback.`,
+    `- **Pre-Decompression Zip-Bomb & Path-Traversal Defense (\`unzipBoundedArchive\`)**: Rejects compressed payloads exceeding \`MAX_ARCHIVE_COMPRESSED_BYTES\` (\`${epub.maxCompressedMb} MiB\`), unpacked totals above \`MAX_ARCHIVE_UNPACKED_BYTES\` (\`${epub.maxUnpackedMb} MiB\`), archives above \`MAX_ARCHIVE_ENTRY_COUNT\` (\`${epub.maxEntryCount.toLocaleString('en-US')}\` entries), \`<spine>\` lists exceeding \`MAX_ARCHIVE_SPINE_ITEMS\` (\`${maxSpineItems.toLocaleString('en-US')}\` items), \`MAX_ARCHIVE_DOM_DEPTH\` (\`64\`) nested DOM/AST recursion, stored-entry and DEFLATE unpacked \`size !== originalSize\` header mismatches, duplicate normalized entries, and any \`..\`, backslash, or drive/root-prefixed ZIP entry paths inside the pre-inflation \`fflate\` \`filter\` callback.`,
     '- **Namespace-Scoped Pure-JSX `DOMParser` Allowlist & Raster-Only Images (`parseRichArchive`, `EpubContentRenderer.tsx`)**: Parses EPUB OPF/NCX/NAV spines and HTML-ZIP chapters strictly through a namespace-scoped (`html` / `svg` / `math`) element/attribute allowlist into pure React JSX AST nodes (zero `dangerouslySetInnerHTML`, `<script>`, `<iframe>`, `on*` handlers, `@font-face`, stray HTML `<title>` nodes, or external `http(s):` media; strict `xmlns`, SVG-safe `fill`/`stroke` hex/color literals banning `url(...)`, and `epub-`-prefixed IDs/`#href`s scoped via `containerRef.current?.contains` in `EpubContentRenderer`); tags `<svg>`, `<math>`, and `<img>` elements as `nonProse: true` so prose quote/TTS extractors skip graphic/math markup; and maps magic-byte-verified raster images (`jpeg`/`png`/`gif`/`webp`) to tracked `blob:` URLs revoked cleanly by `useRichBookArchive` on unmount.',
     '- **Paginated Rich Virtual Spread & Browser Cross-Conversion (`buildPaginatedRichChapters`, `export-rich-formats.ts`, `export-html.ts`)**: Paginates sanitized chapter block trees (`MAX_DECODED_CHAPTER_HTML_BYTES = 1 MiB`) to fit dynamic `fontSize` / reading mode without splitting atomic figures/tables, and cross-converts cached/fetched `.epub` and `-h.zip` archives into strict CSP-hardened (`<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; form-action \'none\'; base-uri \'none\';">`) offline `.html` (`buildRichHtmlFromArchive`) or EPUB 3 `.epub` (`buildEpubFromHtmlZipArchive`) packages.',
     '',

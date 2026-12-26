@@ -8,52 +8,26 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft, Compass, Globe } from 'lucide-react';
+import { Compass, Globe } from 'lucide-react';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
-import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   GENRE_HUBS,
   LANGUAGE_HUBS,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
 } from '@/lib/seo-hubs';
-import { BrandLogo } from '@/components/ui/BrandLogo';
-import { Footer } from '@/components/presentation/Footer';
+import { DiscoveryDirectoryShell } from '@/components/presentation/DiscoveryDirectoryShell';
 
 const DIRECTORY_TITLE = `Browse Free Classic Books by Genre & Language`;
 export const revalidate = false;
 const DIRECTORY_DESCRIPTION = `Explore 32 literary genres and 20 classic languages in Bookarium's 78,000+ public domain library. Read classic books free online or download EPUB, HTML & plain text.`;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildDiscoveryPageMetadata({
   title: DIRECTORY_TITLE,
   description: DIRECTORY_DESCRIPTION,
-  alternates: {
-    canonical: ROUTES.GENRES,
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    siteName: SITE_CONFIG.NAME,
-    title: `${DIRECTORY_TITLE} | ${SITE_CONFIG.NAME}`,
-    description: DIRECTORY_DESCRIPTION,
-    url: `${SITE_CONFIG.SITE_URL}${ROUTES.GENRES}`,
-    images: [
-      {
-        url: ROUTES.OG_SITE_CARD,
-        width: CARD_DIMENSIONS.width,
-        height: CARD_DIMENSIONS.height,
-        alt: `${DIRECTORY_TITLE} | ${SITE_CONFIG.NAME}`,
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `${DIRECTORY_TITLE} | ${SITE_CONFIG.NAME}`,
-    description: DIRECTORY_DESCRIPTION,
-    images: [ROUTES.OG_SITE_CARD],
-  },
-};
+  canonicalPath: ROUTES.GENRES,
+});
 
 export default function GenresDirectoryPage() {
   const { collectionJsonLd, breadcrumbJsonLd } = buildDiscoveryHubStructuredData({
@@ -75,81 +49,17 @@ export default function GenresDirectoryPage() {
   });
 
   return (
-    <>
-      <script type="application/ld+json">{serializeJsonLd(collectionJsonLd)}</script>
-      <script type="application/ld+json" id="genres-breadcrumb-jsonld">
-        {serializeJsonLd(breadcrumbJsonLd)}
-      </script>
-
-      <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-        <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
-            <Link
-              href={ROUTES.HOME}
-              prefetch={false}
-              className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
-            >
-              <BrandLogo idPrefix="genres-nav" className="w-6 h-6" />
-              <span className="text-lg font-serif font-bold tracking-tight">
-                {SITE_CONFIG.LOGO_TEXT}
-              </span>
-            </Link>
-
-            <Link
-              href={ROUTES.HOME}
-              prefetch={false}
-              className="text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Back to Catalog</span>
-            </Link>
-          </div>
-        </header>
-
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
-          <section className="space-y-3 pb-6 border-b border-border">
-            <p className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
-              Public Domain Collections • {GENRE_HUBS.length} Genres • {LANGUAGE_HUBS.length} Languages
-            </p>
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold tracking-tight text-balance">
-              {DIRECTORY_TITLE}
-            </h1>
-            <p className="text-sm sm:text-base text-muted-foreground max-w-3xl leading-relaxed font-sans">
-              {DIRECTORY_DESCRIPTION}
-            </p>
-            <nav aria-label="Discovery directories" className="flex flex-wrap gap-2 pt-1">
-              <Link
-                href={ROUTES.COLLECTIONS}
-                prefetch={false}
-                className="px-3 py-1 rounded-full text-xs font-mono border border-border bg-card hover:border-primary/60 hover:text-primary transition-colors"
-              >
-                Reading Lists & Categories
-              </Link>
-              <Link
-                href={ROUTES.AUTHORS}
-                prefetch={false}
-                className="px-3 py-1 rounded-full text-xs font-mono border border-border bg-card hover:border-primary/60 hover:text-primary transition-colors"
-              >
-                Classic Authors
-              </Link>
-              <Link
-                href={ROUTES.ERAS}
-                prefetch={false}
-                className="px-3 py-1 rounded-full text-xs font-mono border border-border bg-card hover:border-primary/60 hover:text-primary transition-colors"
-              >
-                Historical Eras
-              </Link>
-              <Link
-                href={ROUTES.POPULAR}
-                prefetch={false}
-                className="px-3 py-1 rounded-full text-xs font-mono border border-border bg-card hover:border-primary/60 hover:text-primary transition-colors"
-              >
-                Most Popular
-              </Link>
-            </nav>
-          </section>
-
-          <section aria-labelledby="genres-heading" className="space-y-4">
+    <DiscoveryDirectoryShell
+      currentRoute={ROUTES.GENRES}
+      brandLogoIdPrefix="genres-nav"
+      eyebrow={`Public Domain Collections • ${GENRE_HUBS.length} Genres • ${LANGUAGE_HUBS.length} Languages`}
+      title={DIRECTORY_TITLE}
+      description={DIRECTORY_DESCRIPTION}
+      collectionJsonLd={collectionJsonLd}
+      breadcrumbJsonLd={breadcrumbJsonLd}
+      breadcrumbScriptId="genres-breadcrumb-jsonld"
+    >
+      <section aria-labelledby="genres-heading" className="space-y-4">
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-primary" aria-hidden="true" />
               <h2 id="genres-heading" className="text-xl sm:text-2xl font-serif font-bold">
@@ -200,10 +110,6 @@ export default function GenresDirectoryPage() {
               ))}
             </div>
           </section>
-        </main>
-
-        <Footer />
-      </div>
-    </>
+    </DiscoveryDirectoryShell>
   );
 }

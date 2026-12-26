@@ -1,24 +1,23 @@
 'use client';
 
 import React, { useState, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCursorTooltip } from '@/hooks/useCursorTooltip';
 import {
   CursorTooltip,
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
+  CopyBookLinkButton,
 } from '@/components/ui/CursorTooltip';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import {
   BookOpen,
   Download,
   Library,
   Heart,
-  Sparkles,
   HardDriveDownload,
   Loader2,
   Trash2,
-  AlertTriangle,
-  WifiOff,
   Handshake,
 } from 'lucide-react';
 import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
@@ -245,25 +244,22 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
         <div className="relative z-10 flex flex-col">
           <div className="flex items-start justify-between gap-1.5 mb-2">
             {isRestricted ? (
-              <span
-                className="text-[10px] uppercase font-mono tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
+              <BookStatusBadge
+                status="restricted"
+                variant="topline"
+                country={country}
                 title={evaluationReason || `Protected by copyright in ${country}`}
-                data-testid={`spine-card-restricted-${book.id}`}
-              >
-                <AlertTriangle className="w-2.5 h-2.5 shrink-0" /> Protected ({country})
-              </span>
+                testId={`spine-card-restricted-${book.id}`}
+              />
             ) : isUnavailableOffline ? (
-              <span
-                className="text-[10px] uppercase font-mono tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
+              <BookStatusBadge
+                status="offline"
+                variant="topline"
                 title="Not downloaded for offline reading"
-                data-testid={`spine-card-offline-unavailable-${book.id}`}
-              >
-                <WifiOff className="w-2.5 h-2.5 shrink-0" /> Not Downloaded
-              </span>
+                testId={`spine-card-offline-unavailable-${book.id}`}
+              />
             ) : (
-              <span className="text-[10px] uppercase font-mono tracking-wider text-primary flex items-center gap-1">
-                <Sparkles className="w-2.5 h-2.5" /> Public Domain
-              </span>
+              <BookStatusBadge status="public-domain" variant="topline" />
             )}
             <div className="flex items-center gap-1.5 shrink-0">
               {formatBadgeLabel && (
@@ -299,21 +295,37 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
             )}
 
             <div className="flex-1 min-w-0">
-              <CopyBookLinkBlock
-                bookId={book.id}
-                testId={`spine-copy-meta-${book.id}`}
-                tooltipText={`${book.title} — by ${fullAuthorName}`}
-                ariaLabel={`Copy link to ${book.title} by ${fullAuthorName}`}
-                className="rounded-md -mx-1 px-1 py-0.5 mb-1.5 hover:bg-muted/60"
-              >
-                <h4 className="font-serif font-bold text-foreground group-hover/copy:text-primary transition-colors text-xs line-clamp-2 leading-tight mb-0.5">
-                  {book.title}
+              <div className="rounded-md -mx-1 px-1 py-0.5 mb-1.5">
+                <h4 className="font-serif font-bold text-foreground text-xs line-clamp-2 leading-tight mb-0.5">
+                  {!isNetworkOffline ? (
+                    <Link
+                      href={ROUTES.COMPENDIUM_BOOK(book.id)}
+                      prefetch={false}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                    >
+                      {book.title}
+                    </Link>
+                  ) : (
+                    <span>{book.title}</span>
+                  )}
                 </h4>
-                <p className="text-[11px] text-muted-foreground flex items-center min-w-0">
-                  <span className="truncate">{fullAuthorName}</span>
-                  <CopyBookLinkIndicator bookId={book.id} />
-                </p>
-              </CopyBookLinkBlock>
+                <div className="text-[11px] text-muted-foreground flex items-center min-w-0 gap-0.5">
+                  <p className="truncate min-w-0">
+                    <CompendiumAuthorLinks
+                      authors={book.authors}
+                      isOffline={isNetworkOffline}
+                      fallbackLabel={fallbackAuthorName}
+                    />
+                  </p>
+                  <CopyBookLinkButton
+                    bookId={book.id}
+                    title={book.title}
+                    author={fullAuthorName}
+                    testId={`spine-copy-meta-${book.id}`}
+                  />
+                </div>
+              </div>
 
               <div className="mb-1" onClick={(e) => e.stopPropagation()}>
                 <StarRating

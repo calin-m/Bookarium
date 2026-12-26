@@ -3,33 +3,30 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { motionTokens } from '@/components/motion/motion-config';
 import { useCursorTooltip } from '@/hooks/useCursorTooltip';
 import {
   CursorTooltip,
-  CopyBookLinkIndicator,
-  handleCopyBookLinkClick,
-  COPY_FEEDBACK_DURATION_MS,
+  CopyBookLinkButton,
 } from '@/components/ui/CursorTooltip';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { BookCardTopicPills } from '@/components/presentation/BookCardTopicPills';
+import { BookIdCopyChip } from '@/components/presentation/BookIdCopyChip';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import {
   BookOpen,
   Download,
   Library,
   Heart,
-  Sparkles,
   Trash2,
-  AlertTriangle,
-  X,
   CheckCircle2,
-  WifiOff,
-  Copy,
-  Check,
 } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
-import { isPlaceholderAuthor } from '@/lib/book-metadata';
-import { extractBookFormats, formatAuthorName, formatAuthorNames, formatDownloadCount } from '@/lib/utils';
-import { resolveBookTags } from '@/lib/book-tags';
+import {
+  extractBookFormats,
+  formatAuthorNames,
+  formatDownloadCount,
+  getBookCoverStateClasses,
+} from '@/lib/utils';
 import {
   useBookshelfStore,
   useIsBookSaved,
@@ -37,13 +34,11 @@ import {
   useBookRating,
 } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StarRating } from '@/components/ui/StarRating';
 import { ROUTES } from '@/config/routes';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { removeOfflineBook } from '@/lib/offline-storage';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
@@ -104,8 +99,6 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
   const toggleSave = useBookshelfStore((s) => s.toggleSaveBook);
   const toggleFavorite = useBookshelfStore((s) => s.toggleFavoriteBook);
   const rating = useBookRating(book.id);
-  const { copiedKey, copyWithFeedback } = useCopyFeedback<'book-id'>(COPY_FEEDBACK_DURATION_MS);
-  const isIdCopied = copiedKey === 'book-id';
 
   const { country, evaluation, isRestricted } = useBookCopyright(book);
 
@@ -124,32 +117,6 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
   });
 
   const authorNames = formatAuthorNames(book.authors) || 'Anonymous';
-  const tagSet = React.useMemo(() => {
-    return resolveBookTags(book.subjects, book.bookshelves);
-  }, [book.subjects, book.bookshelves]);
-
-  const [isTagPopoverOpen, setIsTagPopoverOpen] = React.useState(false);
-  const popoverRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!isTagPopoverOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setIsTagPopoverOpen(false);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsTagPopoverOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('pointerdown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isTagPopoverOpen]);
 
   const {
     mousePos,
@@ -273,13 +240,10 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
                 ref={coverImgRef}
                 src={activeCoverUrl}
                 alt={`Cover of ${book.title}`}
-                className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${
-                  isRestricted
-                    ? 'grayscale opacity-80 contrast-[1.05]'
-                    : isUnavailableOffline
-                    ? 'opacity-65 grayscale-[35%]'
-                    : ''
-                }`}
+                className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${getBookCoverStateClasses({
+                  isRestricted,
+                  isUnavailableOffline,
+                })}`}
                 loading="lazy"
                 onLoad={handleCoverImageLoad}
                 onError={handleImageError}
@@ -296,17 +260,27 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
               <div>
                 <div className="flex items-center gap-1 text-[10px] uppercase font-mono tracking-widest font-semibold mb-2">
                   {isRestricted ? (
-                    <span className="text-amber-400 flex items-center gap-1">
-                      <AlertTriangle className="w-3 h-3" /> Protected ({country})
-                    </span>
+                    <BookStatusBadge
+                      status="restricted"
+                      variant="topline"
+                      tone="dark-surface"
+                      country={country}
+                      iconClassName="w-3 h-3"
+                    />
                   ) : isUnavailableOffline ? (
-                    <span className="text-amber-400 flex items-center gap-1">
-                      <WifiOff className="w-3 h-3" /> Not Downloaded
-                    </span>
+                    <BookStatusBadge
+                      status="offline"
+                      variant="topline"
+                      tone="dark-surface"
+                      iconClassName="w-3 h-3"
+                    />
                   ) : (
-                    <span className="text-primary-400 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Public Domain
-                    </span>
+                    <BookStatusBadge
+                      status="public-domain"
+                      variant="topline"
+                      tone="dark-surface"
+                      iconClassName="w-3 h-3"
+                    />
                   )}
                 </div>
                 <h4
@@ -439,7 +413,16 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
         {/* Top Header: Title, Author & Copy Link */}
         <div className="relative z-10 rounded-md -mx-1 px-1 py-0.5">
           <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary transition-colors text-balance">
-            {isRestricted || isUnavailableOffline ? (
+            {!isNetworkOffline ? (
+              <Link
+                href={ROUTES.COMPENDIUM_BOOK(book.id)}
+                prefetch={false}
+                onClick={(e) => e.stopPropagation()}
+                className="line-clamp-2 hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+              >
+                {book.title}
+              </Link>
+            ) : isRestricted || isUnavailableOffline ? (
               <span className="opacity-85">{book.title}</span>
             ) : (
               <Link
@@ -457,196 +440,26 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
           </h3>
           <div className="text-[11px] sm:text-xs text-muted-foreground font-sans flex items-center min-w-0 mt-0.5 gap-0.5">
             <p className="truncate min-w-0">
-              {Array.isArray(book.authors) && book.authors.length > 0 ? (
-                book.authors.map((author, idx) => {
-                  const rawName = author?.name?.trim() || '';
-                  const label = formatAuthorName(rawName) || 'Anonymous';
-                  const canLink = Boolean(rawName && !isPlaceholderAuthor(rawName) && !isNetworkOffline);
-                  return (
-                    <React.Fragment key={`${rawName}-${idx}`}>
-                      {idx > 0 ? ', ' : null}
-                      {canLink ? (
-                        <Link
-                          href={ROUTES.COMPENDIUM_AUTHOR(rawName)}
-                          prefetch={false}
-                          onClick={(e) => e.stopPropagation()}
-                          className="hover:text-primary hover:underline underline-offset-2 transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
-                        >
-                          {label}
-                        </Link>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </React.Fragment>
-                  );
-                })
-              ) : (
-                <span>Anonymous</span>
-              )}
+              <CompendiumAuthorLinks authors={book.authors} isOffline={isNetworkOffline} />
             </p>
-            <button
-              type="button"
-              data-testid={`book-card-copy-meta-${book.id}`}
-              data-copy-book-id={book.id}
-              data-tooltip={`${book.title} — by ${authorNames}`}
-              aria-label={`Copy link to ${book.title} by ${authorNames}`}
-              onClick={(e) => handleCopyBookLinkClick(e, book.id)}
-              className="group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']"
-            >
-              <CopyBookLinkIndicator bookId={book.id} />
-            </button>
+            <CopyBookLinkButton
+              bookId={book.id}
+              title={book.title}
+              author={authorNames}
+              testId={`book-card-copy-meta-${book.id}`}
+            />
           </div>
         </div>
 
         {/* Bottom Section: Tag Pills anchored directly above Divider Line & Footer */}
         <div className="relative z-20 space-y-1.5 sm:space-y-2">
-          {/* Single-Row Clean Subject Tags with Zero Truncation & Unclipped Borders */}
-          <div className="relative">
-            <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-hidden min-h-[26px] py-0.5">
-              {/* Mobile Single Primary Tag */}
-              {tagSet.primaryMobile.map((tag) =>
-                onTopicClick ? (
-                  <button
-                    key={`mobile-${tag}`}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTopicClick(tag);
-                    }}
-                    className="sm:hidden inline-flex items-center rounded-full font-medium text-[9px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    {tag}
-                  </button>
-                ) : (
-                  <Badge
-                    key={`mobile-${tag}`}
-                    variant="outline"
-                    size="sm"
-                    className="sm:hidden text-[9px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0"
-                  >
-                    {tag}
-                  </Badge>
-                )
-              )}
-
-              {/* Desktop Up to 2 Primary Tags */}
-              {tagSet.primaryDesktop.map((tag) =>
-                onTopicClick ? (
-                  <button
-                    key={`desktop-${tag}`}
-                    type="button"
-                    title={`Filter catalog by ${tag}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTopicClick(tag);
-                    }}
-                    className="hidden sm:inline-flex items-center rounded-full font-medium text-[10px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    {tag}
-                  </button>
-                ) : (
-                  <Badge
-                    key={`desktop-${tag}`}
-                    variant="outline"
-                    size="sm"
-                    className="hidden sm:inline-flex text-[10px] border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0"
-                  >
-                    {tag}
-                  </Badge>
-                )
-              )}
-
-              {/* Mobile +N Count Badge */}
-              {tagSet.overflowMobile > 0 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsTagPopoverOpen((prev) => !prev);
-                  }}
-                  aria-expanded={isTagPopoverOpen}
-                  aria-haspopup="true"
-                  className="sm:hidden px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
-                  aria-label={`View ${tagSet.overflowMobile} more topics for ${book.title}`}
-                  title="Click to view all topics"
-                >
-                  +{tagSet.overflowMobile}
-                </button>
-              )}
-
-              {/* Desktop +N Count Badge */}
-              {tagSet.overflowDesktop > 0 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsTagPopoverOpen((prev) => !prev);
-                  }}
-                  aria-expanded={isTagPopoverOpen}
-                  aria-haspopup="true"
-                  className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
-                  aria-label={`View ${tagSet.overflowDesktop} more topics for ${book.title}`}
-                  title="Click to view all topics"
-                >
-                  +{tagSet.overflowDesktop}
-                </button>
-              )}
-            </div>
-
-            {/* Unabridged Tag Popover (Sibling to inner pills strip, opens upwards cleanly without clipping) */}
-            <AnimatePresence>
-              {isTagPopoverOpen && (
-                <motion.div
-                  key={`book-card-tags-popover-${book.id}`}
-                  ref={popoverRef}
-                  onClick={(e) => e.stopPropagation()}
-                  initial={{ opacity: 0, scale: 0.94, y: 4 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 4 }}
-                  transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-                  className="absolute bottom-full left-0 right-0 sm:right-auto sm:w-64 mb-1.5 z-30 p-2.5 bg-popover text-popover-foreground backdrop-blur-md border border-border rounded-xl shadow-xl space-y-1.5 text-left origin-bottom-left"
-                >
-                  <div className="flex items-center justify-between border-b border-border pb-1">
-                    <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-muted-foreground">
-                      All Topics ({tagSet.allTags.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsTagPopoverOpen(false)}
-                      className="text-muted-foreground hover:text-foreground p-0.5 rounded"
-                      aria-label="Close topic list"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <div className="max-h-[min(320px,65vh)] overflow-y-auto py-0.5 flex flex-wrap gap-1">
-                    {tagSet.allTags.map((tag) =>
-                      onTopicClick ? (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => {
-                            onTopicClick(tag);
-                            setIsTagPopoverOpen(false);
-                          }}
-                          className="inline-block text-[10px] px-2 py-0.5 rounded-md bg-muted text-foreground border border-border font-sans cursor-pointer hover:bg-muted/80 hover:text-primary active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-colors"
-                        >
-                          {tag}
-                        </button>
-                      ) : (
-                        <span
-                          key={tag}
-                          className="inline-block text-[10px] px-2 py-0.5 rounded-md bg-muted text-foreground border border-border font-sans"
-                        >
-                          {tag}
-                        </span>
-                      )
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <BookCardTopicPills
+            bookId={book.id}
+            bookTitle={book.title}
+            subjects={book.subjects}
+            bookshelves={book.bookshelves}
+            onTopicClick={onTopicClick}
+          />
 
           <div className="space-y-1.5 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-border">
           {(() => {
@@ -674,55 +487,25 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
                   </div>
                 )}
                 {isRestricted ? (
-                  <span
-                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 sepia:text-amber-400 uppercase shrink-0 whitespace-nowrap"
+                  <BookStatusBadge
+                    status="restricted"
+                    variant="topline"
+                    iconStyle="none"
+                    country={country}
                     title={evaluation.reason || `Protected in ${country} under local copyright law`}
-                  >
-                    Protected ({country})
-                  </span>
+                    className="text-[9px] sm:text-[10px] font-medium shrink-0 whitespace-nowrap"
+                  />
                 ) : isUnavailableOffline ? (
-                  <span
-                    className="text-[9px] sm:text-[10px] font-mono font-medium tracking-wider text-amber-600 dark:text-amber-400 sepia:text-amber-400 uppercase shrink-0 whitespace-nowrap"
+                  <BookStatusBadge
+                    status="offline"
+                    variant="topline"
+                    iconStyle="none"
                     title="Not downloaded for offline reading"
-                    data-testid={`book-card-unavailable-offline-${book.id}`}
-                  >
-                    Not Downloaded
-                  </span>
+                    testId={`book-card-unavailable-offline-${book.id}`}
+                    className="text-[9px] sm:text-[10px] font-medium shrink-0 whitespace-nowrap"
+                  />
                 ) : (
-                  <button
-                    type="button"
-                    data-testid={`book-card-copy-id-${book.id}`}
-                    onClick={(e) => {
-                      copyWithFeedback('book-id', `#${book.id}`, e);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.stopPropagation();
-                      }
-                    }}
-                    className={`group/id inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-mono font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
-                      isIdCopied
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400'
-                        : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-primary'
-                    }`}
-                    aria-label={isIdCopied ? `Copied #${book.id}` : `Copy book ID #${book.id}`}
-                    title={isIdCopied ? `Copied #${book.id}` : `Copy #${book.id} to search by ID`}
-                  >
-                    {isIdCopied ? (
-                      <>
-                        <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>#{book.id}</span>
-                        <Copy
-                          className="w-2.5 h-2.5 shrink-0 opacity-60 group-hover/id:opacity-100 transition-opacity"
-                          aria-hidden="true"
-                        />
-                      </>
-                    )}
-                  </button>
+                  <BookIdCopyChip bookId={book.id} />
                 )}
               </div>
             );

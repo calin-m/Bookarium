@@ -68,7 +68,14 @@ ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_min CHECK (length(bio) >= 0);
     expect(entities.triggers).toEqual([
       { name: 'trg_profiles_updated', table: 'public.profiles', functionName: 'handle_updated_at' },
     ]);
-    expect(entities.functions).toEqual([{ rawName: 'delete_current_user', returnType: 'VOID' }]);
+    expect(entities.functions).toEqual([
+      {
+        rawName: 'delete_current_user',
+        returnType: 'VOID',
+        params: [],
+        returnColumns: null,
+      },
+    ]);
     expect(entities.policyCount).toBe(1);
     expect(entities.checkConstraintCount).toBe(2);
   });
@@ -138,5 +145,65 @@ ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_min CHECK (length(bio) >= 0);
         prefix: 'chore',
       },
     ]);
+  });
+
+  it('extracts SQL function params (required, defaulted, nested precision) and RETURNS TABLE columns', () => {
+    const sql = `
+CREATE OR REPLACE FUNCTION public.compute_score(
+  IN target_user_id UUID,
+  weight NUMERIC(10, 2) DEFAULT 1.5,
+  label TEXT := 'default',
+  OUT ignored_flag BOOLEAN -- inline comment
+)
+RETURNS TABLE (
+  item_id INTEGER,
+  score NUMERIC(10, 2),
+  tags TEXT[]
+) LANGUAGE plpgsql STABLE AS $$
+BEGIN
+  RETURN;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.simple_ping()
+RETURNS BOOLEAN LANGUAGE sql AS $$ SELECT true; $$;
+`;
+    const entities = schemaWorkflowParser.extractSqlSchemaEntities(sql);
+    expect(entities.functions).toEqual([
+      {
+        rawName: 'compute_score',
+        returnType: 'TABLE ( ITEM_ID INTEGER, SCORE NUMERIC(10, 2), TAGS TEXT[] )',
+        params: [
+          { name: 'target_user_id', hasDefault: false },
+          { name: 'weight', hasDefault: true },
+          { name: 'label', hasDefault: true },
+          { name: 'ignored_flag', hasDefault: false },
+        ],
+        returnColumns: ['item_id', 'score', 'tags'],
+      },
+      {
+        rawName: 'simple_ping',
+        returnType: 'BOOLEAN',
+        params: [],
+        returnColumns: null,
+      },
+    ]);
+  });
+
+  it('parses all live non-TRIGGER RPCs in supabase/schema.sql cleanly', () => {
+    const schemaPath = path.resolve(process.cwd(), 'supabase', 'schema.sql');
+    const sql = fs.readFileSync(schemaPath, 'utf8');
+    const entities = schemaWorkflowParser.extractSqlSchemaEntities(sql);
+    const rpcs = entities.functions.filter((fn: { returnType: string }) => fn.returnType !== 'TRIGGER');
+    expect(rpcs).toHaveLength(10);
+
+    const facetRpc = rpcs.find((fn: { rawName: string }) => fn.rawName === 'query_books_by_facet');
+    expect(facetRpc?.params).toHaveLength(10);
+    expect(facetRpc?.params.every((p: { hasDefault: boolean }) => p.hasDefault)).toBe(true);
+    expect(facetRpc?.returnColumns).toHaveLength(11);
+
+    const revokeRpc = rpcs.find((fn: { rawName: string }) => fn.rawName === 'revoke_user_session');
+    expect(revokeRpc?.params).toEqual([{ name: 'target_session_id', hasDefault: false }]);
+    expect(revokeRpc?.returnColumns).toBeNull();
   });
 });

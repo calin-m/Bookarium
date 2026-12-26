@@ -121,13 +121,13 @@ const nextConfig: NextConfig = {
 
     const publicIsrCspHeader = `
       default-src 'self';
-      script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval' " : ''}https://challenges.cloudflare.com;
+      script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''};
       style-src 'self' 'unsafe-inline';
       font-src 'self' data:;
       img-src 'self' data: blob:;
       worker-src 'self' blob:;
       connect-src ${connectSrc};
-      frame-src 'self' https://challenges.cloudflare.com;
+      frame-src 'self';
       object-src 'none';
       frame-ancestors 'none';
       form-action 'self';

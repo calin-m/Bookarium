@@ -32,6 +32,12 @@ describe('CompendiumBottomDock', () => {
     expect(screen.queryByTestId('compendium-bottom-dock')).not.toBeInTheDocument();
   });
 
+  it('guards the floating dock container with data-no-swipe="true"', () => {
+    render(<CompendiumBottomDock {...makeProps()} />);
+    const dock = screen.getByTestId('compendium-bottom-dock');
+    expect(dock.closest('[data-no-swipe="true"]')).not.toBeNull();
+  });
+
   it('toggles floating Search popover, syncs query, clears, and dismisses with Escape', () => {
     const onQueryChange = vi.fn();
     const { rerender } = render(<CompendiumBottomDock {...makeProps({ onQueryChange })} />);

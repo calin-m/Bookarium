@@ -5,6 +5,7 @@ import {
   validateUsername,
   isDefinitiveAuthInvalidError,
   coalesceInFlightByUser,
+  hasVerifiedCloudSyncSession,
 } from './useAuthStore';
 
 import { clearConsumedRecoveryMarker, readConsumedRecoverySentAt } from '@/lib/auth-recovery';
@@ -2445,6 +2446,22 @@ describe('useAuthStore', () => {
         unsubscribe();
         globalThis.BroadcastChannel = originalBroadcast;
       }
+    });
+
+    it('hasVerifiedCloudSyncSession returns true when unverified and delegates to verifyActiveCloudSession when mocked', async () => {
+      // Unmocked / null client skips verification cleanly
+      expect(await hasVerifiedCloudSyncSession(null, 'user-1')).toBe(true);
+
+      const getSessionValid = vi.fn().mockResolvedValue({
+        data: { session: { access_token: 'tok', user: { id: 'user-1' } } },
+        error: null,
+      });
+      expect(
+        await hasVerifiedCloudSyncSession({ auth: { getSession: getSessionValid } }, 'user-1')
+      ).toBe(true);
+      expect(
+        await hasVerifiedCloudSyncSession({ auth: { getSession: getSessionValid } }, 'other-user')
+      ).toBe(false);
     });
   });
 });

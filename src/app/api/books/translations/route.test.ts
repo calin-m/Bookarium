@@ -134,6 +134,14 @@ describe('GET /api/books/translations', () => {
     expect(res.status).toBe(429);
   });
 
+  it('rejects whitespace-padded book IDs with 400 no-store', async () => {
+    const req = new NextRequest('http://localhost:3000/api/books/translations?id=%201342');
+    const res = await GET(req);
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+  });
+
   it('returns 503 with no-store cache on generic provider outage and 504 on timeout', async () => {
     const { CatalogProviderError } = await import('@/types/catalog.types');
     vi.mocked(supabaseCatalogProvider.getBookTranslationsWithClearance).mockRejectedValueOnce(

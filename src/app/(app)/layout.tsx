@@ -1,7 +1,7 @@
 /**
  * @module src/app/(app)/layout
- * @scope Next.js App Router dynamic root HTML layout for interactive/authenticated/legal routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), and JSON-LD structured metadata without client flash.
- * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers`.
+ * @scope Next.js App Router dynamic root HTML layout for interactive/authenticated/legal routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), JSON-LD structured metadata, and persistent `<AppShellChromeProvider />` wrapping route transitions without client flash.
+ * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers` wrapping `AppShellChromeProvider`.
  * @rationale Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking across interactive `(app)` routes while `(public)` discovery hubs compile separately as 24h Edge-cached ISR.
  * @adr ADR-005, ADR-015, ADR-022, ADR-036, ADR-042, ADR-086, ADR-090, ADR-092
  */
@@ -10,6 +10,7 @@ import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Inter, JetBrains_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import { Providers } from '../providers';
+import { AppShellChromeProvider } from '@/components/presentation/AppShellChromeProvider';
 import { SITE_CONFIG, STORAGE_KEYS, resolveGoogleSiteVerification } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
@@ -243,7 +244,7 @@ export default async function RootLayout({
           initialIsAuthenticated={initialIsAuthenticated}
           cspNonce={cspNonce}
         >
-          {children}
+          <AppShellChromeProvider>{children}</AppShellChromeProvider>
         </Providers>
       </body>
     </html>

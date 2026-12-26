@@ -14,7 +14,70 @@ const {
 
 const rootDir = path.resolve(__dirname, '..');
 const srcDir = path.join(rootDir, 'src');
-const outputPath = path.join(rootDir, 'docs', 'SYSTEM_CONTRACTS.md');
+const contractsDirPath = path.join(rootDir, 'docs', 'contracts');
+
+const CONTRACT_SLICE_SPECS = [
+  {
+    file: 'docs/contracts/edge-and-api.md',
+    slug: 'edge-and-api.md',
+    title: 'Edge Proxy, API Routes & App Router Pages',
+    layers: ['Edge Proxy & API Routes', 'App Router Pages & Layouts'],
+    summary:
+      'Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.',
+  },
+  {
+    file: 'docs/contracts/domain-engines.md',
+    slug: 'domain-engines.md',
+    title: 'Domain Engines, Adapters & Sync Libraries',
+    layers: ['Domain Engines & Adapters'],
+    summary:
+      'Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines.',
+  },
+  {
+    file: 'docs/contracts/stores-and-workers.md',
+    slug: 'stores-and-workers.md',
+    title: 'Zustand Stores, Web Workers & Config/Type Contracts',
+    layers: ['State Stores (Zustand)', 'Web Workers', 'Config & Type Contracts'],
+    summary:
+      'Client Zustand state stores, off-thread Gutenberg Web Worker, design/routing configs, and canonical TypeScript models.',
+  },
+  {
+    file: 'docs/contracts/hooks-and-queries.md',
+    slug: 'hooks-and-queries.md',
+    title: 'Custom React Hooks & TanStack Queries',
+    layers: ['React Hooks & Queries'],
+    summary:
+      'TanStack Query hooks, Focus Reader controllers, offline/network hooks, and collection orchestration hooks.',
+  },
+  {
+    file: 'docs/contracts/ui-components.md',
+    slug: 'ui-components.md',
+    title: 'UI & Feature Components',
+    layers: ['UI & Feature Components'],
+    summary:
+      'Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components.',
+  },
+  {
+    file: 'docs/contracts/cli-and-governance.md',
+    slug: 'cli-and-governance.md',
+    title: 'CLI Ingestion Pipelines & Security Governance',
+    layers: ['CLI Pipelines & Governance'],
+    summary:
+      'Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers.',
+  },
+];
+
+const layerToSliceSpec = new Map();
+for (const spec of CONTRACT_SLICE_SPECS) {
+  for (const layerName of spec.layers) {
+    layerToSliceSpec.set(layerName, spec);
+  }
+}
+
+function formatRepoLink(relPath, prefix) {
+  const dest = `${prefix}${relPath}`;
+  return dest.includes('(') || dest.includes(')') ? `<${dest}>` : dest;
+}
 
 /**
  * Escapes Markdown table pipe characters and collapses newlines for single-line cells.
@@ -240,26 +303,41 @@ function computePriorityScore(mod, ctx) {
     layerWeight = 2;
   }
 
-  return boundaryCount * 4 + ctx.runtimeCallers.length * 2 + ctx.typeOnlyCallers.length + layerWeight;
+  const isStatelessUiAtom =
+    mod.file.startsWith('src/components/ui/') && boundaryCount === 0;
+  const callerWeight = isStatelessUiAtom
+    ? Math.min(ctx.runtimeCallers.length, 6) * 2
+    : ctx.runtimeCallers.length * 2;
+  const isOrchestrationLayer =
+    !mod.file.startsWith('src/components/ui/') &&
+    (mod.layer === 'UI & Feature Components' ||
+      mod.layer === 'React Hooks & Queries' ||
+      mod.layer === 'App Router Pages & Layouts');
+  const orchestrationBonus = isOrchestrationLayer
+    ? Math.min(Math.floor((ctx.runtimeDeps?.length || 0) / 4), 4) * 2
+    : 0;
+
+  return boundaryCount * 4 + callerWeight + ctx.typeOnlyCallers.length + layerWeight + orchestrationBonus;
 }
 
 /**
- * Generates the living docs/SYSTEM_CONTRACTS.md specification from Babel AST.
+ * Generates the living docs/SYSTEM_CONTRACTS.md hub + 6 modular docs/contracts/*.md slices from Babel AST.
  */
-function generateContractsMarkdown() {
+function generateContractsCorpus() {
   const contracts = extractBehavioralContractsCatalog(srcDir, rootDir);
   const contextByFile = buildModuleContextIndex();
   const decisionsCorpus = loadDecisionsCorpus(rootDir);
   const adrRelLinkMap = new Map(
     decisionsCorpus.adrs.map((entry) => [entry.id, entry.relPath.replace(/^docs\//, '')])
   );
-  const formatAdrLink = (adr) => `[${adr}](${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
+  const formatHubAdrLink = (adr) => `[${adr}](${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
+  const formatSliceAdrLink = (adr) => `[${adr}](../${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
   const lines = [];
 
   lines.push(
     '# Bookarium System Contracts & Behavioral Invariants (AST-Compiled)',
     '',
-    '> **Auto-Generated Living Specification**: This document is 100% compiled by [`scripts/generate-contracts-docs.js`](../scripts/generate-contracts-docs.js) using [`scripts/lib/ast-parser.js`](../scripts/lib/ast-parser.js). Never edit this file directly — author `@scope`, `@invariant`, `@rationale` (`@why`), and `@adr` JSDoc tags in source files and run `npm run docs:contracts` (or `npm run docs:sync`).',
+    '> **Auto-Generated Living Specification (Hub + `6` Modular Slices)**: This hub and its `docs/contracts/*.md` layer slices are 100% compiled by [`scripts/generate-contracts-docs.js`](../scripts/generate-contracts-docs.js) using [`scripts/lib/ast-parser.js`](../scripts/lib/ast-parser.js). Never edit these files directly — author `@scope`, `@invariant`, `@rationale` (`@why`), and `@adr` JSDoc tags in source files and run `npm run docs:contracts` (or `npm run docs:sync`).',
     '',
     'While [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (and its modular subsystem slices under `docs/architecture/`) maps structural topology and [`docs/DECISIONS.md`](DECISIONS.md) records historical architectural decisions, **`SYSTEM_CONTRACTS.md`** documents **code-level intent**: what each module owns, which invariants must never be broken, why non-obvious constraints exist, its live caller blast radius, and its co-located test contract.',
     '',
@@ -291,23 +369,18 @@ function generateContractsMarkdown() {
     `- **Symbol-Level Contracts**: \`${contracts.summary.totalSymbolContracts}\``,
     `- **Pending Annotation Queue**: \`${contracts.summary.uncontractedModules}\` *(auto-ranked below by AST blast radius & external boundary exposure)*`,
     '',
-    '| Architectural Layer | Total Modules | Contracted | Pending | Coverage |',
-    '| :--- | :---: | :---: | :---: | :---: |'
+    '| Architectural Layer | Total Modules | Contracted | Pending | Coverage | Contract Slice |',
+    '| :--- | :---: | :---: | :---: | :---: | :--- |'
   );
 
   for (const row of contracts.summary.byLayer) {
     const pct = row.total > 0 ? ((row.contracted / row.total) * 100).toFixed(1) : '0.0';
+    const slice = layerToSliceSpec.get(row.layer);
+    const sliceCell = slice ? `[\`contracts/${slice.slug}\`](contracts/${slice.slug})` : '—';
     lines.push(
-      `| **${row.layer}** | \`${row.total}\` | \`${row.contracted}\` | \`${row.pending}\` | ${pct}% |`
+      `| **${row.layer}** | \`${row.total}\` | \`${row.contracted}\` | \`${row.pending}\` | ${pct}% | ${sliceCell} |`
     );
   }
-
-  lines.push(
-    '',
-    '---',
-    '',
-    '## 🛡️ Active Behavioral Contracts & Invariants'
-  );
 
   const contractedModules = contracts.modules.filter((m) => m.hasContract);
   const byLayer = new Map(CONTRACT_LAYER_ORDER.map((l) => [l, []]));
@@ -316,124 +389,159 @@ function generateContractsMarkdown() {
     byLayer.get(mod.layer).push(mod);
   }
 
-  for (const layerName of CONTRACT_LAYER_ORDER) {
-    const items = byLayer.get(layerName) || [];
-    if (items.length === 0) continue;
+  lines.push(
+    '',
+    '---',
+    '',
+    '## 🛡️ Active Behavioral Contracts & Invariants',
+    '',
+    `Full per-module behavioral contracts (\`${contractedModules.length}\` contracted modules) are sharded across **${CONTRACT_SLICE_SPECS.length} focused layer slices** under \`docs/contracts/*.md\` for fast targeted reading:`,
+    '',
+    '| Slice Document | Architectural Layers | Contracted Modules | Scope Summary |',
+    '| :--- | :--- | :---: | :--- |'
+  );
 
-    lines.push('', `### Layer: ${layerName} (${items.length} Contracted)`, '');
+  const subFiles = new Map();
+  const emptyCtx = () => ({
+    runtimeCallers: [],
+    typeOnlyCallers: [],
+    runtimeDeps: [],
+    typeOnlyDeps: [],
+    dbTables: new Set(),
+    rpcs: new Set(),
+    apiRoutes: new Set(),
+    signalsEmitted: new Set(),
+    signalsSubscribed: new Set(),
+    storagePersisted: new Set(),
+    storageWritten: new Set(),
+    storageRead: new Set(),
+    envVars: new Set(),
+    scriptHelpers: new Set(),
+  });
 
-    for (const mod of items) {
-      const ctx = contextByFile.get(mod.file) || {
-        runtimeCallers: [],
-        typeOnlyCallers: [],
-        runtimeDeps: [],
-        typeOnlyDeps: [],
-        dbTables: new Set(),
-        rpcs: new Set(),
-        apiRoutes: new Set(),
-        signalsEmitted: new Set(),
-        signalsSubscribed: new Set(),
-        storagePersisted: new Set(),
-        storageWritten: new Set(),
-        storageRead: new Set(),
-        envVars: new Set(),
-        scriptHelpers: new Set(),
-      };
-      const testMetrics = resolveCoLocatedTestMetrics(mod.file);
-      const tierBadge = mod.isTier1Protected
-        ? ' *(Tier-1 Protected)*'
-        : mod.isTier2Protected
-          ? ' *(Tier-2 Protected)*'
-          : mod.isTier3Protected
-            ? ' *(Tier-3 Protected)*'
-            : mod.isTier4Protected
-              ? ' *(Tier-4 Protected)*'
-              : '';
-      const mc = mod.moduleContract;
+  for (const spec of CONTRACT_SLICE_SPECS) {
+    let sliceCount = 0;
+    const sliceLines = [
+      `# System Contracts — ${spec.title}`,
+      '',
+      '[← Back to System Contracts Hub](../SYSTEM_CONTRACTS.md)',
+      '',
+      `> **Auto-Generated Contract Slice**: Compiled by [\`scripts/generate-contracts-docs.js\`](../../scripts/generate-contracts-docs.js) (\`npm run docs:contracts\` / \`npm run docs:sync\`). ${spec.summary}`,
+      '',
+    ];
 
-      const formatContractLink = (relPath) =>
-        relPath.includes('(') || relPath.includes(')') ? `<../${relPath}>` : `../${relPath}`;
-      lines.push(`#### [\`${mod.file}\`](${formatContractLink(mod.file)})${tierBadge}`, '');
+    for (const layerName of CONTRACT_LAYER_ORDER) {
+      if (!spec.layers.includes(layerName)) continue;
+      const items = byLayer.get(layerName) || [];
+      if (items.length === 0) continue;
+      sliceCount += items.length;
 
-      if (mc) {
-        if (mc.scope) {
-          lines.push(`- **Intended Scope (` + '`@scope`' + `)**: ${mc.scope}`);
-        }
-        if (mc.invariants.length > 0) {
-          lines.push(`- **Behavioral Invariants (` + '`@invariant`' + `)**:`);
-          for (const inv of mc.invariants) {
-            lines.push(`  - ${inv}`);
+      sliceLines.push(`### Layer: ${layerName} (${items.length} Contracted)`, '');
+
+      for (const mod of items) {
+        const ctx = contextByFile.get(mod.file) || emptyCtx();
+        const testMetrics = resolveCoLocatedTestMetrics(mod.file);
+        const tierBadge = mod.isTier1Protected
+          ? ' *(Tier-1 Protected)*'
+          : mod.isTier2Protected
+            ? ' *(Tier-2 Protected)*'
+            : mod.isTier3Protected
+              ? ' *(Tier-3 Protected)*'
+              : mod.isTier4Protected
+                ? ' *(Tier-4 Protected)*'
+                : '';
+        const mc = mod.moduleContract;
+
+        sliceLines.push(`#### [\`${mod.file}\`](${formatRepoLink(mod.file, '../../')})${tierBadge}`, '');
+
+        if (mc) {
+          if (mc.scope) {
+            sliceLines.push(`- **Intended Scope (` + '`@scope`' + `)**: ${mc.scope}`);
+          }
+          if (mc.invariants.length > 0) {
+            sliceLines.push(`- **Behavioral Invariants (` + '`@invariant`' + `)**:`);
+            for (const inv of mc.invariants) {
+              sliceLines.push(`  - ${inv}`);
+            }
+          }
+          if (mc.rationales.length > 0) {
+            sliceLines.push(`- **Design Rationale (` + '`@rationale`' + `)**:`);
+            for (const rat of mc.rationales) {
+              sliceLines.push(`  - ${rat}`);
+            }
+          }
+          if (mc.adrs.length > 0) {
+            const adrLinks = mc.adrs.map(formatSliceAdrLink).join(', ');
+            sliceLines.push(`- **Governing Decisions (` + '`@adr`' + `)**: ${adrLinks}`);
           }
         }
-        if (mc.rationales.length > 0) {
-          lines.push(`- **Design Rationale (` + '`@rationale`' + `)**:`);
-          for (const rat of mc.rationales) {
-            lines.push(`  - ${rat}`);
-          }
-        }
-        if (mc.adrs.length > 0) {
-          const adrLinks = mc.adrs.map(formatAdrLink).join(', ');
-          lines.push(`- **Governing Decisions (` + '`@adr`' + `)**: ${adrLinks}`);
-        }
-      }
 
-      const callersSummary =
-        ctx.runtimeCallers.length === 0 && ctx.typeOnlyCallers.length === 0
-          ? 'Entrypoint / zero static importers'
-          : `${ctx.runtimeCallers.length} runtime, ${ctx.typeOnlyCallers.length} type-only (${[
-              ...ctx.runtimeCallers
-                .slice(0, 4)
-                .map((c) => `[\`${c}\`](${c.includes('(') || c.includes(')') ? `<../${c}>` : `../${c}`})`),
-              ...ctx.typeOnlyCallers
-                .slice(0, 2)
-                .map((c) => `[\`${c}\`](${c.includes('(') || c.includes(')') ? `<../${c}>` : `../${c}`}) *(type)*`),
-            ].join(', ')}${ctx.runtimeCallers.length > 4 || ctx.typeOnlyCallers.length > 2 ? ', …' : ''})`;
-      lines.push(`- **AST Blast Radius**: ${callersSummary}`);
+        const callersSummary =
+          ctx.runtimeCallers.length === 0 && ctx.typeOnlyCallers.length === 0
+            ? 'Entrypoint / zero static importers'
+            : `${ctx.runtimeCallers.length} runtime, ${ctx.typeOnlyCallers.length} type-only (${[
+                ...ctx.runtimeCallers
+                  .slice(0, 4)
+                  .map((c) => `[\`${c}\`](${formatRepoLink(c, '../../')})`),
+                ...ctx.typeOnlyCallers
+                  .slice(0, 2)
+                  .map((c) => `[\`${c}\`](${formatRepoLink(c, '../../')}) *(type)*`),
+              ].join(', ')}${ctx.runtimeCallers.length > 4 || ctx.typeOnlyCallers.length > 2 ? ', …' : ''})`;
+        sliceLines.push(`- **AST Blast Radius**: ${callersSummary}`);
 
-      const touchpoints = formatTouchpointsList(ctx, mod.file);
-      lines.push(
-        `- **Cross-Boundary Coupling**: ${touchpoints.length > 0 ? touchpoints.join(' · ') : 'No direct cross-boundary I/O (delegated or pure)'}`
-      );
-
-      if (testMetrics.primaryTest) {
-        const secPart = testMetrics.securityTest
-          ? ` + [\`${testMetrics.securityTest}\`](${testMetrics.securityTest.includes('(') || testMetrics.securityTest.includes(')') ? `<../${testMetrics.securityTest}>` : `../${testMetrics.securityTest}`}) (${testMetrics.securityCount})`
-          : '';
-        const primaryTestLabel = testMetrics.primaryCount === 1 ? 'test' : 'tests';
-        lines.push(
-          `- **Test Contract**: [\`${testMetrics.primaryTest}\`](${testMetrics.primaryTest.includes('(') || testMetrics.primaryTest.includes(')') ? `<../${testMetrics.primaryTest}>` : `../${testMetrics.primaryTest}`}) (${testMetrics.primaryCount} ${primaryTestLabel})${secPart}`
+        const touchpoints = formatTouchpointsList(ctx, mod.file);
+        sliceLines.push(
+          `- **Cross-Boundary Coupling**: ${touchpoints.length > 0 ? touchpoints.join(' · ') : 'No direct cross-boundary I/O (delegated or pure)'}`
         );
-      } else {
-        lines.push('- **Test Contract**: _Covered via runtime/verification harness_');
-      }
 
-      if (mod.symbolContracts.length > 0) {
-        lines.push('', '**Exported & Symbol-Level Contracts:**', '');
-        lines.push('| Symbol | Signature | Scope / Invariants / Rationale |');
-        lines.push('| :--- | :--- | :--- |');
-        for (const sym of mod.symbolContracts) {
-          const descParts = [];
-          if (sym.scope) descParts.push(`**Scope**: ${sym.scope}`);
-          if (sym.invariants.length > 0) {
-            descParts.push(`**Invariants**: ${sym.invariants.join(' • ')}`);
-          }
-          if (sym.rationales.length > 0) {
-            descParts.push(`**Why**: ${sym.rationales.join(' • ')}`);
-          }
-          if (sym.adrs.length > 0) {
-            const symAdrLinks = sym.adrs.map(formatAdrLink).join(', ');
-            descParts.push(`*(${symAdrLinks})*`);
-          }
-          const visTag = sym.exported ? '' : ' *(internal)*';
-          lines.push(
-            `| \`${escapeCell(sym.name)}\`${visTag} | \`${escapeCell(sym.signature)}\` | ${escapeCell(descParts.join(' '))} |`
+        if (testMetrics.primaryTest) {
+          const secPart = testMetrics.securityTest
+            ? ` + [\`${testMetrics.securityTest}\`](${formatRepoLink(testMetrics.securityTest, '../../')}) (${testMetrics.securityCount})`
+            : '';
+          const primaryTestLabel = testMetrics.primaryCount === 1 ? 'test' : 'tests';
+          sliceLines.push(
+            `- **Test Contract**: [\`${testMetrics.primaryTest}\`](${formatRepoLink(testMetrics.primaryTest, '../../')}) (${testMetrics.primaryCount} ${primaryTestLabel})${secPart}`
           );
+        } else {
+          sliceLines.push('- **Test Contract**: _Covered via runtime/verification harness_');
         }
-      }
 
-      lines.push('');
+        if (mod.symbolContracts.length > 0) {
+          sliceLines.push('', '**Exported & Symbol-Level Contracts:**', '');
+          sliceLines.push('| Symbol | Signature | Scope / Invariants / Rationale |');
+          sliceLines.push('| :--- | :--- | :--- |');
+          for (const sym of mod.symbolContracts) {
+            const descParts = [];
+            if (sym.scope) descParts.push(`**Scope**: ${sym.scope}`);
+            if (sym.invariants.length > 0) {
+              descParts.push(`**Invariants**: ${sym.invariants.join(' • ')}`);
+            }
+            if (sym.rationales.length > 0) {
+              descParts.push(`**Why**: ${sym.rationales.join(' • ')}`);
+            }
+            if (sym.adrs.length > 0) {
+              const symAdrLinks = sym.adrs.map(formatSliceAdrLink).join(', ');
+              descParts.push(`*(${symAdrLinks})*`);
+            }
+            const visTag = sym.exported ? '' : ' *(internal)*';
+            sliceLines.push(
+              `| \`${escapeCell(sym.name)}\`${visTag} | \`${escapeCell(sym.signature)}\` | ${escapeCell(descParts.join(' '))} |`
+            );
+          }
+        }
+
+        sliceLines.push('');
+      }
     }
+
+    subFiles.set(spec.file, `${sliceLines.join('\n').replace(/\r\n/g, '\n').trimEnd()}\n`);
+    lines.push(
+      `| [\`contracts/${spec.slug}\`](contracts/${spec.slug}) | ${spec.layers.join(', ')} | \`${sliceCount}\` | ${spec.summary} |`
+    );
   }
+  // Keep helper referenced cleanly for hub-level ADR badges if added later
+  void formatHubAdrLink;
+  lines.push('');
 
   // Pending Priority Queue across remaining unannotated modules
   const uncontracted = contracts.modules
@@ -526,19 +634,54 @@ function generateContractsMarkdown() {
     '',
     '## 🔒 Verification & Compliance',
     '',
-    'This living contract reference is compiled in **Pass 4** and validated in **Pass 5 of the 7-Gateway Quality Engine** (`npm run verify`, `npm run security:audit`) alongside Tier-1..Tier-4 protected module preservation and `ADR-XXX` cross-reference checks (`ADR-081`).',
+    'This living contract reference (`docs/SYSTEM_CONTRACTS.md` + `docs/contracts/*.md`) is compiled in **Pass 4** and validated bidirectionally in **Pass 5 of the 7-Gateway Quality Engine** (`npm run verify`, `npm run security:audit`) alongside Tier-1..Tier-4 protected module preservation and `ADR-XXX` cross-reference checks (`ADR-081`).',
     ''
   );
 
-  return lines.join('\n');
+  return {
+    indexContent: `${lines.join('\n').replace(/\r\n/g, '\n').trimEnd()}\n`,
+    subFiles,
+  };
 }
 
-const content = generateContractsMarkdown().replace(/\r\n/g, '\n');
+const { indexContent, subFiles } = generateContractsCorpus();
 const normalizeLineEndings = (text) => String(text || '').replace(/\r\n/g, '\n').trim();
-const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf-8') : '';
-if (existing && normalizeLineEndings(content) === normalizeLineEndings(existing)) {
-  console.log('✔ [IDEMPOTENT] docs/SYSTEM_CONTRACTS.md contracts unchanged. Preserving existing specification.');
+
+function writeContractsFileIdempotent(relPath, content) {
+  const absPath = path.join(rootDir, relPath);
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  const existing = fs.existsSync(absPath) ? fs.readFileSync(absPath, 'utf-8') : '';
+  if (existing && normalizeLineEndings(content) === normalizeLineEndings(existing)) {
+    return false;
+  }
+  fs.writeFileSync(absPath, content, 'utf-8');
+  return true;
+}
+
+let changedCount = 0;
+if (writeContractsFileIdempotent('docs/SYSTEM_CONTRACTS.md', indexContent)) {
+  changedCount++;
+}
+fs.mkdirSync(contractsDirPath, { recursive: true });
+for (const [relPath, sliceContent] of subFiles.entries()) {
+  if (writeContractsFileIdempotent(relPath, sliceContent)) {
+    changedCount++;
+  }
+}
+const expectedSliceNames = new Set(Array.from(subFiles.keys()).map((rel) => path.basename(rel)));
+for (const entry of fs.readdirSync(contractsDirPath, { withFileTypes: true })) {
+  if (entry.isFile() && entry.name.endsWith('.md') && !expectedSliceNames.has(entry.name)) {
+    fs.unlinkSync(path.join(contractsDirPath, entry.name));
+    changedCount++;
+  }
+}
+
+if (changedCount === 0) {
+  console.log(
+    `✔ [IDEMPOTENT] docs/SYSTEM_CONTRACTS.md + ${subFiles.size} docs/contracts/*.md contracts unchanged. Preserving existing files.`
+  );
 } else {
-  fs.writeFileSync(outputPath, content, 'utf-8');
-  console.log('✔ [SUCCESS] Living docs/SYSTEM_CONTRACTS.md generated successfully from AST.');
+  console.log(
+    `✔ [SUCCESS] Living docs/SYSTEM_CONTRACTS.md hub + ${subFiles.size} docs/contracts/*.md slices generated successfully from AST.`
+  );
 }

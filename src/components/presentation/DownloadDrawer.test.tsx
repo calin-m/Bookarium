@@ -65,9 +65,12 @@ describe('DownloadDrawer component', () => {
     );
 
     expect(screen.getByText('Download Hub')).toBeInTheDocument();
-    const titleEl = screen.getByText('Pride and Prejudice');
+    const titleEl = screen.getByRole('link', { name: 'Pride and Prejudice' });
     expect(titleEl).toBeInTheDocument();
-    expect(titleEl).toHaveClass('line-clamp-2');
+    expect(titleEl).toHaveAttribute('href', `/compendium?book=${mockBooks[0].id}`);
+    expect(titleEl.closest('h3')).toHaveClass('line-clamp-2');
+    const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
+    expect(authorLink).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane');
     const copyMeta = screen.getByTestId(`download-drawer-copy-meta-${mockBooks[0].id}`);
     expect(copyMeta).toHaveAttribute('data-tooltip', 'Pride and Prejudice — by Jane Austen');
     expect(screen.getByText('EPUB E-Reader')).toBeInTheDocument();
@@ -471,6 +474,7 @@ describe('DownloadDrawer component', () => {
     );
 
     const copyBlock = await screen.findByTestId(`download-drawer-copy-meta-${mockBooks[0].id}`);
+    expect(copyBlock).toHaveAttribute('type', 'button');
     expect(copyBlock).toHaveAttribute('data-copy-book-id', String(mockBooks[0].id));
     expect(copyBlock).toHaveAttribute(
       'data-tooltip',
@@ -481,11 +485,6 @@ describe('DownloadDrawer component', () => {
     expect(screen.getByTestId(`copy-book-link-indicator-${mockBooks[0].id}`)).toHaveTextContent(
       'Copied!'
     );
-
-    // Keyboard activation on copy metadata triggers copy flow (onKeyDown)
-    writeTextMock.mockClear();
-    fireEvent.keyDown(copyBlock, { key: 'Enter' });
-    expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/1342$/));
   });
 
   it('serves cached plain text from QueryClient and surfaces HTTP 404/empty/unsupported export errors', async () => {

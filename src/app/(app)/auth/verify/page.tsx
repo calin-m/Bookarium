@@ -1,5 +1,5 @@
 /**
- * @module src/app/auth/verify/page
+ * @module src/app/(app)/auth/verify/page
  * @scope Login-CSRF-safe 1-click email link confirmation interstitial submitting a same-origin `POST /auth/callback` form with zero inline scripts.
  * @invariant Validate `token_hash` length (`<= 512`), allowlist strictly known email OTP types (`signup`, `email`, `recovery`, `magiclink`, `invite`, `email_change`), sanitize `next` via `sanitizeRedirectPath`, and never auto-consume tokens on `GET`.
  * @rationale Requiring explicit user form submission blocks Login CSRF and stops corporate email link-scanners from burning single-use OTP links before the scholar opens them.

@@ -9,6 +9,7 @@ describe('Loading Component (App Router Splash)', () => {
 
     const statusEl = screen.getByRole('status', { name: /Loading Bookarium library/i });
     expect(statusEl).toBeInTheDocument();
+    expect(statusEl).toHaveClass('min-h-[60dvh]', 'animate-delayed-loading');
     expect(screen.getByRole('heading', { level: 1, name: /Bookarium/i })).toBeInTheDocument();
     expect(screen.getByText(/Opening universal public domain library/i)).toBeInTheDocument();
     expect(screen.getByText('Loading...')).toHaveClass('sr-only');

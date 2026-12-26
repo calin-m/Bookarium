@@ -406,6 +406,7 @@ describe('useHabitsStore', () => {
     const p1 = useHabitsStore.getState().syncWithCloud('user-coalesce');
     const p2 = useHabitsStore.getState().syncWithCloud('user-coalesce');
     expect(p1).toBe(p2);
+    await Promise.resolve();
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
 
     resolveSelect({

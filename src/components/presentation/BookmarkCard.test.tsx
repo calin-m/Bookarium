@@ -97,7 +97,7 @@ describe('BookmarkCard', () => {
     expect(useReaderStore.getState().currentBook?.id).toBe(1342);
   });
 
-  it('triggers onResume on Title click while keeping cover thumbnail clicks reserved for card activation', () => {
+  it('links Title to Compendium while keeping Resume button for reading and cover clicks reserved for card activation', () => {
     const handleResume = vi.fn();
     const handleActivate = vi.fn();
     render(<BookmarkCard volume={mockVolume} onResume={handleResume} onActivate={handleActivate} />);
@@ -108,15 +108,20 @@ describe('BookmarkCard', () => {
     expect(handleActivate).toHaveBeenCalledWith(1342);
 
     handleActivate.mockClear();
-    const titleBtn = screen.getByRole('button', { name: 'Pride and Prejudice' });
-    fireEvent.click(titleBtn);
-    expect(handleResume).toHaveBeenCalledWith(1342);
+    const titleLink = screen.getByRole('link', { name: 'Pride and Prejudice' });
+    expect(titleLink).toHaveAttribute('href', '/compendium?book=1342');
+    fireEvent.click(titleLink);
+    expect(handleResume).not.toHaveBeenCalled();
     expect(handleActivate).not.toHaveBeenCalled();
 
     const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
     expect(authorLink).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane');
     fireEvent.click(authorLink);
     expect(handleActivate).not.toHaveBeenCalled();
+
+    const resumeBtn = screen.getByRole('button', { name: /^Resume reading Pride and Prejudice$/i });
+    fireEvent.click(resumeBtn);
+    expect(handleResume).toHaveBeenCalledWith(1342);
   });
 
   it('falls back to router.push when onResume is not provided', () => {
@@ -170,8 +175,9 @@ describe('BookmarkCard', () => {
     expect(article).toHaveClass('border-primary/50', 'ring-2', 'ring-primary/50');
 
     const titleHeading = screen.getByRole('heading', { level: 3, name: 'Pride and Prejudice' });
-    const titleSpan = titleHeading.querySelector('span');
-    expect(titleSpan).toHaveClass('text-primary');
+    const titleLink = titleHeading.querySelector('a');
+    expect(titleLink).toHaveClass('text-primary');
+    expect(titleLink).toHaveAttribute('href', '/compendium?book=1342');
   });
 
   it('handles status changes from harmonized select dropdown', () => {
@@ -326,8 +332,9 @@ describe('BookmarkCard', () => {
     expect(img).toHaveClass('grayscale', 'opacity-80', 'contrast-[1.05]');
     expect(img).not.toHaveClass('grayscale-[35%]');
 
-    // Title is rendered as non-navigable text, not active link
-    expect(screen.queryByRole('link', { name: 'The Mysterious Affair at Styles' })).not.toBeInTheDocument();
+    // Title navigates to the Literary Compendium dossier even when reading is restricted
+    const restrictedTitleLink = screen.getByRole('link', { name: 'The Mysterious Affair at Styles' });
+    expect(restrictedTitleLink).toHaveAttribute('href', '/compendium?book=99999');
   });
 
   it('opens SymposiumInviteModal pre-populated with the volume when Invite Fellow to Symposium button is clicked', () => {

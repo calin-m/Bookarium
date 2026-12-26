@@ -12,12 +12,13 @@ import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
 import { sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   GENRE_HUBS,
   MAX_HUB_PAGE,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   getGenreHubBySlug,
+  parseBoundedHubPage,
   pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
 import {
@@ -45,18 +46,11 @@ interface GenrePaginatedPageProps {
   params: Promise<{ slug: string; page: string }>;
 }
 
-function parseBoundedPage(rawPage: string): number | null {
-  if (!/^\d+$/.test(rawPage.trim())) return null;
-  const parsed = Number.parseInt(rawPage, 10);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_HUB_PAGE) return null;
-  return parsed;
-}
-
 export async function generateMetadata({
   params,
 }: GenrePaginatedPageProps): Promise<Metadata> {
   const { slug, page: rawPage } = await params;
-  const parsedPage = parseBoundedPage(rawPage);
+  const parsedPage = parseBoundedHubPage(rawPage);
   const hub = parsedPage ? getGenreHubBySlug(slug) : null;
 
   if (!hub || !parsedPage || parsedPage <= 1) {
@@ -66,46 +60,18 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = ROUTES.GENRE_PAGE(hub.slug, parsedPage);
-  const metaTitle = `${hub.h1} — Page ${parsedPage} | ${SITE_CONFIG.NAME}`;
-  const metaDescription = `Page ${parsedPage} of classic ${hub.label} public domain books on ${SITE_CONFIG.NAME}. Read free online or download EPUB & plain text.`;
-
-  return {
-    title: {
-      absolute: metaTitle,
-    },
-    description: metaDescription,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      type: 'website',
-      locale: 'en_US',
-      siteName: SITE_CONFIG.NAME,
-      title: metaTitle,
-      description: metaDescription,
-      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
-      images: [
-        {
-          url: ROUTES.OG_SITE_CARD,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-          alt: `${hub.h1} — Page ${parsedPage}`,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: metaTitle,
-      description: metaDescription,
-      images: [ROUTES.OG_SITE_CARD],
-    },
-  };
+  return buildDiscoveryPageMetadata({
+    title: `${hub.h1} — Page ${parsedPage} | ${SITE_CONFIG.NAME}`,
+    useAbsoluteTitle: true,
+    description: `Page ${parsedPage} of classic ${hub.label} public domain books on ${SITE_CONFIG.NAME}. Read free online or download EPUB & plain text.`,
+    canonicalPath: ROUTES.GENRE_PAGE(hub.slug, parsedPage),
+    ogAlt: `${hub.h1} — Page ${parsedPage}`,
+  });
 }
 
 export default async function GenrePaginatedPage({ params }: GenrePaginatedPageProps) {
   const { slug, page: rawPage } = await params;
-  const parsedPage = parseBoundedPage(rawPage);
+  const parsedPage = parseBoundedHubPage(rawPage);
   if (!parsedPage) {
     notFound();
   }

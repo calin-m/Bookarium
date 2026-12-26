@@ -8,11 +8,9 @@
 
 import { createClient } from '@/lib/supabase/client';
 import { coalesceInFlight } from '@/lib/bounded-lru';
+import { fetchPaginatedUserRows } from '@/lib/sync-primitives';
 import type { SymposiumSessionRow } from '@/types/database.types';
-import {
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from '@/stores/useAuthStore';
+import { hasVerifiedCloudSyncSession } from '@/stores/useAuthStore';
 import {
   useFellowshipStore,
   isPlaceholderUsername,
@@ -478,25 +476,11 @@ export function buildFellowMarginaliaScope(
 async function fetchPaginatedFellowRows(
   buildBaseQuery: () => unknown
 ): Promise<{ data: Record<string, unknown>[]; error: unknown }> {
-  const aggregated: Record<string, unknown>[] = [];
-  for (let offset = 0; offset < FELLOW_MARGINALIA_MAX_ROWS; offset += FELLOW_MARGINALIA_PAGE_SIZE) {
-    const query = buildBaseQuery() as {
-      range?: (from: number, to: number) => PromiseLike<{ data?: unknown; error?: unknown }>;
-    };
-    const isPaginated = typeof query?.range === 'function';
-    const res = isPaginated
-      ? await query.range!(offset, offset + FELLOW_MARGINALIA_PAGE_SIZE - 1)
-      : await (query as unknown as PromiseLike<{ data?: unknown; error?: unknown }>);
-    if (res?.error) {
-      return { data: aggregated, error: res.error };
-    }
-    const page = Array.isArray(res?.data) ? (res.data as Record<string, unknown>[]) : [];
-    aggregated.push(...page);
-    if (!isPaginated || page.length < FELLOW_MARGINALIA_PAGE_SIZE) {
-      break;
-    }
-  }
-  return { data: aggregated, error: null };
+  const { data, error } = await fetchPaginatedUserRows<Record<string, unknown>>(buildBaseQuery, {
+    pageSize: FELLOW_MARGINALIA_PAGE_SIZE,
+    maxRows: FELLOW_MARGINALIA_MAX_ROWS,
+  });
+  return { data, error };
 }
 
 export function executeFetchAllFellowAnnotations(
@@ -539,10 +523,7 @@ export function executeFetchAllFellowAnnotations(
     async (): Promise<FellowAnnotation[]> => {
       try {
         const supabase = createClient();
-        if (
-          shouldVerifyCloudSession(supabase) &&
-          !(await verifyActiveCloudSession(supabase, currentUserId))
-        ) {
+        if (!(await hasVerifiedCloudSyncSession(supabase, currentUserId))) {
           return get().fellowAnnotations;
         }
         const { data: rows, error } = await fetchPaginatedFellowRows(() => {
@@ -628,10 +609,7 @@ export async function executeFetchFellowAnnotationsForBook(
     async (): Promise<FellowAnnotation[]> => {
       try {
         const supabase = createClient();
-        if (
-          shouldVerifyCloudSession(supabase) &&
-          !(await verifyActiveCloudSession(supabase, currentUserId))
-        ) {
+        if (!(await hasVerifiedCloudSyncSession(supabase, currentUserId))) {
           return get().fellowAnnotations.filter((fa) => fa.bookId === bookId);
         }
         const { data: rows, error } = await fetchPaginatedFellowRows(() => {

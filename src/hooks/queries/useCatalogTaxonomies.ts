@@ -1,12 +1,12 @@
 /**
  * @module src/hooks/queries/useCatalogTaxonomies
- * @scope TanStack React Query hooks (`useCatalogTaxonomies`, `useAuthorStats`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, Top Authors, and on-demand full-corpus author stats (`?author_slug=`) from `/api/books/taxonomies`.
- * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 12 hours (`staleTime`, zero duplicate network fetches on mount), and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
+ * @scope TanStack React Query hooks (`useCatalogTaxonomies`, `useAuthorStats`), shared query key (`CATALOG_TAXONOMIES_QUERY_KEY`), and hover/focus pre-warming helper (`prefetchCatalogTaxonomies`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, Top Authors, and on-demand full-corpus author stats (`?author_slug=`) from `/api/books/taxonomies`.
+ * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 1 hour (`staleTime`, aligned with `/api/books/taxonomies` HTTP `max-age=3600`, zero duplicate network fetches on mount), keep speculative hover/focus pre-warms (`prefetchCatalogTaxonomies`) non-retrying (`retry: 0`) with aligned `24h` `gcTime`, and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
  * @rationale Hydrating catalog drawer facets from `/api/books/taxonomies` keeps UI category and reading-list options 100% synchronized with live `public.books` rows at zero runtime `GROUP BY` cost.
  * @adr ADR-080, ADR-091, ADR-093
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import {
   CURATED_AUTHOR_TAXONOMIES,
@@ -55,6 +55,26 @@ export interface UseCatalogTaxonomiesOptions {
   initialData?: CatalogTaxonomiesResponse | null;
 }
 
+export const CATALOG_TAXONOMIES_QUERY_KEY = ['catalog-taxonomies'] as const;
+
+const CATALOG_TAXONOMIES_STALE_TIME_MS = 1000 * 60 * 60;
+const CATALOG_TAXONOMIES_GC_TIME_MS = 1000 * 60 * 60 * 24;
+
+export async function prefetchCatalogTaxonomies(queryClient: QueryClient): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  try {
+    await queryClient.prefetchQuery({
+      queryKey: CATALOG_TAXONOMIES_QUERY_KEY,
+      queryFn: ({ signal }) => fetchCatalogTaxonomiesClient(signal),
+      staleTime: CATALOG_TAXONOMIES_STALE_TIME_MS,
+      gcTime: CATALOG_TAXONOMIES_GC_TIME_MS,
+      retry: 0,
+    });
+  } catch {
+    // Non-blocking pre-warm: ignore offline or transient errors
+  }
+}
+
 export function useCatalogTaxonomies(options: UseCatalogTaxonomiesOptions = {}) {
   const validInitialData =
     options.initialData && options.initialData.authors.length > 0
@@ -62,12 +82,12 @@ export function useCatalogTaxonomies(options: UseCatalogTaxonomiesOptions = {}) 
       : undefined;
 
   return useQuery<CatalogTaxonomiesResponse>({
-    queryKey: ['catalog-taxonomies'],
+    queryKey: CATALOG_TAXONOMIES_QUERY_KEY,
     queryFn: ({ signal }) => fetchCatalogTaxonomiesClient(signal),
     enabled: options.enabled ?? true,
     initialData: validInitialData,
-    staleTime: 1000 * 60 * 60 * 12,
-    gcTime: 1000 * 60 * 60 * 24,
+    staleTime: CATALOG_TAXONOMIES_STALE_TIME_MS,
+    gcTime: CATALOG_TAXONOMIES_GC_TIME_MS,
     retry: 1,
     placeholderData: FALLBACK_TAXONOMIES,
   });
@@ -112,7 +132,7 @@ export function useAuthorStats(
     queryKey: ['author-stats', cleanSlug],
     queryFn: ({ signal }) => fetchAuthorStatsClient(cleanSlug, signal),
     enabled: Boolean(cleanSlug) && (options.enabled ?? true),
-    staleTime: 1000 * 60 * 60 * 12,
+    staleTime: 1000 * 60 * 60,
     gcTime: 1000 * 60 * 60 * 24,
     retry: 1,
   });

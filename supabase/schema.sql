@@ -317,7 +317,7 @@ DROP POLICY IF EXISTS "Users can delete their own bookshelves" ON public.bookshe
 CREATE POLICY "Users can delete their own bookshelves"
   ON public.bookshelves FOR DELETE
   TO authenticated
-  USING ((select auth.uid()) = user_id);
+  USING ((select auth.uid()) = user_id AND is_default = false);
 
 -- ============================================================================
 -- 3. Bookshelf Items Table
@@ -2185,6 +2185,73 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_reading_habits_bounds') THEN
     ALTER TABLE public.user_reading_habits ADD CONSTRAINT chk_user_reading_habits_bounds CHECK (annual_goal >= 0 AND annual_goal <= 10000 AND completed_books_count >= 0 AND total_reading_seconds >= 0 AND total_listening_seconds >= 0) NOT VALID;
   END IF;
+  -- RF-15: Bounded book_id (1..10,000,000) and annual_goal_year (1970..2100) checks
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_bookshelf_items_book_id_range' AND conrelid = 'public.bookshelf_items'::regclass) THEN
+    ALTER TABLE public.bookshelf_items ADD CONSTRAINT chk_bookshelf_items_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_favorites_book_id_range' AND conrelid = 'public.user_favorites'::regclass) THEN
+    ALTER TABLE public.user_favorites ADD CONSTRAINT chk_user_favorites_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_reading_progress_book_id_range' AND conrelid = 'public.reading_progress'::regclass) THEN
+    ALTER TABLE public.reading_progress ADD CONSTRAINT chk_reading_progress_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_annotations_book_id_range' AND conrelid = 'public.user_annotations'::regclass) THEN
+    ALTER TABLE public.user_annotations ADD CONSTRAINT chk_user_annotations_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_book_curation_book_id_range' AND conrelid = 'public.user_book_curation'::regclass) THEN
+    ALTER TABLE public.user_book_curation ADD CONSTRAINT chk_user_book_curation_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_symposium_sessions_book_id_range' AND conrelid = 'public.symposium_sessions'::regclass) THEN
+    ALTER TABLE public.symposium_sessions ADD CONSTRAINT chk_symposium_sessions_book_id_range CHECK (book_id > 0 AND book_id <= 10000000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_reading_habits_annual_goal_year' AND conrelid = 'public.user_reading_habits'::regclass) THEN
+    ALTER TABLE public.user_reading_habits ADD CONSTRAINT chk_user_reading_habits_annual_goal_year CHECK (annual_goal_year IS NULL OR annual_goal_year BETWEEN 1970 AND 2100) NOT VALID;
+  END IF;
+END $$;
+
+-- RF-15: Idempotently validate all 20 bounded CHECK constraints (non-blocking SHARE UPDATE EXCLUSIVE; instant no-op when already validated)
+DO $$
+DECLARE
+  v_entry RECORD;
+BEGIN
+  FOR v_entry IN
+    SELECT tbl, con
+    FROM (VALUES
+      ('bookshelves', 'chk_bookshelves_name_length'),
+      ('profiles', 'chk_profiles_preferences_bound'),
+      ('profiles', 'chk_profiles_username_format'),
+      ('reading_progress', 'chk_reading_progress_bounds'),
+      ('reading_progress', 'chk_reading_progress_book_id_range'),
+      ('symposium_sessions', 'chk_symposium_sessions_chapter_bounds'),
+      ('symposium_sessions', 'chk_symposium_sessions_title_length'),
+      ('symposium_sessions', 'chk_symposium_sessions_book_id_range'),
+      ('user_accolades', 'chk_user_accolades_id_length'),
+      ('user_accolades', 'chk_user_accolades_metadata_bound'),
+      ('user_annotations', 'chk_user_annotations_selected_text_length'),
+      ('user_annotations', 'chk_user_annotations_note_length'),
+      ('user_annotations', 'chk_user_annotations_position_bounds'),
+      ('user_annotations', 'chk_user_annotations_book_id_range'),
+      ('user_reading_habits', 'chk_user_reading_habits_active_dates_bound'),
+      ('user_reading_habits', 'chk_user_reading_habits_bounds'),
+      ('user_reading_habits', 'chk_user_reading_habits_annual_goal_year'),
+      ('bookshelf_items', 'chk_bookshelf_items_book_id_range'),
+      ('user_favorites', 'chk_user_favorites_book_id_range'),
+      ('user_book_curation', 'chk_user_book_curation_book_id_range')
+    ) AS checks(tbl, con)
+  LOOP
+    IF EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_constraint c
+      JOIN pg_catalog.pg_class r ON r.oid = c.conrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
+      WHERE n.nspname = 'public'
+        AND r.relname = v_entry.tbl
+        AND c.conname = v_entry.con
+        AND c.convalidated = false
+    ) THEN
+      EXECUTE format('ALTER TABLE public.%I VALIDATE CONSTRAINT %I', v_entry.tbl, v_entry.con);
+    END IF;
+  END LOOP;
 END $$;
 
 -- Profile Immutability Guard: Locks primary key, server challenge timestamp & creation timestamp on INSERT/UPDATE

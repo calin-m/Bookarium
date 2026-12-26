@@ -7,14 +7,16 @@
  */
 
 import { cache } from 'react';
-import type { BookPassage, CatalogBook } from '@/types/book.types';
+import type { CatalogBook } from '@/types/book.types';
 import { SITE_CONFIG } from '@/config/site-config';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import { MAX_BOOK_ID, parsePositiveBookId } from '@/lib/api-utils';
 import {
   filterValidBookPassages,
   mapDatabaseBookToCatalogBook,
+  parseAuthorJsonArray,
   CATALOG_METADATA_COLUMNS,
+  type CatalogMetadataRow,
 } from '@/lib/catalog/catalog-mappers';
 import {
   BoundedLruCache,
@@ -220,8 +222,8 @@ async function queryRawReaderTranslations(
         downloadCount: b.download_count ?? 0,
         copyright: b.copyright ?? false,
         contentFormat: b.content_format ?? null,
-        authors: Array.isArray(b.authors) ? (b.authors as unknown as Author[]) : [],
-        translators: Array.isArray(b.translators) ? (b.translators as unknown as Author[]) : [],
+        authors: parseAuthorJsonArray(b.authors),
+        translators: parseAuthorJsonArray(b.translators),
       });
     }
     return out;
@@ -283,7 +285,7 @@ async function querySupabaseReaderBundleRaw(bookId: number): Promise<CachedReade
     throw new NotFoundMetadataSentinel(bookId);
   }
 
-  const row = data as unknown as DatabaseBook & { quote0?: BookPassage | null };
+  const row = data as unknown as CatalogMetadataRow & { quote0?: unknown };
   const mapped = mapDatabaseBookToCatalogBook(row);
   if (row.quote0 && typeof row.quote0 === 'object') {
     const validPassages = filterValidBookPassages([row.quote0]);

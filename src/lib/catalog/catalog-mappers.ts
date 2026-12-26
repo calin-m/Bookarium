@@ -1,6 +1,6 @@
 /**
  * @module src/lib/catalog/catalog-mappers
- * @scope Pure client+server catalog projection constants, R2 MIME filter predicates, statement-timeout detection, bibliographic sentinel filtering, and deterministic Quote Pool windowing & sorting helpers.
+ * @scope Pure client+server catalog projection constants, `CatalogMetadataRow` slim-row contract, `parseAuthorJsonArray` runtime narrowing guard, `QUOTE_POOL_ID_SCAN_SPECS` & `mapQuotePoolRowsToCatalogBooks` quote-pool helpers, R2 MIME filter predicates, statement-timeout detection, bibliographic sentinel filtering, and deterministic Quote Pool windowing & sorting helpers.
  * @invariant Never execute network/Supabase queries inside `catalog-mappers.ts`; always synthesize deterministic R2 `formats` and `'Text'` `media_type` via `buildR2BookFormats(row.id, row.content_format ?? 'txt')`, strip 1-item bibliographic sentinel records cleanly, and enforce deterministic `(download_count DESC, id ASC)` tie-breaking in JS.
  * @rationale Isolating pure catalog mappers and column constants from `SupabaseCatalogProvider` prevents client hooks (`useBooks`) and stores from bundling server provider singletons or heavyweight static quote fixtures.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087, ADR-089
@@ -39,6 +39,67 @@ export const DEFAULT_QUOTE_POOL_LIMIT = 48;
  * 12-hour cache window (ms) for rotating Quote Pool candidate subsets.
  */
 export const DEFAULT_QUOTE_POOL_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Shared candidate-ID scan specs balancing popularity leaders with newest indexed volumes.
+ */
+export const QUOTE_POOL_ID_SCAN_SPECS = [
+  { col: 'download_count', scanLimit: 500 },
+  { col: 'id', scanLimit: 64 },
+] as const;
+
+/**
+ * Pure mapper converting Quote Pool PostgREST rows (`quote0`/`quote1` or `quotes[]`)
+ * into normalized `CatalogBook` records with canonical R2 `formats` (`buildR2BookFormats`).
+ */
+export function mapQuotePoolRowsToCatalogBooks(
+  rows: ReadonlyArray<Record<string, unknown>>,
+  options?: { txtOnly?: boolean }
+): CatalogBook[] {
+  const txtOnly = Boolean(options?.txtOnly);
+  const books: CatalogBook[] = [];
+
+  for (const row of rows) {
+    if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
+    if (row.copyright === true) continue;
+
+    const rawContentFormat = row.content_format;
+    const contentFormat: CatalogBook['content_format'] =
+      rawContentFormat === 'txt' ||
+      rawContentFormat === 'epub' ||
+      rawContentFormat === 'html_zip' ||
+      rawContentFormat === 'none'
+        ? rawContentFormat
+        : undefined;
+
+    if (txtOnly && contentFormat && contentFormat !== 'txt') continue;
+
+    const rawQuotes = Array.isArray(row.quotes)
+      ? row.quotes
+      : [row.quote0, row.quote1].filter(Boolean);
+    const validPassages = filterValidBookPassages(rawQuotes);
+    if (validPassages.length === 0) continue;
+
+    const resolvedFormat = txtOnly ? 'txt' : contentFormat;
+    books.push({
+      id: row.id,
+      title: row.title,
+      authors: parseAuthorJsonArray(row.authors),
+      translators: parseAuthorJsonArray(row.translators),
+      subjects: Array.isArray(row.subjects) ? (row.subjects as string[]) : [],
+      bookshelves: Array.isArray(row.bookshelves) ? (row.bookshelves as string[]) : [],
+      languages: Array.isArray(row.languages) ? (row.languages as string[]) : ['en'],
+      copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
+      media_type: 'Text',
+      formats: buildR2BookFormats(row.id, resolvedFormat),
+      ...(resolvedFormat ? { content_format: resolvedFormat } : {}),
+      download_count: typeof row.download_count === 'number' ? row.download_count : 0,
+      quotes: validPassages.slice(0, 2),
+    });
+  }
+
+  return books;
+}
 
 const FEATURED_HERO_ORDER_MAP = new Map<number, number>(
   FEATURED_HERO_BOOKS.map((b, idx) => [b.id, idx])
@@ -129,15 +190,66 @@ export function filterValidBookPassages(rawQuotes: unknown): BookPassage[] {
 }
 
 /**
- * Maps a database row from `public.books` to standard CatalogBook format.
+ * Narrow structural row type matching `CATALOG_METADATA_COLUMNS` (plus optional `quotes`)
+ * so callers selecting slim column lists cannot accidentally read unselected columns.
  */
-export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
+export type CatalogMetadataRow = Pick<
+  DatabaseBook,
+  | 'id'
+  | 'title'
+  | 'authors'
+  | 'translators'
+  | 'subjects'
+  | 'bookshelves'
+  | 'languages'
+  | 'copyright'
+  | 'download_count'
+  | 'content_format'
+> & {
+  quotes?: DatabaseBook['quotes'];
+};
+
+/**
+ * Runtime-safe narrow parser converting PostgREST `Json` author/translator columns into `Author[]`,
+ * preserving optional `birth_year`/`death_year` keys strictly when present on each raw entry.
+ */
+export function parseAuthorJsonArray(value: unknown): Author[] {
+  if (!Array.isArray(value)) return [];
+  const parsed: Author[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.name !== 'string') continue;
+    const author: Author = { name: record.name };
+    if (typeof record.birth_year === 'number' || record.birth_year === null) {
+      author.birth_year = record.birth_year;
+    }
+    if (typeof record.death_year === 'number' || record.death_year === null) {
+      author.death_year = record.death_year;
+    }
+    parsed.push(author);
+  }
+  return parsed;
+}
+
+function isNonSentinelBookPassage(item: unknown): item is BookPassage {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Record<string, unknown>;
+  return !String(candidate.commentary || '').startsWith('Bibliographic sentinel record');
+}
+
+/**
+ * Maps a database row from `public.books` (or slim `CatalogMetadataRow`) to standard CatalogBook format.
+ */
+export function mapDatabaseBookToCatalogBook(
+  row: CatalogMetadataRow | DatabaseBook
+): CatalogBook {
   const contentFormat = row.content_format ?? 'txt';
   const mapped: CatalogBook = {
     id: row.id,
     title: row.title,
-    authors: Array.isArray(row.authors) ? (row.authors as unknown as Author[]) : [],
-    translators: Array.isArray(row.translators) ? (row.translators as unknown as Author[]) : [],
+    authors: parseAuthorJsonArray(row.authors),
+    translators: parseAuthorJsonArray(row.translators),
     subjects: Array.isArray(row.subjects) ? row.subjects : [],
     bookshelves: Array.isArray(row.bookshelves) ? row.bookshelves : [],
     languages: Array.isArray(row.languages) ? row.languages : [],
@@ -148,12 +260,7 @@ export function mapDatabaseBookToCatalogBook(row: DatabaseBook): CatalogBook {
     download_count: row.download_count ?? 0,
   };
   if (Array.isArray(row.quotes) && row.quotes.length > 0) {
-    const validQuotes = (row.quotes as unknown as BookPassage[]).filter(
-      (q) =>
-        q &&
-        typeof q === 'object' &&
-        !String(q.commentary || '').startsWith('Bibliographic sentinel record')
-    );
+    const validQuotes = (row.quotes as readonly unknown[]).filter(isNonSentinelBookPassage);
     if (validQuotes.length > 0) {
       mapped.quotes = validQuotes;
     }

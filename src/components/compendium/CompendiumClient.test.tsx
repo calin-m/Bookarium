@@ -11,6 +11,7 @@ import * as useBooksModule from '@/hooks/queries/useBooks';
 const mockPush = vi.fn();
 let currentSearchParams = new URLSearchParams();
 let mockIsOffline = false;
+let mockIsTouchDevice = true;
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -21,10 +22,22 @@ vi.mock('@/hooks/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isOffline: mockIsOffline }),
 }));
 
+vi.mock('@/hooks/useTouchDevice', () => ({
+  useTouchDevice: () => mockIsTouchDevice,
+}));
+
 vi.mock('@/components/presentation/Navbar', () => ({
-  Navbar: ({ activeView }: { activeView?: string }) => (
+  Navbar: ({
+    activeView,
+    onCompendiumClick,
+  }: {
+    activeView?: string;
+    onCompendiumClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
+  }) => (
     <nav data-testid="mock-navbar" data-active-view={activeView}>
-      Navbar
+      <a href="/compendium" onClick={onCompendiumClick}>
+        Compendium
+      </a>
     </nav>
   ),
 }));
@@ -539,5 +552,116 @@ describe('CompendiumClient', () => {
       'true'
     );
     expect(screen.queryByTestId('compendium-author-stats')).not.toBeInTheDocument();
+  });
+
+  it('navigates to Bookshelf on swipe left, Catalog on swipe right, applies ?dir slide class, and respects guards', () => {
+    currentSearchParams = new URLSearchParams('dir=forward');
+    const { rerender } = renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    const mainEl = screen.getByRole('main');
+    expect(mainEl).toHaveAttribute('data-view-transition-stage', 'true');
+    expect(mainEl).toHaveClass('animate-view-slide-left');
+    fireEvent.animationEnd(mainEl);
+    expect(mainEl).not.toHaveClass('animate-view-slide-left');
+
+    // Swipe left -> /bookshelf?dir=forward
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 500, clientY: 300 }],
+      changedTouches: [{ clientX: 500, clientY: 300 }],
+    });
+    fireEvent.touchEnd(mainEl, {
+      touches: [],
+      changedTouches: [{ clientX: 380, clientY: 300 }],
+    });
+    expect(mockPush).toHaveBeenCalledWith('/bookshelf?dir=forward');
+
+    // Swipe right -> /?dir=backward
+    mockPush.mockClear();
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 350, clientY: 300 }],
+      changedTouches: [{ clientX: 350, clientY: 300 }],
+    });
+    fireEvent.touchEnd(mainEl, {
+      touches: [],
+      changedTouches: [{ clientX: 480, clientY: 300 }],
+    });
+    expect(mockPush).toHaveBeenCalledWith('/?dir=backward');
+
+    // A-Z Alphabet jump bar suppresses swipes via data-no-swipe="true"
+    mockPush.mockClear();
+    const alphabetBar = screen.getByLabelText('Filter authors by initial letter');
+    expect(alphabetBar).toHaveAttribute('data-no-swipe', 'true');
+    fireEvent.touchStart(alphabetBar, {
+      touches: [{ clientX: 500, clientY: 300 }],
+      changedTouches: [{ clientX: 500, clientY: 300 }],
+    });
+    fireEvent.touchEnd(alphabetBar, {
+      touches: [],
+      changedTouches: [{ clientX: 380, clientY: 300 }],
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Opening filter drawer suppresses swipes
+    fireEvent.click(screen.getByTestId('compendium-dock-filters-btn'));
+    fireEvent.touchStart(mainEl, {
+      touches: [{ clientX: 500, clientY: 300 }],
+      changedTouches: [{ clientX: 500, clientY: 300 }],
+    });
+    fireEvent.touchEnd(mainEl, {
+      touches: [],
+      changedTouches: [{ clientX: 380, clientY: 300 }],
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Open ?book= dossier suppresses swipes
+    currentSearchParams = new URLSearchParams('book=1342');
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CompendiumClient initialTaxonomies={sampleTaxonomies} />
+      </QueryClientProvider>
+    );
+    const dossierMain = screen.getByRole('main');
+    fireEvent.touchStart(dossierMain, {
+      touches: [{ clientX: 500, clientY: 300 }],
+      changedTouches: [{ clientX: 500, clientY: 300 }],
+    });
+    fireEvent.touchEnd(dossierMain, {
+      touches: [],
+      changedTouches: [{ clientX: 380, clientY: 300 }],
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('suppresses swipes on non-tactile desktop viewports and resets to directory root on same-tab Compendium click', () => {
+    mockIsTouchDevice = false;
+    currentSearchParams = new URLSearchParams('author=Jane%20Austen');
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const pushStateSpy = vi.spyOn(window.history, 'pushState');
+
+    try {
+      renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+      expect(screen.getByRole('heading', { level: 1, name: 'Jane Austen' })).toBeInTheDocument();
+
+      const mainEl = screen.getByRole('main');
+      mockPush.mockClear();
+      fireEvent.touchStart(mainEl, {
+        touches: [{ clientX: 500, clientY: 300 }],
+        changedTouches: [{ clientX: 500, clientY: 300 }],
+      });
+      fireEvent.touchEnd(mainEl, {
+        touches: [],
+        changedTouches: [{ clientX: 360, clientY: 300 }],
+      });
+      expect(mockPush).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('link', { name: 'Compendium' }));
+      expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/compendium');
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+    } finally {
+      mockIsTouchDevice = true;
+      scrollSpy.mockRestore();
+      pushStateSpy.mockRestore();
+    }
   });
 });

@@ -115,6 +115,8 @@ export const QuickColorSwatchPopover: React.FC<
         {isColorPickerOpen && (
           <motion.div
             key={`quick-color-popover-${annotationId}`}
+            role="radiogroup"
+            aria-label="Highlight color"
             data-testid={`quick-color-popover-${annotationId}`}
             initial={{ opacity: 0, scale: 0.92, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -128,6 +130,8 @@ export const QuickColorSwatchPopover: React.FC<
                 <button
                   key={c.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   aria-label={`Change highlight color to ${c.label}`}
                   title={`Change to ${c.label}`}
                   onClick={async () => {

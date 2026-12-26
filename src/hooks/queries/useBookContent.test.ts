@@ -571,6 +571,31 @@ describe('useBookContent hook', () => {
     );
     fetchSpy.mockRestore();
   });
+
+  it('forwards external AbortSignal and skips IndexedDB fallback when externally aborted', async () => {
+    const { getOfflineBookRecord, getOfflineBook } = await import('@/lib/offline-storage');
+    vi.mocked(getOfflineBook).mockClear();
+    vi.mocked(getOfflineBookRecord).mockClear();
+    vi.mocked(getOfflineBookRecord).mockResolvedValueOnce(null);
+
+    const externalController = new AbortController();
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementationOnce(async (_url, init) => {
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Cancelled by caller', 'AbortError'));
+        });
+      });
+    });
+
+    const pending = fetchBookContent(undefined, 1342, externalController.signal);
+    await Promise.resolve();
+    externalController.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    // Only the initial pre-fetch cache probe should have run, never the error-path fallback read
+    expect(vi.mocked(getOfflineBookRecord)).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
+  });
 });
 
 

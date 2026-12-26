@@ -1,18 +1,27 @@
 'use client';
 
 import React from 'react';
-import { Sparkles, Quote, AlertTriangle, WifiOff } from 'lucide-react';
+import Link from 'next/link';
+import { Quote } from 'lucide-react';
+import { ROUTES } from '@/config/routes';
 import { ContentAdvisoryBanner } from '@/components/presentation/ContentAdvisoryBanner';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
 import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+  CompendiumAuthorLinks,
+  type CompendiumAuthorInput,
+} from '@/components/ui/CompendiumAuthorLinks';
 import { resolveSpreadQuoteLayout } from '@/lib/gutenberg/passages';
 
 export interface OpenBookLeftPageSpreadProps {
   bookId: number;
   title: string;
   authorDisplay: string;
+  authors?: ReadonlyArray<CompendiumAuthorInput> | string | null;
+  authorPrefix?: string;
+  authorSuffix?: string;
+  isOffline?: boolean;
+  onNavigate?: () => void;
   passage: {
     openingLine: string;
     secondaryQuote?: string;
@@ -57,6 +66,11 @@ export const OpenBookLeftPageSpread: React.FC<
   bookId,
   title,
   authorDisplay,
+  authors,
+  authorPrefix,
+  authorSuffix,
+  isOffline = false,
+  onNavigate,
   passage,
   rightHeaderLabel,
   primarySubject,
@@ -122,48 +136,107 @@ export const OpenBookLeftPageSpread: React.FC<
             } border-b border-border`}
           >
             {isRestricted ? (
-              <span
-                className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold"
-                data-testid={restrictedBadgeTestId}
-              >
-                <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                <span>Protected ({country})</span>
-              </span>
+              <BookStatusBadge
+                status="restricted"
+                variant="topline"
+                country={country}
+                size="md"
+                iconClassName="text-amber-500"
+                className="tracking-widest font-bold"
+                testId={restrictedBadgeTestId}
+              />
             ) : isUnavailableOffline ? (
-              <span
-                className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold"
-                data-testid={offlineBadgeTestId}
-              >
-                <WifiOff className="w-3 h-3 text-amber-500 shrink-0" />
-                <span>Not Downloaded</span>
-              </span>
+              <BookStatusBadge
+                status="offline"
+                variant="topline"
+                size="md"
+                iconClassName="text-amber-500"
+                className="tracking-widest font-bold"
+                testId={offlineBadgeTestId}
+              />
             ) : (
-              <span className="flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> Public Domain
-              </span>
+              <BookStatusBadge
+                status="public-domain"
+                variant="topline"
+                size="md"
+                className="tracking-widest font-bold"
+              />
             )}
             <span>{rightHeaderLabel}</span>
           </div>
 
           {enableCopyMeta ? (
-            <CopyBookLinkBlock
-              bookId={bookId}
-              testId={copyMetaTestId}
-              tooltipText={`${title} — by ${copyTooltipAuthor || authorDisplay}`}
-              ariaLabel={`Copy link to ${title} by ${copyTooltipAuthor || authorDisplay}`}
-              className="rounded-md px-1 py-0.5 mb-1.5 hover:bg-muted/40"
-            >
-              <h3 className={titleClassName}>{title}</h3>
-              <p className="text-xs font-mono italic text-muted-foreground flex items-center min-w-0">
-                <span className="truncate">{authorDisplay}</span>
-                <CopyBookLinkIndicator bookId={bookId} />
-              </p>
-            </CopyBookLinkBlock>
+            <div className="rounded-md px-1 py-0.5 mb-1.5">
+              <h3 className={titleClassName}>
+                {!isOffline ? (
+                  <Link
+                    href={ROUTES.COMPENDIUM_BOOK(bookId)}
+                    prefetch={false}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNavigate?.();
+                    }}
+                    className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  <span>{title}</span>
+                )}
+              </h3>
+              <div className="text-xs font-mono italic text-muted-foreground flex items-center min-w-0 gap-0.5">
+                <p className="truncate min-w-0">
+                  {authors || copyTooltipAuthor ? (
+                    <CompendiumAuthorLinks
+                      authors={authors ?? (copyTooltipAuthor ? [copyTooltipAuthor] : [])}
+                      isOffline={isOffline}
+                      prefix={authorPrefix}
+                      suffix={authorSuffix}
+                      onNavigate={onNavigate}
+                    />
+                  ) : (
+                    <span>{authorDisplay}</span>
+                  )}
+                </p>
+                <CopyBookLinkButton
+                  bookId={bookId}
+                  title={title}
+                  author={copyTooltipAuthor || authorDisplay}
+                  testId={copyMetaTestId}
+                />
+              </div>
+            </div>
           ) : (
             <div>
-              <h3 className={titleClassName}>{title}</h3>
+              <h3 className={titleClassName}>
+                {!isOffline ? (
+                  <Link
+                    href={ROUTES.COMPENDIUM_BOOK(bookId)}
+                    prefetch={false}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNavigate?.();
+                    }}
+                    className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  <span>{title}</span>
+                )}
+              </h3>
               <p className="text-xs font-mono italic text-muted-foreground">
-                {authorDisplay}
+                {authors ? (
+                  <CompendiumAuthorLinks
+                    authors={authors}
+                    isOffline={isOffline}
+                    prefix={authorPrefix}
+                    suffix={authorSuffix}
+                    onNavigate={onNavigate}
+                  />
+                ) : (
+                  <span>{authorDisplay}</span>
+                )}
               </p>
             </div>
           )}

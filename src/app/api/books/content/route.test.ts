@@ -1035,6 +1035,9 @@ describe('GET /api/books/content', () => {
 
       const res = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
       expect(res.status).toBe(404);
+      expect(res.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+      expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
       expect(res.headers.get('Vercel-Cache-Tag')).toBeNull();
       expect(await res.json()).toEqual({
         error: 'Book text is not available in R2 asset storage.',

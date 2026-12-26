@@ -311,14 +311,17 @@ describe('HeroFeaturedBook3D', () => {
     expect(screen.getAllByText(/You have bewitched me/i)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Elizabeth Bennet on intellectual independence/i)[0]).toBeInTheDocument();
 
-    // 3D copy-link click and keyDown
+    // 3D standalone copy-link button click does not toggle the stage
     const copyBlocks3D = screen.getAllByTestId('hero-3d-copy-meta-1342');
+    expect(copyBlocks3D[0].tagName).toBe('BUTTON');
     fireEvent.click(copyBlocks3D[0]);
-    fireEvent.keyDown(copyBlocks3D[0], { key: 'Enter' });
+    expect(stage.className).toContain('book-open');
 
-    // Clicking a child element inside [data-copy-book-id] stops stage toggle via handleBookClick guard
-    const childHeading = copyBlocks3D[0].querySelector('h3')!;
-    fireEvent.click(childHeading);
+    // Clicking the Compendium title link stops stage toggle via e.stopPropagation()
+    const leftPageBodyForTitle = screen.getAllByTestId('hero-book-left-page-body')[0];
+    const titleLink3D = leftPageBodyForTitle.querySelector('h3 a')!;
+    expect(titleLink3D).toHaveAttribute('href', '/compendium?book=1342');
+    fireEvent.click(titleLink3D);
     expect(stage.className).toContain('book-open');
 
     // ArrowRight keyDown shuffles to next passage when book is open
@@ -341,8 +344,8 @@ describe('HeroFeaturedBook3D', () => {
       title: 'The Strange Case of Dr. Jekyll and Mr. Hyde', // 43 chars (>36)
     };
     const { unmount } = renderWithClient(<HeroFeaturedBook3D featuredBook={longTitleBook} />);
-    const longCopyBlock = screen.getAllByTestId('hero-3d-copy-meta-1342')[0];
-    expect(longCopyBlock.querySelector('h3')?.className).toContain('text-base sm:text-lg');
+    const longHeading = screen.getAllByTestId('hero-book-left-page-body')[0].querySelector('h3')!;
+    expect(longHeading.className).toContain('text-base sm:text-lg');
     unmount();
 
     const veryLongTitleBook = {
@@ -350,8 +353,8 @@ describe('HeroFeaturedBook3D', () => {
       title: 'Alice’s Adventures in Wonderland and Through the Looking-Glass', // 62 chars (>55)
     };
     renderWithClient(<HeroFeaturedBook3D featuredBook={veryLongTitleBook} />);
-    const veryLongCopyBlock = screen.getAllByTestId('hero-3d-copy-meta-1342')[0];
-    expect(veryLongCopyBlock.querySelector('h3')?.className).toContain('text-sm sm:text-base');
+    const veryLongHeading = screen.getAllByTestId('hero-book-left-page-body')[0].querySelector('h3')!;
+    expect(veryLongHeading.className).toContain('text-sm sm:text-base');
   });
 
   it('dynamically renders 3 concise quotes on Left and Right pages and selects a fitting cover quote', () => {

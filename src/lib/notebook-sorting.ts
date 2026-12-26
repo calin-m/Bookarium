@@ -23,6 +23,7 @@ export type NotebookDisplayItem = (Annotation | FellowAnnotation) & {
 export interface NotebookBookDetails {
   title: string;
   author: string;
+  authors?: string[];
   isRestricted?: boolean;
   country?: string;
 }
@@ -31,6 +32,7 @@ export interface NotebookVolumeGroupItem {
   bookId: number;
   title: string;
   author: string;
+  authors?: string[];
   isRestricted?: boolean;
   country?: string;
   items: NotebookDisplayItem[];
@@ -268,6 +270,7 @@ export function groupAnnotationsByVolume(
     {
       title: string;
       author: string;
+      authors?: string[];
       isRestricted?: boolean;
       country?: string;
       items: NotebookDisplayItem[];
@@ -276,8 +279,8 @@ export function groupAnnotationsByVolume(
 
   filteredAnnotations.forEach((ann) => {
     if (!map.has(ann.bookId)) {
-      const { title, author, isRestricted, country } = resolveBookDetails(ann);
-      map.set(ann.bookId, { title, author, isRestricted, country, items: [] });
+      const { title, author, authors, isRestricted, country } = resolveBookDetails(ann);
+      map.set(ann.bookId, { title, author, authors, isRestricted, country, items: [] });
     }
     map.get(ann.bookId)!.items.push(ann);
   });

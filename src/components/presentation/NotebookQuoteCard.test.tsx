@@ -38,8 +38,14 @@ describe('NotebookQuoteCard', () => {
   it('renders book metadata, quote excerpt, and note', () => {
     render(<NotebookQuoteCard {...defaultProps} />);
 
-    expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
-    expect(screen.getByText(/by Jane Austen/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pride and Prejudice' })).toHaveAttribute(
+      'href',
+      '/compendium?book=1342'
+    );
+    expect(screen.getByRole('link', { name: 'Jane Austen' })).toHaveAttribute(
+      'href',
+      '/compendium?author=Jane%20Austen'
+    );
     expect(screen.getByText(/Section 1, p. 1/i)).toBeInTheDocument();
     expect(screen.getByText(/It is a truth universally acknowledged/i)).toBeInTheDocument();
     expect(screen.getByText('Initial reflection')).toBeInTheDocument();
@@ -54,8 +60,14 @@ describe('NotebookQuoteCard', () => {
     render(<NotebookQuoteCard {...defaultProps} isRestricted={true} jurisdictionCountry="RO" />);
 
     expect(screen.getByText('Protected')).toBeInTheDocument();
-    expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
-    expect(screen.getByText(/by Jane Austen/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pride and Prejudice' })).toHaveAttribute(
+      'href',
+      '/compendium?book=1342'
+    );
+    expect(screen.getByRole('link', { name: 'Jane Austen' })).toHaveAttribute(
+      'href',
+      '/compendium?author=Jane%20Austen'
+    );
   });
 
   it('toggles color swatch popover and updates color on click', async () => {

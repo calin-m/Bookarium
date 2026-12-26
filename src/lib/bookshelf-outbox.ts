@@ -8,10 +8,7 @@
 
 import type { CatalogBook, ReadingStatus } from '@/types/book.types';
 import { createClient } from '@/lib/supabase/client';
-import {
-  shouldVerifyCloudSession,
-  verifyActiveCloudSession,
-} from '@/stores/useAuthStore';
+import { hasVerifiedCloudSyncSession } from '@/stores/useAuthStore';
 import {
   createUserSyncController,
   flushTypedOutbox,
@@ -288,8 +285,7 @@ export function executeFlushOutbox(
     controller: outboxFlushController,
     getOutbox: () => get().outbox,
     setOutbox: (nextOutbox) => set({ outbox: nextOutbox }),
-    verifySession: async () =>
-      !shouldVerifyCloudSession(supabase) || (await verifyActiveCloudSession(supabase, userId)),
+    verifySession: () => hasVerifiedCloudSyncSession(supabase, userId),
     dispatch: async (action) => {
       const dispatcher = OUTBOX_DISPATCHERS[action.type];
       if (!dispatcher) return;

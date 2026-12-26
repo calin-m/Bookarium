@@ -7,9 +7,9 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import {
   useAnnotationStore,
-  useHydratedAnnotations,
   type Annotation,
 } from '@/stores/useAnnotationStore';
+import { useHasMounted } from '@/hooks/useHasMounted';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
@@ -143,7 +143,12 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
   onSelectHighlight,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const { annotations } = useHydratedAnnotations();
+  const hasMounted = useHasMounted();
+  const rawAnnotations = useAnnotationStore((s) => s.annotations);
+  const annotations = useMemo(
+    () => (hasMounted ? rawAnnotations : []),
+    [hasMounted, rawAnnotations]
+  );
   const savedBooks = useBookshelfStore((s) => s.savedBooks);
   const favoriteBooks = useBookshelfStore((s) => s.favoriteBooks);
   const recentBooks = useBookshelfStore((s) => s.recentBooks);

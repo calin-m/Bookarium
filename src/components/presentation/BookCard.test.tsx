@@ -753,7 +753,7 @@ describe('BookCard component', () => {
     networkSpy.mockRestore();
   });
 
-  it('separates clickable Title (/read/:id), clickable Author (/compendium?author=...), and standalone Copy Link button', () => {
+  it('separates clickable Title (/compendium?book=:id), clickable Author (/compendium?author=...), and standalone Copy Link button', () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -764,7 +764,10 @@ describe('BookCard component', () => {
     render(<BookCard book={book} />);
 
     const titleLink = screen.getByRole('link', { name: 'Pride and Prejudice' });
-    expect(titleLink).toHaveAttribute('href', `/read/${book.id}`);
+    expect(titleLink).toHaveAttribute('href', `/compendium?book=${book.id}`);
+
+    const readLink = screen.getByRole('link', { name: `Read ${book.title}` });
+    expect(readLink).toHaveAttribute('href', `/read/${book.id}`);
 
     const authorLink = screen.getByRole('link', { name: 'Jane Austen' });
     expect(authorLink).toHaveAttribute('href', '/compendium?author=Austen%2C%20Jane');
@@ -997,11 +1000,15 @@ describe('BookCard component', () => {
 
     fireEvent.click(overflowBtn);
     expect(overflowBtn).toHaveAttribute('aria-expanded', 'true');
+    const dialog = screen.getByRole('dialog', { name: /All topics for/i });
+    expect(dialog).toBeInTheDocument();
+    expect(overflowBtn).toHaveAttribute('aria-controls', dialog.id);
     expect(screen.getByText(/All Topics \(/i)).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(overflowBtn).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/All Topics \(/i)).not.toBeInTheDocument();
+    expect(overflowBtn).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByRole('dialog', { name: /All topics for/i })).not.toBeInTheDocument();
   });
 });
 

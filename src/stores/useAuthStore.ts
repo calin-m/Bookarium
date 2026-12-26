@@ -1,6 +1,6 @@
 /**
  * @module src/stores/useAuthStore
- * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification, session revocation RPCs, fresh `amr` account-deletion re-auth, atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
+ * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
  * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader shell warmup (`resetReaderShellWarmup`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`) and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
  * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
  * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, coordinate live session validity checks across open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'session-verified'` timestamps (`SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000`), and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
@@ -15,13 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Profile, Json } from '@/types/database.types';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { resolveClientCookieSecureAttribute, safeLocalStorage } from '@/lib/safe-storage';
-import { buildAuthRedirectUrl } from '@/lib/redirect-sanitizer';
-import {
-  isRecoverySessionAmrVerified,
-  isDeletionSessionAmrVerified,
-  readConsumedRecoverySentAt,
-  clearConsumedRecoveryMarker,
-} from '@/lib/auth-recovery';
+import { clearConsumedRecoveryMarker } from '@/lib/auth-recovery';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 import { coalesceInFlight } from '@/lib/bounded-lru';
 import {
@@ -144,6 +138,20 @@ export function shouldVerifyCloudSession(
     return false;
   }
   return true;
+}
+
+/**
+ * Shared pre-flight guard returning `true` when session verification is skipped
+ * (e.g. unmocked test clients) or when `verifyActiveCloudSession` succeeds.
+ */
+export async function hasVerifiedCloudSyncSession(
+  supabase: SessionVerifiableClient | null | undefined,
+  userId: string
+): Promise<boolean> {
+  if (!shouldVerifyCloudSession(supabase)) {
+    return true;
+  }
+  return verifyActiveCloudSession(supabase, userId);
 }
 
 const inFlightCloudSessionChecks = new WeakMap<object, Map<string, Promise<boolean>>>();
@@ -1117,66 +1125,6 @@ export const useAuthStore = create<AuthState>()(
     set({ isPasswordRecovery: false });
   },
 
-  verifyPasswordRecoverySession: async () => {
-    try {
-      const supabase = createClient();
-      const aalApi = supabase.auth.mfa?.getAuthenticatorAssuranceLevel;
-      const aalResult =
-        typeof aalApi === 'function' ? await aalApi() : null;
-      const authMethods = aalResult?.data?.currentAuthenticationMethods;
-
-      let resolvedUser = get().user;
-      if (!resolvedUser?.recovery_sent_at && typeof supabase.auth.getUser === 'function') {
-        const { data } = await supabase.auth.getUser();
-        if (data?.user) {
-          resolvedUser = data.user;
-          set({ user: data.user });
-        }
-      }
-
-      if (!resolvedUser) {
-        if (get().isPasswordRecovery) {
-          set({ isPasswordRecovery: false });
-        }
-        return false;
-      }
-
-      const consumedSentAt = readConsumedRecoverySentAt(resolvedUser.id);
-      const isVerified = isRecoverySessionAmrVerified({
-        authMethods,
-        recoverySentAt: resolvedUser.recovery_sent_at,
-        consumedRecoverySentAt: consumedSentAt,
-      });
-
-      if (isVerified) {
-        set({ isPasswordRecovery: true });
-        return true;
-      }
-
-      if (get().isPasswordRecovery) {
-        set({ isPasswordRecovery: false });
-      }
-      return false;
-    } catch {
-      if (get().isPasswordRecovery) {
-        set({ isPasswordRecovery: false });
-      }
-      return false;
-    }
-  },
-
-  verifyDeletionSession: async () => {
-    try {
-      const supabase = createClient();
-      const aalApi = supabase.auth.mfa?.getAuthenticatorAssuranceLevel;
-      const aalResult = typeof aalApi === 'function' ? await aalApi() : null;
-      const authMethods = aalResult?.data?.currentAuthenticationMethods;
-      return isDeletionSessionAmrVerified({ authMethods });
-    } catch {
-      return false;
-    }
-  },
-
   setError: (error) => {
     set({ error });
   },
@@ -1207,96 +1155,6 @@ export const useAuthStore = create<AuthState>()(
         userId: user?.id,
         wipeDeviceStorage: false,
       });
-    }
-  },
-
-  revokeSession: async (sessionId: string) => {
-    const currentUser = get().user;
-    if (!currentUser) {
-      return { error: new Error('Not signed in.') };
-    }
-    if (!sessionId) {
-      return { error: new Error('Invalid session identifier.') };
-    }
-
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('revoke_user_session', {
-        target_session_id: sessionId,
-      });
-      if (error) {
-        return { error: new Error(error.message || 'Failed to revoke device session.') };
-      }
-      if (data === false) {
-        return {
-          error: new Error('This device session had already ended. Refreshing your device list.'),
-        };
-      }
-      return { error: null };
-    } catch (err: unknown) {
-      return { error: err instanceof Error ? err : new Error(String(err)) };
-    }
-  },
-
-  requestAccountDeletion: async (captchaToken) => {
-    const { user } = get();
-    if (!user?.email) return { error: { message: 'No active user session found' } as AuthError };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      const offlineMsg =
-        'You appear to be offline. Connect to the internet to send an account deletion confirmation email.';
-      set({ error: offlineMsg });
-      return { error: { message: offlineMsg } as AuthError };
-    }
-
-    set({ error: null });
-    try {
-      const supabase = createClient();
-
-      // Stamp server-side deletion challenge timestamp so routine Magic Link logins cannot satisfy delete_current_user()
-      if (typeof supabase.rpc === 'function') {
-        const challengeRes = await supabase.rpc('request_account_deletion_challenge');
-        const challengeErr = extractSupabaseError(challengeRes);
-        if (challengeErr) {
-          const isMissingChallengeRpc =
-            challengeErr.code === 'PGRST202' ||
-            challengeErr.code === '42883' ||
-            String(challengeErr.message || '').toLowerCase().includes('request_account_deletion_challenge');
-          if (!isMissingChallengeRpc) {
-            const msg = challengeErr.message || 'Unable to initiate account deletion verification.';
-            set({ error: msg });
-            return { error: { message: msg } as AuthError };
-          }
-        }
-      }
-
-      const redirectTo = buildAuthRedirectUrl(
-        `/auth/callback?next=${encodeURIComponent('/auth/confirm-deletion')}`
-      );
-      const { error } = await supabase.auth.signInWithOtp({
-        email: user.email,
-        options: {
-          emailRedirectTo: redirectTo,
-          ...(captchaToken ? { captchaToken } : {}),
-        },
-      });
-
-      if (error) {
-        set({ error: error.message });
-        return { error };
-      }
-      return { error: null };
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : typeof err === 'object' &&
-              err !== null &&
-              'message' in err &&
-              typeof (err as { message?: unknown }).message === 'string'
-            ? (err as { message: string }).message
-            : 'Unable to send account deletion confirmation email.';
-      set({ error: message });
-      return { error: { message } as AuthError };
     }
   },
 

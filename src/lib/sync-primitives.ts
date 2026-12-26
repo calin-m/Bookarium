@@ -1,6 +1,6 @@
 /**
  * @module src/lib/sync-primitives
- * @scope Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
+ * @scope Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), bounded PostgREST pagination helper (`fetchPaginatedUserRows`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
  * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`) while notifying `onDirtyCapped` / invalidating passive cooldown whenever the cap interrupts pending work, bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
  * @rationale Consolidating the 7 identical store sync cooldown/in-flight controllers and 2 outbox flushers eliminates duplicated state machines, closes cross-account/concurrency gaps in `useAnnotationStore.flushOutbox`, and decouples sibling stores from importing `useAuthStore.ts` purely for coalescing primitives.
  * @adr ADR-005, ADR-069, ADR-080, ADR-086
@@ -192,6 +192,84 @@ export function createUserSyncController(): UserSyncController {
     canSkipPassiveSync,
     run,
     reset,
+  };
+}
+
+export interface PaginatedUserRowsOptions {
+  pageSize?: number;
+  maxRows?: number;
+}
+
+export interface PaginatedUserRowsResult<TRow> {
+  data: TRow[];
+  error: unknown;
+  nonArrayFirstPage: boolean;
+  rawNonArrayData?: unknown;
+  unmocked?: boolean;
+}
+
+/**
+ * Bounded PostgREST pagination loop (default `1,000`-row pages, `5,000`-row ceiling)
+ * with mock-safe `.range()` duck-typing and explicit error/non-array/unmocked reporting.
+ */
+export async function fetchPaginatedUserRows<TRow = Record<string, unknown>>(
+  buildQuery: () => unknown,
+  options: PaginatedUserRowsOptions = {}
+): Promise<PaginatedUserRowsResult<TRow>> {
+  const pageSize = options.pageSize ?? 1000;
+  const maxRows = options.maxRows ?? 5000;
+  const aggregated: TRow[] = [];
+
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const query = buildQuery();
+    if (!query) {
+      return {
+        data: aggregated,
+        error: null,
+        nonArrayFirstPage: false,
+        unmocked: true,
+      };
+    }
+
+    const rangeFn = (query as { range?: unknown }).range;
+    const isPaginated = typeof rangeFn === 'function';
+    const res = (
+      isPaginated
+        ? await (
+            query as {
+              range: (from: number, to: number) => PromiseLike<{ data?: unknown; error?: unknown }>;
+            }
+          ).range(offset, offset + pageSize - 1)
+        : await (query as PromiseLike<{ data?: unknown; error?: unknown }>)
+    ) as { data?: unknown; error?: unknown } | null | undefined;
+
+    if (res?.error) {
+      return {
+        data: aggregated,
+        error: res.error,
+        nonArrayFirstPage: false,
+      };
+    }
+
+    if (!Array.isArray(res?.data)) {
+      return {
+        data: aggregated,
+        error: null,
+        nonArrayFirstPage: offset === 0,
+        rawNonArrayData: res?.data,
+      };
+    }
+
+    aggregated.push(...(res.data as TRow[]));
+    if (!isPaginated || res.data.length < pageSize) {
+      break;
+    }
+  }
+
+  return {
+    data: aggregated,
+    error: null,
+    nonArrayFirstPage: false,
   };
 }
 

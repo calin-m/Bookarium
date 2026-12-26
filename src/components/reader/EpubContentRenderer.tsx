@@ -13,7 +13,7 @@ import type { ReaderTheme } from '@/stores/useReaderStore';
 import type { FellowAnnotation } from '@/stores/useAnnotationStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { ANNOTATION_COLOR_CONFIG } from '@/config/annotation-tokens';
-import type { EpubNode } from '@/lib/epub/epub-reader';
+import { MAX_ARCHIVE_DOM_DEPTH, type EpubNode } from '@/lib/epub/epub-reader';
 import {
   computeAnnotationSpans,
   resolveHighlightedSentenceSpan,
@@ -38,17 +38,18 @@ export interface EpubContentRendererProps {
 
 function collectDomProseText(nodes: EpubNode[]): string {
   const parts: string[] = [];
-  const walk = (list: EpubNode[]) => {
+  const walk = (list: EpubNode[], depth: number) => {
+    if (depth > MAX_ARCHIVE_DOM_DEPTH) return;
     for (const node of list) {
       if (node.nonProse) continue;
       if (node.type === 'text') {
         parts.push(node.text);
       } else {
-        walk(node.children);
+        walk(node.children, depth + 1);
       }
     }
   };
-  walk(nodes);
+  walk(nodes, 0);
   return parts.join('');
 }
 
@@ -269,7 +270,10 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     return <React.Fragment key={keyPrefix}>{parts}</React.Fragment>;
   };
 
-  const renderNode = (node: EpubNode, key: string): React.ReactNode => {
+  const renderNode = (node: EpubNode, key: string, depth: number = 0): React.ReactNode => {
+    if (depth > MAX_ARCHIVE_DOM_DEPTH) {
+      return null;
+    }
     if (node.type === 'text') {
       if (node.nonProse) {
         return node.text;
@@ -336,13 +340,15 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
       return React.createElement(tag, props);
     }
 
-    const renderedChildren = node.children.map((child, idx) => renderNode(child, `${key}-${idx}`));
+    const renderedChildren = node.children.map((child, idx) =>
+      renderNode(child, `${key}-${idx}`, depth + 1)
+    );
     return React.createElement(tag, props, renderedChildren);
   };
 
   return (
     <div ref={containerRef} data-testid="epub-content-renderer" className="epub-rich-prose">
-      {nodes.map((node, idx) => renderNode(node, `epub-node-${idx}`))}
+      {nodes.map((node, idx) => renderNode(node, `epub-node-${idx}`, 0))}
     </div>
   );
 };

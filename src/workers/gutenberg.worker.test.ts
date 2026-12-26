@@ -50,7 +50,7 @@ describe('gutenberg.worker Web Worker message handler', () => {
     expect(postedPayload!.totalVolumePages).toBeGreaterThanOrEqual(2);
   });
 
-  it('catches unexpected parser exceptions non-blockingly without crashing the worker thread', () => {
+  it('posts { id, error: true } on unexpected parser exceptions without crashing the worker thread', () => {
     const postSpy = vi.spyOn(self, 'postMessage').mockImplementation(() => {});
     vi.spyOn(gutenbergParser, 'parseGutenbergChapters').mockImplementation(() => {
       throw new Error('Synthetic parser failure');
@@ -66,7 +66,7 @@ describe('gutenberg.worker Web Worker message handler', () => {
       } as MessageEvent<GutenbergWorkerInput>);
     }).not.toThrow();
 
-    expect(postSpy).not.toHaveBeenCalled();
+    expect(postSpy).toHaveBeenCalledWith({ id: '1342', error: true });
   });
 
   it('caches parsed rawChapters across fontSize updates for identical contentText', () => {

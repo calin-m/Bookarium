@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   coalesceInFlightByUser,
   createUserSyncController,
+  fetchPaginatedUserRows,
   flushTypedOutbox,
   type TypedOutboxAction,
 } from './sync-primitives';
@@ -213,5 +214,45 @@ describe('sync-primitives', () => {
     await controller.run('user-cap', { minSyncIntervalMs: 60_000 }, immediateRetry);
     expect(immediateRetry).toHaveBeenCalledTimes(1);
     expect(calls).toBe(6);
+  });
+
+  it('fetchPaginatedUserRows handles multi-page accumulation, maxRows cap, unmocked nulls, non-range mocks, non-arrays, and errors', async () => {
+    const pages = [
+      Array.from({ length: 2 }, (_, i) => ({ id: i + 1 })),
+      [{ id: 3 }],
+    ];
+    let idx = 0;
+    const multi = await fetchPaginatedUserRows<{ id: number }>(
+      () => ({
+        range: () => Promise.resolve({ data: pages[idx++], error: null }),
+      }),
+      { pageSize: 2, maxRows: 10 }
+    );
+    expect(multi).toEqual({
+      data: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      error: null,
+      nonArrayFirstPage: false,
+    });
+
+    const unmocked = await fetchPaginatedUserRows(() => null);
+    expect(unmocked.unmocked).toBe(true);
+    expect(unmocked.data).toEqual([]);
+
+    const nonRange = await fetchPaginatedUserRows<{ id: number }>(() =>
+      Promise.resolve({ data: [{ id: 9 }], error: null })
+    );
+    expect(nonRange.data).toEqual([{ id: 9 }]);
+
+    const nonArray = await fetchPaginatedUserRows(() =>
+      Promise.resolve({ data: null, error: null })
+    );
+    expect(nonArray.nonArrayFirstPage).toBe(true);
+    expect(nonArray.rawNonArrayData).toBeNull();
+
+    const erred = await fetchPaginatedUserRows<{ id: number }>(
+      () => ({ range: () => Promise.resolve({ data: null, error: { message: 'boom' } }) }),
+      { pageSize: 2, maxRows: 4 }
+    );
+    expect(erred.error).toEqual({ message: 'boom' });
   });
 });

@@ -161,6 +161,18 @@ describe('resolveCanonicalShareOrigin and buildBookShareUrl', () => {
     expect(
       resolveCanonicalShareOrigin('http://insecure.example.com', 'https://bookarium.vercel.app')
     ).toBe('https://bookarium.vercel.app');
+
+    // Aligns with resolveCanonicalAuthOrigin: loopback origins normalize to canonical site on Vercel
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    try {
+      expect(
+        resolveCanonicalShareOrigin('http://localhost:3000', 'https://bookarium.ro')
+      ).toBe('https://bookarium.ro');
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
   });
 
   it('builds a valid book share URL and falls back to root on invalid book IDs', () => {

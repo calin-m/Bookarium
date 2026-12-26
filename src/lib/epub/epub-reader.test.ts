@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import {
   MAX_ARCHIVE_COMPRESSED_BYTES,
+  MAX_ARCHIVE_DOM_DEPTH,
   MAX_ARCHIVE_ENTRY_COUNT,
   MAX_ARCHIVE_SPINE_ITEMS,
   MAX_ARCHIVE_UNPACKED_BYTES,
@@ -380,5 +381,55 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
     );
     const capped = await parseRichArchive(zipSync(overEntries), 'epub', { createBlobUrls: false });
     expect(capped.chapters).toHaveLength(1);
+  });
+
+  it('rejects DEFLATE entries whose unpacked byte length disagrees with Central Directory originalSize and caps DOM depth at MAX_ARCHIVE_DOM_DEPTH', async () => {
+    // Tamper the Central Directory uncompressed size (offset +24..+27) of a DEFLATE entry while keeping compressed bytes intact
+    const deflateZip = zipSync(
+      { 'ch1.xhtml': strToU8('<p>' + 'A'.repeat(256) + '</p>') },
+      { level: 6 }
+    );
+    const patchedDeflateZip = new Uint8Array(deflateZip);
+    let cdOffset = -1;
+    for (let i = 0; i <= patchedDeflateZip.length - 4; i++) {
+      if (
+        patchedDeflateZip[i] === 0x50 &&
+        patchedDeflateZip[i + 1] === 0x4b &&
+        patchedDeflateZip[i + 2] === 0x01 &&
+        patchedDeflateZip[i + 3] === 0x02
+      ) {
+        cdOffset = i;
+        break;
+      }
+    }
+    expect(cdOffset).toBeGreaterThanOrEqual(0);
+    // Add 16 bytes to declared uncompressed size so fflate pre-allocates a larger buffer than actual DEFLATE output
+    const origSize =
+      patchedDeflateZip[cdOffset + 24] |
+      (patchedDeflateZip[cdOffset + 25] << 8) |
+      (patchedDeflateZip[cdOffset + 26] << 16) |
+      (patchedDeflateZip[cdOffset + 27] << 24);
+    const tamperedSize = origSize + 16;
+    patchedDeflateZip[cdOffset + 24] = tamperedSize & 0xff;
+    patchedDeflateZip[cdOffset + 25] = (tamperedSize >> 8) & 0xff;
+    patchedDeflateZip[cdOffset + 26] = (tamperedSize >> 16) & 0xff;
+    patchedDeflateZip[cdOffset + 27] = (tamperedSize >> 24) & 0xff;
+    await expect(unzipBoundedArchive(patchedDeflateZip)).rejects.toThrow(
+      /DEFLATE.*mismatch|invalid|Unexpected EOF/i
+    );
+
+    // Deeply nested HTML beyond MAX_ARCHIVE_DOM_DEPTH must truncate cleanly without stack overflow
+    const nestingCount = MAX_ARCHIVE_DOM_DEPTH + 20;
+    const deepHtml = `<html><body><p>Valid chapter text</p>${'<div>'.repeat(nestingCount)}Too deep text${'</div>'.repeat(nestingCount)}</body></html>`;
+    const deepArchive = await parseRichArchive(
+      zipSync({ 'deep.html': strToU8(deepHtml) }),
+      'html_zip',
+      { createBlobUrls: false }
+    );
+    const allText = deepArchive.chapters
+      .flatMap((c) => c.blocks.map((b) => b.proseText))
+      .join(' ');
+    expect(allText).toContain('Valid chapter text');
+    expect(allText).not.toContain('Too deep text');
   });
 });

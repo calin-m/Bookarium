@@ -44,10 +44,12 @@ export function useGutenbergParserWorker(
   fontSize: number,
   workerFactory: () => Worker | null = createGutenbergWorker
 ): UseGutenbergParserWorkerReturn {
-  // Derive stable book content identity to manage worker lifecycle
+  // Derive stable book content identity (head + tail slices avoid identical PG header collisions)
   const bookIdentity = useMemo(() => {
     if (!contentText) return '';
-    return `${contentText.length}-${contentText.slice(0, 32)}`;
+    return contentText.length <= 128
+      ? `${contentText.length}-${contentText}`
+      : `${contentText.length}-${contentText.slice(0, 64)}-${contentText.slice(-64)}`;
   }, [contentText]);
 
   // Derive stable pagination request hash including font size
@@ -141,6 +143,10 @@ export function useGutenbergParserWorker(
       if (!isSubscribed) return;
       const data = event.data;
       if (data && data.id === requestId) {
+        if (data.error) {
+          setWorkerFailed(true);
+          return;
+        }
         setWorkerResult({
           bookHash: currentContentHash,
           rawChapters: data.rawChapters,

@@ -1,8 +1,8 @@
 /**
  * @module src/lib/auth-credentials-actions
- * @scope Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, and other-device sign-out actions for `useAuthStore`.
- * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), wrap every Supabase Auth/RPC credential, OAuth, and password action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
- * @rationale Separating stateless credential & identity flows from `useAuthStore` keeps Rule-9 account deletion, session revocation (`revokeSession`), guest device wiping, and store teardown isolated and auditable in `useAuthStore.ts`.
+ * @scope Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, other-device sign-out, session revocation RPC (`revokeSession`), recovery/deletion `amr` verification (`verifyPasswordRecoverySession`, `verifyDeletionSession`), and deletion challenge initiation (`requestAccountDeletion`) actions for `useAuthStore`.
+ * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), stamp server-side deletion challenges via `request_account_deletion_challenge` before OTP dispatch in `requestAccountDeletion`, wrap every Supabase Auth/RPC credential, OAuth, password, and session action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
+ * @rationale Separating stateless credential, identity, and non-erasure session/challenge flows from `useAuthStore` keeps Rule-9 account deletion (`deleteAccount`), guest device wiping (`clearGuestDeviceData`), and store teardown isolated and auditable in `useAuthStore.ts`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086
  */
 
@@ -13,11 +13,15 @@ import { SITE_CONFIG } from '@/config/site-config';
 import { buildAuthRedirectUrl, sanitizeRedirectPath } from '@/lib/redirect-sanitizer';
 import {
   clearConsumedRecoveryMarker,
+  isDeletionSessionAmrVerified,
+  isRecoverySessionAmrVerified,
   markRecoveryConsumed,
+  readConsumedRecoverySentAt,
 } from '@/lib/auth-recovery';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 import {
   extractPendingProfileEntry,
+  extractSupabaseError,
   isInvalidPasswordCredentialsError,
   isRpcUnavailableError,
 } from '@/lib/auth-payload-utils';
@@ -42,6 +46,10 @@ export type AuthCredentialsActions = Pick<
   | 'resetPasswordForEmail'
   | 'requestPasswordReauthentication'
   | 'updatePassword'
+  | 'verifyPasswordRecoverySession'
+  | 'verifyDeletionSession'
+  | 'revokeSession'
+  | 'requestAccountDeletion'
 >;
 
 export interface AuthCredentialsDependencies {
@@ -553,6 +561,156 @@ export function createAuthCredentialsActions(
         const authError = toAuthError(err, 'Unable to update password right now.');
         set({ error: authError.message });
         return { error: authError };
+      }
+    },
+
+    verifyPasswordRecoverySession: async () => {
+      try {
+        const supabase = createClient();
+        const aalApi = supabase.auth.mfa?.getAuthenticatorAssuranceLevel;
+        const aalResult =
+          typeof aalApi === 'function' ? await aalApi() : null;
+        const authMethods = aalResult?.data?.currentAuthenticationMethods;
+
+        let resolvedUser = get().user;
+        if (!resolvedUser?.recovery_sent_at && typeof supabase.auth.getUser === 'function') {
+          const { data } = await supabase.auth.getUser();
+          if (data?.user) {
+            resolvedUser = data.user;
+            set({ user: data.user });
+          }
+        }
+
+        if (!resolvedUser) {
+          if (get().isPasswordRecovery) {
+            set({ isPasswordRecovery: false });
+          }
+          return false;
+        }
+
+        const consumedSentAt = readConsumedRecoverySentAt(resolvedUser.id);
+        const isVerified = isRecoverySessionAmrVerified({
+          authMethods,
+          recoverySentAt: resolvedUser.recovery_sent_at,
+          consumedRecoverySentAt: consumedSentAt,
+        });
+
+        if (isVerified) {
+          set({ isPasswordRecovery: true });
+          return true;
+        }
+
+        if (get().isPasswordRecovery) {
+          set({ isPasswordRecovery: false });
+        }
+        return false;
+      } catch {
+        if (get().isPasswordRecovery) {
+          set({ isPasswordRecovery: false });
+        }
+        return false;
+      }
+    },
+
+    verifyDeletionSession: async () => {
+      try {
+        const supabase = createClient();
+        const aalApi = supabase.auth.mfa?.getAuthenticatorAssuranceLevel;
+        const aalResult = typeof aalApi === 'function' ? await aalApi() : null;
+        const authMethods = aalResult?.data?.currentAuthenticationMethods;
+        return isDeletionSessionAmrVerified({ authMethods });
+      } catch {
+        return false;
+      }
+    },
+
+    revokeSession: async (sessionId: string) => {
+      const currentUser = get().user;
+      if (!currentUser) {
+        return { error: new Error('Not signed in.') };
+      }
+      if (!sessionId) {
+        return { error: new Error('Invalid session identifier.') };
+      }
+
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase.rpc('revoke_user_session', {
+          target_session_id: sessionId,
+        });
+        if (error) {
+          return { error: new Error(error.message || 'Failed to revoke device session.') };
+        }
+        if (data === false) {
+          return {
+            error: new Error('This device session had already ended. Refreshing your device list.'),
+          };
+        }
+        return { error: null };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err : new Error(String(err)) };
+      }
+    },
+
+    requestAccountDeletion: async (captchaToken) => {
+      const { user } = get();
+      if (!user?.email) return { error: { message: 'No active user session found' } as AuthError };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const offlineMsg =
+          'You appear to be offline. Connect to the internet to send an account deletion confirmation email.';
+        set({ error: offlineMsg });
+        return { error: { message: offlineMsg } as AuthError };
+      }
+
+      set({ error: null });
+      try {
+        const supabase = createClient();
+
+        // Stamp server-side deletion challenge timestamp so routine Magic Link logins cannot satisfy delete_current_user()
+        if (typeof supabase.rpc === 'function') {
+          const challengeRes = await supabase.rpc('request_account_deletion_challenge');
+          const challengeErr = extractSupabaseError(challengeRes);
+          if (challengeErr) {
+            const isMissingChallengeRpc =
+              challengeErr.code === 'PGRST202' ||
+              challengeErr.code === '42883' ||
+              String(challengeErr.message || '').toLowerCase().includes('request_account_deletion_challenge');
+            if (!isMissingChallengeRpc) {
+              const msg = challengeErr.message || 'Unable to initiate account deletion verification.';
+              set({ error: msg });
+              return { error: { message: msg } as AuthError };
+            }
+          }
+        }
+
+        const redirectTo = buildAuthRedirectUrl(
+          `/auth/callback?next=${encodeURIComponent('/auth/confirm-deletion')}`
+        );
+        const { error } = await supabase.auth.signInWithOtp({
+          email: user.email,
+          options: {
+            emailRedirectTo: redirectTo,
+            ...(captchaToken ? { captchaToken } : {}),
+          },
+        });
+
+        if (error) {
+          set({ error: error.message });
+          return { error };
+        }
+        return { error: null };
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'object' &&
+                err !== null &&
+                'message' in err &&
+                typeof (err as { message?: unknown }).message === 'string'
+              ? (err as { message: string }).message
+              : 'Unable to send account deletion confirmation email.';
+        set({ error: message });
+        return { error: { message } as AuthError };
       }
     },
   };

@@ -9,6 +9,7 @@ import {
   fetchCatalogTaxonomiesClient,
   useAuthorStats,
   useCatalogTaxonomies,
+  prefetchCatalogTaxonomies,
 } from './useCatalogTaxonomies';
 import {
   CURATED_CATEGORY_TAXONOMIES,
@@ -98,7 +99,7 @@ describe('useCatalogTaxonomies hook & client loader', () => {
     expect(fallbackMalformed.categories.length).toBeGreaterThan(0);
   });
 
-  it('hydrates synchronously from initialData with zero /api/books/taxonomies requests within 12h staleTime', async () => {
+  it('hydrates synchronously from initialData with zero /api/books/taxonomies requests within 1h staleTime', async () => {
     let fetchCount = 0;
     server.use(
       http.get('/api/books/taxonomies', () => {
@@ -200,5 +201,49 @@ describe('useCatalogTaxonomies hook & client loader', () => {
     await waitFor(() => {
       expect(result.current.data?.stats?.totalVolumes).toBe(330);
     });
+  });
+
+  it('pre-warms the shared catalog-taxonomies query cache via prefetchCatalogTaxonomies', async () => {
+    let fetchCount = 0;
+    server.use(
+      http.get('/api/books/taxonomies', () => {
+        fetchCount += 1;
+        return HttpResponse.json({
+          categories: [],
+          readingLists: [],
+          authors: [
+            {
+              kind: 'author',
+              slug: 'jane-austen',
+              raw_value: 'Austen, Jane',
+              label: 'Jane Austen',
+              book_count: 10,
+              us_book_count: 10,
+            },
+          ],
+          source: 'supabase',
+        });
+      })
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await prefetchCatalogTaxonomies(queryClient);
+    expect(fetchCount).toBe(1);
+    const cached = queryClient.getQueryData<{ authors: Array<{ slug: string }> }>(['catalog-taxonomies']);
+    expect(cached?.authors[0]?.slug).toBe('jane-austen');
+  });
+
+  it('uses retry: 0 and 24h gcTime in prefetchCatalogTaxonomies even when the QueryClient defaults to retry: 1', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+    const prefetchSpy = vi.spyOn(queryClient, 'prefetchQuery').mockResolvedValue(undefined);
+    await prefetchCatalogTaxonomies(queryClient);
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: ['catalog-taxonomies'],
+        staleTime: 1000 * 60 * 60,
+        gcTime: 1000 * 60 * 60 * 24,
+        retry: 0,
+      })
+    );
   });
 });

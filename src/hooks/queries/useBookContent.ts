@@ -143,7 +143,11 @@ async function resolveLocalOfflineBookContent(
   return null;
 }
 
-export async function fetchBookContent(url?: string, bookId?: number): Promise<string> {
+export async function fetchBookContent(
+  url?: string,
+  bookId?: number,
+  externalSignal?: AbortSignal
+): Promise<string> {
   const isBrowser = typeof window !== 'undefined';
   const clientCountry = isBrowser ? useJurisdictionStore.getState().getEffectiveCountry() : 'US';
 
@@ -168,11 +172,26 @@ export async function fetchBookContent(url?: string, bookId?: number): Promise<s
   params.set('id', String(bookId));
 
   const controller = new AbortController();
+  const handleExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+    }
+  }
   const timeoutId = setTimeout(() => {
     controller.abort();
   }, BOOK_CONTENT_TIMEOUT_MS);
 
   try {
+    if (externalSignal?.aborted) {
+      throw externalSignal.reason instanceof Error
+        ? externalSignal.reason
+        : new DOMException('The operation was aborted.', 'AbortError');
+    }
     const res = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?${params.toString()}`, {
       signal: controller.signal,
     });
@@ -199,7 +218,7 @@ export async function fetchBookContent(url?: string, bookId?: number): Promise<s
     }
     return text;
   } catch (err: unknown) {
-    if (err instanceof LegalRestrictionError) {
+    if (err instanceof LegalRestrictionError || externalSignal?.aborted) {
       throw err;
     }
     // Fallback on network disconnect/timeout for offline reading
@@ -217,6 +236,7 @@ export async function fetchBookContent(url?: string, bookId?: number): Promise<s
     throw err;
   } finally {
     clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', handleExternalAbort);
   }
 }
 
@@ -230,7 +250,7 @@ export function useBookContent(
   const isQueryEnabled = Boolean(contentUrl || bookId) && (options?.enabled ?? true);
   return useQuery({
     queryKey: ['book-content', canonicalUrlKey, bookId, effectiveCountry],
-    queryFn: () => fetchBookContent(contentUrl, bookId),
+    queryFn: ({ signal }) => fetchBookContent(contentUrl, bookId, signal),
     enabled: isQueryEnabled,
     networkMode: 'always',
     staleTime: BOOK_CONTENT_CACHE_TTL_MS, // 1 hour caching for book text

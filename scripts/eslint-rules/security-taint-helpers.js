@@ -1,7 +1,7 @@
 /**
  * @module scripts/eslint-rules/security-taint-helpers
  * @scope Shared AST node matchers, sanitizer allowlists (`UNIVERSAL_SANITIZER_FUNCTIONS` including `parsePositiveBookId` and `parseBookAssetFileId`), request/CLI taint source detectors, and intra-procedural taint evaluators for `scripts/eslint-rules/bookarium-security.js`.
- * @invariant Keep all sanitizer allowlists, direct taint sources (`detectDirectTaintSource`), sink evaluators (`getNodeSanitizedSinks`, `isSanitizedNode`, `evaluateNodeTaint`), global/alias fetch & recursive pattern helpers (`isFetchCall`, `extractPatternBindingNames`), and polarity-sound validator extractors (`extractUrlValidatorGuardedVars`, `blockAlwaysReturnsOrThrows`) synchronized so IDE linting and Pass 0.75 share identical security boundaries.
+ * @invariant Keep all sanitizer allowlists, direct taint sources (`detectDirectTaintSource`), sink evaluators (`getNodeSanitizedSinks`, `isSanitizedNode`, `evaluateNodeTaint`), global/alias fetch & header helpers (`isGlobalObjectIdentifier`, `isFetchReferenceExpr`, `isFetchCall`, `extractLocationHeaderValueExpr`, `extractPatternBindingNames`), and polarity-sound validator extractors (`extractUrlValidatorGuardedVars`, `blockAlwaysReturnsOrThrows`) synchronized so IDE linting and Pass 0.75 share identical security boundaries.
  * @rationale Separating pure AST/taint primitives from the 9 ESLint rule definitions in `bookarium-security.js` improves readability and allows direct unit testing of taint propagation and route-param sanitizer recognition.
  * @adr ADR-073, ADR-080, ADR-082, ADR-084
  */
@@ -53,13 +53,11 @@ const REDIRECT_SANITIZER_FUNCTIONS = new Set([
   'stripRecoveryFromRedirectPath',
   'resolveCanonicalAuthOrigin',
   'buildAuthRedirectUrl',
-  'buildShareUrl',
   'sanitizeBookFormatUrl',
 ]);
 
 const DB_AND_QUERY_SANITIZER_FUNCTIONS = new Set([
   'parseCatalogQuery',
-  'parseCatalogQueryParams',
   'resolveClientCountry',
   'encodeURIComponent',
 ]);
@@ -932,6 +930,54 @@ function blockAlwaysReturnsOrThrows(stmtNode) {
   return false;
 }
 
+function isGlobalObjectIdentifier(node) {
+  return (
+    node &&
+    node.type === 'Identifier' &&
+    (node.name === 'globalThis' ||
+      node.name === 'window' ||
+      node.name === 'self' ||
+      node.name === 'global')
+  );
+}
+
+function isFetchReferenceExpr(exprNode, fetchAliases = null) {
+  const cur = unwrapTsExpression(exprNode);
+  if (!cur) return false;
+  if (cur.type === 'Identifier') {
+    return cur.name === 'fetch' || Boolean(fetchAliases && fetchAliases.has(cur.name));
+  }
+  if (cur.type === 'MemberExpression' || cur.type === 'OptionalMemberExpression') {
+    return getPropertyName(cur) === 'fetch' && isGlobalObjectIdentifier(unwrapTsExpression(cur.object));
+  }
+  return false;
+}
+
+function extractLocationHeaderValueExpr(exprNode) {
+  const cur = unwrapTsExpression(exprNode);
+  if (!cur) return [];
+  const results = [];
+  if (cur.type === 'ObjectExpression') {
+    for (const prop of cur.properties || []) {
+      if (!prop || prop.type === 'SpreadElement' || !prop.key) continue;
+      const keyName =
+        prop.key.type === 'Identifier'
+          ? prop.key.name
+          : (prop.key.type === 'Literal' || prop.key.type === 'StringLiteral') &&
+              typeof prop.key.value === 'string'
+            ? prop.key.value
+            : '';
+      if (/^location$/i.test(keyName) && prop.value) {
+        results.push(prop.value);
+      }
+    }
+  } else if (cur.type === 'NewExpression' && cur.callee && cur.callee.type === 'Identifier' && cur.callee.name === 'Headers') {
+    const init = cur.arguments && cur.arguments[0];
+    if (init) results.push(...extractLocationHeaderValueExpr(init));
+  }
+  return results;
+}
+
 module.exports = {
   SERVER_ONLY_IMPORT_PATTERNS,
   SECRET_NEXT_PUBLIC_PATTERN,
@@ -955,4 +1001,7 @@ module.exports = {
   evaluateNodeTaint,
   extractUrlValidatorGuardedVars,
   blockAlwaysReturnsOrThrows,
+  isGlobalObjectIdentifier,
+  isFetchReferenceExpr,
+  extractLocationHeaderValueExpr,
 };

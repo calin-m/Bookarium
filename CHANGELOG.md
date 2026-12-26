@@ -7,6 +7,184 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.200] - 2026-12-26
+### *Compendium Hover-Intent Prefetch, Retry/GC Alignment & Back-Navigation Underline Reset*
+
+### Fixed
+- Add a `120 ms` hover-intent debounce (`COMPENDIUM_PREFETCH_HOVER_DELAY_MS`, cancelled on `mouseLeave`, `click`, or unmount while keeping `onFocus` immediate) on the `Compendium` link in `Navbar.tsx` to prevent accidental mouse-through Edge prefetches, and align `prefetchCatalogTaxonomies()` (`useCatalogTaxonomies.ts`) with `retry: 0` and shared `24h` `gcTime` (`CATALOG_TAXONOMIES_GC_TIME_MS`) (`ADR-080`, `ADR-091`, `ADR-093`).
+- Reset `optimisticView` in `AppShellChromeProvider.tsx` during React 19 render-phase `prevNormalizedPath` reconciliation so returning from `/compendium` to `/` via Browser Back or `<Link href="/">` clears the optimistic `Compendium` underline immediately (`ADR-080`, `ADR-093`).
+
+
+## [2.9.199] - 2026-12-26
+### *Living Documentation, Architecture Diagrams, Behavioral Contracts & ADR Parity Sync*
+
+### Changed
+- Fix line-anchored Mermaid fence counting (`/^```mermaid\b/gm`) across `doc-syncers.js` and `pass5-docs-and-architecture.js` (`21` -> `20 Interactive Diagrams`), compute live `nodeSuites`/`jsdomSuites` (`136`/`320`) dynamically from `vitest.config.mts` inside `extractTestHarnessCatalog`, route `compendium/` and `layout/` suites to `Catalog & Presentation` in `generate-quality-report.js`, and promote `39` already-tested annotated modules into `TIER_2`–`TIER_4` `PROTECTED_CONTRACTED_MODULES` (`224` -> `263`) (`ADR-079`, `ADR-080`, `ADR-081`, `ADR-084`).
+- Synchronize generator metadata, Diagrams `1`/`2`/`8`/`9`/`10`/`15`/`16`/`18`, `CODEBASE_MAP.md`, `SECURITY.md`, `ROADMAP.md`, `README.md`, `AGENTS.md`, `.agents/AGENTS.md`, `CONTRIBUTING.md`, `PIPELINE_GUIDE.md`, `GITHUB_ACTIONS.md`, and `INFRASTRUCTURE.md` with HTTPS-primary catalog feeds, SWR `invalidate-by-tags`, `dub1`/`02:17 UTC`/`24` indexes/`48` RLS policies, `RF-15` validated constraints and default-shelf `DELETE` guard, `AppShellChromeProvider`, `DiscoveryHubView` Server Component split, and Batch 7A/7B modular directories (`ADR-087`, `ADR-093`).
+- Refresh `@scope` headers on `7` refactored script facades, fix missing `(app)` route-group `@module` tags across `8` files, add full JSDoc contract headers to `HomeClient.tsx`, `DiscoveryHubView.tsx`, `account/page.tsx`, and `loading.tsx`, untangle `ADR-087` item numbering + record `RF-15`, align `ADR-093` with `1h` taxonomy `staleTime`/mobile swipe/`12`-surface links/`AppShellChromeProvider`, and cite `ADR-087` on `v2.9.197` (`ADR-079`, `ADR-081`, `ADR-087`, `ADR-093`).
+
+
+## [2.9.198] - 2026-12-26
+### *Persistent App Shell Navbar, Zero-Splash Transitions & Compendium Navigation Parity*
+
+### Changed
+- Lift `<Navbar />` into a persistent `AppShellChromeProvider` inside `src/app/(app)/layout.tsx` (rendering strictly on primary shell paths and gracefully falling back outside the provider for isolated unit tests), giving `Catalog`, `Compendium`, `Bookshelf`, `Notebook`, `Bookmarks`, and `Account` a single mounted header with `0 ms` optimistic underline gliding while preserving `/compendium` SEO metadata, canonical URL, and SSR `initialTaxonomies` (`ADR-005`, `ADR-008`, `ADR-022`, `ADR-080`, `ADR-090`, `ADR-092`, `ADR-093`).
+- Replace the full-viewport `(app)/loading.tsx` splash and `CompendiumLoadingFallback` with `150ms`-delayed in-content loaders (`.animate-delayed-loading` in `globals.css`) below the persistent navbar, export `HEADER_VIEW_ORDER` (`views.config.ts`) for directional route-crossing slides via `pendingDirectionRef`, remember the latest filtered Catalog URL (`CN-10`) on return from `/compendium` or `/account`, and add hover/focus `prefetchCatalogTaxonomies()` pre-warming (`CN-08`) (`ADR-080`, `ADR-091`, `ADR-093`).
+- Bring `CompendiumClient` and `/account` into full navigation parity: wire `stickyScrollEnabled` -> `useScrollDirection` (`CN-05`), `useTouchDevice()` swipe gating (`CN-06`), `data-view-transition-stage="true"` nested-animation suppression (`CN-07`), and same-tab `Compendium` directory reset + smooth scroll-to-top (`CN-04`), adding `AppShellChromeProvider.test.tsx` (`455` -> `456` suites) (`ADR-080`, `ADR-093`).
+
+
+## [2.9.197] - 2026-12-26
+### *PostgreSQL Constraint Validation & Default-Shelf RLS Hardening (RF-15)*
+
+### Security
+- Harden `public.bookshelves` `"Users can delete their own bookshelves"` RLS `DELETE` policy with `AND is_default = false` (preserving InitPlan `(select auth.uid())` and `SECURITY DEFINER` account erasure in `delete_current_user()`) so authenticated users cannot delete their master default shelf directly via PostgREST (`ADR-022`, `ADR-079`, `ADR-080`, `ADR-081`, `ADR-087`, `ADR-093`).
+- Add 7 idempotent bounded `CHECK` constraints (`book_id` `1..10,000,000` across `bookshelf_items`, `user_favorites`, `reading_progress`, `user_annotations`, `user_book_curation`, and `symposium_sessions`, plus `annual_goal_year` `1970..2100` on `user_reading_habits`) and an idempotent non-blocking `VALIDATE CONSTRAINT` pass promoting all 20 constraints (`13` existing `NOT VALID` + `7` new) to `convalidated = true` (`ADR-022`, `ADR-080`, `ADR-081`, `ADR-087`, `ADR-093`).
+
+
+## [2.9.196] - 2026-12-26
+### *ESLint Security Rules & Sync Pipeline Script Decomposition (Batch 7B)*
+
+### Changed
+- Decompose `scripts/eslint-rules/bookarium-security.js` (`3,243` → `164` LOC facade preserving exact `1..9` rule order and `{ meta, rules, runStandaloneAstSecurityAudit }` for `SECURITY.md` parity) into 3 thematic modules directly inside `scripts/eslint-rules/` (`network-and-redirect-rules.js`, `dom-exec-and-taint-rules.js`, `boundary-policy-and-test-rules.js`) while moving 3 cross-rule helpers (`isGlobalObjectIdentifier`, `isFetchReferenceExpr`, `extractLocationHeaderValueExpr`) into `security-taint-helpers.js` (`ADR-021`, `ADR-022`, `ADR-073`, `ADR-080`, `ADR-081`, `ADR-082`, `ADR-084`, `ADR-092`, `ADR-093`).
+- Decompose `scripts/sync-gutenberg-catalog.js` (`3,671` → `1,973` LOC facade, exact 67 exports) into 4 acyclic helpers under `scripts/lib/catalog/` (`rdf-csv-parsers.js`, `snapshot-cache.js`, `taxonomy-aggregator.js`, `format-reconciler.js`) while retaining all 6 Lock #1 literal scalars, feed acquisition (`https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary + `rsync` failover), `.sha256`/`expectedBytes`, and the Rule-9 carve-out physically inside the facade (`ADR-040`, `ADR-073`, `ADR-080`, `ADR-083`, `ADR-084`, `ADR-085`, `ADR-087`, `ADR-093`).
+- Decompose `scripts/sync-r2-assets.js` (`2,596` → `1,681` LOC, exact 69 exports) via `scripts/lib/{r2-sync-state,r2-delta-planner,r2-sync-reporting}.js` and `scripts/sync-featured-quotes.js` (`2,290` → `713` LOC, exact 39 exports) via `scripts/lib/quotes/{quote-extractor,quote-pool-window,quote-reporting}.js` preserving all 7 Lock #1 literal scalars and env boundaries, fix `scripts/plan-impact.js` `extractStandaloneRunnerScripts()` to check `scripts/lib/verify/pass5-schema-and-graph.js` before `scripts/verify-build.js`, and add 13 new 1:1 co-located test suites (`442` → `455` suites) (`ADR-074`, `ADR-079`, `ADR-080`, `ADR-081`, `ADR-083`, `ADR-084`, `ADR-085`, `ADR-087`, `ADR-093`).
+
+
+## [2.9.195] - 2026-12-25
+### *Governance, AST, SAST & Architecture Matrix Script Decomposition (Batch 7A)*
+
+### Changed
+- Decompose `scripts/lib/ast-parser.js` (`5,027` → `819` LOC facade, exact 45 exports) into 5 acyclic sub-modules under `scripts/lib/ast/` (`dependency-graph.js`, `runtime-spec-extractor.js`, `architecture-catalogs.js`, `contracts-catalog.js`, `cross-boundary-coupling.js`) while keeping audited `workerRoleMap`, `roleMap`, and `varMetaMap` physically declared in `ast-parser.js` and preserving `224` protected contracted modules (`ADR-079`, `ADR-080`, `ADR-081`, `ADR-084`, `ADR-093`).
+- Decompose `scripts/lib/sast-validators.js` (`3,844` → `66` LOC strict 20-key barrel) into 5 acyclic sub-modules under `scripts/lib/sast/` (`ast-utils.js`, `supply-chain-and-workflows.js`, `headers-csp-and-sw.js`, `runtime-boundaries.js`, `doc-and-legal-parity.js`) with adjusted `path.resolve(__dirname, '../../..')` defaults and exact `SECURITY.md` barrel parity, and decompose `scripts/generate-architecture-matrix.js` (`2,588` → `1,299` LOC) via `scripts/lib/architecture/slice-builders.js` keeping all 15 audited lookup maps declared in place (`ADR-021`, `ADR-022`, `ADR-073`, `ADR-080`, `ADR-081`, `ADR-082`, `ADR-089`, `ADR-092`).
+- Decompose `scripts/verify-build.js` (`4,413` → `1,203` LOC, exact 7 exports) into 5 sub-modules under `scripts/lib/verify/` (`sql-security-validator.js`, `live-server-probe.js`, `pass5-schema-and-graph.js`, `pass5-docs-and-architecture.js`, `pass5-release-and-freshness.js`) converting Gate 7 to shell-free `execFileSync` with zero `exec`/`execSync` in `scripts/lib/**`, adding 16 new 1:1 co-located test suites (`426` → `442` suites) and registering all 16 modules/suites in `scriptMetaMap`, `scriptSuiteMetaMap`, `generate-quality-report.js`, and `plan-impact.js` (`ADR-073`, `ADR-079`, `ADR-080`, `ADR-081`, `ADR-093`).
+
+
+## [2.9.194] - 2026-12-25
+### *Pure Domain Engine Modularization (Batch 6)*
+
+### Changed
+- Extract zero-import `reader-selection-bounds.ts` (word/sentence/paragraph snapping and `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]` clamping, keeping `resolveInitialSelectionOffsets`/`countSpanOccurrencesInText` in `reader-annotator.ts` to stay acyclic) and zero-React `reader-session-coordinates.ts` (coordinate resolution, resume notices, incoming adoption, adjacent page previews, bookmark transitions, page jumps, and persistence dedup behind `useReaderSession.ts`) (`ADR-003`, `ADR-014`, `ADR-018`, `ADR-019`, `ADR-055`, `ADR-058`, `ADR-068`, `ADR-070`, `ADR-080`, `ADR-093`).
+- Extract `translation-cluster-index.ts` (24h `bookarium-translation-index-v1` FRBR index, `MAX_IN_MEMORY_TRANSLATION_ROWS`, 2-step indexed fallback, and abort/timeout guards behind `supabase-provider.ts`) and dependency-injected `offline-cover-cache.ts` (`createOfflineCoverCache` with explicit named facade exports in `offline-storage.ts`, preserving all local `extractRuntimeSpecConstants` scalars and Rule-9 wipe hooks) (`ADR-020`, `ADR-038`, `ADR-069`, `ADR-070`, `ADR-080`, `ADR-082`, `ADR-086`, `ADR-087`, `ADR-089`).
+- Extract zero-DOM `epub-pagination.ts` (block collection, `nonProse` exclusion, single-file HTML-ZIP splitting, and cumulative `ChapterSection[]` pagination while keeping `DOMParser` strictly in `epub-reader.ts`) and `compendium-author-stats.ts` (`buildAuthorStatsSnapshot`, `AuthorStats*` types, and shared `PASSPORT_REPRESENTATIVES` behind `compendium-utils.ts`), adding 6 new 1:1 co-located test suites (`420` → `426` suites) and registering all 6 engines in `PROTECTED_CONTRACTED_MODULES` (`218` → `224`) (`ADR-017`, `ADR-036`, `ADR-080`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.193] - 2026-12-25
+### *Catalog, Account, Auth, Profile & Notebook Mega-Component Sub-Componentization (Batch 5B)*
+
+### Changed
+- Extract `BookCardTopicPills.tsx` (isolating tag popover state & ARIA/`Escape`/outside-pointer listeners) and `BookIdCopyChip.tsx` from `BookCard.tsx`, and extract `useCatalogWindowedPagination.ts` (24-batch slicing, partial-batch skipping, auto-clamp, and sort scroll-lock RAF) plus pure `resolveFeaturedBookPayload()` in `book-metadata.ts` from `HomeClient.tsx` (`ADR-010`, `ADR-038`, `ADR-080`, `ADR-093`).
+- Create store-connected `ConnectedAccountSecuritySection.tsx` (mirroring `ConnectedAccountPreferencesSection.tsx`, exposing imperative `refreshSessions()` and mounting `<AccountDeleteModal />`) and `AccountWorkspaceSkeleton.tsx`, and export reusable `useEmailVerificationResend()` from `useAccountSecurityActions.ts` to eliminate 46-prop drilling in `account/page.tsx` while keeping `AccountSecuritySection.tsx` and its 707-line suite untouched (`ADR-005`, `ADR-072`, `ADR-080`, `ADR-086`).
+- Extract `useAuthModalController.ts` (preserving Turnstile non-reset on validation early returns) and `AuthPasswordFields.tsx` from `AuthModal.tsx`, `usePublicProfileFellowshipActions.ts` and `PublicProfileHeaderCard.tsx` from `PublicProfileView.tsx` (preserving unconditional hooks before `!profile.is_public`), and `useNotebookViewController.ts` from `NotebookView.tsx` (preserving active barrel re-exports and `#notebook-content-anchor` focus hook) with 10 new 1:1 co-located test suites (`410` → `420` suites) (`ADR-008`, `ADR-017`, `ADR-033`, `ADR-035`, `ADR-053`, `ADR-055`, `ADR-080`, `ADR-086`).
+
+
+## [2.9.192] - 2026-12-25
+### *Reader & Compendium Mega-Component Sub-Componentization (Batch 5A)*
+
+### Changed
+- Extract `ReaderOverlaysHost.tsx` (10 `next/dynamic` secondary drawers/modals + open-latch state + re-exported `preloadReaderDrawers()`) and `useReaderSpeechOrchestrator.ts` from `BookReaderClient.tsx`, and extract `useReaderPageCurlController.ts` (3D curl physics, snapshot diffing, LRU scroll-top recording, and `clearActiveFlipsRef` cycle break) and `useSpeechSafeBandAutoscroll.ts` from `ReaderSurface.tsx` while updating Tier-3/Tier-4 JSDoc contracts (`ADR-001`, `ADR-012`, `ADR-018`, `ADR-019`, `ADR-058`, `ADR-068`, `ADR-089`, `ADR-090`).
+- Extract `CompendiumDirectoryFilterBar.tsx` (isolating staged draft keystrokes from 48-card directory re-renders with `data-no-swipe="true"` A–Z bar) and `CompendiumAuthorBibliographyView.tsx` (lazy `CompendiumAuthorStats` + `useAuthorStats` + author-change sub-tab reset) from `CompendiumClient.tsx`, and consolidate the inline directory grids into existing `CompendiumArchivePanels.tsx` (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, and `CompendiumHubDirectoryGrid`) (`ADR-080`, `ADR-090`, `ADR-093`).
+- Extract `CompendiumDossierActionRail.tsx`, `CompendiumPublicDomainPassport.tsx` (collapsible `Covered Countries & Exceptions` breakdown + render-phase reset), and `CompendiumAcademicCitations.tsx` (`useCopyFeedback`) from `CompendiumBookDossier.tsx`, and add an in-file `<HorizontalMetricBarList />` inside `CompendiumAuthorStats.tsx` deduplicating View 2 `Top Subjects` and `Archive Shelves` cards with 9 new 1:1 co-located test suites (`401` → `410` suites) (`ADR-016`, `ADR-080`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.191] - 2026-12-25
+### *Cloud-Sync & Offline DRY, Fellowship/Auth Store Modularization & Quote-Pool Parity*
+
+### Changed
+- Add shared `fetchPaginatedUserRows<TRow>()` (`sync-primitives.ts`) and `hasVerifiedCloudSyncSession()` (`useAuthStore.ts`) eliminating 5 duplicated PostgREST `.range()` loops/casts (`bookshelf-cloud-sync`, `annotation-cloud-sync`, `reader-cloud-sync`, `fellow-marginalia-sync`, `usePublicScholarProfile`) and 14 repeated session-verification gates across 9 sync modules (`ADR-005`, `ADR-069`, `ADR-080`, `ADR-086`).
+- Extract Reader Circle and Symposium CRUD mutations into `src/lib/fellowship-mutations.ts` (shrinking `useFellowshipStore.ts` by ~727 LOC with zero circular runtime imports) and move the 4 non-Rule-9 session/challenge actions (`verifyPasswordRecoverySession`, `verifyDeletionSession`, `revokeSession`, `requestAccountDeletion`) into `auth-credentials-actions.ts` while keeping the entire Rule 9 erasure graph intact in `useAuthStore.ts` (`ADR-055`, `ADR-072`, `ADR-080`, `ADR-086`, `ADR-087`).
+- Share `enrichNonRegressiveCatalogBook()` between `bookshelf-cloud-sync.ts` and `useBookshelfStore.ts`, extract `prefetchValidatedCoverBlob()` + single-pass taxonomies + `toCatalogBook` reuse in `useOfflineBooks.ts`, and unify `QUOTE_POOL_ID_SCAN_SPECS` and `mapQuotePoolRowsToCatalogBooks()` in pure `catalog-mappers.ts` across `supabase-provider.ts` and `useBooks.ts` (fixing `useBooks.ts` fallback `formats: {}` drift to canonical R2 format maps) (`ADR-038`, `ADR-080`, `ADR-086`).
+
+
+## [2.9.190] - 2026-12-25
+### *Reusable UI Micro-Primitives, Author/Lifespan Unification & PostgREST Type Narrowing*
+
+### Changed
+- Export store-free `<CopyBookLinkButton />` from `CursorTooltip.tsx` (adopted across 9 surfaces), add pure `<BookStatusBadge />` with unified `sepia:` contrast tokens (adopted across 8 surfaces), and share `getBookCoverStateClasses()` (`utils.ts`) across `BookCard`, `BookmarkCard`, `ShelfBookCoverPreview`, and `CompendiumBookDossier` (`ADR-079`, `ADR-080`, `ADR-089`, `ADR-093`).
+- Unify author name formatting in `formatAuthorName()` (`utils.ts`: comma lifespans, lineage & nobility suffixes matching `sync-gutenberg-catalog.js`), delegate `formatAuthorDisplayName()` and replace 3-item `PLACEHOLDER_AUTHOR_NAMES` with canonical `isPlaceholderAuthor()` in `seo-hubs.ts`, and consolidate 5 duplicate UI lifespan formatters onto `formatAuthorLifespan()` in `book-metadata.ts` (`ADR-016`, `ADR-080`, `ADR-090`, `ADR-091`, `ADR-093`).
+- Add `CatalogMetadataRow` and `parseAuthorJsonArray()` in `catalog-mappers.ts` to eliminate PostgREST/`Json` double casts across `catalog-mappers.ts`, `seo-hub-data.ts`, `supabase-provider.ts`, `reader-layout-utils.ts`, `/api/books/taxonomies`, and `useBooks.ts`, and drop unnecessary `window.requestIdleCallback` / `window.setTimeout` casts in `useBooks.ts`, `useOfflineBooks.ts`, and `BookReaderClient.tsx` (`ADR-038`, `ADR-080`).
+
+
+## [2.9.189] - 2026-12-25
+### *Zustand Selector Isolation & Zero-JS (public) ISR Discovery Hubs*
+
+### Changed
+- Add narrow `useHydratedReaderAppearance()` in `useReaderStore.ts` (keeping `useHydratedReader()` unchanged) and replace whole-store `useHydrated*()` subscriptions with targeted `useShallow`/atomic selectors across `BookReaderClient.tsx`, `src/app/(app)/account/page.tsx`, `BookshelfMobileModal.tsx`, `ConnectedAccountPreferencesSection.tsx`, `AccountAccoladesCard.tsx`, and `HighlightBioPickerModal.tsx` so page turns, scroll settles, and sync flags no longer trigger unnecessary full-tree re-renders (`ADR-014`, `ADR-093`).
+- Extract minimal `'use client'` leaf `DiscoveryHubCoverImage.tsx` so `DiscoveryHubView.tsx` becomes a pure Server Component across all `9` `(public)` ISR discovery hub route templates (eliminating `CatalogBook[]` RSC flight serialization), and add shared `parseBoundedHubPage`, `buildDiscoveryPageMetadata` (`seo-hubs.ts`), and Server Component `DiscoveryDirectoryShell.tsx` across all `13` `(public)` discovery pages (`ADR-016`, `ADR-090`, `ADR-091`, `ADR-092`).
+
+
+## [2.9.188] - 2026-12-25
+### *Archive Integrity, Edge/CSP Isolation, Query Abort Forwarding & Modal A11y*
+
+### Security
+- Enforce DEFLATE unpacked size integrity (`data.byteLength === expectedOriginalSize`) inside `unzipBoundedArchive` alongside `MAX_ARCHIVE_DOM_DEPTH = 64` recursion capping across `epub-reader.ts` and `EpubContentRenderer.tsx`, drop unused `challenges.cloudflare.com` from `publicIsrCspHeader` (`next.config.ts`), align `resolveCanonicalShareOrigin` loopback gating with its `@invariant` (`shouldAllowLoopbackOrigin`), remove stale `buildShareUrl`/`parseCatalogQueryParams` entries from `security-taint-helpers.js`, isolate `catalogTaxonomiesRateLimiter` (`60 req/min`) on `/api/books/taxonomies`, enforce `{ allowWhitespace: false }` in `/api/books/translations`, and standardize `mapMissingBookTextError` on `createNoStoreErrorResponse` (`ADR-017`, `ADR-022`, `ADR-073`, `ADR-080`, `ADR-089`, `ADR-091`, `ADR-092`).
+
+### Fixed
+- Forward TanStack Query `AbortSignal` into `fetchBookContent` (`useBookContent.ts`) and `fetchAndParseRichArchive` (`useRichBookArchive.ts`) so cancelled navigations abort immediately without wasted IndexedDB fallbacks, post `{ id, error: true }` from `gutenberg.worker.ts` on parse exceptions to trigger `syncFallback` cleanly in `useGutenbergParserWorker.ts` while sampling head + tail slices for `bookIdentity`, and add `aria-modal="true"` (`ReaderDrawerShell`), `role="dialog"` + `aria-controls` (`BookCard` topic popover), and `role="radiogroup"` / `role="radio"` (`QuickColorSwatchPopover`) (`ADR-014`, `ADR-089`, `ADR-093`).
+
+
+## [2.9.187] - 2026-12-25
+### *Universal Book Title & Author Navigation to Literary Compendium*
+
+### Changed
+- Add shared `CompendiumAuthorLinks.tsx` (`prefetch={false}`, comma-safe `"Last, First"` handling, `isPlaceholderAuthor` & offline degradation, `stopPropagation`) and route Book Titles to `/compendium?book=<ID>` (including restricted editions) and Authors to `/compendium?author=<Name>` across all 12 mobile and desktop surfaces (`BookCard`, `BookshelfSpineHoverCard`, `BookshelfMobileModal`, `BookmarkCard`, `NotebookVolumeGroup`, `NotebookQuoteCard` + `useNotebookMetadataResolver`, `HeroFeaturedBook2DCard`, `OpenBookLeftPageSpread`, `DownloadDrawer`, `PublicProfileBookshelvesSection`, `PublicProfileSymposiumsSection`, `SymposiumPactsSubTab`, `FellowshipInvitationsSubTab`), preserving standalone copy-link buttons and `Read`/`Resume`/`Jump` CTAs while keeping `ReaderHeader.tsx` opted out (`ADR-080`, `ADR-092`, `ADR-093`).
+
+
+## [2.9.186] - 2026-12-25
+### *Compendium Mobile Swipe Integration & 1h Taxonomy Cache Alignment*
+
+### Changed
+- Add `compendium` at its navbar position in `MOBILE_VIEW_ORDER` (`useMobileViewSwipe.ts`, `HomeClient.tsx`, `CompendiumClient.tsx`) using `useViewSwipeTransition` and `?dir=forward|backward` transitions, guarded by `data-no-swipe="true"` on the A–Z jump bar, `CompendiumBottomDock.tsx`, and `CompendiumAuthorStats.tsx` and disabled while the filter drawer or `?book=` dossier is open (`ADR-080`, `ADR-093`).
+- Align `useCatalogTaxonomies` and `useAuthorStats` React Query `staleTime` from `12h` to `1h` (`gcTime` remains `24h`) to match `/api/books/taxonomies` HTTP `max-age=3600`, ensuring Sunday and manual `catalog-sync.yml` updates propagate to open tabs and returning browsers within `<= 1h` at zero extra Supabase load (`ADR-086`, `ADR-091`, `ADR-093`).
+
+
+## [2.9.185] - 2026-12-25
+### *Anti-Drift Governance Hardening — Recursive AST Discovery, Circular Pass 5 Parity & Plan Template*
+
+### Changed
+- Make `collectScriptFiles` recursive across `scripts/` (excluding `scripts/data/`), add `dataRequires` extraction to `analyzeScriptsDependencyGraph` to AST-derive `nodeApis` entries across all scripts in `scripts/generate-architecture-matrix.js`, auto-sync `docs/PIPELINE_GUIDE.md`'s `<!-- BEGIN:ci-workflow-steps -->` block from `.github/workflows/ci.yml` via `syncPipelineGuideCiBlock` (`scripts/lib/architecture/doc-syncers.js`), remove duplicate inline Action SHAs from `docs/GITHUB_ACTIONS.md` narrative bullets, and fix `6` dead regexes with fail-loud match assertions in `scripts/generate-quality-report.js` (`ADR-079`, `ADR-081`).
+
+### Added
+- Add circular `Pass 5` parity guards in `scripts/verify-build.js` (negative stale 40-char Action SHA ban across editable guides, and `.github/workflows/ci.yml` canonical generated-artifact parity across `.husky/pre-commit`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, and `.github/pull_request_template.md`), and add `.agents/PLAN_TEMPLATE.md` (`T1`–`T6` Change-Type Trigger Matrix + `Stage 5b` post-execution live-diff drift sweep) referenced by `.agents/AGENTS.md` and `AGENTS.md` (`ADR-079`, `ADR-081`).
+- Add lightweight, count-free Spine-Only `.agents/AUDIT_TEMPLATE.md` (`.md` default with optional interactive HTML visual companion guidance, non-breaking/quota triage columns, opt-out framing, and `PLAN_TEMPLATE.md` `T1`–`T6` / `Stage 0c` handoff) referenced by `.agents/AGENTS.md` and `AGENTS.md` (`ADR-079`, `ADR-081`).
+- Add read-only `npm run plan:impact` (`scripts/plan-impact.js` + `scripts/plan-impact.test.ts`) wired into `.agents/PLAN_TEMPLATE.md` (`Stage 0b` / `Stage 5b`), upgrade `Pass 5` (`scripts/verify-build.js`) with `T3` `package.json` script doc/`scriptMetaMap` parity and diff-scoped Gate 7 `scripts/lib/` export advisories, and add a compact Dev Fast-Path box in `DEVELOPMENT.md` (`ADR-079`, `ADR-081`).
+
+
+## [2.9.184] - 2026-12-25
+### *Generator Modularization — Changelog Archive Split & Architecture Lib Extraction*
+
+### Refactored
+- Archive `193` frozen historical releases (`v1.0.0–v2.9.159`) from `scripts/generate-changelog.js` (`606 KB` -> `~52 KB`) into `scripts/data/releases-archive.json` while preserving identical `RELEASES` exports and byte-for-byte `CHANGELOG.md` compilation (`ADR-079`, `ADR-081`).
+- Extract all `20` Mermaid diagram builders into `scripts/lib/architecture/diagrams.js` and cross-document syncers (`buildCodebaseMapMarkdown`, `syncReadmeArchitectureDiagrams`, `syncSecurityArchitectureDocument`, `syncWorkflowRunbookDocument`) into `scripts/lib/architecture/doc-syncers.js` with 1:1 co-located unit tests (`diagrams.test.ts`, `doc-syncers.test.ts`), cutting `scripts/generate-architecture-matrix.js` roughly in half while preserving all `15` lookup maps (`GENERATOR_LOOKUP_MAP_COUNT = 18`) and identical generated docs (`ADR-079`, `ADR-081`).
+
+
+## [2.9.183] - 2026-12-25
+### *Sharded System Contracts Hub, ADR-080 Index & Multi-Guide Consistency*
+
+### Changed
+- Shard monolithic `506.7 KB` `docs/SYSTEM_CONTRACTS.md` into a compact Hub plus `6` balanced layer slices under `docs/contracts/*.md` (`scripts/generate-contracts-docs.js`, `scripts/lib/ast-parser.js` `loadContractsCorpus`) with bidirectional Pass 5, `.github/workflows/ci.yml`, and `.husky/pre-commit` parity, calibrate `computePriorityScore` to rank stateful orchestrators above stateless `src/components/ui/` atoms, and add a read-only Quick Topic Index to `docs/decisions/adr-080-084.md` (`ADR-079`, `ADR-081`).
+- Tighten duplicated 7-Gateway and Edge Firewall prose across `docs/PIPELINE_GUIDE.md` and `DEVELOPMENT.md` into cross-links to canonical owners (`SECURITY.md`, `docs/INFRASTRUCTURE.md`), fix the stale `VERCEL_API_TOKEN` purge endpoint note in `DEVELOPMENT.md`, sync `docs/PIPELINE_GUIDE.md`'s CI diff block with `docs/CODEBASE_MAP.md` and `docs/contracts/`, and align SQL function count wording (`18` RPC/trigger functions + `1` conditional `rls_auto_enable()` guard) across `.agents/AGENTS.md` and `README.md` (`ADR-079`, `ADR-081`).
+
+
+## [2.9.182] - 2026-12-25
+### *@scope-First Architecture Matrix & Canonical 20-Diagram Topology*
+
+### Changed
+- Derive `docs/architecture/*.md` descriptions for Zustand stores, domain utilities, App Router entrypoints, custom hooks, and CLI scripts directly from live Babel AST `@scope` JSDoc contracts (`scripts/generate-architecture-matrix.js`, eliminating `171` duplicated prose blocks while preserving unannotated fallback entries and `GENERATOR_LOOKUP_MAP_COUNT = 18`), and standardize global `(Diagram N)` labels across all subdoc diagram headings and `README.md` directory anchors (`ADR-079`, `ADR-081`).
+
+### Added
+- Add `3` additive Mermaid architecture diagrams — **Diagram 18** (Catalog Search, Adaptive `query_books_by_facet` & `/compendium` Atlas), **Diagram 19** (Multi-Jurisdictional Copyright Engine & Dynamic `Vary` Collapsing), and **Diagram 20** (`src/proxy.ts` Trust Zones, Dual CSP & Fetch Metadata Hotlink Isolation) — updating `docs/CODEBASE_MAP.md`, `ARCH_SUBDOC_SPECS`, and raising Pass 5's Mermaid diagram floor from `17` to `20` (`ADR-079`, `ADR-081`).
+
+
+## [2.9.181] - 2026-12-25
+### *Developer Governance Ergonomics — Codebase Map, Domain ADR Index, RPC Parity & Fast Sync*
+
+### Added
+- Auto-generate a compact 1-page subsystem routing index at `docs/CODEBASE_MAP.md` (`scripts/generate-architecture-matrix.js`, gated in Pass 5, `.github/workflows/ci.yml`, and `.husky/pre-commit`), add a `## 🧭 Active ADRs by Domain` grouping across all `51` active ADRs in `docs/DECISIONS.md`, add additive `npm run docs:sync:fast` (`generate-quality-report.js --fast`) and `npm run test:changed` (`vitest related --run`) scripts (`package.json`, zero gates removed), and extend Pass 5 (`scripts/lib/schema-workflow-parser.js`, `scripts/verify-build.js`) with 1:1 SQL↔TS `Database['public']['Functions']` RPC parameter & `RETURNS TABLE` column parity (`ADR-079`, `ADR-081`).
+
+### Changed
+- Condense root `AGENTS.md` from `22.2 KB` down to a crisp `< 4 KB` Quick-Reference & Hard-Stop Guardrails card pointing to canonical `.agents/AGENTS.md` (preserving all Pass 5 hooks, `generate-quality-report.js` tokens, and Next.js auto-managed blocks verbatim), cutting duplicate per-turn context bloat roughly in half (`ADR-079`, `ADR-081`).
+
+
 ## [2.9.180] - 2026-12-25
 ### *Adaptive B-Tree / GIN-First Facet RPC Eliminating Large-Category 57014 Timeouts*
 

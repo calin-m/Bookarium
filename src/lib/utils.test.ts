@@ -12,6 +12,7 @@ import {
   truncate,
   formatAuthorName,
   formatAuthorNames,
+  getBookCoverStateClasses,
   formatPrimarySubject,
   extractBookTags,
   formatRelativeTime,
@@ -183,6 +184,9 @@ describe('lib/utils', () => {
       expect(formatAuthorName('Dumas, Alexandre, père')).toBe('Alexandre Dumas, père');
       expect(formatAuthorName('Dumas, Alexandre, fils')).toBe('Alexandre Dumas, fils');
       expect(formatAuthorName('Morgan, J. Pierpont, III')).toBe('J. Pierpont Morgan, III');
+      expect(formatAuthorName('Tolstoy, Leo, graf')).toBe('Leo Tolstoy');
+      expect(formatAuthorName('Smith, John, PhD')).toBe('John Smith, PhD');
+      expect(formatAuthorName('John Doe, Jr.')).toBe('John Doe, Jr.');
     });
 
     it('should preserve single or clean names without commas', () => {
@@ -190,6 +194,16 @@ describe('lib/utils', () => {
       expect(formatAuthorName('Jane Austen')).toBe('Jane Austen');
       expect(formatAuthorName('')).toBe('');
       expect(formatAuthorName(undefined)).toBe('');
+    });
+
+    it('returns unified cover state classes with restricted precedence', () => {
+      expect(getBookCoverStateClasses({ isRestricted: true, isUnavailableOffline: true })).toBe(
+        'grayscale opacity-80 contrast-[1.05]'
+      );
+      expect(getBookCoverStateClasses({ isUnavailableOffline: true })).toBe(
+        'opacity-65 grayscale-[35%]'
+      );
+      expect(getBookCoverStateClasses({})).toBe('');
     });
 
     it('should format array of author objects or strings into comma separated string', () => {

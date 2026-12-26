@@ -30,6 +30,7 @@ import {
   type StorageQuotaInfo,
 } from '@/lib/offline-storage';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
+import { toCatalogBook } from '@/lib/adapters/book.adapter';
 import {
   normalizeAuthorWithLifespans,
   resolveBestAuthorListFromPools,
@@ -41,6 +42,19 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 export const OFFLINE_BOOKS_UPDATED_EVENT =
   STORAGE_OFFLINE_BOOKS_UPDATED_EVENT || 'bookarium:offline-updated';
 export const OFFLINE_DOWNLOADING_EVENT = 'bookarium:offline-downloading';
+
+async function prefetchValidatedCoverBlob(bookId: number): Promise<Blob | undefined> {
+  try {
+    const coverUrl = buildR2CoverUrl(bookId);
+    if (!coverUrl) return undefined;
+    const imgRes = await fetch(coverUrl);
+    if (!imgRes.ok) return undefined;
+    const candidateBlob = await imgRes.blob();
+    return (await isValidRasterImageBlob(candidateBlob)) ? candidateBlob : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 interface OfflineStoreSnapshot {
   ids: number[];
@@ -511,9 +525,9 @@ function scheduleCoverBackfillOnce(): void {
     ? window.requestIdleCallback(() => {
         void runBackfill();
       })
-    : (window.setTimeout(() => {
+    : window.setTimeout(() => {
         void runBackfill();
-      }, 1500) as unknown as number);
+      }, 1500);
 }
 
 function subscribeOfflineStore(listener: () => void): () => void {
@@ -628,6 +642,7 @@ export function useOfflineBooks() {
             : null;
         const normalizedAuthors = normalizeOfflineAuthors(book);
         const normalizedTranslators = normalizeOfflineTranslators(book);
+        const taxonomies = resolveOfflineBookTaxonomies(book);
 
         if (contentFormat === 'epub' || contentFormat === 'html_zip') {
           const archiveRes = await fetch(
@@ -637,23 +652,7 @@ export function useOfflineBooks() {
           const archiveBlob = await archiveRes.blob();
           if (!archiveBlob || archiveBlob.size === 0) throw new Error('Empty archive received');
 
-          let coverBlob: Blob | undefined;
-          try {
-            const coverUrl = buildR2CoverUrl(book.id);
-            if (coverUrl) {
-              const imgRes = await fetch(coverUrl);
-              if (imgRes.ok) {
-                const candidateBlob = await imgRes.blob();
-                if (await isValidRasterImageBlob(candidateBlob)) {
-                  coverBlob = candidateBlob;
-                }
-              }
-            }
-          } catch {
-            // Non-blocking cover image pre-fetch failure
-          }
-
-          const taxonomies = resolveOfflineBookTaxonomies(book);
+          const coverBlob = await prefetchValidatedCoverBlob(book.id);
 
           await saveOfflineBook(book.id, book.title, '', normalizedAuthors, coverBlob, {
             maxStorageBytes,
@@ -680,23 +679,7 @@ export function useOfflineBooks() {
             queryClient?.setQueryData(['book-content', undefined, book.id], text);
           }
 
-          let coverBlob: Blob | undefined;
-          try {
-            const coverUrl = buildR2CoverUrl(book.id);
-            if (coverUrl) {
-              const imgRes = await fetch(coverUrl);
-              if (imgRes.ok) {
-                const candidateBlob = await imgRes.blob();
-                if (await isValidRasterImageBlob(candidateBlob)) {
-                  coverBlob = candidateBlob;
-                }
-              }
-            }
-          } catch {
-            // Non-blocking cover image pre-fetch failure
-          }
-
-          const taxonomies = resolveOfflineBookTaxonomies(book);
+          const coverBlob = await prefetchValidatedCoverBlob(book.id);
 
           await saveOfflineBook(
             book.id,
@@ -721,7 +704,6 @@ export function useOfflineBooks() {
           hasWarmedReaderShellForSession = true;
         }
 
-        const fallbackTaxonomies = resolveOfflineBookTaxonomies(book);
         try {
           const store = useBookshelfStore.getState();
           if (!store.isBookSaved(book.id)) {
@@ -729,25 +711,21 @@ export function useOfflineBooks() {
               'formats' in book
                 ? book
                 : {
-                    id: book.id,
-                    title: book.title,
+                    ...toCatalogBook(book),
                     authors: normalizedAuthors,
                     translators:
                       normalizedTranslators.length > 0
                         ? normalizedTranslators
                         : book.translators || [],
-                    subjects: fallbackTaxonomies.subjects,
-                    bookshelves: fallbackTaxonomies.bookshelves,
-                    languages: fallbackTaxonomies.languages,
-                    copyright: book.copyright ?? false,
-                    media_type: 'Text',
+                    subjects: taxonomies.subjects,
+                    bookshelves: taxonomies.bookshelves,
+                    languages: taxonomies.languages,
                     formats: {
                       ...(book.coverUrl ? { 'image/jpeg': book.coverUrl } : {}),
                       ...(book.epubUrl ? { 'application/epub+zip': book.epubUrl } : {}),
                       ...(book.htmlUrl ? { 'text/html': book.htmlUrl } : {}),
                       ...(book.txtUrl ? { 'text/plain': book.txtUrl } : {}),
                     },
-                    download_count: book.downloadCount ?? 0,
                   };
             await store.toggleSaveBook(catalogBookPayload);
           }

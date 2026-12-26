@@ -307,9 +307,9 @@ describe('reader-layout-utils', () => {
         'text/plain; charset=utf-8': 'https://www.gutenberg.org/files/2600/2600-0.txt',
       });
 
-      expect(seo.authorNames).toEqual(['graf Leo Tolstoy', 'Second Coauthor']);
+      expect(seo.authorNames).toEqual(['Leo Tolstoy', 'Second Coauthor']);
       expect(seo.authorsMeta).toEqual([
-        { name: 'graf Leo Tolstoy', birthDate: '1828', deathDate: '1910' },
+        { name: 'Leo Tolstoy', birthDate: '1828', deathDate: '1910' },
         { name: 'Second Coauthor', birthDate: '1830', deathDate: '1900' },
       ]);
       expect(seo.translatorsMeta).toEqual([

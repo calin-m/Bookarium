@@ -1,6 +1,14 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
+/**
+ * @module src/app/(app)/account/page
+ * @scope Authenticated Scholar Workspace page orchestrating Profile, Accolades, Preferences, and `<ConnectedAccountSecuritySection />` tabs while syncing header chrome via `useRegisterAppShellChrome`.
+ * @invariant Gate mobile swipe transitions via `useTouchDevice()`, consume directional route slides via `consumePendingNavigationDirection()`, isolate store mutations inside connected section components (`ConnectedAccountSecuritySection`, `ConnectedAccountPreferencesSection`), and fall back gracefully to standalone `<Navbar />` when rendered outside `AppShellChromeProvider`.
+ * @rationale Keeps account settings navigation seamless with the persistent `(app)` navbar while isolating security/erasure logic inside modular connected sections.
+ * @adr ADR-005, ADR-080, ADR-093
+ */
+
+import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   User as UserIcon,
@@ -12,14 +20,20 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
+import { useHasMounted } from '@/hooks/useHasMounted';
+import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useThemeStore, type AppTheme } from '@/stores/useThemeStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
-import { useHydratedHabits } from '@/stores/useHabitsStore';
-import { useHydratedFellowship } from '@/stores/useFellowshipStore';
+import { useHabitsStore } from '@/stores/useHabitsStore';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { Navbar } from '@/components/presentation/Navbar';
+import {
+  useAppShellChrome,
+  useRegisterAppShellChrome,
+} from '@/components/presentation/AppShellChromeProvider';
+import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { Footer } from '@/components/presentation/Footer';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountIdentityCard } from '@/components/account/AccountIdentityCard';
@@ -27,16 +41,18 @@ import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
 import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard';
 import { AccountPublicProfileSection } from '@/components/account/AccountPublicProfileSection';
 import { AccountSymposiumSection } from '@/components/account/AccountSymposiumSection';
-import { AccountSecuritySection } from '@/components/account/AccountSecuritySection';
+import {
+  ConnectedAccountSecuritySection,
+  type ConnectedAccountSecuritySectionHandle,
+} from '@/components/account/ConnectedAccountSecuritySection';
 import { ConnectedAccountPreferencesSection } from '@/components/account/ConnectedAccountPreferencesSection';
+import { AccountWorkspaceSkeleton } from '@/components/account/AccountWorkspaceSkeleton';
 import { AccountGuestWorkspace } from '@/components/account/AccountGuestWorkspace';
 import { AccountBottomDock } from '@/components/account/AccountBottomDock';
 import { smartScrollToContent } from '@/lib/scroll-utils';
-import { AccountDeleteModal } from '@/components/account/AccountDeleteModal';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { calculateCompletedBooksCount } from '@/lib/reading-analytics';
 import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
-import { useAccountSecurityActions } from '@/hooks/useAccountSecurityActions';
+import { useEmailVerificationResend } from '@/hooks/useAccountSecurityActions';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
 import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import type { NavViewId } from '@/config/views.config';
@@ -86,80 +102,10 @@ const ACCOUNT_TABS: readonly AccountTabConfig[] = [
   },
 ] as const;
 
-function AccountWorkspaceSkeleton({
-  includeChrome = false,
-  testId,
-}: {
-  includeChrome?: boolean;
-  testId: string;
-}) {
-  const body = (
-    <div
-      role="status"
-      aria-label="Loading account workspace"
-      data-testid={testId}
-      className="space-y-6"
-    >
-      <span className="sr-only">Loading account workspace...</span>
-      {/* Scholar Identity Ribbon Skeleton */}
-      <div className="bg-card border border-border rounded-3xl p-5 sm:p-8 shadow-booksaw flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-center gap-4 sm:gap-5">
-          <Skeleton className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shrink-0" />
-          <div className="space-y-2">
-            <Skeleton className="h-6 w-40 sm:w-52" />
-            <Skeleton className="h-3.5 w-28" />
-            <div className="flex gap-2 pt-0.5">
-              <Skeleton variant="pill" className="h-5 w-20" />
-              <Skeleton variant="pill" className="h-5 w-24" />
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2.5">
-          <Skeleton className="h-9 w-28" />
-          <Skeleton className="h-9 w-24" />
-        </div>
-      </div>
-
-      {/* 4-Tab Capsule Strip Skeleton */}
-      <div className="bg-muted/60 border border-border rounded-2xl p-1.5 grid grid-cols-4 gap-2">
-        {[0, 1, 2, 3].map((idx) => (
-          <Skeleton key={idx} className="h-9 w-full rounded-xl" />
-        ))}
-      </div>
-
-      {/* Active Workspace Section Skeleton */}
-      <div className="bg-card border border-border rounded-3xl p-5 sm:p-8 space-y-5 shadow-xs">
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-3.5 w-72 max-w-full" />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Skeleton className="h-24 w-full rounded-xl" />
-          <Skeleton className="h-24 w-full rounded-xl" />
-        </div>
-      </div>
-    </div>
-  );
-
-  if (!includeChrome) {
-    return body;
-  }
-
-  return (
-    <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground">
-      <div className="h-16 border-b border-border bg-card/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-8 w-24 rounded-full" />
-      </div>
-      <main className="flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 px-4 sm:px-6 lg:px-8">
-        {body}
-      </main>
-    </div>
-  );
-}
-
 function AccountDashboardContent() {
   const router = useRouter();
+  const { hasPersistentShell, consumePendingNavigationDirection } = useAppShellChrome();
+  const isTouchDevice = useTouchDevice();
   const { isOffline } = useNetworkStatus();
   const {
     user: authUser,
@@ -167,21 +113,11 @@ function AccountDashboardContent() {
     isLoading,
     isPasswordRecovery,
     updateProfile,
-    updatePassword,
-    requestPasswordReauthentication,
-    resetPasswordForEmail,
-    clearPasswordRecovery,
     verifyPasswordRecoverySession,
-    requestAccountDeletion,
     signOut,
-    signOutOtherDevices,
-    listActiveSessions,
-    revokeSession,
     clearGuestDeviceData,
     openAuthModal,
     resendVerificationEmail,
-    linkOAuthIdentity,
-    unlinkOAuthIdentity,
   } = useAuthStore(
     useShallow((s) => ({
       user: s.user,
@@ -189,28 +125,20 @@ function AccountDashboardContent() {
       isLoading: s.isLoading,
       isPasswordRecovery: s.isPasswordRecovery,
       updateProfile: s.updateProfile,
-      updatePassword: s.updatePassword,
-      requestPasswordReauthentication: s.requestPasswordReauthentication,
-      resetPasswordForEmail: s.resetPasswordForEmail,
-      clearPasswordRecovery: s.clearPasswordRecovery,
       verifyPasswordRecoverySession: s.verifyPasswordRecoverySession,
-      requestAccountDeletion: s.requestAccountDeletion,
       signOut: s.signOut,
-      signOutOtherDevices: s.signOutOtherDevices,
-      listActiveSessions: s.listActiveSessions,
-      revokeSession: s.revokeSession,
       clearGuestDeviceData: s.clearGuestDeviceData,
       openAuthModal: s.openAuthModal,
       resendVerificationEmail: s.resendVerificationEmail,
-      linkOAuthIdentity: s.linkOAuthIdentity,
-      unlinkOAuthIdentity: s.unlinkOAuthIdentity,
     }))
   );
 
   const searchParams = useSearchParams();
   const dirParam = searchParams.get('dir');
-  const initialSwipeDir =
-    dirParam === 'forward' || dirParam === 'backward' ? dirParam : null;
+  const [initialSwipeDir] = useState<'forward' | 'backward' | null>(() => {
+    if (dirParam === 'forward' || dirParam === 'backward') return dirParam;
+    return consumePendingNavigationDirection();
+  });
   const { setSwipeDirection, transitionClassName, handleTransitionAnimationEnd } =
     useViewSwipeTransition({
       initialDirection: initialSwipeDir,
@@ -244,13 +172,36 @@ function AccountDashboardContent() {
           created_at: '2024-01-01T00:00:00Z',
         } as unknown as Profile)
       : null);
-  const { bookStatuses } = useHydratedBookshelf();
-  const { getStreakStats } = useHydratedHabits();
-  const { getPendingInviteCount } = useHydratedFellowship();
+  const hasMounted = useHasMounted();
+  const rawBookStatuses = useBookshelfStore((s) => s.bookStatuses);
+  const bookStatuses = useMemo(
+    () => (hasMounted ? rawBookStatuses : {}),
+    [hasMounted, rawBookStatuses]
+  );
+  const { activeDates: _activeDates, getStreakStats } = useHabitsStore(
+    useShallow((s) => ({
+      activeDates: s.activeDates,
+      getStreakStats: s.getStreakStats,
+    }))
+  );
+  void _activeDates;
+  const {
+    circles: _circles,
+    symposiums: _symposiums,
+    getPendingInviteCount,
+  } = useFellowshipStore(
+    useShallow((s) => ({
+      circles: s.circles,
+      symposiums: s.symposiums,
+      getPendingInviteCount: s.getPendingInviteCount,
+    }))
+  );
+  void _circles;
+  void _symposiums;
   const readingProgress = useReaderStore((s) => s.readingProgress);
   const setReaderTheme = useReaderStore((s) => s.setTheme);
-  const readingStreak = getStreakStats().currentStreak;
-  const pendingInvitesCount = getPendingInviteCount(user?.id);
+  const readingStreak = hasMounted ? getStreakStats().currentStreak : 0;
+  const pendingInvitesCount = hasMounted ? getPendingInviteCount(user?.id) : 0;
 
   const completedBooksCount = useMemo(
     () => calculateCompletedBooksCount(bookStatuses, readingProgress),
@@ -369,90 +320,24 @@ function AccountDashboardContent() {
     }
   };
 
+  const securitySectionRef = useRef<ConnectedAccountSecuritySectionHandle>(null);
+  const [isSecurityModalOpen, setIsSecurityModalOpen] = useState(false);
+  const [isRefreshingSessions, setIsRefreshingSessions] = useState(false);
+
   const {
     isResendingVerification,
     resendSuccess,
     resendError,
     resendCooldown,
     handleResendVerification,
-    currentPassword,
-    setCurrentPassword,
-    newPassword,
-    setNewPassword,
-    confirmPassword,
-    setConfirmPassword,
-    showPassword,
-    setShowPassword,
-    copiedPassword,
-    isUpdatingPassword,
-    passwordSuccess,
-    passwordError,
-    needsReauthNonce,
-    reauthNonce,
-    setReauthNonce,
-    isSendingReauthCode,
-    handleRequestPasswordReauthentication,
-    strength,
-    generateStrongPassword,
-    handleUpdatePassword,
-    isSendingResetEmail,
-    resetEmailSent,
-    resetEmailError,
-    resetCooldown,
-    handleRequestPasswordReset,
-    hasGoogleIdentity,
-    hasPasswordIdentity,
-    canUnlinkGoogle,
-    googleIdentityEmail,
-    isLinkingGoogle,
-    isUnlinkingGoogle,
-    identitySuccess,
-    identityError,
-    handleLinkGoogle,
-    handleUnlinkGoogle,
-    isDeleteModalOpen,
-    setIsDeleteModalOpen,
-    closeDeleteModal,
-    isSendingDeletionEmail,
-    deletionEmailSent,
-    deleteError,
-    handleRequestDeletion,
-    sessions,
-    isLoadingSessions,
-    hasLoadedSessions,
-    isSessionsRpcUnavailable,
-    sessionsError,
-    sessionsSuccess,
-    revokingSessionId,
-    isSigningOutScope,
-    isSignOutAllModalOpen,
-    setIsSignOutAllModalOpen,
-    refreshActiveSessions,
-    handleRevokeSession,
-    handleSignOutThisBrowser,
-    handleSignOutOtherDevices,
-    handleSignOutAllDevices,
-  } = useAccountSecurityActions({
-    user,
-    isRecoveryMode,
-    onClearRecoveryParam: clearRecoveryParamInUrl,
-    clearPasswordRecovery,
-    updatePassword,
-    requestPasswordReauthentication,
-    resetPasswordForEmail,
-    requestAccountDeletion,
+  } = useEmailVerificationResend({
+    userEmail: user?.email,
     resendVerificationEmail,
-    linkOAuthIdentity,
-    unlinkOAuthIdentity,
-    activeTab,
-    isOffline,
-    isPreviewMode,
-    signOut,
-    signOutOtherDevices,
-    listActiveSessions,
-    revokeSession,
-    onAfterSignOut: () => router.push(ROUTES.HOME),
   });
+
+  const handleAfterSignOut = useCallback(() => {
+    router.push(ROUTES.HOME);
+  }, [router]);
 
   const handleThemeChange = (newTheme: AppTheme) => {
     setTheme(newTheme);
@@ -467,6 +352,12 @@ function AccountDashboardContent() {
       })
     : 'Member';
 
+  useRegisterAppShellChrome({
+    activeView: 'account',
+    isVisible: isHeaderVisible,
+    hasShadow: true,
+  });
+
   const { handleTouchStart, handleTouchEnd, handleTouchCancel } = useMobileViewSwipe({
     activeView: 'account',
     onViewChange: (view) => {
@@ -479,7 +370,7 @@ function AccountDashboardContent() {
       }
     },
     onSwipeDirection: setSwipeDirection,
-    enabled: !isDeleteModalOpen && !isSignOutAllModalOpen,
+    enabled: isTouchDevice && !isSecurityModalOpen,
   });
 
   return (
@@ -489,13 +380,15 @@ function AccountDashboardContent() {
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
     >
-      <Navbar
-        activeView="account"
-        isVisible={isHeaderVisible}
-        onViewChange={(view) => {
-          router.push(ROUTES.VIEW(view));
-        }}
-      />
+      {!hasPersistentShell && (
+        <Navbar
+          activeView="account"
+          isVisible={isHeaderVisible}
+          onViewChange={(view) => {
+            router.push(ROUTES.VIEW(view));
+          }}
+        />
+      )}
 
       <main
         className={`flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 sm:pb-28 px-4 sm:px-6 lg:px-8 space-y-6 touch-pan-y overflow-x-clip ${transitionClassName}`}
@@ -672,74 +565,19 @@ function AccountDashboardContent() {
                   : 'hidden'
               }
             >
-              <AccountSecuritySection
-                currentPassword={currentPassword}
-                newPassword={newPassword}
-                confirmPassword={confirmPassword}
-                showPassword={showPassword}
-                copiedPassword={copiedPassword}
-                isUpdatingPassword={isUpdatingPassword}
-                passwordSuccess={passwordSuccess}
-                passwordError={passwordError}
-                needsReauthNonce={needsReauthNonce}
-                reauthNonce={reauthNonce}
-                isSendingReauthCode={isSendingReauthCode}
-                onReauthNonceChange={setReauthNonce}
-                onRequestPasswordReauthentication={handleRequestPasswordReauthentication}
-                strength={strength}
+              <ConnectedAccountSecuritySection
+                ref={securitySectionRef}
+                user={user}
                 isRecoveryMode={isRecoveryMode}
-                isSendingResetEmail={isSendingResetEmail}
-                resetEmailSent={resetEmailSent}
-                resetEmailError={resetEmailError}
-                resetCooldown={resetCooldown}
-                onCurrentPasswordChange={setCurrentPassword}
-                onNewPasswordChange={setNewPassword}
-                onConfirmPasswordChange={setConfirmPassword}
-                onToggleShowPassword={() => setShowPassword(!showPassword)}
-                onGeneratePassword={generateStrongPassword}
-                onUpdatePassword={handleUpdatePassword}
-                onRequestPasswordReset={handleRequestPasswordReset}
-                onSignOut={handleSignOutThisBrowser}
-                onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
-                userEmail={user.email ?? ''}
-                hasGoogleIdentity={hasGoogleIdentity}
-                hasPasswordIdentity={hasPasswordIdentity}
-                canUnlinkGoogle={canUnlinkGoogle}
-                googleIdentityEmail={googleIdentityEmail}
-                isLinkingGoogle={isLinkingGoogle}
-                isUnlinkingGoogle={isUnlinkingGoogle}
-                identitySuccess={identitySuccess}
-                identityError={identityError}
-                onLinkGoogle={handleLinkGoogle}
-                onUnlinkGoogle={handleUnlinkGoogle}
-                sessions={sessions}
-                isLoadingSessions={isLoadingSessions}
-                hasLoadedSessions={hasLoadedSessions}
-                isSessionsRpcUnavailable={isSessionsRpcUnavailable}
-                sessionsError={sessionsError}
-                sessionsSuccess={sessionsSuccess}
-                revokingSessionId={revokingSessionId}
-                isSigningOutScope={isSigningOutScope}
-                isSignOutAllModalOpen={isSignOutAllModalOpen}
-                onOpenSignOutAllModal={() => setIsSignOutAllModalOpen(true)}
-                onCloseSignOutAllModal={() => setIsSignOutAllModalOpen(false)}
-                onRefreshSessions={refreshActiveSessions}
-                onRevokeSession={handleRevokeSession}
-                onSignOutOtherDevices={handleSignOutOtherDevices}
-                onSignOutAllDevices={handleSignOutAllDevices}
+                onClearRecoveryParam={clearRecoveryParamInUrl}
+                activeTab={activeTab}
+                isOffline={isOffline}
+                isPreviewMode={isPreviewMode}
+                onAfterSignOut={handleAfterSignOut}
+                onModalOpenChange={setIsSecurityModalOpen}
+                onRefreshingSessionsChange={setIsRefreshingSessions}
               />
             </section>
-
-            {/* Delete Account Confirmation Modal */}
-            <AccountDeleteModal
-              isOpen={isDeleteModalOpen}
-              onClose={closeDeleteModal}
-              userEmail={user.email ?? ''}
-              isSendingDeletionEmail={isSendingDeletionEmail}
-              deletionEmailSent={deletionEmailSent}
-              deleteError={deleteError}
-              onRequestDeletion={handleRequestDeletion}
-            />
           </div>
         )}
       </main>
@@ -769,9 +607,9 @@ function AccountDashboardContent() {
         }}
         onSwitchGuestMode={setGuestOfflineTab}
         onRefreshSessions={() => {
-          void refreshActiveSessions();
+          void securitySectionRef.current?.refreshSessions();
         }}
-        isRefreshingSessions={isLoadingSessions}
+        isRefreshingSessions={isRefreshingSessions}
         isOffline={isOffline}
       />
     </div>

@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/schema-workflow-parser
  * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`) parsers extracted from `scripts/lib/ast-parser.js`.
- * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers, functions via balanced parenthesis scanning, and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
+ * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers, functions via balanced parenthesis scanning (including per-function `params` `{ name, hasDefault }` and `RETURNS TABLE` `returnColumns`), and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
  * @rationale Moving non-Babel SQL DDL and YAML workflow scanners out of `ast-parser.js` into a standalone helper cuts monolith size while consolidating schema column extraction and multi-cron parsing across generators and verifiers.
  * @adr ADR-081
  */
@@ -9,6 +9,96 @@
 const fs = require('fs');
 const path = require('path');
 const { compareCodepoint } = require('./cli-common');
+
+/**
+ * Splits a comma-delimited SQL argument or column definition list strictly at
+ * top-level parenthesis depth (outside single quotes) so types like `NUMERIC(10, 2)`
+ * or `DEFAULT coalesce('a,b', '')` never break entries apart.
+ */
+function splitSqlTopLevelCommaList(text) {
+  const input = String(text || '');
+  const parts = [];
+  let current = '';
+  let depth = 0;
+  let inSingleQuote = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === "'" && input[i - 1] !== '\\') {
+      inSingleQuote = !inSingleQuote;
+      current += ch;
+    } else if (!inSingleQuote) {
+      if (ch === '(') {
+        depth++;
+        current += ch;
+      } else if (ch === ')') {
+        depth = Math.max(0, depth - 1);
+        current += ch;
+      } else if (ch === ',' && depth === 0) {
+        parts.push(current);
+        current = '';
+      } else {
+        current += ch;
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim().length > 0) parts.push(current);
+  return parts;
+}
+
+/**
+ * Extracts parameter `{ name, hasDefault }` metadata from a SQL function's raw argument list.
+ */
+function parseSqlFunctionParams(rawArgs) {
+  const params = [];
+  for (const rawPart of splitSqlTopLevelCommaList(rawArgs)) {
+    const stripped = rawPart.replace(/--[^\r\n]*/g, '').trim();
+    if (!stripped) continue;
+    const withoutMode = stripped.replace(/^(?:INOUT|VARIADIC|IN|OUT)\s+/i, '').trim();
+    const nameMatch = withoutMode.match(/^"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+/);
+    if (!nameMatch) continue;
+    params.push({
+      name: nameMatch[1].toLowerCase(),
+      hasDefault: /\bDEFAULT\b|:=/i.test(withoutMode),
+    });
+  }
+  return params;
+}
+
+/**
+ * Extracts lowercase column names from a SQL `RETURNS TABLE (...)` signature, or `null`
+ * for non-table returns (`VOID`, `TRIGGER`, `BOOLEAN`, `TIMESTAMPTZ`, `SETOF ...`).
+ */
+function parseSqlReturnTableColumns(rawReturnType) {
+  const trimmed = String(rawReturnType || '').trim();
+  const tableMatch = trimmed.match(/^TABLE\s*\(/i);
+  if (!tableMatch) return null;
+  const openIdx = tableMatch[0].length - 1;
+  let cursor = openIdx + 1;
+  let depth = 1;
+  let inSingleQuote = false;
+  while (cursor < trimmed.length && depth > 0) {
+    const ch = trimmed[cursor];
+    if (ch === "'" && trimmed[cursor - 1] !== '\\') {
+      inSingleQuote = !inSingleQuote;
+    } else if (!inSingleQuote) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+    }
+    cursor++;
+  }
+  if (depth !== 0) return null;
+  const inner = trimmed.slice(openIdx + 1, cursor - 1);
+  const cols = [];
+  for (const rawCol of splitSqlTopLevelCommaList(inner)) {
+    const stripped = rawCol.replace(/--[^\r\n]*/g, '').trim();
+    if (!stripped) continue;
+    const colMatch = stripped.match(/^"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+/);
+    if (colMatch) cols.push(colMatch[1].toLowerCase());
+  }
+  return cols;
+}
 
 /**
  * Extracts table names, per-table column sets (`tableColumns`), indexes, triggers,
@@ -106,6 +196,7 @@ function extractSqlSchemaEntities(schemaSql) {
       cursor++;
     }
     if (depth !== 0) continue;
+    const rawArgs = content.slice(fnHeaderRegex.lastIndex, cursor - 1);
     const afterArgs = content.slice(cursor, cursor + 1500);
     const returnsMatch = afterArgs.match(/^\s*RETURNS\s+([\s\S]+?)\s+LANGUAGE\b/i);
     if (!returnsMatch) continue;
@@ -113,6 +204,8 @@ function extractSqlSchemaEntities(schemaSql) {
     functions.push({
       rawName: fnName,
       returnType,
+      params: parseSqlFunctionParams(rawArgs),
+      returnColumns: parseSqlReturnTableColumns(returnsMatch[1]),
     });
   }
 

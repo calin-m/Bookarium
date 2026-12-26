@@ -1,7 +1,7 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-10`  
+> **Last Synchronized**: `2026-12-25`  
 > **Target Subsystem**: `src/lib/gutenberg/` & `src/lib/epub/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
@@ -27,6 +27,7 @@ flowchart TD
     ExpShared --> ExpHtml["Standalone Web HTML (.html / export-html.ts)"]
     ExpShared --> ExpEpub["EPUB 3 Container (.epub / export-epub.ts + fflate)"]
     RichZip["EPUB / -h.zip Archive"] -->|"fflate + DOMParser Allowlist"| EpubReader["Sanitized Chapter AST (epub-reader.ts)"]
+    EpubReader --> EpubPag["Block Splitting & Rich Pagination (epub-pagination.ts)"]
     EpubReader --> EpubRenderer["Pure-JSX Rich Reader (EpubContentRenderer.tsx)"]
     EpubReader --> RichConvert["Rich Cross-Converter (export-rich-formats.ts: EPUB <-> HTML)"]
 ```
@@ -61,6 +62,7 @@ All limits, thresholds, and window sizes are centralized in `src/lib/gutenberg/t
 | `MAX_ARCHIVE_UNPACKED_BYTES` | `67108864` | Maximum total unpacked archive byte cap (64 MiB) preventing ZIP-bomb expansion |
 | `MAX_ARCHIVE_ENTRY_COUNT` | `2500` | Maximum ZIP entry count (2,500) permitted before aborting decompression |
 | `MAX_ARCHIVE_SPINE_ITEMS` | `500` | Maximum OPF `<spine>` entry count (500) permitted while parsing EPUB chapters |
+| `MAX_ARCHIVE_DOM_DEPTH` | `64` | Maximum DOM / AST recursion depth (`64`) permitted in `sanitizeDomNode` and `EpubContentRenderer` |
 
 ---
 
@@ -181,7 +183,7 @@ Defines `ChapterSection`, `DynamicBookPassage`, and the immutable `GUTENBERG_PAR
 
 ### `src/lib/epub/epub-reader.ts` — Bounded Client-Side EPUB / HTML-ZIP Reader Engine
 
-Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries / `500` spine items) via pre-decompression `fflate` filter bounds (blocking Windows drive paths, duplicate/stored size tampering, and unpacked overflow before inflating), enforces namespace-scoped `DOMParser` sanitization (`html`/`svg`/`math`, strict `xmlns`, safe `fill`/`stroke` colors, stray `<title>` drop, `epub-`-prefixed IDs & `#href`s) into pure React JSX chapter ASTs (`nonProse: true` on `<svg>`/`<math>`/`<img>`, magic-byte-verified raster-only `blob:` URLs), and paginates blocks.
+Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / `2,500` entries / `500` spine items) via pre-decompression `fflate` filter bounds (blocking Windows drive paths, duplicate/stored size tampering, and unpacked overflow before inflating), enforces namespace-scoped `DOMParser` sanitization (`html`/`svg`/`math`, strict `xmlns`, safe `fill`/`stroke` colors, stray `<title>` drop, `epub-`-prefixed IDs & `#href`s) into pure React JSX chapter ASTs (`nonProse: true` on `<svg>`/`<math>`/`<img>`, magic-byte-verified raster-only `blob:` URLs), and re-exports pure block pagination from `epub-pagination.ts`.
 
 **Exported Functions & Symbols:**
 
@@ -191,9 +193,22 @@ Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / 
 | `MAX_ARCHIVE_UNPACKED_BYTES` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_ENTRY_COUNT` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_SPINE_ITEMS` | `constant` | Exported constant / dictionary |
+| `MAX_ARCHIVE_DOM_DEPTH` | `constant` | Exported constant / dictionary |
 | `unzipBoundedArchive` | `(bytes)` | Decompresses `.epub` or `-h.zip` bytes via dynamically imported `fflate` under strict compressed (`MAX_ARCHIVE_COMPRESSED_BYTES`), unpacked (`MAX_ARCHIVE_UNPACKED_BYTES`), entry-count (`MAX_ARCHIVE_ENTRY_COUNT`), and path-traversal bounds. |
-| `extractProseTextFromNodes` | `(nodes)` | Collects normalized inline prose text from an `EpubNode[]` tree while excluding `nonProse` subtrees (`svg`, `math`, `img`) so annotation and TTS offsets stay 1:1. |
 | `parseRichArchive` | `(bytes, format, options)` | Unpacks and parses an `.epub` (OPF spine, NAV/NCX TOC) or `.html.zip` archive into allowlist-sanitized `EpubNode[]` chapters, optional embedded raster assets, and `revokeAssetUrls()`. |
+
+### `src/lib/epub/epub-pagination.ts` — Pure Zero-DOM EPUB / HTML-ZIP Block Splitting & Pagination Engine
+
+Collects sanitized `EpubNode[]` trees into logical `EpubBlock[]` segments (`collectBlocksFromNodes`), excludes `nonProse` subtrees (`svg`/`math`/`img`) during prose extraction (`extractProseTextFromNodes`), splits single-file HTML-ZIP documents on top-level `h1`/`h2` headings (`splitSingleHtmlBlocksIntoChapters`), and paginates blocks into cumulative `ChapterSection[]` slices (`paginateRichChapterBlocks`, `buildPaginatedRichChapters`).
+
+**Exported Functions & Symbols:**
+
+| Symbol | Signature | Contract / Rationale |
+|---|---|---|
+| `extractProseTextFromNodes` | `(nodes)` | Collects normalized inline prose text from an `EpubNode[]` tree while excluding `nonProse` subtrees (`svg`, `math`, `img`) so annotation and TTS offsets stay 1:1. |
+| `collectBlocksFromNodes` | `(nodes)` | Groups sanitized inline and block `EpubNode[]` trees into logical `EpubBlock[]` segments. |
+| `deriveChapterHeadingFromBlocks` | `(blocks, fallbackLabel)` | Derives a chapter heading from the opening `h1`–`h3` block when present, else falls back. |
+| `splitSingleHtmlBlocksIntoChapters` | `(blocks, startChapterId, fallbackTitle (optional))` | Splits a single-file HTML-ZIP block stream cleanly into chapters on top-level `h1`/`h2` headings. |
 | `paginateRichChapterBlocks` | `(blocks, fontSize (optional))` | Paginates a rich chapter's `EpubBlock[]` AST sequence by character budget into synchronized plain-text `pages` and JSX `richPages` arrays. |
 | `buildPaginatedRichChapters` | `(chapters, fontSize (optional))` | Maps parsed rich chapters through `paginateRichChapterBlocks` into `ChapterSection[]` with global cumulative `startPageNumber` coordinates and `richPagesByChapter`. |
 
@@ -254,7 +269,7 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 - Whenever `postBody` text follows `*** END OF THE PROJECT GUTENBERG EBOOK ... ***`, a dedicated license section (`id: 1`, `displayTitle: "Colophon & License"`) is appended with `preserveVerbatimTypography: true` (and serialized via `isValidExportCoverAsset`, `renderExportChapterHeaderXhtml`, and `renderBookTitlePageXhtml` with verbatim escaping inside `.html`/`.epub` exports without `_italic_` -> `<em>` mutation) to guarantee 100% Project Gutenberg Section `1.E.1`/`1.E.6` trademark and license compliance.
 
 ### 8. Rich Archive (`.epub` / `.html.zip`) Parsing, Sanitization & Cross-Conversion (`src/lib/epub/`)
-- **Pre-Decompression Zip-Bomb & Path-Traversal Defense (`unzipBoundedArchive`)**: Rejects compressed payloads exceeding `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), unpacked totals above `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), archives above `MAX_ARCHIVE_ENTRY_COUNT` (`2,500` entries), `<spine>` lists exceeding `MAX_ARCHIVE_SPINE_ITEMS` (`500` items), stored-entry `size !== originalSize` header mismatches, duplicate normalized entries, and any `..`, backslash, or drive/root-prefixed ZIP entry paths inside the pre-inflation `fflate` `filter` callback.
+- **Pre-Decompression Zip-Bomb & Path-Traversal Defense (`unzipBoundedArchive`)**: Rejects compressed payloads exceeding `MAX_ARCHIVE_COMPRESSED_BYTES` (`25 MiB`), unpacked totals above `MAX_ARCHIVE_UNPACKED_BYTES` (`64 MiB`), archives above `MAX_ARCHIVE_ENTRY_COUNT` (`2,500` entries), `<spine>` lists exceeding `MAX_ARCHIVE_SPINE_ITEMS` (`500` items), `MAX_ARCHIVE_DOM_DEPTH` (`64`) nested DOM/AST recursion, stored-entry and DEFLATE unpacked `size !== originalSize` header mismatches, duplicate normalized entries, and any `..`, backslash, or drive/root-prefixed ZIP entry paths inside the pre-inflation `fflate` `filter` callback.
 - **Namespace-Scoped Pure-JSX `DOMParser` Allowlist & Raster-Only Images (`parseRichArchive`, `EpubContentRenderer.tsx`)**: Parses EPUB OPF/NCX/NAV spines and HTML-ZIP chapters strictly through a namespace-scoped (`html` / `svg` / `math`) element/attribute allowlist into pure React JSX AST nodes (zero `dangerouslySetInnerHTML`, `<script>`, `<iframe>`, `on*` handlers, `@font-face`, stray HTML `<title>` nodes, or external `http(s):` media; strict `xmlns`, SVG-safe `fill`/`stroke` hex/color literals banning `url(...)`, and `epub-`-prefixed IDs/`#href`s scoped via `containerRef.current?.contains` in `EpubContentRenderer`); tags `<svg>`, `<math>`, and `<img>` elements as `nonProse: true` so prose quote/TTS extractors skip graphic/math markup; and maps magic-byte-verified raster images (`jpeg`/`png`/`gif`/`webp`) to tracked `blob:` URLs revoked cleanly by `useRichBookArchive` on unmount.
 - **Paginated Rich Virtual Spread & Browser Cross-Conversion (`buildPaginatedRichChapters`, `export-rich-formats.ts`, `export-html.ts`)**: Paginates sanitized chapter block trees (`MAX_DECODED_CHAPTER_HTML_BYTES = 1 MiB`) to fit dynamic `fontSize` / reading mode without splitting atomic figures/tables, and cross-converts cached/fetched `.epub` and `-h.zip` archives into strict CSP-hardened (`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';">`) offline `.html` (`buildRichHtmlFromArchive`) or EPUB 3 `.epub` (`buildEpubFromHtmlZipArchive`) packages.
 

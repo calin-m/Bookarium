@@ -29,9 +29,11 @@ import {
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   filterValidBookPassages,
+  mapQuotePoolRowsToCatalogBooks,
   sortQuoteEnrichedBooksDeterministically,
   selectRotatingQuotePoolCandidateIds,
   QUOTE_POOL_COLUMNS,
+  QUOTE_POOL_ID_SCAN_SPECS,
   DEFAULT_QUOTE_POOL_LIMIT,
   DEFAULT_QUOTE_POOL_WINDOW_MS as QUOTE_POOL_CACHE_TTL_MS,
 } from '@/lib/catalog/catalog-mappers';
@@ -350,14 +352,9 @@ export function usePrefetchNextPage(
       });
     };
 
-    const win = window as unknown as {
-      requestIdleCallback?: (cb: () => void) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-
-    if (typeof win.requestIdleCallback === 'function' && typeof win.cancelIdleCallback === 'function') {
-      const handle = win.requestIdleCallback(prefetch);
-      return () => win.cancelIdleCallback?.(handle);
+    if (typeof window.requestIdleCallback === 'function' && typeof window.cancelIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(prefetch);
+      return () => window.cancelIdleCallback(handle);
     } else {
       const timer = setTimeout(prefetch, 400);
       return () => clearTimeout(timer);
@@ -634,13 +631,8 @@ export async function fetchQuoteEnrichedBooks(
         ...FEATURED_HERO_BOOKS.map((b) => b.id),
         ...LITERARY_QUOTES.map((q) => q.bookId),
       ]);
-      const idScanSpecs = [
-        { col: 'download_count', scanLimit: 500 },
-        { col: 'id', scanLimit: 64 },
-      ] as const;
-
       const scanResults = await Promise.all(
-        idScanSpecs.map(async (spec) => {
+        QUOTE_POOL_ID_SCAN_SPECS.map(async (spec) => {
           let idSelect = supabase.from('books').select('id');
           if (idSelect && typeof idSelect.eq === 'function') {
             idSelect = idSelect.eq('copyright', false);
@@ -691,44 +683,10 @@ export async function fetchQuoteEnrichedBooks(
         return readCachedQuoteEnrichedBooks(boundedLimit)?.books ?? [];
       }
 
-      const books: CatalogBook[] = [];
-      for (const row of data) {
-        if (!row || typeof row.id !== 'number' || typeof row.title !== 'string') continue;
-        if (
-          row.copyright === true ||
-          (row.content_format && row.content_format !== 'txt')
-        ) {
-          continue;
-        }
-        const rowWithQuotes = row as { quotes?: unknown; quote0?: unknown; quote1?: unknown };
-        const rawQuotes = Array.isArray(rowWithQuotes.quotes)
-          ? rowWithQuotes.quotes
-          : [rowWithQuotes.quote0, rowWithQuotes.quote1].filter(Boolean);
-        const validPassages = filterValidBookPassages(rawQuotes);
-        if (validPassages.length === 0) continue;
-
-        books.push({
-          id: row.id,
-          title: row.title,
-          authors: Array.isArray(row.authors)
-            ? (row.authors as unknown as CatalogBook['authors'])
-            : [],
-          translators: Array.isArray(row.translators)
-            ? (row.translators as unknown as CatalogBook['translators'])
-            : [],
-          subjects: Array.isArray(row.subjects) ? row.subjects : [],
-          bookshelves: Array.isArray((row as { bookshelves?: string[] }).bookshelves)
-            ? ((row as { bookshelves: string[] }).bookshelves)
-            : [],
-          languages: Array.isArray(row.languages) ? row.languages : ['en'],
-          copyright: typeof row.copyright === 'boolean' ? row.copyright : false,
-          media_type: 'Text',
-          content_format: 'txt',
-          formats: {},
-          download_count: typeof row.download_count === 'number' ? row.download_count : 0,
-          quotes: validPassages.slice(0, 2),
-        });
-      }
+      const books = mapQuotePoolRowsToCatalogBooks(
+        data as ReadonlyArray<Record<string, unknown>>,
+        { txtOnly: true }
+      );
       const sortedBooks = sortQuoteEnrichedBooksDeterministically(books);
       if (sortedBooks.length > 0) {
         writeCachedQuoteEnrichedBooks(sortedBooks);

@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -9,19 +10,17 @@ import {
   Download,
   Library,
   Heart,
-  Sparkles,
   X,
   CheckCircle2,
-  AlertTriangle,
   Trash2,
-  WifiOff,
   Handshake,
 } from 'lucide-react';
 import { OfflineToggleIconButton } from '@/components/ui/OfflineToggleIconButton';
 import type { CatalogBook } from '@/types/book.types';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
+import { useShallow } from 'zustand/react/shallow';
 import { useReaderStore } from '@/stores/useReaderStore';
-import { useHydratedBookshelf } from '@/stores/useBookshelfStore';
+import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useFellowshipStore, resolveBookSymposiumState } from '@/stores/useFellowshipStore';
 import { useBookCopyright } from '@/hooks/useBookCopyright';
@@ -32,10 +31,9 @@ import { StarRating } from '@/components/ui/StarRating';
 import { ReadingStatusSelector } from '@/components/bookshelf/ReadingStatusSelector';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import { RemoveCollectionBookModal, type CollectionRemovalType } from '@/components/ui/RemoveCollectionBookModal';
 import { ShelfBookCoverPreview, type ShelfCoverAura } from './ShelfBookCoverPreview';
 import { resolveSpineFormatBadgeLabel } from '@/config/spine-styles';
@@ -98,34 +96,40 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
   const { isOffline: isNetworkOffline } = useNetworkStatus();
   const isUnavailableOffline = isNetworkOffline && !isOffline;
 
-  const {
-    isSaved: storeIsSaved,
-    isFavorite: storeIsFavorite,
-    toggleSaveBook,
-    toggleFavoriteBook,
-    bookRatings,
-    bookStatuses,
-    setBookRating,
-    setReadingStatus,
-  } = useHydratedBookshelf();
+  const selectedBookId = selectedMobileBook?.id ?? null;
+  const storeIsSaved = useBookshelfStore((s) =>
+    selectedBookId !== null ? s.savedBooks.some((b) => b.id === selectedBookId) : false
+  );
+  const storeIsFavorite = useBookshelfStore((s) =>
+    selectedBookId !== null ? s.favoriteBooks.some((b) => b.id === selectedBookId) : false
+  );
+  const rawRating = useBookshelfStore((s) =>
+    selectedBookId !== null ? (s.bookRatings[selectedBookId] ?? null) : null
+  );
+  const rawStatus = useBookshelfStore((s) =>
+    selectedBookId !== null ? (s.bookStatuses[selectedBookId] ?? null) : null
+  );
+  const { toggleSaveBook, toggleFavoriteBook, setBookRating, setReadingStatus } =
+    useBookshelfStore(
+      useShallow((s) => ({
+        toggleSaveBook: s.toggleSaveBook,
+        toggleFavoriteBook: s.toggleFavoriteBook,
+        setBookRating: s.setBookRating,
+        setReadingStatus: s.setReadingStatus,
+      }))
+    );
 
-  const effectiveIsSaved = isSaved !== undefined
-    ? isSaved
-    : selectedMobileBook
-    ? storeIsSaved(selectedMobileBook.id)
-    : false;
+  const effectiveIsSaved =
+    isSaved !== undefined ? isSaved : hasMounted ? storeIsSaved : false;
 
-  const effectiveIsFavorite = isFavorite !== undefined
-    ? isFavorite
-    : selectedMobileBook
-    ? storeIsFavorite(selectedMobileBook.id)
-    : false;
+  const effectiveIsFavorite =
+    isFavorite !== undefined ? isFavorite : hasMounted ? storeIsFavorite : false;
 
   const handleToggleSave = onToggleSave || toggleSaveBook;
   const handleToggleFavorite = onToggleFavorite || toggleFavoriteBook;
 
-  const currentRating = selectedMobileBook ? bookRatings[selectedMobileBook.id] ?? null : null;
-  const currentStatus = selectedMobileBook ? bookStatuses[selectedMobileBook.id] ?? null : null;
+  const currentRating = hasMounted ? rawRating : null;
+  const currentStatus = hasMounted ? rawStatus : null;
   const isCuratable = activeView === undefined || activeView === 'bookshelf';
 
   const { country, evaluation, isRestricted, ruleDescription, reason, publicDomainYear } = useBookCopyright(selectedMobileBook);
@@ -230,26 +234,24 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-primary">
                       {isRestricted ? (
-                        <span
-                          className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
-                          data-testid={`mobile-restricted-badge-${selectedMobileBook.id}`}
-                        >
-                          <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                          <span>Protected ({country})</span>
-                        </span>
+                        <BookStatusBadge
+                          status="restricted"
+                          variant="topline"
+                          country={country}
+                          size="md"
+                          iconClassName="text-amber-500"
+                          testId={`mobile-restricted-badge-${selectedMobileBook.id}`}
+                        />
                       ) : isUnavailableOffline ? (
-                        <span
-                          className="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-semibold"
-                          data-testid={`mobile-offline-unavailable-badge-${selectedMobileBook.id}`}
-                        >
-                          <WifiOff className="w-3 h-3 text-amber-500 shrink-0" />
-                          <span>Not Downloaded</span>
-                        </span>
+                        <BookStatusBadge
+                          status="offline"
+                          variant="topline"
+                          size="md"
+                          iconClassName="text-amber-500"
+                          testId={`mobile-offline-unavailable-badge-${selectedMobileBook.id}`}
+                        />
                       ) : (
-                        <>
-                          <Sparkles className="w-3 h-3" />
-                          <span>Public Domain</span>
-                        </>
+                        <BookStatusBadge status="public-domain" variant="topline" size="md" />
                       )}
                       {formatBadgeLabel && (
                         <span className="text-[9px] font-mono font-semibold uppercase px-1.5 py-[1px] rounded bg-muted/80 text-muted-foreground border border-border">
@@ -279,23 +281,40 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <CopyBookLinkBlock
-                      bookId={selectedMobileBook.id}
-                      testId={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
-                      tooltipText={`${selectedMobileBook.title} — by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                      ariaLabel={`Copy link to ${selectedMobileBook.title} by ${formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}`}
-                      className="rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/60"
-                    >
-                      <h3 className="font-serif font-bold text-base text-foreground group-hover/copy:text-primary transition-colors line-clamp-4 leading-snug">
-                        {selectedMobileBook.title}
+                    <div className="rounded-md -mx-1 px-1 py-0.5">
+                      <h3 className="font-serif font-bold text-base text-foreground line-clamp-4 leading-snug">
+                        {!isNetworkOffline ? (
+                          <Link
+                            href={ROUTES.COMPENDIUM_BOOK(selectedMobileBook.id)}
+                            prefetch={false}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onClose();
+                            }}
+                            className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                          >
+                            {selectedMobileBook.title}
+                          </Link>
+                        ) : (
+                          <span>{selectedMobileBook.title}</span>
+                        )}
                       </h3>
-                      <p className="text-xs text-muted-foreground font-sans flex items-center flex-wrap leading-snug mt-0.5">
-                        <span className="line-clamp-2">
-                          {formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}
+                      <div className="text-xs text-muted-foreground font-sans flex items-center flex-wrap leading-snug mt-0.5 gap-0.5">
+                        <span className="line-clamp-2 min-w-0">
+                          <CompendiumAuthorLinks
+                            authors={selectedMobileBook.authors}
+                            isOffline={isNetworkOffline}
+                            onNavigate={onClose}
+                          />
                         </span>
-                        <CopyBookLinkIndicator bookId={selectedMobileBook.id} />
-                      </p>
-                    </CopyBookLinkBlock>
+                        <CopyBookLinkButton
+                          bookId={selectedMobileBook.id}
+                          title={selectedMobileBook.title}
+                          author={formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}
+                          testId={`mobile-modal-copy-meta-${selectedMobileBook.id}`}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <button

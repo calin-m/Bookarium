@@ -103,7 +103,10 @@ describe('useRichBookArchive', () => {
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.chapters[0].title).toBe('Network Chapter');
-    expect(fetchSpy).toHaveBeenCalledWith('/api/books/content?id=4003&type=html_zip');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/books/content?id=4003&type=html_zip',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     unmount();
 
     // Offline EPUB archiveBlob bypasses fetch
@@ -205,5 +208,36 @@ describe('useRichBookArchive', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+  });
+
+  it('aborts archive fetch on query unmount without falling back to IndexedDB', async () => {
+    vi.mocked(offlineStorage.getOfflineBookRecord).mockClear();
+    vi.mocked(offlineStorage.getOfflineBookRecord).mockResolvedValueOnce(null);
+
+    let capturedSignal: AbortSignal | undefined;
+    let rejectFetch: ((err: unknown) => void) | undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async (_url, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return await new Promise<Response>((_resolve, reject) => {
+        rejectFetch = reject;
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Cancelled archive fetch', 'AbortError'));
+        });
+      });
+    });
+
+    const { unmount } = renderHook(() => useRichBookArchive(4020, 'epub'), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(capturedSignal).toBeInstanceOf(AbortSignal);
+
+    unmount();
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    // Ensure reject handler ran cleanly and error-path IDB fallback was never invoked
+    rejectFetch?.(new DOMException('Cancelled archive fetch', 'AbortError'));
+    await Promise.resolve();
+    expect(vi.mocked(offlineStorage.getOfflineBookRecord)).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
   });
 });

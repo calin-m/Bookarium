@@ -9,7 +9,7 @@
 import { cache } from 'react';
 import type { CatalogBook, CatalogResponse } from '@/types/book.types';
 import type { CatalogTaxonomyItem, TaxonomyKind } from '@/types/catalog.types';
-import type { Database, DatabaseBook } from '@/types/database.types';
+import type { Database } from '@/types/database.types';
 import { cookies, headers } from 'next/headers';
 import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import {
@@ -45,6 +45,7 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   CATALOG_METADATA_COLUMNS,
   mapDatabaseBookToCatalogBook,
+  type CatalogMetadataRow,
 } from './catalog-mappers';
 
 export const SSR_HUB_BOOK_LIMIT = 24;
@@ -103,7 +104,7 @@ async function queryFacetHubBooksWithFallback(
     error: { message?: string } | null;
   }>,
   errorLabel: string
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   if (typeof supabase.rpc === 'function') {
     const rpcBuilder = supabase.rpc('query_books_by_facet', rpcParams);
     const executable =
@@ -117,7 +118,7 @@ async function queryFacetHubBooksWithFallback(
         : []) as Database['public']['Functions']['query_books_by_facet']['Returns'];
       return rows.map((row) => {
         const { total_count: _total, ...bookRow } = row;
-        return bookRow as unknown as DatabaseBook;
+        return bookRow;
       });
     }
     if (error.code !== 'PGRST202') {
@@ -129,17 +130,17 @@ async function queryFacetHubBooksWithFallback(
   if (error) {
     throw new Error(error.message || errorLabel);
   }
-  return (data || []) as unknown as DatabaseBook[];
+  return Array.isArray(data) ? (data as CatalogMetadataRow[]) : [];
 }
 
 function mapAndFilterRowsForJurisdiction(
-  rows: unknown[],
+  rows: ReadonlyArray<CatalogMetadataRow>,
   countryCode: string
 ): CatalogBook[] {
   const mapped: CatalogBook[] = [];
   for (const raw of rows) {
     if (!raw || typeof raw !== 'object') continue;
-    const book = mapDatabaseBookToCatalogBook(raw as DatabaseBook);
+    const book = mapDatabaseBookToCatalogBook(raw);
     if (book.copyright === true || book.content_format === 'none') continue;
     if (isBookPublicDomainInJurisdiction(book, countryCode).isAllowed) {
       mapped.push(book);
@@ -149,7 +150,7 @@ function mapAndFilterRowsForJurisdiction(
 }
 
 interface CachedHomeCatalogBatch {
-  rows: DatabaseBook[];
+  rows: CatalogMetadataRow[];
   totalCount: number | null;
   latencyMs: number;
 }
@@ -184,7 +185,7 @@ async function querySsrHomeCatalogRaw(
     (typeof performance !== 'undefined' ? performance.now() : Date.now()) - queryStartMs;
 
   return {
-    rows: (data || []) as unknown as DatabaseBook[],
+    rows: (data || []) as CatalogMetadataRow[],
     totalCount: typeof count === 'number' ? count : null,
     latencyMs: Math.max(1, Math.round(elapsedMs)),
   };
@@ -238,7 +239,7 @@ async function queryGenreHubBooksRaw(
   slug: string,
   jurisdictionRule: JurisdictionRule,
   page: number = 1
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   const hub = getGenreHubBySlug(slug);
   if (!hub) return [];
 
@@ -272,7 +273,7 @@ async function queryGenreHubBooksRaw(
     throw new Error(error.message || `Failed to load genre hub books for ${slug}.`);
   }
 
-  return (data || []) as unknown as DatabaseBook[];
+  return (data || []) as CatalogMetadataRow[];
 }
 
 const fetchCachedGenreHubRows = createOptionalDataCache(
@@ -329,7 +330,7 @@ export async function fetchGenreHubBooks(
 async function queryLanguageHubBooksRaw(
   code: string,
   jurisdictionRule: JurisdictionRule
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   const hub = getLanguageHubByCode(code);
   if (!hub) return [];
 
@@ -381,7 +382,7 @@ async function queryLanguageHubBooksRaw(
     throw new Error(error.message || `Failed to load language hub books for ${code}.`);
   }
 
-  return (data || []) as unknown as DatabaseBook[];
+  return (data || []) as CatalogMetadataRow[];
 }
 
 const fetchCachedLanguageHubRows = createOptionalDataCache(
@@ -470,7 +471,7 @@ async function queryCatalogTaxonomiesByKindRaw(
     throw new Error(error.message || `Failed to load catalog taxonomies (${kind}).`);
   }
 
-  return Array.isArray(data) ? (data as unknown as CatalogTaxonomyItem[]) : [];
+  return Array.isArray(data) ? data : [];
 }
 
 const fetchCachedCatalogTaxonomiesByKind = createOptionalDataCache(
@@ -539,7 +540,7 @@ async function queryCollectionHubBooksRaw(
   rawValue: string,
   jurisdictionRule: JurisdictionRule,
   page: number = 1
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   if (!rawValue) return [];
   const supabase = createClient();
   const currentYear = new Date().getFullYear();
@@ -640,7 +641,7 @@ async function queryAuthorHubBooksRaw(
   authorSlug: string,
   authorSearchTerms: string,
   jurisdictionRule: JurisdictionRule
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   if (!authorSlug || !authorSearchTerms) return [];
   const supabase = createClient();
   const baseQuery = supabase
@@ -667,7 +668,7 @@ async function queryAuthorHubBooksRaw(
   if (error) {
     throw new Error(error.message || `Failed to load author hub books (${authorSlug}).`);
   }
-  return (data || []) as unknown as DatabaseBook[];
+  return (data || []) as CatalogMetadataRow[];
 }
 
 const fetchCachedAuthorHubRows = createOptionalDataCache(
@@ -719,7 +720,7 @@ export async function fetchAuthorHubBooks(
 async function queryEraHubBooksRaw(
   slug: string,
   jurisdictionRule: JurisdictionRule
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   const hub = getEraHubBySlug(slug);
   if (!hub) return [];
   const supabase = createClient();
@@ -745,7 +746,7 @@ async function queryEraHubBooksRaw(
   if (error) {
     throw new Error(error.message || `Failed to load era hub books (${slug}).`);
   }
-  return (data || []) as unknown as DatabaseBook[];
+  return (data || []) as CatalogMetadataRow[];
 }
 
 const fetchCachedEraHubRows = createOptionalDataCache(
@@ -810,7 +811,7 @@ export async function fetchEraHubBooks(
 async function queryPopularBooksRaw(
   jurisdictionRule: JurisdictionRule,
   page: number = 1
-): Promise<DatabaseBook[]> {
+): Promise<CatalogMetadataRow[]> {
   const supabase = createClient();
   const baseQuery = supabase
     .from('books')
@@ -834,7 +835,7 @@ async function queryPopularBooksRaw(
   if (error) {
     throw new Error(error.message || 'Failed to load popular public-domain books.');
   }
-  return (data || []) as unknown as DatabaseBook[];
+  return (data || []) as CatalogMetadataRow[];
 }
 
 const fetchCachedPopularBooksRows = createOptionalDataCache(

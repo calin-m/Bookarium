@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useReaderStore, getActiveReadingCount, useHydratedReader } from './useReaderStore';
+import {
+  useReaderStore,
+  getActiveReadingCount,
+  useHydratedReader,
+  useHydratedReaderAppearance,
+} from './useReaderStore';
 import { useAuthStore } from './useAuthStore';
 import { mockBooks } from '@/mocks/handlers';
 
@@ -198,7 +203,7 @@ describe('useReaderStore', () => {
       expect(mockUpsert).not.toHaveBeenCalled();
 
       // Complete 12000ms debounce
-      vi.advanceTimersByTime(12_000);
+      await vi.advanceTimersByTimeAsync(12_000);
 
       expect(mockFrom).toHaveBeenCalledWith('reading_progress');
       expect(mockUpsert).toHaveBeenCalledTimes(1);
@@ -277,7 +282,7 @@ describe('useReaderStore', () => {
       useReaderStore.getState().setProgress(1342, 10);
       useReaderStore.getState().saveReadingPosition(1342, pos);
 
-      vi.advanceTimersByTime(12_000);
+      await vi.advanceTimersByTimeAsync(12_000);
 
       expect(useReaderStore.getState().readingPositions[1342]).toMatchObject({
         bookTitle: 'Pride and Prejudice',
@@ -2390,6 +2395,37 @@ describe('useReaderStore', () => {
       expect(lteMock).toHaveBeenCalledWith('scroll_offset', 1);
       expect(isMock).toHaveBeenCalledWith('bookmark_text', null);
     });
+  });
+
+  it('useHydratedReaderAppearance ignores high-frequency readingPositions, readingProgress, and mobile tray updates', () => {
+    let renderCount = 0;
+    const { result } = renderHook(() => {
+      renderCount += 1;
+      return useHydratedReaderAppearance();
+    });
+
+    expect(result.current.hasMounted).toBe(true);
+    const rendersAfterMount = renderCount;
+
+    act(() => {
+      useReaderStore.getState().setProgress(1342, 42);
+      useReaderStore.getState().saveReadingPosition(1342, {
+        chapterIndex: 2,
+        chapterPage: 4,
+        globalPage: 12,
+        lastReadAt: new Date().toISOString(),
+      });
+      useReaderStore.getState().setMobileTrayOpen(true);
+    });
+
+    expect(renderCount).toBe(rendersAfterMount);
+
+    act(() => {
+      useReaderStore.getState().setFontSize(22);
+    });
+
+    expect(renderCount).toBeGreaterThan(rendersAfterMount);
+    expect(result.current.fontSize).toBe(22);
   });
 });
 

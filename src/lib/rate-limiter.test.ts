@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   InMemoryRateLimiter,
   booksApiRateLimiter,
+  catalogTaxonomiesRateLimiter,
   bookContentRateLimiter,
   bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
@@ -180,6 +181,7 @@ describe('InMemoryRateLimiter', () => {
 
   it('exports mode-scoped global singletons with calibrated thresholds', () => {
     booksApiRateLimiter.reset();
+    catalogTaxonomiesRateLimiter.reset();
     bookContentRateLimiter.reset();
     bookContentUnverifiedRateLimiter.reset();
     bookCardRateLimiter.reset();
@@ -188,12 +190,20 @@ describe('InMemoryRateLimiter', () => {
     authCallbackRateLimiter.reset();
 
     expect(booksApiRateLimiter.check('ip-1').limit).toBe(60);
+    expect(catalogTaxonomiesRateLimiter.check('ip-1').limit).toBe(60);
     expect(bookContentRateLimiter.check('ip-1').limit).toBe(25);
     expect(bookContentUnverifiedRateLimiter.check('ip-1').limit).toBe(8);
     expect(bookCardRateLimiter.check('ip-1').limit).toBe(20);
     expect(bookCoverRateLimiter.check('ip-1').limit).toBe(90);
     expect(profileCardRateLimiter.check('ip-1').limit).toBe(20);
     expect(authCallbackRateLimiter.check('ip-1').limit).toBe(15);
+
+    // Exhausting catalogTaxonomiesRateLimiter (60/min) does not starve booksApiRateLimiter
+    for (let i = 1; i < 60; i++) {
+      expect(catalogTaxonomiesRateLimiter.check('ip-1').success).toBe(true);
+    }
+    expect(catalogTaxonomiesRateLimiter.check('ip-1').success).toBe(false);
+    expect(booksApiRateLimiter.check('ip-1').success).toBe(true);
 
     // Exhausting bookCardRateLimiter (20/min) or bookContentUnverifiedRateLimiter (8/min) does not starve verified readers or other buckets
     for (let i = 1; i < 20; i++) {

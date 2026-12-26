@@ -1,33 +1,24 @@
 'use client';
 
-import React, { useState, useRef, useId, useCallback, useEffect } from 'react';
+import React, { useRef, useId } from 'react';
 import Link from 'next/link';
-import { X, Mail, Lock, User as UserIcon, Sparkles, AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Check } from 'lucide-react';
+import { X, Mail, User as UserIcon, Sparkles, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore, type AuthModalView } from '@/stores/useAuthStore';
-import { useBookshelfStore } from '@/stores/useBookshelfStore';
-import { useCooldownTimer } from '@/hooks/useCooldownTimer';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { type AuthModalView } from '@/stores/useAuthStore';
+import { useAuthModalController } from '@/hooks/useAuthModalController';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { Button } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
-import { PasswordStrengthMeter } from '@/components/ui/PasswordStrengthMeter';
-import {
-  generateStrongPassword as generatePasswordUtil,
-  evaluatePasswordStrength,
-  MIN_PASSWORD_LENGTH,
-} from '@/lib/password';
 import { ContentCrossfade } from '@/components/motion/ContentCrossfade';
 import { motion, AnimatePresence } from 'framer-motion';
 import { motionTokens } from '@/components/motion/motion-config';
 import { EmailSentView } from './EmailSentView';
 import { GoogleBrandIcon } from './GoogleBrandIcon';
+import { AuthPasswordFields } from './AuthPasswordFields';
 import {
   TurnstileWidget,
-  getTurnstileSiteKey,
   type TurnstileWidgetHandle,
   type TurnstileRenderOptions,
   type TurnstileApi,
@@ -59,6 +50,10 @@ export const AUTH_VIEW_CONFIG: Record<AuthModalView, { title: string; descriptio
 };
 
 export const AuthModal: React.FC = () => {
+  const titleId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+
   const {
     isAuthModalOpen,
     authModalView,
@@ -67,273 +62,48 @@ export const AuthModal: React.FC = () => {
     closeAuthModal,
     setAuthModalView,
     setError,
-    signInWithPassword,
-    signUpWithPassword,
-    signInWithOtp,
-    signInWithOAuth,
-    resetPasswordForEmail,
-    resendVerificationEmail,
-  } = useAuthStore(
-    useShallow((s) => ({
-      isAuthModalOpen: s.isAuthModalOpen,
-      authModalView: s.authModalView,
-      error: s.error,
-      statusMessage: s.statusMessage,
-      closeAuthModal: s.closeAuthModal,
-      setAuthModalView: s.setAuthModalView,
-      setError: s.setError,
-      signInWithPassword: s.signInWithPassword,
-      signUpWithPassword: s.signUpWithPassword,
-      signInWithOtp: s.signInWithOtp,
-      signInWithOAuth: s.signInWithOAuth,
-      resetPasswordForEmail: s.resetPasswordForEmail,
-      resendVerificationEmail: s.resendVerificationEmail,
-    }))
-  );
-
-  const syncWithCloud = useBookshelfStore((s) => s.syncWithCloud);
-
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const {
-    copiedKey: copiedPasswordKey,
-    setCopiedKey: setCopiedPasswordKey,
-    triggerCopied: triggerCopiedPassword,
-  } = useCopyFeedback<'password'>(2500);
-  const copiedPassword = copiedPasswordKey === 'password';
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isOAuthSubmitting, setIsOAuthSubmitting] = useState(false);
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
-  const [verificationEmailSent, setVerificationEmailSent] = useState(false);
-  const [resetPasswordSent, setResetPasswordSent] = useState(false);
-  const [isResending, setIsResending] = useState(false);
-  const [resendSuccess, setResendSuccess] = useState(false);
-  const {
-    secondsLeft: resendCooldown,
-    startCooldown: startResendCooldown,
-    resetCooldown: resetResendCooldown,
-  } = useCooldownTimer();
-  const [honeypot, setHoneypot] = useState('');
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [resendNotice, setResendNotice] = useState<string | null>(null);
-  const [prevIsAuthModalOpen, setPrevIsAuthModalOpen] = useState(isAuthModalOpen);
-
-  const resetTransientFormState = useCallback(() => {
-    setEmail('');
-    setPassword('');
-    setConfirmPassword('');
-    setFullName('');
-    setShowPassword(false);
-    setCopiedPasswordKey(null);
-    setMagicLinkSent(false);
-    setVerificationEmailSent(false);
-    setResetPasswordSent(false);
-    setIsResending(false);
-    setResendSuccess(false);
-    resetResendCooldown();
-    setHoneypot('');
-    setCaptchaToken(null);
-    setAgreedToTerms(false);
-    setResendNotice(null);
-  }, [resetResendCooldown, setCopiedPasswordKey]);
-
-  if (isAuthModalOpen !== prevIsAuthModalOpen) {
-    setPrevIsAuthModalOpen(isAuthModalOpen);
-    if (isAuthModalOpen) {
-      resetTransientFormState();
-    }
-  }
-
-  const turnstileSiteKey = getTurnstileSiteKey();
-  const titleId = useId();
-  const cardRef = useRef<HTMLDivElement>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
-  const resendSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!isAuthModalOpen && resendSuccessTimerRef.current !== null) {
-      clearTimeout(resendSuccessTimerRef.current);
-      resendSuccessTimerRef.current = null;
-    }
-  }, [isAuthModalOpen]);
-
-  useEffect(() => {
-    return () => {
-      if (resendSuccessTimerRef.current !== null) {
-        clearTimeout(resendSuccessTimerRef.current);
-        resendSuccessTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  const resetTurnstileWidget = useCallback(() => {
-    setCaptchaToken(null);
-    turnstileRef.current?.reset();
-  }, []);
-
-  const handleTurnstileTokenChange = useCallback((token: string | null) => {
-    setCaptchaToken(token);
-    if (token) {
-      setResendNotice(null);
-    }
-  }, []);
+    email,
+    setEmail,
+    password,
+    setPassword,
+    confirmPassword,
+    setConfirmPassword,
+    fullName,
+    setFullName,
+    showPassword,
+    setShowPassword,
+    copiedPassword,
+    isSubmitting,
+    isOAuthSubmitting,
+    magicLinkSent,
+    setMagicLinkSent,
+    verificationEmailSent,
+    setVerificationEmailSent,
+    resetPasswordSent,
+    setResetPasswordSent,
+    isResending,
+    resendSuccess,
+    resendCooldown,
+    honeypot,
+    setHoneypot,
+    agreedToTerms,
+    setAgreedToTerms,
+    resendNotice,
+    resetTransientFormState,
+    handleTurnstileTokenChange,
+    handleResendVerification,
+    generateStrongPassword,
+    strength,
+    handleSubmit,
+    handleOAuth,
+    authContentKey,
+  } = useAuthModalController({ turnstileRef });
 
   useDialogFocusTrap({
     isOpen: isAuthModalOpen,
     containerRef: cardRef,
     onClose: closeAuthModal,
   });
-
-  const handleResendVerification = async (tokenOverride?: string) => {
-    if (!email || isResending || resendCooldown > 0) return;
-    const resolvedToken =
-      typeof tokenOverride === 'string' && tokenOverride.length > 0
-        ? tokenOverride
-        : captchaToken;
-    if (turnstileSiteKey && !resolvedToken) {
-      setResendNotice('Please complete the security check below before resending.');
-      return;
-    }
-
-    setResendNotice(null);
-    setIsResending(true);
-    setError(null);
-    setResendSuccess(false);
-
-    try {
-      const { error: resendErr } = resolvedToken
-        ? await resendVerificationEmail(email, resolvedToken)
-        : await resendVerificationEmail(email);
-      if (resendErr) {
-        setError(resendErr.message);
-      } else {
-        setResendSuccess(true);
-        startResendCooldown(60);
-        if (resendSuccessTimerRef.current !== null) {
-          clearTimeout(resendSuccessTimerRef.current);
-        }
-        resendSuccessTimerRef.current = setTimeout(() => {
-          resendSuccessTimerRef.current = null;
-          setResendSuccess(false);
-        }, 5000);
-      }
-    } catch {
-      setError('Failed to resend verification email. Please try again.');
-    } finally {
-      setIsResending(false);
-      resetTurnstileWidget();
-    }
-  };
-
-  const generateStrongPassword = () => {
-    const result = generatePasswordUtil();
-    setPassword(result);
-    setConfirmPassword(result);
-    setShowPassword(true);
-
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      Promise.resolve(navigator.clipboard.writeText(result)).catch(() => {});
-      triggerCopiedPassword('password');
-    }
-  };
-
-  const strength = evaluatePasswordStrength(password);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (honeypot.trim().length > 0) {
-      setError('Automated submission blocked.');
-      return;
-    }
-
-    if (turnstileSiteKey && !captchaToken) {
-      setError('Please complete the security verification check.');
-      return;
-    }
-
-    if (authModalView === 'sign_up') {
-      if (password.length < MIN_PASSWORD_LENGTH) {
-        setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Passwords do not match.');
-        return;
-      }
-      if (!agreedToTerms) {
-        setError('Please agree to the Terms of Service and confirm you meet the minimum age requirement.');
-        return;
-      }
-    }
-
-    setIsSubmitting(true);
-
-    try {
-      const tokenArg = captchaToken || undefined;
-      if (authModalView === 'sign_in') {
-        const { error: err, user: signedInUser } = tokenArg
-          ? await signInWithPassword(email, password, tokenArg)
-          : await signInWithPassword(email, password);
-        if (!err && signedInUser?.id) {
-          await syncWithCloud(signedInUser.id);
-        }
-      } else if (authModalView === 'sign_up') {
-        const { error: err, needsEmailConfirmation, user: signedUpUser } = tokenArg
-          ? await signUpWithPassword(email, password, fullName, tokenArg)
-          : await signUpWithPassword(email, password, fullName);
-        if (!err) {
-          if (needsEmailConfirmation) {
-            setVerificationEmailSent(true);
-          } else if (signedUpUser?.id) {
-            await syncWithCloud(signedUpUser.id);
-          }
-        }
-      } else if (authModalView === 'magic_link') {
-        const { error: err } = tokenArg
-          ? await signInWithOtp(email, tokenArg)
-          : await signInWithOtp(email);
-        if (!err) {
-          setMagicLinkSent(true);
-        }
-      } else if (authModalView === 'forgot_password') {
-        const { error: err } = tokenArg
-          ? await resetPasswordForEmail(email, tokenArg)
-          : await resetPasswordForEmail(email);
-        if (!err) {
-          setResetPasswordSent(true);
-        }
-      }
-    } finally {
-      setIsSubmitting(false);
-      resetTurnstileWidget();
-    }
-  };
-
-  const handleOAuth = async (provider: 'google' | 'github') => {
-    setIsOAuthSubmitting(true);
-    setError(null);
-    try {
-      await signInWithOAuth(provider);
-    } finally {
-      setIsOAuthSubmitting(false);
-    }
-  };
-
-  const authContentKey = `auth-modal-content-${
-    verificationEmailSent && authModalView === 'sign_up'
-      ? 'verify-sent'
-      : magicLinkSent && authModalView === 'magic_link'
-      ? 'magic-sent'
-      : resetPasswordSent && authModalView === 'forgot_password'
-      ? 'reset-sent'
-      : authModalView
-  }`;
 
   return (
     <AnimatePresence onExitComplete={resetTransientFormState}>
@@ -594,101 +364,23 @@ export const AuthModal: React.FC = () => {
             </div>
 
             {authModalView !== 'magic_link' && authModalView !== 'forgot_password' && (
-              <div className="space-y-1 sm:space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor={`${titleId}-password`}
-                    className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
-                  >
-                    <Lock className="w-3 h-3" /> Password
-                  </label>
-                  {authModalView === 'sign_in' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setAuthModalView('forgot_password');
-                      }}
-                      className="text-[11px] font-mono text-primary hover:underline cursor-pointer transition-colors"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                  {authModalView === 'sign_up' && (
-                    <button
-                      type="button"
-                      onClick={generateStrongPassword}
-                      className="inline-flex items-center gap-1 text-[11px] font-mono text-primary hover:underline cursor-pointer transition-colors"
-                      aria-label="Suggest Strong Password"
-                    >
-                      {copiedPassword ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-500" />
-                          <span className="text-emerald-500 font-bold">Copied to Clipboard!</span>
-                        </>
-                      ) : (
-                        <>
-                          <KeyRound className="w-3 h-3" />
-                          <span>Suggest Strong Password</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <Input
-                    id={`${titleId}-password`}
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="••••••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete={authModalView === 'sign_up' ? 'new-password' : 'current-password'}
-                    className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
-                    required
-                    minLength={authModalView === 'sign_up' ? MIN_PASSWORD_LENGTH : 6}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-
-                {authModalView === 'sign_up' && (
-                  <div className="space-y-1 sm:space-y-1.5 pt-1 sm:pt-1.5">
-                    <label
-                      htmlFor={`${titleId}-confirm-password`}
-                      className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-1.5"
-                    >
-                      <Lock className="w-3 h-3" /> Confirm Password
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id={`${titleId}-confirm-password`}
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••••••"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        autoComplete="new-password"
-                        className="h-10 sm:h-11 text-base sm:text-xs font-mono pr-9"
-                        required
-                        minLength={MIN_PASSWORD_LENGTH}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Password Strength Meter for Sign Up */}
-                {authModalView === 'sign_up' && password.length > 0 && (
-                  <div className="pt-1 animate-in fade-in duration-150">
-                    <PasswordStrengthMeter strength={strength} />
-                  </div>
-                )}
-              </div>
+              <AuthPasswordFields
+                titleId={titleId}
+                authModalView={authModalView}
+                password={password}
+                confirmPassword={confirmPassword}
+                showPassword={showPassword}
+                copiedPassword={copiedPassword}
+                strength={strength}
+                onPasswordChange={setPassword}
+                onConfirmPasswordChange={setConfirmPassword}
+                onToggleShowPassword={() => setShowPassword(!showPassword)}
+                onGenerateStrongPassword={generateStrongPassword}
+                onForgotPassword={() => {
+                  setError(null);
+                  setAuthModalView('forgot_password');
+                }}
+              />
             )}
 
             <TurnstileWidget

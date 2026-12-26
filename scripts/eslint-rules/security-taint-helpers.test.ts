@@ -43,6 +43,8 @@ describe('scripts/eslint-rules/security-taint-helpers', () => {
   it('registers parsePositiveBookId and parseBookAssetFileId as universal sanitizers alongside numeric parsers', () => {
     expect(helpers.UNIVERSAL_SANITIZER_FUNCTIONS.has('parsePositiveBookId')).toBe(true);
     expect(helpers.UNIVERSAL_SANITIZER_FUNCTIONS.has('parseBookAssetFileId')).toBe(true);
+    expect(helpers.getNodeSanitizedSinks(parseExpr('buildShareUrl(raw)'))).toBeNull();
+    expect(helpers.getNodeSanitizedSinks(parseExpr('parseCatalogQueryParams(raw)'))).toBeNull();
 
     expect(helpers.isSanitizedNode(parseExpr("parsePositiveBookId(searchParams.get('id'))"))).toBe(
       true
@@ -73,6 +75,26 @@ describe('scripts/eslint-rules/security-taint-helpers', () => {
     expect(helpers.detectDirectTaintSource(parseExpr('params.username'))).toBe(
       'request params.username'
     );
+  });
+
+  it('recognizes global objects, fetch references, and Location header expressions', () => {
+    expect(helpers.isGlobalObjectIdentifier(parseExpr('globalThis'))).toBe(true);
+    expect(helpers.isGlobalObjectIdentifier(parseExpr('window'))).toBe(true);
+    expect(helpers.isGlobalObjectIdentifier(parseExpr('customObj'))).toBe(false);
+
+    expect(helpers.isFetchReferenceExpr(parseExpr('fetch'))).toBe(true);
+    expect(helpers.isFetchReferenceExpr(parseExpr('globalThis.fetch'))).toBe(true);
+    expect(helpers.isFetchReferenceExpr(parseExpr('myFetch'), new Set(['myFetch']))).toBe(true);
+    expect(helpers.isFetchReferenceExpr(parseExpr('otherFn'))).toBe(false);
+
+    const headerValues = helpers.extractLocationHeaderValueExpr(
+      parseExpr('{ Location: targetUrl, "Content-Type": "text/plain" }')
+    );
+    expect(headerValues).toHaveLength(1);
+    const wrappedHeaders = helpers.extractLocationHeaderValueExpr(
+      parseExpr('new Headers({ location: targetUrl })')
+    );
+    expect(wrappedHeaders).toHaveLength(1);
   });
 
   it('tracks sink-scoped sanitization and intra-procedural taint propagation', () => {

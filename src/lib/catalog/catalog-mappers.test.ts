@@ -6,13 +6,17 @@ import {
   QUOTE_POOL_COLUMNS,
   DEFAULT_QUOTE_POOL_LIMIT,
   DEFAULT_QUOTE_POOL_WINDOW_MS,
+  QUOTE_POOL_ID_SCAN_SPECS,
   isSupportedR2MimeTypeFilter,
   matchesBookMimeTypeFilter,
   isStatementTimeoutError,
   filterValidBookPassages,
+  parseAuthorJsonArray,
   mapDatabaseBookToCatalogBook,
+  mapQuotePoolRowsToCatalogBooks,
   selectRotatingQuotePoolCandidateIds,
   sortQuoteEnrichedBooksDeterministically,
+  type CatalogMetadataRow,
 } from './catalog-mappers';
 
 describe('catalog-mappers pure helpers', () => {
@@ -91,11 +95,75 @@ describe('catalog-mappers pure helpers', () => {
     expect(window1).toHaveLength(DEFAULT_QUOTE_POOL_LIMIT);
     expect(window0).not.toEqual(window1);
 
+    const makeRow = (id: number, title: string, download_count: number): CatalogMetadataRow => ({
+      id,
+      title,
+      authors: [],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: [],
+      copyright: false,
+      download_count,
+      content_format: 'txt',
+    });
+
     const sorted = sortQuoteEnrichedBooksDeterministically([
-      { ...mapDatabaseBookToCatalogBook({ id: 900002, title: 'B', authors: [], translators: [], subjects: [], bookshelves: [], languages: [], copyright: false, download_count: 500 } as unknown as DatabaseBook) },
-      { ...mapDatabaseBookToCatalogBook({ id: 900001, title: 'A', authors: [], translators: [], subjects: [], bookshelves: [], languages: [], copyright: false, download_count: 500 } as unknown as DatabaseBook) },
-      { ...mapDatabaseBookToCatalogBook({ id: 1342, title: 'Pride', authors: [], translators: [], subjects: [], bookshelves: [], languages: [], copyright: false, download_count: 100 } as unknown as DatabaseBook) },
+      { ...mapDatabaseBookToCatalogBook(makeRow(900002, 'B', 500)) },
+      { ...mapDatabaseBookToCatalogBook(makeRow(900001, 'A', 500)) },
+      { ...mapDatabaseBookToCatalogBook(makeRow(1342, 'Pride', 100)) },
     ]);
     expect(sorted.map((b) => b.id)).toEqual([1342, 900001, 900002]);
+  });
+
+  it('narrows PostgREST Json author arrays while preserving optional lifespan keys strictly when present', () => {
+    expect(parseAuthorJsonArray(null)).toEqual([]);
+    expect(
+      parseAuthorJsonArray([
+        { name: 'Austen, Jane', birth_year: 1775, death_year: 1817 },
+        { name: 'Homer', birth_year: null },
+        { name: 'Anonymous' },
+        { missingName: true },
+        'invalid-string',
+      ])
+    ).toEqual([
+      { name: 'Austen, Jane', birth_year: 1775, death_year: 1817 },
+      { name: 'Homer', birth_year: null },
+      { name: 'Anonymous' },
+    ]);
+  });
+
+  it('maps Quote Pool rows with canonical R2 formats, sentinel filtering, and txtOnly enforcement', () => {
+    expect(QUOTE_POOL_ID_SCAN_SPECS).toEqual([
+      { col: 'download_count', scanLimit: 500 },
+      { col: 'id', scanLimit: 64 },
+    ]);
+
+    const mapped = mapQuotePoolRowsToCatalogBooks(
+      [
+        {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          copyright: false,
+          content_format: 'txt',
+          quote0: { openingLine: 'Truth', quoteExcerpt: 'Enjoyment' },
+          quote1: { openingLine: 'Sentinel', quoteExcerpt: 'Skip', commentary: 'Bibliographic sentinel record' },
+        },
+        {
+          id: 84,
+          title: 'Frankenstein',
+          copyright: false,
+          content_format: 'epub',
+          quote0: { openingLine: 'Letter 1', quoteExcerpt: 'Walton' },
+        },
+      ],
+      { txtOnly: true }
+    );
+
+    expect(mapped).toHaveLength(1);
+    expect(mapped[0].id).toBe(1342);
+    expect(mapped[0].quotes).toHaveLength(1);
+    expect(mapped[0].formats['text/plain; charset=utf-8']).toBe('/api/books/content?id=1342');
   });
 });

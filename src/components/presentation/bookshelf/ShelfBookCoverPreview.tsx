@@ -5,7 +5,11 @@ import { BookOpen, AlertTriangle, WifiOff } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import { useOfflineCoverImage } from '@/hooks/useOfflineCoverImage';
 import { useCoverPalette } from '@/hooks/useCoverPalette';
-import { extractBookFormats, formatAuthorNames } from '@/lib/utils';
+import {
+  extractBookFormats,
+  formatAuthorNames,
+  getBookCoverStateClasses,
+} from '@/lib/utils';
 
 export interface ShelfCoverAura {
   cssVars: React.CSSProperties;
@@ -91,13 +95,10 @@ export const ShelfBookCoverPreview: React.FC<ShelfBookCoverPreviewProps> = ({
           loading="lazy"
           onLoad={handleCoverImageLoad}
           onError={handleImageError}
-          className={`w-full h-full object-cover ${
-            isRestricted
-              ? 'grayscale opacity-80 contrast-[1.05]'
-              : isUnavailableOffline
-                ? 'opacity-65 grayscale-[35%]'
-                : ''
-          }`}
+          className={`w-full h-full object-cover ${getBookCoverStateClasses({
+            isRestricted,
+            isUnavailableOffline,
+          })}`}
         />
       ) : isCheckingLocalCache ? (
         <div

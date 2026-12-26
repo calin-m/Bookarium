@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Copy,
   Check,
@@ -8,7 +9,6 @@ import {
   Edit3,
   ExternalLink,
   MessageSquare,
-  Lock,
   Feather,
 } from 'lucide-react';
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
@@ -22,10 +22,10 @@ import {
 } from '@/lib/reader-annotator';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { BookStatusBadge } from '@/components/presentation/BookStatusBadge';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
+import { ROUTES } from '@/config/routes';
 import {
   QuickColorSwatchPopover,
   HIGHLIGHT_COLOR_SWATCHES,
@@ -40,6 +40,8 @@ export interface NotebookQuoteCardProps {
   matchingOwnAnnotation?: Annotation;
   bookTitle: string;
   bookAuthor: string;
+  bookAuthors?: string[];
+  isNetworkOffline?: boolean;
   isRestricted?: boolean;
   isUnavailableOffline?: boolean;
   jurisdictionCountry?: string;
@@ -75,6 +77,8 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
   matchingOwnAnnotation,
   bookTitle,
   bookAuthor,
+  bookAuthors,
+  isNetworkOffline = false,
   isRestricted = false,
   isUnavailableOffline = false,
   jurisdictionCountry,
@@ -155,30 +159,42 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
         {/* Metadata Topline */}
         <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
           <div className="flex items-center gap-1.5 min-w-0 truncate">
-            <CopyBookLinkBlock
-              as="span"
-              bookId={ann.bookId}
-              testId={`notebook-card-copy-meta-${ann.id}`}
-              tooltipText={`${bookTitle} — by ${bookAuthor}`}
-              ariaLabel={`Copy link to ${bookTitle} by ${bookAuthor}`}
-              className="inline-flex items-center gap-1.5 min-w-0 truncate rounded px-1 -mx-1 py-0.5 hover:bg-muted/60"
-            >
-              <span className="font-semibold text-foreground group-hover/copy:text-primary transition-colors truncate">
-                {bookTitle}
-              </span>
+            <span className="inline-flex items-center gap-1.5 min-w-0 truncate rounded px-1 -mx-1 py-0.5">
+              {!isNetworkOffline ? (
+                <Link
+                  href={ROUTES.COMPENDIUM_BOOK(ann.bookId)}
+                  prefetch={false}
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold text-foreground hover:text-primary transition-colors truncate focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
+                >
+                  {bookTitle}
+                </Link>
+              ) : (
+                <span className="font-semibold text-foreground truncate">{bookTitle}</span>
+              )}
               <span className="text-muted-foreground inline truncate">
-                by {bookAuthor}
+                <CompendiumAuthorLinks
+                  authors={bookAuthors && bookAuthors.length > 0 ? bookAuthors : [bookAuthor]}
+                  isOffline={isNetworkOffline}
+                  fallbackLabel={bookAuthor}
+                  prefix="by "
+                />
               </span>
-              <CopyBookLinkIndicator bookId={ann.bookId} />
-            </CopyBookLinkBlock>
+              <CopyBookLinkButton
+                bookId={ann.bookId}
+                title={bookTitle}
+                author={bookAuthor}
+                testId={`notebook-card-copy-meta-${ann.id}`}
+              />
+            </span>
             {isRestricted && (
-              <span
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-300 border border-amber-500/20 shrink-0"
+              <BookStatusBadge
+                status="restricted"
+                size="xs"
+                label="Protected"
                 title={`Protected by copyright in ${jurisdictionCountry || 'your jurisdiction'}`}
-              >
-                <Lock className="w-2 h-2" />
-                Protected
-              </span>
+                className="border-amber-500/20 shrink-0"
+              />
             )}
             <span>•</span>
             <span className="truncate">

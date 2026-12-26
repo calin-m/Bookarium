@@ -76,24 +76,34 @@ npm run test:watch
 # Fast test run without coverage
 npm run test:fast
 
+# Run only tests impacted by current uncommitted changes
+npm run test:changed
+
 # Static TypeScript type check
 npm run typecheck
 
 # ESLint analysis
 npm run lint
 
+# Pre-commit approval & hook manifest check
+npm run gate:approve
+
+# Read-only change-impact manifest for planning / post-edit sweeps
+npm run plan:impact
+
 # Standalone OWASP SAST & dependency security sweep
 npm run security:audit
 
-# Synchronize AST documentation
+# Synchronize AST documentation (use docs:sync:fast during rapid iteration)
 npm run docs:sync
+npm run docs:sync:fast
 ```
 
 ### Full Pre-Commit Verification:
 ```bash
 npm run verify
 ```
-Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `393` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
+Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `456` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
 
 ---
 

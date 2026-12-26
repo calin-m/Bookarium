@@ -11,10 +11,10 @@ import { notFound } from 'next/navigation';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { serializeJsonLd } from '@/lib/csp';
-import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
 import {
   MAX_HUB_PAGE,
   buildDiscoveryHubStructuredData,
+  buildDiscoveryPageMetadata,
   pickVerifiedAuthorsForBooks,
 } from '@/lib/seo-hubs';
 import {
@@ -45,41 +45,13 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = ROUTES.COLLECTION(taxonomy.slug);
-  const metaTitle = `Free ${taxonomy.label} Books Online — Read Public Domain Classics | ${SITE_CONFIG.NAME}`;
-  const metaDescription = `Browse the ${taxonomy.label} collection (${taxonomy.book_count.toLocaleString('en-US')} public domain books). Read unabridged classics free online or save offline on ${SITE_CONFIG.NAME}.`;
-
-  return {
-    title: {
-      absolute: metaTitle,
-    },
-    description: metaDescription,
-    alternates: {
-      canonical: canonicalPath,
-    },
-    openGraph: {
-      type: 'website',
-      locale: 'en_US',
-      siteName: SITE_CONFIG.NAME,
-      title: metaTitle,
-      description: metaDescription,
-      url: `${SITE_CONFIG.SITE_URL}${canonicalPath}`,
-      images: [
-        {
-          url: ROUTES.OG_SITE_CARD,
-          width: CARD_DIMENSIONS.width,
-          height: CARD_DIMENSIONS.height,
-          alt: `${taxonomy.label} Free Classics`,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: metaTitle,
-      description: metaDescription,
-      images: [ROUTES.OG_SITE_CARD],
-    },
-  };
+  return buildDiscoveryPageMetadata({
+    title: `Free ${taxonomy.label} Books Online — Read Public Domain Classics | ${SITE_CONFIG.NAME}`,
+    useAbsoluteTitle: true,
+    description: `Browse the ${taxonomy.label} collection (${taxonomy.book_count.toLocaleString('en-US')} public domain books). Read unabridged classics free online or save offline on ${SITE_CONFIG.NAME}.`,
+    canonicalPath: ROUTES.COLLECTION(taxonomy.slug),
+    ogAlt: `${taxonomy.label} Free Classics`,
+  });
 }
 
 export default async function CollectionHubPage({ params }: CollectionHubPageProps) {

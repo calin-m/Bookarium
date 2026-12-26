@@ -36,6 +36,7 @@ const EMPTY_OFFLINE_BOOKS: CatalogBook[] = [];
 export interface ResolvedNotebookBookDetails {
   title: string;
   author: string;
+  authors: string[];
   isRestricted: boolean;
   country: string;
 }
@@ -197,6 +198,7 @@ export function useNotebookMetadataResolver(
 
       let poolTitle = '';
       let poolAuthor = '';
+      let poolRawAuthors: string[] = [];
       for (const b of matchingPoolBooks) {
         const cleanedPoolTitle = cleanBookTitle(b.title);
         if (!poolTitle && cleanedPoolTitle && !isPlaceholderTitle(cleanedPoolTitle)) {
@@ -206,6 +208,9 @@ export function useNotebookMetadataResolver(
           const formatted = formatAuthorNames(b.authors);
           if (!isPlaceholderAuthor(formatted)) {
             poolAuthor = formatted;
+            poolRawAuthors = b.authors
+              .map((a) => a?.name?.trim() || '')
+              .filter(Boolean);
           }
         }
       }
@@ -233,6 +238,14 @@ export function useNotebookMetadataResolver(
         (ann.bookId ? `Volume #${ann.bookId}` : 'Public Domain Classic');
 
       const finalAuthor = candidateAuthor || fromFeatured?.author || 'Classic Literature';
+      const resolvedAuthors =
+        poolRawAuthors.length > 0
+          ? poolRawAuthors
+          : fromFeatured?.author
+            ? [fromFeatured.author]
+            : cleanedAnnAuthor
+              ? [cleanedAnnAuthor]
+              : [];
 
       let bookEntity: GenericBookInput | undefined =
         fromPool ||
@@ -306,6 +319,7 @@ export function useNotebookMetadataResolver(
       return {
         title: finalTitle,
         author: finalAuthor,
+        authors: resolvedAuthors,
         isRestricted,
         country,
       };

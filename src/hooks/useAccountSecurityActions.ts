@@ -3,7 +3,7 @@
 /**
  * @module
  * @scope Headless Account Security controller managing current-password verified updates,
- *        email verification resends, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
+ *        reusable `useEmailVerificationResend`, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
  * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
  * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount and avoid updating unmounted state via `isMountedRef`.
  * @rationale Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
@@ -62,6 +62,85 @@ export interface UseAccountSecurityActionsParams {
   onAfterSignOut?: () => void;
 }
 
+export interface UseEmailVerificationResendParams {
+  userEmail?: string | null;
+  resendVerificationEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
+}
+
+/**
+ * Reusable email verification resend state machine with 60s cooldown,
+ * unmount safety (`isMountedRef`), and automatic feedback dismissal timer cleanup.
+ */
+export function useEmailVerificationResend({
+  userEmail,
+  resendVerificationEmail,
+}: UseEmailVerificationResendParams) {
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const { secondsLeft: resendCooldown, startCooldown: startResendCooldown } = useCooldownTimer();
+  const isMountedRef = useRef(true);
+  const resendSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (resendSuccessTimerRef.current !== null) {
+        clearTimeout(resendSuccessTimerRef.current);
+        resendSuccessTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleResendVerification = async (captchaToken?: string) => {
+    if (!userEmail || isResendingVerification || resendCooldown > 0) return;
+    setIsResendingVerification(true);
+    setResendError(null);
+    setResendSuccess(false);
+
+    try {
+      const validToken =
+        typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
+      const { error } = validToken
+        ? await resendVerificationEmail(userEmail, validToken)
+        : await resendVerificationEmail(userEmail);
+      if (!isMountedRef.current) return;
+      if (error) {
+        setResendError(error.message);
+      } else {
+        setResendSuccess(true);
+        startResendCooldown(60);
+        if (resendSuccessTimerRef.current !== null) {
+          clearTimeout(resendSuccessTimerRef.current);
+        }
+        resendSuccessTimerRef.current = setTimeout(() => {
+          resendSuccessTimerRef.current = null;
+          if (isMountedRef.current) {
+            setResendSuccess(false);
+          }
+        }, 5000);
+      }
+    } catch {
+      if (isMountedRef.current) {
+        setResendError('Failed to resend verification email. Please try again later.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsResendingVerification(false);
+      }
+    }
+  };
+
+  return {
+    isResendingVerification,
+    resendSuccess,
+    resendError,
+    resendCooldown,
+    handleResendVerification,
+  };
+}
+
 export function useAccountSecurityActions({
   user,
   isRecoveryMode,
@@ -110,13 +189,18 @@ export function useAccountSecurityActions({
     (googleIdentityRecord?.identity_data as { email?: string } | undefined)?.email ||
     (hasGoogleIdentity ? user?.email : undefined);
 
-  // Email verification state
-  const [isResendingVerification, setIsResendingVerification] = useState(false);
-  const [resendSuccess, setResendSuccess] = useState(false);
-  const [resendError, setResendError] = useState<string | null>(null);
-  const { secondsLeft: resendCooldown, startCooldown: startResendCooldown } = useCooldownTimer();
+  // Email verification state (reusable standalone hook)
+  const {
+    isResendingVerification,
+    resendSuccess,
+    resendError,
+    resendCooldown,
+    handleResendVerification,
+  } = useEmailVerificationResend({
+    userEmail: user?.email,
+    resendVerificationEmail,
+  });
   const isMountedRef = useRef(true);
-  const resendSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passwordSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const identitySuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -124,10 +208,6 @@ export function useAccountSecurityActions({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      if (resendSuccessTimerRef.current !== null) {
-        clearTimeout(resendSuccessTimerRef.current);
-        resendSuccessTimerRef.current = null;
-      }
       if (passwordSuccessTimerRef.current !== null) {
         clearTimeout(passwordSuccessTimerRef.current);
         passwordSuccessTimerRef.current = null;
@@ -138,45 +218,6 @@ export function useAccountSecurityActions({
       }
     };
   }, []);
-
-  const handleResendVerification = async (captchaToken?: string) => {
-    if (!user?.email || isResendingVerification || resendCooldown > 0) return;
-    setIsResendingVerification(true);
-    setResendError(null);
-    setResendSuccess(false);
-
-    try {
-      const validToken =
-        typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
-      const { error } = validToken
-        ? await resendVerificationEmail(user.email, validToken)
-        : await resendVerificationEmail(user.email);
-      if (!isMountedRef.current) return;
-      if (error) {
-        setResendError(error.message);
-      } else {
-        setResendSuccess(true);
-        startResendCooldown(60);
-        if (resendSuccessTimerRef.current !== null) {
-          clearTimeout(resendSuccessTimerRef.current);
-        }
-        resendSuccessTimerRef.current = setTimeout(() => {
-          resendSuccessTimerRef.current = null;
-          if (isMountedRef.current) {
-            setResendSuccess(false);
-          }
-        }, 5000);
-      }
-    } catch {
-      if (isMountedRef.current) {
-        setResendError('Failed to resend verification email. Please try again later.');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsResendingVerification(false);
-      }
-    }
-  };
 
   // Security & Password state
   const [currentPassword, setCurrentPassword] = useState('');

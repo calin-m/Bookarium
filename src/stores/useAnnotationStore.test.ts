@@ -1884,6 +1884,7 @@ describe('useAnnotationStore', () => {
       const p1 = useAnnotationStore.getState().fetchAllFellowAnnotations('user-coalesce');
       const p2 = useAnnotationStore.getState().fetchAllFellowAnnotations('user-coalesce');
       expect(p1).toBe(p2);
+      await Promise.resolve();
       expect(pendingOrder).toHaveBeenCalledTimes(1);
 
       resolveFetch!({

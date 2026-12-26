@@ -5,10 +5,8 @@ import Link from 'next/link';
 import { BookOpen, Library, BookMarked } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/Button';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import { OfflineUnavailableNotice } from '@/components/presentation/OfflineUnavailableNotice';
 import type { PublicBookshelfWithItems } from './PublicProfileView';
 
@@ -84,16 +82,20 @@ export const PublicProfileBookshelvesSection: React.FC<PublicProfileBookshelvesS
                           isUnavailableOffline ? 'opacity-75 border-dashed' : ''
                         }`}
                       >
-                        <CopyBookLinkBlock
-                          bookId={item.book_id}
-                          testId={`public-shelf-copy-meta-${item.book_id}`}
-                          tooltipText={`${item.book_title} — by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                          ariaLabel={`Copy link to ${item.book_title} by ${item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}`}
-                          className="space-y-1 min-w-0 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
-                        >
+                        <div className="space-y-1 min-w-0 rounded-md -mx-1 px-1 py-0.5">
                           <div className="flex items-start justify-between gap-1.5">
-                            <h4 className="font-serif font-bold text-sm text-foreground group-hover:text-primary group-hover/copy:text-primary transition-colors line-clamp-2">
-                              {item.book_title}
+                            <h4 className="font-serif font-bold text-sm text-foreground group-hover:text-primary transition-colors line-clamp-2">
+                              {!isOffline ? (
+                                <Link
+                                  href={ROUTES.COMPENDIUM_BOOK(item.book_id)}
+                                  prefetch={false}
+                                  className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                                >
+                                  {item.book_title}
+                                </Link>
+                              ) : (
+                                <span>{item.book_title}</span>
+                              )}
                             </h4>
                             {isUnavailableOffline && (
                               <OfflineUnavailableNotice
@@ -103,13 +105,18 @@ export const PublicProfileBookshelvesSection: React.FC<PublicProfileBookshelvesS
                               />
                             )}
                           </div>
-                          <p className="text-xs font-sans text-muted-foreground flex items-center min-w-0">
-                            <span className="truncate">
-                              {item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}
-                            </span>
-                            <CopyBookLinkIndicator bookId={item.book_id} />
-                          </p>
-                        </CopyBookLinkBlock>
+                          <div className="text-xs font-sans text-muted-foreground flex items-center min-w-0 gap-0.5">
+                            <p className="truncate min-w-0">
+                              <CompendiumAuthorLinks authors={item.book_authors} isOffline={isOffline} />
+                            </p>
+                            <CopyBookLinkButton
+                              bookId={item.book_id}
+                              title={item.book_title}
+                              author={item.book_authors.length > 0 ? item.book_authors.join(', ') : 'Anonymous'}
+                              testId={`public-shelf-copy-meta-${item.book_id}`}
+                            />
+                          </div>
+                        </div>
 
                         <div className="flex flex-wrap items-center gap-2">
                           {isUnavailableOffline ? (

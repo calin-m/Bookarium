@@ -1,14 +1,15 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Sparkles, Quote, RotateCw, BookOpen } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import type { FeaturedHeroBook } from '@/config/featured-books';
+import { ROUTES } from '@/config/routes';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { Button } from '@/components/ui/Button';
-import {
-  CopyBookLinkIndicator,
-  CopyBookLinkBlock,
-} from '@/components/ui/CursorTooltip';
+import { CopyBookLinkButton } from '@/components/ui/CursorTooltip';
+import { CompendiumAuthorLinks } from '@/components/ui/CompendiumAuthorLinks';
 import { formatCleanQuote } from '@/lib/gutenberg/passages';
 
 export interface HeroFeaturedBook2DCardProps {
@@ -37,6 +38,7 @@ export const HeroFeaturedBook2DCard: React.FC<
   canShuffle,
   onShuffle,
 }) => {
+  const { isOffline } = useNetworkStatus();
   return (
     <div
       data-testid="hero-featured-book-2d"
@@ -54,24 +56,36 @@ export const HeroFeaturedBook2DCard: React.FC<
         </span>
       </div>
 
-      <CopyBookLinkBlock
-        bookId={featuredBook.id}
-        testId={`hero-2d-copy-meta-${featuredBook.id}`}
-        tooltipText={`${featuredBook.title} — by ${featuredBook.author}`}
-        ariaLabel={`Copy link to ${featuredBook.title} by ${featuredBook.author}`}
-        className="space-y-1.5 rounded-md -mx-1 px-1 py-0.5 hover:bg-muted/50"
-      >
-        <h3 className="text-xl sm:text-2xl font-serif font-bold text-foreground group-hover/copy:text-primary transition-colors tracking-tight line-clamp-2">
-          {featuredBook.title}
+      <div className="space-y-1.5 rounded-md -mx-1 px-1 py-0.5">
+        <h3 className="text-xl sm:text-2xl font-serif font-bold text-foreground tracking-tight line-clamp-2">
+          {!isOffline ? (
+            <Link
+              href={ROUTES.COMPENDIUM_BOOK(featuredBook.id)}
+              prefetch={false}
+              className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+            >
+              {featuredBook.title}
+            </Link>
+          ) : (
+            <span>{featuredBook.title}</span>
+          )}
         </h3>
-        <p className="text-xs sm:text-sm font-sans text-muted-foreground flex items-center min-w-0">
-          <span className="truncate">
-            {featuredBook.author}{' '}
-            {featuredBook.year ? `• ${featuredBook.year}` : ''}
-          </span>
-          <CopyBookLinkIndicator bookId={featuredBook.id} />
-        </p>
-      </CopyBookLinkBlock>
+        <div className="text-xs sm:text-sm font-sans text-muted-foreground flex items-center min-w-0 gap-0.5">
+          <p className="truncate min-w-0">
+            <CompendiumAuthorLinks
+              authors={featuredBook.rawBook?.authors ?? [featuredBook.author]}
+              isOffline={isOffline}
+              suffix={featuredBook.year ? ` • ${featuredBook.year}` : undefined}
+            />
+          </p>
+          <CopyBookLinkButton
+            bookId={featuredBook.id}
+            title={featuredBook.title}
+            author={featuredBook.author}
+            testId={`hero-2d-copy-meta-${featuredBook.id}`}
+          />
+        </div>
+      </div>
 
       <div
         className={`p-3.5 rounded-xl bg-muted/50 border border-border space-y-1.5 ${quoteRevealClass}`}

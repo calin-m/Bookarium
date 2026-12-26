@@ -86,7 +86,17 @@ export const PublicProfileSymposiumsSection: React.FC<PublicProfileSymposiumsSec
                   )}
                 </div>
                 <p className="text-sm font-serif font-bold text-foreground truncate" title={symTitle}>
-                  {symTitle}
+                  {!isOffline ? (
+                    <Link
+                      href={ROUTES.COMPENDIUM_BOOK(sym.book_id)}
+                      prefetch={false}
+                      className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                    >
+                      {symTitle}
+                    </Link>
+                  ) : (
+                    symTitle
+                  )}
                 </p>
               </div>
 

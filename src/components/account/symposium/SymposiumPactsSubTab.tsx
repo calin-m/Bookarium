@@ -125,7 +125,17 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                         session.book_title || `Volume #${session.book_id}`
                       }
                     >
-                      {session.book_title || `Volume #${session.book_id}`}
+                      {!isOffline ? (
+                        <Link
+                          href={ROUTES.COMPENDIUM_BOOK(session.book_id)}
+                          prefetch={false}
+                          className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                        >
+                          {session.book_title || `Volume #${session.book_id}`}
+                        </Link>
+                      ) : (
+                        session.book_title || `Volume #${session.book_id}`
+                      )}
                     </h4>
                     <p className="text-xs font-mono text-muted-foreground">
                       With{' '}

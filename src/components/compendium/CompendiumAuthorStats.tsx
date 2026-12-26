@@ -196,6 +196,48 @@ const SemanticDonutCard: React.FC<SemanticDonutCardProps> = ({
   );
 };
 
+interface HorizontalMetricBarListProps {
+  title: string;
+  items: ReadonlyArray<{ label: string; count: number; percentOfMax: number }>;
+  emptyMessage: string;
+  barClassName: string;
+}
+
+const HorizontalMetricBarList: React.FC<HorizontalMetricBarListProps> = ({
+  title,
+  items,
+  emptyMessage,
+  barClassName,
+}) => (
+  <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
+    <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+      {title} ({items.length})
+    </h4>
+    {items.length === 0 ? (
+      <p className="text-xs text-muted-foreground py-4">{emptyMessage}</p>
+    ) : (
+      <div className="space-y-2.5">
+        {items.map((item) => (
+          <div key={item.label} className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-sans text-foreground line-clamp-2">{item.label}</span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+                {item.count}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-muted overflow-hidden">
+              <div
+                className={`h-full rounded-full ${barClassName} transition-all duration-300 motion-reduce:transition-none`}
+                style={{ width: `${Math.max(6, item.percentOfMax)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+);
+
 export interface CompendiumAuthorStatsProps {
   authorDisplayName: string;
   country: string;
@@ -260,6 +302,7 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
   return (
     <section
       data-testid="compendium-author-stats"
+      data-no-swipe="true"
       className="space-y-6 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-booksaw"
       aria-label={`Statistics for ${authorDisplayName}`}
     >
@@ -427,69 +470,18 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
           className="grid grid-cols-1 lg:grid-cols-2 gap-5"
           data-testid="author-stats-view-subjects"
         >
-          <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
-            <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
-              Top Subjects ({snapshot.subjectBars.length})
-            </h4>
-            {snapshot.subjectBars.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4">
-                No subject classifications available in this sample.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {snapshot.subjectBars.map((item) => (
-                  <div key={item.label} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-sans text-foreground line-clamp-2">
-                        {item.label}
-                      </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
-                        {item.count}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all duration-300 motion-reduce:transition-none"
-                        style={{ width: `${Math.max(6, item.percentOfMax)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
-            <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
-              Archive Shelves ({snapshot.bookshelfBars.length})
-            </h4>
-            {snapshot.bookshelfBars.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4">
-                No archive bookshelves assigned in this sample.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {snapshot.bookshelfBars.map((item) => (
-                  <div key={item.label} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-sans text-foreground line-clamp-2">
-                        {item.label}
-                      </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
-                        {item.count}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary/80 transition-all duration-300 motion-reduce:transition-none"
-                        style={{ width: `${Math.max(6, item.percentOfMax)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <HorizontalMetricBarList
+            title="Top Subjects"
+            items={snapshot.subjectBars}
+            emptyMessage="No subject classifications available in this sample."
+            barClassName="bg-primary"
+          />
+          <HorizontalMetricBarList
+            title="Archive Shelves"
+            items={snapshot.bookshelfBars}
+            emptyMessage="No archive bookshelves assigned in this sample."
+            barClassName="bg-primary/80"
+          />
         </div>
       )}
 

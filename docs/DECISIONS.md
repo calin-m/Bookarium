@@ -17,6 +17,23 @@
 
 ---
 
+## 🧭 Active ADRs by Domain
+
+| Domain / Subsystem | Active ADRs | Primary Slices |
+| :--- | :--- | :--- |
+| **Platform Foundation, Routing & State** | `ADR-001`, `ADR-003`, `ADR-004`, `ADR-007`, `ADR-009`, `ADR-021`, `ADR-058` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md) |
+| **Catalog, Search & Discovery Hubs** | `ADR-008`, `ADR-038`, `ADR-053`, `ADR-080`, `ADR-090`, `ADR-091`, `ADR-092` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-080-084.md`](decisions/adr-080-084.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
+| **Compendium Reference Atlas & Dossiers** | `ADR-093` | [`adr-093-110.md`](decisions/adr-093-110.md) |
+| **Focus Reader, Rich Archives, TTS & Highlights** | `ADR-010`, `ADR-012`, `ADR-017`, `ADR-018`, `ADR-019`, `ADR-068`, `ADR-074`, `ADR-089` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
+| **Offline PWA, IndexedDB & Outbox Sync** | `ADR-005`, `ADR-013`, `ADR-014`, `ADR-020`, `ADR-035`, `ADR-069`, `ADR-070`, `ADR-072` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md) |
+| **Copyright, Geo-IP, Legal & Privacy** | `ADR-036`, `ADR-042`, `ADR-044` | [`adr-036-065.md`](decisions/adr-036-065.md) |
+| **Fellowship, Symposiums, Habits & Profiles** | `ADR-027`, `ADR-030`, `ADR-033`, `ADR-055` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md) |
+| **Cloudflare R2, Caching & Ingestion Pipelines** | `ADR-040`, `ADR-082`, `ADR-083`, `ADR-084`, `ADR-085`, `ADR-086`, `ADR-087` | [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-080-084.md`](decisions/adr-080-084.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
+| **Security, CSP, Analytics & Technical SEO** | `ADR-015`, `ADR-016`, `ADR-022`, `ADR-073` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md) |
+| **Living Architecture & System Contracts** | `ADR-079`, `ADR-081` | [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-080-084.md`](decisions/adr-080-084.md) |
+
+---
+
 ## ✅ Active ADR Index (51 Canonical ADRs)
 
 | ID | Title | Status | Slice |
@@ -66,7 +83,7 @@
 | `ADR-084` | Strict Self-Hosted Cloudflare R2 Runtime Delivery, Zero-PG Runtime Policy, `rsync`-Only Weekly Feeds & End-User vs. Developer Credential Boundary | Accepted | [`adr-080-084.md`](decisions/adr-080-084.md) |
 | `ADR-085` | Fault-Tolerant Data Pipeline Orchestration, Resumable R2 Checkpointing, Fail-Closed Copyright Guards & Content CDN Cache Tagging | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-086` | Non-Breaking 5-Layer Caching Optimization, Jurisdictional Query Normalization, In-Flight Request Coalescing & Passive Auth Sync Deduplication | Accepted (Evolved) | [`adr-085-092.md`](decisions/adr-085-092.md) |
-| `ADR-087` | PostgreSQL Storage Quotas, NOT VALID Payload Ceilings, Duplicate Index Pruning, `public.books.formats` Retirement & Unified R2 Cover Normalization | Accepted (Evolved) | [`adr-085-092.md`](decisions/adr-085-092.md) |
+| `ADR-087` | PostgreSQL Storage Quotas, Validated Payload/ID `CHECK` Ceilings, Default-Shelf `DELETE` RLS Guard, Duplicate Index Pruning, `public.books.formats` Retirement & Unified R2 Cover Normalization | Accepted (Evolved) | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-089` | Multi-Format Rich Archive Fallback, Pure-JSX In-Browser EPUB/HTML-ZIP Reader, Cross-Conversion & Binary Offline Quotas | Accepted (Evolved) | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-090` | SSR Homepage Catalog Hydration, Indexable Genre & Language Discovery Hubs, Site OG Card & Reader Semantic SEO Architecture | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-091` | Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |

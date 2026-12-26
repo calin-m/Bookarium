@@ -22,7 +22,12 @@ describe('QuickColorSwatchPopover', () => {
 
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('quick-color-popover-ann-1')).toBeInTheDocument();
+    const radiogroup = screen.getByRole('radiogroup', { name: 'Highlight color' });
+    expect(radiogroup).toBeInTheDocument();
+    expect(screen.getByTestId('quick-color-popover-ann-1')).toBe(radiogroup);
+    expect(screen.getByTestId('quick-color-btn-ann-1-yellow')).toHaveAttribute('role', 'radio');
+    expect(screen.getByTestId('quick-color-btn-ann-1-yellow')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('quick-color-btn-ann-1-indigo')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByTestId('quick-color-btn-ann-1-sky')).toBeInTheDocument();
     expect(screen.getByTestId('quick-color-btn-ann-1-lavender')).toBeInTheDocument();
     expect(screen.getByTestId('quick-color-btn-ann-1-indigo')).toBeInTheDocument();

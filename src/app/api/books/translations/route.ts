@@ -55,7 +55,9 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const bookId = parsePositiveBookId(searchParams.get('id'), MAX_BOOK_ID);
+  const bookId = parsePositiveBookId(searchParams.get('id'), MAX_BOOK_ID, {
+    allowWhitespace: false,
+  });
 
   if (!bookId) {
     return createNoStoreErrorResponse('Valid positive numeric book id is required', 400, {

@@ -1,6 +1,6 @@
 /**
  * @module src/config/views.config
- * @scope Primary view navigation config (`NAV_ITEMS`, `NAVBAR_VIEW_CONFIG`), collection view strategies (`VIEW_CONTENT_CONFIG`), and search bar typewriter presets (`TypewriterPlaceholderConfig`, `CATALOG_SEARCH_TYPEWRITER`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`, `READER_SEARCH_TYPEWRITER`, `READER_TOC_TYPEWRITER`).
+ * @scope Primary view navigation config (`NAV_ITEMS`, `NAVBAR_VIEW_CONFIG`, `HEADER_VIEW_ORDER`), collection view strategies (`VIEW_CONTENT_CONFIG`), and search bar typewriter presets (`TypewriterPlaceholderConfig`, `CATALOG_SEARCH_TYPEWRITER`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`, `READER_SEARCH_TYPEWRITER`, `READER_TOC_TYPEWRITER`).
  * @invariant Keep `NAV_ITEMS` view keys and `VIEW_CONTENT_CONFIG` strategies declarative without hardcoded dynamic counts, include `#ID` as a cycling keyword across every global and personal collection typewriter preset (`CATALOG_SEARCH_TYPEWRITER`, `bookshelf`, `BOOKMARKS_SEARCH_TYPEWRITER`, `NOTEBOOK_SEARCH_TYPEWRITER`, `NOTEBOOK_MOBILE_SEARCH_TYPEWRITER`, `HIGHLIGHT_BIO_SEARCH_TYPEWRITER`), and supply compact mobile prefixes where desktop prefixes exceed small-screen widths.
  * @rationale Centralizing navigation metadata, view copy strategies, and typewriter placeholder specs eliminates divergent placeholder copy and hardcoded conditional ternaries across pages, toolbars, and mobile drawers.
  * @adr ADR-008, ADR-079, ADR-080, ADR-081, ADR-093
@@ -54,6 +54,15 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     countKey: 'activeReadingCount',
     themeKey: 'bookmarks',
   },
+] as const;
+
+export const HEADER_VIEW_ORDER: readonly ViewId[] = [
+  'catalog',
+  'compendium',
+  'bookshelf',
+  'notebook',
+  'bookmarks',
+  'account',
 ] as const;
 
 export const NAVBAR_VIEW_CONFIG: Record<ViewId, { label: string; activeColor: string }> = {
