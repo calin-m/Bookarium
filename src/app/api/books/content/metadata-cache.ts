@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/content/metadata-cache
  * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`) and bounded `BoundedLruCache` plain-text (`MAX_CACHED_BOOKS`, `MAX_CACHEABLE_BOOK_CHARS`, `CACHE_TTL_MS`) caches powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
- * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
+ * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()` / `consumeBookMetadataStatus()`, coalesce concurrent cold misses via `coalesceInFlight` (`inFlightMetadataLookups`) backed by a 24h `createOptionalDataCache` (`bookarium-content-metadata-v1`, throwing `MetadataNotFoundSentinel` / `MetadataUnavailableSentinel` so neither missing rows nor outages persist in Next.js Data Cache), and back `bookContentLruCache` with `BoundedLruCache` (`MAX_CACHED_BOOKS` FIFO-LRU eviction), skipping empty or oversized (`> MAX_CACHEABLE_BOOK_CHARS`) payloads cleanly.
  * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
  * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
  * @adr ADR-036, ADR-070, ADR-082, ADR-084, ADR-086
@@ -11,11 +11,13 @@ import { FEATURED_HERO_BOOKS } from '@/config/featured-books';
 import {
   BoundedLruCache,
   MAX_SHARED_BOOK_METADATA_ENTRIES,
+  coalesceInFlight,
   getSharedBookMetadataCache,
   type SharedBookMetadataCacheEntry,
 } from '@/lib/bounded-lru';
 import type { Author } from '@/types/book.types';
 import { parseLifespansFromName, type GenericBookInput } from '@/lib/copyright-engine';
+import { createOptionalDataCache } from '@/lib/server-data-cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
 export type CachedMetadata = SharedBookMetadataCacheEntry;
@@ -132,10 +134,65 @@ function enrichWithFeaturedLifespans(bookId: number, book: GenericBookInput): Ge
   return fallback ? { ...book, authors: fallback.authors } : book;
 }
 
+const inFlightMetadataLookups = new Map<number, Promise<BookMetadataResolution>>();
+
+class MetadataNotFoundSentinel extends Error {
+  constructor(bookId: number) {
+    super(`METADATA_NOT_FOUND:${bookId}`);
+    this.name = 'MetadataNotFoundSentinel';
+  }
+}
+
+class MetadataUnavailableSentinel extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MetadataUnavailableSentinel';
+  }
+}
+
+function isMetadataNotFoundError(err: unknown): boolean {
+  if (err instanceof MetadataNotFoundSentinel) return true;
+  return err instanceof Error && err.message.startsWith('METADATA_NOT_FOUND:');
+}
+
+interface RawContentMetadataRow {
+  id: number;
+  title: string;
+  authors: unknown;
+  translators: unknown;
+  copyright: boolean;
+  content_format: string | null;
+}
+
+async function queryContentMetadataRowRaw(bookId: number): Promise<RawContentMetadataRow> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('books')
+    .select('id, title, authors, translators, copyright, content_format')
+    .eq('id', bookId)
+    .abortSignal(AbortSignal.timeout(2500))
+    .maybeSingle();
+
+  if (error) {
+    throw new MetadataUnavailableSentinel(error.message || 'Metadata lookup unavailable');
+  }
+  if (!data) {
+    throw new MetadataNotFoundSentinel(bookId);
+  }
+  return data as unknown as RawContentMetadataRow;
+}
+
+const fetchCachedContentMetadataRow = createOptionalDataCache(
+  queryContentMetadataRowRaw,
+  ['bookarium-content-metadata-v1'],
+  { revalidate: 86400, tags: ['books-metadata', 'catalog'] }
+);
+
 export function clearBookMetadataCache(): void {
   bookMetadataCache.clear();
   bookNotFoundLruCache.clear();
   bookContentLruCache.clear();
+  inFlightMetadataLookups.clear();
 }
 
 export function setBookMetadataCache(bookId: number, metadata: CachedMetadata): void {
@@ -163,34 +220,15 @@ export async function resolveBookMetadataStatus(
     };
   }
 
-  // Tier 2: Check dedicated Supabase PostgreSQL catalog
+  // Tier 2: Check dedicated Supabase PostgreSQL catalog (coalesced + 24h cross-isolate Data Cache)
   if (isSupabaseConfigured()) {
     if (bookNotFoundLruCache.get(bookId, now) !== undefined) {
       return { status: 'not_found' };
     }
 
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('books')
-        .select('id, title, authors, translators, copyright, content_format')
-        .eq('id', bookId)
-        .abortSignal(AbortSignal.timeout(2500))
-        .maybeSingle();
-
-      if (error) {
-        const heroFallback = getFeaturedHeroFallback(bookId);
-        if (heroFallback) {
-          setBookMetadataCache(bookId, {
-            book: heroFallback,
-            expiresAt: now + CACHE_TTL_MS,
-          });
-          return { status: 'found', book: heroFallback };
-        }
-        return { status: 'unavailable' };
-      }
-
-      if (data) {
+    return coalesceInFlight(inFlightMetadataLookups, bookId, async (): Promise<BookMetadataResolution> => {
+      try {
+        const data = await fetchCachedContentMetadataRow(bookId);
         const contentFormat =
           data.content_format === 'txt' ||
           data.content_format === 'epub' ||
@@ -208,33 +246,33 @@ export async function resolveBookMetadataStatus(
         setBookMetadataCache(bookId, {
           book,
           contentFormat,
-          expiresAt: now + CACHE_TTL_MS,
+          expiresAt: Date.now() + CACHE_TTL_MS,
         });
         return { status: 'found', book, contentFormat };
+      } catch (err) {
+        if (isMetadataNotFoundError(err)) {
+          const missingRowFallback = getFeaturedHeroFallback(bookId);
+          if (missingRowFallback) {
+            setBookMetadataCache(bookId, {
+              book: missingRowFallback,
+              expiresAt: Date.now() + CACHE_TTL_MS,
+            });
+            return { status: 'found', book: missingRowFallback };
+          }
+          bookNotFoundLruCache.set(bookId, Date.now() + NEGATIVE_NOT_FOUND_TTL_MS);
+          return { status: 'not_found' };
+        }
+        const heroFallback = getFeaturedHeroFallback(bookId);
+        if (heroFallback) {
+          setBookMetadataCache(bookId, {
+            book: heroFallback,
+            expiresAt: Date.now() + CACHE_TTL_MS,
+          });
+          return { status: 'found', book: heroFallback };
+        }
+        return { status: 'unavailable' };
       }
-
-      const missingRowFallback = getFeaturedHeroFallback(bookId);
-      if (missingRowFallback) {
-        setBookMetadataCache(bookId, {
-          book: missingRowFallback,
-          expiresAt: now + CACHE_TTL_MS,
-        });
-        return { status: 'found', book: missingRowFallback };
-      }
-
-      bookNotFoundLruCache.set(bookId, now + NEGATIVE_NOT_FOUND_TTL_MS);
-      return { status: 'not_found' };
-    } catch {
-      const heroFallback = getFeaturedHeroFallback(bookId);
-      if (heroFallback) {
-        setBookMetadataCache(bookId, {
-          book: heroFallback,
-          expiresAt: now + CACHE_TTL_MS,
-        });
-        return { status: 'found', book: heroFallback };
-      }
-      return { status: 'unavailable' };
-    }
+    });
   }
 
   // Tier 3: Bundled curated classics fallback (zero external HTTP requests when unconfigured)

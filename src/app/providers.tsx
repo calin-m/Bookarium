@@ -3,7 +3,7 @@
 /**
  * @module src/app/providers
  * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), trigger `verifyActiveSessionValidity` on `online`, `visibilitychange` (`visible`), and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
  * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
@@ -35,6 +35,7 @@ const AuthModal = dynamic(
 export const AuthHintContext = React.createContext<boolean>(false);
 export const CspNonceContext = React.createContext<string | undefined>(undefined);
 export const VISIBILITY_SYNC_COOLDOWN_MS = 300_000;
+export const ONLINE_SESSION_CHECK_COOLDOWN_MS = 15_000;
 export const SESSION_HEARTBEAT_INTERVAL_MS = 600_000;
 
 export function useAuthHint(): boolean {
@@ -77,6 +78,7 @@ export function Providers({
             staleTime: 5 * 60 * 1000, // 5 minutes
             gcTime: 30 * 60 * 1000, // 30 minutes
             refetchOnWindowFocus: false,
+            refetchOnReconnect: false,
             retry: 1,
           },
         },
@@ -213,9 +215,19 @@ export function Providers({
 
     const handleOnline = () => {
       if (!isLoading && user?.id) {
+        const targetUserId = user.id;
         lastSyncTimeRef.current = Date.now();
-        void verifyActiveSessionValidity?.({ force: true });
-        syncAllStoresWithCloud(user.id);
+        if (typeof verifyActiveSessionValidity === 'function') {
+          void verifyActiveSessionValidity({
+            minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS,
+          }).then((isValid) => {
+            if (isValid && useAuthStore.getState().user?.id === targetUserId) {
+              syncAllStoresWithCloud(targetUserId);
+            }
+          });
+        } else {
+          syncAllStoresWithCloud(targetUserId);
+        }
       }
     };
 
@@ -231,13 +243,14 @@ export function Providers({
     };
 
     const handleTokenRefreshed = () => {
-      if (!isLoading && user?.id) {
-        lastSyncTimeRef.current = Date.now();
-        syncAllStoresWithCloud(user.id, {
-          minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
-          authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
-        });
-      }
+      if (document.visibilityState !== 'visible' || isLoading || !user?.id) return;
+      const now = Date.now();
+      if (now - lastSyncTimeRef.current < VISIBILITY_SYNC_COOLDOWN_MS) return;
+      lastSyncTimeRef.current = now;
+      syncAllStoresWithCloud(user.id, {
+        minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+        authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+      });
     };
 
     const visibilityCheckInterval =

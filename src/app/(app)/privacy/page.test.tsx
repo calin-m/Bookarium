@@ -82,7 +82,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/IndexedDB & Service Worker Cache Storage:/i)).toBeInTheDocument();
     expect(screen.getByText(/Offline Storage Limit preference \(250 MiB default\)/i)).toBeInTheDocument();
     expect(screen.getByText(/cover_cache/i)).toBeInTheDocument();
-    expect(screen.getByText(/bookarium-app-shell-v10/i)).toBeInTheDocument();
+    expect(screen.getByText(/bookarium-app-shell-v11/i)).toBeInTheDocument();
     expect(screen.getByText(/On-Device Web Speech API Narration:/i)).toBeInTheDocument();
     expect(screen.getByText(/window\.speechSynthesis/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium never records reader voice input/i)).toBeInTheDocument();

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import {
   Users,
   Mail,
@@ -160,7 +161,7 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
 
   useEffect(() => {
     if (userId && !isOffline) {
-      fetchFellowshipData(userId, { minSyncIntervalMs: 15_000 });
+      fetchFellowshipData(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS });
     }
   }, [userId, isOffline, fetchFellowshipData]);
 

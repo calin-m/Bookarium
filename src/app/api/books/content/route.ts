@@ -3,7 +3,7 @@
  * @scope Multi-purpose non-OG book asset endpoint streaming plain-text volumes (`type=''`), original EPUB/HTML-ZIP archives (`type=epub|html_zip`), and legacy R2-backed cover JPEGs (`type=cover`), strictly isolated from `next/og` / `@img/sharp` / `resvg.wasm` (`src/proxy.ts`-excluded, guarded directly via `guardContentAssetRequest`).
  * @invariant Reject disallowed query params (`ALLOWED_CONTENT_QUERY_KEYS`: `id`, `type` only — `?s=` and `?url=` rejected with `400 no-store`) and unsupported `type` values (`SUPPORTED_CONTENT_TYPES`: `''`, `'cover'`, `'epub'`, `'html_zip'` — legacy `type=card` returns `400 no-store`) ahead of rate limiting, enforce defense-in-depth Fetch Metadata isolation (`guardContentAssetRequest` returning `403 no-store` on browser deeplinks and `cross-site` hotlinks for text, `type=epub|html_zip`, and `type=cover`, plus disallowed bot UAs and non-`empty` destinations on text/archives, while exempting headerless crawlers/Node probes), enforce mode-scoped and non-additive context-scoped rate limiters (checking `bookContentRateLimiter` first for all plain-text/archive requests plus `bookContentUnverifiedRateLimiter` when unverified, alongside `bookCoverRateLimiter`) partitioned by `/64`-normalized IP keys (`getRateLimitClientKey`), emit `resolveBookAssetVaryHeader(resolvedMetadata)` on `200` jurisdiction-filtered streams (`'Accept-Encoding'` for global `Life+100`-cleared volumes, `resolveVaryCountryHeader()` otherwise), reject HTTP `200` `text/html` outage/interstitial pages (`isHtmlPayload`), and bound payloads (`MAX_R2_BOOK_BYTES` text, `MAX_R2_ARCHIVE_BYTES` archive with `PK\x03\x04` magic-byte check, and `MAX_R2_COVER_BYTES` cover).
  * @invariant Enforce `HTTP 451` gatekeeping whenever resolved metadata restricts a volume in the caller's jurisdiction (including US `copyright === true` blocks) on plain-text and `type=epub|html_zip` requests via `enforceBookAssetJurisdictionGate` (`jurisdiction-gate.ts`), fail closed with `503` on transient configured DB outages across both US and international callers (`404` on confirmed missing rows) while bypassing `resolveBookMetadata` for `type=cover` requests; emit `Cross-Origin-Resource-Policy: same-origin` on all responses.
- * @invariant Serve `type=cover`, streamed decompressed UTF-8 text (`books/<id>.txt.gz` validated via `fetchR2BookTextStream` + `gunzipBounded` pre-header bomb check and emitted in `64 KiB` `ReadableStream` chunks so Next.js / Vercel Edge apply transport compression cleanly without double-encoding or buffering past Vercel's 4.5 MB limit), and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` on R2 miss—short-circuiting R2 `HEAD` probes using projected `contentFormat` for `'epub' | 'html_zip' | 'none'` and enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat` only when format is unknown or `'txt'`—and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, cache resolved text payloads `<= MAX_CACHEABLE_BOOK_CHARS` in `bookContentLruCache`, and attach surgical `Vercel-Cache-Tag` (`covers,cover:<bookId>` on `200` cover responses, `book-content,book:<bookId>` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
+ * @invariant Serve `type=cover`, streamed decompressed UTF-8 text (`books/<id>.txt.gz` validated via `fetchR2BookTextStream` + `gunzipBounded` pre-header bomb check and emitted in `64 KiB` `ReadableStream` chunks so Next.js / Vercel Edge apply transport compression cleanly without double-encoding or buffering past Vercel's 4.5 MB limit), and fallback archives (`type=epub|html_zip` with `request.signal` abort forwarding, `Content-Disposition: attachment`, and sandboxed `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`) strictly from private Cloudflare R2 (`404` short-circuit ahead of R2 `GET` and `HEAD` probes whenever projected `contentFormat` is incompatible—plain text skips R2 for `'epub' | 'html_zip' | 'none'`, archives skip R2 for `'none' | 'txt'` or mismatched archive types—enriching plain-text `404` payloads with `availableFormat` via `headR2AvailableArchiveFormat` only when format is unknown or `'txt'`, and `503` when R2 is unconfigured for plain text/archives or `404` for covers, zero Project Gutenberg or external mirror fallback), fail closed cleanly via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, cache resolved text payloads `<= MAX_CACHEABLE_BOOK_CHARS` in `bookContentLruCache`, and attach surgical `Vercel-Cache-Tag` (`covers,cover:<bookId>` on `200` and confirmed `404` cover responses, `book-content,book:<bookId>` on `200` plain-text and archive responses) while keeping `no-store` errors untagged.
  * @rationale Keeping R2 credentials server-only eliminates browser/runtime Project Gutenberg requests and external cover hotlinking completely, isolating `/api/books/content` from `next/og` sheds ~22 MB of serverless trace per deployment, excluding it from `src/proxy.ts` removes duplicate Fluid Compute invocations on CDN hits, and collapsing `Vary` on `Life+100`-cleared classics eliminates ~200× country cache fragmentation.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-084, ADR-087, ADR-089, ADR-092
  */
@@ -248,6 +248,17 @@ export async function GET(request: NextRequest) {
     // Binary Rich Edition Archive Streaming (EPUB / HTML-ZIP via ReadableStream)
     // ==========================================================================
     if (typeParam === 'epub' || typeParam === 'html_zip') {
+      if (
+        knownContentFormat === 'none' ||
+        knownContentFormat === 'txt' ||
+        (knownContentFormat && knownContentFormat !== typeParam)
+      ) {
+        return createNoStoreErrorResponse(
+          'Book archive is not available in R2 asset storage.',
+          404
+        );
+      }
+
       const streamResult = await fetchR2BookArchiveStream(bookId, typeParam, request.signal);
       if (streamResult.status === 'unconfigured') {
         return createNoStoreErrorResponse(
@@ -308,6 +319,14 @@ export async function GET(request: NextRequest) {
         status: 200,
         headers: responseHeaders,
       });
+    }
+
+    if (
+      knownContentFormat === 'epub' ||
+      knownContentFormat === 'html_zip' ||
+      knownContentFormat === 'none'
+    ) {
+      return await mapMissingBookTextError(bookId, 'not_found', knownContentFormat);
     }
 
     const r2Result = await acquireCoalescedR2TextStream(bookId, request.signal);

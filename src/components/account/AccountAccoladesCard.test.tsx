@@ -120,7 +120,7 @@ describe('AccountAccoladesCard', () => {
     render(<AccountAccoladesCard userId="user-999" />);
 
     await waitFor(() => {
-      expect(syncSpy).toHaveBeenCalledWith('user-999', { minSyncIntervalMs: 15_000 });
+      expect(syncSpy).toHaveBeenCalledWith('user-999', { minSyncIntervalMs: 120_000 });
     });
   });
 

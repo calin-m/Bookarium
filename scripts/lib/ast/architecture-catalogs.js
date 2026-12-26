@@ -549,8 +549,8 @@ function extractTypeCatalog(srcDir) {
  */
 function extractServiceWorkerMetadata(rootDir) {
   const swPath = path.join(rootDir, 'public', 'sw.js');
-  let cacheName = 'bookarium-app-shell-v10';
-  let versionLabel = 'v10';
+  let cacheName = 'bookarium-app-shell-v11';
+  let versionLabel = 'v11';
 
   if (fs.existsSync(swPath)) {
     const content = fs.readFileSync(swPath, 'utf-8');

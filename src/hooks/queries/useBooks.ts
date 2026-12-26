@@ -2,7 +2,7 @@
  * @module
  * @scope TanStack React Query hooks and fetchers for `/api/books` catalog search (`useBooks`),
  *        featured passage hydration (`useFeaturedQuotes`), popularity-ranked quote pools (`useQuoteEnrichedBooks`), and quote-pool cache teardown (`clearCachedQuotePool`).
- * @invariant Force `copyright=false` on every outbound `/api/books` request, forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
+ * @invariant Force `copyright=false` on every outbound `/api/books` request, canonicalize `useBooks` / `usePrefetchNextPage` query keys via `canonicalizeUseBooksParams` (sorting `ids`, dropping default `page: 1` and redundant `copyright: false`), forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
  * @invariant Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`, skipped when warm cached books already exist) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; consult `bookarium-extracted-passages-v1` read-only (`>= 3` locally extracted passages) inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
  * @rationale Client-side copyright filtering, deterministic quote sorting, and non-retrying timeout errors prevent regional/visual flash regressions and retry storms against timed-out catalog scans, while read-only passage reuse avoids redundant deep-quote requests without suppressing dynamic text extraction.
  * @adr ADR-004, ADR-036, ADR-038, ADR-080, ADR-086
@@ -257,11 +257,57 @@ export async function fetchBooks(
   };
 }
 
+export function canonicalizeUseBooksParams(params: UseBooksParams = {}): UseBooksParams {
+  const normalized: UseBooksParams = {};
+
+  if (params.ids !== undefined && params.ids !== null) {
+    const raw = String(params.ids).trim();
+    if (raw) {
+      const numericTokens = raw
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const allPositiveInts = numericTokens.every((t) => /^\d+$/.test(t) && Number(t) > 0);
+      if (allPositiveInts) {
+        normalized.ids = Array.from(new Set(numericTokens.map((t) => Number(t))))
+          .sort((a, b) => a - b)
+          .join(',');
+      } else {
+        normalized.ids = numericTokens.join(',');
+      }
+    }
+  }
+
+  if (params.search !== undefined && params.search !== '') normalized.search = params.search;
+  if (params.topic !== undefined && params.topic !== '') normalized.topic = params.topic;
+  if (params.bookshelf !== undefined && params.bookshelf !== '') {
+    normalized.bookshelf = params.bookshelf;
+  }
+  if (params.languages !== undefined && params.languages !== '') {
+    normalized.languages = params.languages;
+  }
+  if (params.page !== undefined && params.page !== 1) normalized.page = params.page;
+  if (params.limit !== undefined) normalized.limit = params.limit;
+  if (params.copyright !== undefined && params.copyright !== false) {
+    normalized.copyright = params.copyright;
+  }
+  if (params.authorYearStart !== undefined) normalized.authorYearStart = params.authorYearStart;
+  if (params.authorYearEnd !== undefined) normalized.authorYearEnd = params.authorYearEnd;
+  if (params.sort !== undefined && params.sort !== '') normalized.sort = params.sort;
+  if (params.mimeType !== undefined && params.mimeType !== '') normalized.mimeType = params.mimeType;
+  if (params.includeRestrictedMetadata) {
+    normalized.includeRestrictedMetadata = true;
+  }
+
+  return normalized;
+}
+
 export function useBooks(params: UseBooksParams = {}, options: UseBooksOptions = {}) {
   const queryClient = useQueryClient();
   const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
   const expectedRule = getJurisdictionRule(effectiveCountry);
+  const canonicalParams = React.useMemo(() => canonicalizeUseBooksParams(params), [params]);
   const matchingInitialData =
     options.initialData &&
     (!options.initialData.jurisdictionRule ||
@@ -270,8 +316,8 @@ export function useBooks(params: UseBooksParams = {}, options: UseBooksOptions =
       : undefined;
 
   return useQuery({
-    queryKey: ['books', params, effectiveCountry],
-    queryFn: ({ signal }) => fetchBooks(params, signal),
+    queryKey: ['books', canonicalParams, effectiveCountry],
+    queryFn: ({ signal }) => fetchBooks(canonicalParams, signal),
     initialData: matchingInitialData,
     retry: (failureCount, error) => shouldRetryCatalogQuery(failureCount, error, defaultRetry),
     placeholderData: keepPreviousData, // Keep previous page data while new page is loading
@@ -324,7 +370,7 @@ export function usePrefetchNextPage(
       base.includeRestrictedMetadata = includeRestrictedMetadata;
     }
     base.page = currentPage + 1;
-    return base;
+    return canonicalizeUseBooksParams(base);
   }, [
     ids,
     search,

@@ -64,7 +64,7 @@ function buildSecurityConfirmConfig(
         title: 'Revoke Device Session',
         heading: `Revoke access on ${action.deviceLabel}?`,
         description:
-          'This device session credential will be revoked immediately. Any open tab on that device will sign out automatically within about a minute or on its next focus, refresh, or reload.',
+          'This device session credential will be revoked immediately. Any open tab on that device will sign out automatically on its next focus, refresh, or periodic check (every 10 minutes).',
         confirmLabel: 'Revoke Session',
         modalTestId: 'revoke-session-modal',
         dialogTestId: 'revoke-session-dialog',
@@ -99,7 +99,7 @@ function buildSecurityConfirmConfig(
         heading: 'Sign out from all other devices?',
         description:
           options.otherSessionsCount > 0
-            ? `Every other active session (${options.otherSessionsCount} remote ${options.otherSessionsCount === 1 ? 'session' : 'sessions'}) will be revoked while this browser stays signed in. Open tabs on those devices sign out automatically within about a minute or on next focus or reload.`
+            ? `Every other active session (${options.otherSessionsCount} remote ${options.otherSessionsCount === 1 ? 'session' : 'sessions'}) will be revoked while this browser stays signed in. Open tabs on those devices sign out automatically on next focus, reload, or periodic check (every 10 minutes).`
             : 'Every other browser and device currently signed into your account will have its session revoked while this browser stays signed in.',
         confirmLabel:
           options.isSigningOutScope === 'others'

@@ -13,6 +13,7 @@ import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useBooks } from '@/hooks/queries/useBooks';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import {
   isBookPublicDomainInJurisdiction,
   parseLifespansFromName,
@@ -171,9 +172,11 @@ export function useNotebookMetadataResolver(
     const annotationStore = useAnnotationStore.getState();
 
     fellowshipStore
-      .fetchFellowshipData(userId, { minSyncIntervalMs: 15_000 })
+      .fetchFellowshipData(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS })
       .then(async () => {
-        await annotationStore.syncWithCloud(userId, { minSyncIntervalMs: 15_000 });
+        await annotationStore.syncWithCloud(userId, {
+          minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS,
+        });
         annotationStore.enrichFellowAnnotations();
         return annotationStore.resolveStaleFellowProfiles();
       })

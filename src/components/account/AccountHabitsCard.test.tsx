@@ -136,7 +136,7 @@ describe('AccountHabitsCard', () => {
     const { rerender } = render(<AccountHabitsCard userId="user-sync-1" completedBooksCount={3} />);
 
     expect(syncMock).toHaveBeenCalledTimes(1);
-    expect(syncMock).toHaveBeenCalledWith('user-sync-1', { minSyncIntervalMs: 15_000 });
+    expect(syncMock).toHaveBeenCalledWith('user-sync-1', { minSyncIntervalMs: 120_000 });
 
     rerender(<AccountHabitsCard userId="user-sync-1" completedBooksCount={4} />);
     expect(syncMock).toHaveBeenCalledTimes(1);

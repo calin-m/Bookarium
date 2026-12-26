@@ -6,6 +6,7 @@ import {
   hydrateReaderCircleRow,
   hydrateSymposiumSessionRow,
   fetchScholarProfilesMap,
+  clearFellowProfileCache,
   resolveSelfScholarIdentity,
   executeFlushPendingSymposiumProgress,
   type FellowshipSyncSlice,
@@ -311,6 +312,42 @@ describe('fellowship-cloud-sync', () => {
       useAuthStore.setState({ user: previousUser });
       clientSpy.mockRestore();
     }
+  });
+
+  it('caches resolved non-placeholder fellow profiles for 15m and supports bypassCache', async () => {
+    clearFellowProfileCache();
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: [
+        { id: 'u-fellow-a', username: 'jane_austen', display_name: 'Jane Austen', is_public: true },
+        { id: 'u-fellow-ph', username: 'scholar', display_name: 'Scholar', is_public: false },
+      ],
+      error: null,
+    });
+    const fakeClient = { rpc: rpcSpy } as unknown as ReturnType<typeof createClient>;
+
+    const first = await fetchScholarProfilesMap(fakeClient, ['u-fellow-a', 'u-fellow-ph']);
+    expect(rpcSpy).toHaveBeenCalledTimes(1);
+    expect(rpcSpy).toHaveBeenCalledWith('get_fellow_profiles', {
+      target_user_ids: ['u-fellow-a', 'u-fellow-ph'],
+    });
+    expect(first.get('u-fellow-a')?.username).toBe('jane_austen');
+
+    // Warm non-placeholder u-fellow-a is served from cache; placeholder u-fellow-ph re-queries
+    const second = await fetchScholarProfilesMap(fakeClient, ['u-fellow-a', 'u-fellow-ph']);
+    expect(rpcSpy).toHaveBeenCalledTimes(2);
+    expect(rpcSpy).toHaveBeenLastCalledWith('get_fellow_profiles', {
+      target_user_ids: ['u-fellow-ph'],
+    });
+    expect(second.get('u-fellow-a')?.username).toBe('jane_austen');
+
+    // All warm -> 0 RPC calls
+    await fetchScholarProfilesMap(fakeClient, ['u-fellow-a']);
+    expect(rpcSpy).toHaveBeenCalledTimes(2);
+
+    // bypassCache forces fresh RPC fetch
+    await fetchScholarProfilesMap(fakeClient, ['u-fellow-a'], { bypassCache: true });
+    expect(rpcSpy).toHaveBeenCalledTimes(3);
+    clearFellowProfileCache();
   });
 });
 

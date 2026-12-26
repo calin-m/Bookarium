@@ -193,9 +193,9 @@ describe('useNotebookMetadataResolver', () => {
       expect(enrichPositionsSpy).toHaveBeenCalledWith([remoteBook]);
       expect(updateMetadataSpy).toHaveBeenCalledWith(9999, 'The Odyssey', 'Homer');
       expect(fetchFellowshipSpy).toHaveBeenCalledWith('user-scholar-1', {
-        minSyncIntervalMs: 15_000,
+        minSyncIntervalMs: 120_000,
       });
-      expect(syncCloudSpy).toHaveBeenCalledWith('user-scholar-1', { minSyncIntervalMs: 15_000 });
+      expect(syncCloudSpy).toHaveBeenCalledWith('user-scholar-1', { minSyncIntervalMs: 120_000 });
       expect(enrichFellowSpy).toHaveBeenCalled();
       expect(resolveStaleSpy).toHaveBeenCalled();
     });

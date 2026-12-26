@@ -690,13 +690,13 @@ describe('AccountSecuritySection', () => {
     // Open single-device revoke confirmation modal and inspect honest copy
     fireEvent.click(screen.getByRole('button', { name: /Revoke/i }));
     const revokeDialog = screen.getByRole('dialog');
-    expect(revokeDialog).toHaveTextContent(/within ~1 minute|next focus|refresh|reload/i);
+    expect(revokeDialog).toHaveTextContent(/next focus, refresh, or periodic check \(every 10 minutes\)/i);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     // Open sign-out-other-devices confirmation modal and inspect honest copy
     fireEvent.click(screen.getByRole('button', { name: /Sign Out Other Devices/i }));
     const signOutOthersDialog = screen.getByRole('dialog');
-    expect(signOutOthersDialog).toHaveTextContent(/within ~1 minute|next focus|refresh|reload/i);
+    expect(signOutOthersDialog).toHaveTextContent(/next focus, reload, or periodic check \(every 10 minutes\)/i);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     // Re-render with duplicate Windows Chrome + same IP sessions -> hint renders

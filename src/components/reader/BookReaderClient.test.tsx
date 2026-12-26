@@ -1148,11 +1148,11 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     await waitFor(() => {
       expect(syncSpy).toHaveBeenCalledWith('scholar-1', {
-        minSyncIntervalMs: 15_000,
+        minSyncIntervalMs: 120_000,
         skipFellowAnnotations: true,
       });
-      expect(fetchFellowshipSpy).toHaveBeenCalledWith('scholar-1', { minSyncIntervalMs: 15_000 });
-      expect(fetchFellowAnnSpy).toHaveBeenCalledWith(1342, 'scholar-1', undefined, { minSyncIntervalMs: 15_000 });
+      expect(fetchFellowshipSpy).toHaveBeenCalledWith('scholar-1', { minSyncIntervalMs: 120_000 });
+      expect(fetchFellowAnnSpy).toHaveBeenCalledWith(1342, 'scholar-1', undefined, { minSyncIntervalMs: 120_000 });
     });
 
     // Press '/' to open search drawer, then press '/' again to close
@@ -1321,7 +1321,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fetchFellowAnnSpy.mockClear();
     fireEvent.click(screen.getByTestId('reader-annotations-toggle-btn'));
     await waitFor(() => {
-      expect(fetchFellowAnnSpy).toHaveBeenCalledWith(1342, 'fellow-user', undefined, { minSyncIntervalMs: 15_000 });
+      expect(fetchFellowAnnSpy).toHaveBeenCalledWith(1342, 'fellow-user', undefined, { minSyncIntervalMs: 120_000 });
     });
 
     fetchFellowAnnSpy.mockRestore();
@@ -1415,6 +1415,16 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     mockUseBooks.mockClear();
     useReaderStore.setState({ currentBook: null });
+    const { unmount: unmountRecentFallback } = render(<BookReaderPage />);
+    expect(mockUseBooks).toHaveBeenCalledWith(
+      expect.objectContaining({ ids: '1342' }),
+      expect.objectContaining({ enabled: false })
+    );
+    unmountRecentFallback();
+
+    mockUseBooks.mockClear();
+    useReaderStore.setState({ currentBook: null });
+    useBookshelfStore.getState().clearBookshelf();
     render(<BookReaderPage />);
     expect(mockUseBooks).toHaveBeenCalledWith(
       expect.objectContaining({ ids: '1342' }),

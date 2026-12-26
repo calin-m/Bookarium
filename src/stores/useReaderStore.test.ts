@@ -2280,13 +2280,22 @@ describe('useReaderStore', () => {
           bookAuthors: ['Jane Austen, 1775-1817'],
         });
 
-        // Also verify restoreReadingPositionFromCloud reuses the in-memory pool with 0 public.books calls
-        useReaderStore.setState({ readingPositions: {}, readingProgress: {} });
-        const restored = await useReaderStore
-          .getState()
-          .restoreReadingPositionFromCloud(79835, 'user-cross-store');
-        expect(booksInSpy).not.toHaveBeenCalled();
-        expect(restored?.bookTitle).toBe('Cached Shelf Treatise');
+      // Also verify restoreReadingPositionFromCloud short-circuits when syncWithCloud is warm,
+      // and reuses the in-memory pool with 0 public.books calls after cooldown invalidation
+      const { invalidateReaderSyncCooldown } = await import('@/lib/reader-cloud-sync');
+      useReaderStore.setState({ readingPositions: {}, readingProgress: {} });
+      const warmSkipped = await useReaderStore
+        .getState()
+        .restoreReadingPositionFromCloud(79835, 'user-cross-store');
+      expect(warmSkipped).toBeNull();
+      expect(booksInSpy).not.toHaveBeenCalled();
+
+      invalidateReaderSyncCooldown('user-cross-store');
+      const restored = await useReaderStore
+        .getState()
+        .restoreReadingPositionFromCloud(79835, 'user-cross-store');
+      expect(booksInSpy).not.toHaveBeenCalled();
+      expect(restored?.bookTitle).toBe('Cached Shelf Treatise');
       } finally {
         registerLocalBookPoolResolver(null);
       }

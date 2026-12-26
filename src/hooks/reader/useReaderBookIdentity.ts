@@ -3,7 +3,7 @@
 /**
  * @module src/hooks/reader/useReaderBookIdentity
  * @scope Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
- * @invariant Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), SSR `initialBook`, local shelf pools, raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels.
+ * @invariant Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels or refetch undated works unnecessarily.
  * @rationale Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
  * @adr ADR-036, ADR-086, ADR-087, ADR-089
  */
@@ -77,7 +77,13 @@ export function useReaderBookIdentity({
   const hasCompleteInitialBook = Boolean(
     matchingInitialBook &&
       !isPlaceholderTitle(matchingInitialBook.title) &&
-      hasAuthorLifespans(matchingInitialBook.authors)
+      Array.isArray(matchingInitialBook.authors) &&
+      matchingInitialBook.authors.length > 0
+  );
+  const hasCompleteLocalShelfBook = Boolean(
+    localShelfBook &&
+      !isPlaceholderTitle(localShelfBook.title) &&
+      hasAuthorLifespans(localShelfBook.authors)
   );
 
   const { data: fetchedBooksData } = useBooks(
@@ -87,7 +93,14 @@ export function useReaderBookIdentity({
       copyright: false,
       includeRestrictedMetadata: true,
     },
-    { enabled: !isOffline && numericId > 0 && !hasCompleteCurrentBook && !hasCompleteInitialBook }
+    {
+      enabled:
+        !isOffline &&
+        numericId > 0 &&
+        !hasCompleteCurrentBook &&
+        !hasCompleteInitialBook &&
+        !hasCompleteLocalShelfBook,
+    }
   );
 
   const booksData = useMemo(() => {
@@ -102,8 +115,16 @@ export function useReaderBookIdentity({
         results: [matchingInitialBook],
       };
     }
+    if (localShelfBook) {
+      return {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [localShelfBook],
+      };
+    }
     return fetchedBooksData;
-  }, [fetchedBooksData, matchingInitialBook, numericId]);
+  }, [fetchedBooksData, matchingInitialBook, localShelfBook, numericId]);
 
   const extractedMeta = useMemo(() => {
     return extractGutenbergHeaderMetadata(contentText);

@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-456%20Suites%20%7C%203781%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-456%20Suites%20%7C%203794%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.11-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-96.66%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-96.55%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -77,7 +77,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3781 tests across 456 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 3794 tests across 456 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–20`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 🧭 **Codebase Map & Subsystem Routing Index** | Compact 1-page lookup mapping all 12 core subsystems to entrypoints, core modules, DB tables/RPCs, diagrams, active ADRs, primary tests, and live AST inventory counts. | [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md) |
@@ -121,10 +121,11 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.200)
+## 🛠️ Latest Improvements (v2.9.203)
 
-- Add a `120 ms` hover-intent debounce (`COMPENDIUM_PREFETCH_HOVER_DELAY_MS`, cancelled on `mouseLeave`, `click`, or unmount while keeping `onFocus` immediate) on the `Compendium` link in `Navbar.tsx` to prevent accidental mouse-through Edge prefetches, and align `prefetchCatalogTaxonomies()` (`useCatalogTaxonomies.ts`) with `retry: 0` and shared `24h` `gcTime` (`CATALOG_TAXONOMIES_GC_TIME_MS`) (`ADR-080`, `ADR-091`, `ADR-093`).
-- Reset `optimisticView` in `AppShellChromeProvider.tsx` during React 19 render-phase `prevNormalizedPath` reconciliation so returning from `/compendium` to `/` via Browser Back or `<Link href="/">` clears the optimistic `Compendium` underline immediately (`ADR-080`, `ADR-093`).
+- Flatten nested `unstable_cache` on `/read/[id]` (`reader-layout-utils.ts`) into `bookarium-reader-book-v4` (`{ book, hasCover }`, tags `books-metadata,catalog,covers`) paired with sibling top-level `bookarium-translation-index-v1` + cluster-shared `bookarium-reader-translation-books-v1` while warming `getSharedBookMetadataCache()`; set `staticGenerationMinPagesPerWorker: 100` in `next.config.ts` so prerendered routes share 1 worker cache, add isolate taxonomy LRU/coalescing (`__bookariumSsrTaxonomiesCache`, `clearSsrTaxonomyCache`) and build-export-only transient timeout re-throws in `seo-hub-data.ts` (`ADR-016`, `ADR-080`, `ADR-086`, `ADR-091`, `ADR-092`).
+- **Cache confirmed R2 cover `not_found` `404` responses at the Edge (`CONTENT_COVER_NOT_FOUND_CACHE_CONTROL`**: `s-maxage=86400`, `Vercel-Cache-Tag: covers,cover:<bookId>`) with a `5m` isolate negative LRU (`__bookariumCoverNotFoundCache`, `clearCoverNotFoundCache`) and `coalesceInFlight` (`cover-asset.ts`, keeping `unconfigured`/`502` `no-store`); short-circuit guaranteed-`404` R2 `GET`/`HEAD` calls on incompatible `contentFormat` (`api/books/content/route.ts`); add `coalesceInFlight` + `24h` `bookarium-content-metadata-v1` (`metadata-cache.ts`) and `300s` `bookarium-public-scholar-summary-v1` (`profile-layout-utils.ts`) (`ADR-016`, `ADR-033`, `ADR-036`, `ADR-082`, `ADR-084`, `ADR-086`).
+- Extend `public/sw.js` (`bookarium-app-shell-v10` -> `bookarium-app-shell-v11`, synced across `/privacy`, tests, and guides) cache-first matching to `.svg`/`.ico` with `{ ignoreSearch: true }` fallback for precached `?v=4` icons, and canonicalize comma-separated `ids` ascending inside `supabase-provider.ts` `searchCacheKey` (`ADR-080`, `ADR-086`, `ADR-091`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -205,7 +206,7 @@ flowchart TD
     User["👤 Reader / Scholar"]
 
     subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
-        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v10 • Vercel Telemetry)"]
+        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v11 • Vercel Telemetry)"]
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]
@@ -267,7 +268,7 @@ flowchart TD
 | **4** | **Cross-Store, Worker & DOM Event Bus Diagram** | Reactivity, Custom Events & Worker IPC | [docs/architecture/event-bus-and-runtime-flows.md#1-cross-store-worker--dom-event-bus-diagram-diagram-4](docs/architecture/event-bus-and-runtime-flows.md#1-cross-store-worker--dom-event-bus-diagram-diagram-4) |
 | **5** | **Cold Launch & 7-Store Cloud Reconciliation** | Edge Geo-IP, Hydration & RLS Outbox Replay | [docs/architecture/event-bus-and-runtime-flows.md#1-cold-launch-edge-geo-ip-resolution-hydration--7-store-cloud-outbox-reconciliation-diagram-5](docs/architecture/event-bus-and-runtime-flows.md#1-cold-launch-edge-geo-ip-resolution-hydration--7-store-cloud-outbox-reconciliation-diagram-5) |
 | **6** | **Focus Reader Launch & R2 Stream** | HTTP 451 Gatekeeping, Cloudflare R2 & Worker AST | [docs/architecture/event-bus-and-runtime-flows.md#2-focus-reader-launch-jurisdictional-gatekeeping-http-451-cloudflare-r2-streaming--worker-ast-diagram-6](docs/architecture/event-bus-and-runtime-flows.md#2-focus-reader-launch-jurisdictional-gatekeeping-http-451-cloudflare-r2-streaming--worker-ast-diagram-6) |
-| **7** | **Offline Mutation Queueing & Reconnect Replay** | PWA App Shell v10, IndexedDB & Outbox Queue | [docs/architecture/event-bus-and-runtime-flows.md#3-offline-mutation-queueing-adaptive-offline-catalog--reconnect-outbox-replay-diagram-7](docs/architecture/event-bus-and-runtime-flows.md#3-offline-mutation-queueing-adaptive-offline-catalog--reconnect-outbox-replay-diagram-7) |
+| **7** | **Offline Mutation Queueing & Reconnect Replay** | PWA App Shell v11, IndexedDB & Outbox Queue | [docs/architecture/event-bus-and-runtime-flows.md#3-offline-mutation-queueing-adaptive-offline-catalog--reconnect-outbox-replay-diagram-7](docs/architecture/event-bus-and-runtime-flows.md#3-offline-mutation-queueing-adaptive-offline-catalog--reconnect-outbox-replay-diagram-7) |
 | **8** | **GitHub Actions & Database Ingestion Topology** | Cron Pipelines, Concurrency Locks, Feeds & Service-Role Upserts | [docs/architecture/database-and-pipelines.md#1-github-actions--database-ingestion-topology-diagram-8](docs/architecture/database-and-pipelines.md#1-github-actions--database-ingestion-topology-diagram-8) |
 | **9** | **Hermetic Testing, MSW v3 & V8 Coverage Pipeline** | 4-Tier Test Suites, AST Taint & 7 Gateways | [docs/architecture/ast-topology-and-tooling.md#1-hermetic-testing-msw-v3-interception-sastowasp--v8-coverage-pipeline-diagram-9](docs/architecture/ast-topology-and-tooling.md#1-hermetic-testing-msw-v3-interception-sastowasp--v8-coverage-pipeline-diagram-9) |
 | **10** | **External Integration Topology Diagram** | Cloudflare R2, Supabase, CLI Mirror Feeds & Timeouts | [docs/architecture/integrations-failure-and-ops.md#1-external-integration-topology-diagram-diagram-10](docs/architecture/integrations-failure-and-ops.md#1-external-integration-topology-diagram-diagram-10) |

@@ -10,6 +10,7 @@ import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { cancelPendingPreferencesCloudSync } from '@/lib/preferences-sync';
+import { clearAccountSessionsCache } from '@/hooks/useAccountSessionsManager';
 import { ROUTES } from '@/config/routes';
 
 const mockPush = vi.fn();
@@ -38,6 +39,7 @@ vi.mock('@/components/presentation/Footer', () => ({
 describe('AccountPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearAccountSessionsCache();
     mockSearchParams = new URLSearchParams();
     useThemeStore.setState({ theme: 'light' });
     useAuthStore.setState({

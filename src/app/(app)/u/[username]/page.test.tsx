@@ -7,6 +7,7 @@ import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
+import { clearPublicScholarProfileCache } from '@/hooks/usePublicScholarProfile';
 
 const mockPush = vi.fn();
 let mockParams = { username: 'jane_austen' };
@@ -33,6 +34,7 @@ vi.mock('@/lib/supabase/client', () => ({
 describe('PublicScholarProfilePage (/u/[username])', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPublicScholarProfileCache();
     mockParams = { username: 'jane_austen' };
     useAuthStore.setState({ user: null, profile: null });
     useBookshelfStore.setState({

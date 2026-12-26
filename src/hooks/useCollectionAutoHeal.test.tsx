@@ -423,8 +423,9 @@ describe('useCollectionAutoHeal', () => {
       wrapper: createWrapper(),
     });
 
-    // Book 11 is synchronously healed from FEATURED_HERO_BOOKS, while 55179 and 161 are queued for remote healing
-    expect(result.current.incompleteSavedIds).toEqual([55179, 161]);
+    // Book 11 is synchronously healed from FEATURED_HERO_BOOKS, owned 55179 is queued,
+    // and unowned symposium-only book 161 is NOT fetched and discarded
+    expect(result.current.incompleteSavedIds).toEqual([55179]);
     expect(useAnnotationStore.getState().fellowAnnotations[0].bookTitle).toBe("Alice's Adventures in Wonderland");
     expect(useAnnotationStore.getState().fellowAnnotations[0].bookAuthor).toBe('Lewis Carroll');
 

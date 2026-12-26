@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import {
   useBooks,
+  canonicalizeUseBooksParams,
   fetchBooks,
   usePrefetchNextPage,
   fetchFeaturedQuotesMap,
@@ -958,11 +959,10 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
         queryKey: [
           'books',
           {
-            ids: '1342,84',
+            ids: '84,1342',
             search: 'Austen',
             topic: 'fiction',
             languages: 'en',
-            copyright: false,
             authorYearStart: 1800,
             authorYearEnd: 1900,
             sort: 'popular',
@@ -1379,6 +1379,23 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
       clearCachedQuotePool();
       vi.restoreAllMocks();
     }
+  });
+
+  it('canonicalizeUseBooksParams collapses divergent ids, default page, and redundant copyright params', () => {
+    expect(
+      canonicalizeUseBooksParams({ ids: 1342, includeRestrictedMetadata: true })
+    ).toEqual({ ids: '1342', includeRestrictedMetadata: true });
+    expect(
+      canonicalizeUseBooksParams({
+        ids: '1342',
+        page: 1,
+        copyright: false,
+        includeRestrictedMetadata: true,
+      })
+    ).toEqual({ ids: '1342', includeRestrictedMetadata: true });
+    expect(
+      canonicalizeUseBooksParams({ ids: '1342, 84, 1342', sort: '' })
+    ).toEqual({ ids: '84,1342' });
   });
 });
 

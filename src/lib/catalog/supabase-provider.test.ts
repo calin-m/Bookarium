@@ -2443,6 +2443,61 @@ describe('SupabaseCatalogProvider', () => {
       expect(rangeMock).toHaveBeenCalledTimes(2);
       expect(recovered).toEqual([{ book_id: 50, language: 'en', is_original: true }]);
     });
+
+    it('canonicalizes comma-separated ids in searchCacheKey so permutations share one L4 LRU entry', async () => {
+      const sampleRows = [
+        {
+          id: 84,
+          title: 'Frankenstein',
+          authors: [{ name: 'Shelley, Mary', birth_year: 1797, death_year: 1851 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          content_format: 'txt',
+          download_count: 5000,
+        },
+        {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          content_format: 'txt',
+          download_count: 10000,
+        },
+      ];
+      const builder: Record<string, unknown> = {
+        eq: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        textSearch: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
+        overlaps: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        lte: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
+        then: vi.fn((resolve: (val: unknown) => unknown) =>
+          resolve({ data: sampleRows, count: 2, error: null })
+        ),
+      };
+      const selectSpy = vi.fn().mockReturnValue(builder);
+      const client = {
+        from: vi.fn().mockReturnValue({ select: selectSpy }),
+      };
+
+      const provider = new SupabaseCatalogProvider(client as never);
+      const first = await provider.searchBooks({ ids: '1342,84', page: 1, limit: 32, country: 'US' });
+      const second = await provider.searchBooks({ ids: '84, 1342', page: 1, limit: 32, country: 'US' });
+      expect(first.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
+      expect(second.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
+      expect(selectSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

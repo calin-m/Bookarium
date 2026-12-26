@@ -6,6 +6,8 @@ import {
   isDefinitiveAuthInvalidError,
   coalesceInFlightByUser,
   hasVerifiedCloudSyncSession,
+  hasSupabaseAuthCookie,
+  syncAuthCookieHint,
 } from './useAuthStore';
 
 import { clearConsumedRecoveryMarker, readConsumedRecoverySentAt } from '@/lib/auth-recovery';
@@ -34,6 +36,7 @@ const mockFrom = vi.fn();
 const mockRpc = vi.fn().mockResolvedValue({ error: null });
 
 vi.mock('@/lib/supabase/client', () => ({
+  SUPABASE_AUTH_COOKIE_PATTERN: /^sb-.*-auth-token(\.\d+)?$/,
   createClient: () => ({
     auth: {
       signInWithPassword: mockSignInWithPassword,
@@ -2462,6 +2465,113 @@ describe('useAuthStore', () => {
       expect(
         await hasVerifiedCloudSyncSession({ auth: { getSession: getSessionValid } }, 'other-user')
       ).toBe(false);
+    });
+
+    it('rejects PKCE code-verifier cookies in hasSupabaseAuthCookie and skips unchanged syncAuthCookieHint writes', () => {
+      const originalDescriptor = Object.getOwnPropertyDescriptor(document, 'cookie');
+      let cookieStore = '';
+      let writeCount = 0;
+      Object.defineProperty(document, 'cookie', {
+        configurable: true,
+        get: () => cookieStore,
+        set: (val: string) => {
+          writeCount += 1;
+          const [pair] = val.split(';');
+          const eq = pair.indexOf('=');
+          const name = eq === -1 ? pair.trim() : pair.slice(0, eq).trim();
+          const value = eq === -1 ? '' : pair.slice(eq + 1).trim();
+          const entries = cookieStore
+            .split(';')
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .filter((p) => !p.startsWith(`${name}=`));
+          if (value && !val.includes('max-age=0')) {
+            entries.push(`${name}=${value}`);
+          }
+          cookieStore = entries.join('; ');
+        },
+      });
+      try {
+        cookieStore = 'sb-proj-auth-token-code-verifier=verifier123; bookarium-geo-country=US';
+        expect(hasSupabaseAuthCookie()).toBe(false);
+
+        cookieStore = 'sb-proj-auth-token=jwt123';
+        expect(hasSupabaseAuthCookie()).toBe(true);
+
+        cookieStore = 'sb-proj-auth-token.0=chunk0; sb-proj-auth-token.1=chunk1';
+        expect(hasSupabaseAuthCookie()).toBe(true);
+
+        cookieStore = 'bookarium-auth-hint=authenticated';
+        writeCount = 0;
+        syncAuthCookieHint(true);
+        expect(writeCount).toBe(0);
+
+        syncAuthCookieHint(false);
+        expect(writeCount).toBe(1);
+        expect(cookieStore).toContain('bookarium-auth-hint=guest');
+
+        syncAuthCookieHint(false);
+        expect(writeCount).toBe(1);
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(document, 'cookie', originalDescriptor);
+        }
+      }
+    });
+
+    it('seeds lastSessionCheckAtMs on clean checkInitialUser and honors minCooldownMs on verifyActiveSessionValidity', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+      const originalOnline = navigator.onLine;
+      const originalBroadcast = globalThis.BroadcastChannel;
+      const postedMessages: unknown[] = [];
+      class MockBroadcastChannel {
+        addEventListener() {}
+        removeEventListener() {}
+        postMessage(msg: unknown) {
+          postedMessages.push(msg);
+        }
+        close() {}
+      }
+      globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      mockGetUser.mockReset();
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: 'u-seed-1', email: 'seed@bookarium.test' } },
+        error: null,
+      });
+
+      const unsubscribe = useAuthStore.getState().initializeAuth();
+      try {
+        await vi.waitFor(() => expect(useAuthStore.getState().user?.id).toBe('u-seed-1'));
+        expect(mockGetUser).toHaveBeenCalledTimes(1);
+        expect(
+          postedMessages.some(
+            (m) =>
+              typeof m === 'object' &&
+              m !== null &&
+              (m as { type?: unknown }).type === 'session-verified' &&
+              (m as { userId?: unknown }).userId === 'u-seed-1'
+          )
+        ).toBe(true);
+
+        // Immediate unforced check reuses seeded timestamp without calling getUser again
+        expect(await useAuthStore.getState().verifyActiveSessionValidity()).toBe(true);
+        expect(mockGetUser).toHaveBeenCalledTimes(1);
+
+        // Custom minCooldownMs (15s) skips within 15s and runs after >15s
+        expect(await useAuthStore.getState().verifyActiveSessionValidity({ minCooldownMs: 15_000 })).toBe(true);
+        expect(mockGetUser).toHaveBeenCalledTimes(1);
+
+        vi.advanceTimersByTime(15_500);
+        expect(await useAuthStore.getState().verifyActiveSessionValidity({ minCooldownMs: 15_000 })).toBe(true);
+        expect(mockGetUser).toHaveBeenCalledTimes(2);
+      } finally {
+        unsubscribe();
+        globalThis.BroadcastChannel = originalBroadcast;
+        Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnline });
+        vi.useRealTimers();
+      }
     });
   });
 });

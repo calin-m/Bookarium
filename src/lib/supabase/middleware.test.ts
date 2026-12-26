@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest } from 'next/server';
-import { updateSession } from './middleware';
+import {
+  extractSupabaseSessionExpiresAtMs,
+  SESSION_REFRESH_MARGIN_MS,
+  updateSession,
+} from './middleware';
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: vi.fn(),
@@ -35,6 +39,90 @@ describe('src/lib/supabase/middleware', () => {
     }
   });
 
+  it('short-circuits createServerClient when local session cookie expires_at or JWT exp is fresh beyond margin', async () => {
+    const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+
+    const toBase64Url = (input: string) =>
+      Buffer.from(input, 'utf-8').toString('base64url');
+
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const freshExpiresAt = nowSec + 3600;
+      const freshPayload = `base64-${toBase64Url(JSON.stringify({ access_token: 'tok', expires_at: freshExpiresAt }))}`;
+
+      expect(
+        extractSupabaseSessionExpiresAtMs([{ name: 'sb-project-auth-token', value: freshPayload }])
+      ).toBe(freshExpiresAt * 1000);
+
+      const freshReq = new NextRequest('https://bookarium.app/', {
+        headers: { cookie: `sb-project-auth-token=${freshPayload}` },
+      });
+      const freshRes = await updateSession(freshReq);
+      expect(freshRes.status).toBe(200);
+      expect(createServerClient).not.toHaveBeenCalled();
+
+      // Chunked .0/.1 base64- cookie
+      const mid = Math.floor(freshPayload.length / 2);
+      const chunk0 = freshPayload.slice(0, mid);
+      const chunk1 = freshPayload.slice(mid);
+      const chunkedReq = new NextRequest('https://bookarium.app/', {
+        headers: {
+          cookie: `sb-project-auth-token.0=${chunk0}; sb-project-auth-token.1=${chunk1}`,
+        },
+      });
+      expect((await updateSession(chunkedReq)).status).toBe(200);
+      expect(createServerClient).not.toHaveBeenCalled();
+
+      // Non-contiguous chunk returns null and fails safe into refresh
+      expect(
+        extractSupabaseSessionExpiresAtMs([
+          { name: 'sb-project-auth-token.0', value: chunk0 },
+          { name: 'sb-project-auth-token.2', value: chunk1 },
+        ])
+      ).toBeNull();
+
+      // JWT payload exp fallback (no expires_at field)
+      const jwt = `${toBase64Url('{"alg":"HS256"}')}.${toBase64Url(JSON.stringify({ exp: freshExpiresAt }))}.sig`;
+      const jwtOnlyCookie = JSON.stringify({ access_token: jwt });
+      expect(
+        extractSupabaseSessionExpiresAtMs([{ name: 'sb-project-auth-token', value: jwtOnlyCookie }])
+      ).toBe(freshExpiresAt * 1000);
+      const jwtReq = new NextRequest('https://bookarium.app/', {
+        headers: { cookie: `sb-project-auth-token=${encodeURIComponent(jwtOnlyCookie)}` },
+      });
+      expect((await updateSession(jwtReq)).status).toBe(200);
+      expect(createServerClient).not.toHaveBeenCalled();
+
+      // Near-expiry (<= SESSION_REFRESH_MARGIN_MS) calls getSession(), not getUser()
+      const nearExpirySec = nowSec + Math.floor(SESSION_REFRESH_MARGIN_MS / 1000) - 10;
+      const nearExpiryPayload = `base64-${toBase64Url(JSON.stringify({ access_token: 'tok', expires_at: nearExpirySec }))}`;
+      const getSessionMock = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+      const getUserMock = vi.fn();
+      vi.mocked(createServerClient).mockImplementationOnce(() => {
+        return {
+          auth: {
+            getSession: getSessionMock,
+            getUser: getUserMock,
+          },
+        } as never;
+      });
+
+      const expiringReq = new NextRequest('https://bookarium.app/', {
+        headers: { cookie: `sb-project-auth-token=${nearExpiryPayload}` },
+      });
+      expect((await updateSession(expiringReq)).status).toBe(200);
+      expect(createServerClient).toHaveBeenCalledTimes(1);
+      expect(getSessionMock).toHaveBeenCalledTimes(1);
+      expect(getUserMock).not.toHaveBeenCalled();
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+    }
+  });
+
   it('propagates request and response cookies and refreshes auth user session', async () => {
     const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -51,7 +139,7 @@ describe('src/lib/supabase/middleware', () => {
         capturedCookies = options.cookies as never;
         return {
           auth: {
-            getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null }),
+            getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null }),
           },
         } as never;
       });
@@ -106,7 +194,7 @@ describe('src/lib/supabase/middleware', () => {
     }
   });
 
-  it('suppresses auth.getUser rejections without failing route navigation', async () => {
+  it('suppresses auth.getSession rejections without failing route navigation', async () => {
     const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
@@ -116,7 +204,7 @@ describe('src/lib/supabase/middleware', () => {
       vi.mocked(createServerClient).mockImplementationOnce(() => {
         return {
           auth: {
-            getUser: vi.fn().mockRejectedValue(new Error('Upstream timeout')),
+            getSession: vi.fn().mockRejectedValue(new Error('Upstream timeout')),
           },
         } as never;
       });
@@ -144,14 +232,14 @@ describe('src/lib/supabase/middleware', () => {
         capturedOptions = options as unknown as Record<string, unknown>;
         return {
           auth: {
-            getUser: vi.fn(async () => {
+            getSession: vi.fn(async () => {
               const cookiesAdapter = options.cookies as unknown as {
                 setAll: (items: { name: string; value: string; options?: Record<string, unknown> }[]) => void;
               };
               cookiesAdapter.setAll([
                 { name: 'sb-project-auth-token', value: 'rotated-jwt', options: { path: '/' } },
               ]);
-              return { data: { user: { id: 'u1' } }, error: null };
+              return { data: { session: { user: { id: 'u1' } } }, error: null };
             }),
           },
         } as never;
@@ -181,14 +269,14 @@ describe('src/lib/supabase/middleware', () => {
       vi.mocked(createServerClient).mockImplementationOnce((_url, _key, options) => {
         return {
           auth: {
-            getUser: vi.fn(async () => {
+            getSession: vi.fn(async () => {
               const cookiesAdapter = options.cookies as unknown as {
                 setAll: (items: { name: string; value: string; options?: Record<string, unknown> }[]) => void;
               };
               cookiesAdapter.setAll([
                 { name: 'sb-project-auth-token', value: '', options: { path: '/', maxAge: 0 } },
               ]);
-              return { data: { user: null }, error: { status: 403 } };
+              return { data: { session: null }, error: { status: 403 } };
             }),
           },
         } as never;

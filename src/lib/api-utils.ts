@@ -342,17 +342,21 @@ export function escapePostgrestIlikePattern(value: string): string {
 const SCANNER_PROBE_SEGMENT_REGEX =
   /(?:^|\/)(?:wp-admin|wp-login|wp-content|wp-includes|wp-json|xmlrpc\.php|phpmyadmin|pma|cgi-bin|\.env(?:\.[^/]+)?|\.git(?:\/|$)|\.svn(?:\/|$)|\.hg(?:\/|$)|\.aws(?:\/|$)|\.vscode(?:\/|$)|\.ds_store|server-status|actuator(?:\/|$)|vendor\/phpunit)/i;
 const SCANNER_PROBE_EXTENSION_REGEX = /\.(?:php[0-9]?|phtml|asp|aspx|jsp|cgi|sql|bak)$/i;
+const SCANNER_PROBE_ROOT_FILE_REGEX =
+  /^\/(?:ads\.txt|app-ads\.txt|humans\.txt|browserconfig\.xml|site\.webmanifest|sitemap_index\.xml)$/i;
 
 /**
  * Detects automated CMS/webshell/secret-file probe paths (`*.php`, `/wp-*`, `/.env`, `/.git`, etc.)
- * that cannot exist in Bookarium so Edge middleware can fast-reject them with a cacheable `404`
- * ahead of Supabase session hydration and dynamic SSR `RootLayout` rendering.
+ * and common missing root metadata probes (`/ads.txt`, `/browserconfig.xml`, etc.) that cannot exist
+ * in Bookarium so Edge middleware can fast-reject them with a cacheable `404` ahead of Supabase
+ * session hydration and dynamic SSR `RootLayout` rendering.
  */
 export function isScannerProbePathname(pathname: string): boolean {
   if (!pathname) return false;
   return (
     SCANNER_PROBE_SEGMENT_REGEX.test(pathname) ||
-    SCANNER_PROBE_EXTENSION_REGEX.test(pathname)
+    SCANNER_PROBE_EXTENSION_REGEX.test(pathname) ||
+    SCANNER_PROBE_ROOT_FILE_REGEX.test(pathname)
   );
 }
 

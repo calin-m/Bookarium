@@ -473,8 +473,17 @@ describe('api-utils', () => {
       expect(isScannerProbePathname('/server-status')).toBe(true);
       expect(isScannerProbePathname('/vendor/phpunit/phpunit/Util/PHP/eval-stdin.php')).toBe(true);
       expect(isScannerProbePathname('/.vscode/settings.json')).toBe(true);
+      expect(isScannerProbePathname('/ads.txt')).toBe(true);
+      expect(isScannerProbePathname('/app-ads.txt')).toBe(true);
+      expect(isScannerProbePathname('/humans.txt')).toBe(true);
+      expect(isScannerProbePathname('/browserconfig.xml')).toBe(true);
+      expect(isScannerProbePathname('/site.webmanifest')).toBe(true);
+      expect(isScannerProbePathname('/sitemap_index.xml')).toBe(true);
 
       expect(isScannerProbePathname('/.well-known/security.txt')).toBe(false);
+      expect(isScannerProbePathname('/robots.txt')).toBe(false);
+      expect(isScannerProbePathname('/sitemap.xml')).toBe(false);
+      expect(isScannerProbePathname('/manifest.webmanifest')).toBe(false);
       expect(isScannerProbePathname('/')).toBe(false);
       expect(isScannerProbePathname('/read/1342')).toBe(false);
       expect(isScannerProbePathname('/u/jane_austen')).toBe(false);

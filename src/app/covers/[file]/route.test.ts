@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
+import { clearCoverNotFoundCache } from '@/app/api/books/content/cover-asset';
 import { bookCoverRateLimiter } from '@/lib/rate-limiter';
 
 describe('GET /covers/[file] crawler-accessible R2 JPEG cover handler', () => {
@@ -16,6 +17,7 @@ describe('GET /covers/[file] crawler-accessible R2 JPEG cover handler', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    clearCoverNotFoundCache();
     bookCoverRateLimiter.reset();
   });
 
@@ -93,13 +95,28 @@ describe('GET /covers/[file] crawler-accessible R2 JPEG cover handler', () => {
     expect(limited.status).toBe(429);
   });
 
-  it('returns 404 no-store when R2 is unconfigured or cover object is absent', async () => {
+  it('returns 404 no-store when R2 is unconfigured and caches confirmed not_found cover misses for 24h at the Edge', async () => {
     const resUnconfigured = await GET(
       new NextRequest('http://localhost:3000/covers/1342.jpg'),
       { params: Promise.resolve({ file: '1342.jpg' }) }
     );
     expect(resUnconfigured.status).toBe(404);
     expect(resUnconfigured.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+
+    stubR2Env();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('NoSuchKey', { status: 404 })
+    );
+    const resMissing = await GET(
+      new NextRequest('http://localhost:3000/covers/999888.jpg'),
+      { params: Promise.resolve({ file: '999888.jpg' }) }
+    );
+    expect(resMissing.status).toBe(404);
+    expect(resMissing.headers.get('Cache-Control')).toBe(
+      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+    );
+    expect(resMissing.headers.get('Vary')).toBe('Accept-Encoding');
+    expect(resMissing.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:999888');
   });
 
   it('fails closed with 503 no-store if an unexpected exception occurs during cover resolution', async () => {

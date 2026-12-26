@@ -3,15 +3,34 @@
 /**
  * @module src/hooks/useAccountSessionsManager
  * @scope Headless active-device session manager handling initial Security-tab loading, cross-tab `BroadcastChannel('bookarium-sessions-sync')` + `bookarium:auth-token-refreshed` synchronization, sequence-guarded session refreshes, and local/other/global/single-session revocation.
- * @invariant Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
+ * @invariant Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), cache loaded sessions in a bounded 60-second `BoundedLruCache` (`SESSIONS_CACHE_TTL_MS`, `clearAccountSessionsCache`) invalidated on explicit refresh/revoke/sign-out/`sessions-changed` broadcasts, throttle `bookarium:auth-token-refreshed` reloads via `TOKEN_REFRESH_SESSIONS_COOLDOWN_MS` (`5_000ms`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
  * @rationale Separating session lifecycle orchestration from password, identity, and deletion controls keeps both `useAccountSecurityActions` and `useAccountSessionsManager` focused, readable, and independently testable.
  * @adr ADR-005, ADR-072, ADR-073
  */
 
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
+import { BoundedLruCache } from '@/lib/bounded-lru';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 
 const SESSIONS_BROADCAST_CHANNEL = 'bookarium-sessions-sync';
+export const SESSIONS_CACHE_TTL_MS = 60_000;
+export const TOKEN_REFRESH_SESSIONS_COOLDOWN_MS = 5_000;
+
+interface CachedSessionsEntry {
+  sessions: ActiveUserSession[];
+  isRpcUnavailable: boolean;
+  fetchedAtMs: number;
+  expiresAt: number;
+}
+
+const sessionsCache = new BoundedLruCache<string, CachedSessionsEntry>({
+  maxEntries: 8,
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
+export function clearAccountSessionsCache(): void {
+  sessionsCache.clear();
+}
 
 function broadcastSessionsChanged(
   activeChannel: BroadcastChannel | null,
@@ -98,15 +117,21 @@ export function useAccountSessionsManager({
 
   const sessionsRequestIdRef = useRef(0);
   const latestUserIdRef = useRef(currentUserId);
+  const lastLoadedAtRef = useRef(0);
   useEffect(() => {
     if (latestUserIdRef.current !== currentUserId) {
       latestUserIdRef.current = currentUserId;
+      lastLoadedAtRef.current = 0;
       sessionsRequestIdRef.current += 1;
     }
   }, [currentUserId]);
 
   const reloadActiveSessions = useCallback(
-    async (preserveError = false, isCancelled?: () => boolean) => {
+    async (
+      preserveError = false,
+      isCancelled?: () => boolean,
+      options?: { bypassCache?: boolean }
+    ) => {
       if (
         !currentUserId ||
         isOffline ||
@@ -116,6 +141,20 @@ export function useAccountSessionsManager({
         !isMountedRef.current
       ) {
         return;
+      }
+
+      if (!options?.bypassCache) {
+        const cached = sessionsCache.get(currentUserId);
+        if (cached) {
+          setSessions(cached.sessions);
+          setIsSessionsRpcUnavailable(cached.isRpcUnavailable);
+          setHasLoadedSessions(true);
+          lastLoadedAtRef.current = cached.fetchedAtMs;
+          if (!preserveError) {
+            setSessionsError(null);
+          }
+          return;
+        }
       }
 
       const requestId = ++sessionsRequestIdRef.current;
@@ -135,9 +174,21 @@ export function useAccountSessionsManager({
       try {
         const res = await listActiveSessions();
         if (isStale()) return;
-        setSessions(Array.isArray(res?.sessions) ? res.sessions : []);
+        const nextSessions = Array.isArray(res?.sessions) ? res.sessions : [];
+        const rpcUnavailable = Boolean(res?.isRpcUnavailable);
+        const now = Date.now();
+        setSessions(nextSessions);
         setHasLoadedSessions(true);
-        setIsSessionsRpcUnavailable(Boolean(res?.isRpcUnavailable));
+        setIsSessionsRpcUnavailable(rpcUnavailable);
+        lastLoadedAtRef.current = now;
+        if (!res?.error) {
+          sessionsCache.set(currentUserId, {
+            sessions: nextSessions,
+            isRpcUnavailable: rpcUnavailable,
+            fetchedAtMs: now,
+            expiresAt: now + SESSIONS_CACHE_TTL_MS,
+          });
+        }
         if (res?.error) {
           setSessionsError(res.error.message || 'Unable to load active device sessions.');
         }
@@ -156,10 +207,12 @@ export function useAccountSessionsManager({
     [currentUserId, isOffline, isPreviewMode, listActiveSessions]
   );
 
-  const refreshActiveSessions = useCallback(
-    () => reloadActiveSessions(false),
-    [reloadActiveSessions]
-  );
+  const refreshActiveSessions = useCallback(() => {
+    if (currentUserId) {
+      sessionsCache.delete(currentUserId);
+    }
+    return reloadActiveSessions(false, undefined, { bypassCache: true });
+  }, [currentUserId, reloadActiveSessions]);
 
   const sessionsSyncSenderId = useId();
   const sessionsSyncChannelRef = useRef<BroadcastChannel | null>(null);
@@ -206,6 +259,9 @@ export function useAccountSessionsManager({
     }
 
     const handleTokenRefreshed = () => {
+      if (Date.now() - lastLoadedAtRef.current < TOKEN_REFRESH_SESSIONS_COOLDOWN_MS) {
+        return;
+      }
       void refreshActiveSessions();
     };
     window.addEventListener('bookarium:auth-token-refreshed', handleTokenRefreshed);
@@ -264,6 +320,7 @@ export function useAccountSessionsManager({
 
     try {
       await signOut('local');
+      sessionsCache.delete(currentUserId || '');
       onAfterSignOut?.();
     } catch (err: unknown) {
       setSessionsError(
@@ -287,6 +344,7 @@ export function useAccountSessionsManager({
         return;
       }
       setSessions((prev) => prev.filter((item) => item.isCurrent));
+      if (currentUserId) sessionsCache.delete(currentUserId);
       setSessionsSuccess('Signed out from all other devices.');
       broadcastSessionsChanged(
         sessionsSyncChannelRef.current,
@@ -309,6 +367,7 @@ export function useAccountSessionsManager({
 
     try {
       await signOut('global');
+      sessionsCache.delete(currentUserId || '');
       onAfterSignOut?.();
     } catch (err: unknown) {
       setSessionsError(err instanceof Error ? err.message : 'Failed to sign out all devices.');
@@ -334,11 +393,13 @@ export function useAccountSessionsManager({
       if (error) {
         setSessionsError(error.message || 'Failed to revoke device session.');
         if (error.message.toLowerCase().includes('already ended')) {
-          void reloadActiveSessions(true);
+          if (currentUserId) sessionsCache.delete(currentUserId);
+          void reloadActiveSessions(true, undefined, { bypassCache: true });
         }
         return;
       }
       setSessions((prev) => prev.filter((item) => item.id !== session.id));
+      if (currentUserId) sessionsCache.delete(currentUserId);
       setSessionsSuccess('Device session revoked.');
       broadcastSessionsChanged(
         sessionsSyncChannelRef.current,

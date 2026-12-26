@@ -2,7 +2,7 @@
  * @module
  * @scope Background metadata recovery hook (`useCollectionAutoHeal`) healing missing author lifespans
  *        and titles across Bookshelf, Favorites, Reading Positions, Annotations, and IndexedDB offline books.
- * @invariant Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete IDs (including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single canonical ascending-sorted `/api/books?ids=...` request (bounded to `MAX_AUTO_HEAL_IDS_BATCH`) gated by `hasMounted` and `!isOffline`.
+ * @invariant Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete owned IDs (excluding unowned symposium IDs; including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single canonical ascending-sorted `/api/books?ids=...` request (bounded to `MAX_AUTO_HEAL_IDS_BATCH`) gated by `hasMounted` and `!isOffline`.
  * @invariant Record queried book IDs inside `sessionStorage` (`bookarium_auto_heal_attempted`) and guard store/offline patching behind `patchOfflineBookAuthors` so un-annotated works never trigger infinite refetch loops or metadata regressions.
  * @rationale Older localStorage snapshots or sparse mobile sync records may omit author lifespan bounds needed for non-US copyright evaluation or lose titles/authors on direct client navigation; session-bounded batch healing repairs them silently without UI blocking or redundant DB reads.
  * @adr ADR-070, ADR-087
@@ -12,7 +12,6 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore, type BookReadingPosition } from '@/stores/useReaderStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
-import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useBooks } from '@/hooks/queries/useBooks';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -78,7 +77,6 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
   const readingPositions = useReaderStore((s) => s.readingPositions);
   const annotations = useAnnotationStore((s) => s.annotations);
   const fellowAnnotations = useAnnotationStore((s) => s.fellowAnnotations);
-  const symposiums = useFellowshipStore((s) => s.symposiums);
 
   // Track book IDs queried this session to prevent infinite re-query loops on authors without known lifespans
   const [attemptedHealIds, setAttemptedHealIds] = useState<Set<number>>(() => {
@@ -154,12 +152,6 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
         candidateIds.add(id);
       }
     }
-    for (const sym of symposiums) {
-      const id = sym?.book_id;
-      if (id && id > 0) {
-        candidateIds.add(id);
-      }
-    }
 
     if (positionsToEnrichFromLocal.length > 0) {
       useReaderStore.getState().enrichReadingPositions(positionsToEnrichFromLocal);
@@ -190,7 +182,7 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
         }
       }
     }
-  }, [hasMounted, savedBooks, favoriteBooks, recentBooks, readingPositions, annotations, fellowAnnotations, symposiums]);
+  }, [hasMounted, savedBooks, favoriteBooks, recentBooks, readingPositions, annotations, fellowAnnotations]);
 
   // 1. Detect favorite IDs in localStorage/cloud that lack full book metadata or author lifespans
   const missingFavoriteIds = useMemo(() => {
@@ -207,7 +199,7 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
     return Array.from(missing);
   }, [favoriteBookIds, favoriteBooks, attemptedHealIds, hasMounted]);
 
-  // 2. Detect saved books, active bookmarks, annotations, and symposiums that lack author lifespan metadata
+  // 2. Detect owned saved books, active bookmarks, and annotations that lack author lifespan metadata
   const incompleteSavedIds = useMemo(() => {
     if (!hasMounted) return [];
     const ids = new Set<number>();
@@ -249,13 +241,6 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
       }
     }
 
-    for (const sym of symposiums) {
-      const id = sym?.book_id;
-      if (!id || id <= 0 || attemptedHealIds.has(id) || completeBookIds.has(id)) continue;
-      if (findFeaturedHero(id)) continue;
-      ids.add(id);
-    }
-
     return Array.from(ids);
   }, [
     savedBooks,
@@ -264,7 +249,6 @@ export function useCollectionAutoHeal(): CollectionAutoHealResult {
     readingPositions,
     annotations,
     fellowAnnotations,
-    symposiums,
     attemptedHealIds,
     hasMounted,
   ]);

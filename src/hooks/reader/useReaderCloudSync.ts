@@ -3,12 +3,13 @@
 /**
  * @module src/hooks/reader/useReaderCloudSync
  * @scope Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), and `fellowAnnotationsCount` self-healing identity enrichment.
- * @invariant Pass `{ minSyncIntervalMs: 15_000, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 15-second cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
+ * @invariant Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
  * @rationale Isolating Focus Reader cloud orchestration into a dedicated hook prevents overlapping all-books and per-book marginalia queries inside `BookReaderClient.tsx`.
  * @adr ADR-055, ADR-080, ADR-086
  */
 
 import { useEffect } from 'react';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useFellowshipStore, hasReadableSymposiums } from '@/stores/useFellowshipStore';
 import type { ReaderCircleRow, SymposiumSessionRow } from '@/types/database.types';
@@ -58,16 +59,21 @@ export function useReaderCloudSync({
   // Sync annotations and fellowship symposium state on load if authenticated and online
   useEffect(() => {
     if (userId && !isOffline) {
-      void syncWithCloud(userId, { minSyncIntervalMs: 15_000, skipFellowAnnotations: true });
-      void useReaderStore.getState().syncWithCloud(userId, { minSyncIntervalMs: 15_000 });
+      void syncWithCloud(userId, {
+        minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS,
+        skipFellowAnnotations: true,
+      });
+      void useReaderStore
+        .getState()
+        .syncWithCloud(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS });
       const syncFellowshipAndMarginalia = async () => {
-        await fetchFellowshipData(userId, { minSyncIntervalMs: 15_000 });
+        await fetchFellowshipData(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS });
         if (
           numericId > 0 &&
           hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId, numericId)
         ) {
           await fetchFellowAnnotationsForBook(numericId, userId, undefined, {
-            minSyncIntervalMs: 15_000,
+            minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS,
           });
         }
         enrichFellowAnnotations();
@@ -94,13 +100,16 @@ export function useReaderCloudSync({
   // Re-fetch latest own annotations & fellow annotations when opening annotations drawer
   useEffect(() => {
     if (isAnnotationsOpen && userId && !isOffline) {
-      void syncWithCloud(userId, { minSyncIntervalMs: 15_000, skipFellowAnnotations: true });
+      void syncWithCloud(userId, {
+        minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS,
+        skipFellowAnnotations: true,
+      });
       if (
         numericId > 0 &&
         hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId, numericId)
       ) {
         void fetchFellowAnnotationsForBook(numericId, userId, undefined, {
-          minSyncIntervalMs: 15_000,
+          minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS,
         });
       }
     }

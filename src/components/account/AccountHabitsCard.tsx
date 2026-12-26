@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Flame, Clock, Trophy, Calendar, Check, AlertCircle, Sparkles, BookOpen, Headphones } from 'lucide-react';
 import { useHydratedHabits, useHabitsStore } from '@/stores/useHabitsStore';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import { Skeleton } from '@/components/ui/Skeleton';
 
 export interface AccountHabitsCardProps {
@@ -75,7 +76,10 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
   // Pull latest cloud habits once per user mount within passive cooldown
   useEffect(() => {
     if (userId) {
-      useHabitsStore.getState().syncWithCloud(userId, { minSyncIntervalMs: 15_000 }).catch(() => {});
+      useHabitsStore
+        .getState()
+        .syncWithCloud(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS })
+        .catch(() => {});
     }
   }, [userId]);
 

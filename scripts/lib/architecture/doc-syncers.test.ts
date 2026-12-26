@@ -81,7 +81,7 @@ describe('scripts/lib/architecture/doc-syncers', () => {
     fs.mkdirSync(path.join(tempRoot, 'public'), { recursive: true });
     fs.writeFileSync(
       path.join(tempRoot, 'public', 'sw.js'),
-      "const CACHE_NAME = 'bookarium-app-shell-v10';\n",
+      "const CACHE_NAME = 'bookarium-app-shell-v11';\n",
       'utf8'
     );
     const readmePath = path.join(tempRoot, 'README.md');

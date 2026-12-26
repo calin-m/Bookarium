@@ -5,12 +5,12 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`/` and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`) and deduplicating `/read/` warming across `CACHE_URLS` messages, track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`/` and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`) and deduplicating `/read/` warming across `CACHE_URLS` messages, serve `.svg`/`.ico` alongside static chunks/icons/fonts/images cache-first with `{ ignoreSearch: true }` fallback for precached versioned icons (`STATIC_PRECACHE_SET`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while allowing anonymous precache shells (`/` and one `/read/<id>`) to store without triggering repeat SSR fetches on every navigation.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080, ADR-091
  */
 
-const CACHE_NAME = 'bookarium-app-shell-v10';
+const CACHE_NAME = 'bookarium-app-shell-v11';
 const MAX_MESSAGE_PRECACHE_URLS = 100;
 const MAX_DYNAMIC_CACHE_ENTRIES = 50;
 const MAX_EXTRACTED_HTML_ASSETS = 40;
@@ -426,6 +426,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/icons/') ||
     url.pathname.endsWith('.woff2') ||
     url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.ico') ||
     url.pathname.endsWith('.css') ||
     url.pathname.endsWith('.js')
   ) {
@@ -433,6 +435,13 @@ self.addEventListener('fetch', (event) => {
       caches
         .match(request)
         .catch(() => null)
+        .then((exactMatch) => {
+          if (exactMatch) return exactMatch;
+          if (STATIC_PRECACHE_SET.has(url.pathname) && url.search) {
+            return caches.match(url.pathname, { ignoreSearch: true }).catch(() => null);
+          }
+          return null;
+        })
         .then((cached) => {
           if (cached) return cached;
           return fetch(request)
@@ -440,7 +449,9 @@ self.addEventListener('fetch', (event) => {
               if (isCacheableSameOriginResponse(response)) {
                 const copy = response.clone();
                 const isProtectedImmutableAsset =
-                  url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/');
+                  url.pathname.startsWith('/_next/static/') ||
+                  url.pathname.startsWith('/icons/') ||
+                  STATIC_PRECACHE_SET.has(url.pathname);
                 trackCacheBackgroundTask(
                   event,
                   caches.open(CACHE_NAME).then((cache) =>

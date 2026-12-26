@@ -29,9 +29,15 @@ vi.mock('@/lib/preferences-sync', () => ({
 }));
 
 const mockFetchFellowshipData = vi.fn().mockResolvedValue(undefined);
+let mockHasSyncedFellowship = false;
+let mockFellowshipCircles: unknown[] = [];
+let mockFellowshipSymposiums: unknown[] = [];
 vi.mock('@/stores/useFellowshipStore', () => ({
+  hasSyncedFellowshipForUser: () => mockHasSyncedFellowship,
   useFellowshipStore: {
     getState: () => ({
+      circles: mockFellowshipCircles,
+      symposiums: mockFellowshipSymposiums,
       fetchFellowshipData: mockFetchFellowshipData,
     }),
   },
@@ -211,6 +217,18 @@ describe('auth-profile-sync', () => {
     );
     expect(mockFetchFellowshipData).toHaveBeenCalledWith('user-profile-1');
     expect(mockEnrichFellowAnnotations).toHaveBeenCalled();
+
+    // Skips fellowship refetch when already synced with zero circles and zero symposiums
+    mockFetchFellowshipData.mockClear();
+    mockEnrichFellowAnnotations.mockClear();
+    mockHasSyncedFellowship = true;
+    mockFellowshipCircles = [];
+    mockFellowshipSymposiums = [];
+    const skippedRes = await state.updateProfile({ display_name: 'Jane A.' });
+    expect(skippedRes.error).toBeNull();
+    expect(mockFetchFellowshipData).not.toHaveBeenCalled();
+    expect(mockEnrichFellowAnnotations).not.toHaveBeenCalled();
+    mockHasSyncedFellowship = false;
   });
 
   it('honors minSyncIntervalMs cooldown in syncWithCloud unless pendingProfileUpdates exist', async () => {

@@ -1,7 +1,7 @@
 /**
  * @module src/app/(app)/read/[id]/reader-layout-utils
- * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), unified volume+cover+translations bundle with 24h cross-isolate Next.js Data Cache (`bookarium-reader-book-v3` via `createOptionalDataCache`, throwing `NotFoundMetadataSentinel` so missing IDs never persist in Data Cache), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), 5-minute TTL bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
- * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds` (`CONFIRMED_NOT_FOUND_TTL_MS = 5m` TTL), and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, unify Supabase book metadata, R2 cover `HEAD`, and raw translation cluster editions (resolved via the 24h `bookarium-translation-index-v1` cached `resolveBookTranslationClusterEditions` lookup so unlinked volumes skip `book_translations` DB queries) inside a single `bookarium-reader-book-v3` Data Cache entry (throwing `NotFoundMetadataSentinel` on `!data` so nonexistent IDs never consume ISR Writes, R2 `HEAD` calls, or translation queries), filter raw translation editions synchronously per caller `requestCountry` via `isBookPublicDomainInJurisdiction`, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
+ * @scope Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), core volume+cover bundle (`bookarium-reader-book-v4` via `createOptionalDataCache`, throwing `NotFoundMetadataSentinel` so missing IDs never persist in Data Cache) paired with sibling top-level translation cluster lookups (`bookarium-translation-index-v1` + `bookarium-reader-translation-books-v1`), shared content-metadata LRU warming (`getSharedBookMetadataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), 5-minute TTL bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
+ * @invariant Anchor `serverMetadataCache`, `confirmedNotFoundIds` (`CONFIRMED_NOT_FOUND_TTL_MS = 5m` TTL), and `readerTaxonomyLookupCache` (`SERVER_METADATA_TTL_MS` = `24h` TTL) on `globalThis` capped at `MAX_SERVER_METADATA_CACHE_ENTRIES` FIFO-LRU entries with synchronized bounded `serverMetadataExpiresAt` TTL eviction, warm `getSharedBookMetadataCache()` inside `setServerMetadataCache`, cache Supabase book metadata + R2 cover `HEAD` inside `bookarium-reader-book-v4` (`tags: ['books-metadata', 'catalog', 'covers']`, throwing `NotFoundMetadataSentinel` on `!data` so nonexistent IDs never consume ISR Writes or R2 `HEAD` calls), resolve raw translation cluster editions strictly as sibling top-level cached calls inside `fetchReaderBundle` (never nested inside `bookarium-reader-book-v4` so `bookarium-translation-index-v1` hits Next.js Data Cache normally, followed by cluster-shared `bookarium-reader-translation-books-v1` only when `editions.length > 0`), filter raw translation editions synchronously per caller `requestCountry` via `isBookPublicDomainInJurisdiction`, skip author/collection taxonomy fetches when `meta.authors` or `meta.bookshelves` are empty, gate `resolveReaderRequestBook` client-side transitions strictly behind `hasFreshServerMetadata(bookId)` so expired isolate entries never trigger live Supabase queries during RSC navigation, preserve `'free online'` across plain-text, quoted-hook, and EPUB/HTML-ZIP descriptions alongside `resolveOpenGraphLocale`, `resolvePrimaryGenreHubForBook`, `resolveVerifiedAuthorHub`, and deduplicated `alternates.languages` (`hreflang` + `x-default`, suppressed on `shouldNoIndex` or `isClientTransition`), filter `quote0` through `filterValidBookPassages` so sentinel passages never reach SSR metadata, only mark IDs confirmed missing when Supabase is configured and responded cleanly (`!supabaseUnavailable`), and preserve curated fallback lifespans before emitting `noindex` or metadata.
  * @rationale Cross-isolate Data Caching prevents Supabase egress exhaustion during bot crawls, isolate-memory taxonomy `Map` memoization removes repeated `unstable_cache` deserialization and `O(N)` map rebuilds per `/read/[id]` SSR hit, `HEAD` verification stops `Book.image` from emitting `404` cover URLs, deduplicated `hreflang` + author/collection internal links connect international editions and curated hubs cleanly, and distinguishing upstream outages from confirmed missing IDs protects search rankings.
  * @adr ADR-016, ADR-036, ADR-070, ADR-086, ADR-087, ADR-090, ADR-091, ADR-092
  */
@@ -21,6 +21,7 @@ import {
 import {
   BoundedLruCache,
   getAnchoredMap,
+  getSharedBookMetadataCache,
 } from '@/lib/bounded-lru';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
@@ -128,8 +129,20 @@ export function setServerMetadataCache(bookId: number, book: CatalogBook): void 
       serverMetadataExpiresAt.delete(oldestKey);
     }
   }
+  const expiresAt = Date.now() + SERVER_METADATA_TTL_MS;
   serverMetadataLru.set(bookId, book);
-  serverMetadataExpiresAt.set(bookId, Date.now() + SERVER_METADATA_TTL_MS);
+  serverMetadataExpiresAt.set(bookId, expiresAt);
+  getSharedBookMetadataCache().set(bookId, {
+    book: {
+      id: book.id,
+      title: book.title,
+      authors: book.authors,
+      translators: book.translators,
+      copyright: book.copyright,
+    },
+    contentFormat: book.content_format ?? null,
+    expiresAt,
+  });
   if (serverMetadataExpiresAt.size > MAX_SERVER_METADATA_CACHE_ENTRIES) {
     for (const key of Array.from(serverMetadataExpiresAt.keys())) {
       if (!serverMetadataCache.has(key)) {
@@ -169,11 +182,52 @@ interface RawReaderTranslationEdition {
   translators: Author[];
 }
 
-interface CachedReaderBundle {
+interface CachedReaderCoreBundle {
   book: CatalogBook;
   hasCover: boolean;
+}
+
+interface CachedReaderBundle extends CachedReaderCoreBundle {
   rawTranslations: RawReaderTranslationEdition[];
 }
+
+interface ReaderTranslationBookRow {
+  id: number;
+  title: string;
+  download_count: number;
+  copyright?: boolean | null;
+  content_format?: DatabaseBook['content_format'] | null;
+  authors?: DatabaseBook['authors'] | null;
+  translators?: DatabaseBook['translators'] | null;
+}
+
+async function queryReaderTranslationBooksRaw(
+  sortedIdsKey: string
+): Promise<ReaderTranslationBookRow[]> {
+  const editionBookIds = sortedIdsKey
+    .split(',')
+    .map((part) => Number.parseInt(part, 10))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (editionBookIds.length === 0) {
+    return [];
+  }
+  const supabase = createClient();
+  const { data: books, error: booksErr } = await supabase
+    .from('books')
+    .select('id, title, download_count, copyright, content_format, authors, translators')
+    .in('id', editionBookIds)
+    .abortSignal(AbortSignal.timeout(2500));
+  if (booksErr) {
+    throw new Error(booksErr.message || 'Reader translation books query failed.');
+  }
+  return Array.isArray(books) ? (books as ReaderTranslationBookRow[]) : [];
+}
+
+const fetchCachedReaderTranslationBooks = createOptionalDataCache(
+  queryReaderTranslationBooksRaw,
+  ['bookarium-reader-translation-books-v1'],
+  { revalidate: 86400, tags: ['books-metadata', 'translations'] }
+);
 
 async function queryRawReaderTranslations(
   supabase: ReturnType<typeof createClient>,
@@ -187,28 +241,18 @@ async function queryRawReaderTranslations(
     if (editions.length === 0) {
       return [];
     }
-    const editionBookIds = editions.map((e) => e.book_id);
-    const { data: books, error: booksErr } = await supabase
-      .from('books')
-      .select('id, title, download_count, copyright, content_format, authors, translators')
-      .in('id', editionBookIds)
-      .abortSignal(AbortSignal.timeout(2500));
-    if (booksErr || !books) {
+    const sortedIdsKey = Array.from(new Set(editions.map((e) => e.book_id)))
+      .filter((id) => Number.isInteger(id) && id > 0)
+      .sort((a, b) => a - b)
+      .join(',');
+    if (!sortedIdsKey) {
       return [];
     }
-    const booksMap = new Map(
-      (
-        books as Array<{
-          id: number;
-          title: string;
-          download_count: number;
-          copyright?: boolean | null;
-          content_format?: DatabaseBook['content_format'] | null;
-          authors?: DatabaseBook['authors'] | null;
-          translators?: DatabaseBook['translators'] | null;
-        }>
-      ).map((b) => [b.id, b])
-    );
+    const books = await fetchCachedReaderTranslationBooks(sortedIdsKey);
+    if (!books || books.length === 0) {
+      return [];
+    }
+    const booksMap = new Map(books.map((b) => [b.id, b]));
     const out: RawReaderTranslationEdition[] = [];
     for (const ed of editions) {
       const b = booksMap.get(ed.book_id);
@@ -268,7 +312,7 @@ function isNotFoundMetadataError(err: unknown): boolean {
   return err instanceof Error && err.message.startsWith('BOOK_NOT_FOUND:');
 }
 
-async function querySupabaseReaderBundleRaw(bookId: number): Promise<CachedReaderBundle> {
+async function querySupabaseReaderCoreRaw(bookId: number): Promise<CachedReaderCoreBundle> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('books')
@@ -294,30 +338,25 @@ async function querySupabaseReaderBundleRaw(bookId: number): Promise<CachedReade
     }
   }
 
-  const shouldProbeExtended =
+  const shouldProbeCover =
     mapped.content_format !== 'none' &&
     isBookPublicDomainInJurisdiction(mapped, 'US').isAllowed;
 
-  const [hasCover, rawTranslations] = shouldProbeExtended
-    ? await Promise.all([
-        isR2Configured()
-          ? headR2CoverExists(bookId).then((status) => status === 'ok')
-          : Promise.resolve(false),
-        queryRawReaderTranslations(supabase, bookId),
-      ])
-    : [false, [] as RawReaderTranslationEdition[]];
+  const hasCover =
+    shouldProbeCover && isR2Configured()
+      ? await headR2CoverExists(bookId).then((status) => status === 'ok')
+      : false;
 
   return {
     book: mapped,
     hasCover,
-    rawTranslations,
   };
 }
 
 const fetchCachedSupabaseReaderBundle = createOptionalDataCache(
-  querySupabaseReaderBundleRaw,
-  ['bookarium-reader-book-v3'],
-  { revalidate: 86400, tags: ['books-metadata', 'catalog', 'covers', 'translations'] }
+  querySupabaseReaderCoreRaw,
+  ['bookarium-reader-book-v4'],
+  { revalidate: 86400, tags: ['books-metadata', 'catalog', 'covers'] }
 );
 
 const fetchReaderBundle = cache(async (bookId: number): Promise<{
@@ -336,8 +375,19 @@ const fetchReaderBundle = cache(async (bookId: number): Promise<{
     return { bundle: null, supabaseUnavailable: false };
   }
   try {
-    const bundle = await fetchCachedSupabaseReaderBundle(bookId);
-    if (bundle?.book) {
+    const coreBundle = await fetchCachedSupabaseReaderBundle(bookId);
+    if (coreBundle?.book) {
+      const shouldProbeTranslations =
+        coreBundle.book.content_format !== 'none' &&
+        isBookPublicDomainInJurisdiction(coreBundle.book, 'US').isAllowed;
+      const rawTranslations = shouldProbeTranslations
+        ? await queryRawReaderTranslations(createClient(), bookId)
+        : [];
+      const bundle: CachedReaderBundle = {
+        book: coreBundle.book,
+        hasCover: coreBundle.hasCover,
+        rawTranslations,
+      };
       setServerMetadataCache(bookId, bundle.book);
       readerBundleCache.set(bookId, {
         bundle,
@@ -404,7 +454,7 @@ export const fetchBookData = cache(async (bookId: number): Promise<CatalogBook |
 });
 
 /**
- * Checks via the unified `bookarium-reader-book-v3` Data Cache bundle (or direct R2 `HEAD`
+ * Checks via the unified `bookarium-reader-book-v4` Data Cache bundle (or direct R2 `HEAD`
  * fallback in unconfigured modes) whether a book has a live JPEG cover stored in R2
  * so `Book.image` never emits broken `404` schema image URLs to search engines.
  */

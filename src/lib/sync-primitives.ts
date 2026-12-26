@@ -1,12 +1,13 @@
 /**
  * @module src/lib/sync-primitives
  * @scope Shared per-user cloud-sync coalescing (`coalesceInFlightByUser`), passive cooldown + dirty-rerun controller (`createUserSyncController`), bounded PostgREST pagination helper (`fetchPaginatedUserRows`), and cross-account-safe outbox flush engine (`flushTypedOutbox`).
- * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`) while notifying `onDirtyCapped` / invalidating passive cooldown whenever the cap interrupts pending work, bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
+ * @invariant Preserve identical Promise identity (`p1 === p2`) across overlapping per-user calls via `coalesceInFlightByUser`, export shared cycle-free `PASSIVE_VIEW_SYNC_COOLDOWN_MS` (`120_000ms`), bound trailing reruns via `MAX_DIRTY_RERUNS` when mutations arrive mid-flight (`dirtyUsers`) while notifying `onDirtyCapped` / invalidating passive cooldown whenever the cap interrupts pending work, bypass passive `minSyncIntervalMs` whenever pending local work exists, evict permanently failing SQLSTATE `22*`/`23*` poison-pill entries cleanly alongside cross-account outbox entries (`payload.user_id !== userId`) inside `flushTypedOutbox`, and retain transient/network failures for retry.
  * @rationale Consolidating the 7 identical store sync cooldown/in-flight controllers and 2 outbox flushers eliminates duplicated state machines, closes cross-account/concurrency gaps in `useAnnotationStore.flushOutbox`, and decouples sibling stores from importing `useAuthStore.ts` purely for coalescing primitives.
  * @adr ADR-005, ADR-069, ADR-080, ADR-086
  */
 
 const MAX_DIRTY_RERUNS = 5;
+export const PASSIVE_VIEW_SYNC_COOLDOWN_MS = 120_000;
 const PERMANENT_POSTGRES_SQLSTATE_REGEX = /^(22|23)[0-9A-Z]{3}$/;
 
 function isPermanentPostgrestError(err: unknown): boolean {

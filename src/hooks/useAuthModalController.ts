@@ -2,7 +2,7 @@
 
 /**
  * @module src/hooks/useAuthModalController
- * @scope Headless authentication modal controller managing `useAuthStore`/`useBookshelfStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
+ * @scope Headless authentication modal controller managing `useAuthStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
  * @invariant Keep all client-side validation early returns (honeypot, missing Turnstile token, password length/mismatch, unchecked ToS) strictly OUTSIDE `try/finally` so `resetTurnstileWidget()` is NOT invoked on validation errors; clean up `resendSuccessTimerRef` on modal close and unmount; and accept `turnstileRef` owned by `AuthModal`.
  * @rationale Moving ~260 lines of auth modal orchestration into a dedicated controller hook isolates submission state machines from modal chrome, focus trapping, and animation markup.
  * @adr ADR-005, ADR-008, ADR-053, ADR-055
@@ -11,7 +11,6 @@
 import { useState, useRef, useCallback, useEffect, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useCooldownTimer } from '@/hooks/useCooldownTimer';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import {
@@ -60,8 +59,6 @@ export function useAuthModalController({ turnstileRef }: UseAuthModalControllerO
       resendVerificationEmail: s.resendVerificationEmail,
     }))
   );
-
-  const syncWithCloud = useBookshelfStore((s) => s.syncWithCloud);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -238,22 +235,17 @@ export function useAuthModalController({ turnstileRef }: UseAuthModalControllerO
     try {
       const tokenArg = captchaToken || undefined;
       if (authModalView === 'sign_in') {
-        const { error: err, user: signedInUser } = tokenArg
-          ? await signInWithPassword(email, password, tokenArg)
-          : await signInWithPassword(email, password);
-        if (!err && signedInUser?.id) {
-          await syncWithCloud(signedInUser.id);
+        if (tokenArg) {
+          await signInWithPassword(email, password, tokenArg);
+        } else {
+          await signInWithPassword(email, password);
         }
       } else if (authModalView === 'sign_up') {
-        const { error: err, needsEmailConfirmation, user: signedUpUser } = tokenArg
+        const { error: err, needsEmailConfirmation } = tokenArg
           ? await signUpWithPassword(email, password, fullName, tokenArg)
           : await signUpWithPassword(email, password, fullName);
-        if (!err) {
-          if (needsEmailConfirmation) {
-            setVerificationEmailSent(true);
-          } else if (signedUpUser?.id) {
-            await syncWithCloud(signedUpUser.id);
-          }
+        if (!err && needsEmailConfirmation) {
+          setVerificationEmailSent(true);
         }
       } else if (authModalView === 'magic_link') {
         const { error: err } = tokenArg

@@ -389,7 +389,7 @@ describe('ServiceWorkerRegister', () => {
       });
 
       await harness.dispatchExtendable('install');
-      const shellCache = harness.storeMap.get('bookarium-app-shell-v10');
+      const shellCache = harness.storeMap.get('bookarium-app-shell-v11');
       expect(shellCache?.has('/')).toBe(true);
       expect(shellCache?.has('/account')).toBe(false);
       expect(shellCache?.has('/read/1342')).toBe(false);
@@ -400,7 +400,7 @@ describe('ServiceWorkerRegister', () => {
       await harness.dispatchExtendable('activate');
       expect(harness.storeMap.has('bookarium-app-shell-v9')).toBe(false);
       expect(harness.storeMap.has('bookarium-covers-v1')).toBe(false);
-      expect(harness.storeMap.has('bookarium-app-shell-v10')).toBe(true);
+      expect(harness.storeMap.has('bookarium-app-shell-v11')).toBe(true);
       expect(harness.claimMock).toHaveBeenCalledTimes(1);
     });
 
@@ -417,7 +417,7 @@ describe('ServiceWorkerRegister', () => {
           urls: ['/read/1342', '/read/84'],
         },
       });
-      const initialShellCache = harness.storeMap.get('bookarium-app-shell-v10');
+      const initialShellCache = harness.storeMap.get('bookarium-app-shell-v11');
       expect(initialShellCache?.has('/read/1342')).toBe(true);
       expect(initialShellCache?.has('/read/84')).toBe(false);
 
@@ -436,7 +436,7 @@ describe('ServiceWorkerRegister', () => {
       });
 
       expect(harness.cachesMock.delete).toHaveBeenCalledWith('bookarium-covers-v1');
-      const shellCache = harness.storeMap.get('bookarium-app-shell-v10');
+      const shellCache = harness.storeMap.get('bookarium-app-shell-v11');
       expect(shellCache?.has('/payload.js')).toBe(false);
       expect(shellCache?.has('/auth/callback?code=secret')).toBe(false);
       expect(shellCache?.has('/api/books?page=1')).toBe(false);
@@ -481,7 +481,7 @@ describe('ServiceWorkerRegister', () => {
       await harness.dispatchFetch({ url: 'https://bookarium.example/secret-private', mode: 'navigate' });
       await harness.dispatchFetch({ url: 'https://bookarium.example/opaque-page', mode: 'navigate' });
       await new Promise((r) => setTimeout(r, 10));
-      const shellCache = harness.storeMap.get('bookarium-app-shell-v10');
+      const shellCache = harness.storeMap.get('bookarium-app-shell-v11');
       expect(shellCache?.has('/secret-private')).toBeFalsy();
       expect(shellCache?.has('/opaque-page')).toBeFalsy();
 
@@ -496,7 +496,7 @@ describe('ServiceWorkerRegister', () => {
     it('enforces cross-origin & /auth/ pass-through, /api/ 503 offline fallback, /read/* offline shell fallback, and _rsc anti-HTML guard', async () => {
       const harness = createSwHarness({
         seedCaches: {
-          'bookarium-app-shell-v10': {
+          'bookarium-app-shell-v11': {
             '/': new Response('<html>Root Shell</html>', { headers: { 'Content-Type': 'text/html' } }),
             '/read/84': new Response('<html>Reader Shell</html>', { headers: { 'Content-Type': 'text/html' } }),
             '/account': new Response('<html>Account Page</html>', { headers: { 'Content-Type': 'text/html' } }),
@@ -531,7 +531,7 @@ describe('ServiceWorkerRegister', () => {
       const apiJson = await apiRes.response?.json();
       expect(apiJson.offline).toBe(true);
 
-      // /covers/* and /og/* bypass bookarium-app-shell-v10 caching
+      // /covers/* and /og/* bypass bookarium-app-shell-v11 caching
       const coverBypass = await harness.dispatchFetch({ url: 'https://bookarium.example/covers/1342.jpg' });
       expect(coverBypass.intercepted).toBe(true);
       expect(coverBypass.response?.status).toBe(500);
@@ -554,6 +554,29 @@ describe('ServiceWorkerRegister', () => {
       });
       expect(rscRes.intercepted).toBe(true);
       expect(rscRes.response?.status).toBe(500);
+    });
+
+    it('serves precached .svg, .ico, and /icons/*.png assets with ?v=4 query strings via ignoreSearch fallback without network fetch', async () => {
+      const fetchSpy = vi.fn().mockRejectedValue(new Error('Should not hit network'));
+      const harness = createSwHarness({
+        seedCaches: {
+          'bookarium-app-shell-v11': {
+            '/icon.svg': new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } }),
+            '/favicon.ico': new Response('ico', { headers: { 'Content-Type': 'image/x-icon' } }),
+            '/icons/icon-192.png': new Response('png', { headers: { 'Content-Type': 'image/png' } }),
+          },
+        },
+        fetchImpl: fetchSpy,
+      });
+
+      const svgRes = await harness.dispatchFetch({ url: 'https://bookarium.example/icon.svg?v=4' });
+      const icoRes = await harness.dispatchFetch({ url: 'https://bookarium.example/favicon.ico?v=4' });
+      const pngRes = await harness.dispatchFetch({ url: 'https://bookarium.example/icons/icon-192.png?v=4' });
+
+      expect(svgRes.response?.status).toBe(200);
+      expect(icoRes.response?.status).toBe(200);
+      expect(pngRes.response?.status).toBe(200);
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
   });
 });

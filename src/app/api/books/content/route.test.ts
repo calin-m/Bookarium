@@ -690,7 +690,11 @@ describe('GET /api/books/content', () => {
       const missingReq = new NextRequest('http://localhost:3000/api/books/content?id=99999&type=cover');
       const missingRes = await GET(missingReq);
       expect(missingRes.status).toBe(404);
-      expect(missingRes.headers.get('Vercel-Cache-Tag')).toBeNull();
+      expect(missingRes.headers.get('Cache-Control')).toBe(
+        'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+      );
+      expect(missingRes.headers.get('Vary')).toBe('Accept-Encoding');
+      expect(missingRes.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:99999');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(String(fetchSpy.mock.calls[0][0])).not.toContain('gutenberg');
     });
@@ -1203,11 +1207,23 @@ describe('GET /api/books/content', () => {
         const epub404 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=88881'));
         expect(epub404.status).toBe(404);
         expect(await epub404.json()).toMatchObject({ availableFormat: 'epub' });
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledTimes(0);
+
+        const wrongArchive404 = await GET(
+          new NextRequest('http://localhost:3000/api/books/content?id=88881&type=html_zip')
+        );
+        expect(wrongArchive404.status).toBe(404);
+        expect(fetchSpy).toHaveBeenCalledTimes(0);
 
         const none404 = await GET(new NextRequest('http://localhost:3000/api/books/content?id=88882'));
         expect(none404.status).toBe(404);
-        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(fetchSpy).toHaveBeenCalledTimes(0);
+
+        const noneArchive404 = await GET(
+          new NextRequest('http://localhost:3000/api/books/content?id=88882&type=epub')
+        );
+        expect(noneArchive404.status).toBe(404);
+        expect(fetchSpy).toHaveBeenCalledTimes(0);
       } finally {
         clientSpy.mockRestore();
         fetchSpy.mockRestore();

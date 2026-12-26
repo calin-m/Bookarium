@@ -301,7 +301,34 @@ describe('fellow-marginalia-sync', () => {
     );
     expect(mockFrom).toHaveBeenCalledTimes(1);
 
-    // Per-book fetch runs independently and then respects per-book cooldown
+    // Per-book fetch also respects recent global fellow cooldown (lastAllFellowSyncByUser)
+    const cachedBookResult = await executeFetchFellowAnnotationsForBook(
+      1342,
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 15_000 },
+      get,
+      set,
+      () => Date.now()
+    );
+    expect(cachedBookResult).toHaveLength(1);
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+
+    // After resetting fellow cooldowns, personal lastUserSyncAt must NOT block fellow fetches (F-9)
+    clearFellowMarginaliaCooldowns();
+    const freshAllResult = await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { minSyncIntervalMs: 300_000 },
+      get,
+      set,
+      () => Date.now()
+    );
+    expect(freshAllResult).toHaveLength(1);
+    expect(mockFrom).toHaveBeenCalledTimes(2);
+
+    // Reset again and verify per-book fetch runs independently and honors its own cooldown
+    clearFellowMarginaliaCooldowns();
     const bookResult = await executeFetchFellowAnnotationsForBook(
       1342,
       'u1',
@@ -309,10 +336,10 @@ describe('fellow-marginalia-sync', () => {
       { minSyncIntervalMs: 15_000 },
       get,
       set,
-      () => undefined
+      () => Date.now()
     );
     expect(bookResult).toHaveLength(1);
-    expect(mockFrom).toHaveBeenCalledTimes(2);
+    expect(mockFrom).toHaveBeenCalledTimes(3);
 
     await executeFetchFellowAnnotationsForBook(
       1342,
@@ -323,7 +350,7 @@ describe('fellow-marginalia-sync', () => {
       set,
       () => undefined
     );
-    expect(mockFrom).toHaveBeenCalledTimes(2);
+    expect(mockFrom).toHaveBeenCalledTimes(3);
   });
 
   it('preserves bookMetaMap metadata and coalesces overlapping executeFetchFellowAnnotationsForBook calls', async () => {

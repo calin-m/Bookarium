@@ -1,13 +1,13 @@
 /**
  * @module src/app/(app)/u/[username]/profile-layout-utils
  * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
- * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
+ * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, coalesce concurrent cold `fetchPublicScholarProfileSummary` lookups via `coalesceInFlight` backed by a 300s `createOptionalDataCache` (`bookarium-public-scholar-summary-v1`, throwing `PrivateOrMissingScholarSentinel` on missing/private handles so negative and unavailable outcomes never persist in Data Cache), delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
  * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
  * @rationale Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
  * @adr ADR-033, ADR-055, ADR-080, ADR-086
  */
 
-import { BoundedLruCache } from '@/lib/bounded-lru';
+import { BoundedLruCache, coalesceInFlight } from '@/lib/bounded-lru';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   MAX_PUBLIC_PINNED_BOOKPLATES,
@@ -89,9 +89,58 @@ export function setServerProfileCache(
   });
 }
 
+const inFlightProfileSummaries = new Map<string, Promise<PublicScholarResolution>>();
+
 export function clearServerProfileCache(): void {
   serverProfileCache.clear();
+  inFlightProfileSummaries.clear();
 }
+
+type CacheableScholarSummaryResolution = Exclude<
+  PublicScholarResolution,
+  { status: 'unavailable' | 'private_or_missing' }
+>;
+
+async function fetchPublicScholarSummaryUncached(
+  normalized: string
+): Promise<CacheableScholarSummaryResolution> {
+  const supabase = createClient();
+  const { data, error } = await fetchPublicProfileRowByUsername<PublicScholarMetadataSummary>(
+    supabase,
+    normalized,
+    {
+      selectColumns: PUBLIC_PROFILE_SUMMARY_COLUMNS,
+      timeoutMs: 1500,
+    }
+  );
+
+  if (error) {
+    throw new Error('Scholar profile summary lookup unavailable');
+  }
+
+  if (!data) {
+    throw new PrivateOrMissingScholarSentinel(normalized);
+  }
+
+  return {
+    status: 'public',
+    profile: {
+      username: data.username,
+      display_name: data.display_name,
+      bio: data.bio,
+      bio_book_id: data.bio_book_id ?? null,
+      bio_book_title: data.bio_book_title ?? null,
+      bio_book_author: data.bio_book_author ?? null,
+      is_public: data.is_public,
+    },
+  };
+}
+
+const getCachedPublicScholarSummary = createOptionalDataCache(
+  fetchPublicScholarSummaryUncached,
+  ['bookarium-public-scholar-summary-v1'],
+  { revalidate: 300, tags: ['scholar-profile'] }
+);
 
 /**
  * Resolves public-only scholar metadata by handle without leaking private or nonexistent
@@ -114,44 +163,20 @@ export async function fetchPublicScholarProfileSummary(
     return { status: 'unavailable' };
   }
 
-  try {
-    const supabase = createClient();
-    const { data, error } = await fetchPublicProfileRowByUsername<PublicScholarMetadataSummary>(
-      supabase,
-      normalized,
-      {
-        selectColumns: PUBLIC_PROFILE_SUMMARY_COLUMNS,
-        timeoutMs: 1500,
+  return coalesceInFlight(inFlightProfileSummaries, normalized, async () => {
+    try {
+      const publicResult = await getCachedPublicScholarSummary(normalized);
+      setServerProfileCache(normalized, publicResult);
+      return publicResult;
+    } catch (err) {
+      if (isPrivateOrMissingScholarError(err)) {
+        const hidden: PublicScholarResolution = { status: 'private_or_missing' };
+        setServerProfileCache(normalized, hidden);
+        return hidden;
       }
-    );
-
-    if (error) {
       return { status: 'unavailable' };
     }
-
-    if (!data) {
-      const hidden: PublicScholarResolution = { status: 'private_or_missing' };
-      setServerProfileCache(normalized, hidden);
-      return hidden;
-    }
-
-    const publicResult: PublicScholarResolution = {
-      status: 'public',
-      profile: {
-        username: data.username,
-        display_name: data.display_name,
-        bio: data.bio,
-        bio_book_id: data.bio_book_id ?? null,
-        bio_book_title: data.bio_book_title ?? null,
-        bio_book_author: data.bio_book_author ?? null,
-        is_public: data.is_public,
-      },
-    };
-    setServerProfileCache(normalized, publicResult);
-    return publicResult;
-  } catch {
-    return { status: 'unavailable' };
-  }
+  });
 }
 
 interface ProfileCardDbRow {

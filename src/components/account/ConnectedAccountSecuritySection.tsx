@@ -101,12 +101,13 @@ export const ConnectedAccountSecuritySection = React.forwardRef<
     onAfterSignOut,
   });
 
+  const { refreshActiveSessions } = actions;
   useImperativeHandle(
     ref,
     () => ({
-      refreshSessions: () => actions.refreshActiveSessions(),
+      refreshSessions: () => refreshActiveSessions(),
     }),
-    [actions]
+    [refreshActiveSessions]
   );
 
   const isAnyModalOpen = actions.isDeleteModalOpen || actions.isSignOutAllModalOpen;

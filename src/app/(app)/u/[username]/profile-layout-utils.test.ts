@@ -453,5 +453,46 @@ describe('profile-layout-utils', () => {
         status: 'private_or_missing',
       });
     });
+
+    it('coalesces concurrent cold fetchPublicScholarProfileSummary calls and never caches unavailable errors', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co');
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+      const maybeSingle = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: { message: 'Temporary outage' } })
+        .mockResolvedValueOnce({
+          data: {
+            display_name: 'Mary Shelley',
+            username: 'mary_shelley',
+            bio: 'Gothic novelist',
+            is_public: true,
+          },
+          error: null,
+        });
+      vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                abortSignal: vi.fn().mockReturnValue({ maybeSingle }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MockSupabaseClient);
+
+      expect(await fetchPublicScholarProfileSummary('mary_shelley')).toEqual({
+        status: 'unavailable',
+      });
+      expect(hasCachedScholarProfile('mary_shelley')).toBe(false);
+
+      const [r1, r2] = await Promise.all([
+        fetchPublicScholarProfileSummary('mary_shelley'),
+        fetchPublicScholarProfileSummary('MARY_SHELLEY'),
+      ]);
+      expect(r1.status).toBe('public');
+      expect(r2).toEqual(r1);
+      expect(maybeSingle).toHaveBeenCalledTimes(2);
+    });
   });
 });

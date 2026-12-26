@@ -36,14 +36,14 @@
 
 - **Intended Scope (`@scope`)**: TanStack React Query hooks and fetchers for `/api/books` catalog search (`useBooks`), featured passage hydration (`useFeaturedQuotes`), popularity-ranked quote pools (`useQuoteEnrichedBooks`), and quote-pool cache teardown (`clearCachedQuotePool`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Force `copyright=false` on every outbound `/api/books` request, forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
+  - Force `copyright=false` on every outbound `/api/books` request, canonicalize `useBooks` / `usePrefetchNextPage` query keys via `canonicalizeUseBooksParams` (sorting `ids`, dropping default `page: 1` and redundant `copyright: false`), forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
   - Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`, skipped when warm cached books already exist) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; consult `bookarium-extracted-passages-v1` read-only (`>= 3` locally extracted passages) inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
 - **Design Rationale (`@rationale`)**:
   - Client-side copyright filtering, deterministic quote sorting, and non-retrying timeout errors prevent regional/visual flash regressions and retry storms against timed-out catalog scans, while read-only passage reuse avoids redundant deep-quote requests without suppressing dynamic text extraction.
 - **Governing Decisions (`@adr`)**: [ADR-004](../decisions/adr-001-035.md), [ADR-036](../decisions/adr-036-065.md), [ADR-038](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/EditorialQuoteSection.tsx`](../../src/components/presentation/EditorialQuoteSection.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.books` · API Calls: `/api/books` · Storage/Cookies: `bookarium-extracted-passages-v1`, `bookarium-quote-enriched-books-v1`
-- **Test Contract**: [`src/hooks/queries/useBooks.test.ts`](../../src/hooks/queries/useBooks.test.ts) (28 tests)
+- **Test Contract**: [`src/hooks/queries/useBooks.test.ts`](../../src/hooks/queries/useBooks.test.ts) (29 tests)
 
 #### [`src/hooks/queries/useCatalogTaxonomies.ts`](../../src/hooks/queries/useCatalogTaxonomies.ts) *(Tier-3 Protected)*
 
@@ -98,19 +98,19 @@
 
 - **Intended Scope (`@scope`)**: Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), SSR `initialBook`, local shelf pools, raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels.
+  - Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels or refetch undated works unnecessarily.
 - **Design Rationale (`@rationale`)**:
   - Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderBookIdentity.test.ts`](../../src/hooks/reader/useReaderBookIdentity.test.ts) (2 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderBookIdentity.test.ts`](../../src/hooks/reader/useReaderBookIdentity.test.ts) (3 tests)
 
 #### [`src/hooks/reader/useReaderCloudSync.ts`](../../src/hooks/reader/useReaderCloudSync.ts) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), and `fellowAnnotationsCount` self-healing identity enrichment.
 - **Behavioral Invariants (`@invariant`)**:
-  - Pass `{ minSyncIntervalMs: 15_000, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 15-second cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
+  - Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
 - **Design Rationale (`@rationale`)**:
   - Isolating Focus Reader cloud orchestration into a dedicated hook prevents overlapping all-books and per-book marginalia queries inside `BookReaderClient.tsx`.
 - **Governing Decisions (`@adr`)**: [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
@@ -219,7 +219,7 @@
 
 - **Intended Scope (`@scope`)**: Headless active-device session manager handling initial Security-tab loading, cross-tab `BroadcastChannel('bookarium-sessions-sync')` + `bookarium:auth-token-refreshed` synchronization, sequence-guarded session refreshes, and local/other/global/single-session revocation.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
+  - Reset all transient session lists and error/success state synchronously on account switches (`currentUserId !== prevSessionUserId`), cache loaded sessions in a bounded 60-second `BoundedLruCache` (`SESSIONS_CACHE_TTL_MS`, `clearAccountSessionsCache`) invalidated on explicit refresh/revoke/sign-out/`sessions-changed` broadcasts, throttle `bookarium:auth-token-refreshed` reloads via `TOKEN_REFRESH_SESSIONS_COOLDOWN_MS` (`5_000ms`), sequence async reloads behind `sessionsRequestIdRef` + `latestUserIdRef` + `isMountedRef` (bumping `sessionsRequestIdRef` cleanly when `currentUserId` changes so post-sign-out responses are discarded), suppress fetches and mutations when `isOffline` or `isPreviewMode`, and clean up `BroadcastChannel` and window listeners cleanly on unmount or tab change.
 - **Design Rationale (`@rationale`)**:
   - Separating session lifecycle orchestration from password, identity, and deletion controls keeps both `useAccountSecurityActions` and `useAccountSessionsManager` focused, readable, and independently testable.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md)
@@ -229,7 +229,7 @@
 
 #### [`src/hooks/useAuthModalController.ts`](../../src/hooks/useAuthModalController.ts)
 
-- **Intended Scope (`@scope`)**: Headless authentication modal controller managing `useAuthStore`/`useBookshelfStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
+- **Intended Scope (`@scope`)**: Headless authentication modal controller managing `useAuthStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
 - **Behavioral Invariants (`@invariant`)**:
   - Keep all client-side validation early returns (honeypot, missing Turnstile token, password length/mismatch, unchecked ToS) strictly OUTSIDE `try/finally` so `resetTurnstileWidget()` is NOT invoked on validation errors; clean up `resendSuccessTimerRef` on modal close and unmount; and accept `turnstileRef` owned by `AuthModal`.
 - **Design Rationale (`@rationale`)**:
@@ -280,7 +280,7 @@
 
 - **Intended Scope (`@scope`)**: Background metadata recovery hook (`useCollectionAutoHeal`) healing missing author lifespans and titles across Bookshelf, Favorites, Reading Positions, Annotations, and IndexedDB offline books.
 - **Behavioral Invariants (`@invariant`)**:
-  - Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete IDs (including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single canonical ascending-sorted `/api/books?ids=...` request (bounded to `MAX_AUTO_HEAL_IDS_BATCH`) gated by `hasMounted` and `!isOffline`.
+  - Synchronously enrich matching `FEATURED_HERO_BOOKS` and sparse `readingPositions` from local collections (`savedBooks`, `favoriteBooks`, `recentBooks`) first, then batch remaining incomplete owned IDs (excluding unowned symposium IDs; including `"Volume #<id>"` placeholder titles via `isBookIncomplete` and `!hasAuthenticPositionTitle(pos?.bookTitle) || !hasAuthorLifespans(pos?.bookAuthors)`) into a single canonical ascending-sorted `/api/books?ids=...` request (bounded to `MAX_AUTO_HEAL_IDS_BATCH`) gated by `hasMounted` and `!isOffline`.
   - Record queried book IDs inside `sessionStorage` (`bookarium_auto_heal_attempted`) and guard store/offline patching behind `patchOfflineBookAuthors` so un-annotated works never trigger infinite refetch loops or metadata regressions.
 - **Design Rationale (`@rationale`)**:
   - Older localStorage snapshots or sparse mobile sync records may omit author lifespan bounds needed for non-US copyright evaluation or lose titles/authors on direct client navigation; session-bounded batch healing repairs them silently without UI blocking or redundant DB reads.
@@ -451,13 +451,13 @@
 
 - **Intended Scope (`@scope`)**: Client data loader, own-profile local store fast-path, Edge-CDN-first public shelf hydration (`fetchCatalogBooksByIdsEdgeFirst`), anti-enumeration collapsing, and coalesced fellowship synchronization (`useFellowshipStore.fetchFellowshipData`) for `/u/[username]`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Collapse private or nonexistent profiles into identical unauthenticated notice states via `isValidScholarHandle` and `fetchPublicProfileRowByUsername` (`is_public = true`), gate habit stats and shelves strictly on granular visibility flags (`resolveShelfVisibilityFlags`, `isPublicShelfEligible`), trigger coalesced `fetchFellowshipData` refresh when an authenticated visitor views another scholar's sanctuary online, hydrate shelves via 7-day Edge-cached `fetchCatalogBooksByIdsEdgeFirst` with own-profile local store bypass, and cap pinned accolades at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+  - Collapse private or nonexistent profiles into identical unauthenticated notice states via `isValidScholarHandle` and `fetchPublicProfileRowByUsername` (`is_public = true`), cache non-own public profiles in a bounded 2-minute `BoundedLruCache` (`PUBLIC_PROFILE_CACHE_TTL_MS`, `clearPublicScholarProfileCache`), skip redundant direct `bookshelves`/`bookshelf_items` queries on own-profile visits when `useBookshelfStore.cloudBookshelves` is already hydrated, gate habit stats and shelves strictly on granular visibility flags (`resolveShelfVisibilityFlags`, `isPublicShelfEligible`), trigger coalesced `fetchFellowshipData` refresh (`PASSIVE_VIEW_SYNC_COOLDOWN_MS`) when an authenticated visitor views another scholar's sanctuary online, hydrate shelves via 7-day Edge-cached `fetchCatalogBooksByIdsEdgeFirst` with own-profile local store bypass, and cap pinned accolades at `MAX_PUBLIC_PINNED_BOOKPLATES`.
 - **Design Rationale (`@rationale`)**:
   - Extracting stateful sanctuary hydration and fellowship invite actions out of `src/app/(app)/u/[username]/page.tsx` keeps the page component focused purely on accessible rendering while enforcing ADR-033 privacy parity.
 - **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelf_items`, `public.bookshelves`, `public.user_accolades`
-- **Test Contract**: [`src/hooks/usePublicScholarProfile.test.ts`](../../src/hooks/usePublicScholarProfile.test.ts) (4 tests)
+- **Test Contract**: [`src/hooks/usePublicScholarProfile.test.ts`](../../src/hooks/usePublicScholarProfile.test.ts) (5 tests)
 
 #### [`src/hooks/useReadingTimer.ts`](../../src/hooks/useReadingTimer.ts) *(Tier-3 Protected)*
 

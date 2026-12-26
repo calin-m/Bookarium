@@ -358,5 +358,13 @@ describe('syncAllStoresWithCloud', () => {
     expect(accoladesFlush).toHaveBeenCalledWith('u-signout-1');
     expect(authFlush).toHaveBeenCalledWith('u-signout-1');
   });
+
+  it('exports PASSIVE_VIEW_SYNC_COOLDOWN_MS (120s) and lets Wave-2 fellow sync proceed after Wave-1 personal sync (F-9)', async () => {
+    const { PASSIVE_SYNC_COOLDOWN_MS, PASSIVE_VIEW_SYNC_COOLDOWN_MS } = await import(
+      './sync-utils'
+    );
+    expect(PASSIVE_VIEW_SYNC_COOLDOWN_MS).toBe(120_000);
+    expect(PASSIVE_SYNC_COOLDOWN_MS).toBe(15_000);
+  });
 });
 

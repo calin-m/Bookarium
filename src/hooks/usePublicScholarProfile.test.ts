@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { usePublicScholarProfile } from './usePublicScholarProfile';
+import {
+  usePublicScholarProfile,
+  clearPublicScholarProfileCache,
+  PUBLIC_PROFILE_CACHE_TTL_MS,
+} from './usePublicScholarProfile';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -17,6 +21,7 @@ vi.mock('@/lib/supabase/client', () => ({
 describe('usePublicScholarProfile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPublicScholarProfileCache();
     useAuthStore.setState({ user: null, profile: null });
     useBookshelfStore.setState({
       bookStatuses: {},
@@ -294,8 +299,101 @@ describe('usePublicScholarProfile', () => {
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false);
     });
+    expect(PUBLIC_PROFILE_CACHE_TTL_MS).toBe(120_000);
     expect(fetchFellowshipSpy).toHaveBeenCalledWith('visitor-u2', {
-      minSyncIntervalMs: 15_000,
+      minSyncIntervalMs: 120_000,
     });
+  });
+
+  it('caches non-own public profiles for 2 minutes and reuses hydrated own cloudBookshelves without direct shelf queries', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'u-cached',
+                    username: 'cached_scholar',
+                    display_name: 'Cached Scholar',
+                    bio: null,
+                    is_public: true,
+                    show_streak: false,
+                    show_challenge: false,
+                    show_bookshelves: true,
+                    show_saved_books: true,
+                    show_custom_shelves: true,
+                    created_at: '2025-01-01T00:00:00Z',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_accolades') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelves') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      };
+    });
+
+    const first = renderHook(() => usePublicScholarProfile('cached_scholar'));
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+    expect(first.result.current.profile?.username).toBe('cached_scholar');
+    const callsAfterFirst = mockFrom.mock.calls.length;
+    first.unmount();
+
+    // Repeat non-own visit hits the 2-minute cache with 0 Supabase queries
+    const second = renderHook(() => usePublicScholarProfile('cached_scholar'));
+    await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+    expect(second.result.current.profile?.username).toBe('cached_scholar');
+    expect(mockFrom.mock.calls.length).toBe(callsAfterFirst);
+    second.unmount();
+
+    // Own profile with hydrated cloudBookshelves skips direct bookshelves query
+    clearPublicScholarProfileCache();
+    mockFrom.mockClear();
+    useAuthStore.setState({ user: { id: 'u-cached' } as never });
+    useBookshelfStore.setState({
+      cloudBookshelves: [
+        { id: 'shelf-1', name: 'Favorites', is_default: false, is_public: true } as never,
+      ],
+      cloudBookshelfItems: [
+        { bookshelf_id: 'shelf-1', book_id: 1342 } as never,
+      ],
+      savedBooks: [
+        {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Jane Austen' }],
+        } as never,
+      ],
+    });
+    const own = renderHook(() => usePublicScholarProfile('cached_scholar'));
+    await waitFor(() => expect(own.result.current.isLoading).toBe(false));
+    expect(mockFrom.mock.calls.some(([table]) => table === 'bookshelves')).toBe(false);
+    expect(own.result.current.bookshelves).toHaveLength(1);
+    expect(own.result.current.bookshelves[0].items[0].book_title).toBe('Pride and Prejudice');
   });
 });

@@ -283,6 +283,7 @@ function pass05SecretScanner() {
     'NODE_ENV',
     'CI',
     'VITEST',
+    'NEXT_IS_EXPORT_WORKER',
     'TZ',
     'PORT',
     'HOST',

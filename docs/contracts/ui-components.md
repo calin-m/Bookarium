@@ -460,7 +460,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-020](../decisions/adr-001-035.md), [ADR-073](../decisions/adr-066-079.md), [ADR-091](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/providers.tsx`](../../src/app/providers.tsx))
 - **Cross-Boundary Coupling**: Env Vars: `NODE_ENV`
-- **Test Contract**: [`src/components/pwa/ServiceWorkerRegister.test.tsx`](../../src/components/pwa/ServiceWorkerRegister.test.tsx) (9 tests)
+- **Test Contract**: [`src/components/pwa/ServiceWorkerRegister.test.tsx`](../../src/components/pwa/ServiceWorkerRegister.test.tsx) (10 tests)
 
 #### [`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx) *(Tier-3 Protected)*
 

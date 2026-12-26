@@ -17,6 +17,7 @@ import {
   waitForActiveLocalStoreCleanup,
   type SessionVerifiableClient,
 } from '@/stores/useAuthStore';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { useReaderStore } from '@/stores/useReaderStore';
@@ -39,6 +40,7 @@ export {
 };
 
 export const PASSIVE_SYNC_COOLDOWN_MS = 15_000;
+export { PASSIVE_VIEW_SYNC_COOLDOWN_MS };
 
 export interface CloudSyncOptions {
   minSyncIntervalMs?: number;

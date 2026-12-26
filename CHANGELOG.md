@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.203] - 2026-12-26
+### *Server Data Cache, R2 Short-Circuits, Build Pacing & Service Worker Efficiency (Batch C)*
+
+### Changed
+- Flatten nested `unstable_cache` on `/read/[id]` (`reader-layout-utils.ts`) into `bookarium-reader-book-v4` (`{ book, hasCover }`, tags `books-metadata,catalog,covers`) paired with sibling top-level `bookarium-translation-index-v1` + cluster-shared `bookarium-reader-translation-books-v1` while warming `getSharedBookMetadataCache()`; set `staticGenerationMinPagesPerWorker: 100` in `next.config.ts` so prerendered routes share 1 worker cache, add isolate taxonomy LRU/coalescing (`__bookariumSsrTaxonomiesCache`, `clearSsrTaxonomyCache`) and build-export-only transient timeout re-throws in `seo-hub-data.ts` (`ADR-016`, `ADR-080`, `ADR-086`, `ADR-091`, `ADR-092`).
+- Cache confirmed R2 cover `not_found` `404` responses at the Edge (`CONTENT_COVER_NOT_FOUND_CACHE_CONTROL`: `s-maxage=86400`, `Vercel-Cache-Tag: covers,cover:<bookId>`) with a `5m` isolate negative LRU (`__bookariumCoverNotFoundCache`, `clearCoverNotFoundCache`) and `coalesceInFlight` (`cover-asset.ts`, keeping `unconfigured`/`502` `no-store`); short-circuit guaranteed-`404` R2 `GET`/`HEAD` calls on incompatible `contentFormat` (`api/books/content/route.ts`); add `coalesceInFlight` + `24h` `bookarium-content-metadata-v1` (`metadata-cache.ts`) and `300s` `bookarium-public-scholar-summary-v1` (`profile-layout-utils.ts`) (`ADR-016`, `ADR-033`, `ADR-036`, `ADR-082`, `ADR-084`, `ADR-086`).
+
+### Fixed
+- Extend `public/sw.js` (`bookarium-app-shell-v10` -> `bookarium-app-shell-v11`, synced across `/privacy`, tests, and guides) cache-first matching to `.svg`/`.ico` with `{ ignoreSearch: true }` fallback for precached `?v=4` icons, and canonicalize comma-separated `ids` ascending inside `supabase-provider.ts` `searchCacheKey` (`ADR-080`, `ADR-086`, `ADR-091`).
+
+
+## [2.9.202] - 2026-12-26
+### *Client Cloud Sync, Fellow Marginalia & Query Cache Efficiency (Batch B)*
+
+### Changed
+- Throttle `onAuthStateChange` profile syncs (`AUTH_EVENT_PROFILE_COOLDOWN_MS = 15_000`, skipping `TOKEN_REFRESHED` when `profile.id === user.id`), gate `bookarium:auth-token-refreshed` store syncs behind visible tabs and `VISIBILITY_SYNC_COOLDOWN_MS` (`300_000 ms`) with `refetchOnReconnect: false`, remove duplicate manual login `syncWithCloud` calls (`useAuthModalController.ts`), and add a `60s` bounded LRU + `5s` token-refresh cooldown in `useAccountSessionsManager.ts` (`ADR-005`, `ADR-035`, `ADR-080`, `ADR-086`).
+- Introduce cycle-free `PASSIVE_VIEW_SYNC_COOLDOWN_MS = 120_000` (`sync-primitives.ts` re-exported via `sync-utils.ts`) across Account/Notebook/Reader/`/u/` mounts, remove the duplicate unsequenced Notebook mount `syncWithCloud` effect (`useNotebookViewController.ts`), add a `15m` `BoundedLruCache` for `get_fellow_profiles` (`fellowship-cloud-sync.ts`), and skip empty-fellowship refetches on profile edits (`auth-profile-sync.ts`) (`ADR-005`, `ADR-033`, `ADR-055`, `ADR-068`, `ADR-069`, `ADR-086`).
+
+### Fixed
+- Decouple fellow-marginalia cooldowns from personal `lastUserSyncAt` (`fellow-marginalia-sync.ts`) so Wave-1 personal syncs (`skipFellowAnnotations: true`) never silently skip Wave-2 fellow annotation refreshes; guard/coalesce `executeRestoreReadingPositionFromCloud` behind offline/session/warm-controller checks (`reader-cloud-sync.ts`); canonicalize `useBooks` / `usePrefetchNextPage` query keys (`canonicalizeUseBooksParams`); treat null-lifespan SSR `initialBook` & warm `localShelfBook` as complete (`useReaderBookIdentity.ts`); drop unowned symposium auto-heal IDs (`useCollectionAutoHeal.ts`); and add a `2m` public-profile cache + own-profile `cloudBookshelves` reuse (`usePublicScholarProfile.ts`) (`ADR-004`, `ADR-014`, `ADR-033`, `ADR-068`, `ADR-070`, `ADR-086`).
+
+
+## [2.9.201] - 2026-12-26
+### *Auth & Edge Proxy Efficiency Hardening (Batch A)*
+
+### Changed
+- Add local session expiry fast-path (`extractSupabaseSessionExpiresAtMs` + `SESSION_REFRESH_MARGIN_MS = 90_000` in `src/lib/supabase/middleware.ts`) supporting unchunked and contiguous `.0`/`.1` `base64-` JSON cookies and JWT `exp` fallback, switching near-expiry SSR rotation from `getUser()` to single-call `getSession()` while skipping `updateSession()` on all `rsc: 1` navigations including `/account` (`src/proxy.ts`) (`ADR-022`, `ADR-035`, `ADR-072`, `ADR-080`, `ADR-086`, `ADR-092`).
+- Exclude `/.well-known/` from `src/proxy.ts` `config.matcher`, fast-reject 6 missing root metadata probes (`/ads.txt`, `/app-ads.txt`, `/humans.txt`, `/browserconfig.xml`, `/site.webmanifest`, `/sitemap_index.xml`) in `isScannerProbePathname()`, and skip CSP nonce minting (`src/lib/csp.ts`) and `bookarium-geo-country` cookie stamping on `/auth/callback` redirects while preserving `/auth/verify` protections (`ADR-022`, `ADR-080`, `ADR-092`).
+
+### Fixed
+- Seed `lastSessionCheckAtMs` and broadcast `session-verified` on clean `checkInitialUser()` resolution, add optional `minCooldownMs` to `verifyActiveSessionValidity()`, sequence `online` reconnect syncs behind `ONLINE_SESSION_CHECK_COOLDOWN_MS = 15_000` (`src/app/providers.tsx`), anchor `hasSupabaseAuthCookie()` to `SUPABASE_AUTH_COOKIE_PATTERN` (rejecting PKCE `*-code-verifier` cookies), skip unchanged `syncAuthCookieHint()` writes, stabilize `ConnectedAccountSecuritySection` `useImperativeHandle`, and align stale `60s` revocation copy with the `10m` heartbeat (`ADR-035`, `ADR-072`, `ADR-080`, `ADR-086`).
+
+
 ## [2.9.200] - 2026-12-26
 ### *Compendium Hover-Intent Prefetch, Retry/GC Alignment & Back-Navigation Underline Reset*
 

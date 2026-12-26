@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-25`  
-> **Topology Health**: `411` Modules Analyzed • `2040` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-26`  
+> **Topology Health**: `411` Modules Analyzed • `2051` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -25,7 +25,7 @@ flowchart TD
     end
 
     subgraph Coordinators ["Cross-Store Coordinators & Bridges"]
-        SyncCoord["🔄 syncAllStoresWithCloud & flushAllPendingWritesBeforeSignOut (src/lib/sync-utils.ts • sync-primitives.ts)\n• Per-user in-flight mutex coalescing (coalesceInFlightByUser) + Pre-Sign-Out 7-Store Flush\n• 15s mount/token authMinSyncIntervalMs & 60s visibilitychange cooldown (lastSyncTimeRef)\n• Outbox flush -> Parallel Select -> Symposium-Gated Fellow Fetch -> LWW Merge"]
+        SyncCoord["🔄 syncAllStoresWithCloud & flushAllPendingWritesBeforeSignOut (src/lib/sync-utils.ts • sync-primitives.ts)\n• Per-user in-flight mutex coalescing (coalesceInFlightByUser) + Pre-Sign-Out 7-Store Flush\n• 15s mount authMinSyncIntervalMs, 120s view cooldown & 5m visible/token cooldown (lastSyncTimeRef)\n• Outbox flush -> Parallel Select -> Symposium-Gated Fellow Fetch -> LWW Merge"]
         SessionGuard["🛡️ verifyActiveSessionValidity & reconcileClientSessionOrigin\n• online / visiblechange / 60s visible poll (10s cooldown)\n• Teardown on 400/401/403 session_not_found"]
         PrefsBridge["⚙️ Scholar Preferences Bridge (src/lib/preferences-sync.ts)\n• 15-key snapshot • Custom Defaults • Factory Reset\n• 500ms debounced / 0ms immediate public.profiles.preferences JSONB sync"]
         AutoHeal["🩺 useCollectionAutoHeal & resolveBestAuthorListFromPools (book-metadata.ts)\n• Scans Saved, Favorites, Positions, Annotations, Symposiums\n• Non-regressive author lifespan enrichment across pools"]
@@ -47,7 +47,7 @@ flowchart TD
 
     subgraph WorkerIPC ["Off-Thread Worker & PWA Service Worker IPC"]
         ParserWorker["⚙️ gutenberg.worker.ts\npostMessage: GutenbergWorkerInput -> GutenbergWorkerOutput"]
-        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v10)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
+        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v11)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
     end
 
     EvtAuth --> SAuth
@@ -63,7 +63,7 @@ flowchart TD
     EvtVis -->|"Visible Tab / 60s Check"| SessionGuard
     SessionGuard -->|"Revoked -> scope: local"| Teardown
     SessionGuard -->|"Reconcile IP/UA Origin"| SAuth
-    EvtSessionSync -->|"Bypass 60s Vis Throttle (15s Auth Cooldown) & Refresh Security List"| SyncCoord
+    EvtSessionSync -->|"Gated by 5m Vis Cooldown (Visible Tabs) & 5s Sessions Reload Cooldown"| SyncCoord
     SyncCoord --> SShelf
     SyncCoord --> SReader
     SReader <-->|"GutenbergWorkerInput / Output"| ParserWorker
@@ -104,7 +104,7 @@ flowchart TD
 | **`removeFellow` / `leaveSymposium`** | [`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts) | [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `(circleId: string)` / `(sessionId: string)` | Invokes `pruneFellowAnnotationsByFellow` / `pruneFellowAnnotationsForSymposium` to evict stale co-reader marginalia immediately. |
 | **`schedulePreferencesCloudSync`** | [`src/lib/preferences-sync.ts`](../../src/lib/preferences-sync.ts) | [`src/stores/usePreferencesStore.ts`](../../src/stores/usePreferencesStore.ts), [`src/stores/useReaderStore.ts`](../../src/stores/useReaderStore.ts), [`src/stores/useThemeStore.ts`](../../src/stores/useThemeStore.ts), [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `ProfilePreferencesPayload` (`active`, `customDefaults`, `updatedAt`) | Coalesces 15 typography, theme, layout, page-turn animation, exit-bookmark reminder, spoiler-shield, and speech settings into a 500ms debounced / 0ms immediate LWW cloud upsert. |
 | **`Worker: GutenbergWorkerInput`** | [`src/hooks/reader/useGutenbergParserWorker.ts`](../../src/hooks/reader/useGutenbergParserWorker.ts) | [`src/workers/gutenberg.worker.ts`](../../src/workers/gutenberg.worker.ts) | `{ id, contentText, fontSize }` | Executes off-thread `parseGutenbergChapters` and `calculateVolumePageSpread`; replies with `{ id, rawChapters, chaptersWithPagination, totalVolumePages }` (`GutenbergWorkerOutput`). |
-| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v10` CacheStorage with lazy visited `/read/*` shells and loaded `/_next/static/` JS/CSS chunks (zero eager `/`, `/account`, or `/read/1342` install precaching). |
+| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v11` CacheStorage with lazy visited `/read/*` shells and loaded `/_next/static/` JS/CSS chunks (zero eager `/`, `/account`, or `/read/1342` install precaching). |
 
 ### 3. Client Storage, Conflict-Resolution & Account Erasure Parity Matrix (Rule 9 / GDPR Art. 17)
 
@@ -112,8 +112,8 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | **`useBookshelfStore`** | `bookarium-bookshelf-storage` (`localStorage`) | `public.bookshelves`, `public.bookshelf_items`, `public.user_favorites`, `public.user_book_curation` | Sequential Outbox Replay (`bookshelf-outbox.ts`, `flushTypedOutbox`), Custom Shelf CRUD (`bookshelf-shelf-crud.ts`, `executeSyncCurationMutation`), Deletion Tombstones (`reconcileTombstonedBookCollection`), & Non-Regressive Metadata Merge (`bookshelf-cloud-sync.ts`) | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `clearBookshelf()` (`savedBooks`, `favoriteBooks`, `outbox`, `cloudBookshelves`) |
 | **`useReaderStore`** | `bookarium-reader-preferences` (`localStorage`) | `public.reading_progress` | 2,000ms Debounced Single-Book Upsert + Batched Multi-Book Upsert (`reader-cloud-sync.ts`: `upsertReadingProgressBatch`, `executeFlushPendingPositions`) + `SELECT`-Gated Ghost Cleanup (`isGhostCloudRow`) & Authoritative Non-Dirty Deletion Pruning (`readerSyncController`, `dirtyPositionBookIds`, `clearUploadedDirtyPositions`) + Timestamp Last-Write-Wins + Tombstones (`deletedPositionBookIds`) + Fractional `scroll_offset` (`page + row/1000`) | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `resetReaderSession()` (sign-out) / `clearAllVolumes()` + factory typography reset (full wipe) |
-| **`useAnnotationStore`** | `bookarium-annotations-storage` (`localStorage`) | `public.user_annotations` | Outbox Replay (`flushTypedOutbox` in `sync-primitives.ts`) + Tombstones (`tombstones`) + LWW Timestamp (`updatedAt`) + Passive `15s` Mount Cooldown (`annotationSyncController`) + Symposium Marginalia (`fellow-marginalia-sync.ts`, `hasReadableSymposiums`, `reconcileFellowAnnotationsWithSymposiums`) | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `clearAllAnnotations()` (wipes personal & fellow marginalia + outbox) |
-| **`useFellowshipStore`** | `bookarium-fellowship-storage` (`localStorage`) | `public.reader_circles`, `public.symposium_sessions` | `5,000ms` Debounced Mid-Book Progress (`SYMPOSIUM_PROGRESS_DEBOUNCE_MS`) + Outbox Queue (`pendingSymposiumProgress`, `executeFlushPendingSymposiumProgress`) + Passive `15s` Cooldown (`fellowshipSyncController`) + Participant RLS (`requester_id`/`recipient_id`, `host_id`/`fellow_id`) + Live Batched `public.profiles` Hydration (`hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`) + `enforce_fellowship_update_guard()` | 1. `delete_current_user()` RPC + participant `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `clearFellowshipState()` |
+| **`useAnnotationStore`** | `bookarium-annotations-storage` (`localStorage`) | `public.user_annotations` | Outbox Replay (`flushTypedOutbox` in `sync-primitives.ts`) + Tombstones (`tombstones`) + LWW Timestamp (`updatedAt`) + Passive `120s` View Cooldown (`annotationSyncController`) + Symposium Marginalia (`fellow-marginalia-sync.ts`, independent fellow cooldown maps, `hasReadableSymposiums`, `reconcileFellowAnnotationsWithSymposiums`) | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `clearAllAnnotations()` (wipes personal & fellow marginalia + outbox) |
+| **`useFellowshipStore`** | `bookarium-fellowship-storage` (`localStorage`) | `public.reader_circles`, `public.symposium_sessions` | `5,000ms` Debounced Mid-Book Progress (`SYMPOSIUM_PROGRESS_DEBOUNCE_MS`) + Outbox Queue (`pendingSymposiumProgress`, `executeFlushPendingSymposiumProgress`) + Passive `120s` View Cooldown (`fellowshipSyncController`) + `15m` Fellow Profile LRU (`clearFellowProfileCache`) + Participant RLS (`requester_id`/`recipient_id`, `host_id`/`fellow_id`) + Live Batched `public.profiles` Hydration (`hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`) + `enforce_fellowship_update_guard()` | 1. `delete_current_user()` RPC + participant `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `clearFellowshipState()` |
 | **`useHabitsStore`** | `bookarium-habits-storage` (`localStorage`) | `public.user_reading_habits` | Union Merge of `activeDates[]` (`DATE[]`, `filterValidIsoDates`) + Max Streak/Minutes/Completed Books Reconciliation + `habitsSyncController` | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `resetHabits()` |
 | **`useAccoladesStore`** | `bookarium-accolades-storage` (`localStorage`) | `public.user_accolades` | Pending Pin Mutation Queue (`pendingPinUpdates`, `flushPendingPinUpdates`) + `accoladesSyncController` + Idempotent `(user_id, accolade_id)` Upsert | 1. `delete_current_user()` RPC + `ON DELETE CASCADE`<br>2. Fail-closed `useAuthStore.deleteAccount()` `{ error }` check<br>3. `resetAccolades()` |
 | **`useAuthStore`** | `bookarium-auth-profile`, `bookarium-pending-store-cleanup`, `bookarium-consumed-recovery` (`localStorage`, 2h TTL) | `public.profiles`, `public.invite_rate_limit_events`, `auth.users`, `auth.sessions`, `storage.objects` | Profile & Credentials Modularization (`auth-payload-utils.ts`, `auth-profile-sync.ts`, `auth-credentials-actions.ts`), Cross-Account Cleanup Barrier (`moduleLastKnownUserId`, `prepareStoreForAuthenticatedUser`, `waitForActiveLocalStoreCleanup`), Pre-Sign-Out 7-Store Flush (`flushAllPendingWritesBeforeSignOut`), Passive Auth Cooldown (`authMinSyncIntervalMs` on mount & token refresh), Pre-Sync Active JWT Guard (`verifyActiveCloudSession` delegating teardowns to `resetClientAuthState`), Durable Interrupted-Reload Teardown Marker (`bookarium-pending-store-cleanup`), Fail-Closed JWT AMR, Server Deletion Challenge (`request_account_deletion_challenge()`), Cross-Tab Recovery (`auth-recovery.ts`) & `device-wipe` `BroadcastChannel`, Remote Revocation Check (`verifyActiveSessionValidity`), Browser IP/UA Reconciliation, & Owner-Scoped Session Inspection/Revocation | 1. Atomic RPC-first fail-closed `delete_current_user()` (enforcing a fresh `<= 30 min` signed JWT `amr` `'otp'`/`'magiclink'` check and `extractSupabaseError`, offline pre-guard) purges all 12 user tables, `storage.objects`, and `auth.users` alongside `cancelAllPendingCloudDebounceTimers()`, `registerQueryClientClearer` cache clearing, and best-effort `{ scope: 'global' }` sign-out; `sanitizePersistedAuthUser()` minimizes `bookarium-auth-profile` `localStorage` PII<br>2. Standard `signOut()`, `verifyActiveCloudSession` resets, and `verifyActiveSessionValidity` teardowns share coalesced `resetClientAuthState` (`scope: 'local'`) preserving IndexedDB `offline_books` & local guest theme while canceling pending cloud debounce timers, clearing registered React Query caches, clearing authenticated `customDefaults`/`speechVoiceURI`, & evicting `bookarium-app-shell-*` Cache Storage; guest `clearGuestDeviceData()` on `/account` invokes full `wipeDeviceStorage: true` reset without server calls |
@@ -140,7 +140,7 @@ sequenceDiagram
 
     Reader->>Proxy: GET / (or /bookshelf, /read/[id])
     Proxy->>Proxy: Resolve country (x-vercel-ip-country -> ?country -> cookie)
-    Proxy->>Supabase: Refresh SSR Auth Session Cookie (updateSession • skipped when no sb-* cookie, on /api/books*, or public rsc=1)
+    Proxy->>Supabase: Refresh SSR Auth Session Cookie (updateSession • skipped when no sb-* cookie, JWT fresh >90s, /api/books*, or rsc=1)
     Proxy-->>Reader: HTML Shell + Set-Cookie (bookarium-geo-country) • next.config.ts 7 OWASP Headers
     Reader->>Providers: Mount RootLayout & Providers
     Providers->>Local: Hydrate 9 Persistent + useJurisdictionStore Zustand & IndexedDB (0ms)
@@ -209,7 +209,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Reader as 👤 Reader Browser
-    participant Net as 📡 useNetworkStatus & sw.js (v10)
+    participant Net as 📡 useNetworkStatus & sw.js (v11)
     participant Catalog as 📚 Adaptive Offline Catalog
     participant Stores as ⚡ Zustand Stores & Local Outboxes
     participant Sync as 🔄 Bookshelf & 7-Store Sync Engine
@@ -218,7 +218,7 @@ sequenceDiagram
     Reader->>Net: Device Loses Connectivity (window offline event)
     Net-->>Reader: Navbar Red Offline Indicator (data-testid=navbar-offline-dot)
     Reader->>Catalog: Browse / or /read/[id]
-    Net-->>Catalog: Serve Cached App Shell (sw.js v10) + IndexedDB Volumes (useOfflineCatalogFallback)
+    Net-->>Catalog: Serve Cached App Shell (sw.js v11) + IndexedDB Volumes (useOfflineCatalogFallback)
     Catalog-->>Reader: Dim Uncached Books (isUnavailableOffline) with Not Downloaded Badges
     Reader->>Stores: Mutate Library Offline (Save Book, Move Shelf, Pin Accolade, Read & Bookmark)
     Stores->>Stores: Apply Optimistic State + Append Action to Persistent localStorage Outbox

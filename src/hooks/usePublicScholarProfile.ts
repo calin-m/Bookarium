@@ -3,14 +3,18 @@
 /**
  * @module src/hooks/usePublicScholarProfile
  * @scope Client data loader, own-profile local store fast-path, Edge-CDN-first public shelf hydration (`fetchCatalogBooksByIdsEdgeFirst`), anti-enumeration collapsing, and coalesced fellowship synchronization (`useFellowshipStore.fetchFellowshipData`) for `/u/[username]`.
- * @invariant Collapse private or nonexistent profiles into identical unauthenticated notice states via `isValidScholarHandle` and `fetchPublicProfileRowByUsername` (`is_public = true`), gate habit stats and shelves strictly on granular visibility flags (`resolveShelfVisibilityFlags`, `isPublicShelfEligible`), trigger coalesced `fetchFellowshipData` refresh when an authenticated visitor views another scholar's sanctuary online, hydrate shelves via 7-day Edge-cached `fetchCatalogBooksByIdsEdgeFirst` with own-profile local store bypass, and cap pinned accolades at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+ * @invariant Collapse private or nonexistent profiles into identical unauthenticated notice states via `isValidScholarHandle` and `fetchPublicProfileRowByUsername` (`is_public = true`), cache non-own public profiles in a bounded 2-minute `BoundedLruCache` (`PUBLIC_PROFILE_CACHE_TTL_MS`, `clearPublicScholarProfileCache`), skip redundant direct `bookshelves`/`bookshelf_items` queries on own-profile visits when `useBookshelfStore.cloudBookshelves` is already hydrated, gate habit stats and shelves strictly on granular visibility flags (`resolveShelfVisibilityFlags`, `isPublicShelfEligible`), trigger coalesced `fetchFellowshipData` refresh (`PASSIVE_VIEW_SYNC_COOLDOWN_MS`) when an authenticated visitor views another scholar's sanctuary online, hydrate shelves via 7-day Edge-cached `fetchCatalogBooksByIdsEdgeFirst` with own-profile local store bypass, and cap pinned accolades at `MAX_PUBLIC_PINNED_BOOKPLATES`.
  * @rationale Extracting stateful sanctuary hydration and fellowship invite actions out of `src/app/(app)/u/[username]/page.tsx` keeps the page component focused purely on accessible rendering while enforcing ADR-033 privacy parity.
  * @adr ADR-033, ADR-080, ADR-086
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { fetchPaginatedUserRows } from '@/lib/sync-primitives';
+import {
+  fetchPaginatedUserRows,
+  PASSIVE_VIEW_SYNC_COOLDOWN_MS,
+} from '@/lib/sync-primitives';
+import { BoundedLruCache } from '@/lib/bounded-lru';
 import { fetchCatalogBooksByIdsEdgeFirst } from '@/lib/catalog/book-hydrator';
 import { isPlaceholderAuthor, isPlaceholderTitle } from '@/lib/book-metadata';
 import {
@@ -75,6 +79,26 @@ function normalizeItemAuthors(raw: unknown): string[] {
     : [];
 }
 
+export const PUBLIC_PROFILE_CACHE_TTL_MS = 120_000;
+
+interface CachedPublicScholarProfile {
+  profile: PublicScholarProfile;
+  pinnedAccolades: PinnedBookplateItem[];
+  habits: PublicReadingHabits | null;
+  habitRowState: HabitTelemetryRow | null;
+  bookshelves: PublicBookshelfWithItems[];
+  expiresAt: number;
+}
+
+const publicScholarProfileCache = new BoundedLruCache<string, CachedPublicScholarProfile>({
+  maxEntries: 32,
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
+export function clearPublicScholarProfileCache(): void {
+  publicScholarProfileCache.clear();
+}
+
 /**
  * Client-side hook hydrating an opt-in Public Scholar Sanctuary (`/u/[username]`)
  * with anti-enumeration normalization, own-profile local store fallbacks, Edge-CDN-first
@@ -111,6 +135,22 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
         setIsLoading(false);
         if (typeof document !== 'undefined') {
           document.title = 'Scholar Sanctuary Not Found • Bookarium';
+        }
+        return;
+      }
+
+      const cacheKey = `${normalizedUsername}:${useAuthStore.getState().user?.id || 'anon'}`;
+      const cachedProfile = publicScholarProfileCache.get(cacheKey);
+      if (cachedProfile) {
+        setProfile(cachedProfile.profile);
+        setPinnedAccolades(cachedProfile.pinnedAccolades);
+        setHabits(cachedProfile.habits);
+        setHabitRowState(cachedProfile.habitRowState);
+        setBookshelves(cachedProfile.bookshelves);
+        setIsLoading(false);
+        if (typeof document !== 'undefined') {
+          const cachedName = cachedProfile.profile.display_name || `@${cachedProfile.profile.username}`;
+          document.title = `${cachedName} (@${cachedProfile.profile.username}) • Bookarium Scholar`;
         }
         return;
       }
@@ -191,13 +231,13 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
           if (shouldFetchHabits || shouldFetchShelves) {
             useBookshelfStore
               .getState()
-              .syncWithCloud(authUser.id, { minSyncIntervalMs: 15_000 })
+              .syncWithCloud(authUser.id, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS })
               .catch(() => {});
           }
           if (shouldFetchHabits) {
             useReaderStore
               .getState()
-              .syncWithCloud(authUser.id, { minSyncIntervalMs: 15_000 })
+              .syncWithCloud(authUser.id, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS })
               .catch(() => {});
           }
         } else if (
@@ -206,9 +246,13 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
         ) {
           useFellowshipStore
             .getState()
-            .fetchFellowshipData(authUser.id, { minSyncIntervalMs: 15_000 })
+            .fetchFellowshipData(authUser.id, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS })
             .catch(() => {});
         }
+
+        const localOwnShelvesHydrated =
+          isOwnProfile && useBookshelfStore.getState().cloudBookshelves.length > 0;
+        const shouldQueryRemoteShelves = shouldFetchShelves && !localOwnShelvesHydrated;
 
         // Concurrently fetch pinned accolades (bounded to max 3), reading habits, and public bookshelves
         const accoladesQuery = supabase
@@ -228,7 +272,7 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
           shouldFetchHabits
             ? fetchPublicReadingHabitsRow(supabase, resolvedProfile.id)
             : Promise.resolve(null),
-          shouldFetchShelves
+          shouldQueryRemoteShelves
             ? supabase
                 .from('bookshelves')
                 .select('id, name, is_default, is_public')
@@ -237,12 +281,14 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
             : Promise.resolve({ data: null }),
         ]);
 
+        let resolvedPinnedAccolades: PinnedBookplateItem[] = [];
         const accoladesData = accoladesRes?.data;
         if (!isCancelled && accoladesData && accoladesData.length > 0) {
           const pinned = accoladesData
             .map((row) => toPinnedBookplateItem(row.accolade_id, row.unlocked_at))
             .filter((item): item is PinnedBookplateItem => item !== null);
-          setPinnedAccolades(pinned.slice(0, MAX_PUBLIC_PINNED_BOOKPLATES));
+          resolvedPinnedAccolades = pinned.slice(0, MAX_PUBLIC_PINNED_BOOKPLATES);
+          setPinnedAccolades(resolvedPinnedAccolades);
         } else if (!isCancelled && isOwnProfile) {
           // Local offline fallback for authenticated user's own pinned accolades
           const localAccolades = useAccoladesStore.getState();
@@ -252,10 +298,12 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
               return toPinnedBookplateItem(accId, unlocked?.unlockedAt, Boolean(unlocked));
             })
             .filter((item): item is PinnedBookplateItem => item !== null);
-          setPinnedAccolades(pinned.slice(0, MAX_PUBLIC_PINNED_BOOKPLATES));
+          resolvedPinnedAccolades = pinned.slice(0, MAX_PUBLIC_PINNED_BOOKPLATES);
+          setPinnedAccolades(resolvedPinnedAccolades);
         }
 
         // Process reading habits if enabled by privacy settings
+        let resolvedHabits: PublicReadingHabits | null = null;
         if (shouldFetchHabits && !isCancelled) {
           const localCompleted = isOwnProfile
             ? calculateCompletedBooksCount(
@@ -266,24 +314,23 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
           const localHabits = useHabitsStore.getState();
 
           setHabitRowState(typedHabitRow);
-          setHabits(
-            resolvePublicReadingHabits(
-              typedHabitRow,
-              isOwnProfile
-                ? {
-                    activeDates: localHabits.activeDates,
-                    annualGoal: localHabits.annualGoal,
-                    localCompletedBooksCount: localCompleted,
-                  }
-                : undefined
-            )
+          resolvedHabits = resolvePublicReadingHabits(
+            typedHabitRow,
+            isOwnProfile
+              ? {
+                  activeDates: localHabits.activeDates,
+                  annualGoal: localHabits.annualGoal,
+                  localCompletedBooksCount: localCompleted,
+                }
+              : undefined
           );
+          setHabits(resolvedHabits);
         }
 
         // Process public bookshelves if enabled
+        let parsedShelves: PublicBookshelfWithItems[] = [];
         if (shouldFetchShelves) {
           const shelvesData = shelvesRes?.data;
-          let parsedShelves: PublicBookshelfWithItems[] = [];
 
           if (shelvesData && shelvesData.length > 0) {
             const eligibleShelves = shelvesData.filter((s) =>
@@ -418,6 +465,17 @@ export function usePublicScholarProfile(rawUsername: string | string[] | undefin
           if (!isCancelled) {
             setBookshelves(parsedShelves);
           }
+        }
+
+        if (!isCancelled && !isOwnProfile) {
+          publicScholarProfileCache.set(cacheKey, {
+            profile: resolvedProfile,
+            pinnedAccolades: resolvedPinnedAccolades,
+            habits: resolvedHabits,
+            habitRowState: typedHabitRow,
+            bookshelves: parsedShelves,
+            expiresAt: Date.now() + PUBLIC_PROFILE_CACHE_TTL_MS,
+          });
         }
       } catch {
         if (!isCancelled) {

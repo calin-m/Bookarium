@@ -21,7 +21,7 @@ describe('scripts/lib/sast/doc-and-legal-parity', () => {
       termsText: 'Terms',
       copyrightText: 'Copyright',
       accountDeleteModalText: 'Delete',
-      swCode: "const CACHE_NAME = 'bookarium-app-shell-v10';",
+      swCode: "const CACHE_NAME = 'bookarium-app-shell-v11';",
       syncCatalogText: '',
     });
     expect(legalIssues.length).toBeGreaterThan(0);

@@ -13,11 +13,9 @@ import {
 import { ACCOLADES_CATALOG, ACCOLADE_CATEGORIES } from '@/config/accolades-config';
 import { AccoladeCategory, AccoladeId } from '@/types/accolades.types';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  useAccoladesStore,
-  MAX_PINNED_ACCOLADES,
-} from '@/stores/useAccoladesStore';
+import { useAccoladesStore, MAX_PINNED_ACCOLADES } from '@/stores/useAccoladesStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
+import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
@@ -161,7 +159,7 @@ export function AccountAccoladesCard({
   // Sync with cloud on initial mount for authenticated users
   useEffect(() => {
     if (userId) {
-      syncWithCloud(userId, { minSyncIntervalMs: 15_000 }).catch(() => {});
+      syncWithCloud(userId, { minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS }).catch(() => {});
     }
   }, [userId, syncWithCloud]);
 

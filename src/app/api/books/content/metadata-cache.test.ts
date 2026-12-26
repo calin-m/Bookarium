@@ -361,6 +361,26 @@ describe('metadata-cache', () => {
       expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });
       expect(await resolveBookMetadataStatus(987655)).toEqual({ status: 'not_found' });
       expect(mockMaybeSingle).toHaveBeenCalledTimes(2);
+
+      // Concurrent cold misses coalesce to a single Supabase query
+      mockMaybeSingle.mockResolvedValueOnce({
+        data: {
+          id: 987656,
+          title: 'Coalesced Book',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          copyright: false,
+          content_format: 'txt',
+        },
+        error: null,
+      });
+      const [first, second] = await Promise.all([
+        resolveBookMetadataStatus(987656),
+        resolveBookMetadataStatus(987656),
+      ]);
+      expect(first.status).toBe('found');
+      expect(second).toEqual(first);
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(3);
     } finally {
       process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;

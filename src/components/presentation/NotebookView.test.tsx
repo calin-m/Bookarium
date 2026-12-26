@@ -154,7 +154,7 @@ describe('NotebookView component', () => {
 
   it('resolves authentic title and author for non-featured, non-saved book (e.g. 31635) via remote book query', async () => {
     testQueryClient.setQueryData(
-      ['books', { ids: '31635', page: 1, copyright: false, includeRestrictedMetadata: true }, 'US'],
+      ['books', { ids: '31635', includeRestrictedMetadata: true }, 'US'],
       {
         count: 1,
         results: [
@@ -198,7 +198,7 @@ describe('NotebookView component', () => {
     useJurisdictionStore.getState().setCountry('GB');
 
     testQueryClient.setQueryData(
-      ['books', { ids: '863', page: 1, copyright: false, includeRestrictedMetadata: true }, 'GB'],
+      ['books', { ids: '863', includeRestrictedMetadata: true }, 'GB'],
       {
         count: 1,
         results: [
@@ -2247,7 +2247,7 @@ describe('NotebookView component', () => {
       }
     });
 
-    it('invokes passive annotation sync with 15s cooldown on authenticated online mount', async () => {
+    it('invokes passive annotation sync with 120s cooldown on authenticated online mount', async () => {
       const syncSpy = vi
         .spyOn(useAnnotationStore.getState(), 'syncWithCloud')
         .mockResolvedValue(undefined);
@@ -2274,10 +2274,10 @@ describe('NotebookView component', () => {
 
         await waitFor(() => {
           expect(syncSpy).toHaveBeenCalledWith('scholar-notebook-1', {
-            minSyncIntervalMs: 15_000,
+            minSyncIntervalMs: 120_000,
           });
           expect(fellowshipSpy).toHaveBeenCalledWith('scholar-notebook-1', {
-            minSyncIntervalMs: 15_000,
+            minSyncIntervalMs: 120_000,
           });
         });
       } finally {

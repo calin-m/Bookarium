@@ -12,6 +12,7 @@ import {
   fetchPopularBooks,
   fetchRelatedBooksForReader,
   resolveSsrRequestCountry,
+  clearSsrTaxonomyCache,
 } from './seo-hub-data';
 import { ERA_HUBS } from '@/lib/seo-hubs';
 
@@ -24,10 +25,12 @@ describe('seo-hub-data SSR discovery gateways', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    clearSsrTaxonomyCache();
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    clearSsrTaxonomyCache();
   });
 
   it('resolves request country defensively via headers/cookies and falls back to US outside request scope', async () => {
@@ -474,5 +477,65 @@ describe('seo-hub-data SSR discovery gateways', () => {
     const fallbackBooks = await fetchLanguageHubBooks('de', 'US');
     expect(rpcSpy).toHaveBeenCalledTimes(1);
     expect(fallbackBooks.map((b) => b.id)).toEqual([11]);
+  });
+
+  it('coalesces and memoizes taxonomy lookups in isolate LRU and re-throws transient timeouts only during static export workers', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const abortSignalMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          kind: 'author',
+          slug: 'jane-austen',
+          raw_value: 'Austen, Jane',
+          label: 'Jane Austen',
+          book_count: 10,
+          us_book_count: 10,
+          birth_year: 1775,
+          death_year: 1817,
+        },
+      ],
+      error: null,
+    });
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({ abortSignal: abortSignalMock }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const [a, b] = await Promise.all([
+      fetchCatalogTaxonomiesByKind('author'),
+      fetchCatalogTaxonomiesByKind('author'),
+    ]);
+    const c = await fetchCatalogTaxonomiesByKind('author');
+    expect(a).toHaveLength(1);
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    expect(abortSignalMock).toHaveBeenCalledTimes(1);
+
+    // Build export worker re-throws transient AbortError/57014 instead of swallowing into fallback
+    clearSsrTaxonomyCache();
+    vi.stubEnv('NEXT_IS_EXPORT_WORKER', 'true');
+    const timeoutErr = Object.assign(new Error('canceling statement due to statement timeout 57014'), {
+      name: 'AbortError',
+    });
+    abortSignalMock.mockRejectedValueOnce(timeoutErr);
+    await expect(fetchCatalogTaxonomiesByKind('author')).rejects.toThrow(/57014/);
+
+    // Runtime SSR still falls back gracefully to curated constants
+    vi.stubEnv('NEXT_IS_EXPORT_WORKER', '');
+    abortSignalMock.mockRejectedValueOnce(timeoutErr);
+    const runtimeFallback = await fetchCatalogTaxonomiesByKind('author');
+    expect(runtimeFallback.length).toBeGreaterThan(0);
   });
 });

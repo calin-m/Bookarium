@@ -63,6 +63,8 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(matcherRegex.test('/api/books/taxonomies')).toBe(false);
     expect(matcherRegex.test('/api/books/translations')).toBe(false);
     expect(matcherRegex.test('/api/profiles/card')).toBe(false);
+    expect(matcherRegex.test('/.well-known/traffic-advice')).toBe(false);
+    expect(matcherRegex.test('/.well-known/security.txt')).toBe(false);
   });
 
   it('rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with non-cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests', async () => {
@@ -235,7 +237,10 @@ describe('Root Proxy (Next.js 16)', () => {
 
     const authCallbackReq = new NextRequest('https://bookarium.vercel.app/auth/callback?code=pkce123');
     expect(shouldSkipSessionRefresh(authCallbackReq)).toBe(true);
-    await proxy(authCallbackReq);
+    const authCallbackRes = await proxy(authCallbackReq);
+    expect(authCallbackRes.cookies.get(GEO_COOKIE_NAME)).toBeUndefined();
+    expect(authCallbackReq.headers.get('x-nonce')).toBeNull();
+    expect(authCallbackRes.headers.get('content-security-policy')).toBeNull();
 
     const swScriptReq = new NextRequest('https://bookarium.vercel.app/sw.js');
     expect(shouldSkipSessionRefresh(swScriptReq)).toBe(true);
@@ -269,7 +274,7 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(updateSessionSpy).not.toHaveBeenCalled();
   });
 
-  it('skips updateSession on public-route client RSC navigations while preserving full checks on /account and document requests', async () => {
+  it('skips updateSession on all client RSC navigations while preserving checks on document requests', async () => {
     const updateSessionSpy = vi
       .spyOn(supabaseMiddleware, 'updateSession')
       .mockResolvedValue(NextResponse.next());
@@ -286,17 +291,19 @@ describe('Root Proxy (Next.js 16)', () => {
     });
     expect(shouldSkipSessionRefresh(bookRscReq)).toBe(true);
     await proxy(bookRscReq);
-    expect(updateSessionSpy).not.toHaveBeenCalled();
 
     const accountRscReq = new NextRequest('https://bookarium.vercel.app/account', {
       headers: { rsc: '1' },
     });
-    expect(shouldSkipSessionRefresh(accountRscReq)).toBe(false);
+    expect(shouldSkipSessionRefresh(accountRscReq)).toBe(true);
+    await proxy(accountRscReq);
 
     const accountSubRscReq = new NextRequest('https://bookarium.vercel.app/account/settings', {
       headers: { rsc: '1' },
     });
-    expect(shouldSkipSessionRefresh(accountSubRscReq)).toBe(false);
+    expect(shouldSkipSessionRefresh(accountSubRscReq)).toBe(true);
+    await proxy(accountSubRscReq);
+    expect(updateSessionSpy).not.toHaveBeenCalled();
 
     const homeDocReq = new NextRequest('https://bookarium.vercel.app/');
     expect(shouldSkipSessionRefresh(homeDocReq)).toBe(false);
@@ -375,7 +382,15 @@ describe('Root Proxy (Next.js 16)', () => {
     const updateSessionSpy = vi.spyOn(supabaseMiddleware, 'updateSession');
     updateSessionSpy.mockClear();
 
-    for (const probePath of ['/wp-admin/install.php', '/xmlrpc.php', '/.env', '/.git/config', '/filefuns.php']) {
+    for (const probePath of [
+      '/wp-admin/install.php',
+      '/xmlrpc.php',
+      '/.env',
+      '/.git/config',
+      '/filefuns.php',
+      '/ads.txt',
+      '/browserconfig.xml',
+    ]) {
       const req = new NextRequest(`https://bookarium.vercel.app${probePath}`, {
         headers: {
           cookie: 'sb-fake-auth-token=1',

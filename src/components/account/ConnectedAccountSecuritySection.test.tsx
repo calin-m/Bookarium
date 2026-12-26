@@ -27,7 +27,7 @@ describe('ConnectedAccountSecuritySection', () => {
     const onModalOpenChange = vi.fn();
     const onRefreshingSessionsChange = vi.fn();
 
-    render(
+    const { rerender } = render(
       <ConnectedAccountSecuritySection
         ref={ref}
         user={mockUser}
@@ -44,7 +44,24 @@ describe('ConnectedAccountSecuritySection', () => {
 
     expect(onModalOpenChange).toHaveBeenCalledWith(false);
     expect(ref.current).toBeTruthy();
+    const initialHandle = ref.current;
     await ref.current?.refreshSessions();
+
+    rerender(
+      <ConnectedAccountSecuritySection
+        ref={ref}
+        user={mockUser}
+        isRecoveryMode={false}
+        onClearRecoveryParam={vi.fn()}
+        activeTab="security"
+        isOffline={true}
+        isPreviewMode={true}
+        onAfterSignOut={vi.fn()}
+        onModalOpenChange={onModalOpenChange}
+        onRefreshingSessionsChange={onRefreshingSessionsChange}
+      />
+    );
+    expect(ref.current).toBe(initialHandle);
 
     const deleteBtn = screen.getByRole('button', { name: /Delete Account/i });
     fireEvent.click(deleteBtn);

@@ -3,7 +3,7 @@
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Fast Subsystem Index**: For a compact 1-page lookup mapping subsystems to entrypoints, modules, tables/RPCs, diagrams, ADRs, and tests, see [`CODEBASE_MAP.md`](CODEBASE_MAP.md).  
 > **Last Synchronized**: `2026-12-26`  
-> **Topology Health**: `411` Modules Analyzed • `2040` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `411` Modules Analyzed • `2051` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -18,7 +18,7 @@ flowchart TD
     User["👤 Reader / Scholar"]
 
     subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
-        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v10 • Vercel Telemetry)"]
+        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v11 • Vercel Telemetry)"]
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]

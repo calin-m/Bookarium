@@ -85,13 +85,13 @@ describe('useReaderCloudSync', () => {
     });
 
     expect(syncWithCloud).toHaveBeenCalledWith('user-1', {
-      minSyncIntervalMs: 15_000,
+      minSyncIntervalMs: 120_000,
       skipFellowAnnotations: true,
     });
-    expect(readerSyncMock).toHaveBeenCalledWith('user-1', { minSyncIntervalMs: 15_000 });
-    expect(fetchFellowshipData).toHaveBeenCalledWith('user-1', { minSyncIntervalMs: 15_000 });
+    expect(readerSyncMock).toHaveBeenCalledWith('user-1', { minSyncIntervalMs: 120_000 });
+    expect(fetchFellowshipData).toHaveBeenCalledWith('user-1', { minSyncIntervalMs: 120_000 });
     expect(fetchFellowAnnotationsForBook).toHaveBeenCalledWith(2701, 'user-1', undefined, {
-      minSyncIntervalMs: 15_000,
+      minSyncIntervalMs: 120_000,
     });
     expect(enrichFellowAnnotations).toHaveBeenCalled();
   });

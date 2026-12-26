@@ -21,6 +21,7 @@ import {
   resolveReaderLayoutContext,
 } from './reader-layout-utils';
 import { resolveBookMetadata } from '@/lib/book-metadata';
+import { getSharedBookMetadataCache } from '@/lib/bounded-lru';
 import type { CatalogBook } from '@/types/book.types';
 
 vi.mock('next/headers', () => ({
@@ -743,6 +744,85 @@ describe('reader-layout-utils', () => {
       expect(matched).toEqual([
         { slug: 'best-books-ever-listings', label: 'Best Books Ever Listings' },
       ]);
+    });
+
+    it('warms shared content metadata cache inside setServerMetadataCache and keeps translation queries flat at top level', async () => {
+      setServerMetadataCache(777, {
+        id: 777,
+        title: 'Shared Cache Volume',
+        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        media_type: 'Text',
+        formats: {},
+        download_count: 1,
+        copyright: false,
+        content_format: 'epub',
+      } as CatalogBook);
+      expect(getSharedBookMetadataCache().peek(777)).toMatchObject({
+        book: { id: 777, title: 'Shared Cache Volume' },
+        contentFormat: 'epub',
+      });
+
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+      clearServerMetadataCache();
+
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
+      const fromMock = vi.fn((table: string) => {
+        if (table === 'books') {
+          return {
+            select: () => ({
+              eq: () => ({
+                abortSignal: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: 778,
+                      title: 'Flat Cache Book',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                      subjects: [],
+                      bookshelves: [],
+                      languages: ['en'],
+                      copyright: false,
+                      content_format: 'txt',
+                      download_count: 100,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+              in: vi.fn().mockRejectedValue(new Error('Should not query books for empty cluster')),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      });
+      const clientSpy = vi
+        .spyOn(supabaseClientModule, 'createClient')
+        .mockReturnValue({ from: fromMock } as unknown as ReturnType<
+          typeof supabaseClientModule.createClient
+        >);
+      const translationSpy = vi
+        .spyOn(supabaseProviderModule, 'resolveBookTranslationClusterEditions')
+        .mockResolvedValue([]);
+
+      try {
+        const fetched = await fetchBookData(778);
+        expect(fetched?.id).toBe(778);
+        expect(translationSpy).toHaveBeenCalledTimes(1);
+        expect(getSharedBookMetadataCache().peek(778)?.book.title).toBe('Flat Cache Book');
+      } finally {
+        clientSpy.mockRestore();
+        translationSpy.mockRestore();
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+      }
     });
   });
 });

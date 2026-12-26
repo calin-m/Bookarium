@@ -2,7 +2,7 @@
  * @module src/lib/reader-cloud-sync
  * @scope Complete Supabase `reading_progress` synchronization, coalescing (`readerSyncController` via `createUserSyncController`), debounce scheduler (`scheduleDebouncedPositionSync`), write-only pre-sign-out batch flush (`executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), fractional row-bookmark decoding, synthetic Page-1 ghost detection (`isGhostReadingPosition`, `isGhostCloudRow`), stored-resume (`hasMeaningfulReadingPosition`) vs. session-engagement (`isEngagedReadingPosition`) thresholds, cycle-free local pool lookup (`registerLocalBookPoolResolver`, `resolveLocalCachedBook`), and lifespan-preserving reconciliation for `public.reading_progress`.
  * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, coerce malformed numeric fields safely via `toFiniteNumber`, identify and purge empty Page-1 ghost rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow` (preserving non-null `bookmark_text` rows via `.is('bookmark_text', null)`), cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), debounce routine position writes by `POSITION_SYNC_DEBOUNCE_MS` (`12_000ms`), select explicit slim `reading_progress` columns (no `select('*')`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, record `deletedPositionBookIds` tombstones when `executeClearAllCloudVolumes` fails or runs offline, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
- * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), coalesce reads via `readerSyncController` (`invalidateReaderSyncCooldown`), verify active cloud sessions ahead of mutations, reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`fetchCatalogBooksByIds`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
+ * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), coalesce reads via `readerSyncController` (`invalidateReaderSyncCooldown`), coalesce and guard single-book `executeRestoreReadingPositionFromCloud` behind offline/session/warm-controller checks (`PASSIVE_VIEW_SYNC_COOLDOWN_MS`), verify active cloud sessions ahead of mutations, reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`fetchCatalogBooksByIds`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
  * @rationale Extracting batched cloud sync, debounce timers, and zero-cycle metadata hydration into `reader-cloud-sync.ts` protects reading coordinates across reloads and clean logouts while preventing `HTTP 451` lifespan regressions and redundant metadata writes.
  * @adr ADR-014, ADR-068, ADR-070, ADR-080, ADR-086, ADR-087
  */
@@ -14,7 +14,9 @@ import { hasVerifiedCloudSyncSession } from '@/stores/useAuthStore';
 import {
   createUserSyncController,
   fetchPaginatedUserRows,
+  PASSIVE_VIEW_SYNC_COOLDOWN_MS,
 } from '@/lib/sync-primitives';
+import { coalesceInFlight } from '@/lib/bounded-lru';
 import { fetchCatalogBooksByIds } from '@/lib/catalog/book-hydrator';
 import { parseLifespansFromName } from '@/lib/copyright-engine';
 import {
@@ -392,9 +394,12 @@ export function scheduleDebouncedPositionSync(
   progressDebounceTimers.set(bookId, timer);
 }
 
+const inFlightBookPositionRestores = new Map<string, Promise<BookReadingPosition | null>>();
+
 export function clearAllPositionDebounceTimers(): void {
   progressDebounceTimers.forEach((timer) => clearTimeout(timer));
   progressDebounceTimers.clear();
+  inFlightBookPositionRestores.clear();
 }
 
 export function markReaderSyncDirtyIfInFlight(userId: string): void {
@@ -548,16 +553,32 @@ export async function executeRestoreReadingPositionFromCloud(
   set: ReaderSetState
 ): Promise<BookReadingPosition | null> {
   if (!userId || !bookId) return null;
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from('reading_progress')
-      .select(READING_PROGRESS_SELECT_COLUMNS)
-      .eq('user_id', userId)
-      .eq('book_id', bookId)
-      .maybeSingle();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+  if (
+    readerSyncController.isInFlight(userId) ||
+    readerSyncController.canSkipPassiveSync(userId, PASSIVE_VIEW_SYNC_COOLDOWN_MS)
+  ) {
+    return get().readingPositions[bookId] ?? null;
+  }
+  return coalesceInFlight(
+    inFlightBookPositionRestores,
+    `${userId}:${bookId}`,
+    async (): Promise<BookReadingPosition | null> => {
+      try {
+        const supabase = createClient();
+        if (!(await hasVerifiedCloudSyncSession(supabase, userId))) {
+          return null;
+        }
+        const { data, error } = await supabase
+          .from('reading_progress')
+          .select(READING_PROGRESS_SELECT_COLUMNS)
+          .eq('user_id', userId)
+          .eq('book_id', bookId)
+          .maybeSingle();
 
-    if (data && !error) {
+        if (data && !error) {
       if (isGhostCloudRow(data)) return null;
 
       const existingLocal = get().readingPositions[bookId];
@@ -608,12 +629,14 @@ export async function executeRestoreReadingPositionFromCloud(
           },
         }));
       }
-      return remotePosition;
+          return remotePosition;
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+      return null;
     }
-  } catch {
-    // Non-blocking fallback
-  }
-  return null;
+  );
 }
 
 export function executeReaderCloudSync(

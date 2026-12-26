@@ -2,7 +2,7 @@
  * @module src/lib/auth-profile-sync
  * @scope Cloud profile hydration, passive sync reconciliation, profile mutations, and write-only pre-sign-out profile queue flushing for `useAuthStore`.
  * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
- * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline.
+ * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums.
  * @rationale Decoupling profile cloud RPC/reconciliation from `useAuthStore` shrinks store surface area while preserving injected `profileSyncController` cooldowns and dynamic circularity-safe preference reconciliation.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -275,10 +275,20 @@ export function createAuthProfileActions(
 
         if (updates.username !== undefined || updates.display_name !== undefined) {
           try {
-            const { useFellowshipStore } = await import('@/stores/useFellowshipStore');
-            await useFellowshipStore.getState().fetchFellowshipData(user.id);
-            const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
-            useAnnotationStore.getState().enrichFellowAnnotations();
+            const { useFellowshipStore, hasSyncedFellowshipForUser } = await import(
+              '@/stores/useFellowshipStore'
+            );
+            const fellowshipState = useFellowshipStore.getState();
+            const hasEmptySyncedFellowship =
+              typeof hasSyncedFellowshipForUser === 'function' &&
+              hasSyncedFellowshipForUser(user.id) &&
+              fellowshipState.circles.length === 0 &&
+              fellowshipState.symposiums.length === 0;
+            if (!hasEmptySyncedFellowship) {
+              await fellowshipState.fetchFellowshipData(user.id);
+              const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
+              useAnnotationStore.getState().enrichFellowAnnotations();
+            }
           } catch {
             // Non-blocking sync
           }

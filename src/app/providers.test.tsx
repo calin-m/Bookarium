@@ -6,6 +6,7 @@ import {
   Providers,
   useAuthHint,
   VISIBILITY_SYNC_COOLDOWN_MS,
+  ONLINE_SESSION_CHECK_COOLDOWN_MS,
   SESSION_HEARTBEAT_INTERVAL_MS,
 } from './providers';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
@@ -68,27 +69,51 @@ describe('Providers component', () => {
     });
   });
 
-  it('should trigger syncAllStoresWithCloud on window online event when user is logged in', () => {
+  it('should sequence verifyActiveSessionValidity ahead of syncAllStoresWithCloud on window online event and abort when revoked', async () => {
+    const origVerify = useAuthStore.getState().verifyActiveSessionValidity;
+    const verifySpy = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     useAuthStore.setState({
       user: { id: 'user-online-1', email: 'online@example.com' } as any,
+      verifyActiveSessionValidity: verifySpy,
     });
 
-    render(
-      <Providers>
-        <div>Child Content</div>
-      </Providers>
-    );
+    try {
+      render(
+        <Providers>
+          <div>Child Content</div>
+        </Providers>
+      );
 
-    expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-online-1', {
-      authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
-    });
-    vi.mocked(syncAllStoresWithCloud).mockClear();
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-online-1', {
+        authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
+      });
+      vi.mocked(syncAllStoresWithCloud).mockClear();
 
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await Promise.resolve();
+      });
 
-    expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-online-1');
+      expect(verifySpy).toHaveBeenCalledWith({
+        minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS,
+      });
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-online-1');
+      vi.mocked(syncAllStoresWithCloud).mockClear();
+
+      // Remotely revoked session on reconnect must NOT trigger 7-store cloud sync
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await Promise.resolve();
+      });
+
+      expect(verifySpy).toHaveBeenCalledTimes(2);
+      expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
+    } finally {
+      useAuthStore.setState({
+        user: null,
+        verifyActiveSessionValidity: origVerify,
+      });
+    }
   });
 
   it('should trigger syncAllStoresWithCloud on document visibilitychange when user is logged in and cooldown passed', () => {
@@ -262,7 +287,7 @@ describe('Providers component', () => {
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
   });
 
-  it('suppresses duplicate visibilitychange sync within 5m cooldown, syncs again past 5m, and keeps auth-token-refreshed unthrottled', () => {
+  it('suppresses duplicate visibilitychange and auth-token-refreshed syncs within 5m cooldown or hidden tabs, and syncs again past 5m', () => {
     vi.useFakeTimers();
     try {
       expect(VISIBILITY_SYNC_COOLDOWN_MS).toBe(300_000);
@@ -286,7 +311,7 @@ describe('Providers component', () => {
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();
 
-      // Advance 60s (< 5m visibility cooldown): visibilitychange stays suppressed
+      // Advance 60s (< 5m visibility cooldown): visibilitychange & TOKEN_REFRESHED stay suppressed
       act(() => {
         vi.advanceTimersByTime(60_000);
       });
@@ -296,10 +321,32 @@ describe('Providers component', () => {
       });
       act(() => {
         document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(
+          new CustomEvent('bookarium:auth-token-refreshed', { detail: { userId: 'user-sleep-1' } })
+        );
       });
       expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
 
-      // Wake-up TOKEN_REFRESHED immediately after visibilitychange must still bypass visibility cooldown
+      // Past 5m visibility cooldown, hidden-tab TOKEN_REFRESHED stays suppressed
+      act(() => {
+        vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS);
+      });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent('bookarium:auth-token-refreshed', { detail: { userId: 'user-sleep-1' } })
+        );
+      });
+      expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
+
+      // Visible tab past 5m cooldown allows TOKEN_REFRESHED to sync with 5m cooldown options
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
       act(() => {
         window.dispatchEvent(
           new CustomEvent('bookarium:auth-token-refreshed', { detail: { userId: 'user-sleep-1' } })
@@ -307,12 +354,12 @@ describe('Providers component', () => {
       });
       expect(syncAllStoresWithCloud).toHaveBeenCalledTimes(1);
       expect(syncAllStoresWithCloud).toHaveBeenCalledWith('user-sleep-1', {
-        minSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
-        authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
+        minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+        authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
       });
       vi.mocked(syncAllStoresWithCloud).mockClear();
 
-      // Past 5m visibility cooldown, returning to tab fires cloud sync again with minSyncIntervalMs
+      // Past another 5m visibility cooldown, returning to tab fires cloud sync again
       act(() => {
         vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS);
         document.dispatchEvent(new Event('visibilitychange'));
@@ -354,11 +401,13 @@ describe('Providers component', () => {
 
       expect(reconcileSpy).toHaveBeenCalledTimes(1);
 
-      // Reconnecting triggers forced verification
+      // Reconnecting triggers sequenced verification with online cooldown
       act(() => {
         window.dispatchEvent(new Event('online'));
       });
-      expect(verifySpy).toHaveBeenCalledWith({ force: true });
+      expect(verifySpy).toHaveBeenCalledWith({
+        minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS,
+      });
 
       // Returning to a visible tab triggers coalesced verification
       act(() => {

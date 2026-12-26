@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   CONTENT_COVER_CACHE_CONTROL,
+  CONTENT_COVER_NOT_FOUND_CACHE_CONTROL,
   DEFAULT_R2_COVER_HEADERS,
+  clearCoverNotFoundCache,
   fetchR2CoverAssetResponse,
 } from './cover-asset';
 import * as r2Client from '@/lib/r2-client';
@@ -10,6 +12,7 @@ describe('cover-asset standalone R2 cover streaming helpers', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    clearCoverNotFoundCache();
   });
 
   afterEach(() => {
@@ -30,9 +33,10 @@ describe('cover-asset standalone R2 cover streaming helpers', () => {
     });
   });
 
-  it('streams verified R2 cover bytes and maps missing, unconfigured, and upstream failure states cleanly', async () => {
+  it('streams verified R2 cover bytes, caches confirmed not_found at Edge and in isolate LRU, coalesces concurrent requests, and keeps unconfigured/errors uncached', async () => {
     const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-    vi.spyOn(r2Client, 'fetchR2CoverBytes')
+    const r2Spy = vi
+      .spyOn(r2Client, 'fetchR2CoverBytes')
       .mockResolvedValueOnce({
         status: 'ok',
         bytes: jpegBytes.buffer,
@@ -49,17 +53,34 @@ describe('cover-asset standalone R2 cover streaming helpers', () => {
     expect(okRes.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:1342');
     expect(okRes.headers.get('X-Bookarium-Source')).toBe('r2');
 
-    const missRes = await fetchR2CoverAssetResponse(1342);
-    expect(missRes.status).toBe(404);
-    expect(missRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    // Concurrent not_found lookups coalesce and cache for 24h at Edge + 5m in isolate LRU
+    const [missRes1, missRes2] = await Promise.all([
+      fetchR2CoverAssetResponse(9991),
+      fetchR2CoverAssetResponse(9991),
+    ]);
+    expect(missRes1.status).toBe(404);
+    expect(missRes2.status).toBe(404);
+    expect(missRes1.headers.get('Cache-Control')).toBe(CONTENT_COVER_NOT_FOUND_CACHE_CONTROL);
+    expect(missRes1.headers.get('Vary')).toBe('Accept-Encoding');
+    expect(missRes1.headers.get('Vercel-Cache-Tag')).toBe('covers,cover:9991');
 
-    const unconfiguredRes = await fetchR2CoverAssetResponse(1342);
+    const missResCached = await fetchR2CoverAssetResponse(9991);
+    expect(missResCached.status).toBe(404);
+    expect(missResCached.headers.get('Cache-Control')).toBe(CONTENT_COVER_NOT_FOUND_CACHE_CONTROL);
+    expect(r2Spy).toHaveBeenCalledTimes(2);
+
+    const unconfiguredRes = await fetchR2CoverAssetResponse(9992);
     expect(unconfiguredRes.status).toBe(404);
+    expect(unconfiguredRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(unconfiguredRes.headers.get('Vercel-Cache-Tag')).toBeNull();
 
-    const errRes = await fetchR2CoverAssetResponse(1342);
+    const errRes = await fetchR2CoverAssetResponse(9993);
     expect(errRes.status).toBe(502);
+    expect(errRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    expect(errRes.headers.get('Vercel-Cache-Tag')).toBeNull();
 
-    const rejectRes = await fetchR2CoverAssetResponse(1342, () => ({}));
+    const rejectRes = await fetchR2CoverAssetResponse(9994, () => ({}));
     expect(rejectRes.status).toBe(502);
+    expect(rejectRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
   });
 });

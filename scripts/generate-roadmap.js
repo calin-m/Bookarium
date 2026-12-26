@@ -313,8 +313,8 @@ const ROADMAP_MILESTONES = [
     description: 'End-to-end offline App Shell resilience, Adaptive Offline Catalog fallback, private Cloudflare R2 content/cover streaming, 7-store snapshot-guarded cloud outboxes, and WCAG 2.2 AA accessibility hardening.',
     features: [
       {
-        title: 'Offline-First Service Worker App Shell (`v10`) & Offline Account Hub (`public/sw.js` & `ServiceWorkerRegister.tsx`)',
-        description: 'Zero-eager App Shell precaching (`bookarium-app-shell-v10`, skipping eager `/`, `/account`, and `/read/1342` install warms while lazily caching visited `/read/*` shells and loaded `/_next/static/` JS/CSS/font bundles), RSC Flight request protection, reactive network detection (`useNetworkStatus.ts`) with red offline navbar status badge, and full offline `/account` workspace access for both guests and signed-in scholars.',
+        title: 'Offline-First Service Worker App Shell (`v11`) & Offline Account Hub (`public/sw.js` & `ServiceWorkerRegister.tsx`)',
+        description: 'Zero-eager App Shell precaching (`bookarium-app-shell-v11`, skipping eager `/`, `/account`, and `/read/1342` install warms while lazily caching visited `/read/*` shells and loaded `/_next/static/` JS/CSS/font bundles and matching `.svg`/`.ico` precached `?v=4` icons via `{ ignoreSearch: true }`), RSC Flight request protection, reactive network detection (`useNetworkStatus.ts`) with red offline navbar status badge, and full offline `/account` workspace access for both guests and signed-in scholars.',
         check: () =>
           fileExists('public/sw.js') &&
           fileExists('src/components/pwa/ServiceWorkerRegister.tsx') &&

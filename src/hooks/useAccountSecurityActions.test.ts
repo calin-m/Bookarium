@@ -1,13 +1,18 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   useAccountSecurityActions,
   useEmailVerificationResend,
 } from './useAccountSecurityActions';
+import { clearAccountSessionsCache } from '@/hooks/useAccountSessionsManager';
 import type { User } from '@supabase/supabase-js';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 
 describe('useAccountSecurityActions', () => {
+  beforeEach(() => {
+    clearAccountSessionsCache();
+  });
+
   const mockUser = {
     id: 'user-1',
     email: 'scholar@bookarium.test',
@@ -609,6 +614,8 @@ describe('useAccountSecurityActions', () => {
     }
 
     globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+    let fakeNow = Date.now();
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
 
     try {
       const sampleSessions: ActiveUserSession[] = [
@@ -669,7 +676,13 @@ describe('useAccountSecurityActions', () => {
       });
       expect(channelInstances.some((ch) => ch.name === 'bookarium-sessions-sync')).toBe(true);
 
-      // Token refresh event refreshes active sessions when on Security tab
+      // Token refresh event is throttled within the 5s cooldown, then refreshes once elapsed
+      act(() => {
+        window.dispatchEvent(new CustomEvent('bookarium:auth-token-refreshed'));
+      });
+      expect(listActiveSessions).toHaveBeenCalledTimes(1);
+
+      fakeNow += 5_001;
       act(() => {
         window.dispatchEvent(new CustomEvent('bookarium:auth-token-refreshed'));
       });
@@ -721,6 +734,7 @@ describe('useAccountSecurityActions', () => {
       unmount();
       expect(syncListener?.close).toHaveBeenCalled();
     } finally {
+      dateNowSpy.mockRestore();
       globalThis.BroadcastChannel = OriginalBroadcastChannel;
     }
   });

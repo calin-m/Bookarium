@@ -35,6 +35,8 @@ describe('src/lib/csp', () => {
     expect(shouldAttachDocumentCspNonce('/api/profiles/card', new Headers())).toBe(false);
     expect(shouldAttachDocumentCspNonce('/covers/1342.jpg', new Headers())).toBe(false);
     expect(shouldAttachDocumentCspNonce('/og/books/1342.png', new Headers())).toBe(false);
+    expect(shouldAttachDocumentCspNonce('/auth/callback', new Headers())).toBe(false);
+    expect(shouldAttachDocumentCspNonce('/auth/callback/google', new Headers())).toBe(false);
 
     expect(shouldAttachDocumentCspNonce('/read/1342', new Headers({ purpose: 'prefetch' }))).toBe(
       false

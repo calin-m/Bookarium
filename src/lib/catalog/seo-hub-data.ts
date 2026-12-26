@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/seo-hub-data
  * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` B-Tree / GIN indexes.
- * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection hubs routed via GIN-first `public.query_books_by_facet`), `idx_books_languages` (non-English language hubs routed via GIN-first `public.query_books_by_facet` with transparent `PGRST202` fallback), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular & English hub), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks whenever Supabase is unconfigured or unavailable.
+ * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection hubs routed via GIN-first `public.query_books_by_facet`), `idx_books_languages` (non-English language hubs routed via GIN-first `public.query_books_by_facet` with transparent `PGRST202` fallback), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular & English hub), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), coalesce and memoize `fetchCatalogTaxonomiesByKind` inside `catalogTaxonomiesLruCache` (`__bookariumSsrTaxonomiesCache`, 24h TTL, non-empty results only, `clearSsrTaxonomyCache`), re-throw transient timeout/`57014` errors strictly during Next.js static export (`NEXT_IS_EXPORT_WORKER === 'true'` with Supabase configured) so `staticGenerationRetryCount: 2` retries cleanly, re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks at runtime whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding SSR queries to 24-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
  */
@@ -40,6 +40,7 @@ import {
   normalizeAuthorSlug,
   resolvePrimaryGenreHubForBook,
 } from '@/lib/seo-hubs';
+import { BoundedLruCache, coalesceInFlight } from '@/lib/bounded-lru';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
@@ -50,6 +51,39 @@ import {
 
 export const SSR_HUB_BOOK_LIMIT = 24;
 export const SSR_RELATED_READER_LIMIT = 4;
+const SSR_TAXONOMY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+const catalogTaxonomiesLruCache = new BoundedLruCache<
+  TaxonomyKind,
+  { rows: CatalogTaxonomyItem[]; expiresAt: number }
+>({
+  maxEntries: 8,
+  globalKey: '__bookariumSsrTaxonomiesCache',
+  isExpired: (entry, now) => now > entry.expiresAt,
+});
+
+const inFlightTaxonomyQueries = new Map<TaxonomyKind, Promise<CatalogTaxonomyItem[]>>();
+
+/**
+ * Clears the isolate-level SSR taxonomy LRU cache and pending coalescer entries.
+ */
+export function clearSsrTaxonomyCache(): void {
+  catalogTaxonomiesLruCache.clear();
+  inFlightTaxonomyQueries.clear();
+}
+
+function isTransientBuildExportError(err: unknown): boolean {
+  if (process.env.NEXT_IS_EXPORT_WORKER !== 'true' || !isSupabaseConfigured()) {
+    return false;
+  }
+  const name = err instanceof Error ? err.name : '';
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    name === 'AbortError' ||
+    name === 'TimeoutError' ||
+    /57014|statement timeout|timed out|aborted|fetch failed/i.test(message)
+  );
+}
 
 /**
  * Resolves the caller's ISO jurisdiction code defensively inside Server Components (`headers()`/`cookies()`),
@@ -307,7 +341,8 @@ export async function fetchGenreHubBooks(
       if (filtered.length > 0 || page > 1) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       if (page > 1) return [];
       // Fall through cleanly to curated public-domain matches on page 1
     }
@@ -413,7 +448,8 @@ export async function fetchLanguageHubBooks(
       if (filtered.length > 0) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       // Fall through cleanly to curated matches
     }
   }
@@ -487,12 +523,26 @@ const fetchCachedCatalogTaxonomiesByKind = createOptionalDataCache(
 export const fetchCatalogTaxonomiesByKind = cache(
   async (kind: TaxonomyKind): Promise<CatalogTaxonomyItem[]> => {
     if (isSupabaseConfigured()) {
+      const cached = catalogTaxonomiesLruCache.get(kind);
+      if (cached && cached.rows.length > 0) {
+        return cached.rows;
+      }
       try {
-        const rows = await fetchCachedCatalogTaxonomiesByKind(kind);
+        const rows = await coalesceInFlight(inFlightTaxonomyQueries, kind, async () => {
+          const fetched = await fetchCachedCatalogTaxonomiesByKind(kind);
+          if (fetched.length > 0) {
+            catalogTaxonomiesLruCache.set(kind, {
+              rows: fetched,
+              expiresAt: Date.now() + SSR_TAXONOMY_CACHE_TTL_MS,
+            });
+          }
+          return fetched;
+        });
         if (rows.length > 0) {
           return rows;
         }
-      } catch {
+      } catch (err) {
+        if (isTransientBuildExportError(err)) throw err;
         // Fall back to deterministic Mode-0 curated allowlist below
       }
     }
@@ -615,7 +665,8 @@ export async function fetchCollectionHubBooks(
       if (filtered.length > 0 || page > 1) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       if (page > 1) return [];
     }
   }
@@ -705,7 +756,8 @@ export async function fetchAuthorHubBooks(
       if (filtered.length > 0) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       // Fall through safely to curated public-domain works below
     }
   }
@@ -796,7 +848,8 @@ export async function fetchEraHubBooks(
       if (filtered.length > 0) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       // Fall through safely to curated matches below
     }
   }
@@ -866,7 +919,8 @@ export async function fetchPopularBooks(
       if (filtered.length > 0 || page > 1) {
         return filtered;
       }
-    } catch {
+    } catch (err) {
+      if (isTransientBuildExportError(err)) throw err;
       if (page > 1) return [];
     }
   }

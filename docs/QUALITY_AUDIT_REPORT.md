@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 26 Dec 2026 00:40:39 GMT  
+**Last Generated**: Sat, 26 Dec 2026 11:58:07 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 456 passed  
-**Total Verified Tests**: 3781 passed  
+**Total Verified Tests**: 3794 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **456/456 test suites passed** (3781 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **456/456 test suites passed** (3794 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 263 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.66%** (26022/26920) — *Target: $\ge$ 95%*
-- **Statements**: **95.38%** (27809/29154) — *Target: $\ge$ 95%*
-- **Functions**: **95.25%** (5324/5589) — *Target: $\ge$ 92%*
-- **Branches**: **87.84%** (26021/29621) — *Target: $\ge$ 85%*
+- **Lines**: **96.55%** (26275/27213) — *Target: $\ge$ 95%*
+- **Statements**: **95.26%** (28082/29479) — *Target: $\ge$ 95%*
+- **Functions**: **95.11%** (5353/5628) — *Target: $\ge$ 92%*
+- **Branches**: **87.76%** (26224/29879) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (456 Suites / 3781 Tests)
+## 🧪 Comprehensive Test Suite Catalog (456 Suites / 3794 Tests)
 
-### 🚀 App Routes & Pages (61 Suites · 335 Tests)
+### 🚀 App Routes & Pages (61 Suites · 337 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -256,7 +256,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/read/[id]/reader-layout-utils.test.ts</code></b> (25 tests)</summary>
+<summary><b><code>src/app/(app)/read/[id]/reader-layout-utils.test.ts</code></b> (26 tests)</summary>
 
 - ✔ `clears all cached items from serverMetadataCache and enforces LRU eviction at MAX_SERVER_METADATA_CACHE_ENTRIES`
 - ✔ `returns true when rsc header is 1`
@@ -283,6 +283,7 @@
 - ✔ `bounds serverMetadataCache on overflow and prevents expired isolate entries from triggering Supabase fetches during client transitions`
 - ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
 - ✔ `matches book bookshelves strictly against verified collection taxonomies`
+- ✔ `warms shared content metadata cache inside setServerMetadataCache and keeps translation queries flat at top level`
 
 </details>
 
@@ -335,7 +336,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/u/[username]/profile-layout-utils.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/app/(app)/u/[username]/profile-layout-utils.test.ts</code></b> (14 tests)</summary>
 
 - ✔ `normalizes URL-encoded scholar handles safely`
 - ✔ `collapses malformed handles directly to private_or_missing without querying Supabase`
@@ -350,6 +351,7 @@
 - ✔ `resolves server-verified identity, attribution, and privacy-gated summary counts for public scholars`
 - ✔ `returns unavailable instead of rendering partial zeroed counts when accolades or shelves fail`
 - ✔ `returns private_or_missing cleanly via sentinel without throwing`
+- ✔ `coalesces concurrent cold fetchPublicScholarProfileSummary calls and never caches unavailable errors`
 
 </details>
 
@@ -487,7 +489,7 @@
 <summary><b><code>src/app/api/books/content/cover-asset.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `exports 30d CDN cover cache directives and same-origin headers`
-- ✔ `streams verified R2 cover bytes and maps missing, unconfigured, and upstream failure states cleanly`
+- ✔ `streams verified R2 cover bytes, caches confirmed not_found at Edge and in isolate LRU, coalesces concurrent requests, and keeps unconfigured/errors uncached`
 
 </details>
 
@@ -661,7 +663,7 @@
 
 - ✔ `rejects browser document navigations and cross-site subresource hotlinks with 403 no-store while allowing headerless crawlers`
 - ✔ `enforces valid .jpg numeric pattern, disallowed query params, and rate limiting`
-- ✔ `returns 404 no-store when R2 is unconfigured or cover object is absent`
+- ✔ `returns 404 no-store when R2 is unconfigured and caches confirmed not_found cover misses for 24h at the Edge`
 - ✔ `fails closed with 503 no-store if an unexpected exception occurs during cover resolution`
 
 </details>
@@ -703,7 +705,7 @@
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
-- ✔ `should trigger syncAllStoresWithCloud on window online event when user is logged in`
+- ✔ `should sequence verifyActiveSessionValidity ahead of syncAllStoresWithCloud on window online event and abort when revoked`
 - ✔ `should trigger syncAllStoresWithCloud on document visibilitychange when user is logged in and cooldown passed`
 - ✔ `opens AuthModal with confirmation statusMessage when ?auth_notice=email_verified is present on mount`
 - ✔ `opens AuthModal in forgot_password view when ?auth_notice=recovery_cross_device is present on mount`
@@ -712,7 +714,7 @@
 - ✔ `opens AuthModal with OAuth failure notice when ?auth_error=oauth_failed is present on mount`
 - ✔ `provides initialIsAuthenticated through useAuthHint context`
 - ✔ `initializes theme in store when initialTheme is provided and never reverts client theme changes on rerender`
-- ✔ `suppresses duplicate visibilitychange sync within 5m cooldown, syncs again past 5m, and keeps auth-token-refreshed unthrottled`
+- ✔ `suppresses duplicate visibilitychange and auth-token-refreshed syncs within 5m cooldown or hidden tabs, and syncs again past 5m`
 - ✔ `reconciles server-side session origin on mount and validates active session on online, visibilitychange, and visible 10m polling`
 - ✔ `latches AuthModal mount on open, keeps exit-safe mount on close, and wraps children inside MotionConfig`
 - ✔ `propagates SSR cspNonce strictly in memory via useCspNonce()`
@@ -1802,7 +1804,7 @@
 - ✔ `clamps pagination when deleting the last item on the final page and resets page when switching marginalia source filter`
 - ✔ `primes useReaderStore when clicking a downloaded volume heading offline in By-Book mode`
 - ✔ `handles mobile single-column scroll focus zone, boundaries, tap activation, and dismissal`
-- ✔ `invokes passive annotation sync with 15s cooldown on authenticated online mount`
+- ✔ `invokes passive annotation sync with 120s cooldown on authenticated online mount`
 - ✔ `drives mobile bottom dock toggles, filter drawer view/direction switching, and reset all`
 
 </details>
@@ -2395,7 +2397,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (41 Suites · 195 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (41 Suites · 196 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2804,7 +2806,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/pwa/ServiceWorkerRegister.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/pwa/ServiceWorkerRegister.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders null without throwing`
 - ✔ `attempts registration immediately in production when document.readyState is complete and posts CACHE_URLS`
@@ -2815,6 +2817,7 @@
 - ✔ `sanitizes CACHE_URLS messages (dropping //, cross-origin, /auth/, /api/, enforcing 100-URL cap, and deduplicating /read/* shell warming)`
 - ✔ `rejects opaque/no-store/private responses, evicts non-immutable scripts cleanly, and caps HTML chunk extraction at 40`
 - ✔ `enforces cross-origin & /auth/ pass-through, /api/ 503 offline fallback, /read/* offline shell fallback, and _rsc anti-HTML guard`
+- ✔ `serves precached .svg, .ico, and /icons/*.png assets with ?v=4 query strings via ignoreSearch fallback without network fetch`
 
 </details>
 
@@ -2864,7 +2867,7 @@
 - ✔ `binds dynamic unique useId to dialog header`
 - ✔ `traps Tab and Shift+Tab focus within the auth dialog card`
 - ✔ `restores focus to previous active element when unmounted`
-- ✔ `executes useShallow selector, syncs cloud on sign-in/sign-up, switches views across all 4 modes, and handles resend verification errors`
+- ✔ `executes useShallow selector, relies on auth-state listener without duplicate shelf sync, switches views across all 4 modes, and handles resend verification errors`
 - ✔ `blocks automated form submissions when the honeypot field is populated`
 - ✔ `mounts Cloudflare Turnstile when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured, enforces verification, forwards token, and resets widget`
 - ✔ `renders Continue with Google button on sign_in and sign_up views and invokes signInWithOAuth`
@@ -3083,7 +3086,7 @@
 - ✔ `skips updateSession and Set-Cookie on /api/books* and /api/profiles* routes to preserve Vercel Edge CDN s-maxage caching`
 - ✔ `forwards valid ?s= share token into x-bookarium-share-token header and ignores malformed tokens`
 - ✔ `skips updateSession for auth callback routes, service worker precache, and background link prefetches`
-- ✔ `skips updateSession on public-route client RSC navigations while preserving full checks on /account and document requests`
+- ✔ `skips updateSession on all client RSC navigations while preserving checks on document requests`
 - ✔ `blocks direct browser deeplinks and cross-site subresource hotlinks on /api/books/content without breaking app assets, OG cards, or crawlers`
 - ✔ `fast-rejects CMS/PHP/.env/.git scanner probes with cacheable 404 ahead of updateSession even with forged auth cookies`
 - ✔ `scrubs untrusted client-supplied x-nonce, x-bookarium-share-token, and x-bookarium-country headers`
@@ -3244,7 +3247,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 387 Tests)
+### ⚡ Zustand State Stores & Sync Engines (24 Suites · 392 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (10 tests)</summary>
@@ -3333,7 +3336,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/fellowship-cloud-sync.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/fellowship-cloud-sync.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `evaluates placeholder usernames and formats fellow scholar labels`
 - ✔ `prefers authoritative live profile handles and falls back cleanly when offline or placeholder`
@@ -3342,6 +3345,7 @@
 - ✔ `hasReadableSymposiums mirrors active/completed RLS visibility across users and optional bookId`
 - ✔ `skips symposium progress DB updates and retains pendingSymposiumProgress when verifyActiveCloudSession fails`
 - ✔ `aborts DB writes and catch-block state mutations if active user changes mid-flight during executeFlushPendingSymposiumProgress`
+- ✔ `caches resolved non-placeholder fellow profiles for 15m and supports bypassCache`
 
 </details>
 
@@ -3386,12 +3390,13 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/supabase/middleware.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/lib/supabase/middleware.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `bypasses Supabase client creation when environment variables are missing`
+- ✔ `short-circuits createServerClient when local session cookie expires_at or JWT exp is fresh beyond margin`
 - ✔ `propagates request and response cookies and refreshes auth user session`
 - ✔ `bypasses Supabase client creation for anonymous requests or PKCE code-verifier-only cookies`
-- ✔ `suppresses auth.getUser rejections without failing route navigation`
+- ✔ `suppresses auth.getSession rejections without failing route navigation`
 - ✔ `forwards sanitized User-Agent headers and does NOT stamp bookarium-client-ip-sync on rotated SSR auth cookies`
 
 </details>
@@ -3421,7 +3426,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/sync-utils.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/sync-utils.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `triggers syncWithCloud concurrently on Auth, Bookshelf, Annotation, Reader, Habits, and Accolades stores, plus Fellowship hydration`
 - ✔ `safely exits without calling stores if userId is empty`
@@ -3430,6 +3435,7 @@
 - ✔ `coalesces overlapping syncAllStoresWithCloud calls per user and allows subsequent sequential runs`
 - ✔ `gates post-settlement fetchAllFellowAnnotations strictly on active or completed symposiums`
 - ✔ `flushAllPendingWritesBeforeSignOut coordinates all 7 store flushes, respects offline/empty guards, and isolates rejections`
+- ✔ `exports PASSIVE_VIEW_SYNC_COOLDOWN_MS (120s) and lets Wave-2 fellow sync proceed after Wave-1 personal sync (F-9)`
 
 </details>
 
@@ -3500,7 +3506,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (64 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (66 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -3566,6 +3572,8 @@
 - ✔ `guards initializeAuth transitions with monotonic authTransitionSeq and normalizes thrown requestAccountDeletion rejections`
 - ✔ `clears customDefaults, speechVoiceURI, and auth theme on sign-out while syncing sibling device-wipe broadcasts`
 - ✔ `hasVerifiedCloudSyncSession returns true when unverified and delegates to verifyActiveCloudSession when mocked`
+- ✔ `rejects PKCE code-verifier cookies in hasSupabaseAuthCookie and skips unchanged syncAuthCookieHint writes`
+- ✔ `seeds lastSessionCheckAtMs on clean checkInitialUser and honors minCooldownMs on verifyActiveSessionValidity`
 
 </details>
 
@@ -3777,7 +3785,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 644 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 646 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -4002,7 +4010,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/seo-hub-data.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/catalog/seo-hub-data.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `resolves request country defensively via headers/cookies and falls back to US outside request scope`
 - ✔ `returns null on homepage SSR fetch when Supabase is unconfigured and hydrates index-aligned rows when configured`
@@ -4010,11 +4018,12 @@
 - ✔ `supports bounded genre pagination, taxonomies, collections, authors, eras, popular, and SSR translation caches`
 - ✔ `handles Mode-0 page>1 guards, invalid slugs/rows, taxonomy DB responses, and partial author lifespans cleanly`
 - ✔ `routes non-English language hubs and collection hubs through query_books_by_facet with PGRST202 fallback while keeping English on direct table scans`
+- ✔ `coalesces and memoizes taxonomy lookups in isolate LRU and re-throws transient timeouts only during static export workers`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (51 tests)</summary>
+<summary><b><code>src/lib/catalog/supabase-provider.test.ts</code></b> (52 tests)</summary>
 
 - ✔ `returns true when valid non-placeholder URL and key are set`
 - ✔ `returns false when NEXT_PUBLIC_SUPABASE_URL contains placeholder`
@@ -4067,6 +4076,7 @@
 - ✔ `loads book_translations once via range(), caches hits and misses, and OR-merges is_original across work_ids`
 - ✔ `falls back to 2-step indexed query when table overflows maxRows and when useGlobalCache is false`
 - ✔ `does not cache transient DB errors from the full-table load`
+- ✔ `canonicalizes comma-separated ids in searchCacheKey so permutations share one L4 LRU entry`
 
 </details>
 
@@ -4783,7 +4793,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (59 Suites · 462 Tests)
+### 🔄 Hooks & React Query (59 Suites · 465 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (24 tests)</summary>
@@ -4816,7 +4826,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useBooks.test.ts</code></b> (28 tests)</summary>
+<summary><b><code>src/hooks/queries/useBooks.test.ts</code></b> (29 tests)</summary>
 
 - ✔ `should fetch public domain books list successfully`
 - ✔ `seeds initialData only when jurisdictionRule aligns with the effective client jurisdiction`
@@ -4846,6 +4856,7 @@
 - ✔ `reuses >= 3 locally extracted passages read-only without writing server quotes back into extracted passages cache`
 - ✔ `forwards caller AbortSignal in fetchQuoteEnrichedBooks and skips 1500ms settle timer when pool is warm`
 - ✔ `keeps timeout timer alive through Supabase fallback when primary /api/books fails and skips fallback once aborted`
+- ✔ `canonicalizeUseBooksParams collapses divergent ids, default page, and redundant copyright params`
 
 </details>
 
@@ -4970,10 +4981,11 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderBookIdentity.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderBookIdentity.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `uses complete initialBook synchronously without triggering network useBooks fetch`
 - ✔ `falls back to IndexedDB offline record and Gutenberg text headers when metadata is missing`
+- ✔ `skips redundant useBooks query when authoritative SSR initialBook lacks author lifespans`
 
 </details>
 
@@ -5527,12 +5539,13 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/usePublicScholarProfile.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/hooks/usePublicScholarProfile.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `rejects malformed handles immediately and sets not-found title without querying Supabase`
 - ✔ `hydrates public profile, pinned accolades, and shelves for a public scholar handle`
 - ✔ `uses local own-profile fallback for accolades, saved books, and reactive habits when remote queries are empty`
 - ✔ `triggers coalesced fetchFellowshipData when an authenticated visitor views another scholar profile online`
+- ✔ `caches non-own public profiles for 2 minutes and reuses hydrated own cloudBookshelves without direct shelf queries`
 
 </details>
 

@@ -1,6 +1,6 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useAccountSessionsManager } from './useAccountSessionsManager';
+import { useAccountSessionsManager, clearAccountSessionsCache, TOKEN_REFRESH_SESSIONS_COOLDOWN_MS } from './useAccountSessionsManager';
 import type { ActiveUserSession } from '@/lib/session-device-parser';
 
 describe('useAccountSessionsManager', () => {
@@ -23,6 +23,7 @@ describe('useAccountSessionsManager', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearAccountSessionsCache();
   });
 
   afterEach(() => {
@@ -119,9 +120,15 @@ describe('useAccountSessionsManager', () => {
     expect(result.current.sessionsError).toBe('RPC offline');
 
     const callCountBeforeEvent = listActiveSessions.mock.calls.length;
-    await act(async () => {
-      window.dispatchEvent(new Event('bookarium:auth-token-refreshed'));
-    });
+    const origDateNow = Date.now;
+    Date.now = () => origDateNow() + TOKEN_REFRESH_SESSIONS_COOLDOWN_MS + 100;
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('bookarium:auth-token-refreshed'));
+      });
+    } finally {
+      Date.now = origDateNow;
+    }
     await waitFor(() => {
       expect(listActiveSessions.mock.calls.length).toBeGreaterThan(callCountBeforeEvent);
     });

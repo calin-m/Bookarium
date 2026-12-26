@@ -2,7 +2,7 @@
  * @module src/lib/catalog/supabase-provider
  * @scope Authoritative Supabase PostgreSQL catalog facade delegating pure mappers (`catalog-mappers.ts`), batched PK/Edge hydrators (`book-hydrator.ts`), query builders (`supabase-query-builder.ts`), and the FRBR translation cluster index (`translation-cluster-index.ts`) alongside bounded `BoundedLruCache` L4 caches (`__bookariumCatalogQueryCache`, `__bookariumTranslationCache`) and `coalesceInFlightWithLeader` cold-miss coalescing.
  * @invariant Never chain `.order('id', { ascending: true })` onto `.order('download_count', { ascending: false })` in SQL across the 78k-row `public.books` table; perform deterministic `id ASC` tie-breaking in memory in JS via `catalog-mappers.ts`.
- * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (re-exporting `resolveBookTranslationClusterEditions`, `clearBookTranslationIndexCache`, and `MAX_IN_MEMORY_TRANSLATION_ROWS` from `translation-cluster-index.ts`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` / `coalesceInFlight` (`bounded-lru.ts`).
+ * @invariant Never combine `.neq('quotes', '[]')` with `ORDER BY download_count DESC` without a Primary Key `.in('id', chunk)` bound (`books_pkey`); cap quote pool transfers at `DEFAULT_QUOTE_POOL_LIMIT` (`48`) using `quote0:quotes->0, quote1:quotes->1`, preserve `content_format` in `fetchQuoteEnrichedPool` (`buildR2BookFormats`), strip 1-item bibliographic sentinel rows, short-circuit unsupported `?mime_type=` requests (`isSupportedR2MimeTypeFilter`) before touching PostgreSQL, share `fetchQuoteEnrichedPool` across countries while normalizing `searchBooks` (including deduplicated ascending-sorted `ids`) and `getBookTranslations` L4 `BoundedLruCache` keys by `jurisdictionRule` (re-exporting `resolveBookTranslationClusterEditions`, `clearBookTranslationIndexCache`, and `MAX_IN_MEMORY_TRANSLATION_ROWS` from `translation-cluster-index.ts`), and coalesce concurrent cold misses via `coalesceInFlightWithLeader` / `coalesceInFlight` (`bounded-lru.ts`).
  * @invariant Use `{ count: 'planned' }` inside `buildCatalogSearchQuery` (`supabase-query-builder.ts`) on multi-predicate filtered initial queries (`search`/`topic`/`bookshelf`/`languages`/`era`), route pure bookshelf and non-English language facet probes through `public.query_books_by_facet(...)` (transparently falling back on `PGRST202`), omit count options during `backfillQuery` chunks, fail fast with `HTTP 504` without retrying SQLSTATE `57014` (`isStatementTimeoutError`), short-circuit deep pagination past `MAX_CATALOG_OFFSET` (`48_000`), and enforce `limit + 1` dynamic backfill under non-US copyright filters while re-exporting all submodules for zero-break facade compatibility.
  * @rationale Keeping SQL query builders, mappers, hydrators, and the translation cluster index modular behind a full facade decouples client callers from server singletons while preserving 78k-row B-Tree index bounds, low Supabase catalog egress, and thundering-herd protection.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087
@@ -435,7 +435,18 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
       mimeType: options.mimeType || '',
       authorYearStart: options.authorYearStart ?? null,
       authorYearEnd: options.authorYearEnd ?? null,
-      ids: options.ids || '',
+      ids: options.ids
+        ? Array.from(
+            new Set(
+              String(options.ids)
+                .split(',')
+                .map((part) => part.trim())
+                .filter(Boolean)
+            )
+          )
+            .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
+            .join(',')
+        : '',
       hasQuotes: Boolean(options.hasQuotes),
       includeRestrictedMetadata: Boolean(options.includeRestrictedMetadata),
       jurisdictionRule,

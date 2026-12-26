@@ -135,4 +135,32 @@ describe('useReaderBookIdentity', () => {
       bookTitle: 'The Odyssey',
     });
   });
+
+  it('skips redundant useBooks query when authoritative SSR initialBook lacks author lifespans', () => {
+    bookIdentityMocks.useBooks.mockClear();
+    renderHook(() =>
+      useReaderBookIdentity({
+        numericId: 77777,
+        currentBook: null,
+        initialBook: {
+          id: 77777,
+          title: 'Anonymous Medieval Ballad',
+          authors: [{ name: 'Anonymous', birth_year: null, death_year: null }],
+          translators: [],
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          copyright: false,
+          media_type: 'Text',
+          formats: {},
+          download_count: 10,
+          content_format: 'txt',
+        },
+        contentText: undefined,
+        isOffline: false,
+      })
+    );
+
+    expect(bookIdentityMocks.useBooks).toHaveBeenCalledWith(expect.anything(), { enabled: false });
+  });
 });

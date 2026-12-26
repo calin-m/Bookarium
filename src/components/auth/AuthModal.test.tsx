@@ -609,7 +609,7 @@ describe('AuthModal Component', () => {
     document.body.removeChild(trigger);
   });
 
-  it('executes useShallow selector, syncs cloud on sign-in/sign-up, switches views across all 4 modes, and handles resend verification errors', async () => {
+  it('executes useShallow selector, relies on auth-state listener without duplicate shelf sync, switches views across all 4 modes, and handles resend verification errors', async () => {
     const setAuthModalView = vi.fn();
     const setError = vi.fn();
     const closeAuthModal = vi.fn();
@@ -652,8 +652,12 @@ describe('AuthModal Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign In to Bookarium/i }));
 
     await waitFor(() => {
-      expect(mockSyncWithCloud).toHaveBeenCalledWith('user-sync-1');
+      expect(mockSignInWithPassword).toHaveBeenCalledWith(
+        'scholar@bookarium.org',
+        'SecretPass123!'
+      );
     });
+    expect(mockSyncWithCloud).not.toHaveBeenCalled();
 
     // Resend verification error branch and catch branch
     mockResendVerificationEmail.mockResolvedValueOnce({

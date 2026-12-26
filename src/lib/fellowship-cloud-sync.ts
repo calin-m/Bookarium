@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellowship-cloud-sync
  * @scope Privacy-safe scholar identity resolution, `public.get_fellow_profiles()` hydration, coalesced `reader_circles` / `symposium_sessions` synchronization (`executeFetchFellowshipData`, `fellowshipSyncController` via `createUserSyncController`), debounced symposium progress uploads (`executeSyncSymposiumProgress`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS`), and write-only pre-sign-out flushing (`executeFlushPendingSymposiumProgress`).
- * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), select explicit slim `reader_circles` and `symposium_sessions` column lists (no `select('*')`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
+ * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), cache resolved non-placeholder fellow profile identities in a bounded 15-minute `BoundedLruCache` (`FELLOW_PROFILE_CACHE_TTL_MS`, `clearFellowProfileCache`), select explicit slim `reader_circles` and `symposium_sessions` column lists (no `select('*')`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
  * @invariant Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing when offline or transiently failing while aborting without re-populating `pendingSymposiumProgress` if `verifyActiveCloudSession` triggers sign-out teardown / account switch).
  * @rationale Keeping `public.profiles` as the single source of truth alongside coalesced RPC hydration and PostgREST filter validation eliminates profile cascade triggers while protecting companion progress across debounced page turns and voluntary sign-out.
  * @adr ADR-033, ADR-055, ADR-068, ADR-080, ADR-086, ADR-087
@@ -14,6 +14,7 @@ import {
   hasVerifiedCloudSyncSession,
 } from '@/stores/useAuthStore';
 import { createUserSyncController } from '@/lib/sync-primitives';
+import { BoundedLruCache } from '@/lib/bounded-lru';
 import type {
   Profile,
   ReaderCircleDbRow,
@@ -123,9 +124,24 @@ export function isFellowshipSyncedForUser(userId: string): boolean {
   return fellowshipSyncController.hasSynced(userId);
 }
 
+const FELLOW_PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
+interface CachedFellowProfileEntry {
+  identity: ScholarProfileIdentity;
+  expiresAt: number;
+}
+const fellowProfileCache = new BoundedLruCache<string, CachedFellowProfileEntry>({
+  maxEntries: 500,
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
+export function clearFellowProfileCache(): void {
+  fellowProfileCache.clear();
+}
+
 export function resetFellowshipSyncState(): void {
   clearAllSymposiumDebounceTimers();
   fellowshipSyncController.invalidateCooldown();
+  fellowProfileCache.clear();
 }
 
 export async function invalidateFellowshipAndAnnotationCooldowns(userId?: string): Promise<void> {
@@ -356,10 +372,31 @@ export function hydrateSymposiumSessionRow(
  */
 export async function fetchScholarProfilesMap(
   supabase: ReturnType<typeof createClient>,
-  userIds: string[]
+  userIds: string[],
+  options?: { bypassCache?: boolean }
 ): Promise<Map<string, ScholarProfileIdentity>> {
   const profileMap = new Map<string, ScholarProfileIdentity>();
   if (!supabase || !Array.isArray(userIds) || userIds.length === 0) {
+    return profileMap;
+  }
+
+  const bypassCache = Boolean(options?.bypassCache);
+  const missingIds: string[] = [];
+  const seen = new Set<string>();
+  for (const id of userIds) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (!bypassCache) {
+      const cached = fellowProfileCache.get(id);
+      if (cached && !isPlaceholderUsername(cached.identity.username)) {
+        profileMap.set(id, cached.identity);
+        continue;
+      }
+    }
+    missingIds.push(id);
+  }
+
+  if (missingIds.length === 0) {
     return profileMap;
   }
 
@@ -372,11 +409,18 @@ export async function fetchScholarProfilesMap(
       is_public?: boolean | null;
     }>) {
       if (p?.id) {
-        profileMap.set(p.id, {
+        const entry: ScholarProfileIdentity = {
           username: p.username,
           display_name: p.display_name,
           ...(typeof p.is_public === 'boolean' ? { is_public: p.is_public } : {}),
-        });
+        };
+        profileMap.set(p.id, entry);
+        if (!isPlaceholderUsername(entry.username)) {
+          fellowProfileCache.set(p.id, {
+            identity: entry,
+            expiresAt: Date.now() + FELLOW_PROFILE_CACHE_TTL_MS,
+          });
+        }
       }
     }
   };
@@ -384,7 +428,7 @@ export async function fetchScholarProfilesMap(
   try {
     if (typeof supabase.rpc === 'function') {
       const rpcRes = await supabase.rpc('get_fellow_profiles', {
-        target_user_ids: userIds,
+        target_user_ids: missingIds,
       });
       if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
         recordRows(rpcRes.data);
@@ -399,7 +443,7 @@ export async function fetchScholarProfilesMap(
     const { data: profilesData } = await supabase
       .from('profiles')
       .select('id, username, display_name, is_public')
-      .in('id', userIds);
+      .in('id', missingIds);
     recordRows(profilesData);
   } catch {
     // Non-blocking fallback when profiles query is unavailable or offline

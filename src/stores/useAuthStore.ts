@@ -3,7 +3,7 @@
  * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
  * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader shell warmup (`resetReaderShellWarmup`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`) and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
  * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
- * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, coordinate live session validity checks across open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'session-verified'` timestamps (`SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000`), and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
+ * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, skip redundant `fetchProfile()` on `TOKEN_REFRESHED` when `profile.id === user.id` and throttle other auth-event profile syncs via `AUTH_EVENT_PROFILE_COOLDOWN_MS` (`15_000ms`), seed `lastSessionCheckAtMs` and broadcast `'session-verified'` on clean `checkInitialUser()` resolution, coordinate live session validity checks (supporting optional `minCooldownMs`) across open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'session-verified'` timestamps (`SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000`), match auth cookies strictly against `SUPABASE_AUTH_COOKIE_PATTERN` (excluding PKCE `*-code-verifier` cookies), skip redundant `document.cookie` writes inside `syncAuthCookieHint`, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -11,7 +11,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { User, Session, AuthError } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, SUPABASE_AUTH_COOKIE_PATTERN } from '@/lib/supabase/client';
 import type { Profile, Json } from '@/types/database.types';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { resolveClientCookieSecureAttribute, safeLocalStorage } from '@/lib/safe-storage';
@@ -49,6 +49,12 @@ export function syncAuthCookieHint(isAuthenticated: boolean): void {
   if (typeof document === 'undefined') return;
   try {
     const value = isAuthenticated ? 'authenticated' : 'guest';
+    const existing =
+      typeof document.cookie === 'string' &&
+      document.cookie
+        .split(';')
+        .some((part) => part.trim() === `${STORAGE_KEYS.AUTH_HINT}=${value}`);
+    if (existing) return;
     document.cookie = `${STORAGE_KEYS.AUTH_HINT}=${value}; path=/; max-age=2592000; SameSite=Lax${resolveClientCookieSecureAttribute()}`;
   } catch {
     // Non-blocking
@@ -59,7 +65,11 @@ export function hasSupabaseAuthCookie(): boolean {
   if (typeof document === 'undefined' || typeof document.cookie !== 'string') {
     return false;
   }
-  return /\bsb-[^=;]+-auth-token/.test(document.cookie);
+  return document.cookie.split(';').some((part) => {
+    const eqIndex = part.indexOf('=');
+    const name = (eqIndex === -1 ? part : part.slice(0, eqIndex)).trim();
+    return SUPABASE_AUTH_COOKIE_PATTERN.test(name);
+  });
 }
 
 function hasClientIpSyncCookie(): boolean {
@@ -209,6 +219,7 @@ export async function verifyActiveCloudSession(
 }
 
 export const SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000;
+const AUTH_EVENT_PROFILE_COOLDOWN_MS = 15_000;
 const CLIENT_IP_SYNC_COOLDOWN_MS = 10_000;
 
 let inFlightInitialUserCheck: Promise<void> | null = null;
@@ -231,7 +242,7 @@ export interface AuthState {
 
   // Actions
   initializeAuth: () => () => void;
-  verifyActiveSessionValidity: (options?: { force?: boolean }) => Promise<boolean>;
+  verifyActiveSessionValidity: (options?: { force?: boolean; minCooldownMs?: number }) => Promise<boolean>;
   reconcileClientSessionOrigin: () => Promise<void>;
   openAuthModal: (view?: AuthModalView) => void;
   closeAuthModal: () => void;
@@ -817,6 +828,11 @@ export const useAuthStore = create<AuthState>()(
           }));
           syncAuthCookieHint(Boolean(resolvedUser));
           if (resolvedUser) {
+            if (!error && user) {
+              const verifiedAtMs = Date.now();
+              lastSessionCheckAtMs = Math.max(lastSessionCheckAtMs, verifiedAtMs);
+              broadcastSessionVerified(user.id, verifiedAtMs);
+            }
             get().fetchProfile();
           }
         } catch {
@@ -930,7 +946,11 @@ export const useAuthStore = create<AuthState>()(
               : state.isPasswordRecovery,
       }));
       if (user) {
-        get().fetchProfile();
+        if (event !== 'TOKEN_REFRESHED' || get().profile?.id !== user.id) {
+          void get().syncWithCloud(user.id, {
+            minSyncIntervalMs: AUTH_EVENT_PROFILE_COOLDOWN_MS,
+          });
+        }
         if (
           event === 'TOKEN_REFRESHED' &&
           typeof window !== 'undefined' &&
@@ -1011,11 +1031,12 @@ export const useAuthStore = create<AuthState>()(
     }
 
     const now = Date.now();
+    const effectiveCooldownMs = options?.minCooldownMs ?? SESSION_VALIDITY_CHECK_COOLDOWN_MS;
     if (
       !options?.force &&
       !inFlightSessionCheck &&
       lastSessionCheckAtMs > 0 &&
-      now - lastSessionCheckAtMs < SESSION_VALIDITY_CHECK_COOLDOWN_MS
+      now - lastSessionCheckAtMs < effectiveCooldownMs
     ) {
       return true;
     }
