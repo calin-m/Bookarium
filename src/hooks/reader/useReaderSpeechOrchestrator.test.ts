@@ -126,4 +126,57 @@ describe('useReaderSpeechOrchestrator', () => {
 
     expect(result.current.remoteBookmarkPage).toBeUndefined();
   });
+
+  it('auto-advances paginated pages via onPageComplete, suppresses when disabled/scroll/at-end, and stops speech on toggle close', () => {
+    const onNextPage = vi.fn();
+    const { result, rerender } = renderHook(
+      (props: UseReaderSpeechOrchestratorOptions) => useReaderSpeechOrchestrator(props),
+      {
+        initialProps: makeOptions({
+          speechAutoPageAdvance: true,
+          readingMode: 'paginated',
+          isNextDisabled: false,
+          onNextPage,
+        }),
+      }
+    );
+
+    // Open speech, play from resolved start index, then close (stops)
+    act(() => {
+      result.current.handleToggleSpeech();
+    });
+    expect(result.current.isSpeechOpen).toBe(true);
+
+    act(() => {
+      result.current.handlePlaySpeech();
+    });
+    act(() => {
+      result.current.handleToggleSpeech();
+    });
+    expect(result.current.isSpeechOpen).toBe(false);
+
+    // Scroll mode with same-chapter bookmark resolves start sentence from bookmark coords
+    rerender(
+      makeOptions({
+        speechAutoPageAdvance: false,
+        readingMode: 'scroll',
+        isRichMode: false,
+        isNextDisabled: true,
+        activeChapterIndex: 0,
+        bookmarkRow: 0,
+        resolvedPinnedBookmark: {
+          chapterIndex: 0,
+          chapterPage: 1,
+          bookmarkRow: 2,
+          bookmarkText: 'Second sentence.',
+        },
+        onNextPage,
+      })
+    );
+    expect(result.current.remoteBookmarkPage).toBeUndefined();
+    act(() => {
+      result.current.handlePlaySpeech();
+    });
+    expect(onNextPage).not.toHaveBeenCalled();
+  });
 });

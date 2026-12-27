@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Sat, 26 Dec 2026 11:58:07 GMT  
+**Last Generated**: Sun, 27 Dec 2026 00:05:58 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 456 passed  
-**Total Verified Tests**: 3794 passed  
+**Total Test Suites**: 464 passed  
+**Total Verified Tests**: 3854 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Blocking Full-Tree `npm audit --audit-level=high` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Mock Service Worker v3 interception across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **456/456 test suites passed** (3794 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **464/464 test suites passed** (3854 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 263 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 268 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (18 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.55%** (26275/27213) — *Target: $\ge$ 95%*
-- **Statements**: **95.26%** (28082/29479) — *Target: $\ge$ 95%*
-- **Functions**: **95.11%** (5353/5628) — *Target: $\ge$ 92%*
-- **Branches**: **87.76%** (26224/29879) — *Target: $\ge$ 85%*
+- **Lines**: **96.96%** (26584/27415) — *Target: $\ge$ 95%*
+- **Statements**: **95.71%** (28418/29690) — *Target: $\ge$ 95%*
+- **Functions**: **95.46%** (5427/5685) — *Target: $\ge$ 92%*
+- **Branches**: **88.15%** (26503/30065) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (456 Suites / 3794 Tests)
+## 🧪 Comprehensive Test Suite Catalog (464 Suites / 3854 Tests)
 
-### 🚀 App Routes & Pages (61 Suites · 337 Tests)
+### 🚀 App Routes & Pages (62 Suites · 347 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -90,13 +90,15 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/auth/confirm-deletion/page.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/app/(app)/auth/confirm-deletion/page.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders loading state when isLoading is true`
 - ✔ `renders expired/invalid link state when unauthenticated`
 - ✔ `blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link`
 - ✔ `renders authenticated confirmation portal and handles successful deletion`
 - ✔ `renders error message if deleteAccount fails`
+- ✔ `falls back to re-verification required when verifyDeletionSession rejects and surfaces resend errors`
+- ✔ `gates fresh verification resend behind Turnstile when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured`
 
 </details>
 
@@ -256,7 +258,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/read/[id]/reader-layout-utils.test.ts</code></b> (26 tests)</summary>
+<summary><b><code>src/app/(app)/read/[id]/reader-layout-utils.test.ts</code></b> (27 tests)</summary>
 
 - ✔ `clears all cached items from serverMetadataCache and enforces LRU eviction at MAX_SERVER_METADATA_CACHE_ENTRIES`
 - ✔ `returns true when rsc header is 1`
@@ -284,6 +286,7 @@
 - ✔ `deduplicates BCP-47 hreflang entries, sets x-default, and suppresses single-language or noindex books`
 - ✔ `matches book bookshelves strictly against verified collection taxonomies`
 - ✔ `warms shared content metadata cache inside setServerMetadataCache and keeps translation queries flat at top level`
+- ✔ `filters copyright/none/restricted FRBR editions, sorts surviving translations deterministically, and prunes expiry cache entries`
 
 </details>
 
@@ -638,7 +641,18 @@
 </details>
 
 <details>
-<summary><b><code>src/app/auth/callback/route.test.ts</code></b> (15 tests)</summary>
+<summary><b><code>src/app/api/profiles/revalidate/route.test.ts</code></b> (5 tests)</summary>
+
+- ✔ `rejects unexpected query params with 400 and enforces rate limiting with 429`
+- ✔ `blocks cross-site Sec-Fetch-Site and mismatched Origin headers with 403`
+- ✔ `returns 503 when Supabase is unconfigured and 401 when unauthenticated`
+- ✔ `surgically evicts and revalidates caller handle and validated previousUsername only`
+- ✔ `ignores malformed previousUsername payloads while still revalidating live handle`
+
+</details>
+
+<details>
+<summary><b><code>src/app/auth/callback/route.test.ts</code></b> (16 tests)</summary>
 
 - ✔ `exchanges PKCE code for session and redirects to sanitized next path on localhost`
 - ✔ `normalizes Vercel preview deployment origins to the canonical production domain`
@@ -655,6 +669,7 @@
 - ✔ `forwards sanitized User-Agent and stamps bookarium-client-ip-sync on non-recovery, non-deletion exchanges only`
 - ✔ `rejects control-character open redirects (/%09/evil.com), oversized tokens, and rate-limited bursts`
 - ✔ `fails closed with safe verification_failed redirects when createClient rejects in GET or POST`
+- ✔ `rejects malformed Origin headers, allows missing-Origin same-origin Sec-Fetch-Site fallback, rate-limits POST, and redirects on formData exceptions`
 
 </details>
 
@@ -701,7 +716,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/providers.test.tsx</code></b> (18 tests)</summary>
+<summary><b><code>src/app/providers.test.tsx</code></b> (19 tests)</summary>
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
@@ -721,6 +736,7 @@
 - ✔ `does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=`
 - ✔ `displays and dismisses account-deleted confirmation banner for ?account_deleted=true and clears registered QueryClient on auth teardown`
 - ✔ `filters automated navigator.webdriver analytics events via @vercel/analytics/next beforeSend`
+- ✔ `defers syncAllStoresWithCloud while local store cleanup is active and handles bookarium:auth-token-refreshed`
 
 </details>
 
@@ -741,7 +757,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (66 Suites · 726 Tests)
+### 🎨 Catalog & Presentation (66 Suites · 727 Tests)
 
 <details>
 <summary><b><code>src/components/compendium/CompendiumAcademicCitations.test.tsx</code></b> (1 tests)</summary>
@@ -889,13 +905,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/AppShellChromeProvider.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/presentation/AppShellChromeProvider.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `classifies primary shell paths and resolves active views and slide directions accurately`
 - ✔ `renders no Navbar on non-shell routes (safe when usePathname returns null)`
 - ✔ `keeps Navbar mounted on primary paths, pre-warms taxonomies on hover/focus, and handles Compendium same-tab reset`
 - ✔ `hides the persistent Navbar when a page registers hidden: true (offline reader fallback)`
 - ✔ `applies optimistic active view immediately on Compendium click from Catalog and clears it after pathname navigation back to /`
+- ✔ `consumes pending navigation direction once, ignores non-query catalog URLs, delegates home-shell callbacks, and handles account navigation`
 
 </details>
 
@@ -1865,7 +1882,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (33 Suites · 332 Tests)
+### 📖 In-Browser Focus Reader (33 Suites · 334 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (61 tests)</summary>
@@ -2105,7 +2122,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderFooter.test.tsx</code></b> (10 tests)</summary>
+<summary><b><code>src/components/reader/ReaderFooter.test.tsx</code></b> (11 tests)</summary>
 
 - ✔ `renders global volume pagination and chapter title`
 - ✔ `triggers onPrevPage and onNextPage callbacks when buttons are clicked`
@@ -2117,6 +2134,7 @@
 - ✔ `slides footer down out of view as a fixed overlay when isHidden is true`
 - ✔ `forwards hasPinnedBookmark to floating tools pod badge when highlights count is zero`
 - ✔ `allows transient empty backspace drafts without losing immediate valid jumps and clamps out-of-range input on blur`
+- ✔ `handles Enter clamping, Escape cancellation, and unchanged onBlur without redundant jumps`
 
 </details>
 
@@ -2180,10 +2198,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderOverlaysHost.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/ReaderOverlaysHost.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `mounts zero secondary overlays while all flags are closed`
 - ✔ `latches lazy overlay mounting once opened and supports preloadReaderDrawers()`
+- ✔ `mounts and renders TOC, controls, search, translations, speech, annotations, exit modal, delete modal, and selection popover overlays`
 
 </details>
 
@@ -2397,7 +2416,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (41 Suites · 196 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (42 Suites · 199 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2478,17 +2497,19 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountDeleteModal.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/account/AccountDeleteModal.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders confirmation modal and handles cancel and send deletion link`
 - ✔ `prevents dismissal while email dispatch is in flight (isSendingDeletionEmail)`
+- ✔ `renders nothing when closed, displays deleteError banner, and closes on Escape/backdrop when idle`
+- ✔ `gates deletion link dispatch behind Turnstile token when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured`
 
 </details>
 
 <details>
 <summary><b><code>src/components/account/AccountGuestWorkspace.test.tsx</code></b> (2 tests)</summary>
 
-- ✔ `renders guest sign-in CTA online and executes Clear All Local Data confirmation flow`
+- ✔ `renders online guest workspace below sign-in card without duplicate quota card and executes Clear All Local Data confirmation flow`
 - ✔ `renders guest-offline-workspace strictly before guest-signin-card and switches offline tabs`
 
 </details>
@@ -2522,6 +2543,13 @@
 - ✔ `falls back gracefully to 2-letter monogram initials across metadata, single-word, username, and BS defaults`
 - ✔ `renders Sign Out aligned to the right on narrow stacked rows alongside Streak and requires confirmation before invoking it`
 - ✔ `reveals inline Turnstile challenge before resending verification email when NEXT_PUBLIC_TURNSTILE_SITE_KEY is set`
+
+</details>
+
+<details>
+<summary><b><code>src/components/account/AccountLibraryDefaultsSubPanel.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `renders accessible defaults and emits updates for Catalog, Bookshelf, and Compendium`
 
 </details>
 
@@ -3247,7 +3275,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (24 Suites · 392 Tests)
+### ⚡ Zustand State Stores & Sync Engines (25 Suites · 403 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (10 tests)</summary>
@@ -3266,18 +3294,19 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/auth-profile-sync.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/lib/auth-profile-sync.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `hydrates profile via get_own_profile RPC and falls back to explicit select on RPC miss`
 - ✔ `flushes matching pending profile updates on fetchProfile and drops cross-user entries`
 - ✔ `short-circuits flushPendingProfileUpdates when clean or offline and flushes write-only when dirty`
 - ✔ `validates username edits, queues offline patches cleanly, and refreshes fellowship/marginalia on name changes`
 - ✔ `honors minSyncIntervalMs cooldown in syncWithCloud unless pendingProfileUpdates exist`
+- ✔ `clears public profile cache and triggers same-origin revalidation on public mutations, and queues transient preferences-only errors`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/bookshelf-cloud-sync.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/lib/bookshelf-cloud-sync.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `applies deterministic item ordering when order method is single-level or chainable`
 - ✔ `flushes outbox actions and retains only actions that fail`
@@ -3297,6 +3326,7 @@
 - ✔ `reconciles initial guest bookshelf_items upload in a single .upsert().select() roundtrip without a duplicate SELECT`
 - ✔ `skips lastFavoritesSyncAt and bookshelfSyncController.markSynced when guest curation or favorites upserts fail`
 - ✔ `enrichNonRegressiveCatalogBook short-circuits when unchanged and preserves authentic local metadata`
+- ✔ `preserves unsynced bookshelf state when upsertBookshelfItemsAndReconcile fails via select error, non-select fallback, or thrown exception`
 
 </details>
 
@@ -3350,6 +3380,15 @@
 </details>
 
 <details>
+<summary><b><code>src/lib/preferences-cross-tab.test.ts</code></b> (3 tests)</summary>
+
+- ✔ `rehydrates theme, updates DOM + reader store, and never schedules cloud sync`
+- ✔ `rehydrates preferences, reader, and annotations stores for matching localStorage keys`
+- ✔ `ignores unrelated keys and non-localStorage storage areas, and rehydrates all on key=null`
+
+</details>
+
+<details>
 <summary><b><code>src/lib/preferences-sync.test.ts</code></b> (12 tests)</summary>
 
 - ✔ `returns FACTORY_PREFERENCES clone when input is null, undefined, or non-object`
@@ -3368,13 +3407,14 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/reader-cloud-sync.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/lib/reader-cloud-sync.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `identifies ghost reading positions and ghost cloud rows`
 - ✔ `decodes remote reading positions and preserves local lifespans when remote lacks them`
 - ✔ `extracts position metadata cleanly and hydrates lean cloud rows from public.books or local fallbacks`
 - ✔ `resolves cached book metadata in memory via registered local pool or FEATURED_HERO_BOOKS while rejecting placeholders`
 - ✔ `distinguishes >1 meaningful resume coordinates from >=3 page/bookmark engaged sessions`
+- ✔ `preserves mid-flight newer dirty IDs, retries bookmark_text schema errors, and clears ghost positions`
 
 </details>
 
@@ -3390,7 +3430,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/supabase/middleware.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/supabase/middleware.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `bypasses Supabase client creation when environment variables are missing`
 - ✔ `short-circuits createServerClient when local session cookie expires_at or JWT exp is fresh beyond margin`
@@ -3398,6 +3438,8 @@
 - ✔ `bypasses Supabase client creation for anonymous requests or PKCE code-verifier-only cookies`
 - ✔ `suppresses auth.getSession rejections without failing route navigation`
 - ✔ `forwards sanitized User-Agent headers and does NOT stamp bookarium-client-ip-sync on rotated SSR auth cookies`
+- ✔ `fails safe to null on malformed URI encoding, invalid base64 JSON, malformed JWTs, and missing .0 chunks`
+- ✔ `sets secure=true on rotated response cookies when options.secure or HTTPS request requires it`
 
 </details>
 
@@ -3506,7 +3548,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (66 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (69 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -3574,6 +3616,9 @@
 - ✔ `hasVerifiedCloudSyncSession returns true when unverified and delegates to verifyActiveCloudSession when mocked`
 - ✔ `rejects PKCE code-verifier cookies in hasSupabaseAuthCookie and skips unchanged syncAuthCookieHint writes`
 - ✔ `seeds lastSessionCheckAtMs on clean checkInitialUser and honors minCooldownMs on verifyActiveSessionValidity`
+- ✔ `prepareStoreForAuthenticatedUser wipes User A local stores before hydrating User B and coalesces concurrent cleanups`
+- ✔ `purges HTML and RSC Cache Storage entries on signOut while preserving static bundles and anonymous root shell`
+- ✔ `handles SESSION_VERIFIED BroadcastChannel updates and ignores malformed or self-originated broadcasts`
 
 </details>
 
@@ -3785,7 +3830,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 646 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 654 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3839,7 +3884,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/api-utils.test.ts</code></b> (24 tests)</summary>
+<summary><b><code>src/lib/api-utils.test.ts</code></b> (26 tests)</summary>
 
 - ✔ `prioritizes x-vercel-forwarded-for only when running on Vercel and extracts rightmost hop`
 - ✔ `trusts cf-connecting-ip only outside Vercel when TRUST_CLOUDFLARE_HEADERS=true`
@@ -3865,6 +3910,8 @@
 - ✔ `synchronizes scraper bot identifiers across robots directives and raw-text bot detection`
 - ✔ `validates strictly positive bounded integer book IDs and rejects malformed or oversized values`
 - ✔ `extracts bounded book IDs from asset filenames with exact extension matching and rejects whitespace`
+- ✔ `rejects out-of-range IPv4 octets, double ::, invalid hex groups, and malformed IPv4-mapped IPv6`
+- ✔ `trusts first x-forwarded-host value on Vercel for same-origin content asset verification`
 
 </details>
 
@@ -4184,7 +4231,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (9 tests)</summary>
 
 - ✔ `parses EPUB3 spine, TOC labels, raster blob URLs, MathML, and SVG while stripping XSS sinks`
 - ✔ `splits single-file HTML-ZIP archives on H1/H2 headings and preserves plate-only sections`
@@ -4193,6 +4240,8 @@
 - ✔ `unwraps unknown wrappers, flattens nested sections, detects inline equations, and revokes blobs on empty-chapter errors`
 - ✔ `rejects Windows drive paths, duplicate entries, STORE size mismatches, caps spine items, isolates namespaces, and verifies raster magic bytes`
 - ✔ `rejects DEFLATE entries whose unpacked byte length disagrees with Central Directory originalSize and caps DOM depth at MAX_ARCHIVE_DOM_DEPTH`
+- ✔ `rejects case-insensitive duplicate entries and unsupported ZIP compression methods`
+- ✔ `falls back to HTML parsing on malformed XHTML parsererror and sanitizes MathML namespaces/attributes`
 
 </details>
 
@@ -4207,11 +4256,12 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/fellowship-mutations.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/lib/fellowship-mutations.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `validates handles, blocks self-invites, and inserts circles via invite_scholar_by_username RPC`
 - ✔ `guards respondToCircleInvite rollback by epoch and never resurrects deleted circles on partial removeFellow failure`
 - ✔ `creates, accepts, and leaves symposium sessions cleanly while pruning fellow annotations`
+- ✔ `maps invite RPC status error codes and rolls back accept/remove failures cleanly`
 
 </details>
 
@@ -4364,17 +4414,18 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/offline-cover-cache.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/lib/offline-cover-cache.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `reuses pinned object URLs and skips pinned entries during LRU eviction`
 - ✔ `validates raster magic bytes and evicts expired/overflow cover_cache records`
 - ✔ `patches offline book cover byteSize and notifies listeners`
 - ✔ `warms covers cleanly, skips 429 cooldowns, and resets warm state`
+- ✔ `aborts queue drain offline, falls back on invalid Retry-After header, rejects non-raster blobs, and survives IDB write errors`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/offline-storage.test.ts</code></b> (27 tests)</summary>
+<summary><b><code>src/lib/offline-storage.test.ts</code></b> (28 tests)</summary>
 
 - ✔ `saves book text to offline storage`
 - ✔ `retrieves offline book text correctly`
@@ -4403,6 +4454,7 @@
 - ✔ `pins offline book covers against transient LRU eviction and promotes reads on getMemoryCachedCoverUrl`
 - ✔ `supports cursor enumeration, GB limit formatting, persisted() fallback, and requestPersistentOfflineStorage()`
 - ✔ `persists and round-trips subjects, bookshelves, and languages metadata across getAllOfflineBooks() and getAllOfflineBookMetas()`
+- ✔ `throws OfflineStorageLimitError when saveOfflineBook exceeds maxStorageBytes, handles onblocked, cursor errors, and clearAllOfflineBooks failures`
 
 </details>
 
@@ -4439,7 +4491,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/r2-client.test.ts</code></b> (14 tests)</summary>
+<summary><b><code>src/lib/r2-client.test.ts</code></b> (15 tests)</summary>
 
 - ✔ `validates R2 env configuration and rejects malformed account IDs or bucket names`
 - ✔ `generates deterministic AWS Signature V4 GET request headers for private R2 paths`
@@ -4455,6 +4507,7 @@
 - ✔ `cancels unread error bodies, keeps externalSignal live during archive streaming, and enforces per-chunk idle timeouts`
 - ✔ `enforces isAllowedR2EndpointUrl SSRF allowlist and rejects non-JPEG cover payloads`
 - ✔ `fetchR2BookTextStream validates gzip magic and non-HTML text before streaming and respects maxCacheChars`
+- ✔ `rejects non-R2 endpoints during request signing and rejects HTML/empty/whitespace gzip payloads`
 
 </details>
 
@@ -4793,7 +4846,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (59 Suites · 465 Tests)
+### 🔄 Hooks & React Query (59 Suites · 468 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (24 tests)</summary>
@@ -5150,10 +5203,11 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderSpeechOrchestrator.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderSpeechOrchestrator.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `toggles speech bar open, closes drawer, computes remoteBookmarkPage, and closes cleanly`
 - ✔ `jumps to remote bookmark and triggers pending bookmark speech once target coordinates match`
+- ✔ `auto-advances paginated pages via onPageComplete, suppresses when disabled/scroll/at-end, and stops speech on toggle close`
 
 </details>
 
@@ -5226,9 +5280,10 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useAuthModalController.test.ts</code></b> (1 tests)</summary>
+<summary><b><code>src/hooks/useAuthModalController.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `keeps Turnstile un-reset on client-side validation errors and generates strong password`
+- ✔ `validates password length and terms, handles sign_in/sign_up/magic_link/forgot_password/OAuth, and enforces Turnstile & resend cooldowns`
 
 </details>
 
@@ -5408,7 +5463,7 @@
 - ✔ `supports circular carousel wrap-around by default (catalog right to account, account left to catalog)`
 - ✔ `ignores swipe if touch starts within 20px edge dead-zone (native Safari/Android back-forward)`
 - ✔ `permits swipes starting just outside edge dead-zone (e.g. 25px from bezel)`
-- ✔ `ignores swipe originating on inputs, horizontal scrollers, or dialogs`
+- ✔ `ignores swipe originating on focused inputs/textareas, horizontal scrollers, or dialogs while allowing unfocused fields and native selects`
 - ✔ `permits swipe originating on button or link while preserving stationary taps`
 - ✔ `ignores diagonal or vertical scroll gestures failing dominance ratio`
 - ✔ `ignores gestures exceeding max duration or below min distance`
@@ -5443,9 +5498,10 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useNotebookViewController.test.ts</code></b> (1 tests)</summary>
+<summary><b><code>src/hooks/useNotebookViewController.test.ts</code></b> (2 tests)</summary>
 
 - ✔ `filters highlights, resets page on filter change, switches sort mode, and jumps to reader`
+- ✔ `handles source/color filtering, CRUD actions, reflection deletion, clear all, and pagination scroll fallback`
 
 </details>
 
@@ -5614,7 +5670,27 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (38 Suites · 246 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (42 Suites · 263 Tests)
+
+<details>
+<summary><b><code>scripts/approval-gate.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `accepts valid single-line chained and multi-line set -e hooks`
+- ✔ `rejects empty, comment-only, exit-masking, negated, and incomplete hooks`
+- ✔ `passes on a valid isolated fixture and on the live repository root`
+- ✔ `fails closed on missing configs, invalid JSON, disallowed commands, unknown scripts, and bad hooks`
+
+</details>
+
+<details>
+<summary><b><code>scripts/cut-release.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `parses CLI flags and validates bump modes, dates, and archive limits`
+- ✔ `computes SemVer bumps and infers minor vs patch from UNRELEASED`
+- ✔ `validates non-empty UNRELEASED and constructs normalized release entries`
+- ✔ `rewrites generate-changelog.js source, clears UNRELEASED, and archives overflow entries`
+
+</details>
 
 <details>
 <summary><b><code>scripts/ingest-catalog.test.ts</code></b> (8 tests)</summary>
@@ -5918,6 +5994,16 @@
 </details>
 
 <details>
+<summary><b><code>scripts/lib/verify/pass05-secret-scanner.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `detects all 17 secret patterns using dynamically constructed synthetic tokens`
+- ✔ `flags service_role JWTs, Trojan Source BiDi chars, and zero-width/mid-file BOM in code files`
+- ✔ `validates .gitignore, tracked .env files, forbidden artifacts, root TS files, .env.example, and AST env parity`
+- ✔ `detects direct and 2-hop transitive client-to-server AST dependency leaks`
+
+</details>
+
+<details>
 <summary><b><code>scripts/lib/verify/pass5-docs-and-architecture.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `counts nested .test.ts/.test.tsx suites while skipping node_modules and .next`
@@ -5927,10 +6013,11 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/verify/pass5-release-and-freshness.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>scripts/lib/verify/pass5-release-and-freshness.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `compares SemVer strings accurately`
 - ✔ `handles non-git temp directories gracefully in freshness & release gates`
+- ✔ `allows ## [Unreleased] above SemVer header, full-changelog ADR citation across MINOR bumps, and no hardcoded patch strings in workflow/issue template`
 
 </details>
 
@@ -5947,6 +6034,16 @@
 
 - ✔ `strips SQL comments safely and preserves dollar-quoted bodies`
 - ✔ `extracts SQL functions and flags missing RLS / search_path / REVOKE EXECUTE`
+
+</details>
+
+<details>
+<summary><b><code>scripts/open-browser.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `sanitizes local loopback dev URLs and rejects remote, credentialed, query, or non-HTTP inputs`
+- ✔ `resolves platform-specific shell-free browser launcher executables`
+- ✔ `launches browser once via shell: false, handles spawn errors, and ignores duplicate calls`
+- ✔ `polls until HTTP readiness, retries on 500/error, and falls back after maxWaitMs timeout`
 
 </details>
 
@@ -6090,7 +6187,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (48 Suites · 206 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (49 Suites · 211 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -6576,13 +6673,24 @@
 </details>
 
 <details>
-<summary><b><code>src/mocks/handlers.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/mocks/handlers.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `intercepts hosted Supabase endpoints across rest, auth, storage, realtime, functions, and graphql with 503 offline fallback`
 - ✔ `intercepts local Supabase CLI :54321 endpoints cleanly without live socket I/O`
 - ✔ `provides deterministic catalog and content mocks via MSW`
 - ✔ `throws fail-closed when handleUnhandledMswRequest sees unmocked Supabase, :54321, or external URLs`
 - ✔ `enforces fail-closed MSW v3 frame interception across HTTP and WebSocket frames`
+- ✔ `maintains live-route parity across /api/books, taxonomies, content archives, translations, OG cards, and auth/callback`
+
+</details>
+
+<details>
+<summary><b><code>src/test/service-worker.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `install precaches static assets with credentials omitted and skips uncacheable responses`
+- ✔ `activate removes legacy caches while retaining current CACHE_NAME and claims clients`
+- ✔ `message CACHE_URLS sanitizes URLs, caps extracted assets at 40, deduplicates /read/ shells, and applies 50-entry FIFO eviction`
+- ✔ `fetch enforces bypass rules, offline /api 503 JSON, RSC HTML-substitution ban, icon ignoreSearch fallback, and /read shell fallback`
 
 </details>
 

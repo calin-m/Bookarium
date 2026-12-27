@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   hasEmbeddedLifespans,
   hasAuthenticPositionTitle,
@@ -12,6 +12,9 @@ import {
   resolveLocalCachedBook,
   hasMeaningfulReadingPosition,
   isEngagedReadingPosition,
+  clearUploadedDirtyPositions,
+  upsertReadingProgressBatch,
+  executeSyncReadingPositionToCloud,
   POSITION_SYNC_DEBOUNCE_MS,
 } from './reader-cloud-sync';
 
@@ -278,6 +281,76 @@ describe('reader-cloud-sync', () => {
         hasSavedPosition: true,
       })
     ).toBe(true);
+  });
+
+  it('preserves mid-flight newer dirty IDs, retries bookmark_text schema errors, and clears ghost positions', async () => {
+    const remainingDirty = clearUploadedDirtyPositions(
+      {
+        dirtyPositionBookIds: [10, 20, 30],
+        readingPositions: {
+          10: { chapterIndex: 0, chapterPage: 2, globalPage: 2, lastReadAt: '2026-01-01T00:00:00Z' },
+          20: { chapterIndex: 0, chapterPage: 5, globalPage: 5, lastReadAt: '2026-01-01T00:05:00Z' },
+          30: { chapterIndex: 1, chapterPage: 1, globalPage: 10, lastReadAt: '2026-01-01T00:00:00Z' },
+        },
+      },
+      [
+        { bookId: 10, lastReadAt: '2026-01-01T00:00:00Z' }, // matched -> cleared
+        { bookId: 20, lastReadAt: '2026-01-01T00:00:00Z' }, // newer save mid-flight -> kept dirty
+      ]
+    );
+    expect(remainingDirty).toEqual([20, 30]);
+
+    // upsertReadingProgressBatch retries with basePayload when bookmark_text column is absent
+    const upsertSpy = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: 'column "bookmark_text" does not exist' } })
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { message: 'permission denied' } });
+    const fakeClient = { from: () => ({ upsert: upsertSpy }) } as never;
+    const row = {
+      basePayload: {
+        user_id: 'u1',
+        book_id: 1342,
+        current_chapter_index: 1,
+        progress_percent: 25,
+        scroll_offset: 3,
+        last_read_at: '2026-01-01T00:00:00Z',
+      },
+      fullPayload: {
+        user_id: 'u1',
+        book_id: 1342,
+        current_chapter_index: 1,
+        progress_percent: 25,
+        scroll_offset: 3,
+        last_read_at: '2026-01-01T00:00:00Z',
+        bookmark_text: 'Quote',
+      },
+    };
+    expect(await upsertReadingProgressBatch(fakeClient, [])).toBe(true);
+    expect(await upsertReadingProgressBatch(fakeClient, [row])).toBe(true);
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(upsertSpy.mock.calls[1][0]).not.toHaveProperty('bookmark_text');
+
+    expect(await upsertReadingProgressBatch(fakeClient, [row])).toBe(false);
+
+    // executeSyncReadingPositionToCloud clears ghost position from dirtyPositionBookIds
+    const state = {
+      readingProgress: { 84: 0 },
+      readingPositions: {},
+      dirtyPositionBookIds: [84, 99],
+    };
+    const synced = await executeSyncReadingPositionToCloud(
+      84,
+      { chapterIndex: 0, chapterPage: 1, globalPage: 1, lastReadAt: '2026-01-01T00:00:00Z' },
+      'u1',
+      () => state as never,
+      (updater) => {
+        const next = typeof updater === 'function' ? updater(state as never) : updater;
+        Object.assign(state, next);
+      }
+    );
+    expect(synced).toBe(false);
+    expect(state.dirtyPositionBookIds).toEqual([99]);
   });
 });
 

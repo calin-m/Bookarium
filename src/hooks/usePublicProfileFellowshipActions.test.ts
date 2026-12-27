@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePublicProfileFellowshipActions } from './usePublicProfileFellowshipActions';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
@@ -20,6 +20,10 @@ describe('usePublicProfileFellowshipActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useFellowshipStore.setState({ circles: [], symposiums: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('invites scholar to Reader Circle, opens/closes symposium modal, and formats confirmation copy', async () => {

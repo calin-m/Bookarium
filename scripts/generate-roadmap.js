@@ -396,15 +396,13 @@ const ROADMAP_MILESTONES = [
   },
   {
     id: 'm10',
-    title: 'Milestone 10: Dedicated Literary Quote Treasury, Dual-Page Spread Reader, Shareable Milestone Cards & Scalable SEO',
-    versionSeries: 'v2.9.x',
-    version: 'v2.9.x',
-    badge: 'https://img.shields.io/badge/Milestone-v2.9.x-violet?style=flat-square',
-    description: 'Dedicated Supabase `public.books.quotes` (`10–16` quotes/book) Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`) with `40 Popular + 10 Recent` blended 50-book batch ingestion, official Project Gutenberg RDF archive popularity hydration (`rdf-files.tar.bz2`), post-batch `1-for-1` sliding window auto-pruning, instant `0ms` multi-quote spreads across Hero/Preview/Catalog surfaces, anonymized scholar-highlight promotion, dual-page spread reader mode for horizontal screens (`>= 1024px`), client-side shareable reading cards, and phased technical SEO scaling (Phase 1 Top-`1,000` SSR/image routes + 24h `(public)` ISR discovery hubs followed by GSC-validated `78,000+` keyset sitemap sharding).',
+    title: 'Milestone 10: Literary Quote Treasury, Shareable Cards, Rich EPUB/HTML Reader & Phase-1 Technical SEO',
+    version: 'Completed — v2.9.x',
+    badge: 'https://img.shields.io/badge/Milestone-Completed-teal?style=flat-square',
+    description: 'Dedicated Supabase `public.books.quotes` (`10–16` quotes/book) Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`) with `40 Popular + 10 Recent` blended 50-book batch ingestion, official Project Gutenberg RDF archive popularity hydration (`rdf-files.tar.bz2`), post-batch `1-for-1` sliding window auto-pruning, instant `0ms` multi-quote spreads across Hero/Preview/Catalog surfaces, client-side shareable reading cards, multi-format rich EPUB/HTML reader, and Phase-1 technical SEO scaling (Top-`1,000` SSR/image routes + 24h `(public)` ISR discovery hubs).',
     features: [
       {
         title: '[v2.9.0] Supabase `public.books.quotes` Two-Tier Bounded Quote Pool (`Top 500 Popular + Rolling 64 Most Recent`), Blended `40 + 10` Ingestion, Out-of-Window Auto-Pruning & Instant Preview Integration',
-        targetMinVersion: '2.9.0',
         description: 'Extend `public.books` (`supabase/schema.sql` & `src/types/database.types.ts`) with an idempotent `quotes JSONB NOT NULL DEFAULT \'[]\'::jsonb` column and popularity index (`idx_books_readable_download_count`, superseding initial `idx_books_download_count`); build `scripts/sync-featured-quotes.js`, unified Sunday `.github/workflows/catalog-sync.yml` (`--diff-file=quote-diff.json`), and manual `.github/workflows/quotes-sync.yml` (`workflow_dispatch` strictly using `--source=r2`, evolved in `v2.9.98` to retire `--source=mirrors`/HTTP fallback) to maintain a bounded Two-Tier Quote Pool (`Top 500 Popular` by single-column `download_count DESC` + `Rolling 64 Most Recent` by `id DESC`), blending `40 Popular + 10 Recent` unpopulated English volumes per batch with automatic cross-tier backfill (`blendTwoTierCandidates`), Priority Hero Book ID pinning, partial-index quote discovery (`idx_books_with_quotes_popular` / `books_pkey`), and burst-safe post-batch `1-for-1` sliding window auto-pruning (`pruneOutOfWindowBookQuotes`), reading private R2 `books/<id>.txt.gz` (`0s` external mirror delay; skipping uncached volumes as non-sentinel `r2-miss`) and writing a 1-item sentinel guard on 0-quote R2 volumes; strip duplicate hardcoded multi-spread blocks from `featured-books.ts`; and wire `HeroSearch`, `HeroFeaturedBook3D`, `BookPreviewModal`, `EditorialQuoteSection`, and `LiteraryQuotes` via `useFeaturedQuotes`, `useQuoteEnrichedBooks`, and `useBookPassageShuffle` to dynamically serve and shuffle `10–16` quotes directly from `public.books.quotes` in `0ms` while retaining lean 1-spread static fallbacks for zero-config and offline operation.',
         check: () =>
           fileContains('supabase/schema.sql', 'quotes JSONB') &&
@@ -413,24 +411,7 @@ const ROADMAP_MILESTONES = [
           fileContains('src/hooks/queries/useBooks.ts', 'useQuoteEnrichedBooks'),
       },
       {
-        title: '[Target: v2.9.x] Anonymized Scholar-Highlight Promotion into `public.books.quotes`',
-        targetMinVersion: '2.9.0',
-        description: 'Extend `scripts/sync-featured-quotes.js` (`promoteScholarHighlights`) to promote frequently highlighted public passages from `public.user_annotations` into `public.books.quotes` across the active Two-Tier Quote Pool (stripping `user_id` and personal `note` metadata while keeping personal highlights isolated in `public.user_annotations` for strict RLS privacy and GDPR erasure)—keeping live browser/serverless reads strictly inside Cloudflare R2 and IndexedDB without runtime Project Gutenberg pulls.',
-        check: () =>
-          fileContains('.github/workflows/quotes-sync.yml', 'workflow_dispatch:') &&
-          fileContains('scripts/sync-featured-quotes.js', 'promoteScholarHighlights'),
-      },
-      {
-        title: '[Target: v2.9.x] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)',
-        targetMinVersion: '2.9.0',
-        description: 'Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.',
-        check: () =>
-          fileContains('src/stores/useReaderStore.ts', 'spreadMode') &&
-          fileContains('src/components/reader/ReaderSurface.tsx', 'spreadMode'),
-      },
-      {
         title: '[v2.9.6] Shareable Reading Cards, Signed Share Tokens & Stateless OpenGraph Card Unfurling',
-        targetMinVersion: '2.9.0',
         description: 'Client-side HTML5 2D `<canvas>` reading card generator (`src/lib/reading-card-export.ts`) and zero-scroll multi-resolution Social Share Modal (`src/components/reader/ReaderShareModal.tsx`) exporting `1200×630` bookplate cards across `Light`, `Sepia`, and `Dark` palettes (auto-synced to the active reader theme on open) with `Copy Card Image` (`ClipboardItem` `image/png`), `Download PNG`, `Device Share`, 8 social Web Intent links, book-bound FNV-1a checksummed `?s=<token>` share URLs, and stateless on-the-fly OpenGraph card unfurling (consolidated in `v2.9.164` solely onto `/og/books/<id>.png?s=<token>` via `src/app/og/books/[file]/route.ts`, retiring the legacy `/api/books/content?type=card` alias).',
         check: () =>
           fileExists('src/components/reader/ReaderShareModal.tsx') &&
@@ -438,7 +419,6 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '[v2.9.87] Phase-1 Technical SEO Engine, Clean Crawler Asset Gateways & Top-`1,000` Dynamic Sitemap',
-        targetMinVersion: '2.9.87',
         description: 'Async Server Component `/read/[id]/page.tsx` with true HTTP `404` `notFound()` gating and `<BookReaderClient />` SSR metadata/excerpt handoff (`ReaderLoadingView.tsx` `<h1>`, subsequently expanded in `v2.9.160–v2.9.164` / `ADR-090`–`ADR-092` alongside SSR homepage catalog cards, `Read Free Online` SERP titles, static `public/og/site.png`, pre-aggregated `catalog_taxonomies`, `hreflang` translations, collapsible `"About This Edition"`, and 24h Edge-cached `(public)` ISR `/genres*`, `/languages`, `/collections*`, `/authors*`, `/eras*`, & `/popular*` discovery hubs), `unstable_cache` 24h Data Cache (`server-data-cache.ts`) over metadata and R2 `HEAD` cover probes (`headR2CoverExists`), crawler-allowed `/covers/[file]` (`30d` Fetch-Metadata-guarded JPEG proxy via standalone `cover-asset.ts`) and `/og/books/[file]` (`24h` `next/og` card used strictly on `?s=` share tokens, defaulting unshared `/read/[id]` metadata to `/covers/<id>.jpg` or `/og/site.png`), enriched `Schema.org Book` (`ReadAction`, `ImageObject`, `Person.url`) + US copyright `noindex`, and `24h` ISR top-`1,000` `sitemap.ts` paired with `/covers/` allowlisting, social-bot `/og/books/` allowlisting, `/*?*s=*` disallow, and `24`-bot scraper blocking in `robots.ts` and `sw.js` exclusion.',
         check: () =>
           fileExists('src/app/covers/[file]/route.ts') &&
@@ -449,7 +429,6 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '[v2.9.132] Multi-Format Rich Reader (`.epub` / `.html.zip`), Rich Export Cross-Converter & Binary Offline Quotas',
-        targetMinVersion: '2.9.132',
         description: 'Bounded client-side EPUB 2/3 & `-h.zip` archive parser (`parseRichArchive()`, `25 MiB` compressed / `64 MiB` unpacked / `2,500`-entry limits, strict `DOMParser` allowlist into pure React JSX AST nodes inside `EpubContentRenderer.tsx`), React Query `useRichBookArchive`, `/api/books/content?type=epub|html_zip` streaming with `MAX_R2_ARCHIVE_BYTES` + `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS`, post-R2 `--reconcile-formats` `public.books.content_format` partial indexing (`24` explicit indexes), browser-side `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`), and configurable device-local `offlineStorageLimitMb` (`250 MiB` default across `100 MB`–`2 GB` / `Browser Limit` presets, `OfflineStorageLimitError`, `navigator.storage.persist()`) in IndexedDB `offline_books`.',
         check: () =>
           fileExists('src/lib/epub/epub-reader.ts') &&
@@ -458,9 +437,57 @@ const ROADMAP_MILESTONES = [
           fileExists('src/components/reader/EpubContentRenderer.tsx') &&
           fileContains('src/stores/usePreferencesStore.ts', 'offlineStorageLimitMb'),
       },
+    ],
+  },
+  {
+    id: 'm11',
+    title: 'Milestone 11: Literary Compendium Atlas, Persistent App Shell & Resilient Scholar Preferences',
+    version: 'Completed — v2.9.x',
+    badge: 'https://img.shields.io/badge/Milestone-Completed-teal?style=flat-square',
+    description: 'Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, and surgical public profile cache revalidation.',
+    features: [
       {
-        title: '[Target: v2.9.x] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)',
-        targetMinVersion: '2.9.x',
+        title: '[v2.9.198] Literary Compendium Reference Atlas (`/compendium`), Persistent App Shell & Cross-Surface Deep-Linking',
+        description: 'Dedicated `/compendium` atlas (`src/app/(app)/compendium/page.tsx`, `CompendiumClient.tsx`) indexing authors, works, eras, and taxonomies with `useCatalogTaxonomies` SWR caching, touch-swipe ergonomics, persistent app-shell underline navigation (`AppShellChromeProvider.tsx`), and deep-linking across Catalog, Favorites, Bookmarks, and Highlights.',
+        check: () =>
+          fileExists('src/app/(app)/compendium/page.tsx') &&
+          fileExists('src/components/compendium/CompendiumClient.tsx') &&
+          fileExists('src/components/presentation/AppShellChromeProvider.tsx') &&
+          fileExists('src/hooks/queries/useCatalogTaxonomies.ts'),
+      },
+      {
+        title: '[v2.9.205] 19-Key Cloud/Guest Preferences, Cross-Tab Sync & Surgical Public Profile Cache Revalidation',
+        description: 'Unified 19-key `ScholarPreferencesSnapshot` exposing Catalog, Bookshelf, and Compendium defaults (`AccountLibraryDefaultsSubPanel.tsx`) with zero-network cross-tab `storage` sync (`preferences-cross-tab.ts`), online guest workspace parity, resilient offline preferences retry queuing, and authenticated same-origin `POST /api/profiles/revalidate` surgical Edge/Data Cache invalidation.',
+        check: () =>
+          fileExists('src/components/account/AccountLibraryDefaultsSubPanel.tsx') &&
+          fileExists('src/lib/preferences-cross-tab.ts') &&
+          fileExists('src/app/api/profiles/revalidate/route.ts'),
+      },
+    ],
+  },
+  {
+    id: 'm12',
+    title: 'Milestone 12: Reader Spreads, Scholar Quote Promotion & Phase-2 Sitemaps',
+    version: 'Horizon: Next',
+    badge: 'https://img.shields.io/badge/Horizon-Next-violet?style=flat-square',
+    description: 'Near-term reader layout, anonymized quote enrichment, and post-GSC sitemap scaling enhancements uncoupled from rigid future SemVer numbers.',
+    features: [
+      {
+        title: '[Next] Anonymized Scholar-Highlight Promotion into `public.books.quotes`',
+        description: 'Extend `scripts/sync-featured-quotes.js` (`promoteScholarHighlights`) to promote frequently highlighted public passages from `public.user_annotations` into `public.books.quotes` across the active Two-Tier Quote Pool (stripping `user_id` and personal `note` metadata while keeping personal highlights isolated in `public.user_annotations` for strict RLS privacy and GDPR erasure)—keeping live browser/serverless reads strictly inside Cloudflare R2 and IndexedDB without runtime Project Gutenberg pulls.',
+        check: () =>
+          fileContains('.github/workflows/quotes-sync.yml', 'workflow_dispatch:') &&
+          fileContains('scripts/sync-featured-quotes.js', 'promoteScholarHighlights'),
+      },
+      {
+        title: '[Next] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)',
+        description: 'Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.',
+        check: () =>
+          fileContains('src/stores/useReaderStore.ts', 'spreadMode') &&
+          fileContains('src/components/reader/ReaderSurface.tsx', 'spreadMode'),
+      },
+      {
+        title: '[Next] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)',
         description: 'Progressive expansion beyond the top `1,000` volumes (`1k -> 5k -> 15k -> 78k`) using Next.js `generateSitemaps()` sitemap index sharding and `books_pkey` keyset cursor pagination (avoiding deep `8s` `statement_timeout` scans across tied `download_count = 0` rows and cold-tail quota spikes on Vercel Hobby/R2/Supabase Free), gated on 4–8 weeks of Google Search Console indexing ratio, crawl stats, and origin-transfer headroom.',
         check: () =>
           fileContains('src/app/sitemap.ts', 'generateSitemaps') &&
@@ -469,31 +496,28 @@ const ROADMAP_MILESTONES = [
     ],
   },
   {
-    id: 'm11',
-    title: 'Milestone 11: Public Literary Agora & Community Hub',
-    version: 'Target: v2.10.0',
-    badge: 'https://img.shields.io/badge/Milestone-v2.10.0-indigo?style=flat-square',
+    id: 'm13',
+    title: 'Milestone 13: Public Literary Agora & Community Hub',
+    version: 'Horizon: Later',
+    badge: 'https://img.shields.io/badge/Horizon-Later-indigo?style=flat-square',
     description: 'Public volume discussions, shared commonplace quotes, the Bookarium Community Hub (`/?view=community`), and collective seasonal reading challenges.',
     features: [
       {
-        title: '[Target: v2.10.0] Public Volume Discussions & Shared Commonplace Quotes',
-        targetMinVersion: '2.10.0',
+        title: '[Later] Public Volume Discussions & Shared Commonplace Quotes',
         description: 'Reader commentary and scholarly reviews on individual book volumes with opt-in public publishing of highlighted excerpts from the Commonplace Notebook.',
         check: () =>
           fileExists('src/components/community/BookDiscussionThread.tsx') ||
           fileExists('src/components/community/SharedQuoteCard.tsx'),
       },
       {
-        title: '[Target: v2.10.0] Bookarium Community Hub (`/?view=community`)',
-        targetMinVersion: '2.10.0',
+        title: '[Later] Bookarium Community Hub (`/?view=community`)',
         description: 'Curated literary agora showcasing public reading activity, active community reading challenges, and trending public-domain classics across the scholar network.',
         check: () =>
           fileExists('src/components/presentation/CommunityView.tsx') &&
           fileContains('src/config/routes.ts', "'community'"),
       },
       {
-        title: '[Target: v2.10.0] Community Reading Challenges & Seasonal Anthologies',
-        targetMinVersion: '2.10.0',
+        title: '[Later] Community Reading Challenges & Seasonal Anthologies',
         description: 'Collective seasonal reading events (e.g., Gothic Autumn, Antiquity Odyssey) with shared community progress meters and commemorative participation badges.',
         check: () =>
           fileExists('src/components/community/CommunityChallengeCard.tsx') ||
@@ -559,14 +583,7 @@ ${renderProgressBar(totalCompleted, totalFeatures)}
 `;
 
   evaluatedMilestones.forEach((m, idx) => {
-    const seriesPrefix = m.versionSeries
-      ? `${m.versionSeries.replace(/^v|\.?x$/g, '')}.`
-      : '';
-    const displayVersion =
-      seriesPrefix && currentVersion.startsWith(seriesPrefix) && m.mDone < m.mTotal
-        ? `${m.versionSeries} (Active: v${currentVersion})`
-        : m.version;
-    md += `### ${m.title} (\`${displayVersion}\`)\n`;
+    md += `### ${m.title} (\`${m.version}\`)\n`;
     md += `${renderProgressBar(m.mDone, m.mTotal)}\n\n`;
     md += `> ${m.description}\n\n`;
 

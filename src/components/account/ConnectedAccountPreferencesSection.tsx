@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/account/ConnectedAccountPreferencesSection
- * @scope Store-connected Account Preferences adapter synchronizing reader/speech preferences (`schedulePreferencesCloudSync`), custom preset snapshots, and device-local `offlineStorageLimitMb` quota telemetry.
- * @invariant Keep persisted cloud-synced reader/narration preferences aligned with `schedulePreferencesCloudSync()`, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind device-local `offlineStorageLimitMb` + `useOfflineBooks().storageQuota` directly without scheduling cloud writes.
+ * @scope Store-connected Account Preferences adapter synchronizing reader/speech/library-browsing preferences (`schedulePreferencesCloudSync`), custom preset snapshots, device-local `speechVoiceURI`, and device-local `offlineStorageLimitMb` quota telemetry.
+ * @invariant Keep persisted cloud-synced reader, narration, and library-browsing preferences (19-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
  * @rationale Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
  * @adr ADR-018, ADR-020, ADR-072, ADR-086, ADR-089
  */
@@ -109,6 +109,16 @@ export const ConnectedAccountPreferencesSection: React.FC<
     setSpeechHighlightEnabled,
     exitBookmarkReminderEnabled,
     setExitBookmarkReminderEnabled,
+    bookshelfViewMode,
+    setBookshelfViewMode,
+    catalogViewMode,
+    setCatalogViewMode,
+    catalogPageSize,
+    setCatalogPageSize,
+    compendiumBrowseMode,
+    setCompendiumBrowseMode,
+    compendiumPageSize,
+    setCompendiumPageSize,
     resetSpeechPreferences,
     offlineStorageLimitMb,
     setOfflineStorageLimitMb,
@@ -127,6 +137,16 @@ export const ConnectedAccountPreferencesSection: React.FC<
       setSpeechHighlightEnabled: s.setSpeechHighlightEnabled,
       exitBookmarkReminderEnabled: s.exitBookmarkReminderEnabled,
       setExitBookmarkReminderEnabled: s.setExitBookmarkReminderEnabled,
+      bookshelfViewMode: s.bookshelfViewMode,
+      setBookshelfViewMode: s.setBookshelfViewMode,
+      catalogViewMode: s.catalogViewMode,
+      setCatalogViewMode: s.setCatalogViewMode,
+      catalogPageSize: s.catalogPageSize,
+      setCatalogPageSize: s.setCatalogPageSize,
+      compendiumBrowseMode: s.compendiumBrowseMode,
+      setCompendiumBrowseMode: s.setCompendiumBrowseMode,
+      compendiumPageSize: s.compendiumPageSize,
+      setCompendiumPageSize: s.setCompendiumPageSize,
       resetSpeechPreferences: s.resetSpeechPreferences,
       offlineStorageLimitMb: s.offlineStorageLimitMb,
       setOfflineStorageLimitMb: s.setOfflineStorageLimitMb,
@@ -149,10 +169,14 @@ export const ConnectedAccountPreferencesSection: React.FC<
       pageTransition,
       spoilerShieldEnabled,
       speechRate,
-      speechVoiceURI,
       speechAutoPageAdvance,
       speechHighlightEnabled,
       exitBookmarkReminderEnabled,
+      bookshelfViewMode,
+      catalogViewMode,
+      catalogPageSize,
+      compendiumBrowseMode,
+      compendiumPageSize,
     }),
     [
       theme,
@@ -166,10 +190,14 @@ export const ConnectedAccountPreferencesSection: React.FC<
       pageTransition,
       spoilerShieldEnabled,
       speechRate,
-      speechVoiceURI,
       speechAutoPageAdvance,
       speechHighlightEnabled,
       exitBookmarkReminderEnabled,
+      bookshelfViewMode,
+      catalogViewMode,
+      catalogPageSize,
+      compendiumBrowseMode,
+      compendiumPageSize,
     ]
   );
 
@@ -253,6 +281,31 @@ export const ConnectedAccountPreferencesSection: React.FC<
         setExitBookmarkReminderEnabled(enabled);
         schedulePreferencesCloudSync();
       }}
+      catalogViewMode={catalogViewMode}
+      onCatalogViewModeChange={(mode) => {
+        setCatalogViewMode(mode);
+        schedulePreferencesCloudSync();
+      }}
+      catalogPageSize={catalogPageSize}
+      onCatalogPageSizeChange={(size) => {
+        setCatalogPageSize(size);
+        schedulePreferencesCloudSync();
+      }}
+      bookshelfViewMode={bookshelfViewMode}
+      onBookshelfViewModeChange={(mode) => {
+        setBookshelfViewMode(mode);
+        schedulePreferencesCloudSync();
+      }}
+      compendiumBrowseMode={compendiumBrowseMode}
+      onCompendiumBrowseModeChange={(mode) => {
+        setCompendiumBrowseMode(mode);
+        schedulePreferencesCloudSync();
+      }}
+      compendiumPageSize={compendiumPageSize}
+      onCompendiumPageSizeChange={(size) => {
+        setCompendiumPageSize(size);
+        schedulePreferencesCloudSync();
+      }}
       speechRate={speechRate}
       onSpeechRateChange={(rate: number) => {
         setSpeechRate(rate);
@@ -260,8 +313,8 @@ export const ConnectedAccountPreferencesSection: React.FC<
       }}
       speechVoiceURI={speechVoiceURI}
       onSpeechVoiceChange={(voice: string | null) => {
+        // Keep narration voice selection strictly device-local (OS Web Speech URIs vary per platform).
         setSpeechVoiceURI(voice);
-        schedulePreferencesCloudSync();
       }}
       speechAutoPageAdvance={speechAutoPageAdvance}
       onSpeechAutoPageAdvanceChange={(enabled: boolean) => {

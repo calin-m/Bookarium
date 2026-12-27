@@ -144,4 +144,81 @@ describe('MSW test isolation handlers & fail-closed guard', () => {
       message: expect.stringContaining('[MSW Fail-Closed]'),
     });
   });
+
+  it('maintains live-route parity across /api/books, taxonomies, content archives, translations, OG cards, and auth/callback', async () => {
+    const origin = window.location.origin;
+
+    // 1. /api/books additive envelope fields & has_quotes fallback
+    const booksRes = await fetch(`${origin}/api/books?search=Pride`);
+    expect(booksRes.status).toBe(200);
+    await expect(booksRes.json()).resolves.toMatchObject({
+      source: 'supabase',
+      clientCountry: 'US',
+      jurisdictionRule: 'US Public Domain (Pre-1931)',
+      latencyMs: 1,
+    });
+
+    const quotesFallbackRes = await fetch(`${origin}/api/books?ids=1342&has_quotes=true`);
+    expect(quotesFallbackRes.status).toBe(503);
+    await expect(quotesFallbackRes.json()).resolves.toEqual({
+      error: 'Mock quote pool fallback',
+      results: [],
+      count: 0,
+    });
+
+    // 2. /api/books/taxonomies?author_slug= and kind+author_slug 400 conflict
+    const conflictRes = await fetch(`${origin}/api/books/taxonomies?kind=author&author_slug=jane-austen`);
+    expect(conflictRes.status).toBe(400);
+
+    const badSlugRes = await fetch(`${origin}/api/books/taxonomies?author_slug=BAD_SLUG!`);
+    expect(badSlugRes.status).toBe(400);
+
+    const statsRes = await fetch(`${origin}/api/books/taxonomies?author_slug=jane-austen`);
+    expect(statsRes.status).toBe(200);
+    await expect(statsRes.json()).resolves.toMatchObject({
+      slug: 'jane-austen',
+      source: 'cache',
+      stats: { version: 1, totalVolumes: 1 },
+    });
+
+    // 3. /api/books/content archive modes, invalid ID 400, and EPUB-only 55179 404
+    const badContentIdRes = await fetch(`${origin}/api/books/content?id=abc`);
+    expect(badContentIdRes.status).toBe(400);
+
+    const epubRes = await fetch(`${origin}/api/books/content?id=55179&type=epub`);
+    expect(epubRes.status).toBe(200);
+    expect(epubRes.headers.get('Content-Type')).toBe('application/epub+zip');
+
+    const htmlZipRes = await fetch(`${origin}/api/books/content?id=1342&type=html_zip`);
+    expect(htmlZipRes.status).toBe(200);
+    expect(htmlZipRes.headers.get('Content-Type')).toBe('application/zip');
+
+    const epubOnly404 = await fetch(`${origin}/api/books/content?id=55179`);
+    expect(epubOnly404.status).toBe(404);
+    await expect(epubOnly404.json()).resolves.toMatchObject({ availableFormat: 'epub' });
+
+    // 4. /api/books/translations rejects leading/trailing whitespace
+    const paddedIdRes = await fetch(`${origin}/api/books/translations?id=%201342`);
+    expect(paddedIdRes.status).toBe(400);
+
+    // 5. /api/profiles/card, /og/books/:file, and /auth/callback default handlers
+    const profileCardRes = await fetch(`${origin}/api/profiles/card?u=jane`);
+    expect(profileCardRes.status).toBe(200);
+    expect(profileCardRes.headers.get('Content-Type')).toBe('image/png');
+
+    const ogBookRes = await fetch(`${origin}/og/books/1342.png`);
+    expect(ogBookRes.status).toBe(200);
+    expect(ogBookRes.headers.get('Content-Type')).toBe('image/png');
+
+    const callbackGetRes = await fetch(`${origin}/auth/callback`, { redirect: 'manual' });
+    expect(callbackGetRes.status).toBe(307);
+    expect(callbackGetRes.headers.get('Location')).toBe(`${origin}/`);
+
+    const callbackPostRes = await fetch(`${origin}/auth/callback`, {
+      method: 'POST',
+      redirect: 'manual',
+    });
+    expect(callbackPostRes.status).toBe(303);
+    expect(callbackPostRes.headers.get('Location')).toBe(`${origin}/`);
+  });
 });

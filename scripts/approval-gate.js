@@ -15,8 +15,6 @@ const fs = require('fs');
 const path = require('path');
 
 const rootDir = path.resolve(__dirname, '..');
-const hooksPath = path.join(rootDir, '.agents', 'hooks.json');
-const pkgPath = path.join(rootDir, 'package.json');
 
 function validatePreCommitHookContent(rawContent) {
   const violations = [];
@@ -106,12 +104,14 @@ function validatePreCommitHookContent(rawContent) {
   return violations;
 }
 
-function verifyApprovalGate() {
-  if (!fs.existsSync(hooksPath)) {
+function verifyApprovalGate(targetRootDir = rootDir) {
+  const targetHooksPath = path.join(targetRootDir, '.agents', 'hooks.json');
+  const targetPkgPath = path.join(targetRootDir, 'package.json');
+  if (!fs.existsSync(targetHooksPath)) {
     console.error('✖ [FAIL] Missing mandatory .agents/hooks.json governance configuration.');
     process.exit(1);
   }
-  if (!fs.existsSync(pkgPath)) {
+  if (!fs.existsSync(targetPkgPath)) {
     console.error('✖ [FAIL] Missing package.json.');
     process.exit(1);
   }
@@ -119,8 +119,8 @@ function verifyApprovalGate() {
   let hooksConfig;
   let pkgConfig;
   try {
-    hooksConfig = JSON.parse(fs.readFileSync(hooksPath, 'utf-8'));
-    pkgConfig = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+    hooksConfig = JSON.parse(fs.readFileSync(targetHooksPath, 'utf-8'));
+    pkgConfig = JSON.parse(fs.readFileSync(targetPkgPath, 'utf-8'));
   } catch (err) {
     console.error(`✖ [FAIL] Invalid JSON in governance configuration: ${err.message}`);
     process.exit(1);
@@ -154,7 +154,7 @@ function verifyApprovalGate() {
     }
   }
 
-  const preCommitPath = path.join(rootDir, '.husky', 'pre-commit');
+  const preCommitPath = path.join(targetRootDir, '.husky', 'pre-commit');
   if (!fs.existsSync(preCommitPath)) {
     console.error('✖ [FAIL] Missing mandatory .husky/pre-commit hook file.');
     process.exit(1);

@@ -292,5 +292,87 @@ describe('src/lib/supabase/middleware', () => {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
     }
   });
+
+  it('fails safe to null on malformed URI encoding, invalid base64 JSON, malformed JWTs, and missing .0 chunks', () => {
+    const toBase64Url = (input: string) => Buffer.from(input, 'utf-8').toString('base64url');
+
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token', value: '%E0%A4%A' },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token', value: 'base64-!!!not-valid-base64!!!' },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token', value: `base64-${toBase64Url('{not-json')}` },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        {
+          name: 'sb-project-auth-token',
+          value: JSON.stringify({ access_token: `hdr.${toBase64Url('{bad-jwt-json')}.sig` }),
+        },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token.1', value: 'chunk-without-zero' },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token', value: JSON.stringify({ access_token: 'opaque-no-exp' }) },
+      ])
+    ).toBeNull();
+    expect(
+      extractSupabaseSessionExpiresAtMs([
+        { name: 'sb-project-auth-token', value: 'null' },
+      ])
+    ).toBeNull();
+  });
+
+  it('sets secure=true on rotated response cookies when options.secure or HTTPS request requires it', async () => {
+    const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+
+    try {
+      vi.mocked(createServerClient).mockImplementationOnce((_url, _key, options) => {
+        return {
+          auth: {
+            getSession: vi.fn(async () => {
+              const cookiesAdapter = options.cookies as unknown as {
+                setAll: (items: { name: string; value: string; options?: Record<string, unknown> }[]) => void;
+              };
+              cookiesAdapter.setAll([
+                { name: 'sb-project-auth-token', value: 'fresh-jwt', options: { path: '/', secure: true } },
+              ]);
+              return { data: { session: { user: { id: 'u1' } } }, error: null };
+            }),
+          },
+        } as never;
+      });
+
+      const req = new NextRequest('https://bookarium.app/account', {
+        headers: {
+          cookie: 'sb-project-auth-token=stale-jwt',
+          'x-forwarded-proto': 'https',
+        },
+      });
+      const res = await updateSession(req);
+      const setCookie = res.headers.get('set-cookie') || '';
+      expect(setCookie).toContain('sb-project-auth-token=fresh-jwt');
+      expect(setCookie.toLowerCase()).toContain('secure');
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+    }
+  });
 });
 

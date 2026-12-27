@@ -1656,11 +1656,16 @@ describe('Dedicated Reader Page (/read/[id])', () => {
           preferences: expect.objectContaining({
             active: expect.objectContaining({
               speechRate: 1.5,
-              speechVoiceURI: 'voice-neural-uk',
             }),
           }),
         })
       );
+      const lastActivePrefs = (
+        mockUpdateProfile.mock.calls.at(-1)?.[0] as {
+          preferences?: { active?: Record<string, unknown> };
+        }
+      )?.preferences?.active;
+      expect(lastActivePrefs).not.toHaveProperty('speechVoiceURI');
 
       // 3. Exit Bookmark Prompt & Page Turn toggles inside ReaderControls
       mockUpdateProfile.mockClear();

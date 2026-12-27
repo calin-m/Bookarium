@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers.
 
-### Layer: CLI Pipelines & Governance (51 Contracted)
+### Layer: CLI Pipelines & Governance (54 Contracted)
 
 #### [`scripts/approval-gate.js`](../../scripts/approval-gate.js) *(Tier-4 Protected)*
 
@@ -16,7 +16,19 @@
 - **Governing Decisions (`@adr`)**: [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: _Covered via runtime/verification harness_
+- **Test Contract**: [`scripts/approval-gate.test.ts`](../../scripts/approval-gate.test.ts) (4 tests)
+
+#### [`scripts/cut-release.js`](../../scripts/cut-release.js) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Deterministic SemVer release-cut CLI rolling `UNRELEASED` entries in `scripts/generate-changelog.js` into `ACTIVE_RELEASES[0]`, archiving overflow entries into `scripts/data/releases-archive.json`, and synchronizing the 6 versioned release files via `generate-changelog.js`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Fail closed on empty `UNRELEASED`, validate explicit/inferred SemVer bump (`--auto`/`patch`/`minor`/`major`) and strict ISO dates (`YYYY-MM-DD`), never execute `git` subprocesses (`Rule 5`), and write strictly to hardcoded `scripts/generate-changelog.js` and `scripts/data/releases-archive.json` paths (zero dynamic CLI path writes).
+- **Design Rationale (`@rationale`)**:
+  - Separating day-to-day `[Unreleased]` accumulation from intentional SemVer release cuts eliminates phantom patch bumps while letting guarded CI (`release.yml`) automatically tag and publish real releases on `master` push.
+- **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: Helpers: `scripts/generate-changelog.js`
+- **Test Contract**: [`scripts/cut-release.test.ts`](../../scripts/cut-release.test.ts) (4 tests)
 
 #### [`scripts/eslint-rules/bookarium-security.js`](../../scripts/eslint-rules/bookarium-security.js) *(Tier-4 Protected)*
 
@@ -150,7 +162,7 @@
 - **Design Rationale (`@rationale`)**:
   - Providing one shared AST engine across `docs:sync` generators and `Pass 5` guarantees that architecture diagrams, contract docs, schema parity, and CI verification never diverge on different parsers or regexes.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`scripts/generate-architecture-matrix.js`](../../scripts/generate-architecture-matrix.js), [`scripts/generate-changelog.js`](../../scripts/generate-changelog.js), [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js), [`scripts/generate-parser-docs.js`](../../scripts/generate-parser-docs.js), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`scripts/generate-architecture-matrix.js`](../../scripts/generate-architecture-matrix.js), [`scripts/generate-changelog.js`](../../scripts/generate-changelog.js), [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js), [`scripts/generate-parser-docs.js`](../../scripts/generate-parser-docs.js), …)
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/ast/architecture-catalogs.js`, `scripts/lib/ast/contracts-catalog.js`, `scripts/lib/ast/cross-boundary-coupling.js`, `scripts/lib/ast/dependency-graph.js`, `scripts/lib/ast/runtime-spec-extractor.js`, `scripts/lib/cli-common.js`, `scripts/lib/mermaid-validator.js`, `scripts/lib/schema-workflow-parser.js`
 - **Test Contract**: [`scripts/lib/ast-parser.test.ts`](../../scripts/lib/ast-parser.test.ts) (30 tests)
 
@@ -170,7 +182,7 @@
 
 - **Intended Scope (`@scope`)**: Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve exact Tier-1..Tier-4 protected module lists (`263` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+  - Preserve exact Tier-1..Tier-4 protected module lists (`268` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
 - **Design Rationale (`@rationale`)**:
   - Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
@@ -402,7 +414,7 @@
 - **Design Rationale (`@rationale`)**:
   - Isolating pure validators away from top-level CLI runners allows direct unit testing against intentionally vulnerable fixtures while keeping `Pass 0.75` and `Pass 7` fast and deterministic.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 4 runtime, 0 type-only ([`scripts/lib/architecture/doc-syncers.js`](../../scripts/lib/architecture/doc-syncers.js), [`scripts/lib/verify/live-server-probe.js`](../../scripts/lib/verify/live-server-probe.js), [`scripts/lib/verify/pass5-release-and-freshness.js`](../../scripts/lib/verify/pass5-release-and-freshness.js), [`scripts/verify-build.js`](../../scripts/verify-build.js))
+- **AST Blast Radius**: 5 runtime, 0 type-only ([`scripts/lib/architecture/doc-syncers.js`](../../scripts/lib/architecture/doc-syncers.js), [`scripts/lib/verify/live-server-probe.js`](../../scripts/lib/verify/live-server-probe.js), [`scripts/lib/verify/pass05-secret-scanner.js`](../../scripts/lib/verify/pass05-secret-scanner.js), [`scripts/lib/verify/pass5-release-and-freshness.js`](../../scripts/lib/verify/pass5-release-and-freshness.js), …)
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/sast/doc-and-legal-parity.js`, `scripts/lib/sast/headers-csp-and-sw.js`, `scripts/lib/sast/runtime-boundaries.js`, `scripts/lib/sast/supply-chain-and-workflows.js`
 - **Test Contract**: [`scripts/lib/sast-validators.test.ts`](../../scripts/lib/sast-validators.test.ts) (28 tests)
 
@@ -490,6 +502,18 @@
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/sast-validators.js`
 - **Test Contract**: [`scripts/lib/verify/live-server-probe.test.ts`](../../scripts/lib/verify/live-server-probe.test.ts) (2 tests)
 
+#### [`scripts/lib/verify/pass05-secret-scanner.js`](../../scripts/lib/verify/pass05-secret-scanner.js) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Layer-1 Pass 0.5 security verification helper exporting `SECRET_PATTERNS`, `FORBIDDEN_FILE_REGEX`, `FORBIDDEN_ENV_FILE_REGEX`, `FORBIDDEN_OS_ARTIFACT_REGEX`, `ALLOWED_ROOT_TS_FILES`, `MAX_WORKSPACE_FILE_BYTES`, `RUNTIME_PLATFORM_ENV_VARS`, `AUDITED_ROOT_CONFIG_FILES`, `SERVER_ONLY_TARGETS`, `FORBIDDEN_EXTERNAL_SERVER_PACKAGES`, `scanFileContentForSecretsAndControls`, `auditTransitiveClientServerBoundaries`, and `runPass05SecretScan`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Use shell-free `execFileSync('git', ['ls-files'], { shell: false })` when inspecting tracked files (zero `execSync`/`exec`), reject exposed credentials, Trojan Source BiDi / zero-width control characters, `service_role` JWT payloads, tracked `.env*`/`.pem`/`.sqlite` artifacts, oversized files (`> 5 MB`), undocumented `process.env.*` variables via `validateEnvAndPrivilegeBoundariesAst`, and direct/transitive client-to-server AST dependency leaks without self-scanning excluded scanner files.
+- **Design Rationale (`@rationale`)**:
+  - Isolating Pass 0.5 scanning logic from the `scripts/verify-build.js` CLI runner enables deterministic, hermetic Vitest coverage across every secret pattern, Unicode control check, `.gitignore` guard, and transitive client-to-server boundary leak without triggering full build verification.
+- **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
+- **Cross-Boundary Coupling**: Helpers: `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`
+- **Test Contract**: [`scripts/lib/verify/pass05-secret-scanner.test.ts`](../../scripts/lib/verify/pass05-secret-scanner.test.ts) (4 tests)
+
 #### [`scripts/lib/verify/pass5-docs-and-architecture.js`](../../scripts/lib/verify/pass5-docs-and-architecture.js) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Pass 5 Gate 6 semantic documentation and architecture parity module exporting `countRepoTestSuites` and `validateSemanticDocsAndArchitectureParity`.
@@ -506,13 +530,13 @@
 
 - **Intended Scope (`@scope`)**: Pass 5 Gates 7–8 release, freshness, and circular parity module exporting `compareSemVer`, `validateWorkingTreeFreshness`, and `validateReleaseAndParityGates`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 9-file SemVer & badge parity, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, `T3` `package.json` script documentation/`scriptMetaMap` parity, changelog Box-Capacity bounds, latest-ADR citations, and `ROADMAP_MILESTONES` version floor.
+  - Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, and `T3` `package.json` script documentation/`scriptMetaMap` parity.
 - **Design Rationale (`@rationale`)**:
   - Separating release/freshness gates from graph/schema gates completes the modular Pass 5 decomposition while satisfying `bookarium-security` Lock #2.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
-- **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/generate-changelog.js`, `scripts/generate-roadmap.js`, `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`
-- **Test Contract**: [`scripts/lib/verify/pass5-release-and-freshness.test.ts`](../../scripts/lib/verify/pass5-release-and-freshness.test.ts) (2 tests)
+- **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/generate-changelog.js`, `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`
+- **Test Contract**: [`scripts/lib/verify/pass5-release-and-freshness.test.ts`](../../scripts/lib/verify/pass5-release-and-freshness.test.ts) (3 tests)
 
 #### [`scripts/lib/verify/pass5-schema-and-graph.js`](../../scripts/lib/verify/pass5-schema-and-graph.js) *(Tier-4 Protected)*
 
@@ -537,6 +561,18 @@
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/lib/verify/sql-security-validator.test.ts`](../../scripts/lib/verify/sql-security-validator.test.ts) (2 tests)
+
+#### [`scripts/open-browser.js`](../../scripts/open-browser.js)
+
+- **Intended Scope (`@scope`)**: Cross-platform development CLI utility exporting `DEFAULT_DEV_URL`, `ALLOWED_LOCAL_HOSTS`, `SAFE_DEV_PATH_REGEX`, `sanitizeLocalDevUrl`, `resolveBrowserCommand`, `launchBrowser`, and `startOpenBrowser`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Restrict launched URLs to `http:`/`https:` loopback origins (`localhost`, `127.0.0.1`, `[::1]`) with credential/query/hash stripping and strict `/[A-Za-z0-9/_.-]*` paths, invoke OS browser launchers exclusively via shell-free `spawn(..., { shell: false })`, and guard polling behind `require.main === module` so unit imports stay side-effect-free.
+- **Design Rationale (`@rationale`)**:
+  - Constraining `process.argv[2]` to sanitized loopback URLs and avoiding shell interpreters eliminates command-injection and arbitrary-URL launch risks during `npm run dev:open` / `npm run dev:all`.
+- **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`scripts/open-browser.test.ts`](../../scripts/open-browser.test.ts) (4 tests)
 
 #### [`scripts/plan-impact.js`](../../scripts/plan-impact.js) *(Tier-4 Protected)*
 
@@ -616,12 +652,12 @@
 
 #### [`scripts/verify-build.js`](../../scripts/verify-build.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: 7-Gateway Closed-Loop Quality Engine orchestrator delegating SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
+- **Intended Scope (`@scope`)**: 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
 - **Behavioral Invariants (`@invariant`)**:
   - Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories, stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-commit`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
 - **Design Rationale (`@rationale`)**:
   - Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/generate-architecture-matrix.js`, `scripts/generate-changelog.js`, `scripts/generate-contracts-docs.js`, `scripts/generate-parser-docs.js`, `scripts/generate-roadmap.js`, `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`, `scripts/lib/verify/live-server-probe.js`, `scripts/lib/verify/pass5-docs-and-architecture.js`, `scripts/lib/verify/pass5-release-and-freshness.js`, `scripts/lib/verify/pass5-schema-and-graph.js`, `scripts/lib/verify/sql-security-validator.js`
+- **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/generate-architecture-matrix.js`, `scripts/generate-changelog.js`, `scripts/generate-contracts-docs.js`, `scripts/generate-parser-docs.js`, `scripts/generate-roadmap.js`, `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`, `scripts/lib/verify/live-server-probe.js`, `scripts/lib/verify/pass05-secret-scanner.js`, `scripts/lib/verify/pass5-docs-and-architecture.js`, `scripts/lib/verify/pass5-release-and-freshness.js`, `scripts/lib/verify/pass5-schema-and-graph.js`, `scripts/lib/verify/sql-security-validator.js`
 - **Test Contract**: _Covered via runtime/verification harness_

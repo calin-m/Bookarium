@@ -919,9 +919,13 @@ describe('useAuthStore', () => {
         columnWidth: 'narrow',
         spoilerShieldEnabled: false,
         speechRate: 1.25,
-        speechVoiceURI: null,
         speechAutoPageAdvance: false,
         speechHighlightEnabled: false,
+        bookshelfViewMode: 'grid',
+        catalogViewMode: 'shelf',
+        catalogPageSize: 24,
+        compendiumBrowseMode: 'load_more',
+        compendiumPageSize: 48,
       },
       preferencesUpdatedAt: '2026-10-31T18:00:00.000Z',
     });
@@ -2408,9 +2412,13 @@ describe('useAuthStore', () => {
         columnWidth: 'wide',
         spoilerShieldEnabled: true,
         speechRate: 1.0,
-        speechVoiceURI: 'Microsoft Zira',
         speechAutoPageAdvance: true,
         speechHighlightEnabled: true,
+        bookshelfViewMode: 'shelf',
+        catalogViewMode: 'grid',
+        catalogPageSize: 12,
+        compendiumBrowseMode: 'pagination',
+        compendiumPageSize: 24,
       });
       useAuthStore.setState({
         user: { id: 'user-pref-clear', email: 'pref@example.com' } as any,
@@ -2566,6 +2574,160 @@ describe('useAuthStore', () => {
         vi.advanceTimersByTime(15_500);
         expect(await useAuthStore.getState().verifyActiveSessionValidity({ minCooldownMs: 15_000 })).toBe(true);
         expect(mockGetUser).toHaveBeenCalledTimes(2);
+      } finally {
+        unsubscribe();
+        globalThis.BroadcastChannel = originalBroadcast;
+        Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnline });
+        vi.useRealTimers();
+      }
+    });
+
+    it('prepareStoreForAuthenticatedUser wipes User A local stores before hydrating User B and coalesces concurrent cleanups', async () => {
+      const { useThemeStore } = await import('@/stores/useThemeStore');
+      const { prepareStoreForAuthenticatedUser, waitForActiveLocalStoreCleanup } = await import(
+        './useAuthStore'
+      );
+
+      useAuthStore.setState({
+        user: { id: 'user-alpha', email: 'alpha@bookarium.test' } as never,
+        profile: { id: 'user-alpha', display_name: 'Alpha' } as never,
+      });
+      useThemeStore.getState().setTheme('sepia');
+
+      // Fire two concurrent cross-account switches (User A -> User B)
+      await Promise.all([
+        prepareStoreForAuthenticatedUser('user-beta'),
+        prepareStoreForAuthenticatedUser('user-beta'),
+        waitForActiveLocalStoreCleanup(),
+      ]);
+
+      expect(useAuthStore.getState().profile).toBeNull();
+      expect(useThemeStore.getState().theme).toBe('light');
+    });
+
+    it('purges HTML and RSC Cache Storage entries on signOut while preserving static bundles and anonymous root shell', async () => {
+      const deletedUrls: string[] = [];
+      const cacheEntries = [
+        {
+          req: new Request('https://bookarium.app/_next/static/chunks/app.js'),
+          res: new Response('console.log(1)', { headers: { 'content-type': 'application/javascript' } }),
+        },
+        {
+          req: new Request('https://bookarium.app/'),
+          res: new Response('<html>home</html>', { headers: { 'content-type': 'text/html' } }),
+        },
+        {
+          req: new Request('https://bookarium.app/account'),
+          res: new Response('<html>acct</html>', { headers: { 'content-type': 'text/html' } }),
+        },
+        {
+          req: new Request('https://bookarium.app/read/1342'),
+          res: new Response('<html>reader</html>', { headers: { 'content-type': 'text/html' } }),
+        },
+        {
+          req: new Request('https://bookarium.app/catalog?_rsc=abc'),
+          res: new Response('0:rsc', { headers: { 'content-type': 'text/x-component' } }),
+        },
+        {
+          req: new Request('https://bookarium.app/bookshelf'),
+          res: new Response('0:rsc-flight', { headers: { 'content-type': 'text/x-component' } }),
+        },
+      ];
+      const fakeCache = {
+        keys: vi.fn(async () => cacheEntries.map((e) => e.req)),
+        match: vi.fn(async (req: Request) => cacheEntries.find((e) => e.req.url === req.url)?.res ?? null),
+        delete: vi.fn(async (req: Request) => {
+          deletedUrls.push(req.url);
+          return true;
+        }),
+      };
+      const originalCaches = (globalThis as { caches?: CacheStorage }).caches;
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: {
+          keys: vi.fn(async () => ['bookarium-app-shell-v11']),
+          open: vi.fn(async () => fakeCache),
+          delete: vi.fn(async () => true),
+        },
+      });
+
+      try {
+        useAuthStore.setState({
+          user: { id: 'u-cache-clean', email: 'clean@bookarium.test' } as never,
+          profile: { id: 'u-cache-clean', display_name: 'Clean' } as never,
+        });
+        await Promise.all([
+          useAuthStore.getState().signOut(),
+          useAuthStore.getState().signOut(),
+        ]);
+
+        expect(deletedUrls).toContain('https://bookarium.app/account');
+        expect(deletedUrls).toContain('https://bookarium.app/read/1342');
+        expect(deletedUrls).toContain('https://bookarium.app/catalog?_rsc=abc');
+        expect(deletedUrls).toContain('https://bookarium.app/bookshelf');
+        expect(deletedUrls).not.toContain('https://bookarium.app/_next/static/chunks/app.js');
+        expect(deletedUrls).not.toContain('https://bookarium.app/');
+      } finally {
+        if (originalCaches === undefined) {
+          delete (globalThis as { caches?: CacheStorage }).caches;
+        } else {
+          Object.defineProperty(globalThis, 'caches', { configurable: true, value: originalCaches });
+        }
+      }
+    });
+
+    it('handles SESSION_VERIFIED BroadcastChannel updates and ignores malformed or self-originated broadcasts', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+      const originalOnline = navigator.onLine;
+      const originalBroadcast = globalThis.BroadcastChannel;
+      const listeners: Array<(e: MessageEvent) => void> = [];
+      class MockBroadcastChannel {
+        addEventListener(_type: string, fn: (e: MessageEvent) => void) {
+          listeners.push(fn);
+        }
+        removeEventListener() {}
+        postMessage() {}
+        close() {}
+      }
+      globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      mockGetUser.mockReset();
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: 'u-bc-1', email: 'bc@bookarium.test' } },
+        error: null,
+      });
+
+      const unsubscribe = useAuthStore.getState().initializeAuth();
+      try {
+        await vi.waitFor(() => expect(useAuthStore.getState().user?.id).toBe('u-bc-1'));
+        expect(mockGetUser).toHaveBeenCalledTimes(1);
+
+        // Advance past default cooldown, then receive sibling-tab session-verified stamp
+        vi.advanceTimersByTime(6 * 60 * 1000);
+        const siblingVerifiedAt = Date.now() - 1000;
+        listeners.forEach((fn) =>
+          fn({
+            data: {
+              type: 'session-verified',
+              userId: 'u-bc-1',
+              senderId: 'other-tab-id',
+              verifiedAtMs: siblingVerifiedAt,
+            },
+          } as MessageEvent)
+        );
+        // Should reuse sibling timestamp and avoid network getUser
+        expect(await useAuthStore.getState().verifyActiveSessionValidity({ minCooldownMs: 10_000 })).toBe(
+          true
+        );
+        expect(mockGetUser).toHaveBeenCalledTimes(1);
+
+        // Non-matching userId and non-finite timestamp are safely ignored
+        listeners.forEach((fn) => {
+          fn({ data: { type: 'session-verified', userId: 'other-user', senderId: 'x', verifiedAtMs: Date.now() } } as MessageEvent);
+          fn({ data: { type: 'session-verified', userId: 'u-bc-1', senderId: 'x', verifiedAtMs: Number.NaN } } as MessageEvent);
+          fn({ data: { type: 'unknown-type', senderId: 'x' } } as MessageEvent);
+        });
       } finally {
         unsubscribe();
         globalThis.BroadcastChannel = originalBroadcast;

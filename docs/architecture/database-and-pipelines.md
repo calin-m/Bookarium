@@ -2,7 +2,7 @@
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
 > **Last Synchronized**: `2026-12-26`  
-> **Topology Health**: `411` Modules Analyzed • `2051` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `414` Modules Analyzed • `2070` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -22,7 +22,7 @@ flowchart TD
         QuotesTrigger["🎛️ quotes-sync.yml (Manual Override)\n• On-Demand (workflow_dispatch)\n• concurrency: featured-quotes-sync"]
         PurgeTrigger["🧹 cache-purge.yml (Manual Cache Purge)\n• On-Demand (workflow_dispatch • Unchecked Defaults)\n• concurrency: cache-purge"]
         TagTrigger["🔖 catalog-tag-sync.yml (Snapshot Tag Refresher)\n• push: master / workflow_dispatch • job sync_tag: contents: write\n• Advances refs/tags/catalog-cache in place"]
-        CITrigger["✅ ci.yml, codeql.yml, dependency-review.yml & release.yml\n• SHA-Pinned Actions • CodeQL (cron: 30 1 * * 1) & Dependency Review\n• Node 24 + Read-Only verify / Zero-Checkout publish"]
+        CITrigger["✅ ci.yml, codeql.yml, dependency-review.yml & release.yml\n• SHA-Pinned Actions • CodeQL (cron: 30 1 * * 1) & Dependency Review\n• Node 24 + 3-Job release.yml (check-release -> verify -> publish)"]
     end
 
     subgraph UpstreamFeeds ["External Public Domain Feeds, Object Storage & Snapshot Cache"]
@@ -103,7 +103,7 @@ flowchart TD
 | **`ci.yml`** | GitHub Actions Workflow | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `push` / `pull_request` (`main`, `master`, `dev`) | Continuous Integration pipeline (`concurrency: ci-<workflow>-<ref>`, PR-only `cancel-in-progress`, `timeout-minutes: 25`, SHA-pinned actions, `permissions: contents: read`) executing the 7-Gateway Quality Engine, ESLint zero-warning check, Vitest coverage, production build verification, and deterministic `git diff --exit-code` living-documentation sync enforcement on Node 24. |
 | **`codeql.yml`** | GitHub Actions Workflow | [`.github/workflows/codeql.yml`](../../.github/workflows/codeql.yml) | `push` / `pull_request` + `cron: 30 1 * * 1` (Mondays) | Automated CodeQL SAST workflow (`run-name: CodeQL SAST (<event> on <branch>)`, `push`/`pull_request` on `main`/`master`/`dev` + `cron: 30 1 * * 1`, SHA-pinned actions, `security-events: write`) scanning `javascript-typescript` and `actions` targets into GitHub Security alerts. |
 | **`dependency-review.yml`** | GitHub Actions Workflow | [`.github/workflows/dependency-review.yml`](../../.github/workflows/dependency-review.yml) | `pull_request` (`main`, `master`, `dev`) | Pull Request supply-chain gate (`run-name: Dependency & License Review (PR #<n>)`, `pull_request` on `main`/`master`/`dev`, SHA-pinned actions, `permissions: contents: read`) running `actions/dependency-review-action` with `fail-on-severity: high` and `GPL`/`AGPL` license exclusions. |
-| **`release.yml`** | GitHub Actions Workflow | [`.github/workflows/release.yml`](../../.github/workflows/release.yml) | `push` (`tags: v*`) / On-Demand (`workflow_dispatch`) | Least-privilege two-job GitHub Release publisher (`timeout-minutes: 25`, triggered on `v*` tags or manual `workflow_dispatch`): read-only `verify` (`fetch-depth: 0`, `persist-credentials: false`, tag/`package.json` parity validation, `npm ci --ignore-scripts`, `npm run verify`, `SHA256` changelog artifact) followed by zero-checkout `publish` (`contents: write`, `always() && !cancelled() && needs.verify.result == 'success'`, `sha256sum -c` artifact verification, and `softprops/action-gh-release`). |
+| **`release.yml`** | GitHub Actions Workflow | [`.github/workflows/release.yml`](../../.github/workflows/release.yml) | `push` (`master` / `tags: v*`) / On-Demand (`workflow_dispatch`) | Least-privilege three-job GitHub Release publisher (triggered on `master` push, `v*` tags, or optional `workflow_dispatch`): read-only `check-release` (`5m`, shallow checkout skipping already-tagged WIP pushes in ~5s), read-only `verify` (`25m`, `fetch-depth: 0`, `npm ci --ignore-scripts`, `npm run verify`, `SHA256` changelog artifact), and zero-checkout `publish` (`5m`, `contents: write`, `always() && !cancelled() && needs.verify.result == 'success'`, `sha256sum -c`, and `softprops/action-gh-release`). |
 
 ---
 

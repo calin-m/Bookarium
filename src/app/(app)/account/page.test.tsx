@@ -62,6 +62,13 @@ describe('AccountPage', () => {
   afterEach(async () => {
     cleanup();
     cancelPendingPreferencesCloudSync();
+    useAuthStore.setState({ user: null, profile: null, isLoading: false, isPasswordRecovery: false });
+    useThemeStore.setState({ theme: 'light' });
+    useBookshelfStore.getState().clearBookshelf();
+    useReaderStore.getState().resetReaderSession();
+    useFellowshipStore.getState().clearFellowshipState();
+    useAnnotationStore.getState().clearAllAnnotations();
+    usePreferencesStore.getState().resetAllPreferencesStore();
     vi.useRealTimers();
     vi.restoreAllMocks();
     await act(async () => {
@@ -86,12 +93,14 @@ describe('AccountPage', () => {
     expect(screen.queryByText('Back to Library')).not.toBeInTheDocument();
     expect(screen.queryByText('Bookarium Account')).not.toBeInTheDocument();
 
-    // Guest dock hidden at scrollY = 0, revealed when scrolled down
-    expect(screen.queryByRole('button', { name: /Scroll to top/i })).not.toBeInTheDocument();
+    // Online guest dock mounts with quick guest tabs; Scroll to top starts disabled at scrollY = 0 and enables on scroll
+    const scrollTopBtnInitial = screen.getByRole('button', { name: /Scroll to top/i });
+    expect(scrollTopBtnInitial).toBeDisabled();
+    expect(screen.getByTestId('account-dock-guest-prefs-btn')).toBeInTheDocument();
     window.scrollY = 400;
     fireEvent.scroll(window);
     const scrollTopBtn = screen.getByRole('button', { name: /Scroll to top/i });
-    expect(scrollTopBtn).toBeInTheDocument();
+    expect(scrollTopBtn).toBeEnabled();
     fireEvent.click(scrollTopBtn);
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });

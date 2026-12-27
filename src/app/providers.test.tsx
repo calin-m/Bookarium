@@ -569,5 +569,63 @@ describe('Providers component', () => {
     }
     expect(sampleEvent.url).toContain('bookarium.vercel.app');
   });
+
+  it('defers syncAllStoresWithCloud while local store cleanup is active and handles bookarium:auth-token-refreshed', async () => {
+    vi.useFakeTimers();
+    const authModule = await import('@/stores/useAuthStore');
+    let resolveCleanup!: () => void;
+    const cleanupPromise = new Promise<void>((resolve) => {
+      resolveCleanup = resolve;
+    });
+    const hasCleanupSpy = vi
+      .spyOn(authModule, 'hasActiveLocalStoreCleanup')
+      .mockReturnValue(true);
+    const waitCleanupSpy = vi
+      .spyOn(authModule, 'waitForActiveLocalStoreCleanup')
+      .mockReturnValue(cleanupPromise);
+
+    try {
+      useAuthStore.setState({
+        user: { id: 'u-defer-1', email: 'defer@bookarium.test' } as never,
+        isLoading: false,
+      });
+      render(
+        <Providers>
+          <div>Deferred Sync</div>
+        </Providers>
+      );
+
+      expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveCleanup();
+        await cleanupPromise;
+        await Promise.resolve();
+      });
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('u-defer-1', {
+        authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS,
+      });
+
+      // bookarium:auth-token-refreshed triggers passive sync when visible and past cooldown
+      vi.mocked(syncAllStoresWithCloud).mockClear();
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      act(() => {
+        vi.advanceTimersByTime(VISIBILITY_SYNC_COOLDOWN_MS + 1000);
+        window.dispatchEvent(new CustomEvent('bookarium:auth-token-refreshed'));
+      });
+      expect(syncAllStoresWithCloud).toHaveBeenCalledWith('u-defer-1', {
+        minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+        authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS,
+      });
+    } finally {
+      hasCleanupSpy.mockRestore();
+      waitCleanupSpy.mockRestore();
+      useAuthStore.setState({ user: null });
+      vi.useRealTimers();
+    }
+  });
 });
 

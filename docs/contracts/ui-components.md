@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components.
 
-### Layer: UI & Feature Components (57 Contracted)
+### Layer: UI & Feature Components (58 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -40,19 +40,31 @@
 - **Governing Decisions (`@adr`)**: [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/ConnectedAccountSecuritySection.tsx`](../../src/components/account/ConnectedAccountSecuritySection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/account/AccountDeleteModal.test.tsx`](../../src/components/account/AccountDeleteModal.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/account/AccountDeleteModal.test.tsx`](../../src/components/account/AccountDeleteModal.test.tsx) (4 tests)
 
 #### [`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, online device-local offline storage limits (`OfflineStorageLimitCard`), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
+- **Intended Scope (`@scope`)**: Unauthenticated Account Hub workspace rendering guest preferences/habits tabs (for both online and offline guests), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Display the guest offline preferences and habits workspace (`guest-offline-workspace`) strictly when `isOffline` is true, expose `<OfflineStorageLimitCard />` to online guests (`!isOffline`) above `guest-local-data-card`, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+  - Place the offline guest workspace (`guest-offline-workspace`) above `guest-signin-card` when `isOffline` is true, and render the online guest workspace (`guest-online-workspace`, containing `ConnectedAccountPreferencesSection` with its embedded `OfflineStorageLimitCard` and zero duplicate quota cards) below `guest-signin-card` when online; disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
 - **Design Rationale (`@rationale`)**:
   - Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
 - **Governing Decisions (`@adr`)**: [ADR-069](../decisions/adr-066-079.md), [ADR-072](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountGuestWorkspace.test.tsx`](../../src/components/account/AccountGuestWorkspace.test.tsx) (2 tests)
+
+#### [`src/components/account/AccountLibraryDefaultsSubPanel.tsx`](../../src/components/account/AccountLibraryDefaultsSubPanel.tsx) *(Tier-4 Protected)*
+
+- **Intended Scope (`@scope`)**: Preferences Studio card exposing cloud-synced default view layouts and page sizes for Catalog (`catalogViewMode`, `catalogPageSize`), Bookshelf (`bookshelfViewMode`), and Compendium (`compendiumBrowseMode`, `compendiumPageSize`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Render accessible `aria-pressed` segmented button controls synced via `on*` callbacks from `ConnectedAccountPreferencesSection` with zero direct store imports.
+- **Design Rationale (`@rationale`)**:
+  - Grouping Catalog, Bookshelf, and Compendium browsing defaults inside `/account` gives scholars one durable place to configure library presentation across devices.
+- **Governing Decisions (`@adr`)**: [ADR-009](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/AccountLibraryDefaultsSubPanel.test.tsx`](../../src/components/account/AccountLibraryDefaultsSubPanel.test.tsx) (1 test)
 
 #### [`src/components/account/AccountPasswordFormCard.tsx`](../../src/components/account/AccountPasswordFormCard.tsx) *(Tier-2 Protected)*
 
@@ -92,9 +104,9 @@
 
 #### [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Store-connected Account Preferences adapter synchronizing reader/speech preferences (`schedulePreferencesCloudSync`), custom preset snapshots, and device-local `offlineStorageLimitMb` quota telemetry.
+- **Intended Scope (`@scope`)**: Store-connected Account Preferences adapter synchronizing reader/speech/library-browsing preferences (`schedulePreferencesCloudSync`), custom preset snapshots, device-local `speechVoiceURI`, and device-local `offlineStorageLimitMb` quota telemetry.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep persisted cloud-synced reader/narration preferences aligned with `schedulePreferencesCloudSync()`, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind device-local `offlineStorageLimitMb` + `useOfflineBooks().storageQuota` directly without scheduling cloud writes.
+  - Keep persisted cloud-synced reader, narration, and library-browsing preferences (19-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
 - **Design Rationale (`@rationale`)**:
   - Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
 - **Governing Decisions (`@adr`)**: [ADR-018](../decisions/adr-001-035.md), [ADR-020](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
@@ -122,7 +134,7 @@
 - **Design Rationale (`@rationale`)**:
   - Sharing one presentational card across `AccountPreferencesSection` and online `AccountGuestWorkspace` eliminates JSX drift and clarifies exact `offline_books` limits vs. browser-wide origin caches.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/OfflineStorageLimitCard.test.tsx`](../../src/components/account/OfflineStorageLimitCard.test.tsx) (2 tests)
 
@@ -238,7 +250,7 @@
 
 - **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
 - **Behavioral Invariants (`@invariant`)**:
-  - Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on the A–Z jump bar, `CompendiumBottomDock`, and `CompendiumAuthorStats`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+  - Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
 - **Design Rationale (`@rationale`)**:
   - Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
@@ -250,7 +262,7 @@
 
 - **Intended Scope (`@scope`)**: Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
 - **Behavioral Invariants (`@invariant`)**:
-  - Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'`; and keep `data-no-swipe="true"` on the A–Z jump bar.
+  - Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
 - **Design Rationale (`@rationale`)**:
   - Isolating draft input state inside its own leaf component prevents typing in the Compendium filter box from re-rendering 48 author cards or timeline buckets on every keystroke.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
@@ -328,7 +340,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-008](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/presentation/AppShellChromeProvider.test.tsx`](../../src/components/presentation/AppShellChromeProvider.test.tsx) (5 tests)
+- **Test Contract**: [`src/components/presentation/AppShellChromeProvider.test.tsx`](../../src/components/presentation/AppShellChromeProvider.test.tsx) (6 tests)
 
 #### [`src/components/presentation/BookCardTopicPills.tsx`](../../src/components/presentation/BookCardTopicPills.tsx)
 
@@ -532,7 +544,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderOverlaysHost.test.tsx`](../../src/components/reader/ReaderOverlaysHost.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/reader/ReaderOverlaysHost.test.tsx`](../../src/components/reader/ReaderOverlaysHost.test.tsx) (3 tests)
 
 #### [`src/components/reader/ReaderPageCurlOverlay.tsx`](../../src/components/reader/ReaderPageCurlOverlay.tsx) *(Tier-4 Protected)*
 

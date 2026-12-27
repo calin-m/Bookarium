@@ -176,7 +176,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderSpeechOrchestrator.test.ts`](../../src/hooks/reader/useReaderSpeechOrchestrator.test.ts) (2 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderSpeechOrchestrator.test.ts`](../../src/hooks/reader/useReaderSpeechOrchestrator.test.ts) (3 tests)
 
 #### [`src/hooks/reader/useReaderTextSelection.ts`](../../src/hooks/reader/useReaderTextSelection.ts) *(Tier-3 Protected)*
 
@@ -237,7 +237,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-008](../decisions/adr-001-035.md), [ADR-053](../decisions/adr-036-065.md), [ADR-055](../decisions/adr-036-065.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useAuthModalController.test.ts`](../../src/hooks/useAuthModalController.test.ts) (1 test)
+- **Test Contract**: [`src/hooks/useAuthModalController.test.ts`](../../src/hooks/useAuthModalController.test.ts) (2 tests)
 
 #### [`src/hooks/useBookCopyright.ts`](../../src/hooks/useBookCopyright.ts) *(Tier-3 Protected)*
 
@@ -333,7 +333,7 @@
 - **Design Rationale (`@rationale`)**:
   - Guaranteeing identical SSR and initial client HTML prevents React hydration mismatch errors across persisted Zustand stores, localStorage caches, and responsive layout hooks.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 22 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), …)
+- **AST Blast Radius**: 23 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useHasMounted.test.ts`](../../src/hooks/useHasMounted.test.ts) (1 test)
 
@@ -371,7 +371,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-017](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useNotebookViewController.test.ts`](../../src/hooks/useNotebookViewController.test.ts) (1 test)
+- **Test Contract**: [`src/hooks/useNotebookViewController.test.ts`](../../src/hooks/useNotebookViewController.test.ts) (2 tests)
 
 #### [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) *(Tier-3 Protected)*
 
@@ -382,7 +382,7 @@
 - **Design Rationale (`@rationale`)**:
   - Consolidating subscriptions into one reference-counted module store eliminates N× IndexedDB full-blob scans, duplicate `window` listeners, and Frame-1 pill/shelf flicker across view switches while preserving stale-epoch rejection and Rule-9 device-storage teardown.
 - **Governing Decisions (`@adr`)**: [ADR-020](../decisions/adr-001-035.md), [ADR-069](../decisions/adr-066-079.md), [ADR-070](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), …)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx), …)
 - **Cross-Boundary Coupling**: API Calls: `/api/books/content` · Signals: emits `CustomEvent:bookarium:offline-downloading`; listens `CustomEvent:bookarium:offline-downloading`, `CustomEvent:bookarium:offline-updated`
 - **Test Contract**: [`src/hooks/useOfflineBooks.test.ts`](../../src/hooks/useOfflineBooks.test.ts) (24 tests)
 
@@ -455,7 +455,7 @@
 - **Design Rationale (`@rationale`)**:
   - Extracting stateful sanctuary hydration and fellowship invite actions out of `src/app/(app)/u/[username]/page.tsx` keeps the page component focused purely on accessible rendering while enforcing ADR-033 privacy parity.
 - **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/lib/auth-profile-sync.ts`](../../src/lib/auth-profile-sync.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts))
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelf_items`, `public.bookshelves`, `public.user_accolades`
 - **Test Contract**: [`src/hooks/usePublicScholarProfile.test.ts`](../../src/hooks/usePublicScholarProfile.test.ts) (5 tests)
 

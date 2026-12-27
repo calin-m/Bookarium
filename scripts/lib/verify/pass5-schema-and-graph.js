@@ -227,7 +227,6 @@ function validateCoLocatedTestSuites(rootDir) {
   // Enforce 1:1 co-located *.test.ts coverage dynamically across scripts/ while exempting standalone dev/doc/build runners
   // (Dev/doc/build runners such as verify-build.js & generate-*.js are executed directly in Pass 4/5 to avoid circular Vitest invocation)
   const STANDALONE_RUNNER_SCRIPTS = new Set([
-    'scripts/approval-gate.js',
     'scripts/generate-architecture-matrix.js',
     'scripts/generate-changelog.js',
     'scripts/generate-contracts-docs.js',
@@ -235,7 +234,6 @@ function validateCoLocatedTestSuites(rootDir) {
     'scripts/generate-pwa-icons.js',
     'scripts/generate-quality-report.js',
     'scripts/generate-roadmap.js',
-    'scripts/open-browser.js',
     'scripts/verify-build.js',
   ]);
   for (const scriptEntry of collectScriptFiles(rootDir)) {

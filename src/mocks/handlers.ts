@@ -162,8 +162,9 @@ export const handlers = [
   http.get('/api/books', ({ request }) => {
     const url = new URL(request.url, 'http://localhost:3000');
     const pool = url.searchParams.get('pool');
+    const hasQuotes = url.searchParams.get('has_quotes') === 'true';
 
-    if (pool === 'quotes') {
+    if (pool === 'quotes' || hasQuotes) {
       return HttpResponse.json(
         { error: 'Mock quote pool fallback', results: [], count: 0 },
         { status: 503, headers: { 'Cache-Control': 'no-store, max-age=0' } }
@@ -210,6 +211,10 @@ export const handlers = [
       next: null,
       previous: null,
       results: filtered,
+      source: 'supabase',
+      clientCountry: 'US',
+      jurisdictionRule: 'US Public Domain (Pre-1931)',
+      latencyMs: 1,
     });
   }),
 
@@ -217,6 +222,37 @@ export const handlers = [
   http.get('/api/books/taxonomies', ({ request }) => {
     const url = new URL(request.url, 'http://localhost:3000');
     const kind = url.searchParams.get('kind')?.trim().toLowerCase() || '';
+    const authorSlug = url.searchParams.get('author_slug')?.trim().toLowerCase() || '';
+    if (kind && authorSlug) {
+      return HttpResponse.json(
+        { error: 'Specify either kind or author_slug, not both', source: 'cache' },
+        { status: 400 }
+      );
+    }
+    if (authorSlug) {
+      if (!/^[a-z0-9-]{1,80}$/.test(authorSlug)) {
+        return HttpResponse.json(
+          { error: 'Invalid author_slug parameter', source: 'cache' },
+          { status: 400 }
+        );
+      }
+      return HttpResponse.json({
+        slug: authorSlug,
+        stats: {
+          version: 1,
+          totalVolumes: 1,
+          totalReads: 50000,
+          topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
+          topSubjects: [{ label: 'Fiction', count: 1 }],
+          topBookshelves: [{ label: 'Classics', count: 1 }],
+          formats: { txt: 1 },
+          languages: { en: 1 },
+          authorship: { solo: 1, coAuthored: 0, translated: 0 },
+          clearance: { us: 1, life70: 1, life80: 1, life100: 1 },
+        },
+        source: 'cache',
+      });
+    }
     if (kind && kind !== 'category' && kind !== 'reading_list' && kind !== 'author') {
       return HttpResponse.json(
         { categories: [], readingLists: [], authors: [], source: 'cache', error: 'Invalid kind' },
@@ -231,13 +267,36 @@ export const handlers = [
     });
   }),
 
-  // Book content internal proxy handler (text & binary cover JPEG modes)
+  // Book content internal proxy handler (text, cover JPEG, and epub/html_zip archive modes)
   http.get('/api/books/content', ({ request }) => {
     const url = new URL(request.url, 'http://localhost:3000');
-    if (url.searchParams.get('type') === 'cover') {
+    const rawId = url.searchParams.get('id');
+    const type = (url.searchParams.get('type') || '').trim().toLowerCase();
+    if (rawId !== null) {
+      if (!/^\d{1,8}$/.test(rawId) || Number(rawId) <= 0) {
+        return HttpResponse.json(
+          { error: 'Valid positive numeric book id is required' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+    }
+    if (type === 'cover') {
       return new HttpResponse(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
         headers: { 'Content-Type': 'image/jpeg' },
       });
+    }
+    if (type === 'epub' || type === 'html_zip') {
+      return new HttpResponse(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]), {
+        headers: {
+          'Content-Type': type === 'epub' ? 'application/epub+zip' : 'application/zip',
+        },
+      });
+    }
+    if (rawId === '55179') {
+      return HttpResponse.json(
+        { error: 'Plain text unavailable', availableFormat: 'epub' },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
     return new HttpResponse(sampleBookText, {
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -251,11 +310,51 @@ export const handlers = [
     });
   }),
 
+  // OpenGraph profile & book card PNG mock handlers
+  http.get('/api/profiles/card', () => {
+    return new HttpResponse(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      { headers: { 'Content-Type': 'image/png' } }
+    );
+  }),
+
+  http.get('/og/books/:file', () => {
+    return new HttpResponse(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      { headers: { 'Content-Type': 'image/png' } }
+    );
+  }),
+
+  // Auth callback redirect mock handlers
+  http.get('/auth/callback', ({ request }) => {
+    const origin = new URL(request.url, 'http://localhost:3000').origin;
+    return new HttpResponse(null, {
+      status: 307,
+      headers: { Location: `${origin}/`, 'Cache-Control': 'no-store, max-age=0' },
+    });
+  }),
+
+  http.post('/auth/callback', ({ request }) => {
+    const origin = new URL(request.url, 'http://localhost:3000').origin;
+    return new HttpResponse(null, {
+      status: 303,
+      headers: { Location: `${origin}/`, 'Cache-Control': 'no-store, max-age=0' },
+    });
+  }),
+
+  // Authenticated profile cache revalidation endpoint mock
+  http.post('/api/profiles/revalidate', () => {
+    return HttpResponse.json(
+      { revalidated: [] },
+      { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
+  }),
+
   // Book translations internal proxy handler (FRBR relational cluster mock)
   http.get('/api/books/translations', ({ request }) => {
     const url = new URL(request.url, 'http://localhost:3000');
-    const rawId = url.searchParams.get('id')?.trim() || '';
-    if (!/^\d{1,8}$/.test(rawId) || Number(rawId) <= 0) {
+    const rawId = url.searchParams.get('id') ?? '';
+    if (rawId !== rawId.trim() || !/^\d{1,8}$/.test(rawId) || Number(rawId) <= 0) {
       return HttpResponse.json(
         { error: 'Valid positive numeric book id is required', results: [] },
         { status: 400, headers: { 'Cache-Control': 'no-store' } }

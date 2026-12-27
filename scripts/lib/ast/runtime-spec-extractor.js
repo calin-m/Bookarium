@@ -523,7 +523,7 @@ function extractRouteCacheDirectives(rootDirPath) {
     'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000';
   const profileCardPublicCC =
     profileCardModes.public ||
-    'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
+    'public, max-age=300, s-maxage=300, stale-while-revalidate=3600';
   const profileCardNeutralCC =
     profileCardModes.neutral ||
     'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
@@ -633,6 +633,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
       'bookCardRateLimiter',
       'bookCoverRateLimiter',
       'profileCardRateLimiter',
+      'profileRevalidateRateLimiter',
       'authCallbackRateLimiter',
     ]
   );
@@ -841,7 +842,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   const preferencesKeyCount =
     preferencesSyncDecl.objectKeyCounts.get('FACTORY_PREFERENCES') ||
     Object.keys(factoryPrefObj).length ||
-    15;
+    19;
 
   const maxArchiveBytes = resolveTrackedScalar(
     'r2-client.ts:MAX_R2_ARCHIVE_BYTES',
@@ -907,6 +908,8 @@ function extractRuntimeSpecConstants(rootDirPath) {
       bookCard: rateLimitDecl.rateLimiterRequests.get('bookCardRateLimiter') ?? 20,
       bookCover: rateLimitDecl.rateLimiterRequests.get('bookCoverRateLimiter') ?? 90,
       profileCard: rateLimitDecl.rateLimiterRequests.get('profileCardRateLimiter') ?? 20,
+      profileRevalidate:
+        rateLimitDecl.rateLimiterRequests.get('profileRevalidateRateLimiter') ?? 20,
       authCallback: rateLimitDecl.rateLimiterRequests.get('authCallbackRateLimiter') ?? 15,
     },
     queryLimits: {

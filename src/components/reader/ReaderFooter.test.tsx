@@ -461,4 +461,41 @@ describe('ReaderFooter', () => {
     expect(onPageJump).toHaveBeenCalledWith(100);
     expect(input.value).toBe('12');
   });
+
+  it('handles Enter clamping, Escape cancellation, and unchanged onBlur without redundant jumps', () => {
+    const onPageJump = vi.fn();
+    render(<ReaderFooter {...defaultProps} globalPage={12} totalBookPages={100} onPageJump={onPageJump} />);
+
+    const input = screen.getByLabelText('Current Page Number') as HTMLInputElement;
+    const blurSpy = vi.spyOn(input, 'blur');
+
+    // Enter above max clamps to totalBookPages and blurs
+    fireEvent.change(input, { target: { value: '500' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onPageJump).toHaveBeenCalledWith(100);
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('12');
+
+    // Enter below min clamps to 1 and blurs
+    onPageJump.mockClear();
+    fireEvent.change(input, { target: { value: '0' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onPageJump).toHaveBeenCalledWith(1);
+    expect(blurSpy).toHaveBeenCalledTimes(2);
+
+    // Escape discards draft and blurs without calling onPageJump
+    onPageJump.mockClear();
+    fireEvent.change(input, { target: { value: '75' } });
+    onPageJump.mockClear();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onPageJump).not.toHaveBeenCalled();
+    expect(blurSpy).toHaveBeenCalledTimes(3);
+    expect(input.value).toBe('12');
+
+    // Blur when draft equals globalPage skips redundant onPageJump
+    fireEvent.change(input, { target: { value: '12' } });
+    onPageJump.mockClear();
+    fireEvent.blur(input);
+    expect(onPageJump).not.toHaveBeenCalled();
+  });
 });

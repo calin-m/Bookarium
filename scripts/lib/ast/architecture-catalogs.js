@@ -738,14 +738,17 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     /^src\/app\/(?:manifest|robots|sitemap)\.test\.ts$/.test(rel) ||
     rel === 'src/app/(app)/read/[id]/reader-layout-utils.test.ts' ||
     rel === 'src/app/(app)/u/[username]/profile-layout-utils.test.ts' ||
+    rel === 'src/components/accolades/accolade-icons.test.ts' ||
     rel === 'src/components/motion/motion-config.test.ts' ||
     pureNodeConfigs.has(rel) ||
     (rel.startsWith('src/lib/adapters/') && rel.endsWith('.test.ts')) ||
     pureNodeCatalogs.has(rel) ||
+    rel === 'src/lib/epub/epub-pagination.test.ts' ||
     (rel.startsWith('src/lib/gutenberg/') && rel.endsWith('.test.ts')) ||
     (rel.startsWith('src/lib/supabase/') && rel.endsWith('.test.ts')) ||
     pureNodeLibs.has(rel) ||
-    rel === 'src/proxy.test.ts';
+    rel === 'src/proxy.test.ts' ||
+    rel === 'src/test/service-worker.test.ts';
   const nodeSuites = testSuites.filter(isNodeSuite).length;
   const jsdomSuites = testSuites.length - nodeSuites;
 
@@ -854,6 +857,13 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       scope: '`src/mocks/*.test.ts`',
       match: (f) => f.startsWith('src/mocks/'),
       strategy: 'Fail-closed MSW v3 frame/request handler unit contracts (`handleUnhandledMswFrame`, `assertUnhandledMswFrameAllowed`, `handleUnhandledMswRequest`), internal route fixtures, and Supabase 503 safety-net verification (`src/mocks/handlers.test.ts`).',
+    },
+    {
+      id: 'service_worker',
+      layer: 'Service Worker Runtime Verification',
+      scope: '`src/test/*.test.ts`',
+      match: (f) => f.startsWith('src/test/'),
+      strategy: 'Hermetic `node:vm` execution of live `public/sw.js` verifying `install`, `activate`, `message` (`CACHE_URLS`), and `fetch` cache-isolation boundaries.',
     },
     {
       id: 'scripts',

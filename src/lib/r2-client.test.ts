@@ -714,4 +714,43 @@ describe('r2-client', () => {
       await cancelRes.stream.cancel();
     }
   });
+
+  it('rejects non-R2 endpoints during request signing and rejects HTML/empty/whitespace gzip payloads', async () => {
+    expect(() =>
+      signR2GetRequest(
+        {
+          accountId: 'evil.example.com#',
+          bucket: 'bookarium-assets',
+          accessKeyId: 'ak',
+          secretAccessKey: 'sk',
+        },
+        'books/1342.txt.gz'
+      )
+    ).toThrow(/Invalid R2 endpoint URL/i);
+
+    stubValidR2Env();
+    const emptyGzip = zlib.gzipSync(Buffer.alloc(0));
+    const wsGzip = zlib.gzipSync(Buffer.from('   \n\t  ', 'utf8'));
+    const htmlGzip = zlib.gzipSync(Buffer.from('<!doctype html><html><body>502</body></html>', 'utf8'));
+
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(new Uint8Array(emptyGzip), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(wsGzip), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(htmlGzip), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(emptyGzip), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(wsGzip), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(htmlGzip), {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      );
+
+    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+  });
 });

@@ -438,6 +438,7 @@ jobs:
           else
             gh release create catalog-cache gutenberg-catalog-cache.json.gz gutenberg-catalog-cache.json.gz.sha256 \
               --repo "${GITHUB_REPOSITORY}" \
+              --latest=false \
               --title "Gutenberg Catalog Snapshot Cache" \
               --notes "Permanent weekly compressed metadata snapshot (gutenberg-catalog-cache.json.gz + .sha256) for zero-egress in-memory catalog diffing."
           fi

@@ -746,10 +746,7 @@ function BookReaderContent({
     () => createSyncedPreferenceSetter(setSpeechRate),
     [setSpeechRate]
   );
-  const handleSpeechVoiceChange = useMemo(
-    () => createSyncedPreferenceSetter(setSpeechVoiceURI),
-    [setSpeechVoiceURI]
-  );
+  const handleSpeechVoiceChange = setSpeechVoiceURI;
   const handleExitBookmarkReminderChange = useMemo(
     () => createSyncedPreferenceSetter(setExitBookmarkReminderEnabled),
     [setExitBookmarkReminderEnabled]

@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.
 
-### Layer: Edge Proxy & API Routes (14 Contracted)
+### Layer: Edge Proxy & API Routes (15 Contracted)
 
 #### [`src/app/api/books/content/asset-renders.ts`](../../src/app/api/books/content/asset-renders.ts) *(Tier-3 Protected)*
 
@@ -124,13 +124,25 @@
 
 - **Intended Scope (`@scope`)**: Stateless Next.js GET route orchestrating rate limits, handle validation (`isValidScholarHandle`), canonical `?s=` redirects (`createCanonicalShareCardRedirect`), and delegated Satori profile card rendering (`profile-card-render.ts`) with strict ADR-033 anti-enumeration fallback and isolate-cached neutral fallback bytes.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+  - Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`, untagged) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse` with `max-age=300, s-maxage=300, stale-while-revalidate=3600` and `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
 - **Design Rationale (`@rationale`)**:
   - Separating Satori card rendering (`profile-card-render.ts`) and shared canonical redirect helpers (`og-card-renderer.ts`) keeps security headers and rate limits crystal-clear in `route.ts` while blocking Satori CPU amplification and profile enumeration.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/api/profiles/card/route.test.ts`](../../src/app/api/profiles/card/route.test.ts) (4 tests)
+
+#### [`src/app/api/profiles/revalidate/route.ts`](../../src/app/api/profiles/revalidate/route.ts) *(Tier-1 Protected)*
+
+- **Intended Scope (`@scope`)**: Authenticated, same-origin POST route handler surgically evicting a scholar's own `/u/[username]` metadata LRU (`evictServerProfileCache`), Next.js Data Cache tags (`scholar-profile:<handle>`, `scholar-card:<handle>`), and layout path cache after public profile or visibility edits.
+- **Behavioral Invariants (`@invariant`)**:
+  - Reject disallowed query parameters (`400 no-store`), enforce `profileRevalidateRateLimiter` (`429`), require same-origin CSRF checks (`Sec-Fetch-Site !== 'cross-site'` and matching `Origin` when present -> `403 no-store`), return `503 no-store` when Supabase is unconfigured, require an authenticated Supabase session (`401 no-store`), derive the primary handle strictly from `supabase.rpc('get_own_profile')` (never trusting arbitrary client handles), allow at most one validated optional `previousUsername` from a bounded JSON body (`<= 2048` bytes) for handle renames, purge at most 2 handles via `evictServerProfileCache`, `revalidateTag(tag, { expire: 0 })`, and `revalidatePath('/u/<handle>', 'layout')`, and always respond `no-store` with `same-origin` CORP headers.
+- **Design Rationale (`@rationale`)**:
+  - Surgical per-handle invalidation ensures public sanctuary visibility toggles (`is_public = false`), bio edits, and handle renames propagate immediately without flushing unrelated scholars' caches or introducing unauthenticated purge abuse.
+- **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: RPCs: `public.get_own_profile()`
+- **Test Contract**: [`src/app/api/profiles/revalidate/route.test.ts`](../../src/app/api/profiles/revalidate/route.test.ts) (5 tests)
 
 #### [`src/app/auth/callback/route.ts`](../../src/app/auth/callback/route.ts) *(Tier-1 Protected)*
 
@@ -143,7 +155,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`, `bookarium-client-ip-sync`
-- **Test Contract**: [`src/app/auth/callback/route.test.ts`](../../src/app/auth/callback/route.test.ts) (15 tests)
+- **Test Contract**: [`src/app/auth/callback/route.test.ts`](../../src/app/auth/callback/route.test.ts) (16 tests)
 
 #### [`src/app/covers/[file]/route.ts`](../../src/app/covers/[file]/route.ts) *(Tier-3 Protected)*
 
@@ -206,7 +218,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/(app)/auth/confirm-deletion/page.test.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.test.tsx>) (5 tests)
+- **Test Contract**: [`src/app/(app)/auth/confirm-deletion/page.test.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.test.tsx>) (7 tests)
 
 #### [`src/app/(app)/auth/verify/page.tsx`](<../../src/app/(app)/auth/verify/page.tsx>) *(Tier-2 Protected)*
 
@@ -314,7 +326,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-036](../decisions/adr-036-065.md), [ADR-070](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-091](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
-- **Test Contract**: [`src/app/(app)/read/[id]/reader-layout-utils.test.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.test.ts>) (26 tests)
+- **Test Contract**: [`src/app/(app)/read/[id]/reader-layout-utils.test.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.test.ts>) (27 tests)
 
 #### [`src/app/(app)/terms/page.tsx`](<../../src/app/(app)/terms/page.tsx>) *(Tier-2 Protected)*
 
@@ -354,14 +366,14 @@
 
 #### [`src/app/(app)/u/[username]/profile-layout-utils.ts`](<../../src/app/(app)/u/[username]/profile-layout-utils.ts>) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
+- **Intended Scope (`@scope`)**: Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`, `evictServerProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, `/api/profiles/revalidate`, and privacy gates.
 - **Behavioral Invariants (`@invariant`)**:
-  - Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, coalesce concurrent cold `fetchPublicScholarProfileSummary` lookups via `coalesceInFlight` backed by a 300s `createOptionalDataCache` (`bookarium-public-scholar-summary-v1`, throwing `PrivateOrMissingScholarSentinel` on missing/private handles so negative and unavailable outcomes never persist in Data Cache), delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
-  - Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+  - Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, expose surgical single-handle `evictServerProfileCache(rawUsername)` without flushing unrelated scholars, coalesce concurrent cold `fetchPublicScholarProfileSummary` lookups via `coalesceInFlight` backed by a per-handle 300s `createOptionalDataCache` (`['bookarium-public-scholar-summary-v1', normalized]`, tags `['scholar-profile', 'scholar-profile:<handle>']`, throwing `PrivateOrMissingScholarSentinel` on missing/private handles so negative and unavailable outcomes never persist in Data Cache), delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
+  - Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), scope its 300s `createOptionalDataCache` per handle (`['bookarium-public-scholar-card', normalized]`, tags `['scholar-card', 'scholar-card:<handle>']`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
 - **Design Rationale (`@rationale`)**:
   - Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
 - **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 2 runtime, 1 type-only ([`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), [`src/app/api/profiles/card/route.ts`](../../src/app/api/profiles/card/route.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../../src/app/api/profiles/card/profile-card-render.ts) *(type)*)
+- **AST Blast Radius**: 3 runtime, 1 type-only ([`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), [`src/app/api/profiles/card/route.ts`](../../src/app/api/profiles/card/route.ts), [`src/app/api/profiles/revalidate/route.ts`](../../src/app/api/profiles/revalidate/route.ts), [`src/app/api/profiles/card/profile-card-render.ts`](../../src/app/api/profiles/card/profile-card-render.ts) *(type)*)
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelves`, `public.user_accolades`
 - **Test Contract**: [`src/app/(app)/u/[username]/profile-layout-utils.test.ts`](<../../src/app/(app)/u/[username]/profile-layout-utils.test.ts>) (14 tests)
 
@@ -549,13 +561,13 @@
 
 - **Intended Scope (`@scope`)**: Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
 - **Behavioral Invariants (`@invariant`)**:
-  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
+  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()`, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
 - **Design Rationale (`@rationale`)**:
   - Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-069](../decisions/adr-066-079.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/components/auth/TurnstileWidget.tsx`](../../src/components/auth/TurnstileWidget.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx))
 - **Cross-Boundary Coupling**: Signals: listens `CustomEvent:bookarium:auth-token-refreshed`
-- **Test Contract**: [`src/app/providers.test.tsx`](../../src/app/providers.test.tsx) (18 tests)
+- **Test Contract**: [`src/app/providers.test.tsx`](../../src/app/providers.test.tsx) (19 tests)
 
 #### [`src/app/robots.ts`](../../src/app/robots.ts) *(Tier-3 Protected)*
 

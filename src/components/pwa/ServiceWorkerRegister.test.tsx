@@ -480,13 +480,15 @@ describe('ServiceWorkerRegister', () => {
 
       await harness.dispatchFetch({ url: 'https://bookarium.example/secret-private', mode: 'navigate' });
       await harness.dispatchFetch({ url: 'https://bookarium.example/opaque-page', mode: 'navigate' });
-      await new Promise((r) => setTimeout(r, 10));
+      await Promise.resolve();
+      await Promise.resolve();
       const shellCache = harness.storeMap.get('bookarium-app-shell-v11');
       expect(shellCache?.has('/secret-private')).toBeFalsy();
       expect(shellCache?.has('/opaque-page')).toBeFalsy();
 
       await harness.dispatchFetch({ url: 'https://bookarium.example/many-chunks', mode: 'navigate' });
-      await new Promise((r) => setTimeout(r, 25));
+      await Promise.resolve();
+      await Promise.resolve();
       const cachedChunkKeys = Array.from(shellCache?.keys() || []).filter((k) =>
         k.startsWith('/_next/static/chunks/bulk-')
       );

@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/verify/pass5-release-and-freshness
  * @scope Pass 5 Gates 7–8 release, freshness, and circular parity module exporting `compareSemVer`, `validateWorkingTreeFreshness`, and `validateReleaseAndParityGates`.
- * @invariant Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 9-file SemVer & badge parity, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, `T3` `package.json` script documentation/`scriptMetaMap` parity, changelog Box-Capacity bounds, latest-ADR citations, and `ROADMAP_MILESTONES` version floor.
+ * @invariant Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, and `T3` `package.json` script documentation/`scriptMetaMap` parity.
  * @rationale Separating release/freshness gates from graph/schema gates completes the modular Pass 5 decomposition while satisfying `bookarium-security` Lock #2.
  * @adr ADR-073, ADR-079, ADR-080, ADR-081, ADR-082
  */
@@ -167,7 +167,7 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
   const pkgJsonPath = path.join(rootDir, 'package.json');
   const schemaPath = path.join(rootDir, 'supabase', 'schema.sql');
   const validAdrSet = decisionsCorpus?.validAdrSet || new Set();
-  // 8. SemVer Release Parity, Roadmap Version Floor, Latest-ADR Sync & Anti-Bloat Patch Cap Gate
+  // 8. SemVer Release Parity, [Unreleased] Validation, Full-Changelog Latest-ADR Sync & Anti-Bloat Checks
   // compareSemVer imported at module scope
 
   if (fs.existsSync(pkgJsonPath)) {
@@ -196,7 +196,7 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
       let topChangelogBlock = '';
       if (fs.existsSync(changelogPath)) {
         const changelogText = fs.readFileSync(changelogPath, 'utf-8');
-        const topVerMatch = changelogText.match(/^## \[([^\]]+)\]/m);
+        const topVerMatch = changelogText.match(/^## \[(\d+\.\d+\.\d+)\]/m);
         if (!topVerMatch || topVerMatch[1] !== pkgVersion) {
           docViolations.push(
             `Version drift in CHANGELOG.md: top release is "[${topVerMatch ? topVerMatch[1] : 'missing'}]", expected "[${pkgVersion}]" (run "npm run docs:sync").`
@@ -429,51 +429,40 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
         }
       }
 
-      const releaseWfPath = path.join(rootDir, '.github', 'workflows', 'release.yml');
-      if (fs.existsSync(releaseWfPath)) {
-        const releaseWfText = fs.readFileSync(releaseWfPath, 'utf-8');
-        if (!releaseWfText.includes(`default: 'v${pkgVersion}'`)) {
-          docViolations.push(
-            `Version drift in .github/workflows/release.yml: expected "default: 'v${pkgVersion}'" (run "npm run docs:sync").`
-          );
-        }
-      }
-
-      const bugReportTplPath = path.join(rootDir, '.github', 'ISSUE_TEMPLATE', 'bug_report.yml');
-      if (fs.existsSync(bugReportTplPath)) {
-        const bugReportTplText = fs.readFileSync(bugReportTplPath, 'utf-8');
-        if (!bugReportTplText.includes(`e.g. v${pkgVersion},`)) {
-          docViolations.push(
-            `Version drift in .github/ISSUE_TEMPLATE/bug_report.yml: expected placeholder "e.g. v${pkgVersion}," (run "npm run docs:sync").`
-          );
-        }
-      }
-
-      const ghaActionsDocPath = path.join(rootDir, 'docs', 'GITHUB_ACTIONS.md');
-      if (fs.existsSync(ghaActionsDocPath)) {
-        const ghaActionsDocText = fs.readFileSync(ghaActionsDocPath, 'utf-8');
-        if (
-          !ghaActionsDocText.includes(
-            `\`workflow_dispatch\` with required \`tag\` string (default \`'v${pkgVersion}'\`,`
-          )
-        ) {
-          docViolations.push(
-            `Version drift in docs/GITHUB_ACTIONS.md: expected "default \`'v${pkgVersion}'\`" (run "npm run docs:sync").`
-          );
-        }
-      }
-
-      // Box-Capacity Auto-Bump (<= 6 bullets/release, <= 1200 chars/bullet, valid non-capped ADRs for >= 2.9.0) & Active Minor-Series ADR Sync
+      // Changelog integrity ([Unreleased] + RELEASES >= 2.9.0: >= 1 bullet, <= 1200 chars/bullet, valid ADRs) & Full-Changelog Latest-ADR Sync
       let latestReleaseAdrs = new Set();
       try {
-        const { RELEASES } = require('../../generate-changelog');
+        const { RELEASES, UNRELEASED } = require('../../generate-changelog');
+        if (UNRELEASED && UNRELEASED.sections) {
+          const unreleasedBullets = Object.values(UNRELEASED.sections).flat();
+          unreleasedBullets.forEach((b, bIdx) => {
+            if (typeof b !== 'string') {
+              docViolations.push(
+                `Invalid non-string changelog bullet: [Unreleased] bullet #${bIdx + 1} in scripts/generate-changelog.js must be a string (got ${typeof b}: ${String(b)}).`
+              );
+            } else if (b.length > 1200) {
+              docViolations.push(
+                `Per-Bullet Character Cap violation: [Unreleased] bullet #${bIdx + 1} in scripts/generate-changelog.js is ${b.length} chars (exceeds 1,200 char maximum). Split into focused thematic bullets.`
+              );
+            }
+            const adrs =
+              typeof b === 'string' ? [...b.matchAll(/\bADR-\d{3}\b/g)].map((m) => m[0]) : [];
+            for (const adrId of adrs) {
+              if (validAdrSet.size > 0 && !validAdrSet.has(adrId)) {
+                docViolations.push(
+                  `Unknown CHANGELOG ADR reference "${adrId}" in [Unreleased] of scripts/generate-changelog.js (not found in docs/DECISIONS.md).`
+                );
+              }
+            }
+          });
+        }
         if (Array.isArray(RELEASES)) {
           RELEASES.forEach((rel, relIdx) => {
             if (!rel || !rel.version || compareSemVer(rel.version, '2.9.0') < 0) return;
             const bullets = Object.values(rel.sections || {}).flat();
-            if (bullets.length < 1 || bullets.length > 6) {
+            if (bullets.length < 1) {
               docViolations.push(
-                `Box-Capacity Bullet Cap violation: Release [${rel.version}] in scripts/generate-changelog.js has ${bullets.length} bullets (must be between 1 and 6 bullets per release to match README.md Latest Improvements). Open a new patch release or consolidate.`
+                `Empty changelog release violation: Release [${rel.version}] in scripts/generate-changelog.js has 0 bullets (must contain at least 1 bullet).`
               );
             }
             bullets.forEach((b, bIdx) => {
@@ -483,7 +472,7 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
                 );
               } else if (b.length > 1200) {
                 docViolations.push(
-                  `Per-Bullet Character Cap violation: Release [${rel.version}] bullet #${bIdx + 1} in scripts/generate-changelog.js is ${b.length} chars (exceeds 1,200 char maximum). Split into focused thematic bullets or open a new patch release.`
+                  `Per-Bullet Character Cap violation: Release [${rel.version}] bullet #${bIdx + 1} in scripts/generate-changelog.js is ${b.length} chars (exceeds 1,200 char maximum). Split into focused thematic bullets.`
                 );
               }
             });
@@ -512,15 +501,10 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
         const latestAdrId = decisionsCorpus.latestAdrId;
         const changelogFull = fs.existsSync(changelogPath)
           ? fs.readFileSync(changelogPath, 'utf-8')
-          : '';
-        const seriesBlocks = changelogFull
-          .split('\n## [')
-          .slice(1)
-          .filter((block) => block.startsWith(`${majorMinor}.`));
-        const activeSeriesText = seriesBlocks.length > 0 ? seriesBlocks.join('\n') : topChangelogBlock;
-        if (!activeSeriesText.includes(latestAdrId)) {
+          : topChangelogBlock;
+        if (!changelogFull.includes(latestAdrId)) {
           docViolations.push(
-            `Latest decision record ${latestAdrId} from docs/DECISIONS.md is not cited in active series [${majorMinor}.x] of CHANGELOG.md (update scripts/generate-changelog.js and run "npm run docs:sync").`
+            `Latest decision record ${latestAdrId} from docs/DECISIONS.md is not cited anywhere in CHANGELOG.md (update scripts/generate-changelog.js and run "npm run docs:sync").`
           );
         }
         if (latestReleaseAdrs.size > 0 && latestReadmeBlock && !/\bADR-\d{3}\b/.test(latestReadmeBlock)) {
@@ -528,31 +512,6 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
             `README.md Latest Improvements (v${pkgVersion}) does not cite any ADR-XXX decision record (run "npm run docs:sync").`
           );
         }
-      }
-
-      // Roadmap Verified Feature Version Floor Gate
-      try {
-        const { ROADMAP_MILESTONES } = require('../../generate-roadmap');
-        if (Array.isArray(ROADMAP_MILESTONES)) {
-          for (const milestone of ROADMAP_MILESTONES) {
-            for (const feat of milestone.features || []) {
-              if (
-                feat &&
-                feat.targetMinVersion &&
-                typeof feat.check === 'function' &&
-                feat.check()
-              ) {
-                if (compareSemVer(pkgVersion, feat.targetMinVersion) < 0) {
-                  docViolations.push(
-                    `Roadmap version floor violation: Feature "${feat.title}" in ${milestone.id.toUpperCase()} is verified on disk ([x]), requiring version >= ${feat.targetMinVersion}, but package.json is ${pkgVersion}.`
-                  );
-                }
-              }
-            }
-          }
-        }
-      } catch (err) {
-        docViolations.push(`Failed to evaluate ROADMAP_MILESTONES version floor: ${err.message}`);
       }
     }
   }

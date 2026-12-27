@@ -2,12 +2,13 @@
  * @module src/lib/auth-profile-sync
  * @scope Cloud profile hydration, passive sync reconciliation, profile mutations, and write-only pre-sign-out profile queue flushing for `useAuthStore`.
  * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
- * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums.
+ * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums; successful public profile or visibility mutations clear `clearPublicScholarProfileCache()` and trigger non-blocking same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, passing optional `previousUsername`); transient online write errors for preferences-only payloads (`isPreferencesOnlyPayload`, ignoring auto-stamped `updated_at`) enqueue `pendingProfileUpdates`, merge optimistically into `profile`, and call `profileSyncController.invalidateCooldown(user.id)` so reconnect/visibility syncs recover cleanly.
  * @rationale Decoupling profile cloud RPC/reconciliation from `useAuthStore` shrinks store surface area while preserving injected `profileSyncController` cooldowns and dynamic circularity-safe preference reconciliation.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
 
 import { createClient } from '@/lib/supabase/client';
+import { ROUTES } from '@/config/routes';
 import type { Profile } from '@/types/database.types';
 import { createUserSyncController } from '@/lib/sync-primitives';
 import {
@@ -27,6 +28,30 @@ export type AuthProfileActions = Pick<
   AuthState,
   'fetchProfile' | 'syncWithCloud' | 'updateProfile' | 'flushPendingProfileUpdates'
 >;
+
+const PUBLIC_PROFILE_MUTATION_KEYS = [
+  'display_name',
+  'username',
+  'bio',
+  'bio_book_id',
+  'bio_book_title',
+  'bio_book_author',
+  'is_public',
+  'show_streak',
+  'show_challenge',
+  'show_bookshelves',
+  'show_saved_books',
+  'show_custom_shelves',
+] as const;
+
+function isPreferencesOnlyPayload(payload: Record<string, unknown>): boolean {
+  const keys = Object.keys(payload).filter((key) => key !== 'updated_at');
+  return keys.length === 1 && keys[0] === 'preferences';
+}
+
+function hasPublicProfileMutation(payload: Record<string, unknown>): boolean {
+  return PUBLIC_PROFILE_MUTATION_KEYS.some((key) => key in payload);
+}
 
 /**
  * Creates profile hydration, sync, mutation, and write-only pre-sign-out flush actions
@@ -234,7 +259,7 @@ export function createAuthProfileActions(
       const mergeProfile = (current: Profile | null): Profile =>
         ({ ...(current || { id: user.id }), ...payload }) as Profile;
 
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const queuePendingProfileUpdate = () => {
         set((state) => {
           const existingPatch =
             state.pendingProfileUpdates?.userId === user.id
@@ -253,8 +278,15 @@ export function createAuthProfileActions(
           };
         });
         profileSyncController.markDirtyIfInFlight(user.id);
+      };
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        queuePendingProfileUpdate();
         return { error: null };
       }
+
+      const previousUsername = get().profile?.username ?? null;
+      const isPrefsOnly = isPreferencesOnlyPayload(payload as Record<string, unknown>);
 
       try {
         const supabase = createClient();
@@ -264,6 +296,10 @@ export function createAuthProfileActions(
           .eq('id', user.id);
 
         if (error) {
+          if (isPrefsOnly) {
+            queuePendingProfileUpdate();
+            profileSyncController.invalidateCooldown(user.id);
+          }
           set({ error: error.message });
           return { error: new Error(error.message) };
         }
@@ -272,6 +308,26 @@ export function createAuthProfileActions(
         set((state) => ({
           profile: mergeProfile(state.profile),
         }));
+
+        if (hasPublicProfileMutation(payload as Record<string, unknown>)) {
+          try {
+            const { clearPublicScholarProfileCache } = await import(
+              '@/hooks/usePublicScholarProfile'
+            );
+            clearPublicScholarProfileCache();
+          } catch {
+            // Non-blocking cache cleanup
+          }
+          if (typeof fetch === 'function') {
+            void fetch(ROUTES.API_PROFILE_REVALIDATE, {
+              method: 'POST',
+              credentials: 'same-origin',
+              keepalive: true,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(previousUsername ? { previousUsername } : {}),
+            }).catch(() => {});
+          }
+        }
 
         if (updates.username !== undefined || updates.display_name !== undefined) {
           try {
@@ -296,6 +352,10 @@ export function createAuthProfileActions(
 
         return { error: null };
       } catch (err: unknown) {
+        if (isPrefsOnly) {
+          queuePendingProfileUpdate();
+          profileSyncController.invalidateCooldown(user.id);
+        }
         return { error: err instanceof Error ? err : new Error(String(err)) };
       }
     },

@@ -4,6 +4,13 @@ import { LITERARY_ERAS, CATALOG_LANGUAGES, GENRE_FACETS, FORMAT_FILTERS } from '
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { parseBookIdSearchQuery } from '@/lib/smart-search';
 import { FAVORITES_SHELF_ID } from '@/lib/book-sorting';
+import {
+  DEFAULT_CATALOG_PAGE_SIZE,
+  DEFAULT_CATALOG_VIEW_MODE,
+  usePreferencesStore,
+  type CatalogPageSizePref,
+} from '@/stores/usePreferencesStore';
+import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
 
 function subscribeMobile(callback: () => void) {
   if (typeof window === 'undefined' || !window.matchMedia) return () => {};
@@ -176,12 +183,27 @@ export function useCatalogFilters() {
   const [format, setFormat] = useState(() => initialParams.format);
   const [page, setPage] = useState(() => initialParams.page);
   const [explicitPageSize, setExplicitPageSize] = useState<number | null>(() => initialParams.explicitSize ?? null);
-  const [viewMode, setViewMode] = useState<CatalogViewMode>('grid');
+  const storedCatalogViewMode = usePreferencesStore((s) => s.catalogViewMode);
+  const setStoredCatalogViewMode = usePreferencesStore((s) => s.setCatalogViewMode);
+  const storedCatalogPageSize = usePreferencesStore((s) => s.catalogPageSize);
+  const setStoredCatalogPageSize = usePreferencesStore((s) => s.setCatalogPageSize);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
-  const pageSize = explicitPageSize ?? 12;
+  const viewMode: CatalogViewMode = hasMounted
+    ? storedCatalogViewMode
+    : DEFAULT_CATALOG_VIEW_MODE;
+  const pageSize =
+    explicitPageSize ?? (hasMounted ? storedCatalogPageSize : DEFAULT_CATALOG_PAGE_SIZE);
   const [prevPageSize, setPrevPageSize] = useState(pageSize);
   const [prevHasMounted, setPrevHasMounted] = useState(hasMounted);
+
+  const setViewMode = useCallback(
+    (nextMode: CatalogViewMode) => {
+      setStoredCatalogViewMode(nextMode);
+      schedulePreferencesCloudSync();
+    },
+    [setStoredCatalogViewMode]
+  );
 
   // Translate page coordinates only when an implicit breakpoint transition alters pageSize
   // outside handlePageSizeChange/popstate (kept safe if explicit pageSize updates without prevPageSize).
@@ -266,7 +288,9 @@ export function useCatalogFilters() {
       setFormat(parsed.format);
       setPage(parsed.page);
       setExplicitPageSize(parsed.explicitSize ?? null);
-      setPrevPageSize(parsed.explicitSize ?? 12);
+      setPrevPageSize(
+        parsed.explicitSize ?? usePreferencesStore.getState().catalogPageSize
+      );
       setActiveView(parsed.view);
       if (parsed.requestedShelfId === FAVORITES_SHELF_ID) {
         setFavoritesShortcutSeq((n) => n + 1);
@@ -448,7 +472,11 @@ export function useCatalogFilters() {
     setExplicitPageSize(newSize);
     setPrevPageSize(newSize);
     setPage(newPage);
-  }, [page, pageSize]);
+    if (newSize === 6 || newSize === 12 || newSize === 24) {
+      setStoredCatalogPageSize(newSize as CatalogPageSizePref);
+      schedulePreferencesCloudSync();
+    }
+  }, [page, pageSize, setStoredCatalogPageSize]);
 
   const handleApplyFilters = useCallback((filters: {
     era?: string;

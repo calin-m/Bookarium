@@ -32,8 +32,9 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// Track top-level next/dynamic loader promises so they resolve before tests execute
+// Track top-level next/dynamic loader promises and framer-motion animate() timers so they drain cleanly
 const pendingDynamicImports: Promise<unknown>[] = [];
+const activeAnimateTimers = new Set<ReturnType<typeof setTimeout>>();
 
 // Start MSW server and resolve dynamic imports before tests
 beforeAll(async () => {
@@ -46,6 +47,10 @@ beforeAll(async () => {
 // Reset handlers, timers, global/env stubs, mocks, and storage after each test
 afterEach(async () => {
   server.resetHandlers();
+  for (const timer of activeAnimateTimers) {
+    clearTimeout(timer);
+  }
+  activeAnimateTimers.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -422,15 +427,18 @@ vi.mock('framer-motion', () => {
     let stopped = false;
     const durationMs = Math.max(0, Math.round((options?.duration ?? 0) * 1000));
     const timer = setTimeout(() => {
+      activeAnimateTimers.delete(timer);
       if (stopped) return;
       if (isMotionValueLike(target)) {
         target.set(to);
       }
       options?.onComplete?.();
     }, durationMs);
+    activeAnimateTimers.add(timer);
     return {
       stop: () => {
         stopped = true;
+        activeAnimateTimers.delete(timer);
         clearTimeout(timer);
       },
     };

@@ -74,6 +74,7 @@ function canonicalizeInternalApiRoute(urlStr) {
   if (urlStr.includes('/api/books/content')) return '/api/books/content';
   if (/(?:^|[^a-zA-Z0-9_-])\/api\/books(?:$|[?#&])/.test(urlStr)) return '/api/books';
   if (urlStr.includes('/api/profiles/card')) return '/api/profiles/card';
+  if (urlStr.includes('/api/profiles/revalidate')) return '/api/profiles/revalidate';
   if (urlStr.includes('/auth/callback')) return '/auth/callback';
   if (/(?:^|[^a-zA-Z0-9_-])\/covers\/[^/]+/.test(urlStr)) return '/covers/[file]';
   if (/(?:^|[^a-zA-Z0-9_-])\/og\/books\/[^/]+/.test(urlStr)) return '/og/books/[file]';

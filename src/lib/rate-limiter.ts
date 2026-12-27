@@ -3,9 +3,9 @@
  * Protects upstream public domain APIs without requiring external services or API keys.
  *
  * @module src/lib/rate-limiter
- * @scope Route-mode-scoped sliding-window rate limiters (`booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) anchored on `globalThis`.
- * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity, MRU retention for active keys, and throttled `pruneStaleRecords` eviction (`>= 10_000ms` at capacity before O(1) oldest-key fallback) to prevent unbounded memory growth.
- * @invariant Keep `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `profileCardRateLimiter`, and `authCallbackRateLimiter` buckets isolated so taxonomy, cover, card, contextless probe, or auth-callback bursts never starve verified reader text or catalog search requests.
+ * @scope Route-mode-scoped sliding-window rate limiters (`booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `profileRevalidateRateLimiter`, `authCallbackRateLimiter`) anchored on `globalThis`.
+ * @invariant Anchor singleton limiters (`booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `profileCardRateLimiter`, `profileRevalidateRateLimiter`, `authCallbackRateLimiter`) on `globalThis` with bounded `maxKeys` capacity, MRU retention for active keys, and throttled `pruneStaleRecords` eviction (`>= 10_000ms` at capacity before O(1) oldest-key fallback) to prevent unbounded memory growth.
+ * @invariant Keep `bookContentRateLimiter`, `bookContentUnverifiedRateLimiter`, `bookCardRateLimiter`, `bookCoverRateLimiter`, `booksApiRateLimiter`, `catalogTaxonomiesRateLimiter`, `profileCardRateLimiter`, `profileRevalidateRateLimiter`, and `authCallbackRateLimiter` buckets isolated so taxonomy, cover, card, contextless probe, profile-revalidation, or auth-callback bursts never starve verified reader text or catalog search requests.
  * @rationale Zero-dependency `globalThis` persistence preserves quota tracking across hot reloads and warm serverless invocations without requiring external Redis infrastructure.
  * @adr ADR-016, ADR-022, ADR-033, ADR-080
  */
@@ -131,6 +131,7 @@ const globalForRateLimiters = globalThis as typeof globalThis & {
   __bookariumBookCardRateLimiter?: InMemoryRateLimiter;
   __bookariumBookCoverRateLimiter?: InMemoryRateLimiter;
   __bookariumProfileCardRateLimiter?: InMemoryRateLimiter;
+  __bookariumProfileRevalidateRateLimiter?: InMemoryRateLimiter;
   __bookariumAuthCallbackRateLimiter?: InMemoryRateLimiter;
 };
 
@@ -181,6 +182,13 @@ export const profileCardRateLimiter =
   (globalForRateLimiters.__bookariumProfileCardRateLimiter = new InMemoryRateLimiter({
     windowMs: 60_000,
     maxRequests: 20, // 20 CPU-rendered OpenGraph scholar profile PNG cards/minute
+  }));
+
+export const profileRevalidateRateLimiter =
+  globalForRateLimiters.__bookariumProfileRevalidateRateLimiter ??
+  (globalForRateLimiters.__bookariumProfileRevalidateRateLimiter = new InMemoryRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 20, // 20 authenticated scholar profile cache invalidations/minute
   }));
 
 export const authCallbackRateLimiter =

@@ -1,6 +1,6 @@
 /**
  * @module scripts/verify-build
- * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
+ * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
  * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories, stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-commit`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
  * @adr ADR-073, ADR-079, ADR-081
@@ -18,7 +18,6 @@ const {
   validatePackageLockAndLifecycle,
   validateGitHubWorkflowSecurity,
   validateServiceWorkerSecurity,
-  validateEnvAndPrivilegeBoundariesAst,
   validateApiRoutesSecurityAst,
   validateRedirectRoutesAst,
   validatePublicDomainFilterAst,
@@ -27,6 +26,7 @@ const {
   validateCspBuilderAst,
   validateR2ClientSecurityAst,
 } = require('./lib/sast-validators');
+const { runPass05SecretScan } = require('./lib/verify/pass05-secret-scanner');
 
 const isWin = process.platform === 'win32';
 const npmCmd = isWin ? 'npm.cmd' : 'npm';
@@ -115,374 +115,10 @@ function formatCommandOutput(res) {
 function pass05SecretScanner() {
   logHeader('Pass 0.5: Pre-Commit Secret, File/Path, Env-Var & Client-Server Graph Scanner');
 
-  const secretPatterns = [
-    { name: 'AWS Access Key', regex: new RegExp('AKIA' + '[0-9A-Z]{16}') },
-    { name: 'RSA Private Key', regex: new RegExp('-----' + 'BEGIN RSA PRIVATE KEY' + '-----') },
-    { name: 'Generic Private Key', regex: new RegExp('-----' + 'BEGIN PRIVATE KEY' + '-----') },
-    { name: 'EC / OpenSSH Private Key', regex: new RegExp('-----' + 'BEGIN (?:EC|OPENSSH) PRIVATE KEY' + '-----') },
-    { name: 'GitHub Personal Token', regex: new RegExp('ghp_' + '[0-9a-zA-Z]{36}') },
-    { name: 'GitHub Fine-Grained PAT', regex: new RegExp('github_pat_' + '[0-9a-zA-Z_]{82}') },
-    { name: 'Supabase Personal Access Token', regex: new RegExp('sbp_' + '[0-9a-f]{40}') },
-    {
-      name: 'Supabase Secret / Service Key',
-      regex: new RegExp('(?:sb_secret_' + '[A-Za-z0-9_-]{20,}|sbs_' + '[0-9a-f]{40})'),
-    },
-    {
-      name: 'OpenAI / Anthropic API Key',
-      regex: new RegExp('sk-(?:proj-|ant-)' + '[0-9a-zA-Z_-]{24,}'),
-    },
-    {
-      name: 'Google Cloud / Gemini API Key',
-      regex: new RegExp('AIza' + '[0-9A-Za-z_-]{35}'),
-    },
-    { name: 'npm Automation Token', regex: new RegExp('npm_' + '[0-9a-zA-Z]{36}') },
-    { name: 'Vercel Access Token', regex: new RegExp('vercel_' + '[0-9a-zA-Z_-]{24,}') },
-    {
-      name: 'Stripe Live Secret Key',
-      regex: new RegExp('(?:sk|rk)_live_' + '[0-9a-zA-Z]{24,}'),
-    },
-    {
-      name: 'Slack / Discord Webhook URL',
-      regex: new RegExp(
-        'https://' +
-          '(?:hooks\\.slack\\.com/services/T[0-9A-Z]+/B[0-9A-Z]+/[0-9a-zA-Z]+|discord(?:app)?\\.com/api/webhooks/\\d+/[0-9a-zA-Z_-]+)'
-      ),
-    },
-    {
-      name: 'Generic Secret Token',
-      regex: new RegExp('(api_key|apikey|secret_key|client_secret|service_role_key)\\s*[:=]\\s*[\'"][0-9a-zA-Z-_]{20,}[\'"]', 'i'),
-    },
-    {
-      name: 'Cloudflare R2 / AWS S3 Access Key Literal',
-      regex: new RegExp(
-        '(?:(?:AK' + 'IA|AS' + 'IA)[0-9A-Z]{16}|(?:r2_' + 'access_key_id|r2_' + 'secret_access_key|aws_' + 'access_key_id|aws_' + 'secret_access_key)\\s*[:=]\\s*[\'"][0-9a-zA-Z+/=]{32,}[\'"])',
-        'i'
-      ),
-    },
-    {
-      name: 'PostgreSQL / Database URI with Embedded Credentials',
-      regex: new RegExp('postgres(?:ql)?://' + '[^/\\s:@]+:[^/\\s@\'"`]+@', 'i'),
-    },
-  ];
-
-  const forbiddenFileRegex =
-    /\.(?:pem|key|p12|pfx|sqlite|sqlite3|db)$/i;
-  const forbiddenEnvFileRegex =
-    /^\.env(?:\.(?!example$).+)?$/i;
-  const forbiddenOsArtifactRegex = /^(?:Thumbs\.db|\.DS_Store)$/i;
-  const allowedRootTsFiles = new Set([
-    'next.config.ts',
-    'tailwind.config.ts',
-    'vitest.config.mts',
-  ]);
-  const maxFileBytes = 5 * 1024 * 1024; // 5 MB general workspace file ceiling
-
-  const scannedFiles = [];
-  const violations = [];
-
-  // Verify .gitignore protects local .env* files while allowing .env.example
-  const gitignorePath = path.join(rootDir, '.gitignore');
-  if (fs.existsSync(gitignorePath)) {
-    const gitignoreContent = fs.readFileSync(gitignorePath, 'utf-8');
-    if (!gitignoreContent.includes('.env*') || !gitignoreContent.includes('!.env.example')) {
-      violations.push({
-        file: '.gitignore',
-        issue: '.gitignore must enforce ".env*" and "!.env.example" to prevent accidental secret commits.',
-      });
-    }
-  }
-
-  // Collect git-tracked/staged files so local gitignored .env.local is permitted unless staged/tracked
-  let trackedGitFiles = null;
-  try {
-    const gitOut = execSync('git ls-files', { cwd: rootDir, encoding: 'utf-8', stdio: 'pipe' });
-    trackedGitFiles = new Set(
-      gitOut
-        .split(/\r?\n/)
-        .map((s) => s.trim().replace(/\\/g, '/'))
-        .filter(Boolean)
-    );
-  } catch {
-    trackedGitFiles = null;
-  }
-
-  function scanDir(dir) {
-    const files = fs.readdirSync(dir);
-    for (const file of files) {
-      if (['node_modules', '.git', '.next', 'coverage'].includes(file)) continue;
-      const fullPath = path.join(dir, file);
-      const stat = fs.statSync(fullPath);
-      const relPath = path.relative(rootDir, fullPath).replace(/\\/g, '/');
-
-      if (stat.isDirectory()) {
-        if (relPath === '.husky/_') continue;
-        scanDir(fullPath);
-        continue;
-      }
-
-      // Skip gitignored local .env* files (e.g. .env.local), but fail if they are tracked/staged in Git
-      if (forbiddenEnvFileRegex.test(file)) {
-        if (trackedGitFiles && trackedGitFiles.has(relPath)) {
-          violations.push({
-            file: relPath,
-            issue: `Forbidden environment secret file (${file}) is tracked/staged in Git.`,
-          });
-        }
-        continue;
-      }
-
-      // 1. File / Path & Binary Size Restrictions
-      if (
-        forbiddenFileRegex.test(file) ||
-        forbiddenOsArtifactRegex.test(file)
-      ) {
-        violations.push({
-          file: relPath,
-          issue: `Forbidden file or local secret artifact present in workspace (${file}).`,
-        });
-      }
-
-      if (
-        dir === rootDir &&
-        /\.(ts|tsx|mts)$/.test(file) &&
-        !file.endsWith('.d.ts') &&
-        !allowedRootTsFiles.has(file)
-      ) {
-        violations.push({
-          file: relPath,
-          issue: 'Unsanctioned TypeScript source file in repository root.',
-        });
-      }
-
-      if (
-        stat.size > maxFileBytes &&
-        !relPath.startsWith('supabase/seed_') &&
-        !relPath.startsWith('scripts/data/') &&
-        relPath !== 'package-lock.json'
-      ) {
-        violations.push({
-          file: relPath,
-          issue: `Oversized file (${(stat.size / (1024 * 1024)).toFixed(2)} MB > 5 MB limit).`,
-        });
-      }
-
-      if (/\.(?:[cm]?[tj]s|[tj]sx|json|md|env|ya?ml|sql|sh)$/.test(file) || relPath.startsWith('.husky/')) {
-        if (fullPath !== __filename) {
-          scannedFiles.push(fullPath);
-        }
-      }
-    }
-  }
-
-  scanDir(rootDir);
-
-  // 2. Parse .env.example for all documented environment variables (both NEXT_PUBLIC_* and server/CLI vars)
-  const envExamplePath = path.join(rootDir, '.env.example');
-  const documentedEnvVars = new Set();
-  const runtimePlatformEnvVars = new Set([
-    'NODE_ENV',
-    'CI',
-    'VITEST',
-    'NEXT_IS_EXPORT_WORKER',
-    'TZ',
-    'PORT',
-    'HOST',
-    'HOSTNAME',
-    'VERCEL',
-    'VERCEL_ENV',
-    'VERCEL_URL',
-    'VERCEL_PROJECT_PRODUCTION_URL',
-    'NEXT_PUBLIC_VERCEL_URL',
-    'NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL',
-    'GITHUB_REPOSITORY',
-    'GITHUB_STEP_SUMMARY',
-    'GITHUB_OUTPUT',
-    'VERCEL_GIT_REPO_OWNER',
-    'VERCEL_GIT_REPO_SLUG',
-  ]);
-  if (fs.existsSync(envExamplePath)) {
-    const envExampleContent = fs.readFileSync(envExamplePath, 'utf-8');
-    const envMatches = envExampleContent.matchAll(/^\s*#?\s*([A-Z][A-Z0-9_]+)\s*=/gm);
-    for (const match of envMatches) {
-      documentedEnvVars.add(match[1]);
-    }
-  } else {
-    violations.push({
-      file: '.env.example',
-      issue: 'Missing mandatory .env.example template file.',
-    });
-  }
-
-  const jwtCandidateRegex =
-    /\beyJ[A-Za-z0-9_-]{10,}\.([A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}\b/g;
-  const trojanBidiRegex = /[\u202A-\u202E\u2066-\u2069]/;
-  const zeroWidthCodeRegex = /[\u200B-\u200F]|(?<=.)\uFEFF/;
-
-  for (const filePath of scannedFiles) {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const relPath = path.relative(rootDir, filePath).replace(/\\/g, '/');
-    for (const pattern of secretPatterns) {
-      if (pattern.regex.test(content)) {
-        violations.push({ file: relPath, issue: pattern.name });
-      }
-    }
-
-    // Scan for Unicode Trojan Source bidirectional control characters (CVE-2021-42574) & invisible zero-width codepoints
-    if (trojanBidiRegex.test(content)) {
-      violations.push({
-        file: relPath,
-        issue:
-          'Unicode Trojan Source bidirectional control character (U+202A..U+202E / U+2066..U+2069, CVE-2021-42574) detected.',
-      });
-    }
-    if (
-      (/\.(?:[cm]?[tj]s|[tj]sx|sql|ya?ml|sh)$/.test(relPath) || relPath.startsWith('.husky/')) &&
-      zeroWidthCodeRegex.test(content)
-    ) {
-      violations.push({
-        file: relPath,
-        issue:
-          'Hidden zero-width or mid-file BOM control character (U+200B..U+200F / U+FEFF) detected in executable/config file.',
-      });
-    }
-
-    // Inspect any JWT token payload for encoded Supabase service_role keys
-    let jwtMatch;
-    while ((jwtMatch = jwtCandidateRegex.exec(content)) !== null) {
-      try {
-        const decodedPayload = Buffer.from(jwtMatch[1], 'base64url').toString('utf-8');
-        if (/"role"\s*:\s*"service_role"/.test(decodedPayload)) {
-          violations.push({
-            file: relPath,
-            issue: 'Hardcoded Supabase service_role JWT detected.',
-          });
-        }
-      } catch (_e) {}
-    }
-
-    // AST validation of process.env.* parity (.env.example + NEXT_PUBLIC_* secret ban)
-    // and client-bundle privilege isolation (SUPABASE_SERVICE_ROLE_KEY)
-    const auditedRootConfigFiles = new Set([
-      'next.config.ts',
-      'vitest.config.mts',
-      'eslint.config.mjs',
-      'postcss.config.mjs',
-    ]);
-    const isAuditedEnvFile =
-      auditedRootConfigFiles.has(relPath) ||
-      relPath === 'public/sw.js' ||
-      relPath.startsWith('src/') ||
-      (relPath.startsWith('scripts/') && !relPath.startsWith('scripts/eslint-rules/'));
-    if (
-      (isAuditedEnvFile || relPath.startsWith('src/')) &&
-      /\.(?:[cm]?[tj]s|[tj]sx)$/.test(relPath) &&
-      !relPath.includes('.test.') &&
-      !relPath.includes('.spec.')
-    ) {
-      const isClientTreeFile = relPath.startsWith('src/') || relPath === 'public/sw.js';
-      const envBoundaryViolations = validateEnvAndPrivilegeBoundariesAst(content, {
-        filePath: relPath,
-        documentedEnvVars,
-        runtimePlatformEnvVars,
-        auditEnvVars: isAuditedEnvFile,
-        checkClientServiceRole: isClientTreeFile,
-      });
-      violations.push(...envBoundaryViolations);
-    }
-  }
-
-  // 3. Transitive Client -> Server AST Dependency Graph Isolation
-  try {
-    const { analyzeDependencyGraph } = require('./lib/ast-parser');
-    const graph = analyzeDependencyGraph(path.join(rootDir, 'src'), rootDir);
-    const serverOnlyTargets = new Set([
-      'src/lib/supabase/server.ts',
-      'src/lib/supabase/middleware.ts',
-      'src/lib/server-rsc-nav.ts',
-      'src/lib/r2-client.ts',
-      'src/lib/og-card-renderer.ts',
-      'src/lib/server-data-cache.ts',
-      'src/lib/catalog/seo-hub-data.ts',
-      'src/app/api/profiles/card/profile-card-render.ts',
-      'src/app/api/books/content/asset-renders.ts',
-      'src/app/api/books/content/cover-asset.ts',
-      'src/proxy.ts',
-    ]);
-    const forbiddenExternalServerPackages = new Set([
-      'next/headers',
-      'next/og',
-      'next/cache',
-      'fs',
-      'node:fs',
-      'fs/promises',
-      'node:fs/promises',
-      'child_process',
-      'node:child_process',
-      'zlib',
-      'node:zlib',
-      'net',
-      'node:net',
-      'tls',
-      'node:tls',
-      'http',
-      'node:http',
-      'https',
-      'node:https',
-      'dns',
-      'node:dns',
-      'dgram',
-      'node:dgram',
-      'worker_threads',
-      'node:worker_threads',
-    ]);
-
-    for (const [entryFile] of graph.entries()) {
-      const fileContent = fs.readFileSync(path.join(rootDir, entryFile), 'utf-8');
-      const isClientEntry =
-        entryFile.startsWith('src/components/') ||
-        entryFile.startsWith('src/hooks/') ||
-        entryFile.startsWith('src/stores/') ||
-        /^['"]use client['"]/m.test(fileContent);
-
-      if (!isClientEntry) continue;
-
-      const visited = new Set([entryFile]);
-      const queue = [{ file: entryFile, chain: [entryFile] }];
-
-      while (queue.length > 0) {
-        const current = queue.shift();
-        const currentData = graph.get(current.file);
-        if (!currentData) continue;
-
-        for (const rawImp of currentData.rawImports || []) {
-          if (forbiddenExternalServerPackages.has(rawImp)) {
-            violations.push({
-              file: entryFile,
-              issue: `Transitive server package "${rawImp}" imported into client graph via ${current.chain.join(' -> ')}.`,
-            });
-          }
-        }
-
-        for (const nextFile of currentData.resolvedRuntimeImports || []) {
-          if (serverOnlyTargets.has(nextFile)) {
-            violations.push({
-              file: entryFile,
-              issue: `Transitive server-only module "${nextFile}" imported into client graph via ${[...current.chain, nextFile].join(' -> ')}.`,
-            });
-          }
-          if (!visited.has(nextFile)) {
-            visited.add(nextFile);
-            queue.push({ file: nextFile, chain: [...current.chain, nextFile] });
-          }
-        }
-      }
-    }
-  } catch (err) {
-    violations.push({
-      file: 'scripts/lib/ast-parser.js',
-      issue: `Failed to evaluate transitive client/server AST import graph: ${err.message}`,
-    });
-  }
+  const { scannedFilesCount, violations } = runPass05SecretScan({
+    rootDir,
+    excludeFiles: new Set([__filename, require.resolve('./lib/verify/pass05-secret-scanner')]),
+  });
 
   if (violations.length > 0) {
     logFail(`Secret, file/path, env-var, or privilege boundary violation detected in ${violations.length} location(s):`);
@@ -491,7 +127,7 @@ function pass05SecretScanner() {
   }
 
   logPass(
-    `Scanned ${scannedFiles.length} files. Zero exposed credentials, forbidden files, undocumented process.env.* vars, or transitive client->server leaks detected.`
+    `Scanned ${scannedFilesCount} files. Zero exposed credentials, forbidden files, undocumented process.env.* vars, or transitive client->server leaks detected.`
   );
   return true;
 }
@@ -1134,7 +770,7 @@ async function runAllGateways() {
       {
         run: pass5AdrValidation,
         haltBanner:
-          '🚫 PRE-COMMIT GOVERNANCE AUDIT HALTED: Documentation, changelog box-capacity, schema parity, or test co-location issue detected (0 security vulnerabilities).',
+          '🚫 PRE-COMMIT GOVERNANCE AUDIT HALTED: Documentation, changelog integrity, schema parity, or test co-location issue detected (0 security vulnerabilities).',
       },
     ];
     for (const gateway of preCommitGateways) {

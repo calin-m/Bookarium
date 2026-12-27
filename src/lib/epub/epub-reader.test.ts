@@ -175,10 +175,34 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
       /entry count limit/i
     );
 
-    const oversizedUnpacked = zipSync(
-      { 'big.xhtml': new Uint8Array(MAX_ARCHIVE_UNPACKED_BYTES + 128) },
-      { level: 1 }
-    );
+    // Patch Central Directory 4-byte uncompressedSize (offset +24..+27) instead of allocating/compressing 64 MiB zeros
+    // Use ~70 KiB deterministic incompressible payload so fflate's 1032:1 DEFLATE sanity check passes
+    // while the patched Central Directory uncompressedSize (offset +24..+27) triggers our 64 MiB guard in <2ms.
+    const pseudoRandomBytes = new Uint8Array(70_000);
+    let seed = 0x12345678;
+    for (let i = 0; i < pseudoRandomBytes.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pseudoRandomBytes[i] = (seed >>> 24) & 0xff;
+    }
+    const oversizedUnpacked = new Uint8Array(zipSync({ 'big.xhtml': pseudoRandomBytes }, { level: 6 }));
+    let bigCdOffset = -1;
+    for (let i = 0; i <= oversizedUnpacked.length - 4; i++) {
+      if (
+        oversizedUnpacked[i] === 0x50 &&
+        oversizedUnpacked[i + 1] === 0x4b &&
+        oversizedUnpacked[i + 2] === 0x01 &&
+        oversizedUnpacked[i + 3] === 0x02
+      ) {
+        bigCdOffset = i;
+        break;
+      }
+    }
+    expect(bigCdOffset).toBeGreaterThanOrEqual(0);
+    const patchedDeclaredSize = MAX_ARCHIVE_UNPACKED_BYTES + 128;
+    oversizedUnpacked[bigCdOffset + 24] = patchedDeclaredSize & 0xff;
+    oversizedUnpacked[bigCdOffset + 25] = (patchedDeclaredSize >>> 8) & 0xff;
+    oversizedUnpacked[bigCdOffset + 26] = (patchedDeclaredSize >>> 16) & 0xff;
+    oversizedUnpacked[bigCdOffset + 27] = (patchedDeclaredSize >>> 24) & 0xff;
     await expect(unzipBoundedArchive(oversizedUnpacked)).rejects.toThrow(/64 MiB/i);
   });
 
@@ -431,5 +455,69 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
       .join(' ');
     expect(allText).toContain('Valid chapter text');
     expect(allText).not.toContain('Too deep text');
+  });
+
+  it('rejects case-insensitive duplicate entries and unsupported ZIP compression methods', async () => {
+    // 1. Rename OEBPS/ch2.xhtml -> oebps/ch1.xhtml (exact 15-byte replacement) in LFH and CD
+    const twoEntryZip = zipSync(
+      {
+        'OEBPS/ch1.xhtml': strToU8('<p>one</p>'),
+        'OEBPS/ch2.xhtml': strToU8('<p>two</p>'),
+      },
+      { level: 0 }
+    );
+    const dupText = new TextDecoder('latin1').decode(twoEntryZip);
+    expect(dupText).toContain('OEBPS/ch2.xhtml');
+    const patchedDup = Buffer.from(
+      dupText.replaceAll('OEBPS/ch2.xhtml', 'oebps/ch1.xhtml'),
+      'latin1'
+    );
+    await expect(unzipBoundedArchive(new Uint8Array(patchedDup))).rejects.toThrow(
+      /Duplicate ZIP entry path rejected/i
+    );
+
+    // 2. Patch Central Directory compression method (offset +10..+11) to unsupported method 12 (BZIP2)
+    const methodZip = new Uint8Array(zipSync({ 'ch1.xhtml': strToU8('<p>ok</p>') }, { level: 0 }));
+    let cdOffset = -1;
+    for (let i = 0; i <= methodZip.length - 4; i++) {
+      if (
+        methodZip[i] === 0x50 &&
+        methodZip[i + 1] === 0x4b &&
+        methodZip[i + 2] === 0x01 &&
+        methodZip[i + 3] === 0x02
+      ) {
+        cdOffset = i;
+        break;
+      }
+    }
+    expect(cdOffset).toBeGreaterThanOrEqual(0);
+    methodZip[cdOffset + 10] = 12;
+    methodZip[cdOffset + 11] = 0;
+    await expect(unzipBoundedArchive(methodZip)).rejects.toThrow(
+      /Unsupported ZIP compression method \(12\)/i
+    );
+  });
+
+  it('falls back to HTML parsing on malformed XHTML parsererror and sanitizes MathML namespaces/attributes', async () => {
+    const mathmlAndBrokenXhtml = buildMinimalEpub([
+      {
+        file: 'ch1.xhtml',
+        title: 'Math Chapter',
+        body: `
+          <p>Unclosed <b>bold text</p>
+          <math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onclick="evil()">
+            <mi>E</mi><mo>=</mo><msup><mi>mc</mi><mn>2</mn></msup>
+          </math>
+          <math xmlns="https://evil.example/mathml" display="inline"><mi>x</mi></math>
+        `,
+      },
+    ]);
+    const parsed = await parseRichArchive(mathmlAndBrokenXhtml, 'epub', { createBlobUrls: false });
+    const serialized = JSON.stringify(parsed.chapters[0].blocks);
+    expect(serialized).toContain('Unclosed');
+    expect(serialized).toContain('bold text');
+    expect(serialized).toContain('http://www.w3.org/1998/Math/MathML');
+    expect(serialized).not.toContain('https://evil.example/mathml');
+    expect(serialized).not.toContain('onclick');
   });
 });

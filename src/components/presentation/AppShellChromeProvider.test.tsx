@@ -187,4 +187,71 @@ describe('AppShellChromeProvider', () => {
     expect(within(nav).getByRole('link', { name: 'Compendium' })).not.toHaveAttribute('aria-current');
     expect(within(nav).getByRole('button', { name: 'Catalog' })).toHaveAttribute('aria-current', 'page');
   });
+
+  it('consumes pending navigation direction once, ignores non-query catalog URLs, delegates home-shell callbacks, and handles account navigation', () => {
+    const onViewChange = vi.fn();
+    const onBrandReset = vi.fn();
+
+    function DirectionProbe() {
+      const chrome = useAppShellChrome();
+      const [lastDir, setLastDir] = React.useState<string>('initial');
+      useRegisterAppShellChrome({
+        activeView: 'catalog',
+        onViewChange,
+        onBrandReset,
+      });
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => chrome.setPendingNavigationDirection('forward')}
+          >
+            Queue Forward
+          </button>
+          <button
+            type="button"
+            onClick={() => setLastDir(String(chrome.consumePendingNavigationDirection()))}
+          >
+            Consume Dir
+          </button>
+          <button
+            type="button"
+            onClick={() => chrome.setLastCatalogUrl('/not-a-query-url')}
+          >
+            Save Invalid URL
+          </button>
+          <span data-testid="consumed-dir">{lastDir}</span>
+          <span data-testid="catalog-url-out">{chrome.getLastCatalogUrl() ?? 'empty'}</span>
+        </div>
+      );
+    }
+
+    mockPathname = '/';
+    const { unmount } = renderWithQuery(
+      <AppShellChromeProvider>
+        <DirectionProbe />
+      </AppShellChromeProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Queue Forward' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Consume Dir' }));
+    expect(screen.getByTestId('consumed-dir')).toHaveTextContent('forward');
+    // Second consume returns null
+    fireEvent.click(screen.getByRole('button', { name: 'Consume Dir' }));
+    expect(screen.getByTestId('consumed-dir')).toHaveTextContent('null');
+
+    // Non-/? URLs are rejected
+    fireEvent.click(screen.getByRole('button', { name: 'Save Invalid URL' }));
+    expect(screen.getByTestId('catalog-url-out')).toHaveTextContent('empty');
+
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Bookshelf' }));
+    expect(onViewChange).toHaveBeenCalledWith('bookshelf');
+
+    const brandBtn = screen.getByRole('button', { name: /Bookarium/i });
+    fireEvent.click(brandBtn);
+    expect(onBrandReset).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
 });

@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumClient
  * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
- * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on the A–Z jump bar, `CompendiumBottomDock`, and `CompendiumAuthorStats`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), default directory & archive browsing to client-side pagination (`COMPENDIUM_DEFAULT_PAGE_SIZE = 24`, selectable `12/24/48` with `Prev`/jump/`Next`) alongside an optional `Load More` mode and numeric type-in `minBooks` filter, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+ * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
  * @rationale Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
  * @adr ADR-080, ADR-086, ADR-090, ADR-093
  */
@@ -49,7 +49,13 @@ import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
 import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
-import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useHasMounted } from '@/hooks/useHasMounted';
+import {
+  DEFAULT_COMPENDIUM_BROWSE_MODE,
+  DEFAULT_COMPENDIUM_PAGE_SIZE,
+  usePreferencesStore,
+} from '@/stores/usePreferencesStore';
+import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
 import { useJurisdiction } from '@/stores/useJurisdictionStore';
 import { Navbar } from '@/components/presentation/Navbar';
 import {
@@ -119,8 +125,6 @@ function parseBookIdParam(raw: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-export const COMPENDIUM_DEFAULT_PAGE_SIZE: CompendiumPageSize = 24;
-
 export interface CompendiumClientProps {
   initialTaxonomies?: CatalogTaxonomiesResponse | null;
 }
@@ -144,7 +148,12 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       initialTransitioning: Boolean(initialSwipeDir),
       idleTransitionClassName: '',
     });
+  const hasMounted = useHasMounted();
   const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
+  const storedBrowseMode = usePreferencesStore((s) => s.compendiumBrowseMode);
+  const setStoredBrowseMode = usePreferencesStore((s) => s.setCompendiumBrowseMode);
+  const storedPageSize = usePreferencesStore((s) => s.compendiumPageSize);
+  const setStoredPageSize = usePreferencesStore((s) => s.setCompendiumPageSize);
   const { isHeaderVisible } = useScrollDirection({ enabled: stickyScrollEnabled });
   const isTouchDevice = useTouchDevice();
   const { isOffline: isNetworkOffline } = useNetworkStatus();
@@ -172,8 +181,12 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const [selectedTimelineBucketId, setSelectedTimelineBucketId] = useState('');
   const [cachedSelectedBook, setCachedSelectedBook] = useState<CatalogBook | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
-  const [browseMode, setBrowseMode] = useState<CompendiumBrowseMode>('pagination');
-  const [pageSize, setPageSize] = useState<CompendiumPageSize>(COMPENDIUM_DEFAULT_PAGE_SIZE);
+  const browseMode: CompendiumBrowseMode = hasMounted
+    ? storedBrowseMode
+    : DEFAULT_COMPENDIUM_BROWSE_MODE;
+  const pageSize: CompendiumPageSize = hasMounted
+    ? storedPageSize
+    : DEFAULT_COMPENDIUM_PAGE_SIZE;
 
   const windowKey = `${activeTab}|${query}|${selectedLetter}|${selectedEraId}|${minBooks}|${authorSort}|${taxonomySort}|${selectedTimelineBucketId}|${pageSize}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
@@ -198,11 +211,13 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   };
 
   const handlePageSizeChange = (nextSize: CompendiumPageSize) => {
-    setPageSize(nextSize);
+    setStoredPageSize(nextSize);
+    schedulePreferencesCloudSync();
   };
 
   const handleBrowseModeChange = (nextMode: CompendiumBrowseMode) => {
-    setBrowseMode(nextMode);
+    setStoredBrowseMode(nextMode);
+    schedulePreferencesCloudSync();
     setPageState({ key: windowKey, page: 1 });
     setLoadMoreState({ key: windowKey, count: pageSize });
   };
@@ -315,8 +330,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     setTaxonomySort(payload.taxonomySort);
     setBibSort(payload.bibSort);
     setSelectedTimelineBucketId(payload.timelineBucketId);
-    setBrowseMode(payload.browseMode);
-    setPageSize(payload.pageSize);
+    setStoredBrowseMode(payload.browseMode);
+    setStoredPageSize(payload.pageSize);
+    schedulePreferencesCloudSync();
   };
 
   const activeTabCounts = useMemo((): { filtered: number; total: number } | null => {

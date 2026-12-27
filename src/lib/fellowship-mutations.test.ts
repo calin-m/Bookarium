@@ -247,4 +247,91 @@ describe('fellowship-mutations', () => {
       '22222222-2222-4222-8222-222222222222'
     );
   });
+
+  it('maps invite RPC status error codes and rolls back accept/remove failures cleanly', async () => {
+    const statusExpectations: Array<{ status: string; match: RegExp }> = [
+      { status: 'already_connected', match: /already in your Reader Circle/i },
+      { status: 'already_pending', match: /already pending/i },
+      { status: 'rate_limited', match: /Too many Reader Circle invitations/i },
+      { status: 'self_invite', match: /cannot invite yourself/i },
+      { status: 'invalid_handle', match: /valid @username/i },
+      { status: 'not_found', match: /No scholar sanctuary found/i },
+    ];
+    for (const { status, match } of statusExpectations) {
+      mockCreateClient.mockReturnValueOnce({
+        rpc: vi.fn().mockResolvedValue({ data: [{ status }], error: null }),
+      });
+      const res = await state.inviteFellowByUsername('@other_reader');
+      expect(res.error?.message).toMatch(match);
+    }
+
+    const circle: ReaderCircleRow = {
+      id: 'c-rollback',
+      requester_id: '22222222-2222-4222-8222-222222222222',
+      requester_username: 'fellow_two',
+      requester_display_name: 'Fellow Two',
+      recipient_id: '11111111-1111-4111-8111-111111111111',
+      recipient_username: 'reader_one',
+      recipient_display_name: 'Reader One',
+      status: 'pending',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    state.circles = [circle];
+
+    // Thrown exception during respondToCircleInvite accept rolls back status to pending
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        update: () => ({
+          eq: () => Promise.reject(new Error('socket hangup')),
+        }),
+      }),
+    });
+    const acceptThrowRes = await state.respondToCircleInvite('c-rollback', 'accept');
+    expect(acceptThrowRes.error?.message).toBe('socket hangup');
+    expect(state.circles[0].status).toBe('pending');
+
+    // Full removeFellow failure before circle delete restores circle + symposium + pending progress
+    state.symposiums = [
+      {
+        id: 'sym-rb',
+        book_id: 1342,
+        book_title: 'Pride and Prejudice',
+        host_id: '11111111-1111-4111-8111-111111111111',
+        host_username: 'reader_one',
+        host_display_name: 'Reader One',
+        fellow_id: '22222222-2222-4222-8222-222222222222',
+        fellow_username: 'fellow_two',
+        fellow_display_name: 'Fellow Two',
+        status: 'active',
+        host_chapter: 1,
+        host_progress: 10,
+        fellow_chapter: 1,
+        fellow_progress: 12,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+    state.pendingSymposiumProgress = {
+      'sym-rb': {
+        chapterIndex: 2,
+        progressPct: 20,
+        status: 'active',
+        isHost: true,
+        updatedAt: '2026-01-02T00:00:00Z',
+      },
+    };
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        delete: () => ({
+          eq: () => Promise.resolve({ error: { message: 'circle delete failed' } }),
+        }),
+      }),
+    });
+    const removeFailRes = await state.removeFellow('c-rollback');
+    expect(removeFailRes.error?.message).toBe('circle delete failed');
+    expect(state.circles).toHaveLength(1);
+    expect(state.symposiums).toHaveLength(1);
+    expect(state.pendingSymposiumProgress['sym-rb']).toBeDefined();
+  });
 });

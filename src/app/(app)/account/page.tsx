@@ -587,11 +587,9 @@ function AccountDashboardContent() {
         mode={
           user
             ? activeTab
-            : isOffline
-              ? guestOfflineTab === 'preferences'
-                ? 'guest-preferences'
-                : 'guest-habits'
-              : 'guest'
+            : guestOfflineTab === 'preferences'
+              ? 'guest-preferences'
+              : 'guest-habits'
         }
         pendingInvitesCount={pendingInvitesCount}
         accoladeCategory={accoladeCategory}

@@ -14,7 +14,17 @@ import {
 } from '@/config/reader-config';
 import type { AppTheme } from '@/stores/useThemeStore';
 import {
+  DEFAULT_BOOKSHELF_VIEW_MODE,
+  DEFAULT_CATALOG_PAGE_SIZE,
+  DEFAULT_CATALOG_VIEW_MODE,
+  DEFAULT_COMPENDIUM_BROWSE_MODE,
+  DEFAULT_COMPENDIUM_PAGE_SIZE,
   DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
+  type BookshelfViewMode,
+  type CatalogPageSizePref,
+  type CatalogViewModePref,
+  type CompendiumBrowseModePref,
+  type CompendiumPageSizePref,
   type OfflineStorageLimitPreset,
 } from '@/stores/usePreferencesStore';
 import type {
@@ -26,6 +36,7 @@ import type {
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { AccountNarrationSubPanel } from './AccountNarrationSubPanel';
 import { AccountTypographySubPanel } from './AccountTypographySubPanel';
+import { AccountLibraryDefaultsSubPanel } from './AccountLibraryDefaultsSubPanel';
 import { OfflineStorageLimitCard } from './OfflineStorageLimitCard';
 
 export interface AccountPreferencesSectionProps {
@@ -53,6 +64,18 @@ export interface AccountPreferencesSectionProps {
   onSpoilerShieldChange?: (enabled: boolean) => void;
   exitBookmarkReminderEnabled?: boolean;
   onExitBookmarkReminderChange?: (enabled: boolean) => void;
+
+  // Library & Browsing Presentation Defaults
+  catalogViewMode?: CatalogViewModePref;
+  onCatalogViewModeChange?: (mode: CatalogViewModePref) => void;
+  catalogPageSize?: CatalogPageSizePref;
+  onCatalogPageSizeChange?: (size: CatalogPageSizePref) => void;
+  bookshelfViewMode?: BookshelfViewMode;
+  onBookshelfViewModeChange?: (mode: BookshelfViewMode) => void;
+  compendiumBrowseMode?: CompendiumBrowseModePref;
+  onCompendiumBrowseModeChange?: (mode: CompendiumBrowseModePref) => void;
+  compendiumPageSize?: CompendiumPageSizePref;
+  onCompendiumPageSizeChange?: (size: CompendiumPageSizePref) => void;
 
   // Read-Aloud & Audio Narration Preferences
   speechRate: number;
@@ -106,6 +129,16 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
   onSpoilerShieldChange = () => {},
   exitBookmarkReminderEnabled = true,
   onExitBookmarkReminderChange,
+  catalogViewMode = DEFAULT_CATALOG_VIEW_MODE,
+  onCatalogViewModeChange = () => {},
+  catalogPageSize = DEFAULT_CATALOG_PAGE_SIZE,
+  onCatalogPageSizeChange = () => {},
+  bookshelfViewMode = DEFAULT_BOOKSHELF_VIEW_MODE,
+  onBookshelfViewModeChange = () => {},
+  compendiumBrowseMode = DEFAULT_COMPENDIUM_BROWSE_MODE,
+  onCompendiumBrowseModeChange = () => {},
+  compendiumPageSize = DEFAULT_COMPENDIUM_PAGE_SIZE,
+  onCompendiumPageSizeChange = () => {},
   speechRate,
   onSpeechRateChange,
   speechVoiceURI,
@@ -354,6 +387,20 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
           />
         </div>
       </div>
+
+      {/* Standalone Card: Library & Browsing Defaults */}
+      <AccountLibraryDefaultsSubPanel
+        catalogViewMode={catalogViewMode}
+        onCatalogViewModeChange={onCatalogViewModeChange}
+        catalogPageSize={catalogPageSize}
+        onCatalogPageSizeChange={onCatalogPageSizeChange}
+        bookshelfViewMode={bookshelfViewMode}
+        onBookshelfViewModeChange={onBookshelfViewModeChange}
+        compendiumBrowseMode={compendiumBrowseMode}
+        onCompendiumBrowseModeChange={onCompendiumBrowseModeChange}
+        compendiumPageSize={compendiumPageSize}
+        onCompendiumPageSizeChange={onCompendiumPageSizeChange}
+      />
 
       {/* Standalone Card: Read-Aloud Studio */}
       <div className="bg-card border border-border rounded-3xl p-5 sm:p-6 lg:p-8 shadow-xs">

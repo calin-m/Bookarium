@@ -1,8 +1,8 @@
 /**
  * @module src/stores/usePreferencesStore
- * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb` & `bookshelfViewMode`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
- * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings, and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union) / `DEFAULT_BOOKSHELF_VIEW_MODE`, and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
- * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` and `bookshelfViewMode` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
+ * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`, library browsing defaults `bookshelfViewMode`/`catalogViewMode`/`catalogPageSize`/`compendiumBrowseMode`/`compendiumPageSize`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
+ * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings (`speechVoiceURI` kept strictly device-local so OS Web Speech URIs never collide across devices), library browsing defaults (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`), and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union), and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
+ * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` and `speechVoiceURI` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
  * @rationale Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
  * @adr ADR-009, ADR-018, ADR-072, ADR-080, ADR-089
  */
@@ -59,8 +59,16 @@ export function formatOfflineStorageBytes(bytes: number): string {
 }
 
 export type BookshelfViewMode = 'shelf' | 'grid';
+export type CatalogViewModePref = 'grid' | 'shelf';
+export type CatalogPageSizePref = 6 | 12 | 24;
+export type CompendiumBrowseModePref = 'pagination' | 'load_more';
+export type CompendiumPageSizePref = 12 | 24 | 48;
 
 export const DEFAULT_BOOKSHELF_VIEW_MODE: BookshelfViewMode = 'shelf';
+export const DEFAULT_CATALOG_VIEW_MODE: CatalogViewModePref = 'grid';
+export const DEFAULT_CATALOG_PAGE_SIZE: CatalogPageSizePref = 12;
+export const DEFAULT_COMPENDIUM_BROWSE_MODE: CompendiumBrowseModePref = 'pagination';
+export const DEFAULT_COMPENDIUM_PAGE_SIZE: CompendiumPageSizePref = 24;
 
 export interface ScholarPreferencesSnapshot {
   theme: AppTheme;
@@ -74,10 +82,14 @@ export interface ScholarPreferencesSnapshot {
   pageTransition?: ReaderPageTransition;
   spoilerShieldEnabled: boolean;
   speechRate: number;
-  speechVoiceURI: string | null;
   speechAutoPageAdvance: boolean;
   speechHighlightEnabled: boolean;
   exitBookmarkReminderEnabled?: boolean;
+  bookshelfViewMode: BookshelfViewMode;
+  catalogViewMode: CatalogViewModePref;
+  catalogPageSize: CatalogPageSizePref;
+  compendiumBrowseMode: CompendiumBrowseModePref;
+  compendiumPageSize: CompendiumPageSizePref;
 }
 
 export interface PreferencesState {
@@ -105,9 +117,17 @@ export interface PreferencesState {
   offlineStorageLimitMb: OfflineStorageLimitPreset;
   setOfflineStorageLimitMb: (limit: OfflineStorageLimitPreset) => void;
 
-  // Device-Local Bookshelf Presentation Mode ('shelf' spine rack | 'grid' book cards; never cloud-synced)
+  // Library & Browsing Presentation Defaults (cloud-synced via profiles.preferences JSONB)
   bookshelfViewMode: BookshelfViewMode;
   setBookshelfViewMode: (mode: BookshelfViewMode) => void;
+  catalogViewMode: CatalogViewModePref;
+  setCatalogViewMode: (mode: CatalogViewModePref) => void;
+  catalogPageSize: CatalogPageSizePref;
+  setCatalogPageSize: (size: CatalogPageSizePref) => void;
+  compendiumBrowseMode: CompendiumBrowseModePref;
+  setCompendiumBrowseMode: (mode: CompendiumBrowseModePref) => void;
+  compendiumPageSize: CompendiumPageSizePref;
+  setCompendiumPageSize: (size: CompendiumPageSizePref) => void;
 
   // User Saved Custom Default Preset & Cloud Sync Timestamp
   customDefaults: ScholarPreferencesSnapshot | null;
@@ -151,6 +171,18 @@ export const usePreferencesStore = create<PreferencesState>()(
       bookshelfViewMode: DEFAULT_BOOKSHELF_VIEW_MODE,
       setBookshelfViewMode: (mode: BookshelfViewMode) =>
         set({ bookshelfViewMode: mode }),
+      catalogViewMode: DEFAULT_CATALOG_VIEW_MODE,
+      setCatalogViewMode: (mode: CatalogViewModePref) =>
+        set({ catalogViewMode: mode }),
+      catalogPageSize: DEFAULT_CATALOG_PAGE_SIZE,
+      setCatalogPageSize: (size: CatalogPageSizePref) =>
+        set({ catalogPageSize: size }),
+      compendiumBrowseMode: DEFAULT_COMPENDIUM_BROWSE_MODE,
+      setCompendiumBrowseMode: (mode: CompendiumBrowseModePref) =>
+        set({ compendiumBrowseMode: mode }),
+      compendiumPageSize: DEFAULT_COMPENDIUM_PAGE_SIZE,
+      setCompendiumPageSize: (size: CompendiumPageSizePref) =>
+        set({ compendiumPageSize: size }),
 
       customDefaults: null,
       preferencesUpdatedAt: null,
@@ -166,6 +198,10 @@ export const usePreferencesStore = create<PreferencesState>()(
           speechHighlightEnabled: true,
           offlineStorageLimitMb: DEFAULT_OFFLINE_STORAGE_LIMIT_MB,
           bookshelfViewMode: DEFAULT_BOOKSHELF_VIEW_MODE,
+          catalogViewMode: DEFAULT_CATALOG_VIEW_MODE,
+          catalogPageSize: DEFAULT_CATALOG_PAGE_SIZE,
+          compendiumBrowseMode: DEFAULT_COMPENDIUM_BROWSE_MODE,
+          compendiumPageSize: DEFAULT_COMPENDIUM_PAGE_SIZE,
           customDefaults: null,
           preferencesUpdatedAt: null,
         }),

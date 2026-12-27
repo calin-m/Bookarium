@@ -215,12 +215,12 @@ describe('offline-cover-cache', () => {
     });
 
     cache.warmCoverCache(7);
-    await new Promise((r) => setTimeout(r, 25));
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
     // Cooldown prevents immediate retry until resetCoverWarmState()
     cache.warmCoverCache(8);
-    await new Promise((r) => setTimeout(r, 15));
+    await Promise.resolve();
+    await Promise.resolve();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
     cache.resetCoverWarmState();
@@ -228,7 +228,81 @@ describe('offline-cover-cache', () => {
       new Response(makeJpegBlob(), { status: 200, headers: { 'content-type': 'image/jpeg' } })
     );
     cache.warmCoverCache(8);
-    await new Promise((r) => setTimeout(r, 25));
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+  });
+
+  it('aborts queue drain offline, falls back on invalid Retry-After header, rejects non-raster blobs, and survives IDB write errors', async () => {
+    const { db, stores } = createFakeIdb();
+    const originalOnline = navigator.onLine;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const cache = createOfflineCoverCache({
+      openDB: async () => db,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 10,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async (id) =>
+        (stores.get('offline_books')!.get(id) as { byteSize: number; coverBlob?: Blob }) ?? null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    // 1. Offline mode clears queue without fetching
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    cache.warmCoverCache(11);
+    await Promise.resolve();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. Online with invalid Retry-After header triggers default cooldown fallback
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    fetchSpy.mockResolvedValueOnce(
+      new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': 'not-a-number' } })
+    );
+    cache.warmCoverCache(12);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+
+    // 3. Rejects spoofed HTML/non-raster responses during warmCoverCache
+    cache.resetCoverWarmState();
+    fetchSpy.mockResolvedValueOnce(
+      new Response('<html>outage</html>', { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    );
+    cache.warmCoverCache(13);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(stores.get('cover_cache')!.has(13)).toBe(false);
+
+    // 4. patchOfflineBookCover propagates IDB put onerror rejection cleanly
+    stores.get('offline_books')!.set(99, { bookId: 99, byteSize: 50 });
+    const failingDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => ({
+        objectStore: () => ({
+          put: () => {
+            const req: { onsuccess: (() => void) | null; onerror: ((e?: unknown) => void) | null; error: Error } = {
+              onsuccess: null,
+              onerror: null,
+              error: new Error('Disk full'),
+            };
+            queueMicrotask(() => req.onerror?.({ target: { error: req.error } }));
+            return req;
+          },
+        }),
+      }),
+    } as unknown as IDBDatabase;
+    const errorCache = createOfflineCoverCache({
+      openDB: async () => failingDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 10,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [99],
+      getOfflineBookRecord: async () => ({ bookId: 99, byteSize: 50 }),
+      notifyOfflineStorageChanged: () => {},
+    });
+    try {
+      await expect(errorCache.patchOfflineBookCover(99, makeJpegBlob())).rejects.toThrow('Disk full');
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnline });
+    }
   });
 });

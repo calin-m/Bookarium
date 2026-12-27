@@ -253,7 +253,7 @@ describe('useMobileViewSwipe', () => {
     expect(onViewChange).toHaveBeenCalledWith('compendium');
   });
 
-  it('ignores swipe originating on inputs, horizontal scrollers, or dialogs', () => {
+  it('ignores swipe originating on focused inputs/textareas, horizontal scrollers, or dialogs while allowing unfocused fields and native selects', () => {
     const onViewChange = vi.fn();
     const { result } = renderHook(() =>
       useMobileViewSwipe({
@@ -262,23 +262,58 @@ describe('useMobileViewSwipe', () => {
       })
     );
 
-    // Target inside input
-    const input = document.createElement('input');
+    // Unfocused input permits horizontal swipe
+    const unfocusedInput = document.createElement('input');
+    document.body.appendChild(unfocusedInput);
     act(() => {
-      result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, input));
+      result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, unfocusedInput));
       vi.advanceTimersByTime(100);
-      result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, input));
+      result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, unfocusedInput));
+    });
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
+    onViewChange.mockClear();
+
+    // Focused input suppresses horizontal swipe
+    unfocusedInput.focus();
+    act(() => {
+      result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, unfocusedInput));
+      vi.advanceTimersByTime(100);
+      result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, unfocusedInput));
     });
     expect(onViewChange).not.toHaveBeenCalled();
+    document.body.removeChild(unfocusedInput);
 
-    // Target inside textarea
+    // Unfocused textarea permits horizontal swipe; focused textarea suppresses it
     const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    act(() => {
+      result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, textarea));
+      vi.advanceTimersByTime(100);
+      result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, textarea));
+    });
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
+    onViewChange.mockClear();
+
+    textarea.focus();
     act(() => {
       result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, textarea));
       vi.advanceTimersByTime(100);
       result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, textarea));
     });
     expect(onViewChange).not.toHaveBeenCalled();
+    document.body.removeChild(textarea);
+
+    // Native select permits horizontal swipe (no horizontal drag gesture)
+    const select = document.createElement('select');
+    document.body.appendChild(select);
+    act(() => {
+      result.current.handleTouchStart(createTouchEvent('touchstart', { clientX: 500, clientY: 300 }, select));
+      vi.advanceTimersByTime(100);
+      result.current.handleTouchEnd(createTouchEvent('touchend', { clientX: 400, clientY: 300 }, select));
+    });
+    expect(onViewChange).toHaveBeenCalledWith('compendium');
+    onViewChange.mockClear();
+    document.body.removeChild(select);
 
     // Target with data-no-swipe attribute
     const protectedDiv = document.createElement('div');

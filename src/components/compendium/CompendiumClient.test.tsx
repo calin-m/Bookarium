@@ -587,21 +587,27 @@ describe('CompendiumClient', () => {
     });
     expect(mockPush).toHaveBeenCalledWith('/?dir=backward');
 
-    // A-Z Alphabet jump bar suppresses swipes via data-no-swipe="true"
+    // Wrapped A-Z Alphabet jump bar permits horizontal swipes (no data-no-swipe)
     mockPush.mockClear();
     const alphabetBar = screen.getByLabelText('Filter authors by initial letter');
-    expect(alphabetBar).toHaveAttribute('data-no-swipe', 'true');
-    fireEvent.touchStart(alphabetBar, {
+    expect(alphabetBar).not.toHaveAttribute('data-no-swipe');
+    const letterButton = screen.getByRole('button', { name: 'A' });
+    fireEvent.touchStart(letterButton, {
       touches: [{ clientX: 500, clientY: 300 }],
       changedTouches: [{ clientX: 500, clientY: 300 }],
     });
-    fireEvent.touchEnd(alphabetBar, {
+    fireEvent.touchEnd(letterButton, {
       touches: [],
       changedTouches: [{ clientX: 380, clientY: 300 }],
     });
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith('/bookshelf?dir=forward');
+
+    // Directory tab scrubber & floating bottom dock remain swipe-guarded
+    expect(screen.getByLabelText('Compendium directory tabs')).toHaveAttribute('data-no-swipe');
+    expect(screen.getByTestId('compendium-bottom-dock').closest('[data-no-swipe="true"]')).not.toBeNull();
 
     // Opening filter drawer suppresses swipes
+    mockPush.mockClear();
     fireEvent.click(screen.getByTestId('compendium-dock-filters-btn'));
     fireEvent.touchStart(mainEl, {
       touches: [{ clientX: 500, clientY: 300 }],

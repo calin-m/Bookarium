@@ -1489,4 +1489,84 @@ describe('bookshelf-cloud-sync', () => {
       '/api/books/content?id=1342&type=epub'
     );
   });
+
+  it('preserves unsynced bookshelf state when upsertBookshelfItemsAndReconcile fails via select error, non-select fallback, or thrown exception', async () => {
+    const localBook = {
+      id: 4242,
+      title: 'Unsynced Classic',
+      authors: [{ name: 'Author, Test', birth_year: 1800, death_year: 1850 }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 10,
+    };
+
+    const makeMock = (upsertImpl: () => unknown) => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === 'bookshelves') {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () =>
+                  Promise.resolve({
+                    data: [{ id: 's-def', user_id: 'u-up-err', name: 'General', is_default: true }],
+                    error: null,
+                  }),
+              }),
+            }),
+          };
+        }
+        if (table === 'bookshelf_items') {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => Promise.resolve({ data: [], error: null }),
+              }),
+            }),
+            upsert: upsertImpl,
+          };
+        }
+        if (table === 'user_favorites') {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => Promise.resolve({ data: [], error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+        };
+      });
+    };
+
+    // 1. .upsert().select() returning error skips advancing lastBookshelfSyncAt
+    state.savedBooks = [localBook];
+    state.lastBookshelfSyncAt = null;
+    makeMock(() => ({
+      select: () => Promise.resolve({ data: null, error: { message: 'insert denied' } }),
+    }));
+    await executeBookshelfCloudSync('u-up-err', get, set);
+    expect(state.lastBookshelfSyncAt).toBeNull();
+    expect(state.savedBooks.map((b) => b.id)).toEqual([4242]);
+
+    // 2. Non-select() upsert throwing an exception skips advancing lastBookshelfSyncAt
+    state.savedBooks = [localBook];
+    state.lastBookshelfSyncAt = null;
+    makeMock(() => Promise.reject(new Error('network reset')));
+    await executeBookshelfCloudSync('u-up-err', get, set);
+    expect(state.lastBookshelfSyncAt).toBeNull();
+
+    // 3. Non-select() upsert returning { error: null } falls back to safeSelectByUser and advances sync timestamp
+    state.savedBooks = [localBook];
+    state.lastBookshelfSyncAt = null;
+    makeMock(() => Promise.resolve({ error: null }));
+    await executeBookshelfCloudSync('u-up-err', get, set);
+    expect(state.lastBookshelfSyncAt).not.toBeNull();
+  });
 });

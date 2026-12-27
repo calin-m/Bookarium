@@ -7,8 +7,56 @@ const rootDir = path.resolve(__dirname, '..');
 const changelogPath = path.join(rootDir, 'CHANGELOG.md');
 const readmePath = path.join(rootDir, 'README.md');
 
+// Pending changes accumulated between explicit `npm run release:cut` releases
+const UNRELEASED = {
+  title: '',
+  sections: {
+    Added: [
+      'Add `UNRELEASED` changelog buffer and `npm run release:cut` (`scripts/cut-release.js` + `scripts/cut-release.test.ts`) automating SemVer bump computation (`--auto`/`patch`/`minor`/`major`), active-release archiving, and 6-file version sync, plus guarded 3-job `release.yml` auto-publishing on `master` push (`check-release` → `verify` → `publish`) (`ADR-079`).',
+      'Add pure-Node `node:vm` Service Worker runtime suite (`src/test/service-worker.test.ts`, bumping total suites from `460` → `461`) executing live `public/sw.js` across `install`/`activate`/`message`/`fetch` security and offline boundaries, and close high-risk branch coverage gaps across `useAuthStore.test.ts`, `epub-reader.test.ts`, `offline-storage.test.ts`, `offline-cover-cache.test.ts`, `AccountDeleteModal.test.tsx`, `confirm-deletion/page.test.tsx`, `auth/callback/route.test.ts`, `middleware.test.ts`, `r2-client.test.ts`, and `api-utils.test.ts` (`ADR-080`).',
+      'Extract Pass 0.5 secret/Trojan-Source/JWT/env/client→server AST scanner from `scripts/verify-build.js` into `scripts/lib/verify/pass05-secret-scanner.js` (shell-free `execFileSync`) with co-located `scripts/lib/verify/pass05-secret-scanner.test.ts`, add `scripts/approval-gate.test.ts` and `scripts/open-browser.test.ts` (shrinking `STANDALONE_RUNNER_SCRIPTS` from `10` → `8`, promoting `pass05-secret-scanner.js` into `TIER_4_CONTRACTED_MODULES` `100` → `101` / `267` → `268`, and raising total suites from `461` → `464`) (`ADR-073`, `ADR-079`, `ADR-081`).',
+      'Close high-ROI UX, sync, and thin-suite coverage gaps across `11` existing `src/` Vitest suites (`ReaderFooter.test.tsx`, `reader-layout-utils.test.ts`, `fellowship-mutations.test.ts`, `reader-cloud-sync.test.ts`, `bookshelf-cloud-sync.test.ts`, `providers.test.tsx`, `useAuthModalController.test.ts`, `useNotebookViewController.test.ts`, `ReaderOverlaysHost.test.tsx`, `useReaderSpeechOrchestrator.test.ts`, and `AppShellChromeProvider.test.tsx`) (`ADR-080`).',
+    ],
+    Changed: [
+      'Decouple `scripts/generate-roadmap.js` (`ROADMAP.md`) from future SemVer locks into completed (`M10`–`M11`, backfilling `/compendium` Reference Atlas & 19-Key Preferences + Profile Cache Revalidation) and `Horizon: Next`/`Later` (`M12`–`M13`) AST-verified milestones; trim `syncReleaseVersionFiles()` and `ci.yml`/`.husky/pre-commit` parity from 9 files to 6 (removing patch churn from `release.yml`, `bug_report.yml`, and `docs/GITHUB_ACTIONS.md`); add `Stage 0d` Roadmap governance prompt; and relax Pass 5 Gate 8 (`[Unreleased]`-aware parsing, `>= 1` bullets/release, full-changelog `latestAdrId` lookup unblocking `2.10.0` MINOR bumps) (`ADR-079`, `ADR-081`).',
+      'Harden Vitest harness isolation (`src/test/setup.ts` `animate()` timer draining, `vi.restoreAllMocks()` across `6` leaking suites, Zustand store resets across `4` suites, and replacing wall-clock `setTimeout` sleeps in `3` suites), align `src/mocks/handlers.ts` with live API routes (additive `/api/books` envelope, `?author_slug=`, `type=epub|html_zip`, `55179` `404 { availableFormat }`, strict non-whitespace translation IDs, and `/api/profiles/card`, `/og/books/:file`, `/auth/callback` mocks), eliminate single-test bottlenecks in `sync-utils.test.ts` and `epub-reader.test.ts`, and route `10` pure-Node suites out of `jsdom` (`vitest.config.mts`, `scripts/lib/ast/architecture-catalogs.js`) (`ADR-079`, `ADR-080`).',
+    ],
+    Refactored: [],
+    Fixed: [
+      'Pass `--latest=false` on `catalog-sync.yml` `gh release create catalog-cache` so the permanent data-snapshot release never displaces official `vX.Y.Z` app releases as GitHub\'s "Latest" badge (`ADR-079`).',
+    ],
+    Security: [],
+  },
+};
+
 // Exhaustive milestone catalog adhering to Keep a Changelog 1.0.0 & SemVer
 const ACTIVE_RELEASES = [
+  {
+    version: '2.9.205',
+    date: '2026-12-26',
+    title: 'User Settings Completeness, Resilient Preferences Sync & Public Profile Cache Revalidation',
+    sections: {
+      Added: [
+        'Add authenticated, same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, `profileRevalidateRateLimiter`: `20 req/min`, CSRF-checked, deriving caller handle via `get_own_profile()` + optional validated `previousUsername`) to surgically evict `serverProfileCache` (`evictServerProfileCache`), `scholar-profile:<handle>` / `scholar-card:<handle>` Data Cache tags (`{ expire: 0 }`), and `/u/<handle>` layout caches; add zero-network cross-tab `storage` preference sync (`src/lib/preferences-cross-tab.ts`, mounted in `src/app/providers.tsx`); and add `<AccountLibraryDefaultsSubPanel />` exposing cloud-synced Catalog (`grid`/`shelf`, `6`/`12`/`24`), Bookshelf (`shelf`/`grid`), and Compendium (`pagination`/`load_more`, `12`/`24`/`48`) defaults inside `/account` (`ADR-022`, `ADR-033`, `ADR-080`, `ADR-086`, `ADR-093`).',
+      ],
+      Changed: [
+        'Lower `/api/profiles/card` public Edge TTL from `24h` to `5m` (`max-age=300, s-maxage=300, stale-while-revalidate=3600`, `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`) while retaining `24h` Edge shielding on neutral/private fallbacks; expand `ScholarPreferencesSnapshot` to `19` cloud-synced keys (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`) while keeping `speechVoiceURI` strictly device-local across `usePreferencesStore`, `preferences-sync.ts`, `ConnectedAccountPreferencesSection.tsx`, and `BookReaderClient.tsx`; and expose the Guest Preferences & Local Habits workspace (`guest-online-workspace` + bottom dock) to online guests in `AccountGuestWorkspace.tsx` and `account/page.tsx` without duplicating `OfflineStorageLimitCard` (`ADR-033`, `ADR-069`, `ADR-072`, `ADR-080`, `ADR-086`).',
+      ],
+      Fixed: [
+        'Wire `clearPublicScholarProfileCache()` into `auth-profile-sync.ts` public/visibility mutations and `useAuthStore.ts` `clearLocalUserStores()`, and enqueue transient online preferences-only write failures (`isPreferencesOnlyPayload`) into `pendingProfileUpdates` with `profileSyncController.invalidateCooldown(user.id)` so reconnect and visibility syncs recover cleanly (`ADR-033`, `ADR-072`, `ADR-086`).',
+      ],
+    },
+  },
+  {
+    version: '2.9.204',
+    date: '2026-12-26',
+    title: 'Compendium Touch-Swipe Ergonomics & Mobile Filter-Bar Parity',
+    sections: {
+      Fixed: [
+        'Remove unnecessary `data-no-swipe="true"` guards from the wrapped A–Z initial-letter jump bar (`CompendiumDirectoryFilterBar.tsx`) and outer `CompendiumAuthorStats.tsx` `<section>` (keeping `EditorialUnderlineTabs` and `CompendiumBottomDock` protected), refine `useMobileViewSwipe.ts` (`isSwipeSuppressedTarget`) so native `<select>` controls and unfocused `<input>`/`<textarea>` elements permit horizontal view swipes while actively focused text fields still guard selection drags, and hide the inline `compendium-filter-form` on `< 640px` viewports (`hidden sm:flex`) for responsive parity with Bookshelf, Notebook, and Bookmarks via the always-visible `CompendiumBottomDock` + `CompendiumFilterDrawer` (`ADR-080`, `ADR-093`).',
+      ],
+    },
+  },
   {
     version: '2.9.203',
     date: '2026-12-26',
@@ -580,6 +628,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 `;
 
+  const hasUnreleased =
+    UNRELEASED &&
+    UNRELEASED.sections &&
+    Object.values(UNRELEASED.sections).some(
+      (items) => Array.isArray(items) && items.length > 0
+    );
+
+  if (hasUnreleased) {
+    content += `\n## [Unreleased]\n`;
+    if (UNRELEASED.title) {
+      content += `### *${UNRELEASED.title}*\n\n`;
+    }
+    for (const [sectionName, items] of Object.entries(UNRELEASED.sections)) {
+      if (Array.isArray(items) && items.length > 0) {
+        content += `### ${sectionName}\n`;
+        for (const item of items) {
+          content += `- ${item}\n`;
+        }
+        content += '\n';
+      }
+    }
+  }
+
   for (const rel of RELEASES) {
     content += `\n## [${rel.version}] - ${rel.date}\n`;
     if (rel.title) {
@@ -744,47 +815,6 @@ function syncReleaseVersionFiles() {
       fs.writeFileSync(secPath, updatedSec, 'utf-8');
     }
   }
-
-  // 4. .github/workflows/release.yml
-  const releaseWfPath = path.join(rootDir, '.github', 'workflows', 'release.yml');
-  if (fs.existsSync(releaseWfPath)) {
-    const rawWf = fs.readFileSync(releaseWfPath, 'utf-8');
-    const updatedWf = rawWf
-      .replace(
-        /description:\s*'Release version tag \(e\.g\. v[^']+\)'/,
-        `description: 'Release version tag (e.g. v${ver})'`
-      )
-      .replace(/default:\s*'v[^']+'/, `default: 'v${ver}'`);
-    if (updatedWf !== rawWf) {
-      fs.writeFileSync(releaseWfPath, updatedWf, 'utf-8');
-    }
-  }
-
-  // 5. .github/ISSUE_TEMPLATE/bug_report.yml
-  const bugReportTplPath = path.join(rootDir, '.github', 'ISSUE_TEMPLATE', 'bug_report.yml');
-  if (fs.existsSync(bugReportTplPath)) {
-    const rawBugTpl = fs.readFileSync(bugReportTplPath, 'utf-8');
-    const updatedBugTpl = rawBugTpl.replace(
-      /placeholder:\s*"e\.g\.\s*v[^,\s"]+,/,
-      `placeholder: "e.g. v${ver},`
-    );
-    if (updatedBugTpl !== rawBugTpl) {
-      fs.writeFileSync(bugReportTplPath, updatedBugTpl, 'utf-8');
-    }
-  }
-
-  // 6. docs/GITHUB_ACTIONS.md
-  const ghaDocPath = path.join(rootDir, 'docs', 'GITHUB_ACTIONS.md');
-  if (fs.existsSync(ghaDocPath)) {
-    const rawGhaDoc = fs.readFileSync(ghaDocPath, 'utf-8');
-    const updatedGhaDoc = rawGhaDoc.replace(
-      /(`workflow_dispatch` with required `tag` string \(default `'v)[^']+('`,)/,
-      `$1${ver}$2`
-    );
-    if (updatedGhaDoc !== rawGhaDoc) {
-      fs.writeFileSync(ghaDocPath, updatedGhaDoc, 'utf-8');
-    }
-  }
 }
 
 if (require.main === module) {
@@ -794,6 +824,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  UNRELEASED,
+  ACTIVE_RELEASES,
   RELEASES,
   syncReleaseVersionFiles,
   generateChangelog,

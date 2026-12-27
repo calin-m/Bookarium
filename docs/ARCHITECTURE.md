@@ -3,7 +3,7 @@
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Fast Subsystem Index**: For a compact 1-page lookup mapping subsystems to entrypoints, modules, tables/RPCs, diagrams, ADRs, and tests, see [`CODEBASE_MAP.md`](CODEBASE_MAP.md).  
 > **Last Synchronized**: `2026-12-26`  
-> **Topology Health**: `411` Modules Analyzed • `2051` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `414` Modules Analyzed • `2070` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -22,14 +22,14 @@ flowchart TD
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]
-        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 15-Key Prefs • 7-Store RLS Sync)"]
+        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 19-Key Prefs • 7-Store RLS Sync)"]
         OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 250 MiB default • 300 covers)")]
         TanStack["🔄 TanStack Query v5 Layer\n(useBooks SSR initialData • useBookContent • useRichBookArchive • useBookTranslations)"]
     end
 
     subgraph EdgeLayer ["Vercel Global Edge, Proxy & Serverless Routes (dub1)"]
         RootProxy["🛡️ Root Proxy (src/proxy.ts)\n(Matched (app) HTML/Auth Routes • Excludes /api/books/content & (public) Hubs • Scraper 403 • CSP Nonce)"]
-        ApiCatalog["⚡ Catalog, Taxonomies & 24h ISR Discovery Hubs\n(/ • (public) 24h ISR /genres*../languages/* • /api/books • /api/books/taxonomies • /api/books/translations • /api/profiles/card • Sitemap)"]
+        ApiCatalog["⚡ Catalog, Taxonomies & 24h ISR Discovery Hubs\n(/ • (public) 24h ISR /genres*../languages/* • /api/books • /api/books/taxonomies • /api/books/translations • /api/profiles/card & /revalidate • Sitemap)"]
         ApiContent["📦 Non-OG R2 Proxy, OG Cards & Auth Gateways\n(/api/books/content [Life+100 Vary] • /covers/[file] • /og/books/[file] • public/og/site.png • /auth/callback)"]
         PolicyEngine["⚖️ Multi-Jurisdiction & Safety Engine\n(US 1930, Life+70/80/100 • Joint/Translator • 24h LRU • Advisories)"]
         CuratedFallback["📚 Curated Fallback Archive\n(featured-books.ts • 27 Classics)"]
@@ -98,7 +98,7 @@ Bookarium enforces a deterministic 7-stage quality assurance pipeline (`scripts/
 | **Pass 2** | MSW Server & React Query Validation | `vitest run src/hooks/queries src/app/api` | Validates edge proxy routes, rate limiters, and TanStack Query hooks against MSW |
 | **Pass 3** | Unit & Integration Test Suites | `vitest run --coverage` | Tiered 95/95/92/85% coverage floor across all co-located suites |
 | **Pass 4** | Living AST Documentation Sync | `docs:sync` toolchain | Auto-generates living `ARCHITECTURE.md` hub, `7` `docs/architecture/*.md` subsystem specs, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `GUTENBERG_PARSER.md`, `SYSTEM_CONTRACTS.md` + `6` `docs/contracts/*.md` slices, `ROADMAP.md`, `CHANGELOG.md`, `QUALITY_AUDIT_REPORT.md`, and synced blocks inside `README.md`, `docs/GITHUB_ACTIONS.md`, and `docs/PIPELINE_GUIDE.md` |
-| **Pass 5** | ADR, Schema, Inventory, Doc Parity & Test Co-Location | Markdown/SQL/TS AST & filesystem co-location verification | Validates contiguous ADR sequence & 4-field schema, 19 mandatory governance docs, bidirectional `docs/ARCHITECTURE.md`<->`docs/architecture/*.md` TOC & corpus parity, circular `SECURITY.md` symbol/table/feed parity (`auditSecurityDocumentationParity`), dynamic `/privacy`/`/terms`/`/copyright`/`AccountDeleteModal` technical & erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams (`validateMermaidDiagramsInMarkdown`), `@scope`/`@invariant`/`@adr` behavioral contracts across 263 Tier-1..Tier-4 protected modules + bidirectional `docs/SYSTEM_CONTRACTS.md` heading/count parity, semantic command/metric/workflow-count parity, dead-path & `18`-map orphaned generator lookup key checks, placeholder-prose guards, 1:1 `src/`<->architecture corpus inventory, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% 1:1 co-located `.test.ts(x)` suites across `src/` & CLI/AST scripts |
+| **Pass 5** | ADR, Schema, Inventory, Doc Parity & Test Co-Location | Markdown/SQL/TS AST & filesystem co-location verification | Validates contiguous ADR sequence & 4-field schema, 19 mandatory governance docs, bidirectional `docs/ARCHITECTURE.md`<->`docs/architecture/*.md` TOC & corpus parity, circular `SECURITY.md` symbol/table/feed parity (`auditSecurityDocumentationParity`), dynamic `/privacy`/`/terms`/`/copyright`/`AccountDeleteModal` technical & erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams (`validateMermaidDiagramsInMarkdown`), `@scope`/`@invariant`/`@adr` behavioral contracts across 268 Tier-1..Tier-4 protected modules + bidirectional `docs/SYSTEM_CONTRACTS.md` heading/count parity, semantic command/metric/workflow-count parity, dead-path & `18`-map orphaned generator lookup key checks, placeholder-prose guards, 1:1 `src/`<->architecture corpus inventory, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% 1:1 co-located `.test.ts(x)` suites across `src/` & CLI/AST scripts |
 | **Pass 6** | Code Quality, Custom AST Security Lint & Dead Code Audit | `eslint . --max-warnings 0` (`bookarium-security`) & Knip | Zero ESLint errors or warnings across Next.js, TypeScript, and 9 custom AST/taint security rules (`src/`, `scripts/`, `public/sw.js`, `next.config.ts` audited via Pass 0.75); zero dead files/exports |
 | **Pass 7** | Production Application Build & Live HTTP Smoke Probe | `next build` + `.next/routes-manifest.json` + loopback `next start` probe | Optimized production Next.js bundle compilation within byte budget, compiled security header parity (`X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`), and live runtime HTTP verification of headers, `400` SSRF/param blocking, and origin-locked `/auth/callback` redirects |
 

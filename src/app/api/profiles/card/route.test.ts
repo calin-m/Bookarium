@@ -115,7 +115,10 @@ describe('GET /api/profiles/card', () => {
     expect(darkNoStatsRes.status).toBe(200);
     expect(darkNoStatsRes.headers.get('Content-Type')).toContain('image/png');
     expect(darkNoStatsRes.headers.get('Cache-Control')).toBe(
-      'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
+      'public, max-age=300, s-maxage=300, stale-while-revalidate=3600'
+    );
+    expect(darkNoStatsRes.headers.get('Vercel-Cache-Tag')).toBe(
+      'scholar-card,scholar-card:jane_austen'
     );
     expect(darkNoStatsRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
 

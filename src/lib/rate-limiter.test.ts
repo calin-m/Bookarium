@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   InMemoryRateLimiter,
   booksApiRateLimiter,
@@ -8,6 +8,7 @@ import {
   bookCardRateLimiter,
   bookCoverRateLimiter,
   profileCardRateLimiter,
+  profileRevalidateRateLimiter,
   authCallbackRateLimiter,
 } from './rate-limiter';
 
@@ -19,6 +20,10 @@ describe('InMemoryRateLimiter', () => {
       windowMs: 1000,
       maxRequests: 3,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('allows requests within the configured max limit', () => {
@@ -187,6 +192,7 @@ describe('InMemoryRateLimiter', () => {
     bookCardRateLimiter.reset();
     bookCoverRateLimiter.reset();
     profileCardRateLimiter.reset();
+    profileRevalidateRateLimiter.reset();
     authCallbackRateLimiter.reset();
 
     expect(booksApiRateLimiter.check('ip-1').limit).toBe(60);
@@ -196,6 +202,7 @@ describe('InMemoryRateLimiter', () => {
     expect(bookCardRateLimiter.check('ip-1').limit).toBe(20);
     expect(bookCoverRateLimiter.check('ip-1').limit).toBe(90);
     expect(profileCardRateLimiter.check('ip-1').limit).toBe(20);
+    expect(profileRevalidateRateLimiter.check('ip-1').limit).toBe(20);
     expect(authCallbackRateLimiter.check('ip-1').limit).toBe(15);
 
     // Exhausting catalogTaxonomiesRateLimiter (60/min) does not starve booksApiRateLimiter
@@ -212,6 +219,7 @@ describe('InMemoryRateLimiter', () => {
     expect(bookCardRateLimiter.check('ip-1').success).toBe(false);
     expect(bookCoverRateLimiter.check('ip-1').success).toBe(true);
     expect(profileCardRateLimiter.check('ip-1').success).toBe(true);
+    expect(profileRevalidateRateLimiter.check('ip-1').success).toBe(true);
     expect(authCallbackRateLimiter.check('ip-1').success).toBe(true);
     expect(bookContentRateLimiter.check('ip-1').success).toBe(true);
   });

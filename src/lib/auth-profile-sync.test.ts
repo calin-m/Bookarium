@@ -43,6 +43,11 @@ vi.mock('@/stores/useFellowshipStore', () => ({
   },
 }));
 
+const mockClearPublicScholarProfileCache = vi.fn();
+vi.mock('@/hooks/usePublicScholarProfile', () => ({
+  clearPublicScholarProfileCache: () => mockClearPublicScholarProfileCache(),
+}));
+
 const mockEnrichFellowAnnotations = vi.fn();
 vi.mock('@/stores/useAnnotationStore', () => ({
   useAnnotationStore: {
@@ -245,5 +250,43 @@ describe('auth-profile-sync', () => {
     await state.syncWithCloud('user-profile-1', { minSyncIntervalMs: 15_000 });
     expect(mockRpc).toHaveBeenCalledTimes(2);
     expect(mockUpdate).toHaveBeenCalledWith({ display_name: 'Pending Override' });
+  });
+
+  it('clears public profile cache and triggers same-origin revalidation on public mutations, and queues transient preferences-only errors', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    state.profile = { ...sampleProfile, username: 'old_handle' };
+
+    const pubRes = await state.updateProfile({ is_public: false, bio: 'Updated bio' });
+    expect(pubRes.error).toBeNull();
+    expect(mockClearPublicScholarProfileCache).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/profiles/revalidate',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        body: JSON.stringify({ previousUsername: 'old_handle' }),
+      })
+    );
+
+    // Non-preference DB error must NOT be queued into pendingProfileUpdates
+    mockUpdateEq.mockResolvedValueOnce({ error: { message: 'duplicate username' } });
+    const dupRes = await state.updateProfile({ username: 'taken_handle' });
+    expect(dupRes.error?.message).toBe('duplicate username');
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    // Transient online preferences-only DB error MUST be queued + invalidate cooldown for recovery
+    const invalidateSpy = vi.spyOn(profileSyncController, 'invalidateCooldown');
+    mockUpdateEq.mockResolvedValueOnce({ error: { message: 'timeout' } });
+    const prefsPayload = { preferences: { updatedAt: '2026-12-26T00:00:00Z' } };
+    const prefErrRes = await state.updateProfile(prefsPayload);
+    expect(prefErrRes.error?.message).toBe('timeout');
+    expect(state.pendingProfileUpdates).toEqual({
+      userId: 'user-profile-1',
+      patch: expect.objectContaining(prefsPayload),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith('user-profile-1');
+
+    fetchSpy.mockRestore();
   });
 });

@@ -77,7 +77,12 @@ describe('preferences-sync', () => {
       expect(sanitized.columnWidth).toBe('wide');
       expect(sanitized.pageTransition).toBe('3d');
       expect(sanitized.speechRate).toBe(2.5);
-      expect(sanitized.speechVoiceURI).toBeNull();
+      expect('speechVoiceURI' in sanitized).toBe(false);
+      expect(sanitized.bookshelfViewMode).toBe('shelf');
+      expect(sanitized.catalogViewMode).toBe('grid');
+      expect(sanitized.catalogPageSize).toBe(12);
+      expect(sanitized.compendiumBrowseMode).toBe('pagination');
+      expect(sanitized.compendiumPageSize).toBe(24);
 
       expect(
         sanitizePreferencesSnapshot({ pageTransition: 'fade' }).pageTransition
@@ -146,10 +151,14 @@ describe('preferences-sync', () => {
           pageTransition: 'fade',
           spoilerShieldEnabled: false,
           speechRate: 1.25,
-          speechVoiceURI: 'Google UK English Female',
           speechAutoPageAdvance: false,
           speechHighlightEnabled: false,
           exitBookmarkReminderEnabled: false,
+          bookshelfViewMode: 'grid',
+          catalogViewMode: 'shelf',
+          catalogPageSize: 24,
+          compendiumBrowseMode: 'load_more',
+          compendiumPageSize: 48,
         },
         { syncCloud: false }
       );
@@ -165,7 +174,11 @@ describe('preferences-sync', () => {
       expect(useReaderStore.getState().pageTransition).toBe('fade');
       expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(false);
       expect(usePreferencesStore.getState().speechRate).toBe(1.25);
-      expect(usePreferencesStore.getState().speechVoiceURI).toBe('Google UK English Female');
+      expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
+      expect(usePreferencesStore.getState().catalogViewMode).toBe('shelf');
+      expect(usePreferencesStore.getState().catalogPageSize).toBe(24);
+      expect(usePreferencesStore.getState().compendiumBrowseMode).toBe('load_more');
+      expect(usePreferencesStore.getState().compendiumPageSize).toBe(48);
       expect(useAnnotationStore.getState().spoilerShieldEnabled).toBe(false);
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(false);
 
@@ -211,10 +224,17 @@ describe('preferences-sync', () => {
       expect(useReaderStore.getState().pageTransition).toBe('3d');
       expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
 
-      // Reset all to factory defaults and clear custom preset
+      // Reset all to factory defaults and clear custom preset (clears device-local speechVoiceURI too)
+      usePreferencesStore.getState().setSpeechVoiceURI('Local OS Voice');
       resetAllPreferencesToFactoryDefaults({ clearCustomPreset: true, syncCloud: false });
       expect(getActivePreferencesSnapshot()).toEqual(FACTORY_PREFERENCES);
-      expect('bookshelfViewMode' in FACTORY_PREFERENCES).toBe(false);
+      expect('speechVoiceURI' in FACTORY_PREFERENCES).toBe(false);
+      expect(usePreferencesStore.getState().speechVoiceURI).toBeNull();
+      expect(FACTORY_PREFERENCES.bookshelfViewMode).toBe('shelf');
+      expect(FACTORY_PREFERENCES.catalogViewMode).toBe('grid');
+      expect(FACTORY_PREFERENCES.catalogPageSize).toBe(12);
+      expect(FACTORY_PREFERENCES.compendiumBrowseMode).toBe('pagination');
+      expect(FACTORY_PREFERENCES.compendiumPageSize).toBe(24);
       expect(useReaderStore.getState().isPageTransitionCustomized).toBe(false);
       expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
       expect(usePreferencesStore.getState().customDefaults).toBeNull();

@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/account/AccountGuestWorkspace
- * @scope Unauthenticated Account Hub workspace rendering offline guest preferences/habits tabs, online device-local offline storage limits (`OfflineStorageLimitCard`), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
- * @invariant Display the guest offline preferences and habits workspace (`guest-offline-workspace`) strictly when `isOffline` is true, expose `<OfflineStorageLimitCard />` to online guests (`!isOffline`) above `guest-local-data-card`, disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+ * @scope Unauthenticated Account Hub workspace rendering guest preferences/habits tabs (for both online and offline guests), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
+ * @invariant Place the offline guest workspace (`guest-offline-workspace`) above `guest-signin-card` when `isOffline` is true, and render the online guest workspace (`guest-online-workspace`, containing `ConnectedAccountPreferencesSection` with its embedded `OfflineStorageLimitCard` and zero duplicate quota cards) below `guest-signin-card` when online; disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
  * @rationale Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
  * @adr ADR-069, ADR-072, ADR-086
  */
@@ -12,8 +12,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Sliders, Trash2, Trophy, User as UserIcon } from 'lucide-react';
 import type { AppTheme } from '@/stores/useThemeStore';
-import { usePreferencesStore } from '@/stores/usePreferencesStore';
-import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/Button';
@@ -22,7 +20,6 @@ import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
 import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard';
 import { ConnectedAccountPreferencesSection } from '@/components/account/ConnectedAccountPreferencesSection';
-import { OfflineStorageLimitCard } from '@/components/account/OfflineStorageLimitCard';
 
 export interface AccountGuestWorkspaceProps {
   isOffline: boolean;
@@ -54,67 +51,70 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
   const [isGuestClearModalOpen, setIsGuestClearModalOpen] = useState(false);
   const [isClearingGuestData, setIsClearingGuestData] = useState(false);
   const [guestDataClearedNotice, setGuestDataClearedNotice] = useState(false);
-  const offlineStorageLimitMb = usePreferencesStore((s) => s.offlineStorageLimitMb);
-  const setOfflineStorageLimitMb = usePreferencesStore((s) => s.setOfflineStorageLimitMb);
-  const { offlineBookIds, offlineBooksBytes, storageQuota, requestPersistentStorage } =
-    useOfflineBooks();
+
+  const guestWorkspaceSection = (
+    <div
+      data-testid={isOffline ? 'guest-offline-workspace' : 'guest-online-workspace'}
+      className="space-y-5"
+    >
+      <EditorialUnderlineTabs<'preferences' | 'habits'>
+        variant="recessed-capsule"
+        compactLayout="inline"
+        ariaLabel={isOffline ? 'Offline guest workspace sections' : 'Guest workspace sections'}
+        trackClassName="max-w-md mx-auto"
+        capsuleTestId={
+          isOffline ? 'guest-offline-tab-active-capsule' : 'guest-online-tab-active-capsule'
+        }
+        activeTab={guestOfflineTab}
+        onSelectTab={onSelectGuestOfflineTab}
+        tabs={[
+          {
+            id: 'preferences',
+            label: 'Preferences',
+            icon: (
+              <Sliders
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  guestOfflineTab === 'preferences'
+                    ? 'text-primary'
+                    : 'text-muted-foreground'
+                }`}
+              />
+            ),
+          },
+          {
+            id: 'habits',
+            label: 'Local Habits & Accolades',
+            mobileLabel: 'Local Habits',
+            icon: (
+              <Trophy
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  guestOfflineTab === 'habits'
+                    ? 'text-primary'
+                    : 'text-muted-foreground'
+                }`}
+              />
+            ),
+          },
+        ]}
+      />
+
+      {guestOfflineTab === 'preferences' ? (
+        <ConnectedAccountPreferencesSection onThemeChange={onThemeChange} />
+      ) : (
+        <div className="space-y-6">
+          <AccountHabitsCard completedBooksCount={completedBooksCount} />
+          <AccountAccoladesCard
+            activeCategory={accoladeCategory}
+            onCategoryChange={onAccoladeCategoryChange}
+          />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
-      {isOffline && (
-        <div data-testid="guest-offline-workspace" className="space-y-5">
-          <EditorialUnderlineTabs<'preferences' | 'habits'>
-            variant="recessed-capsule"
-            compactLayout="inline"
-            ariaLabel="Offline guest workspace sections"
-            trackClassName="max-w-md mx-auto"
-            capsuleTestId="guest-offline-tab-active-capsule"
-            activeTab={guestOfflineTab}
-            onSelectTab={onSelectGuestOfflineTab}
-            tabs={[
-              {
-                id: 'preferences',
-                label: 'Preferences',
-                icon: (
-                  <Sliders
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      guestOfflineTab === 'preferences'
-                        ? 'text-primary'
-                        : 'text-muted-foreground'
-                    }`}
-                  />
-                ),
-              },
-              {
-                id: 'habits',
-                label: 'Local Habits & Accolades',
-                mobileLabel: 'Local Habits',
-                icon: (
-                  <Trophy
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      guestOfflineTab === 'habits'
-                        ? 'text-primary'
-                        : 'text-muted-foreground'
-                    }`}
-                  />
-                ),
-              },
-            ]}
-          />
-
-          {guestOfflineTab === 'preferences' ? (
-            <ConnectedAccountPreferencesSection onThemeChange={onThemeChange} />
-          ) : (
-            <div className="space-y-6">
-              <AccountHabitsCard completedBooksCount={completedBooksCount} />
-              <AccountAccoladesCard
-                activeCategory={accoladeCategory}
-                onCategoryChange={onAccoladeCategoryChange}
-              />
-            </div>
-          )}
-        </div>
-      )}
+      {isOffline && guestWorkspaceSection}
 
       <div
         data-testid="guest-signin-card"
@@ -147,21 +147,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
         </div>
       </div>
 
-      {!isOffline && (
-        <OfflineStorageLimitCard
-          className="max-w-xl mx-auto bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-xs space-y-4"
-          offlineStorageLimitMb={offlineStorageLimitMb}
-          onOfflineStorageLimitChange={(limit) => {
-            setOfflineStorageLimitMb(limit);
-            void requestPersistentStorage();
-          }}
-          offlineUsageBytes={offlineBooksBytes}
-          offlineBookCount={offlineBookIds.length}
-          browserUsageBytes={storageQuota?.usageBytes ?? null}
-          isStoragePersisted={storageQuota?.isPersisted ?? null}
-          onRequestPersistentStorage={requestPersistentStorage}
-        />
-      )}
+      {!isOffline && guestWorkspaceSection}
 
       <div
         data-testid="guest-local-data-card"

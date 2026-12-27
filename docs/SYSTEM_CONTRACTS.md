@@ -26,42 +26,42 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `472` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `299` (**63.3%** coverage; `32` Tier-1 + `50` Tier-2 + `84` Tier-3 + `97` Tier-4 = `263` Protected)
-- **Extracted Module Invariants**: `367`
+- **Total Scanned Executable Modules**: `477` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `305` (**63.9%** coverage; `33` Tier-1 + `50` Tier-2 + `84` Tier-3 + `101` Tier-4 = `268` Protected)
+- **Extracted Module Invariants**: `373`
 - **Symbol-Level Contracts**: `1`
-- **Pending Annotation Queue**: `173` *(auto-ranked below by AST blast radius & external boundary exposure)*
+- **Pending Annotation Queue**: `172` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage | Contract Slice |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Edge Proxy & API Routes** | `14` | `14` | `0` | 100.0% | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) |
-| **Domain Engines & Adapters** | `83` | `82` | `1` | 98.8% | [`contracts/domain-engines.md`](contracts/domain-engines.md) |
+| **Edge Proxy & API Routes** | `15` | `15` | `0` | 100.0% | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) |
+| **Domain Engines & Adapters** | `84` | `83` | `1` | 98.8% | [`contracts/domain-engines.md`](contracts/domain-engines.md) |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
 | **React Hooks & Queries** | `59` | `38` | `21` | 64.4% | [`contracts/hooks-and-queries.md`](contracts/hooks-and-queries.md) |
 | **Web Workers** | `2` | `2` | `0` | 100.0% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
 | **App Router Pages & Layouts** | `47` | `33` | `14` | 70.2% | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) |
-| **UI & Feature Components** | `179` | `57` | `122` | 31.8% | [`contracts/ui-components.md`](contracts/ui-components.md) |
+| **UI & Feature Components** | `180` | `58` | `122` | 32.2% | [`contracts/ui-components.md`](contracts/ui-components.md) |
 | **Config & Type Contracts** | `19` | `12` | `7` | 63.2% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
-| **CLI Pipelines & Governance** | `59` | `51` | `8` | 86.4% | [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) |
+| **CLI Pipelines & Governance** | `61` | `54` | `7` | 88.5% | [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) |
 
 ---
 
 ## 🛡️ Active Behavioral Contracts & Invariants
 
-Full per-module behavioral contracts (`299` contracted modules) are sharded across **6 focused layer slices** under `docs/contracts/*.md` for fast targeted reading:
+Full per-module behavioral contracts (`305` contracted modules) are sharded across **6 focused layer slices** under `docs/contracts/*.md` for fast targeted reading:
 
 | Slice Document | Architectural Layers | Contracted Modules | Scope Summary |
 | :--- | :--- | :---: | :--- |
-| [`contracts/edge-and-api.md`](contracts/edge-and-api.md) | Edge Proxy & API Routes, App Router Pages & Layouts | `47` | Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages. |
-| [`contracts/domain-engines.md`](contracts/domain-engines.md) | Domain Engines & Adapters | `82` | Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines. |
+| [`contracts/edge-and-api.md`](contracts/edge-and-api.md) | Edge Proxy & API Routes, App Router Pages & Layouts | `48` | Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages. |
+| [`contracts/domain-engines.md`](contracts/domain-engines.md) | Domain Engines & Adapters | `83` | Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines. |
 | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) | State Stores (Zustand), Web Workers, Config & Type Contracts | `24` | Client Zustand state stores, off-thread Gutenberg Web Worker, design/routing configs, and canonical TypeScript models. |
 | [`contracts/hooks-and-queries.md`](contracts/hooks-and-queries.md) | React Hooks & Queries | `38` | TanStack Query hooks, Focus Reader controllers, offline/network hooks, and collection orchestration hooks. |
-| [`contracts/ui-components.md`](contracts/ui-components.md) | UI & Feature Components | `57` | Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components. |
-| [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) | CLI Pipelines & Governance | `51` | Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers. |
+| [`contracts/ui-components.md`](contracts/ui-components.md) | UI & Feature Components | `58` | Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components. |
+| [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) | CLI Pipelines & Governance | `54` | Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers. |
 
 ---
 
-## 📋 AST-Prioritized Pending Contract Queue (173 Modules)
+## 📋 AST-Prioritized Pending Contract Queue (172 Modules)
 
 Unannotated modules ranked automatically by AST **fan-in blast radius** and **cross-boundary exposure** (`Supabase DB`, `RPC`, `/api/*`, `CustomEvent`/`BroadcastChannel`, `localStorage`/Cookies, `process.env.*`):
 
@@ -96,7 +96,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `10` | [`src/components/ui/RemoveOfflineBookModal.tsx`](../src/components/ui/RemoveOfflineBookModal.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/StarRating.tsx`](../src/components/ui/StarRating.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/hooks/useCatalogFilters.ts`](../src/hooks/useCatalogFilters.ts) | React Hooks & Queries | `1` / `3` | Pure / internal |
-| `9` | [`scripts/generate-roadmap.js`](../scripts/generate-roadmap.js) | CLI Pipelines & Governance | `3` / `0` | Pure / internal |
+| `9` | [`scripts/generate-changelog.js`](../scripts/generate-changelog.js) | CLI Pipelines & Governance | `3` / `0` | Helpers: `scripts/lib/ast-parser.js` |
 | `9` | [`src/components/presentation/CollectionSortDropdown.tsx`](../src/components/presentation/CollectionSortDropdown.tsx) | UI & Feature Components | `3` / `3` | Pure / internal |
 | `9` | [`src/components/reader/ReaderAnnotationsDrawer.tsx`](../src/components/reader/ReaderAnnotationsDrawer.tsx) | UI & Feature Components | `1` / `3` | Pure / internal |
 | `9` | [`src/components/ui/RemoveCollectionBookModal.tsx`](../src/components/ui/RemoveCollectionBookModal.tsx) | UI & Feature Components | `4` / `1` | Pure / internal |
@@ -119,11 +119,11 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `8` | [`src/components/ui/Textarea.tsx`](../src/components/ui/Textarea.tsx) | UI & Feature Components | `4` / `0` | Pure / internal |
 | `8` | [`src/components/ui/TypewriterPlaceholder.tsx`](../src/components/ui/TypewriterPlaceholder.tsx) | UI & Feature Components | `3` / `2` | Pure / internal |
 
-<details><summary>Standard & Leaf Modules Pending Optional Annotation (124 Modules)</summary>
+<details><summary>Standard & Leaf Modules Pending Optional Annotation (123 Modules)</summary>
 
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
-| `7` | [`scripts/generate-changelog.js`](../scripts/generate-changelog.js) | CLI Pipelines & Governance | `2` / `0` | Helpers: `scripts/lib/ast-parser.js` |
+| `7` | [`scripts/generate-roadmap.js`](../scripts/generate-roadmap.js) | CLI Pipelines & Governance | `2` / `0` | Leaf / pure |
 | `7` | [`src/hooks/reader/useReaderExitBookmark.ts`](../src/hooks/reader/useReaderExitBookmark.ts) | React Hooks & Queries | `1` / `0` | Leaf / pure |
 | `7` | [`src/hooks/reader/useReaderSpeech.ts`](../src/hooks/reader/useReaderSpeech.ts) | React Hooks & Queries | `1` / `2` | Leaf / pure |
 | `7` | [`src/hooks/useCooldownTimer.ts`](../src/hooks/useCooldownTimer.ts) | React Hooks & Queries | `2` / `0` | Leaf / pure |
@@ -134,6 +134,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `6` | [`src/app/(app)/privacy/layout.tsx`](<../src/app/(app)/privacy/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
 | `6` | [`src/app/(app)/terms/layout.tsx`](<../src/app/(app)/terms/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | API Calls: `/og/site.png` |
 | `6` | [`src/components/accolades/ExLibrisBookplate.tsx`](../src/components/accolades/ExLibrisBookplate.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
+| `6` | [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `6` | [`src/components/account/AccountPublicProfileSection.tsx`](../src/components/account/AccountPublicProfileSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `6` | [`src/components/account/AccountSymposiumSection.tsx`](../src/components/account/AccountSymposiumSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `6` | [`src/components/presentation/BookGrid.tsx`](../src/components/presentation/BookGrid.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
@@ -174,7 +175,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `4` | [`src/components/account/AccountBottomDock.tsx`](../src/components/account/AccountBottomDock.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountHabitsCard.tsx`](../src/components/account/AccountHabitsCard.tsx) | UI & Feature Components | `2` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountIdentityCard.tsx`](../src/components/account/AccountIdentityCard.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
-| `4` | [`src/components/account/AccountPreferencesSection.tsx`](../src/components/account/AccountPreferencesSection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/account/AccountSecuritySection.tsx`](../src/components/account/AccountSecuritySection.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../src/components/account/symposium/FellowshipInvitationsSubTab.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
 | `4` | [`src/components/account/symposium/ReaderCircleSubTab.tsx`](../src/components/account/symposium/ReaderCircleSubTab.tsx) | UI & Feature Components | `1` / `0` | Leaf / pure |
@@ -206,7 +206,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `4` | [`src/config/library-tokens.ts`](../src/config/library-tokens.ts) | Config & Type Contracts | `2` / `0` | Leaf / pure |
 | `3` | [`scripts/generate-pwa-icons.js`](../scripts/generate-pwa-icons.js) | CLI Pipelines & Governance | `0` / `0` | Leaf / pure |
 | `3` | [`scripts/generate-quality-report.js`](../scripts/generate-quality-report.js) | CLI Pipelines & Governance | `0` / `0` | Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/lib/ast-parser.js` |
-| `3` | [`scripts/open-browser.js`](../scripts/open-browser.js) | CLI Pipelines & Governance | `0` / `0` | Leaf / pure |
 | `3` | [`src/components/profile/PinnedAccoladesShelf.tsx`](../src/components/profile/PinnedAccoladesShelf.tsx) | UI & Feature Components | `1` / `1` | Leaf / pure |
 | `3` | [`src/components/reader/ReaderHighlightAdjustOverlay.tsx`](../src/components/reader/ReaderHighlightAdjustOverlay.tsx) | UI & Feature Components | `1` / `1` | Leaf / pure |
 | `2` | [`src/app/(app)/account/layout.tsx`](<../src/app/(app)/account/layout.tsx>) | App Router Pages & Layouts | `0` / `0` | Leaf / pure |

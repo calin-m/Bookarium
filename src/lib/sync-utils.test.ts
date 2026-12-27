@@ -18,9 +18,19 @@ import * as supabaseClientModule from '@/lib/supabase/client';
 describe('syncAllStoresWithCloud', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuthStore.setState({ user: null, profile: null });
+    useBookshelfStore.getState().clearBookshelf();
+    useAnnotationStore.getState().clearAllAnnotations();
+    useReaderStore.getState().resetReaderSession();
+    useFellowshipStore.getState().clearFellowshipState();
   });
 
   afterEach(() => {
+    useAuthStore.setState({ user: null, profile: null });
+    useBookshelfStore.getState().clearBookshelf();
+    useAnnotationStore.getState().clearAllAnnotations();
+    useReaderStore.getState().resetReaderSession();
+    useFellowshipStore.getState().clearFellowshipState();
     vi.restoreAllMocks();
   });
 
@@ -57,19 +67,23 @@ describe('syncAllStoresWithCloud', () => {
   });
 
   it('gracefully settles and does not throw if one store encounters a network rejection', async () => {
+    const authMock = vi.spyOn(useAuthStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     const bookshelfMock = vi.spyOn(useBookshelfStore.getState(), 'syncWithCloud').mockRejectedValue(new Error('Network error'));
     const annotationMock = vi.spyOn(useAnnotationStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     const readerMock = vi.spyOn(useReaderStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     const habitsMock = vi.spyOn(useHabitsStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
     const accoladesMock = vi.spyOn(useAccoladesStore.getState(), 'syncWithCloud').mockResolvedValue(undefined);
+    const fellowshipMock = vi.spyOn(useFellowshipStore.getState(), 'fetchFellowshipData').mockResolvedValue(undefined);
 
     await expect(syncAllStoresWithCloud('user-789')).resolves.toBeUndefined();
 
+    expect(authMock).toHaveBeenCalledWith('user-789');
     expect(bookshelfMock).toHaveBeenCalledWith('user-789');
     expect(annotationMock).toHaveBeenCalledWith('user-789', { skipFellowAnnotations: true });
     expect(readerMock).toHaveBeenCalledWith('user-789');
     expect(habitsMock).toHaveBeenCalledWith('user-789');
     expect(accoladesMock).toHaveBeenCalledWith('user-789');
+    expect(fellowshipMock).toHaveBeenCalledWith('user-789');
   });
 
   it('verifies active cloud session, skips unauthenticated syncs when cookies are cleared, and preserves user on transient wake-up errors', async () => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SymposiumInviteModal } from './SymposiumInviteModal';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -20,6 +20,10 @@ describe('SymposiumInviteModal', () => {
         { id: 84, title: 'Frankenstein', authors: [], formats: {} } as any,
       ],
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders quick Reader Circle handle invite when no accepted fellows exist', async () => {

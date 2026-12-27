@@ -162,4 +162,93 @@ describe('ReaderOverlaysHost', () => {
     rerender(<ReaderOverlaysHost {...makeProps({ isCompletionModalOpen: false })} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('mounts and renders TOC, controls, search, translations, speech, annotations, exit modal, delete modal, and selection popover overlays', async () => {
+    const onConfirmDeleteAnnotation = vi.fn();
+    const onConfirmExitWithoutSaving = vi.fn();
+
+    const { rerender } = render(<ReaderOverlaysHost {...makeProps({ isTocOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByText('Table of Contents')).toBeInTheDocument();
+    });
+
+    rerender(<ReaderOverlaysHost {...makeProps({ isControlsOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Reading Controls')).toBeInTheDocument();
+    });
+
+    rerender(<ReaderOverlaysHost {...makeProps({ isSearchOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Search book text')).toBeInTheDocument();
+    });
+
+    rerender(<ReaderOverlaysHost {...makeProps({ isTranslationsOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Language Editions & Translations')).toBeInTheDocument();
+    });
+
+    rerender(<ReaderOverlaysHost {...makeProps({ isSpeechOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Read Aloud Narration Controls')).toBeInTheDocument();
+    });
+
+    rerender(<ReaderOverlaysHost {...makeProps({ isAnnotationsOpen: true })} />);
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Search highlights or notes...')).toBeInTheDocument();
+    });
+
+    rerender(
+      <ReaderOverlaysHost
+        {...makeProps({
+          isExitModalOpen: true,
+          onConfirmExitWithoutSaving,
+        })}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Leave|Exit/i })).toBeInTheDocument();
+    });
+
+    rerender(
+      <ReaderOverlaysHost
+        {...makeProps({
+          annotationToDelete: {
+            id: 'ann-del-1',
+            bookId: 1342,
+            bookTitle: 'Pride and Prejudice',
+            bookAuthor: 'Jane Austen',
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'Highlight text to delete',
+            color: 'yellow',
+            note: '',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+          onConfirmDeleteAnnotation,
+        })}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
+    });
+
+    rerender(
+      <ReaderOverlaysHost
+        {...makeProps({
+          selectionPopover: {
+            isOpen: true,
+            selectedText: 'Selected passage',
+            position: { top: 120, left: 120 },
+            activeAnnotation: null,
+            fellowAnnotation: null,
+            isFellowOnly: false,
+          },
+        })}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
+    });
+  });
 });

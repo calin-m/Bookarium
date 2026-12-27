@@ -135,5 +135,53 @@ describe('ConfirmDeletionPage', () => {
       vi.useRealTimers();
     }
   });
+
+  it('falls back to re-verification required when verifyDeletionSession rejects and surfaces resend errors', async () => {
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockRejectedValue(
+      new Error('JWT decode failed')
+    );
+    const mockRequestDeletion = vi
+      .spyOn(useAuthStore.getState(), 'requestAccountDeletion')
+      .mockResolvedValue({ error: new Error('Email rate limit exceeded') as never });
+
+    useAuthStore.setState({
+      user: { id: 'u-del-reject', email: 'retry@bookarium.test' } as any,
+      isLoading: false,
+    });
+
+    render(<ConfirmDeletionPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Email Re-Verification Required')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Send Verification Email/i }));
+    await waitFor(() => {
+      expect(mockRequestDeletion).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Email rate limit exceeded')).toBeInTheDocument();
+    });
+  });
+
+  it('gates fresh verification resend behind Turnstile when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '1x00000000000000000000AA');
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(false);
+    const mockRequestDeletion = vi
+      .spyOn(useAuthStore.getState(), 'requestAccountDeletion')
+      .mockResolvedValue({ error: null });
+
+    useAuthStore.setState({
+      user: { id: 'u-del-ts', email: 'ts@bookarium.test' } as any,
+      isLoading: false,
+    });
+
+    render(<ConfirmDeletionPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('confirm-deletion-turnstile-panel')).toBeInTheDocument();
+    });
+    const sendBtn = screen.getByRole('button', { name: /Send Verification Email/i });
+    expect(sendBtn).toBeDisabled();
+    expect(mockRequestDeletion).not.toHaveBeenCalled();
+  });
 });
 

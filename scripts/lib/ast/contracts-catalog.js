@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/ast/contracts-catalog
  * @scope Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
- * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`263` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+ * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`268` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
  * @rationale Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
  * @adr ADR-079, ADR-080, ADR-081, ADR-084
  */
@@ -22,6 +22,7 @@ const TIER_1_CONTRACTED_MODULES = [
   'src/app/api/books/taxonomies/route.ts',
   'src/app/api/books/content/route.ts',
   'src/app/api/profiles/card/route.ts',
+  'src/app/api/profiles/revalidate/route.ts',
   'src/lib/api-utils.ts',
   'src/lib/catalog/query-parser.ts',
   'src/lib/r2-client.ts',
@@ -269,6 +270,7 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/lib/sast/headers-csp-and-sw.js',
   'scripts/lib/sast/runtime-boundaries.js',
   'scripts/lib/sast/doc-and-legal-parity.js',
+  'scripts/lib/verify/pass05-secret-scanner.js',
   'scripts/lib/verify/sql-security-validator.js',
   'scripts/lib/verify/live-server-probe.js',
   'scripts/lib/verify/pass5-schema-and-graph.js',
@@ -287,6 +289,9 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/lib/quotes/quote-extractor.js',
   'scripts/lib/quotes/quote-pool-window.js',
   'scripts/lib/quotes/quote-reporting.js',
+  'scripts/cut-release.js',
+  'src/lib/preferences-cross-tab.ts',
+  'src/components/account/AccountLibraryDefaultsSubPanel.tsx',
 ];
 
 const PROTECTED_CONTRACTED_MODULES = [

@@ -44,6 +44,7 @@ import {
   usePreferencesStore,
   DEFAULT_BOOKSHELF_VIEW_MODE,
 } from '@/stores/usePreferencesStore';
+import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
 import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { useOfflineToggleConfirm } from '@/hooks/useOfflineToggleConfirm';
 import { useOfflineCatalogFallback } from '@/hooks/useOfflineCatalogFallback';
@@ -93,7 +94,14 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   const hasMounted = useHasMounted();
   const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
   const rawBookshelfViewMode = usePreferencesStore((s) => s.bookshelfViewMode);
-  const setBookshelfViewMode = usePreferencesStore((s) => s.setBookshelfViewMode);
+  const setStoredBookshelfViewMode = usePreferencesStore((s) => s.setBookshelfViewMode);
+  const setBookshelfViewMode = useCallback(
+    (nextMode: BookViewMode) => {
+      setStoredBookshelfViewMode(nextMode);
+      schedulePreferencesCloudSync();
+    },
+    [setStoredBookshelfViewMode]
+  );
   const bookshelfViewMode: BookViewMode = hasMounted
     ? rawBookshelfViewMode
     : DEFAULT_BOOKSHELF_VIEW_MODE;

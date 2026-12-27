@@ -18,10 +18,16 @@ describe('Navbar component', () => {
   beforeEach(() => {
     useBookshelfStore.getState().clearBookshelf();
     useThemeStore.setState({ theme: 'light' });
+    useReaderStore.getState().resetReaderSession();
+    usePreferencesStore.getState().resetAllPreferencesStore();
     document.documentElement.className = '';
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    const { useAnnotationStore } = await import('@/stores/useAnnotationStore');
+    useAnnotationStore.getState().clearAllAnnotations();
+    useReaderStore.getState().resetReaderSession();
+    usePreferencesStore.getState().resetAllPreferencesStore();
     vi.restoreAllMocks();
   });
 

@@ -1431,6 +1431,128 @@ describe('offline-storage (IndexedDB engine)', () => {
       expect(meta?.bookshelves).toEqual(['Gothic Fiction', 'Science Fiction by Women']);
       expect(meta?.languages).toEqual(['en']);
     });
+
+    it('throws OfflineStorageLimitError when saveOfflineBook exceeds maxStorageBytes, handles onblocked, cursor errors, and clearAllOfflineBooks failures', async () => {
+      const { OfflineStorageLimitError } = await import('./offline-storage');
+
+      await saveOfflineBook(8001, 'Book One', 'A'.repeat(200));
+      await expect(
+        saveOfflineBook(8002, 'Book Two', 'B'.repeat(200), undefined, undefined, {
+          maxStorageBytes: 250,
+        })
+      ).rejects.toBeInstanceOf(OfflineStorageLimitError);
+
+      // Simulate IDB upgrade blocked by another tab
+      const origIdb = globalThis.indexedDB;
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: {
+            onsuccess: (() => void) | null;
+            onerror: (() => void) | null;
+            onupgradeneeded: (() => void) | null;
+            onblocked: (() => void) | null;
+          } = { onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
+          setTimeout(() => req.onblocked?.(), 0);
+          return req;
+        }),
+      });
+      await expect(saveOfflineBook(8003, 'Blocked', 'text')).rejects.toThrow(/blocked/i);
+
+      // Simulate cursor onerror in getAllOfflineBooks -> rejects with cursor error
+      const cursorErrorDb = {
+        objectStoreNames: { contains: () => true },
+        transaction: () => ({
+          onerror: null,
+          objectStore: () => ({
+            openCursor: () => {
+              const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
+                onsuccess: null,
+                onerror: null,
+                error: new Error('Cursor failure'),
+              };
+              setTimeout(() => req.onerror?.(), 0);
+              return req;
+            },
+          }),
+        }),
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+            result: cursorErrorDb,
+            onsuccess: null,
+            onerror: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(getAllOfflineBooks()).rejects.toThrow('Cursor failure');
+
+      // Simulate clearAllOfflineBooks request.onerror -> rejects with descriptive error
+      const clearErrorDb = {
+        objectStoreNames: { contains: () => true },
+        transaction: () => ({
+          onerror: null,
+          objectStore: () => ({
+            clear: () => {
+              const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
+                onsuccess: null,
+                onerror: null,
+                error: new Error('Disk locked'),
+              };
+              setTimeout(() => req.onerror?.(), 0);
+              return req;
+            },
+          }),
+        }),
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+            result: clearErrorDb,
+            onsuccess: null,
+            onerror: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(clearAllOfflineBooks()).rejects.toThrow(/Failed to clear offline books: Disk locked/);
+
+      // Simulate cover_cache clear error recovering gracefully when offline_books clear succeeds
+      const coverClearFailDb = {
+        objectStoreNames: { contains: (name: string) => name === 'cover_cache' || name === 'offline_books' },
+        transaction: (name: string) => ({
+          onerror: null,
+          objectStore: () => ({
+            clear: () => {
+              const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
+                onsuccess: null,
+                onerror: null,
+                error: new Error('Cover clear failed'),
+              };
+              setTimeout(() => (name === 'cover_cache' ? req.onerror?.() : req.onsuccess?.()), 0);
+              return req;
+            },
+          }),
+        }),
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+            result: coverClearFailDb,
+            onsuccess: null,
+            onerror: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(clearAllOfflineBooks()).resolves.toBeUndefined();
+
+      vi.stubGlobal('indexedDB', origIdb);
+    });
   });
 });
 

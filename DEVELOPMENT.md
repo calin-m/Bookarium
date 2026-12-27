@@ -71,6 +71,7 @@ npm run knip
 # Sync Living Documentation (AST Matrix, System Contracts `@scope`/`@invariant`, Gutenberg Parser docs, GitHub Actions workflow/SHA tables, Quality Report, Roadmap, and Changelog — runs `generate-quality-report.js`, `generate-changelog.js`, `generate-parser-docs.js`, `generate-contracts-docs.js`, `generate-roadmap.js`, and `generate-architecture-matrix.js`)
 npm run docs:sync
 npm run docs:sync:fast        # Fast living-doc sync (skips ESLint/Knip pass inside generate-quality-report.js)
+npm run release:cut           # Roll UNRELEASED changelog entries into next SemVer release (--auto|patch|minor|major, --dry-run)
 npm run docs:contracts
 npm run docs:parser
 

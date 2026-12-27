@@ -254,7 +254,7 @@ function indexTestSuites() {
       domainMap['🔐 Authentication, Security, Policy & SAST'].push(suiteInfo);
     } else if (
       relPath.startsWith('src/stores') ||
-      /^src\/lib\/(?:.*-cloud-sync|auth-profile-sync|bookshelf-outbox|bookshelf-shelf-crud|fellow-marginalia-sync|preferences-sync|sync-primitives|sync-utils)/.test(relPath) ||
+      /^src\/lib\/(?:.*-cloud-sync|auth-profile-sync|bookshelf-outbox|bookshelf-shelf-crud|fellow-marginalia-sync|preferences-cross-tab|preferences-sync|sync-primitives|sync-utils)/.test(relPath) ||
       relPath.startsWith('src/lib/supabase/')
     ) {
       domainMap['⚡ Zustand State Stores & Sync Engines'].push(suiteInfo);

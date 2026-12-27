@@ -4,7 +4,7 @@
 
 ---
 
-## Stage 0 — Pre-Plan Impact Audit (`0a / 0b / 0c`)
+## Stage 0 — Pre-Plan Impact Audit (`0a / 0b / 0c / 0d`)
 
 ### Stage `0a` — Working Tree Baseline
 - Output summary of `git status --short` (fold any undocumented uncommitted changes into this plan).
@@ -35,6 +35,9 @@ Run `npm.cmd run plan:impact -- <planned-files>` first to generate exact `T1`–
 
 ### Stage `0c` — ADR Placement (`Rule 7`)
 - Choose one: **(1) No ADR** (`CHANGELOG.md` only) · **(2) Refine active `ADR-XXX`** · **(3) Mint new `ADR-NNN`** (and archive any superseded ADR).
+
+### Stage `0d` — Roadmap Check
+- For new user-facing features or major capabilities, ask the user whether to add/update an entry in `scripts/generate-roadmap.js` (`ROADMAP.md`). Write `N/A` for tactical fixes/refactors/governance updates.
 
 ---
 

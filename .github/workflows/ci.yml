@@ -53,8 +53,6 @@ jobs:
             ROADMAP.md \
             package.json \
             package-lock.json \
-            SECURITY.md \
-            .github/workflows/release.yml \
-            .github/ISSUE_TEMPLATE/bug_report.yml
+            SECURITY.md
           git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md
 

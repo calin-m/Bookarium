@@ -20,6 +20,8 @@ describe('ROUTES Configuration', () => {
     expect(ROUTES.API_BOOKS).toBe('/api/books');
     expect(ROUTES.API_CONTENT).toBe('/api/books/content');
     expect(ROUTES.API_TAXONOMIES).toBe('/api/books/taxonomies');
+    expect(ROUTES.API_PROFILE_CARD).toBe('/api/profiles/card');
+    expect(ROUTES.API_PROFILE_REVALIDATE).toBe('/api/profiles/revalidate');
     expect(ROUTES.GENRES).toBe('/genres');
     expect(ROUTES.COLLECTIONS).toBe('/collections');
     expect(ROUTES.AUTHORS).toBe('/authors');

@@ -104,9 +104,13 @@ describe('usePreferencesStore', () => {
       columnWidth: 'narrow',
       spoilerShieldEnabled: false,
       speechRate: 1.25,
-      speechVoiceURI: 'Jenny',
       speechAutoPageAdvance: false,
       speechHighlightEnabled: false,
+      bookshelfViewMode: 'grid',
+      catalogViewMode: 'shelf',
+      catalogPageSize: 24,
+      compendiumBrowseMode: 'load_more',
+      compendiumPageSize: 48,
     };
 
     usePreferencesStore.getState().setCustomDefaults(samplePreset);
@@ -115,6 +119,10 @@ describe('usePreferencesStore', () => {
     usePreferencesStore.getState().setExitBookmarkReminderEnabled(false);
     usePreferencesStore.getState().setOfflineStorageLimitMb(500);
     usePreferencesStore.getState().setBookshelfViewMode('grid');
+    usePreferencesStore.getState().setCatalogViewMode('shelf');
+    usePreferencesStore.getState().setCatalogPageSize(24);
+    usePreferencesStore.getState().setCompendiumBrowseMode('load_more');
+    usePreferencesStore.getState().setCompendiumPageSize(48);
 
     expect(usePreferencesStore.getState().customDefaults).toEqual(samplePreset);
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBe(
@@ -129,6 +137,10 @@ describe('usePreferencesStore', () => {
     expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
     expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(250);
     expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
+    expect(usePreferencesStore.getState().catalogViewMode).toBe('grid');
+    expect(usePreferencesStore.getState().catalogPageSize).toBe(12);
+    expect(usePreferencesStore.getState().compendiumBrowseMode).toBe('pagination');
+    expect(usePreferencesStore.getState().compendiumPageSize).toBe(24);
   });
 
   it('supports extended MB/GB/Browser Limit storage presets, legacy 50 MB compatibility, and formatting helpers', () => {

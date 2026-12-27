@@ -43,19 +43,22 @@ describe('AccountGuestWorkspace', () => {
     onClearGuestDeviceData: vi.fn().mockResolvedValue(undefined),
   };
 
-  it('renders guest sign-in CTA online and executes Clear All Local Data confirmation flow', async () => {
+  it('renders online guest workspace below sign-in card without duplicate quota card and executes Clear All Local Data confirmation flow', async () => {
     const onClearGuestDeviceData = vi.fn().mockResolvedValue(undefined);
     render(
       <AccountGuestWorkspace {...baseProps} onClearGuestDeviceData={onClearGuestDeviceData} />
     );
 
     expect(screen.queryByTestId('guest-offline-workspace')).not.toBeInTheDocument();
-    expect(screen.getByTestId('guest-signin-card')).toBeInTheDocument();
-    expect(screen.getByTestId('offline-storage-limit-panel')).toHaveTextContent(
-      '0.0 MB / 250 MB (0 volumes)'
-    );
-    fireEvent.click(screen.getByTestId('offline-limit-preset-2048'));
-    expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(2048);
+    const signInCard = screen.getByTestId('guest-signin-card');
+    const onlineWorkspace = screen.getByTestId('guest-online-workspace');
+    expect(
+      Boolean(
+        signInCard.compareDocumentPosition(onlineWorkspace) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    expect(screen.getByTestId('connected-prefs-mock')).toBeInTheDocument();
+    expect(screen.queryByTestId('offline-storage-limit-panel')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Sign In \/ Sign Up/i }));
     expect(baseProps.onOpenAuthModal).toHaveBeenCalledWith('sign_in');

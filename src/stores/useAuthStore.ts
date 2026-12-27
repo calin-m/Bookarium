@@ -585,6 +585,12 @@ async function runSingleLocalStoreCleanupPass(
       useFellowshipStore.getState().clearFellowshipState();
     },
     async () => {
+      const { clearPublicScholarProfileCache } = await import(
+        '@/hooks/usePublicScholarProfile'
+      );
+      clearPublicScholarProfileCache();
+    },
+    async () => {
       const { useReaderStore } = await import('@/stores/useReaderStore');
       const { resolveDefaultReaderFontSize } = await import('@/config/reader-config');
       if (wipeDeviceStorage) {

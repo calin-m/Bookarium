@@ -42,6 +42,11 @@ describe('useAnnotationStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAnnotationStore.getState().clearAllAnnotations();
+    useFellowshipStore.setState({
+      circles: [],
+      symposiums: [],
+      pendingSymposiumProgress: {},
+    });
   });
 
   it('initializes with empty annotations and outbox', () => {

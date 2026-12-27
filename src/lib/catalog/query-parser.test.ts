@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
   parseCatalogQuery,
@@ -13,6 +13,10 @@ import {
 import { GEO_COOKIE_NAME } from '@/proxy';
 
 describe('parseCatalogQuery', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('defaults to safe base values when no query parameters are provided', () => {
     vi.stubEnv('NODE_ENV', 'production');
     const req = new NextRequest('http://localhost:3000/api/books');

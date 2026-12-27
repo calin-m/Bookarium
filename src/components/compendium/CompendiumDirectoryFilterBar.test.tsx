@@ -34,6 +34,8 @@ describe('CompendiumDirectoryFilterBar', () => {
       />
     );
 
+    const filterForm = screen.getByTestId('compendium-filter-form');
+    expect(filterForm).toHaveClass('hidden', 'sm:flex');
     const searchInput = screen.getByTestId('compendium-search-input');
     fireEvent.change(searchInput, { target: { value: 'Austen' } });
     expect(onCommitFilters).not.toHaveBeenCalled();
@@ -55,7 +57,7 @@ describe('CompendiumDirectoryFilterBar', () => {
     expect(onClearQuery).toHaveBeenCalledTimes(1);
 
     const azBar = screen.getByLabelText('Filter authors by initial letter');
-    expect(azBar).toHaveAttribute('data-no-swipe', 'true');
+    expect(azBar).not.toHaveAttribute('data-no-swipe');
     fireEvent.click(screen.getByRole('button', { name: 'A' }));
     expect(onSelectLetter).toHaveBeenCalledWith('A');
   });

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/preferences-sync
- * @scope Cross-store scholar preferences coordinator bundling active display/narration settings, `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
- * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
+ * @scope Cross-store scholar preferences coordinator bundling active display/narration/library-browsing settings (19-key cloud snapshot; keeping `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local), `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
+ * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and strict enum allowlists (safely ignoring legacy `speechVoiceURI` keys in older cloud payloads so OS Web Speech URIs never overwrite across devices), and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
  * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), heal unsynced local `useThemeStore` vs. `useReaderStore` theme drift without aborting cloud `customDefaults` / LWW reconciliation, flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
  * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
  * @adr ADR-073, ADR-079, ADR-080, ADR-086, ADR-087
@@ -22,7 +22,17 @@ import {
   type ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import {
+  DEFAULT_BOOKSHELF_VIEW_MODE,
+  DEFAULT_CATALOG_PAGE_SIZE,
+  DEFAULT_CATALOG_VIEW_MODE,
+  DEFAULT_COMPENDIUM_BROWSE_MODE,
+  DEFAULT_COMPENDIUM_PAGE_SIZE,
   usePreferencesStore,
+  type BookshelfViewMode,
+  type CatalogPageSizePref,
+  type CatalogViewModePref,
+  type CompendiumBrowseModePref,
+  type CompendiumPageSizePref,
   type ScholarPreferencesSnapshot,
 } from '@/stores/usePreferencesStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
@@ -61,10 +71,14 @@ export const FACTORY_PREFERENCES: Readonly<ScholarPreferencesSnapshot> = Object.
   pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   spoilerShieldEnabled: true,
   speechRate: 1.0,
-  speechVoiceURI: null,
   speechAutoPageAdvance: true,
   speechHighlightEnabled: true,
   exitBookmarkReminderEnabled: true,
+  bookshelfViewMode: DEFAULT_BOOKSHELF_VIEW_MODE,
+  catalogViewMode: DEFAULT_CATALOG_VIEW_MODE,
+  catalogPageSize: DEFAULT_CATALOG_PAGE_SIZE,
+  compendiumBrowseMode: DEFAULT_COMPENDIUM_BROWSE_MODE,
+  compendiumPageSize: DEFAULT_COMPENDIUM_PAGE_SIZE,
 });
 
 /**
@@ -100,6 +114,26 @@ function isValidColumnWidth(val: unknown): val is ReaderColumnWidth {
 
 function isValidPageTransition(val: unknown): val is ReaderPageTransition {
   return val === '3d' || val === 'fade' || val === 'off';
+}
+
+function isValidBookshelfViewMode(val: unknown): val is BookshelfViewMode {
+  return val === 'shelf' || val === 'grid';
+}
+
+function isValidCatalogViewMode(val: unknown): val is CatalogViewModePref {
+  return val === 'grid' || val === 'shelf';
+}
+
+function isValidCatalogPageSize(val: unknown): val is CatalogPageSizePref {
+  return val === 6 || val === 12 || val === 24;
+}
+
+function isValidCompendiumBrowseMode(val: unknown): val is CompendiumBrowseModePref {
+  return val === 'pagination' || val === 'load_more';
+}
+
+function isValidCompendiumPageSize(val: unknown): val is CompendiumPageSizePref {
+  return val === 12 || val === 24 || val === 48;
 }
 
 function clampNumber(val: unknown, min: number, max: number, fallback: number): number {
@@ -154,10 +188,6 @@ export function sanitizePreferencesSnapshot(
         ? rec.spoilerShieldEnabled
         : fallback.spoilerShieldEnabled,
     speechRate: Number(clampNumber(rec.speechRate, 0.5, 2.5, fallback.speechRate).toFixed(2)),
-    speechVoiceURI:
-      typeof rec.speechVoiceURI === 'string' && rec.speechVoiceURI.trim().length > 0
-        ? rec.speechVoiceURI
-        : null,
     speechAutoPageAdvance:
       typeof rec.speechAutoPageAdvance === 'boolean'
         ? rec.speechAutoPageAdvance
@@ -170,6 +200,21 @@ export function sanitizePreferencesSnapshot(
       typeof rec.exitBookmarkReminderEnabled === 'boolean'
         ? rec.exitBookmarkReminderEnabled
         : fallback.exitBookmarkReminderEnabled ?? true,
+    bookshelfViewMode: isValidBookshelfViewMode(rec.bookshelfViewMode)
+      ? rec.bookshelfViewMode
+      : fallback.bookshelfViewMode ?? DEFAULT_BOOKSHELF_VIEW_MODE,
+    catalogViewMode: isValidCatalogViewMode(rec.catalogViewMode)
+      ? rec.catalogViewMode
+      : fallback.catalogViewMode ?? DEFAULT_CATALOG_VIEW_MODE,
+    catalogPageSize: isValidCatalogPageSize(rec.catalogPageSize)
+      ? rec.catalogPageSize
+      : fallback.catalogPageSize ?? DEFAULT_CATALOG_PAGE_SIZE,
+    compendiumBrowseMode: isValidCompendiumBrowseMode(rec.compendiumBrowseMode)
+      ? rec.compendiumBrowseMode
+      : fallback.compendiumBrowseMode ?? DEFAULT_COMPENDIUM_BROWSE_MODE,
+    compendiumPageSize: isValidCompendiumPageSize(rec.compendiumPageSize)
+      ? rec.compendiumPageSize
+      : fallback.compendiumPageSize ?? DEFAULT_COMPENDIUM_PAGE_SIZE,
   };
 }
 
@@ -194,10 +239,19 @@ export function arePreferencesEqual(
       (b.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) &&
     a.spoilerShieldEnabled === b.spoilerShieldEnabled &&
     Math.abs(a.speechRate - b.speechRate) < 0.005 &&
-    (a.speechVoiceURI ?? null) === (b.speechVoiceURI ?? null) &&
     a.speechAutoPageAdvance === b.speechAutoPageAdvance &&
     a.speechHighlightEnabled === b.speechHighlightEnabled &&
-    (a.exitBookmarkReminderEnabled ?? true) === (b.exitBookmarkReminderEnabled ?? true)
+    (a.exitBookmarkReminderEnabled ?? true) === (b.exitBookmarkReminderEnabled ?? true) &&
+    (a.bookshelfViewMode ?? DEFAULT_BOOKSHELF_VIEW_MODE) ===
+      (b.bookshelfViewMode ?? DEFAULT_BOOKSHELF_VIEW_MODE) &&
+    (a.catalogViewMode ?? DEFAULT_CATALOG_VIEW_MODE) ===
+      (b.catalogViewMode ?? DEFAULT_CATALOG_VIEW_MODE) &&
+    (a.catalogPageSize ?? DEFAULT_CATALOG_PAGE_SIZE) ===
+      (b.catalogPageSize ?? DEFAULT_CATALOG_PAGE_SIZE) &&
+    (a.compendiumBrowseMode ?? DEFAULT_COMPENDIUM_BROWSE_MODE) ===
+      (b.compendiumBrowseMode ?? DEFAULT_COMPENDIUM_BROWSE_MODE) &&
+    (a.compendiumPageSize ?? DEFAULT_COMPENDIUM_PAGE_SIZE) ===
+      (b.compendiumPageSize ?? DEFAULT_COMPENDIUM_PAGE_SIZE)
   );
 }
 
@@ -251,10 +305,14 @@ export function getActivePreferencesSnapshot(
         : readerState.pageTransition,
     spoilerShieldEnabled: annotState.spoilerShieldEnabled,
     speechRate: prefState.speechRate,
-    speechVoiceURI: prefState.speechVoiceURI,
     speechAutoPageAdvance: prefState.speechAutoPageAdvance,
     speechHighlightEnabled: prefState.speechHighlightEnabled,
     exitBookmarkReminderEnabled: prefState.exitBookmarkReminderEnabled,
+    bookshelfViewMode: prefState.bookshelfViewMode,
+    catalogViewMode: prefState.catalogViewMode,
+    catalogPageSize: prefState.catalogPageSize,
+    compendiumBrowseMode: prefState.compendiumBrowseMode,
+    compendiumPageSize: prefState.compendiumPageSize,
   });
 }
 
@@ -360,15 +418,29 @@ export function applyPreferencesSnapshot(
     useReaderStore.getState().setPageTransition(next.pageTransition);
   }
 
-  // 2. Preferences Store
+  // 2. Preferences Store (speechVoiceURI remains strictly device-local and is untouched by cloud sync)
   const prefStore = usePreferencesStore.getState();
   prefStore.setStickyScrollEnabled(next.stickyScrollEnabled);
   prefStore.setSpeechRate(next.speechRate);
-  prefStore.setSpeechVoiceURI(next.speechVoiceURI);
   prefStore.setSpeechAutoPageAdvance(next.speechAutoPageAdvance);
   prefStore.setSpeechHighlightEnabled(next.speechHighlightEnabled);
   if (typeof next.exitBookmarkReminderEnabled === 'boolean') {
     prefStore.setExitBookmarkReminderEnabled(next.exitBookmarkReminderEnabled);
+  }
+  if ('bookshelfViewMode' in partialSnapshot) {
+    prefStore.setBookshelfViewMode(next.bookshelfViewMode);
+  }
+  if ('catalogViewMode' in partialSnapshot) {
+    prefStore.setCatalogViewMode(next.catalogViewMode);
+  }
+  if ('catalogPageSize' in partialSnapshot) {
+    prefStore.setCatalogPageSize(next.catalogPageSize);
+  }
+  if ('compendiumBrowseMode' in partialSnapshot) {
+    prefStore.setCompendiumBrowseMode(next.compendiumBrowseMode);
+  }
+  if ('compendiumPageSize' in partialSnapshot) {
+    prefStore.setCompendiumPageSize(next.compendiumPageSize);
   }
 
   // 3. Annotation Store (Symposium Spoiler Shield)
@@ -428,6 +500,8 @@ export function resetAllPreferencesToFactoryDefaults(
     syncCloud: options.syncCloud ?? true,
     syncDelayMs: options.syncDelayMs ?? 0,
   });
+  // Factory reset clears the device-local narration voice selection on this browser as well.
+  usePreferencesStore.getState().setSpeechVoiceURI(null);
   useReaderStore.setState({
     isFontSizeCustomized: false,
     isPageTransitionCustomized: false,

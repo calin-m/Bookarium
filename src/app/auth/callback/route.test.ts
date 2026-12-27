@@ -491,4 +491,71 @@ describe('GET /auth/callback', () => {
     expect(postRes.status).toBe(303);
     expect(postRes.headers.get('location')).toBe('http://localhost:3000/?auth_error=verification_failed');
   });
+
+  it('rejects malformed Origin headers, allows missing-Origin same-origin Sec-Fetch-Site fallback, rate-limits POST, and redirects on formData exceptions', async () => {
+    const { authCallbackRateLimiter } = await import('@/lib/rate-limiter');
+
+    // 1. Malformed Origin header -> 403
+    const badOriginRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'not-a-valid-origin',
+          'sec-fetch-site': 'same-origin',
+        },
+      })
+    );
+    expect(badOriginRes.status).toBe(403);
+
+    // 2. Missing Origin with Sec-Fetch-Site: same-origin succeeds
+    mockVerifyOtp.mockResolvedValueOnce({ error: null });
+    const form = new FormData();
+    form.set('token_hash', 'valid-hash');
+    form.set('type', 'magiclink');
+    const secFetchFallbackRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: { 'sec-fetch-site': 'same-origin' },
+        body: form,
+      })
+    );
+    expect(secFetchFallbackRes.status).toBe(303);
+    expect(secFetchFallbackRes.headers.get('location')).toBe('https://bookarium.vercel.app/');
+
+    // 3. Invalid formData() body triggers verification_failed 303 redirect
+    const badFormReq = new Request('https://bookarium.vercel.app/auth/callback', {
+      method: 'POST',
+      headers: {
+        origin: 'https://bookarium.vercel.app',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'multipart/form-data; boundary=broken',
+      },
+      body: 'not valid multipart',
+    });
+    const badFormRes = await POST(badFormReq);
+    expect(badFormRes.status).toBe(303);
+    expect(badFormRes.headers.get('location')).toBe(
+      'https://bookarium.vercel.app/?auth_error=verification_failed'
+    );
+
+    // 4. POST rate limiter returns 429 no-store
+    const checkSpy = vi.spyOn(authCallbackRateLimiter, 'check').mockReturnValueOnce({
+      success: false,
+      limit: 30,
+      remaining: 0,
+      resetMs: 15_000,
+    });
+    const throttledPostRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'https://bookarium.vercel.app',
+          'sec-fetch-site': 'same-origin',
+        },
+      })
+    );
+    expect(throttledPostRes.status).toBe(429);
+    expect(throttledPostRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    checkSpy.mockRestore();
+  });
 });

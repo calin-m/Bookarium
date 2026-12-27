@@ -43,13 +43,26 @@ export interface UseMobileViewSwipeReturn {
   lastSwipeDirection: 'forward' | 'backward' | null;
 }
 
+function isSwipeSuppressedTarget(target: HTMLElement | null): boolean {
+  if (!target || typeof target.closest !== 'function') {
+    return false;
+  }
+  if (target.closest('[data-no-swipe], [role="dialog"]')) {
+    return true;
+  }
+  const editable = target.closest('input, textarea');
+  return Boolean(
+    editable && typeof document !== 'undefined' && document.activeElement === editable
+  );
+}
+
 /**
  * Headless touch gesture hook encapsulating full-page horizontal swipe
  * navigation between top-level mobile views.
  *
  * Implements safety guards tuned for zero false negatives and natural thumb ergonomics:
  * 1. Minimal edge dead-zones (20px) protecting native iOS Safari and Android back/forward gestures without rejecting bezel-adjacent swipes.
- * 2. Interactive text/scroll suppression (ignoring touches inside text inputs, horizontal scrollers [data-no-swipe], or dialogs, while permitting fluid swipes over buttons/links).
+ * 2. Interactive text/scroll suppression (ignoring touches inside actively focused text inputs/textareas, horizontal scrollers [data-no-swipe], or dialogs, while permitting fluid swipes over native <select> elements, unfocused inputs, buttons, and links).
  * 3. Relaxed dominance ratio (1.25) accommodating natural biomechanical thumb arcs (up to ~38.6°).
  * 4. Forgiving duration (650ms) and distance (40px) ensuring relaxed or deliberate swipes register every time.
  */
@@ -85,13 +98,9 @@ export function useMobileViewSwipe({
         return;
       }
 
-      // 2. Guard against touch originating inside text fields, horizontal carousels, or dialogs
+      // 2. Guard against touch originating inside focused text fields, horizontal carousels, or dialogs
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        typeof target.closest === 'function' &&
-        target.closest('input, textarea, select, [data-no-swipe], [role="dialog"]')
-      ) {
+      if (isSwipeSuppressedTarget(target)) {
         touchStartRef.current = null;
         return;
       }
@@ -113,11 +122,7 @@ export function useMobileViewSwipe({
       }
 
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        typeof target.closest === 'function' &&
-        target.closest('input, textarea, select, [data-no-swipe], [role="dialog"]')
-      ) {
+      if (isSwipeSuppressedTarget(target)) {
         touchStartRef.current = null;
         return;
       }

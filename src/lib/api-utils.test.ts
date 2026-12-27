@@ -551,5 +551,37 @@ describe('api-utils', () => {
       expect(parsePositiveBookId('42', undefined, { allowWhitespace: false })).toBe(42);
     });
   });
+
+  describe('normalizeRateLimitIp malformed IPv4/IPv6 edge cases & Vercel x-forwarded-host', () => {
+    it('rejects out-of-range IPv4 octets, double ::, invalid hex groups, and malformed IPv4-mapped IPv6', () => {
+      expect(normalizeRateLimitIp('256.0.0.1')).toBe('unknown');
+      expect(normalizeRateLimitIp('1.2.3')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001::db8::1')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001:zzzz::1')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001:1:2:3:4:5:6:7:8')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001:1:2:3:4:5:6')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001:198.51.100.1::1')).toBe('unknown');
+      expect(normalizeRateLimitIp('2001:db8::999.0.0.1')).toBe('unknown');
+      expect(normalizeRateLimitIp('')).toBe('127.0.0.1');
+    });
+
+    it('trusts first x-forwarded-host value on Vercel for same-origin content asset verification', () => {
+      vi.stubEnv('VERCEL', '1');
+      try {
+        expect(
+          hasVerifiedSameOriginRequestContext({
+            url: 'https://internal.vercel.local/api/books/content?id=1342',
+            headers: new Headers({
+              'x-forwarded-host': 'bookarium.vercel.app, proxy.edge',
+              host: 'internal.vercel.local',
+              origin: 'https://bookarium.vercel.app',
+            }),
+          })
+        ).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
 });
 

@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumDirectoryFilterBar
  * @scope Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
- * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'`; and keep `data-no-swipe="true"` on the A–Z jump bar.
+ * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
  * @rationale Isolating draft input state inside its own leaf component prevents typing in the Compendium filter box from re-rendering 48 author cards or timeline buckets on every keystroke.
  * @adr ADR-080, ADR-090, ADR-093
  */
@@ -130,7 +130,7 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
         <form
           onSubmit={handleSubmit}
           data-testid="compendium-filter-form"
-          className="relative z-10 flex flex-col md:flex-row md:items-center items-stretch justify-between gap-2 sm:gap-3 p-2.5 sm:p-3 bg-card border border-border rounded-xl shadow-booksaw"
+          className="relative z-10 hidden sm:flex flex-col md:flex-row md:items-center items-stretch justify-between gap-2 sm:gap-3 p-2.5 sm:p-3 bg-card border border-border rounded-xl shadow-booksaw"
         >
           <Input
             variant="search"
@@ -271,7 +271,6 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
 
       {activeTab === 'authors' && (
         <div
-          data-no-swipe="true"
           className="flex flex-wrap items-center gap-1"
           aria-label="Filter authors by initial letter"
         >

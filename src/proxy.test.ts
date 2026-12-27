@@ -1,9 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { proxy, config, GEO_COOKIE_NAME, shouldSkipSessionRefresh } from './proxy';
 import * as supabaseMiddleware from '@/lib/supabase/middleware';
 
 describe('Root Proxy (Next.js 16)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('calls updateSession with the incoming request', async () => {
     const mockResponse = NextResponse.next();
     const updateSessionSpy = vi

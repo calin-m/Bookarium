@@ -39,4 +39,60 @@ describe('scripts/lib/verify/pass5-release-and-freshness', () => {
     });
     expect(Array.isArray(releaseViolations)).toBe(true);
   });
+
+  it('allows ## [Unreleased] above SemVer header, full-changelog ADR citation across MINOR bumps, and no hardcoded patch strings in workflow/issue template', () => {
+    const dir = makeTmpDir();
+    fs.mkdirSync(path.join(dir, '.github', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.github', 'ISSUE_TEMPLATE'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ version: '2.10.0', scripts: {} })
+    );
+    fs.writeFileSync(
+      path.join(dir, 'package-lock.json'),
+      JSON.stringify({ version: '2.10.0', packages: { '': { version: '2.10.0' } } })
+    );
+    fs.writeFileSync(
+      path.join(dir, 'CHANGELOG.md'),
+      [
+        '# Changelog',
+        '',
+        '## [Unreleased]',
+        '### Added',
+        '- Pending feature.',
+        '',
+        '## [2.10.0] - 2026-12-27',
+        '### Changed',
+        '- Minor release entry.',
+        '',
+        '## [2.9.205] - 2026-12-26',
+        '### Added',
+        '- Prior feature (`ADR-093`).',
+      ].join('\n')
+    );
+    fs.writeFileSync(
+      path.join(dir, '.github', 'workflows', 'release.yml'),
+      'name: Release\n# no hardcoded patch version\n'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.github', 'ISSUE_TEMPLATE', 'bug_report.yml'),
+      'placeholder: "e.g. v2.x, latest master, or your deployed URL"\n'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'GITHUB_ACTIONS.md'),
+      '# GitHub Actions\nNo hardcoded patch default.\n'
+    );
+
+    const violations = pass5Rel.validateReleaseAndParityGates(dir, {
+      decisionsCorpus: { validAdrSet: new Set(['ADR-093']), latestAdrId: 'ADR-093' },
+    });
+
+    expect(
+      violations.filter((v: string) =>
+        /CHANGELOG\.md|release\.yml|bug_report\.yml|GITHUB_ACTIONS\.md|ADR-093|targetMinVersion/i.test(v)
+      )
+    ).toEqual([]);
+  });
 });

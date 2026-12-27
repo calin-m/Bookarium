@@ -1,8 +1,8 @@
 /**
  * @module src/app/(app)/u/[username]/profile-layout-utils
- * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, and privacy gates.
- * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, coalesce concurrent cold `fetchPublicScholarProfileSummary` lookups via `coalesceInFlight` backed by a 300s `createOptionalDataCache` (`bookarium-public-scholar-summary-v1`, throwing `PrivateOrMissingScholarSentinel` on missing/private handles so negative and unavailable outcomes never persist in Data Cache), delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
- * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
+ * @scope Server-side public handle resolution and `BoundedLruCache`-backed metadata cache (`serverProfileCache`, `evictServerProfileCache`) powering `/u/[username]` layout metadata, `/api/profiles/card`, `/api/profiles/revalidate`, and privacy gates.
+ * @invariant Anchor `serverProfileCache` on `globalThis` via `BoundedLruCache` bounded by `MAX_PROFILE_CACHE_ENTRIES` and `PROFILE_CACHE_TTL_MS`, expose surgical single-handle `evictServerProfileCache(rawUsername)` without flushing unrelated scholars, coalesce concurrent cold `fetchPublicScholarProfileSummary` lookups via `coalesceInFlight` backed by a per-handle 300s `createOptionalDataCache` (`['bookarium-public-scholar-summary-v1', normalized]`, tags `['scholar-profile', 'scholar-profile:<handle>']`, throwing `PrivateOrMissingScholarSentinel` on missing/private handles so negative and unavailable outcomes never persist in Data Cache), delegate handle normalization/validation (`isValidScholarHandle`, `normalizeScholarHandle`) and ADR-033 anti-enumeration profile/habit queries (`fetchPublicProfileRowByUsername`, `fetchPublicReadingHabitsRow`) to isomorphic `src/lib/public-profile-queries.ts`, never cache `'unavailable'` errors, and collapse private or missing accounts uniformly to `private_or_missing`.
+ * @invariant Gate `fetchPublicScholarCardPayload` metric queries and pill formatting strictly behind `is_public = true` and `resolveShelfVisibilityFlags` (`show_streak`, `show_challenge`, `show_bookshelves`, `show_saved_books`, `show_custom_shelves`), scope its 300s `createOptionalDataCache` per handle (`['bookarium-public-scholar-card', normalized]`, tags `['scholar-card', 'scholar-card:<handle>']`), propagate `user_accolades` and `bookshelves` dependency errors inside `fetchPublicScholarCardPayloadUncached` so partial failures never enter `unstable_cache` / Edge CDN caches, throw `PrivateOrMissingScholarSentinel` on private/missing handles so `unstable_cache` never stores negative entries (catching it cleanly back to `{ status: 'private_or_missing' }`), and cap pinned bookplates at `MAX_PUBLIC_PINNED_BOOKPLATES`.
  * @rationale Reusing isomorphic `public-profile-queries.ts` behind a bounded server LRU cache guarantees client/server query parity and ADR-033 anti-enumeration across SSR metadata and OpenGraph card routes.
  * @adr ADR-033, ADR-055, ADR-080, ADR-086
  */
@@ -91,6 +91,13 @@ export function setServerProfileCache(
 
 const inFlightProfileSummaries = new Map<string, Promise<PublicScholarResolution>>();
 
+export function evictServerProfileCache(rawUsername: string): void {
+  const key = normalizeScholarHandle(rawUsername);
+  if (!key) return;
+  serverProfileCache.delete(key);
+  inFlightProfileSummaries.delete(key);
+}
+
 export function clearServerProfileCache(): void {
   serverProfileCache.clear();
   inFlightProfileSummaries.clear();
@@ -136,11 +143,12 @@ async function fetchPublicScholarSummaryUncached(
   };
 }
 
-const getCachedPublicScholarSummary = createOptionalDataCache(
-  fetchPublicScholarSummaryUncached,
-  ['bookarium-public-scholar-summary-v1'],
-  { revalidate: 300, tags: ['scholar-profile'] }
-);
+const getCachedPublicScholarSummary = (normalized: string) =>
+  createOptionalDataCache(
+    fetchPublicScholarSummaryUncached,
+    ['bookarium-public-scholar-summary-v1', normalized],
+    { revalidate: 300, tags: ['scholar-profile', `scholar-profile:${normalized}`] }
+  )(normalized);
 
 /**
  * Resolves public-only scholar metadata by handle without leaking private or nonexistent
@@ -324,11 +332,12 @@ async function fetchPublicScholarCardPayloadUncached(
   };
 }
 
-const getCachedPublicScholarCardPayload = createOptionalDataCache(
-  fetchPublicScholarCardPayloadUncached,
-  ['bookarium-public-scholar-card'],
-  { revalidate: 300, tags: ['scholar-card'] }
-);
+const getCachedPublicScholarCardPayload = (normalized: string) =>
+  createOptionalDataCache(
+    fetchPublicScholarCardPayloadUncached,
+    ['bookarium-public-scholar-card', normalized],
+    { revalidate: 300, tags: ['scholar-card', `scholar-card:${normalized}`] }
+  )(normalized);
 
 /**
  * Resolves full server-verified card payload (identity, motto + attribution, join date, and

@@ -824,6 +824,128 @@ describe('reader-layout-utils', () => {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
       }
     });
+
+    it('filters copyright/none/restricted FRBR editions, sorts surviving translations deterministically, and prunes expiry cache entries', async () => {
+      // Trigger serverMetadataExpiresAt pruning above MAX_SERVER_METADATA_CACHE_ENTRIES
+      for (let i = 1; i <= MAX_SERVER_METADATA_CACHE_ENTRIES + 5; i++) {
+        setServerMetadataCache(i, { id: i, title: `Volume ${i}` } as CatalogBook);
+      }
+      expect(serverMetadataCache.size).toBe(MAX_SERVER_METADATA_CACHE_ENTRIES);
+
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+      clearServerMetadataCache();
+
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
+      const fromMock = vi.fn((table: string) => {
+        if (table === 'books') {
+          return {
+            select: () => ({
+              eq: () => ({
+                abortSignal: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: 901,
+                      title: 'Original Edition',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                      subjects: [],
+                      bookshelves: [],
+                      languages: ['fr'],
+                      copyright: false,
+                      content_format: 'txt',
+                      download_count: 100,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+              in: () => ({
+                abortSignal: async () => ({
+                  data: [
+                    {
+                      id: 901,
+                      title: 'Current FR Edition',
+                      download_count: 100,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                    },
+                    {
+                      id: 902,
+                      title: 'Copyrighted Edition',
+                      download_count: 9999,
+                      copyright: true,
+                      content_format: 'txt',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                    },
+                    {
+                      id: 903,
+                      title: 'No Content Format',
+                      download_count: 5000,
+                      copyright: false,
+                      content_format: 'none',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                    },
+                    {
+                      id: 904,
+                      title: 'English Translation High',
+                      download_count: 800,
+                      copyright: false,
+                      content_format: 'epub',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                    },
+                    {
+                      id: 905,
+                      title: 'German Original Edition',
+                      download_count: 50,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Verne, Jules', birth_year: 1828, death_year: 1905 }],
+                      translators: [],
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      });
+
+      const clientSpy = vi
+        .spyOn(supabaseClientModule, 'createClient')
+        .mockReturnValue({ from: fromMock } as unknown as ReturnType<
+          typeof supabaseClientModule.createClient
+        >);
+      const translationSpy = vi
+        .spyOn(supabaseProviderModule, 'resolveBookTranslationClusterEditions')
+        .mockResolvedValue([
+          { book_id: 901, language: 'fr', is_original: false },
+          { book_id: 902, language: 'es', is_original: false },
+          { book_id: 903, language: 'it', is_original: false },
+          { book_id: 904, language: 'en', is_original: false },
+          { book_id: 905, language: 'de', is_original: true },
+        ] as never);
+
+      try {
+        const ctx = await resolveReaderLayoutContext(901);
+        expect(ctx.translations.map((t) => t.bookId)).toEqual([901, 905, 904]);
+      } finally {
+        clientSpy.mockRestore();
+        translationSpy.mockRestore();
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+      }
+    });
   });
 });
 

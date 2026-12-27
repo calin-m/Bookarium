@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCatalogFilters, parseFiltersFromUrl, extractReaderBookIdFromPath } from './useCatalogFilters';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
 let mockHasMountedOverride: boolean | null = null;
 
@@ -22,6 +23,13 @@ vi.mock('next/navigation', () => ({
 }));
 
 describe('useCatalogFilters', () => {
+  beforeEach(() => {
+    usePreferencesStore.getState().resetAllPreferencesStore();
+    if (typeof window !== 'undefined') {
+      window.localStorage.clear();
+    }
+  });
+
   it('initializes with default catalog filters and page 1', () => {
     const { result } = renderHook(() => useCatalogFilters());
 
@@ -265,6 +273,13 @@ describe('parseFiltersFromUrl', () => {
 });
 
 describe('windowed chunk sub-pagination in useCatalogFilters', () => {
+  beforeEach(() => {
+    usePreferencesStore.getState().resetAllPreferencesStore();
+    if (typeof window !== 'undefined') {
+      window.localStorage.clear();
+    }
+  });
+
   afterEach(() => {
     mockHasMountedOverride = null;
     delete (window as unknown as { location?: unknown }).location;

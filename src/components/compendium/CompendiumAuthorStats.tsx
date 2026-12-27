@@ -302,7 +302,6 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
   return (
     <section
       data-testid="compendium-author-stats"
-      data-no-swipe="true"
       className="space-y-6 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-booksaw"
       aria-label={`Statistics for ${authorDisplayName}`}
     >

@@ -78,7 +78,10 @@ describe('CompendiumAuthorStats', () => {
       />
     );
 
-    expect(screen.getByTestId('compendium-author-stats')).toBeInTheDocument();
+    const statsSection = screen.getByTestId('compendium-author-stats');
+    expect(statsSection).toBeInTheDocument();
+    expect(statsSection).not.toHaveAttribute('data-no-swipe');
+    expect(screen.getByLabelText('Author statistics chart views')).toHaveAttribute('data-no-swipe');
     expect(screen.getByTestId('author-stats-sample-notice')).toHaveTextContent(
       'Stats reflect 2 exact works from the top 48 fetched for RO (10 total indexed volumes).'
     );

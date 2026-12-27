@@ -3,6 +3,7 @@ import {
   normalizeScholarHandle,
   hasCachedScholarProfile,
   setServerProfileCache,
+  evictServerProfileCache,
   clearServerProfileCache,
   fetchPublicScholarProfileSummary,
   fetchPublicScholarCardPayload,
@@ -493,6 +494,20 @@ describe('profile-layout-utils', () => {
       expect(r1.status).toBe('public');
       expect(r2).toEqual(r1);
       expect(maybeSingle).toHaveBeenCalledTimes(2);
+
+      // Surgical single-handle eviction leaves sibling entries cached
+      setServerProfileCache('other_scholar', {
+        status: 'public',
+        profile: {
+          display_name: 'Other Scholar',
+          username: 'other_scholar',
+          bio: null,
+          is_public: true,
+        },
+      });
+      evictServerProfileCache('MARY_SHELLEY');
+      expect(hasCachedScholarProfile('mary_shelley')).toBe(false);
+      expect(hasCachedScholarProfile('other_scholar')).toBe(true);
     });
   });
 });

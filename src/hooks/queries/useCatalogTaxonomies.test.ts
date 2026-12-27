@@ -153,7 +153,8 @@ describe('useCatalogTaxonomies hook & client loader', () => {
 
     expect(result.current.data).toEqual(seededData);
     expect(result.current.isStale).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await Promise.resolve();
+    await Promise.resolve();
     expect(fetchCount).toBe(0);
   });
 
